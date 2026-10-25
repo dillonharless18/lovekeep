@@ -1,1 +1,9 @@
 local_documentation/
+node_modules/
+dist/
+coverage/
+.expo/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example

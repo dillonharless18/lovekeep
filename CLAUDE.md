@@ -46,6 +46,15 @@ Test behaviour through each module's public functions: its core functions and it
   - When an adapter's behaviour changes, change the shared suite, the adapter and the fake together.
 - **Mocks** are allowed only when the calls themselves are the behaviour under test and no state can show it. Write a one-line justification in the test.
 
+## Tooling notes
+
+- **TypeScript is pinned to 6.0** in the root `overrides`. Expo SDK 58 pins it, and typescript-eslint needs TypeScript's JavaScript API, which TypeScript 7 doesn't ship.
+- **React is pinned** in the root `overrides` to the version the Expo SDK pins, so the workspace holds a single copy. A second copy breaks hooks in tests.
+- **Adding Expo packages:** run `EXPO_OFFLINE=1 npx expo install <pkg>` from `apps/mobile`.
+  - The developer's npm config only installs releases at least 7 days old.
+  - Offline mode takes versions from the installed SDK's list, which that window allows.
+- **Integration tests need Docker.** The suite prefers the current macOS user's own Docker Desktop socket, because `/var/run/docker.sock` may belong to another user.
+
 ## Agent skills
 
 ### Issue tracker
