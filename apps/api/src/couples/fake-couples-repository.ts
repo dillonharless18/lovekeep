@@ -1,5 +1,5 @@
 import { err, ok, type CoupleId } from "@kin/shared";
-import type { ExternalIdentity } from "../sessions/core";
+import type { Identity } from "../sessions/core";
 import { isLinkedTo, type Couple } from "./core";
 import type { CouplesRepository } from "./ports";
 
@@ -10,7 +10,7 @@ export const makeFakeCouplesRepository = (
     seed.map((couple) => [couple.id, couple]),
   );
 
-  const findByIdentity = async (identity: ExternalIdentity) =>
+  const findByIdentity = async (identity: Identity) =>
     [...couples.values()].find((couple) =>
       couple.members.some((member) => isLinkedTo(member, identity)),
     );

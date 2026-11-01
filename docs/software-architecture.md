@@ -67,11 +67,17 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /couple` read, set up and edit the caller's Couple.
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
+  - Each caller is rate-limited: 10 sign-ins a minute, 120 other requests. An identity keeps at most 10 sessions, so signing in again ends the oldest.
+  - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
   - Bodies are parsed with the shared schemas, so bad input gets 400 before it reaches the shell.
 - **Composition roots:** each one wires real or fake adapters into the shells.
   - `composeWithFakes` needs no database or Apple, and accepts `DEV_IDENTITY_TOKEN`.
   - `composeWithPostgres` connects, migrates, and verifies real Apple tokens for the audiences in `APPLE_AUDIENCES`.
-- **`main.ts`** picks a root from `KIN_ADAPTERS` (`fakes` by default, or `postgres`).
+- **`main.ts`** reads its environment through `composition/config.ts`, a pure function that refuses to start a misconfigured server:
+  - `KIN_ADAPTERS` must be set (`fakes` or `postgres`), and fakes are refused in production.
+  - The fakes server listens only on this computer unless `KIN_LISTEN_ON_NETWORK=1`.
+  - Expo Go's shared Apple audience is refused unless `KIN_ALLOW_EXPO_GO=1`, and never in production.
+  - `npm run dev -w apps/api` runs on fakes locally; `npm run dev:phone -w apps/api` opens it to the Wi-Fi for Expo Go.
 
 ### 5. The mobile app
 

@@ -31,4 +31,21 @@ export const makePostgresSessionsRepository = (
       .executeTakeFirst();
     return row ? identityFromColumns(row.identity_provider, row.identity_subject) : undefined;
   },
+
+  keepNewest: async (identity, count) => {
+    await db
+      .deleteFrom("sessions")
+      .where("identity_provider", "=", identity.provider)
+      .where("identity_subject", "=", identity.subject)
+      .where("token_hash", "not in", (eb) =>
+        eb
+          .selectFrom("sessions")
+          .select("token_hash")
+          .where("identity_provider", "=", identity.provider)
+          .where("identity_subject", "=", identity.subject)
+          .orderBy("created_at", "desc")
+          .limit(count),
+      )
+      .execute();
+  },
 });

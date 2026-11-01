@@ -1,14 +1,12 @@
-import { CoupleChanges } from "@kin/shared";
 import { router } from "expo-router";
 import { useCouple, useSession } from "../session/SessionProvider";
-import { CoupleForm, problemWith } from "./CoupleForm";
+import { CoupleForm } from "./CoupleForm";
+import { changesFrom, youAndPartner } from "./core";
 
 export const EditCoupleScreen = () => {
   const { updateCouple } = useSession();
   const couple = useCouple();
-  const you = couple.members.find((member) => member.you);
-  const partner = couple.members.find((member) => !member.you);
-  if (!you || !partner) throw new Error("The Couple has no you and partner");
+  const { you, partner } = youAndPartner(couple);
 
   return (
     <CoupleForm
@@ -22,15 +20,10 @@ export const EditCoupleScreen = () => {
         language: couple.language,
       }}
       submit={async (values) => {
-        const changes = CoupleChanges.safeParse({
-          yourName: values.yourName,
-          partnerName: values.partnerName,
-          // An emptied field removes the email.
-          partnerEmail: values.partnerEmail.trim() ? values.partnerEmail : null,
-        });
-        if (!changes.success) return problemWith(changes.error.issues);
+        const changes = changesFrom(values);
+        if (!changes.ok) return changes.error;
 
-        const saved = await updateCouple(changes.data);
+        const saved = await updateCouple(changes.value);
         if (!saved.ok) return "common.unreachable";
         router.back();
         return undefined;

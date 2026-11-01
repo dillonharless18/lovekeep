@@ -105,6 +105,25 @@ describe("a new user", () => {
     expect(await screen.findByText("That email address doesn't look right.")).toBeOnTheScreen();
   });
 
+  it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
+    const api = apiKnowingAlex();
+    // Apple shares the name on the first sign-in only.
+    const appleSignIn = makeFakeAppleSignIn(
+      ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
+      ok({ identityToken: "alex-apple-token" }),
+    );
+    await renderApp({ api, appleSignIn, sessionStore: makeFakeSessionStore() });
+    await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
+
+    api.setUnreachable(true);
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in with Apple" }));
+
+    expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
+  });
+
   it("is told when Apple sign-in fails, and stays signed out", async () => {
     const sessionStore = makeFakeSessionStore();
     await renderApp({

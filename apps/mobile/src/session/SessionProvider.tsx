@@ -12,15 +12,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import type { SaveCoupleError, SignInError } from "../api/errors";
 import { useDeps } from "../deps";
 import {
   afterCoupleLoaded,
   afterCoupleSaved,
   afterLaunch,
-  signInProblem,
+  afterSignIn,
   type SessionDecision,
   type SessionState,
 } from "./core";
@@ -28,16 +30,12 @@ import {
 type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
-  readonly signInWithApple: () => Promise<Result<void, "cancelled" | "failed" | "unreachable">>;
+  readonly signInWithApple: () => Promise<Result<void, "cancelled" | "failed" | SignInError>>;
   readonly setUpCouple: (setup: CoupleSetup) => Promise<Result<void, "unreachable">>;
   readonly updateCouple: (changes: CoupleChanges) => Promise<Result<void, "unreachable">>;
 };
 
-type Save = (
-  sessionToken: string,
-) => Promise<
-  Result<CoupleView, "couple-already-set-up" | "couple-not-set-up" | "signed-out" | "unreachable">
->;
+type Save = (sessionToken: string) => Promise<Result<CoupleView, SaveCoupleError>>;
 
 const SessionContext = createContext<Session | undefined>(undefined);
 
@@ -48,7 +46,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
-    async function apply(decision: SessionDecision, suggestedName?: string): Promise<void> {
+    async function apply(decision: SessionDecision): Promise<void> {
       switch (decision.kind) {
         case "show":
           setState(decision.state);
@@ -59,7 +57,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return;
         case "check": {
           const loaded = await api.getCouple(decision.sessionToken);
-          await apply(afterCoupleLoaded(decision.sessionToken, loaded, suggestedName));
+          await apply(afterCoupleLoaded(decision.sessionToken, loaded, decision.suggestedName));
           return;
         }
         case "stay":
@@ -79,19 +77,25 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await apply(afterLaunch(await sessionStore.load()));
   }, [apply, sessionStore]);
 
+  // Apple shares the name only on someone's first sign-in. If Kin can't
+  // complete that one, the name is kept for the next attempt.
+  const nameFromApple = useRef<string | undefined>(undefined);
+
   const signInWithApple = useCallback(async () => {
     const credential = await appleSignIn.signIn();
     if (!credential.ok) return credential;
+    nameFromApple.current = credential.value.givenName ?? nameFromApple.current;
 
     const signedIn = await api.signIn({
       provider: "apple",
       identityToken: credential.value.identityToken,
     });
-    if (!signedIn.ok) return err(signInProblem(signedIn.error));
+    if (!signedIn.ok) return signedIn;
 
     const { sessionToken } = signedIn.value;
     await sessionStore.save(sessionToken);
-    await apply({ kind: "check", sessionToken }, credential.value.givenName);
+    await apply(afterSignIn(sessionToken, nameFromApple.current));
+    nameFromApple.current = undefined;
     return ok(undefined);
   }, [api, appleSignIn, apply, sessionStore]);
 

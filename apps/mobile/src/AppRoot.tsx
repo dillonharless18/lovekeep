@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DepsProvider, type Deps } from "./deps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
+import { ui } from "./ui/styles";
 
 export type { Deps };
 
@@ -26,7 +27,7 @@ const Screens = () => {
       <View style={styles.centered}>
         <Text style={styles.message}>{t("common.unreachable")}</Text>
         <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-          <Text style={styles.retryLabel}>{t("common.retry")}</Text>
+          <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
         </Pressable>
       </View>
     );
@@ -62,6 +63,5 @@ export const AppRoot = ({ deps }: { deps: Deps }) => (
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 },
   message: { fontSize: 17, textAlign: "center" },
-  retry: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8, backgroundColor: "#222" },
-  retryLabel: { color: "#fff", fontSize: 17 },
+  retry: { ...ui.button, paddingHorizontal: 20 },
 });

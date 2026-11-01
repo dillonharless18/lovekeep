@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDeps } from "../deps";
+import { signInMessage } from "../session/core";
 import { useSession } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 
@@ -22,8 +23,7 @@ export const SignInScreen = () => {
   const signIn = async () => {
     setMessage(undefined);
     const result = await signInWithApple();
-    if (result.ok || result.error === "cancelled") return;
-    setMessage(result.error === "unreachable" ? "common.unreachable" : "signIn.failed");
+    if (!result.ok) setMessage(signInMessage(result.error));
   };
 
   const shown = available === false ? "signIn.unavailable" : message;

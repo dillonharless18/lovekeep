@@ -17,6 +17,22 @@ export const describeSessionsRepository = (
       expect(await repository.findIdentity("token-for-alex")).toEqual(alex);
     });
 
+    it("keeps only an identity's newest sessions, leaving other identities alone", async () => {
+      const repository = await makeRepository();
+      const sam = { provider: "apple", subject: "apple-sam" } as const;
+      await repository.save("alex-1", alex);
+      await repository.save("sam-1", sam);
+      await repository.save("alex-2", alex);
+      await repository.save("alex-3", alex);
+
+      await repository.keepNewest(alex, 2);
+
+      expect(await repository.findIdentity("alex-1")).toBeUndefined();
+      expect(await repository.findIdentity("alex-2")).toEqual(alex);
+      expect(await repository.findIdentity("alex-3")).toEqual(alex);
+      expect(await repository.findIdentity("sam-1")).toEqual(sam);
+    });
+
     it("finds nothing for a token it never issued", async () => {
       const repository = await makeRepository();
       await repository.save("token-for-alex", alex);

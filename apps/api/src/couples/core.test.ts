@@ -1,9 +1,10 @@
 import { CoupleId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { ExternalIdentity } from "../sessions/core";
-import { setUpCouple, toCoupleView, updateCouple, type Couple } from "./core";
+import type { Identity } from "../sessions/core";
+import { afterCoupleCreated, setUpCouple, toCoupleView, updateCouple, type Couple } from "./core";
+import { err, ok } from "@kin/shared";
 
-const alexIdentity: ExternalIdentity = { provider: "apple", subject: "apple-alex" };
+const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
 
 const ids = {
   coupleId: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -90,7 +91,7 @@ describe("updateCouple", () => {
 
 describe("toCoupleView", () => {
   it("marks the Member the viewer is linked to as you, wherever they sit", () => {
-    const samIdentity: ExternalIdentity = { provider: "apple", subject: "apple-sam" };
+    const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
     const bothLinked: Couple = {
       id: ids.coupleId,
       language: "en",
@@ -104,5 +105,29 @@ describe("toCoupleView", () => {
       { id: ids.yourMemberId, name: "Alex", linked: true, you: false },
       { id: ids.partnerMemberId, name: "Sam", linked: true, you: true },
     ]);
+  });
+});
+
+describe("afterCoupleCreated", () => {
+  const alexAndSam: Couple = {
+    id: ids.coupleId,
+    language: "en",
+    members: [
+      { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
+      { id: ids.partnerMemberId, name: "Sam" },
+    ],
+  };
+
+  it("returns the new Couple as the creator sees it", () => {
+    expect(afterCoupleCreated(ok(undefined), alexAndSam, alexIdentity)).toEqual({
+      ok: true,
+      value: toCoupleView(alexAndSam, alexIdentity),
+    });
+  });
+
+  it("reports the Couple already set up when a racing setup linked the identity first", () => {
+    expect(
+      afterCoupleCreated(err("identity-already-linked"), alexAndSam, alexIdentity),
+    ).toEqual({ ok: false, error: "couple-already-set-up" });
   });
 });

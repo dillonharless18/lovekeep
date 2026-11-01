@@ -1,6 +1,6 @@
-import { CoupleSetup } from "@kin/shared";
 import { useSession } from "../session/SessionProvider";
-import { CoupleForm, problemWith } from "./CoupleForm";
+import { CoupleForm } from "./CoupleForm";
+import { setupFrom } from "./core";
 
 export const SetupScreen = () => {
   const { state, setUpCouple } = useSession();
@@ -13,15 +13,10 @@ export const SetupScreen = () => {
       showLanguage
       initial={{ yourName: suggestedName ?? "", partnerName: "", partnerEmail: "", language: "en" }}
       submit={async (values) => {
-        const setup = CoupleSetup.safeParse({
-          yourName: values.yourName,
-          partnerName: values.partnerName,
-          ...(values.partnerEmail.trim() ? { partnerEmail: values.partnerEmail } : {}),
-          language: values.language,
-        });
-        if (!setup.success) return problemWith(setup.error.issues);
+        const setup = setupFrom(values);
+        if (!setup.ok) return setup.error;
 
-        const saved = await setUpCouple(setup.data);
+        const saved = await setUpCouple(setup.value);
         return saved.ok ? undefined : "common.unreachable";
       }}
     />

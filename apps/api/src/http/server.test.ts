@@ -72,6 +72,22 @@ describe("POST /sessions", () => {
     expect(response.json()).toEqual({ error: "invalid-identity-token" });
   });
 
+  it("limits how often one caller can try to sign in", async () => {
+    const { server } = makeTestServer();
+    const attempt = () =>
+      server.inject({
+        method: "POST",
+        url: "/sessions",
+        payload: { provider: "apple", identityToken: "forged" },
+      });
+
+    for (let i = 0; i < 10; i++) expect((await attempt()).statusCode).toBe(401);
+    const limited = await attempt();
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: "rate-limited" });
+  });
+
   it("returns 400 for a malformed request", async () => {
     const { server } = makeTestServer();
 
@@ -79,6 +95,51 @@ describe("POST /sessions", () => {
       method: "POST",
       url: "/sessions",
       payload: { provider: "myspace", identityToken: "" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+describe("unexpected failures", () => {
+  it("answer 500 with a generic error, revealing nothing about the cause", async () => {
+    const databaseDown = {
+      ...makeFakeSessionsRepository(),
+      findIdentity: async () => {
+        throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
+      },
+    };
+    const server = buildServer({
+      sessions: makeSessions({
+        identityVerifier: makeFakeIdentityVerifier(),
+        tokenGenerator: makeFakeTokenGenerator(),
+        sessionsRepository: databaseDown,
+      }),
+      couples: makeCouples({
+        couplesRepository: makeFakeCouplesRepository(),
+        idGenerator: makeFakeIdGenerator(),
+      }),
+    });
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/couple",
+      headers: { authorization: "Bearer session-token-1" },
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "internal" });
+  });
+
+  it("answer a body that isn't JSON with 400 invalid-request", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      headers: { "content-type": "application/json" },
+      payload: "{not json",
     });
 
     expect(response.statusCode).toBe(400);

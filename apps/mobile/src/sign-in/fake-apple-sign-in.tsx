@@ -3,22 +3,28 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text } from "react-native";
 import type { AppleCredential, AppleSignIn } from "./ports";
 
-// Answers every sign-in with the given outcome. Tests use it, and so does the
-// app's fake sign-in mode against the all-fakes backend.
+// Answers sign-ins with the given outcomes in order, repeating the last one.
+// Tests use it, and so does the app's fake sign-in mode against the all-fakes
+// backend.
 export const makeFakeAppleSignIn = (
-  outcome: Result<AppleCredential, "cancelled" | "failed">,
-): AppleSignIn => ({
-  isAvailable: async () => true,
-  signIn: async () => outcome,
-  Button: ({ onPress }) => {
-    const { t } = useTranslation();
-    return (
-      <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
-        <Text style={styles.label}>{t("signIn.withApple")}</Text>
-      </Pressable>
-    );
-  },
-});
+  first: Result<AppleCredential, "cancelled" | "failed">,
+  ...later: Result<AppleCredential, "cancelled" | "failed">[]
+): AppleSignIn => {
+  const outcomes = [first, ...later];
+  let attempts = 0;
+  return {
+    isAvailable: async () => true,
+    signIn: async () => outcomes[Math.min(attempts++, outcomes.length - 1)] ?? first,
+    Button: ({ onPress }) => {
+      const { t } = useTranslation();
+      return (
+        <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
+          <Text style={styles.label}>{t("signIn.withApple")}</Text>
+        </Pressable>
+      );
+    },
+  };
+};
 
 const styles = StyleSheet.create({
   button: {

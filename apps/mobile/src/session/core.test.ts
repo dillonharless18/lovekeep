@@ -1,5 +1,5 @@
 import { CoupleId, err, MemberId, ok, type CoupleView } from "@kin/shared";
-import { afterCoupleLoaded, afterCoupleSaved, afterLaunch, signInProblem } from "./core";
+import { afterCoupleLoaded, afterCoupleSaved, afterLaunch, afterSignIn, signInMessage } from "./core";
 
 const alexAndSam: CoupleView = {
   id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -80,12 +80,33 @@ describe("afterCoupleSaved", () => {
   );
 });
 
-describe("signInProblem", () => {
-  it("says sign-in failed when Kin refuses the Apple token", () => {
-    expect(signInProblem("invalid-identity-token")).toBe("failed");
+describe("afterSignIn", () => {
+  it("checks the new session, carrying Apple's suggested name along", () => {
+    expect(afterSignIn("session-1", "Alex")).toEqual({
+      kind: "check",
+      sessionToken: "session-1",
+      suggestedName: "Alex",
+    });
   });
 
+  it("checks the new session without a name when Apple didn't send one", () => {
+    expect(afterSignIn("session-1", undefined)).toEqual({ kind: "check", sessionToken: "session-1" });
+  });
+});
+
+describe("signInMessage", () => {
+  it("says nothing when the person cancelled", () => {
+    expect(signInMessage("cancelled")).toBeUndefined();
+  });
+
+  it.each(["failed", "invalid-identity-token"] as const)(
+    "says sign-in didn't work when %s",
+    (error) => {
+      expect(signInMessage(error)).toBe("signIn.failed");
+    },
+  );
+
   it("says Kin can't be reached when it can't", () => {
-    expect(signInProblem("unreachable")).toBe("unreachable");
+    expect(signInMessage("unreachable")).toBe("common.unreachable");
   });
 });

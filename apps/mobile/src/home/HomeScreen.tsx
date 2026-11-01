@@ -1,17 +1,18 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { youAndPartner } from "../couple/core";
 import { useCouple } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
-  const [first, second] = useCouple().members;
+  const { you, partner } = youAndPartner(useCouple());
 
   return (
-    <View style={styles.container}>
+    <View style={[ui.screen, styles.container]}>
       <Text style={styles.title}>
-        {t("home.welcome", { first: first.name, second: second.name })}
+        {t("home.welcome", { first: you.name, second: partner.name })}
       </Text>
       <Pressable accessibilityRole="button" onPress={() => router.push("/couple")}>
         <Text style={ui.link}>{t("home.editCouple")}</Text>
@@ -27,7 +28,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
     gap: 16,
-    backgroundColor: "#fff",
   },
   title: { fontSize: 24, textAlign: "center" },
 });

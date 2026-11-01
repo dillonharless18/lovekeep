@@ -49,6 +49,7 @@ export const translations = {
       continue: "Continue",
       save: "Save",
       namesRequired: "Please enter both names.",
+      nameTooLong: "Names can be at most 50 characters.",
       emailInvalid: "That email address doesn't look right.",
     },
     home: {

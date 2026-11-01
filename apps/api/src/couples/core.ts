@@ -10,7 +10,7 @@ import {
   type MemberView,
   type Result,
 } from "@kin/shared";
-import { sameIdentity, type ExternalIdentity } from "../sessions/core";
+import { sameIdentity, type Identity } from "../sessions/core";
 
 // A Member with an identity is linked (signed in on their own device);
 // without one, unlinked.
@@ -18,7 +18,7 @@ export type Member = {
   readonly id: MemberId;
   readonly name: string;
   readonly email?: string;
-  readonly identity?: ExternalIdentity;
+  readonly identity?: Identity;
 };
 
 export type Couple = {
@@ -36,7 +36,7 @@ export type NewCoupleIds = {
 export const setUpCouple = (input: {
   readonly existing: Couple | undefined;
   readonly ids: NewCoupleIds;
-  readonly identity: ExternalIdentity;
+  readonly identity: Identity;
   readonly setup: CoupleSetup;
 }): Result<Couple, "couple-already-set-up"> => {
   const { existing, ids, identity, setup } = input;
@@ -61,13 +61,13 @@ const withEmail = (member: Member, email: string | null | undefined): Member => 
   return email === null ? rest : { ...rest, email };
 };
 
-export const isLinkedTo = (member: Member, identity: ExternalIdentity) =>
+export const isLinkedTo = (member: Member, identity: Identity) =>
   member.identity !== undefined && sameIdentity(member.identity, identity);
 
 // "You" is whichever Member the signed-in identity belongs to.
 export const updateCouple = (
   couple: Couple,
-  identity: ExternalIdentity,
+  identity: Identity,
   changes: CoupleChanges,
 ): Couple => {
   const youAreFirst = isLinkedTo(couple.members[0], identity);
@@ -92,7 +92,7 @@ export const updateCouple = (
   };
 };
 
-const toMemberView = (member: Member, viewer: ExternalIdentity): MemberView => ({
+const toMemberView = (member: Member, viewer: Identity): MemberView => ({
   id: member.id,
   name: member.name,
   ...(member.email === undefined ? {} : { email: member.email }),
@@ -101,7 +101,7 @@ const toMemberView = (member: Member, viewer: ExternalIdentity): MemberView => (
 });
 
 // The Couple as the signed-in viewer sees it: their own Member is "you".
-export const toCoupleView = (couple: Couple, viewer: ExternalIdentity): CoupleView => ({
+export const toCoupleView = (couple: Couple, viewer: Identity): CoupleView => ({
   id: couple.id,
   language: couple.language,
   members: [
@@ -109,3 +109,12 @@ export const toCoupleView = (couple: Couple, viewer: ExternalIdentity): CoupleVi
     toMemberView(couple.members[1], viewer),
   ],
 });
+
+// After the repository stores a new Couple. A setup racing this one may have
+// linked the identity first; the creator then already has a Couple.
+export const afterCoupleCreated = (
+  stored: Result<void, "identity-already-linked">,
+  couple: Couple,
+  creator: Identity,
+): Result<CoupleView, "couple-already-set-up"> =>
+  stored.ok ? ok(toCoupleView(couple, creator)) : err("couple-already-set-up");

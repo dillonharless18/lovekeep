@@ -5,7 +5,7 @@ import type { ServerDeps } from "../http/server";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
-import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
+import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeSessions } from "../sessions/shell";
 
 // Every port faked and in memory: local app development and the end-to-end
@@ -18,7 +18,9 @@ export const composeWithFakes = (): ServerDeps => {
   return {
     sessions: makeSessions({
       identityVerifier,
-      tokenGenerator: makeFakeTokenGenerator(),
+      // Real random tokens: this backend can be reachable from the local
+      // network, where sequential fake tokens would be guessable.
+      tokenGenerator: makeCryptoTokenGenerator(),
       sessionsRepository: makeFakeSessionsRepository(),
     }),
     couples: makeCouples({

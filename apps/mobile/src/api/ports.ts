@@ -7,22 +7,26 @@ import type {
   SignInResponse,
 } from "@kin/shared";
 
-// "signed-out": the API no longer accepts this session token.
-type Failure = "signed-out" | "unreachable";
+import type {
+  LoadCoupleError,
+  SetUpCoupleError,
+  SignInError,
+  UpdateCoupleError,
+} from "./errors";
 
 export type KinApi = {
   readonly signIn: (
     request: SignInRequest,
-  ) => Promise<Result<SignInResponse, "invalid-identity-token" | "unreachable">>;
+  ) => Promise<Result<SignInResponse, SignInError>>;
   readonly getCouple: (
     sessionToken: string,
-  ) => Promise<Result<CoupleView, "couple-not-set-up" | Failure>>;
+  ) => Promise<Result<CoupleView, LoadCoupleError>>;
   readonly setUpCouple: (
     sessionToken: string,
     setup: CoupleSetup,
-  ) => Promise<Result<CoupleView, "couple-already-set-up" | Failure>>;
+  ) => Promise<Result<CoupleView, SetUpCoupleError>>;
   readonly updateCouple: (
     sessionToken: string,
     changes: CoupleChanges,
-  ) => Promise<Result<CoupleView, "couple-not-set-up" | Failure>>;
+  ) => Promise<Result<CoupleView, UpdateCoupleError>>;
 };

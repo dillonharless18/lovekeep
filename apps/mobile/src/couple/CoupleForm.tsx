@@ -4,15 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ui } from "../ui/styles";
-
-export type CoupleFormValues = {
-  readonly yourName: string;
-  readonly partnerName: string;
-  readonly partnerEmail: string;
-  readonly language: Language;
-};
-
-export type CoupleFormProblem = "couple.namesRequired" | "couple.emailInvalid" | "common.unreachable";
+import type { CoupleFormProblem, CoupleFormValues } from "./core";
 
 // The form behind both setup and editing. `submit` checks and saves the
 // values, answering with the problem to show if it couldn't.
@@ -90,11 +82,3 @@ export const CoupleForm = (props: {
     </SafeAreaView>
   );
 };
-
-// Maps a failed parse of the form's values to the problem to show.
-export const problemWith = (
-  issues: readonly { readonly path: readonly PropertyKey[] }[],
-): CoupleFormProblem =>
-  issues.some((issue) => issue.path[0] === "partnerEmail")
-    ? "couple.emailInvalid"
-    : "couple.namesRequired";

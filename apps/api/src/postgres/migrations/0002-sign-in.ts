@@ -51,8 +51,10 @@ export const up = async (db: Kysely<unknown>) => {
     .addColumn("token_hash", "text", (column) => column.primaryKey())
     .addColumn("identity_provider", "text", (column) => column.notNull())
     .addColumn("identity_subject", "text", (column) => column.notNull())
+    // clock_timestamp, not now(): sessions saved in one transaction still
+    // get distinct, ordered times, which keepNewest relies on.
     .addColumn("created_at", "timestamptz", (column) =>
-      column.notNull().defaultTo(sql`now()`),
+      column.notNull().defaultTo(sql`clock_timestamp()`),
     )
     .execute();
 };

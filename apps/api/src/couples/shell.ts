@@ -7,8 +7,8 @@ import {
   type Result,
 } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
-import type { ExternalIdentity } from "../sessions/core";
-import { setUpCouple, toCoupleView, updateCouple } from "./core";
+import type { Identity } from "../sessions/core";
+import { afterCoupleCreated, setUpCouple, toCoupleView, updateCouple } from "./core";
 import type { CouplesRepository } from "./ports";
 
 export type CouplesDeps = {
@@ -21,7 +21,7 @@ export type CouplesDeps = {
 // Couple's data.
 export const makeCouples = (deps: CouplesDeps) => ({
   setUpCouple: async (
-    identity: ExternalIdentity,
+    identity: Identity,
     setup: CoupleSetup,
   ): Promise<Result<CoupleView, "couple-already-set-up">> => {
     const created = setUpCouple({
@@ -36,22 +36,19 @@ export const makeCouples = (deps: CouplesDeps) => ({
     });
     if (!created.ok) return created;
 
-    // A setup racing this one may have linked the identity since it was
-    // loaded; the repository has the final say.
     const stored = await deps.couplesRepository.create(created.value);
-    if (!stored.ok) return err("couple-already-set-up");
-    return ok(toCoupleView(created.value, identity));
+    return afterCoupleCreated(stored, created.value, identity);
   },
 
   getCoupleFor: async (
-    identity: ExternalIdentity,
+    identity: Identity,
   ): Promise<Result<CoupleView, "couple-not-set-up">> => {
     const couple = await deps.couplesRepository.findByIdentity(identity);
     return couple ? ok(toCoupleView(couple, identity)) : err("couple-not-set-up");
   },
 
   updateCoupleFor: async (
-    identity: ExternalIdentity,
+    identity: Identity,
     changes: CoupleChanges,
   ): Promise<Result<CoupleView, "couple-not-set-up">> => {
     const couple = await deps.couplesRepository.findByIdentity(identity);
