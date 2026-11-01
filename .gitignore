@@ -1,9 +1,39 @@
+# Planning docs stay local (see the global CLAUDE.md).
 local_documentation/
+
+# Dependencies and build output
 node_modules/
 dist/
+build/
 coverage/
 .expo/
 *.tsbuildinfo
+.eslintcache
+
+# Environment and secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p8
+*.p12
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test and tooling output
+test-results/
+playwright-report/
+.maestro/output/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
