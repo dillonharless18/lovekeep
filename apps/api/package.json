@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "KIN_ADAPTERS=fakes tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "dev:phone": "KIN_ADAPTERS=fakes KIN_LISTEN_ON_NETWORK=1 tsx watch src/main.ts"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.1",
@@ -19,9 +20,12 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^11.2.1",
     "@kin/shared": "*",
     "fastify": "^5.12.7",
+    "jose": "^6.2.13",
     "kysely": "^0.29.7",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   }
 }

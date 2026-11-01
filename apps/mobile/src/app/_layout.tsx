@@ -1,7 +1,7 @@
 import { getLocales } from "expo-localization";
-import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import { AppRoot } from "../AppRoot";
+import { deps } from "../composition";
 import { initI18n } from "../i18n";
 
 export default function RootLayout() {
@@ -13,10 +13,5 @@ export default function RootLayout() {
 
   if (!i18nReady) return null;
 
-  return (
-    <>
-      <Stack screenOptions={{ headerShown: false }} />
-      <StatusBar style="auto" />
-    </>
-  );
+  return <AppRoot deps={deps} />;
 }

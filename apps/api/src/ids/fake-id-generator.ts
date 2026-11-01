@@ -1,0 +1,14 @@
+import { CoupleId, MemberId } from "@kin/shared";
+import type { IdGenerator } from "./ports";
+
+// Predictable ids from one shared sequence: ...0001, ...0002, and so on.
+export const makeFakeIdGenerator = (): IdGenerator => {
+  let issued = 0;
+  const next = () =>
+    `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
+
+  return {
+    newCoupleId: () => CoupleId.parse(next()),
+    newMemberId: () => MemberId.parse(next()),
+  };
+};

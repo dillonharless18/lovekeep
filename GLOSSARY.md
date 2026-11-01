@@ -4,6 +4,9 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 
 - **Couple**: the household unit. It owns every piece of data and one subscription.
 - **Member**: one of the two people in a Couple. A Member is either **linked** (signed in on their own device) or **unlinked** (a name and an optional email, with no app account).
+- **You** and **Partner**: relative to whoever is signed in. "You" is the Member the signed-in person is; "Partner" is the other Member.
+- **Identity**: who someone is as an identity provider (Apple, later Google) vouches for it: the provider plus a stable subject. A Member linked to an Identity is a linked Member.
+- **Session**: a sign-in on one device, held as a session token. A Session belongs to an Identity, not to a Member, so it exists before the Couple is set up.
 - **Recording Member**: the Member whose phone records a given Meeting.
 - **Meeting**: one weekly session. Its states: scheduled → in progress → uploaded → processing → summarized (or failed).
 - **Meeting Schedule**: the Couple's recurring weekly slot, from which Meetings are generated.

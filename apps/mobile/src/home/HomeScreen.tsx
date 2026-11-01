@@ -1,49 +1,22 @@
-import type { CoupleId, CoupleView } from "@kin/shared";
-import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
-import type { KinApi } from "../api/ports";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { youAndPartner } from "../couple/core";
+import { useCouple } from "../session/SessionProvider";
+import { ui } from "../ui/styles";
 
-type Props = {
-  readonly api: KinApi;
-  readonly coupleId: CoupleId;
-};
-
-type State =
-  | { readonly status: "loading" }
-  | { readonly status: "loaded"; readonly couple: CoupleView }
-  | { readonly status: "failed" };
-
-export const HomeScreen = ({ api, coupleId }: Props) => {
+export const HomeScreen = () => {
   const { t } = useTranslation();
-  const [state, setState] = useState<State>({ status: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    api.getCouple(coupleId).then((result) => {
-      if (cancelled) return;
-      setState(
-        result.ok
-          ? { status: "loaded", couple: result.value }
-          : { status: "failed" },
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, coupleId]);
+  const { you, partner } = youAndPartner(useCouple());
 
   return (
-    <View style={styles.container}>
+    <View style={[ui.screen, styles.container]}>
       <Text style={styles.title}>
-        {state.status === "loading" && t("home.loading")}
-        {state.status === "loaded" &&
-          t("home.welcome", {
-            first: state.couple.memberNames[0],
-            second: state.couple.memberNames[1],
-          })}
-        {state.status === "failed" && t("home.unreachable")}
+        {t("home.welcome", { you: you.name, partner: partner.name })}
       </Text>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/couple")}>
+        <Text style={ui.link}>{t("home.editCouple")}</Text>
+      </Pressable>
     </View>
   );
 };
@@ -54,6 +27,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
+    gap: 16,
   },
   title: { fontSize: 24, textAlign: "center" },
 });

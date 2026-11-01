@@ -1,5 +1,6 @@
-import type { CoupleId } from "@kin/shared";
-import type { Couple } from "./core";
+import { err, ok, type CoupleId } from "@kin/shared";
+import type { Identity } from "../sessions/core";
+import { isLinkedTo, type Couple } from "./core";
 import type { CouplesRepository } from "./ports";
 
 export const makeFakeCouplesRepository = (
@@ -9,8 +10,20 @@ export const makeFakeCouplesRepository = (
     seed.map((couple) => [couple.id, couple]),
   );
 
+  const findByIdentity = async (identity: Identity) =>
+    [...couples.values()].find((couple) =>
+      couple.members.some((member) => isLinkedTo(member, identity)),
+    );
+
   return {
-    findById: async (id) => couples.get(id),
+    findByIdentity,
+    create: async (couple) => {
+      for (const { identity } of couple.members) {
+        if (identity && (await findByIdentity(identity))) return err("identity-already-linked");
+      }
+      couples.set(couple.id, couple);
+      return ok(undefined);
+    },
     save: async (couple) => {
       couples.set(couple.id, couple);
     },
