@@ -19,7 +19,7 @@ const alexAndSam = {
 const makeTestServer = (
   options: {
     readonly sessionsRepository?: ReturnType<typeof makeFakeSessionsRepository>;
-    readonly trustProxy?: number;
+    readonly trustedProxies?: readonly string[];
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -36,7 +36,7 @@ const makeTestServer = (
       couplesRepository: makeFakeCouplesRepository(),
       idGenerator: makeFakeIdGenerator(),
     }),
-  }, options.trustProxy === undefined ? {} : { trustProxy: options.trustProxy });
+  }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
   const signIn = async (identityToken: string) => {
     const response = await server.inject({
@@ -95,20 +95,36 @@ describe("POST /sessions", () => {
     expect(limited.json()).toEqual({ error: "rate-limited" });
   });
 
-  it("limits each caller behind a trusted proxy separately", async () => {
-    const { server } = makeTestServer({ trustProxy: 1 });
-    const attemptFrom = (caller: string) =>
+  describe("behind a trusted proxy", () => {
+    const attempt = (server: ReturnType<typeof makeTestServer>["server"], from: string, forwardedFor: string) =>
       server.inject({
         method: "POST",
         url: "/sessions",
-        headers: { "x-forwarded-for": caller },
+        remoteAddress: from,
+        headers: { "x-forwarded-for": forwardedFor },
         payload: { provider: "apple", identityToken: "forged" },
       });
 
-    for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) await attemptFrom("203.0.113.1");
+    it("limits each caller the proxy forwards separately", async () => {
+      const { server } = makeTestServer({ trustedProxies: ["10.0.0.0/8"] });
 
-    expect((await attemptFrom("203.0.113.1")).statusCode).toBe(429);
-    expect((await attemptFrom("203.0.113.2")).statusCode).toBe(401);
+      for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
+        await attempt(server, "10.0.0.7", "203.0.113.1");
+      }
+
+      expect((await attempt(server, "10.0.0.7", "203.0.113.1")).statusCode).toBe(429);
+      expect((await attempt(server, "10.0.0.7", "203.0.113.2")).statusCode).toBe(401);
+    });
+
+    it("ignores X-Forwarded-For from a caller that isn't the proxy", async () => {
+      const { server } = makeTestServer({ trustedProxies: ["10.0.0.0/8"] });
+
+      for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
+        await attempt(server, "198.51.100.9", `203.0.113.${i}`);
+      }
+
+      expect((await attempt(server, "198.51.100.9", "203.0.113.99")).statusCode).toBe(429);
+    });
   });
 
   it("returns 400 for a malformed request", async () => {

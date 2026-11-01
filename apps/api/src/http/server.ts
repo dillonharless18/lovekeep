@@ -19,19 +19,20 @@ export type ServerDeps = {
 const bearerToken = (authorization: string | undefined) =>
   authorization?.match(/^Bearer (\S+)$/)?.[1];
 
-// Per caller (their IP address, as seen through any trusted proxies).
+// Per caller: their IP address, as reported by a trusted proxy when the
+// request came through one.
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
 
 export const buildServer = (
   deps: ServerDeps,
-  // Proxy hops to trust for the caller's address; none unless deployed
-  // behind one, since a trusted X-Forwarded-For could be spoofed otherwise.
-  options: { readonly trustProxy?: number } = {},
+  // The proxies whose X-Forwarded-For is believed, by address or CIDR range.
+  // None unless deployed behind one; anyone else's header is ignored.
+  options: { readonly trustedProxies?: readonly string[] } = {},
 ) => {
-  const hops = options.trustProxy ?? 0;
-  // Trust the first `hops` addresses in the chain: the proxies in front of us.
-  const server = Fastify({ trustProxy: (_address: string, hop: number) => hop < hops });
+  const server = Fastify(
+    options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
+  );
 
   // Callers learn only that something failed. Malformed requests (bad JSON,
   // say) are their fault; anything else is ours, and its detail stays in the
@@ -73,6 +74,9 @@ export const buildServer = (
     const identities = new WeakMap<FastifyRequest, Identity>();
 
     // Before the session check, so callers with invalid tokens are limited too.
+    // It also marks each request as checked, so a route in this scope can't
+    // set a tighter `config.rateLimit`: give such a route a child scope with
+    // its own rateLimit() hook instead.
     signedIn.addHook(
       "onRequest",
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),

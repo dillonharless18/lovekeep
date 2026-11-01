@@ -30,18 +30,24 @@ describe("readConfig", () => {
     expect(() => readConfig({ KIN_ADAPTERS: "fakes", PORT: port })).toThrow(/PORT/);
   });
 
-  it("trusts the given number of proxy hops when deployed behind a proxy", () => {
-    expect(readConfig({ ...postgres, KIN_TRUSTED_PROXY_HOPS: "1" })).toMatchObject({
-      trustProxy: 1,
-    });
+  it("trusts the proxies it's given by address", () => {
+    expect(
+      readConfig({ ...postgres, KIN_TRUSTED_PROXIES: "10.0.0.0/8, 192.168.1.5" }),
+    ).toMatchObject({ trustedProxies: ["10.0.0.0/8", "192.168.1.5"] });
   });
 
-  it("trusts no proxy unless told how many hops", () => {
-    expect(readConfig(postgres)).not.toHaveProperty("trustProxy");
-    expect(() => readConfig({ ...postgres, KIN_TRUSTED_PROXY_HOPS: "true" })).toThrow(
-      /KIN_TRUSTED_PROXY_HOPS/,
-    );
+  it("trusts no proxy unless given its addresses", () => {
+    expect(readConfig(postgres)).not.toHaveProperty("trustedProxies");
   });
+
+  it.each(["true", "1", "everything", "10.0.0.0/99"])(
+    "refuses a trusted proxy of %s, which isn't an address or range",
+    (value) => {
+      expect(() => readConfig({ ...postgres, KIN_TRUSTED_PROXIES: value })).toThrow(
+        /KIN_TRUSTED_PROXIES/,
+      );
+    },
+  );
 
   it("refuses the all-fakes API in production", () => {
     expect(() => readConfig({ KIN_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
