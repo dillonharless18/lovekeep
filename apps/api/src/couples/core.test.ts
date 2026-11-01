@@ -1,4 +1,4 @@
-import { CoupleId } from "@huddle/shared";
+import { CoupleId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { toCoupleView } from "./core";
 

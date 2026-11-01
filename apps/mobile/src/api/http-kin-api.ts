@@ -1,7 +1,7 @@
-import { CoupleView, err, ok } from "@huddle/shared";
-import type { HuddleApi } from "./ports";
+import { CoupleView, err, ok } from "@kin/shared";
+import type { KinApi } from "./ports";
 
-export const makeHttpHuddleApi = (baseUrl: string): HuddleApi => ({
+export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   getCouple: async (coupleId) => {
     try {
       const response = await fetch(`${baseUrl}/couples/${coupleId}`);

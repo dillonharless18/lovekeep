@@ -5,7 +5,7 @@ export const translations = {
     home: {
       loading: "Loading…",
       welcome: "Welcome, {{first}} & {{second}}",
-      unreachable: "We couldn't reach Huddle. Please try again.",
+      unreachable: "We couldn't reach Kin. Please try again.",
     },
   },
 } as const;

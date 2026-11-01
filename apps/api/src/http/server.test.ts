@@ -1,4 +1,4 @@
-import { CoupleId, CoupleView } from "@huddle/shared";
+import { CoupleId, CoupleView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Couple } from "../couples/core";
 import { makeFakeCouplesRepository } from "../couples/fake-couples-repository";

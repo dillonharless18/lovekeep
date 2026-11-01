@@ -1,4 +1,4 @@
-import { translations, type Language } from "@huddle/shared";
+import { translations, type Language } from "@kin/shared";
 import { createInstance } from "i18next";
 import { initReactI18next } from "react-i18next";
 

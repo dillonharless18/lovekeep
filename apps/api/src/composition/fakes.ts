@@ -1,4 +1,4 @@
-import { DEMO_COUPLE_ID } from "@huddle/shared";
+import { DEMO_COUPLE_ID } from "@kin/shared";
 import { makeFakeCouplesRepository } from "../couples/fake-couples-repository";
 import { makeCouples } from "../couples/shell";
 import type { ServerDeps } from "../http/server";

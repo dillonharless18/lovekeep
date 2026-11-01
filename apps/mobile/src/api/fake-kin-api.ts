@@ -1,10 +1,10 @@
-import { err, ok, type CoupleView } from "@huddle/shared";
-import type { HuddleApi } from "./ports";
+import { err, ok, type CoupleView } from "@kin/shared";
+import type { KinApi } from "./ports";
 
-export const makeFakeHuddleApi = (state: {
+export const makeFakeKinApi = (state: {
   readonly couples: readonly CoupleView[];
   readonly unreachable?: boolean;
-}): HuddleApi => ({
+}): KinApi => ({
   getCouple: async (coupleId) => {
     if (state.unreachable) return err("unreachable");
     const couple = state.couples.find(({ id }) => id === coupleId);

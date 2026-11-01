@@ -1,11 +1,11 @@
-import type { CoupleId, CoupleView } from "@huddle/shared";
+import type { CoupleId, CoupleView } from "@kin/shared";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
-import type { HuddleApi } from "../api/ports";
+import type { KinApi } from "../api/ports";
 
 type Props = {
-  readonly api: HuddleApi;
+  readonly api: KinApi;
   readonly coupleId: CoupleId;
 };
 

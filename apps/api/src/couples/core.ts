@@ -1,4 +1,4 @@
-import type { CoupleId, CoupleView } from "@huddle/shared";
+import type { CoupleId, CoupleView } from "@kin/shared";
 
 export type Member = {
   readonly name: string;

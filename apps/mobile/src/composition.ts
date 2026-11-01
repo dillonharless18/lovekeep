@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { makeHttpHuddleApi } from "./api/http-huddle-api";
+import { makeHttpKinApi } from "./api/http-kin-api";
 
 // In development the API runs on the same computer as the Expo dev server,
 // so reuse the address the phone already reached that server on.
@@ -8,4 +8,4 @@ const apiUrl =
   process.env.EXPO_PUBLIC_API_URL ??
   `http://${devServerHost ?? "localhost"}:3000`;
 
-export const api = makeHttpHuddleApi(apiUrl);
+export const api = makeHttpKinApi(apiUrl);

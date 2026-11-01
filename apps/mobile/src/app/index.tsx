@@ -1,4 +1,4 @@
-import { DEMO_COUPLE_ID } from "@huddle/shared";
+import { DEMO_COUPLE_ID } from "@kin/shared";
 import { api } from "../composition";
 import { HomeScreen } from "../home/HomeScreen";
 

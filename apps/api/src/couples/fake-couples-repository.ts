@@ -1,4 +1,4 @@
-import type { CoupleId } from "@huddle/shared";
+import type { CoupleId } from "@kin/shared";
 import type { Couple } from "./core";
 import type { CouplesRepository } from "./ports";
 

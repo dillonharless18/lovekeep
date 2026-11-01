@@ -1,5 +1,5 @@
 {
-  "name": "@huddle/api",
+  "name": "@kin/api",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +19,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@huddle/shared": "*",
+    "@kin/shared": "*",
     "fastify": "^5.12.7",
     "kysely": "^0.29.7",
     "pg": "^8.23.1"

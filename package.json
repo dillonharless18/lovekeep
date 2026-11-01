@@ -1,5 +1,5 @@
 {
-  "name": "huddle",
+  "name": "kin",
   "private": true,
   "workspaces": [
     "packages/*",

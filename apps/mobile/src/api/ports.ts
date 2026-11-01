@@ -1,9 +1,9 @@
-import type { CoupleId, CoupleView, Result } from "@huddle/shared";
+import type { CoupleId, CoupleView, Result } from "@kin/shared";
 
-export type HuddleApiError = "couple-not-found" | "unreachable";
+export type KinApiError = "couple-not-found" | "unreachable";
 
-export type HuddleApi = {
+export type KinApi = {
   readonly getCouple: (
     coupleId: CoupleId,
-  ) => Promise<Result<CoupleView, HuddleApiError>>;
+  ) => Promise<Result<CoupleView, KinApiError>>;
 };

@@ -4,7 +4,7 @@ import {
   type CoupleId,
   type CoupleView,
   type Result,
-} from "@huddle/shared";
+} from "@kin/shared";
 import { toCoupleView } from "./core";
 import type { CouplesRepository } from "./ports";
 

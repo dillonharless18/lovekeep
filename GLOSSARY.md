@@ -1,6 +1,6 @@
 # Glossary
 
-Huddle's domain terms. Code, tests, tickets and docs use these terms in exactly these senses.
+Kin's domain terms. Code, tests, tickets and docs use these terms in exactly these senses.
 
 - **Couple**: the household unit. It owns every piece of data and one subscription.
 - **Member**: one of the two people in a Couple. A Member is either **linked** (signed in on their own device) or **unlinked** (a name and an optional email, with no app account).

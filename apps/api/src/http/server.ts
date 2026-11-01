@@ -1,4 +1,4 @@
-import { CoupleId, CoupleView } from "@huddle/shared";
+import { CoupleId, CoupleView } from "@kin/shared";
 import Fastify from "fastify";
 import type { Couples } from "../couples/shell";
 

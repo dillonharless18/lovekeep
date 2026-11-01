@@ -1,6 +1,6 @@
-import { CoupleId, type CoupleView } from "@huddle/shared";
+import { CoupleId, type CoupleView } from "@kin/shared";
 import { render, screen } from "@testing-library/react-native";
-import { makeFakeHuddleApi } from "../api/fake-huddle-api";
+import { makeFakeKinApi } from "../api/fake-kin-api";
 import { initI18n } from "../i18n";
 import { HomeScreen } from "./HomeScreen";
 
@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 describe("HomeScreen", () => {
   it("welcomes the Couple by name", async () => {
-    const api = makeFakeHuddleApi({ couples: [alexAndSam] });
+    const api = makeFakeKinApi({ couples: [alexAndSam] });
 
     await render(<HomeScreen api={api} coupleId={alexAndSam.id} />);
 
@@ -23,12 +23,12 @@ describe("HomeScreen", () => {
   });
 
   it("says so when the Couple can't be loaded", async () => {
-    const api = makeFakeHuddleApi({ couples: [], unreachable: true });
+    const api = makeFakeKinApi({ couples: [], unreachable: true });
 
     await render(<HomeScreen api={api} coupleId={alexAndSam.id} />);
 
     expect(
-      await screen.findByText("We couldn't reach Huddle. Please try again."),
+      await screen.findByText("We couldn't reach Kin. Please try again."),
     ).toBeOnTheScreen();
   });
 });
