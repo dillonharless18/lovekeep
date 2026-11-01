@@ -30,7 +30,7 @@ export const connectDatabase = (connectionString: string) =>
     }),
   });
 
-const migrations: Record<string, Migration> = {
+export const migrations: Record<string, Migration> = {
   "0001-couples": initialSchema,
   "0002-sign-in": signIn,
 };
