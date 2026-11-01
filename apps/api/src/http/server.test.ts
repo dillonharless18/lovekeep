@@ -1,53 +1,233 @@
-import { CoupleId, CoupleView } from "@kin/shared";
+import { CoupleView, SignInResponse } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Couple } from "../couples/core";
 import { makeFakeCouplesRepository } from "../couples/fake-couples-repository";
 import { makeCouples } from "../couples/shell";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
+import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
+import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
+import { makeSessions } from "../sessions/shell";
 import { buildServer } from "./server";
 
-const alexAndSam: Couple = {
-  id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  members: [{ name: "Alex" }, { name: "Sam" }],
+const alexAndSam = {
+  yourName: "Alex",
+  partnerName: "Sam",
+  partnerEmail: "sam@example.com",
+  language: "en",
 };
 
-const serverWith = (seed: readonly Couple[]) =>
-  buildServer({
+const makeTestServer = () => {
+  const identityVerifier = makeFakeIdentityVerifier();
+  identityVerifier.register("alex-apple-token", { provider: "apple", subject: "apple-alex" });
+  identityVerifier.register("jordan-apple-token", { provider: "apple", subject: "apple-jordan" });
+
+  const server = buildServer({
+    sessions: makeSessions({
+      identityVerifier,
+      tokenGenerator: makeFakeTokenGenerator(),
+      sessionsRepository: makeFakeSessionsRepository(),
+    }),
     couples: makeCouples({
-      couplesRepository: makeFakeCouplesRepository(seed),
+      couplesRepository: makeFakeCouplesRepository(),
+      idGenerator: makeFakeIdGenerator(),
     }),
   });
 
-describe("GET /couples/:coupleId", () => {
-  it("returns the Couple's view", async () => {
-    const response = await serverWith([alexAndSam]).inject({
-      method: "GET",
-      url: `/couples/${alexAndSam.id}`,
+  const signIn = async (identityToken: string) => {
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider: "apple", identityToken },
+    });
+    return { authorization: `Bearer ${SignInResponse.parse(response.json()).sessionToken}` };
+  };
+
+  return { server, signIn };
+};
+
+describe("POST /sessions", () => {
+  it("issues a session token for a verified identity token", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider: "apple", identityToken: "alex-apple-token" },
     });
 
     expect(response.statusCode).toBe(200);
-    expect(CoupleView.parse(response.json())).toEqual({
-      id: alexAndSam.id,
-      memberNames: ["Alex", "Sam"],
-    });
+    expect(SignInResponse.safeParse(response.json()).success).toBe(true);
   });
 
-  it("returns 404 for an unknown Couple", async () => {
-    const response = await serverWith([]).inject({
-      method: "GET",
-      url: "/couples/0d4b9c7e-3f2a-4e8b-a1c5-9e6f7a8b2d34",
+  it("returns 401 for an identity token Apple didn't sign", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider: "apple", identityToken: "forged" },
     });
 
-    expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({ error: "couple-not-found" });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: "invalid-identity-token" });
   });
 
-  it("returns 400 for a malformed Couple id", async () => {
-    const response = await serverWith([alexAndSam]).inject({
-      method: "GET",
-      url: "/couples/not-a-uuid",
+  it("returns 400 for a malformed request", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider: "myspace", identityToken: "" },
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toEqual({ error: "invalid-couple-id" });
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+describe("signed-in routes", () => {
+  it.each([
+    ["no session token", {}],
+    ["an unknown session token", { authorization: "Bearer made-up" }],
+  ])("return 401 with %s", async (_, headers) => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({ method: "GET", url: "/couple", headers });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: "not-signed-in" });
+  });
+});
+
+describe("/couple", () => {
+  it("returns 404 couple-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/couple",
+      headers: await signIn("alex-apple-token"),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "couple-not-set-up" });
+  });
+
+  it("sets up the Couple, then returns it", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    const created = await server.inject({
+      method: "POST",
+      url: "/couple",
+      headers,
+      payload: alexAndSam,
+    });
+    const loaded = await server.inject({ method: "GET", url: "/couple", headers });
+
+    expect(created.statusCode).toBe(201);
+    expect(loaded.statusCode).toBe(200);
+    const couple = CoupleView.parse(loaded.json());
+    expect(couple.members).toMatchObject([
+      { name: "Alex", linked: true },
+      { name: "Sam", email: "sam@example.com", linked: false },
+    ]);
+    expect(created.json()).toEqual(loaded.json());
+  });
+
+  it("returns 409 when the Couple is already set up", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await server.inject({ method: "POST", url: "/couple", headers, payload: alexAndSam });
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/couple",
+      headers,
+      payload: alexAndSam,
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "couple-already-set-up" });
+  });
+
+  it.each([
+    ["a blank name", { ...alexAndSam, partnerName: "  " }],
+    ["an invalid partner email", { ...alexAndSam, partnerEmail: "sam at example" }],
+    ["an unsupported language", { ...alexAndSam, language: "xx" }],
+  ])("returns 400 for setup with %s", async (_, payload) => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/couple",
+      headers: await signIn("alex-apple-token"),
+      payload,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  it("edits names and the partner email", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await server.inject({ method: "POST", url: "/couple", headers, payload: alexAndSam });
+
+    const response = await server.inject({
+      method: "PATCH",
+      url: "/couple",
+      headers,
+      payload: { yourName: "Alexandra", partnerEmail: "samuel@example.com" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(CoupleView.parse(response.json()).members).toMatchObject([
+      { name: "Alexandra" },
+      { name: "Sam", email: "samuel@example.com" },
+    ]);
+  });
+
+  it("only ever shows and edits the signed-in Member's own Couple", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await server.inject({ method: "POST", url: "/couple", headers: alex, payload: alexAndSam });
+    await server.inject({
+      method: "POST",
+      url: "/couple",
+      headers: jordan,
+      payload: { yourName: "Jordan", partnerName: "Riley", language: "en" },
+    });
+
+    await server.inject({
+      method: "PATCH",
+      url: "/couple",
+      headers: jordan,
+      payload: { partnerName: "Morgan", partnerEmail: "morgan@example.com" },
+    });
+
+    const alexSees = await server.inject({ method: "GET", url: "/couple", headers: alex });
+    const jordanSees = await server.inject({ method: "GET", url: "/couple", headers: jordan });
+    expect(CoupleView.parse(alexSees.json()).members).toMatchObject([
+      { name: "Alex", you: true },
+      { name: "Sam", email: "sam@example.com", you: false },
+    ]);
+    expect(CoupleView.parse(jordanSees.json()).members).toMatchObject([
+      { name: "Jordan", you: true },
+      { name: "Morgan", email: "morgan@example.com", you: false },
+    ]);
+  });
+
+  it("no longer serves the skeleton's open lookup by Couple id", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/couples/6f1c1e2a-8a43-4c1a-9d6e-0b7e8f6d2c11",
+    });
+
+    expect(response.statusCode).toBe(404);
   });
 });

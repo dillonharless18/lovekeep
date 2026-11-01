@@ -1,35 +1,84 @@
-import { CoupleId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Couple } from "./core";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeCouplesRepository } from "./fake-couples-repository";
 import { makeCouples } from "./shell";
 
-const alexAndSam: Couple = {
-  id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  members: [{ name: "Alex" }, { name: "Sam" }],
-};
+const alex = { provider: "apple", subject: "apple-alex" } as const;
 
-describe("getCouple", () => {
-  it("returns the Couple's view when it exists", async () => {
-    const couples = makeCouples({
-      couplesRepository: makeFakeCouplesRepository([alexAndSam]),
-    });
+const setup = {
+  yourName: "Alex",
+  partnerName: "Sam",
+  partnerEmail: "sam@example.com",
+  language: "en",
+} as const;
 
-    expect(await couples.getCouple(alexAndSam.id)).toEqual({
-      ok: true,
-      value: { id: alexAndSam.id, memberNames: ["Alex", "Sam"] },
-    });
+// The fake hands out ids in this order: Couple, your Member, partner Member.
+const coupleId = "00000000-0000-4000-8000-000000000001";
+const yourMemberId = "00000000-0000-4000-8000-000000000002";
+const partnerMemberId = "00000000-0000-4000-8000-000000000003";
+
+const makeTestCouples = () =>
+  makeCouples({
+    couplesRepository: makeFakeCouplesRepository(),
+    idGenerator: makeFakeIdGenerator(),
   });
 
-  it("reports couple-not-found for an unknown id", async () => {
-    const couples = makeCouples({
-      couplesRepository: makeFakeCouplesRepository(),
-    });
+describe("setUpCouple", () => {
+  it("creates the Couple, which the signed-in user can then load", async () => {
+    const couples = makeTestCouples();
+    const alexAndSam = {
+      id: coupleId,
+      language: "en",
+      members: [
+        { id: yourMemberId, name: "Alex", linked: true, you: true },
+        { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false, you: false },
+      ],
+    };
 
+    expect(await couples.setUpCouple(alex, setup)).toEqual({
+      ok: true,
+      value: alexAndSam,
+    });
+    expect(await couples.getCoupleFor(alex)).toEqual({ ok: true, value: alexAndSam });
+  });
+
+  it("refuses a second setup by the same user", async () => {
+    const couples = makeTestCouples();
+    await couples.setUpCouple(alex, setup);
+
+    expect(await couples.setUpCouple(alex, setup)).toEqual({
+      ok: false,
+      error: "couple-already-set-up",
+    });
+  });
+});
+
+describe("getCoupleFor", () => {
+  it("reports couple-not-set-up before setup", async () => {
+    expect(await makeTestCouples().getCoupleFor(alex)).toEqual({
+      ok: false,
+      error: "couple-not-set-up",
+    });
+  });
+});
+
+describe("updateCoupleFor", () => {
+  it("saves the edited names and partner email", async () => {
+    const couples = makeTestCouples();
+    await couples.setUpCouple(alex, setup);
+
+    await couples.updateCoupleFor(alex, { partnerName: "Samuel", partnerEmail: null });
+
+    const loaded = await couples.getCoupleFor(alex);
+    expect(loaded.ok && loaded.value.members).toEqual([
+      { id: yourMemberId, name: "Alex", linked: true, you: true },
+      { id: partnerMemberId, name: "Samuel", linked: false, you: false },
+    ]);
+  });
+
+  it("reports couple-not-set-up before setup", async () => {
     expect(
-      await couples.getCouple(
-        CoupleId.parse("0d4b9c7e-3f2a-4e8b-a1c5-9e6f7a8b2d34"),
-      ),
-    ).toEqual({ ok: false, error: "couple-not-found" });
+      await makeTestCouples().updateCoupleFor(alex, { yourName: "Alexandra" }),
+    ).toEqual({ ok: false, error: "couple-not-set-up" });
   });
 });

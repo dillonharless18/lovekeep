@@ -10,7 +10,12 @@ const compose = async () => {
   if (adapters === "postgres") {
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) throw new Error("DATABASE_URL is required for postgres");
-    return composeWithPostgres(databaseUrl);
+    // The app's bundle id, plus host.exp.Exponent to sign in from Expo Go.
+    const appleAudiences = process.env.APPLE_AUDIENCES?.split(",").filter(Boolean);
+    if (!appleAudiences?.length) {
+      throw new Error("APPLE_AUDIENCES is required for postgres");
+    }
+    return composeWithPostgres({ databaseUrl, appleAudiences });
   }
   throw new Error(`Unknown KIN_ADAPTERS value: ${adapters}`);
 };

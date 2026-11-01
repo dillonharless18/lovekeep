@@ -1,0 +1,34 @@
+import type { Kysely } from "kysely";
+import { createHash } from "node:crypto";
+import type { Database } from "../postgres/database";
+import { identityFromColumns } from "../postgres/identity";
+import type { SessionsRepository } from "./ports";
+
+// Only a hash is stored, so a copy of the database holds no usable tokens.
+// Tokens are long and random, so a fast unsalted hash is enough.
+const hashToken = (token: string) =>
+  createHash("sha256").update(token).digest("base64url");
+
+export const makePostgresSessionsRepository = (
+  db: Kysely<Database>,
+): SessionsRepository => ({
+  save: async (token, identity) => {
+    await db
+      .insertInto("sessions")
+      .values({
+        token_hash: hashToken(token),
+        identity_provider: identity.provider,
+        identity_subject: identity.subject,
+      })
+      .execute();
+  },
+
+  findIdentity: async (token) => {
+    const row = await db
+      .selectFrom("sessions")
+      .select(["identity_provider", "identity_subject"])
+      .where("token_hash", "=", hashToken(token))
+      .executeTakeFirst();
+    return row ? identityFromColumns(row.identity_provider, row.identity_subject) : undefined;
+  },
+});

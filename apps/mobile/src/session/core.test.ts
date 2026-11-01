@@ -1,0 +1,91 @@
+import { CoupleId, err, MemberId, ok, type CoupleView } from "@kin/shared";
+import { afterCoupleLoaded, afterCoupleSaved, afterLaunch, signInProblem } from "./core";
+
+const alexAndSam: CoupleView = {
+  id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members: [
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true },
+    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", linked: false, you: false },
+  ],
+};
+
+describe("afterLaunch", () => {
+  it("shows onboarding when no session is stored", () => {
+    expect(afterLaunch(undefined)).toEqual({
+      kind: "show",
+      state: { status: "signed-out" },
+    });
+  });
+
+  it("checks a stored session against the API", () => {
+    expect(afterLaunch("session-1")).toEqual({ kind: "check", sessionToken: "session-1" });
+  });
+});
+
+describe("afterCoupleLoaded", () => {
+  it("goes home with the Couple", () => {
+    expect(afterCoupleLoaded("session-1", ok(alexAndSam))).toEqual({
+      kind: "show",
+      state: { status: "ready", sessionToken: "session-1", couple: alexAndSam },
+    });
+  });
+
+  it("goes to setup, keeping Apple's suggested name, when there's no Couple yet", () => {
+    expect(afterCoupleLoaded("session-1", err("couple-not-set-up"), "Alex")).toEqual({
+      kind: "show",
+      state: { status: "needs-setup", sessionToken: "session-1", suggestedName: "Alex" },
+    });
+  });
+
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterCoupleLoaded("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+  });
+
+  it("offers a retry when Kin can't be reached", () => {
+    expect(afterCoupleLoaded("session-1", err("unreachable"))).toEqual({
+      kind: "show",
+      state: { status: "unreachable" },
+    });
+  });
+});
+
+describe("afterCoupleSaved", () => {
+  it("goes home with the saved Couple", () => {
+    expect(afterCoupleSaved("session-1", ok(alexAndSam))).toEqual({
+      kind: "show",
+      state: { status: "ready", sessionToken: "session-1", couple: alexAndSam },
+    });
+  });
+
+  it("stays put and reports it when Kin can't be reached", () => {
+    expect(afterCoupleSaved("session-1", err("unreachable"))).toEqual({
+      kind: "stay",
+      problem: "unreachable",
+    });
+  });
+
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterCoupleSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+  });
+
+  it.each(["couple-already-set-up", "couple-not-set-up"] as const)(
+    "re-checks where the session stands after %s",
+    (error) => {
+      expect(afterCoupleSaved("session-1", err(error))).toEqual({
+        kind: "check",
+        sessionToken: "session-1",
+      });
+    },
+  );
+});
+
+describe("signInProblem", () => {
+  it("says sign-in failed when Kin refuses the Apple token", () => {
+    expect(signInProblem("invalid-identity-token")).toBe("failed");
+  });
+
+  it("says Kin can't be reached when it can't", () => {
+    expect(signInProblem("unreachable")).toBe("unreachable");
+  });
+});
