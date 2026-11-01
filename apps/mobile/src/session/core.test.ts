@@ -1,5 +1,14 @@
 import { CoupleId, err, MemberId, ok, type CoupleView } from "@kin/shared";
-import { afterCoupleLoaded, afterCoupleSaved, afterLaunch, afterSignIn, signInMessage } from "./core";
+import {
+  afterCoupleLoaded,
+  afterCoupleSaved,
+  afterLaunch,
+  afterSignIn,
+  afterSignInFailed,
+  nameToSuggest,
+  signInMessage,
+  suggestedNameOf,
+} from "./core";
 
 const alexAndSam: CoupleView = {
   id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -20,6 +29,14 @@ describe("afterLaunch", () => {
 
   it("checks a stored session against the API", () => {
     expect(afterLaunch("session-1")).toEqual({ kind: "check", sessionToken: "session-1" });
+  });
+
+  it("carries a name still waiting for setup into the check, as on a retry", () => {
+    expect(afterLaunch("session-1", "Alex")).toEqual({
+      kind: "check",
+      sessionToken: "session-1",
+      suggestedName: "Alex",
+    });
   });
 });
 
@@ -91,6 +108,42 @@ describe("afterSignIn", () => {
 
   it("checks the new session without a name when Apple didn't send one", () => {
     expect(afterSignIn("session-1", undefined)).toEqual({ kind: "check", sessionToken: "session-1" });
+  });
+});
+
+describe("afterSignInFailed", () => {
+  it("stays signed out, keeping Apple's name for the next attempt", () => {
+    expect(afterSignInFailed("Alex")).toEqual({
+      kind: "show",
+      state: { status: "signed-out", suggestedName: "Alex" },
+    });
+  });
+
+  it("stays signed out when there's no name to keep", () => {
+    expect(afterSignInFailed(undefined)).toEqual({
+      kind: "show",
+      state: { status: "signed-out" },
+    });
+  });
+});
+
+describe("nameToSuggest", () => {
+  it("prefers the name Apple just sent", () => {
+    expect(nameToSuggest("Sam", { status: "signed-out", suggestedName: "Alex" })).toBe("Sam");
+  });
+
+  it("falls back to a name kept from an earlier attempt", () => {
+    expect(nameToSuggest(undefined, { status: "signed-out", suggestedName: "Alex" })).toBe("Alex");
+  });
+});
+
+describe("suggestedNameOf", () => {
+  it("reads the name kept by the retry screen", () => {
+    expect(suggestedNameOf({ status: "unreachable", suggestedName: "Alex" })).toBe("Alex");
+  });
+
+  it("has none once the Couple is set up", () => {
+    expect(suggestedNameOf({ status: "loading" })).toBeUndefined();
   });
 });
 

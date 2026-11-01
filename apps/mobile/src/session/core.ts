@@ -1,17 +1,29 @@
 import type { CoupleView, Result } from "@kin/shared";
-import type { LoadCoupleError, SaveCoupleError, SignInError } from "../api/errors";
 
-// Where the session stands, which decides the screens on offer.
+// Why a call to the Kin API failed. The API port returns these, and this core
+// decides what each one leads to.
+// Failures any signed-in call can meet: the API no longer accepts the session
+// token, or Kin couldn't be reached at all.
+export type RequestFailure = "signed-out" | "unreachable";
+export type SignInError = "invalid-identity-token" | "unreachable";
+export type LoadCoupleError = "couple-not-set-up" | RequestFailure;
+export type SetUpCoupleError = "couple-already-set-up" | RequestFailure;
+export type UpdateCoupleError = "couple-not-set-up" | RequestFailure;
+export type SaveCoupleError = SetUpCoupleError | UpdateCoupleError;
+
+// Why Apple's own sign-in sheet didn't produce a credential.
+export type AppleSignInError = "cancelled" | "failed";
+// Every way signing in with Apple can end without a session.
+export type SignInFailure = AppleSignInError | SignInError;
+
+// Where the session stands, which decides the screens on offer. Apple shares
+// someone's name on their first sign-in only, so until setup uses it, the
+// name is kept as `suggestedName` through failed attempts and retries.
 export type SessionState =
   | { readonly status: "loading" }
-  | { readonly status: "unreachable" }
-  | { readonly status: "signed-out" }
-  | {
-      readonly status: "needs-setup";
-      readonly sessionToken: string;
-      // From Apple, on a first sign-in only.
-      readonly suggestedName?: string;
-    }
+  | { readonly status: "unreachable"; readonly suggestedName?: string }
+  | { readonly status: "signed-out"; readonly suggestedName?: string }
+  | { readonly status: "needs-setup"; readonly sessionToken: string; readonly suggestedName?: string }
   | { readonly status: "ready"; readonly sessionToken: string; readonly couple: CoupleView };
 
 // What the shell does next.
@@ -24,10 +36,27 @@ export type SessionDecision =
   // Keep the current screen and tell the person what went wrong.
   | { readonly kind: "stay"; readonly problem: "unreachable" };
 
-const signedOut: SessionDecision = { kind: "show", state: { status: "signed-out" } };
+const withName = (suggestedName: string | undefined) =>
+  suggestedName ? { suggestedName } : {};
 
-export const afterLaunch = (storedToken: string | undefined): SessionDecision =>
-  storedToken ? { kind: "check", sessionToken: storedToken } : signedOut;
+export const suggestedNameOf = (state: SessionState): string | undefined =>
+  "suggestedName" in state ? state.suggestedName : undefined;
+
+// The name for the setup screen: the one Apple just sent, or one kept from an
+// earlier attempt.
+export const nameToSuggest = (
+  fromApple: string | undefined,
+  state: SessionState,
+): string | undefined => fromApple ?? suggestedNameOf(state);
+
+// On launch, or on a retry, which passes along any name still waiting for setup.
+export const afterLaunch = (
+  storedToken: string | undefined,
+  suggestedName?: string,
+): SessionDecision =>
+  storedToken
+    ? { kind: "check", sessionToken: storedToken, ...withName(suggestedName) }
+    : { kind: "show", state: { status: "signed-out", ...withName(suggestedName) } };
 
 export const afterCoupleLoaded = (
   sessionToken: string,
@@ -41,16 +70,12 @@ export const afterCoupleLoaded = (
     case "couple-not-set-up":
       return {
         kind: "show",
-        state: {
-          status: "needs-setup",
-          sessionToken,
-          ...(suggestedName ? { suggestedName } : {}),
-        },
+        state: { status: "needs-setup", sessionToken, ...withName(suggestedName) },
       };
     case "signed-out":
       return { kind: "sign-out" };
     case "unreachable":
-      return { kind: "show", state: { status: "unreachable" } };
+      return { kind: "show", state: { status: "unreachable", ...withName(suggestedName) } };
   }
 };
 
@@ -74,18 +99,24 @@ export const afterCoupleSaved = (
   }
 };
 
-// After Kin accepts a sign-in: check where the new session stands, keeping
-// the name Apple shared (on a first sign-in only) for the setup screen.
-export const afterSignIn = (sessionToken: string, givenName: string | undefined): SessionDecision => ({
-  kind: "check",
-  sessionToken,
-  ...(givenName ? { suggestedName: givenName } : {}),
+// After Kin accepts a sign-in: check where the new session stands, taking the
+// name along for the setup screen.
+export const afterSignIn = (
+  sessionToken: string,
+  suggestedName: string | undefined,
+): SessionDecision => ({ kind: "check", sessionToken, ...withName(suggestedName) });
+
+// After Kin couldn't complete a sign-in: stay signed out, keeping the name for
+// the next attempt, since Apple won't send it again.
+export const afterSignInFailed = (suggestedName: string | undefined): SessionDecision => ({
+  kind: "show",
+  state: { status: "signed-out", ...withName(suggestedName) },
 });
 
 // What to tell someone whose sign-in didn't complete. A cancelled Apple sheet
 // needs no message.
 export const signInMessage = (
-  error: "cancelled" | "failed" | SignInError,
+  error: SignInFailure,
 ): "signIn.failed" | "common.unreachable" | undefined => {
   switch (error) {
     case "cancelled":

@@ -49,11 +49,11 @@ export const translations = {
       continue: "Continue",
       save: "Save",
       namesRequired: "Please enter both names.",
-      nameTooLong: "Names can be at most 50 characters.",
+      nameTooLong: "Names can be at most {{max}} characters.",
       emailInvalid: "That email address doesn't look right.",
     },
     home: {
-      welcome: "Welcome, {{first}} & {{second}}",
+      welcome: "Welcome, {{you}} & {{partner}}",
       editCouple: "Edit names",
     },
   },

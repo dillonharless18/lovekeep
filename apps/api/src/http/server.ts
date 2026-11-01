@@ -19,8 +19,19 @@ export type ServerDeps = {
 const bearerToken = (authorization: string | undefined) =>
   authorization?.match(/^Bearer (\S+)$/)?.[1];
 
-export const buildServer = (deps: ServerDeps) => {
-  const server = Fastify();
+// Per caller (their IP address, as seen through any trusted proxies).
+export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
+export const REQUESTS_PER_MINUTE = 120;
+
+export const buildServer = (
+  deps: ServerDeps,
+  // Proxy hops to trust for the caller's address; none unless deployed
+  // behind one, since a trusted X-Forwarded-For could be spoofed otherwise.
+  options: { readonly trustProxy?: number } = {},
+) => {
+  const hops = options.trustProxy ?? 0;
+  // Trust the first `hops` addresses in the chain: the proxies in front of us.
+  const server = Fastify({ trustProxy: (_address: string, hop: number) => hop < hops });
 
   // Callers learn only that something failed. Malformed requests (bad JSON,
   // say) are their fault; anything else is ours, and its detail stays in the
@@ -35,15 +46,15 @@ export const buildServer = (deps: ServerDeps) => {
     return reply.code(500).send({ error: "internal" });
   });
 
-  // Per caller (IP): sign-in is tight, since each attempt checks a token with
-  // Apple and stores a session; everything else is generous. The routes are
-  // registered after it, so its hook sees every route.
-  server.register(rateLimit, { max: 120, timeWindow: "1 minute" });
+  // Sign-in is limited tightly, since each attempt checks a token with Apple
+  // and stores a session; signed-in routes generously. The routes are
+  // registered after the plugin, so its hooks see them.
+  server.register(rateLimit, { global: false });
 
   server.register(async (signIn) => {
     signIn.post(
       "/sessions",
-      { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+      { config: { rateLimit: { max: SIGN_IN_ATTEMPTS_PER_MINUTE, timeWindow: "1 minute" } } },
       async (request, reply) => {
         const body = SignInRequest.safeParse(request.body);
         if (!body.success) return reply.code(400).send({ error: "invalid-request" });
@@ -60,6 +71,12 @@ export const buildServer = (deps: ServerDeps) => {
   // Couple's data.
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
+
+    // Before the session check, so callers with invalid tokens are limited too.
+    signedIn.addHook(
+      "onRequest",
+      signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
+    );
 
     signedIn.addHook("onRequest", async (request, reply) => {
       const token = bearerToken(request.headers.authorization);

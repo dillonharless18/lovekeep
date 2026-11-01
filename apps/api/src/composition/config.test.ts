@@ -26,6 +26,23 @@ describe("readConfig", () => {
     });
   });
 
+  it.each(["abc", "0", "70000", "8080.5"])("refuses a PORT of %s", (port) => {
+    expect(() => readConfig({ KIN_ADAPTERS: "fakes", PORT: port })).toThrow(/PORT/);
+  });
+
+  it("trusts the given number of proxy hops when deployed behind a proxy", () => {
+    expect(readConfig({ ...postgres, KIN_TRUSTED_PROXY_HOPS: "1" })).toMatchObject({
+      trustProxy: 1,
+    });
+  });
+
+  it("trusts no proxy unless told how many hops", () => {
+    expect(readConfig(postgres)).not.toHaveProperty("trustProxy");
+    expect(() => readConfig({ ...postgres, KIN_TRUSTED_PROXY_HOPS: "true" })).toThrow(
+      /KIN_TRUSTED_PROXY_HOPS/,
+    );
+  });
+
   it("refuses the all-fakes API in production", () => {
     expect(() => readConfig({ KIN_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
       /production/,

@@ -1,4 +1,4 @@
-import { Language } from "@kin/shared";
+import { Language, MAX_NAME_LENGTH } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -69,7 +69,7 @@ export const CoupleForm = (props: {
           </View>
         )}
 
-        {problem && <Text style={ui.error}>{t(problem)}</Text>}
+        {problem && <Text style={ui.error}>{t(problem, { max: MAX_NAME_LENGTH })}</Text>}
         <Pressable
           accessibilityRole="button"
           disabled={saving}

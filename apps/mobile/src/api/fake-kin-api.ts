@@ -15,14 +15,17 @@ export const makeFakeKinApi = () => {
   const identityTokens = new Set<string>();
   const sessions = new Map<string, string>(); // session token → identity token
   const couples = new Map<string, CoupleView>(); // identity token → Couple
-  let unreachable = false;
+  // true makes every call fail as unreachable; a set makes only those calls fail.
+  let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
+  const cannotReach = (call: keyof KinApi) =>
+    unreachable === true || (unreachable !== false && unreachable.has(call));
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
   const api: KinApi = {
     signIn: async ({ identityToken }) => {
-      if (unreachable) return err("unreachable");
+      if (cannotReach("signIn")) return err("unreachable");
       if (!identityTokens.has(identityToken)) return err("invalid-identity-token");
       const sessionToken = `session-token-${nextUuid()}`;
       sessions.set(sessionToken, identityToken);
@@ -30,7 +33,7 @@ export const makeFakeKinApi = () => {
     },
 
     getCouple: async (sessionToken) => {
-      if (unreachable) return err("unreachable");
+      if (cannotReach("getCouple")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
       const couple = couples.get(identity);
@@ -38,7 +41,7 @@ export const makeFakeKinApi = () => {
     },
 
     setUpCouple: async (sessionToken, setup) => {
-      if (unreachable) return err("unreachable");
+      if (cannotReach("setUpCouple")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
       if (couples.has(identity)) return err("couple-already-set-up");
@@ -61,7 +64,7 @@ export const makeFakeKinApi = () => {
     },
 
     updateCouple: async (sessionToken, changes) => {
-      if (unreachable) return err("unreachable");
+      if (cannotReach("updateCouple")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
       const couple = couples.get(identity);
@@ -91,7 +94,7 @@ export const makeFakeKinApi = () => {
     registerIdentityToken: (identityToken: string) => {
       identityTokens.add(identityToken);
     },
-    setUnreachable: (value: boolean) => {
+    setUnreachable: (value: boolean | ReadonlySet<keyof KinApi>) => {
       unreachable = value;
     },
   };

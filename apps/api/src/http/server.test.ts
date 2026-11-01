@@ -7,7 +7,7 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
-import { buildServer } from "./server";
+import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
 const alexAndSam = {
   yourName: "Alex",
@@ -16,7 +16,12 @@ const alexAndSam = {
   language: "en",
 };
 
-const makeTestServer = () => {
+const makeTestServer = (
+  options: {
+    readonly sessionsRepository?: ReturnType<typeof makeFakeSessionsRepository>;
+    readonly trustProxy?: number;
+  } = {},
+) => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register("alex-apple-token", { provider: "apple", subject: "apple-alex" });
   identityVerifier.register("jordan-apple-token", { provider: "apple", subject: "apple-jordan" });
@@ -25,13 +30,13 @@ const makeTestServer = () => {
     sessions: makeSessions({
       identityVerifier,
       tokenGenerator: makeFakeTokenGenerator(),
-      sessionsRepository: makeFakeSessionsRepository(),
+      sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
     }),
     couples: makeCouples({
       couplesRepository: makeFakeCouplesRepository(),
       idGenerator: makeFakeIdGenerator(),
     }),
-  });
+  }, options.trustProxy === undefined ? {} : { trustProxy: options.trustProxy });
 
   const signIn = async (identityToken: string) => {
     const response = await server.inject({
@@ -81,11 +86,29 @@ describe("POST /sessions", () => {
         payload: { provider: "apple", identityToken: "forged" },
       });
 
-    for (let i = 0; i < 10; i++) expect((await attempt()).statusCode).toBe(401);
+    for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
+      expect((await attempt()).statusCode).toBe(401);
+    }
     const limited = await attempt();
 
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({ error: "rate-limited" });
+  });
+
+  it("limits each caller behind a trusted proxy separately", async () => {
+    const { server } = makeTestServer({ trustProxy: 1 });
+    const attemptFrom = (caller: string) =>
+      server.inject({
+        method: "POST",
+        url: "/sessions",
+        headers: { "x-forwarded-for": caller },
+        payload: { provider: "apple", identityToken: "forged" },
+      });
+
+    for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) await attemptFrom("203.0.113.1");
+
+    expect((await attemptFrom("203.0.113.1")).statusCode).toBe(429);
+    expect((await attemptFrom("203.0.113.2")).statusCode).toBe(401);
   });
 
   it("returns 400 for a malformed request", async () => {
@@ -104,23 +127,9 @@ describe("POST /sessions", () => {
 
 describe("unexpected failures", () => {
   it("answer 500 with a generic error, revealing nothing about the cause", async () => {
-    const databaseDown = {
-      ...makeFakeSessionsRepository(),
-      findIdentity: async () => {
-        throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
-      },
-    };
-    const server = buildServer({
-      sessions: makeSessions({
-        identityVerifier: makeFakeIdentityVerifier(),
-        tokenGenerator: makeFakeTokenGenerator(),
-        sessionsRepository: databaseDown,
-      }),
-      couples: makeCouples({
-        couplesRepository: makeFakeCouplesRepository(),
-        idGenerator: makeFakeIdGenerator(),
-      }),
-    });
+    const sessionsRepository = makeFakeSessionsRepository();
+    sessionsRepository.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
+    const { server } = makeTestServer({ sessionsRepository });
 
     const response = await server.inject({
       method: "GET",
@@ -148,6 +157,16 @@ describe("unexpected failures", () => {
 });
 
 describe("signed-in routes", () => {
+  it("limit callers even when their session token is invalid", async () => {
+    const { server } = makeTestServer();
+    const attempt = () =>
+      server.inject({ method: "GET", url: "/couple", headers: { authorization: "Bearer made-up" } });
+
+    for (let i = 0; i < REQUESTS_PER_MINUTE; i++) expect((await attempt()).statusCode).toBe(401);
+
+    expect((await attempt()).statusCode).toBe(429);
+  });
+
   it.each([
     ["no session token", {}],
     ["an unknown session token", { authorization: "Bearer made-up" }],

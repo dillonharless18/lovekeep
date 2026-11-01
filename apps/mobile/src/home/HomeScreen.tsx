@@ -12,7 +12,7 @@ export const HomeScreen = () => {
   return (
     <View style={[ui.screen, styles.container]}>
       <Text style={styles.title}>
-        {t("home.welcome", { first: you.name, second: partner.name })}
+        {t("home.welcome", { you: you.name, partner: partner.name })}
       </Text>
       <Pressable accessibilityRole="button" onPress={() => router.push("/couple")}>
         <Text style={ui.link}>{t("home.editCouple")}</Text>

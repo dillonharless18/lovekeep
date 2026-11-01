@@ -81,3 +81,24 @@ describe("youAndPartner", () => {
     expect(youAndPartner(couple)).toEqual({ you: sam, partner: alex });
   });
 });
+
+describe("youAndPartner, guarding the you marker", () => {
+  const member = (name: string, you: boolean) => ({
+    id: MemberId.parse(name === "Alex" ? "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d" : "6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+    name,
+    linked: true,
+    you,
+  });
+  const coupleOf = (alexIsYou: boolean, samIsYou: boolean): CoupleView => ({
+    id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+    language: "en",
+    members: [member("Alex", alexIsYou), member("Sam", samIsYou)],
+  });
+
+  it.each([
+    ["neither Member is", false, false],
+    ["both Members are", true, true],
+  ])("fails loudly when %s marked you", (_, alexIsYou, samIsYou) => {
+    expect(() => youAndPartner(coupleOf(alexIsYou, samIsYou))).toThrow();
+  });
+});

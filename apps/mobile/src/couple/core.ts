@@ -8,7 +8,6 @@ import {
   type MemberView,
   type Result,
 } from "@kin/shared";
-import type { z } from "zod";
 
 export type CoupleFormValues = {
   readonly yourName: string;
@@ -24,7 +23,10 @@ export type CoupleFormProblem =
   | "couple.emailInvalid"
   | "common.unreachable";
 
-const problemWith = (issues: readonly z.core.$ZodIssue[]): CoupleFormProblem => {
+// The parts of a validation issue the form needs.
+type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
+
+const problemWith = (issues: readonly Issue[]): CoupleFormProblem => {
   if (issues.some((issue) => issue.path[0] === "partnerEmail")) return "couple.emailInvalid";
   if (issues.some((issue) => issue.code === "too_big")) return "couple.nameTooLong";
   return "couple.namesRequired";
@@ -53,9 +55,12 @@ export const changesFrom = (values: CoupleFormValues): Result<CoupleChanges, Cou
   return changes.success ? ok(changes.data) : err(problemWith(changes.error.issues));
 };
 
+// Exactly one Member is the viewer. Anything else means the API sent a Couple
+// this screen can't make sense of, so it fails loudly.
 export const youAndPartner = (
   couple: CoupleView,
 ): { readonly you: MemberView; readonly partner: MemberView } => {
   const [first, second] = couple.members;
+  if (first.you === second.you) throw new Error("Exactly one Member must be you");
   return first.you ? { you: first, partner: second } : { you: second, partner: first };
 };

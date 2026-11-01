@@ -8,7 +8,8 @@ export type CoupleId = z.infer<typeof CoupleId>;
 export const MemberId = z.uuid().brand<"MemberId">();
 export type MemberId = z.infer<typeof MemberId>;
 
-export const MemberName = z.string().trim().min(1).max(50);
+export const MAX_NAME_LENGTH = 50;
+export const MemberName = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 
 export const Email = z.string().trim().pipe(z.email().max(254));
 

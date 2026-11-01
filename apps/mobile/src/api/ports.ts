@@ -12,7 +12,7 @@ import type {
   SetUpCoupleError,
   SignInError,
   UpdateCoupleError,
-} from "./errors";
+} from "../session/core";
 
 export type KinApi = {
   readonly signIn: (

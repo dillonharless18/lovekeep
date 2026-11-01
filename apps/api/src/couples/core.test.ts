@@ -1,8 +1,7 @@
-import { CoupleId, MemberId } from "@kin/shared";
+import { CoupleId, err, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import { afterCoupleCreated, setUpCouple, toCoupleView, updateCouple, type Couple } from "./core";
-import { err, ok } from "@kin/shared";
 
 const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
 

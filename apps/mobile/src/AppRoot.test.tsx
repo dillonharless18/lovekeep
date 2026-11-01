@@ -124,6 +124,20 @@ describe("a new user", () => {
     expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
   });
 
+  it("keeps Apple's name when loading the new Couple can't reach Kin", async () => {
+    const api = apiKnowingAlex();
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore: makeFakeSessionStore() });
+    await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
+
+    api.setUnreachable(new Set(["getCouple"]));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
+  });
+
   it("is told when Apple sign-in fails, and stays signed out", async () => {
     const sessionStore = makeFakeSessionStore();
     await renderApp({

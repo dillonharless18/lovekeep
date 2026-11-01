@@ -67,7 +67,7 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /couple` read, set up and edit the caller's Couple.
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
-  - Each caller is rate-limited: 10 sign-ins a minute, 120 other requests. An identity keeps at most 10 sessions, so signing in again ends the oldest.
+  - Each caller is rate-limited before any session check: 10 sign-ins a minute, 120 other requests. Callers are told apart by IP address, read through `KIN_TRUSTED_PROXY_HOPS` proxies when deployed behind some (none by default). An identity keeps at most 10 sessions, so signing in again ends the oldest.
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
   - Bodies are parsed with the shared schemas, so bad input gets 400 before it reaches the shell.
 - **Composition roots:** each one wires real or fake adapters into the shells.

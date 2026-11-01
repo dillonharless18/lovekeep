@@ -12,25 +12,28 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
-import type { SaveCoupleError, SignInError } from "../api/errors";
 import { useDeps } from "../deps";
 import {
   afterCoupleLoaded,
   afterCoupleSaved,
   afterLaunch,
   afterSignIn,
+  afterSignInFailed,
+  nameToSuggest,
+  suggestedNameOf,
+  type SaveCoupleError,
   type SessionDecision,
   type SessionState,
+  type SignInFailure,
 } from "./core";
 
 type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
-  readonly signInWithApple: () => Promise<Result<void, "cancelled" | "failed" | SignInError>>;
+  readonly signInWithApple: () => Promise<Result<void, SignInFailure>>;
   readonly setUpCouple: (setup: CoupleSetup) => Promise<Result<void, "unreachable">>;
   readonly updateCouple: (changes: CoupleChanges) => Promise<Result<void, "unreachable">>;
 };
@@ -73,31 +76,30 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [apply, sessionStore]);
 
   const retry = useCallback(async () => {
+    const waitingName = suggestedNameOf(state);
     setState({ status: "loading" });
-    await apply(afterLaunch(await sessionStore.load()));
-  }, [apply, sessionStore]);
-
-  // Apple shares the name only on someone's first sign-in. If Kin can't
-  // complete that one, the name is kept for the next attempt.
-  const nameFromApple = useRef<string | undefined>(undefined);
+    await apply(afterLaunch(await sessionStore.load(), waitingName));
+  }, [apply, sessionStore, state]);
 
   const signInWithApple = useCallback(async () => {
     const credential = await appleSignIn.signIn();
     if (!credential.ok) return credential;
-    nameFromApple.current = credential.value.givenName ?? nameFromApple.current;
+    const name = nameToSuggest(credential.value.givenName, state);
 
     const signedIn = await api.signIn({
       provider: "apple",
       identityToken: credential.value.identityToken,
     });
-    if (!signedIn.ok) return signedIn;
+    if (!signedIn.ok) {
+      await apply(afterSignInFailed(name));
+      return signedIn;
+    }
 
     const { sessionToken } = signedIn.value;
     await sessionStore.save(sessionToken);
-    await apply(afterSignIn(sessionToken, nameFromApple.current));
-    nameFromApple.current = undefined;
+    await apply(afterSignIn(sessionToken, name));
     return ok(undefined);
-  }, [api, appleSignIn, apply, sessionStore]);
+  }, [api, appleSignIn, apply, sessionStore, state]);
 
   const saveCouple = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {

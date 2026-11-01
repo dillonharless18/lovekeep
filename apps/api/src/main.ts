@@ -7,6 +7,7 @@ const config = readConfig(process.env);
 
 const server = buildServer(
   config.adapters === "fakes" ? composeWithFakes() : await composeWithPostgres(config),
+  config.trustProxy === undefined ? {} : { trustProxy: config.trustProxy },
 );
 await server.listen({ host: config.host, port: config.port });
 console.log(`Kin API (${config.adapters}) listening on ${config.host}:${config.port}`);

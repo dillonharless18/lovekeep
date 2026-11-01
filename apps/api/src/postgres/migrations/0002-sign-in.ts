@@ -57,9 +57,16 @@ export const up = async (db: Kysely<unknown>) => {
       column.notNull().defaultTo(sql`clock_timestamp()`),
     )
     .execute();
+  // keepNewest finds an identity's sessions, newest first, on every sign-in.
+  await db.schema
+    .createIndex("sessions_identity_created_idx")
+    .on("sessions")
+    .columns(["identity_provider", "identity_subject", "created_at"])
+    .execute();
 };
 
 export const down = async (db: Kysely<unknown>) => {
+  await db.schema.dropIndex("sessions_identity_created_idx").execute();
   await db.schema.dropTable("sessions").execute();
   await db.schema
     .alterTable("members")
