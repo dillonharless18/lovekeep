@@ -1,5 +1,11 @@
 import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@kin/shared";
-import { changesFrom, setupFrom, youAndPartner, type HouseholdFormValues } from "./core";
+import {
+  changesFrom,
+  setupFrom,
+  youAndPartner,
+  type HouseholdFormValues,
+  type YouAndPartner,
+} from "./core";
 
 const filledIn: HouseholdFormValues = {
   yourName: "Alex",
@@ -69,41 +75,41 @@ describe("setupFrom", () => {
 });
 
 describe("changesFrom", () => {
-  const couple = { you: member("Alex", true), partner: member("Sam", false) };
+  const alexAndSam: YouAndPartner = { you: member("Alex", true), partner: member("Sam", false) };
 
   it("builds the edit request from the form, naming each Member by id", () => {
-    expect(changesFrom(filledIn, couple)).toEqual({
+    expect(changesFrom(filledIn, alexAndSam)).toEqual({
       ok: true,
       value: {
         members: [
-          { id: couple.you.id, name: "Alex" },
-          { id: couple.partner.id, name: "Sam", email: "sam@example.com" },
+          { id: alexAndSam.you.id, name: "Alex" },
+          { id: alexAndSam.partner.id, name: "Sam", email: "sam@example.com" },
         ],
       },
     });
   });
 
   it("removes the partner's email when the field is emptied", () => {
-    expect(changesFrom({ ...filledIn, partnerEmail: "" }, couple)).toEqual({
+    expect(changesFrom({ ...filledIn, partnerEmail: "" }, alexAndSam)).toEqual({
       ok: true,
       value: {
         members: [
-          { id: couple.you.id, name: "Alex" },
-          { id: couple.partner.id, name: "Sam", email: null },
+          { id: alexAndSam.you.id, name: "Alex" },
+          { id: alexAndSam.partner.id, name: "Sam", email: null },
         ],
       },
     });
   });
 
   it("says when a name is too long", () => {
-    expect(changesFrom({ ...filledIn, partnerName: "S".repeat(51) }, couple)).toEqual({
+    expect(changesFrom({ ...filledIn, partnerName: "S".repeat(51) }, alexAndSam)).toEqual({
       ok: false,
       error: "household.nameTooLong",
     });
   });
 
   it("says when the email doesn't look right", () => {
-    expect(changesFrom({ ...filledIn, partnerEmail: "sam at example" }, couple)).toEqual({
+    expect(changesFrom({ ...filledIn, partnerEmail: "sam at example" }, alexAndSam)).toEqual({
       ok: false,
       error: "household.emailInvalid",
     });
@@ -118,7 +124,7 @@ describe("youAndPartner", () => {
     expect(youAndPartner(householdOf(alex, sam))).toEqual({ you: sam, partner: alex });
   });
 
-  // These screens serve a couple. A Household they can't show as one means
+  // These screens serve a Household of you and a partner. Any other Household means
   // the API sent something unexpected, so they fail loudly.
   it.each([
     ["neither Member is marked you", householdOf(member("Alex", false), member("Sam", false))],

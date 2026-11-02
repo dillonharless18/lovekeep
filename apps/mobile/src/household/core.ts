@@ -24,7 +24,7 @@ export type HouseholdFormProblem =
   | "common.unreachable";
 
 // A Household of two partners, as the signed-in viewer sees it.
-export type Couple = { readonly you: MemberView; readonly partner: MemberView };
+export type YouAndPartner = { readonly you: MemberView; readonly partner: MemberView };
 
 // The parts of a validation issue the form needs.
 type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
@@ -37,7 +37,7 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 
 const isBlank = (text: string) => text.trim() === "";
 
-// The form serves a couple: you, plus your partner as the one other Member.
+// The form serves you and a partner, the one other Member.
 // A blank email field at setup means the partner has no email.
 export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, HouseholdFormProblem> => {
   const setup = HouseholdSetup.safeParse({
@@ -57,13 +57,13 @@ export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, H
 // partner's email.
 export const changesFrom = (
   values: HouseholdFormValues,
-  couple: Couple,
+  { you, partner }: YouAndPartner,
 ): Result<HouseholdChanges, HouseholdFormProblem> => {
   const changes = HouseholdChanges.safeParse({
     members: [
-      { id: couple.you.id, name: values.yourName },
+      { id: you.id, name: values.yourName },
       {
-        id: couple.partner.id,
+        id: partner.id,
         name: values.partnerName,
         email: isBlank(values.partnerEmail) ? null : values.partnerEmail,
       },
@@ -75,7 +75,7 @@ export const changesFrom = (
 // The Household as these screens show it: you and your partner. A Household
 // of anything other than you plus one other Member means the API sent
 // something these screens can't make sense of, so they fail loudly.
-export const youAndPartner = (household: HouseholdView): Couple => {
+export const youAndPartner = (household: HouseholdView): YouAndPartner => {
   const [you, ...others] = household.members.filter((member) => member.you);
   if (!you || others.length > 0) throw new Error("Exactly one Member must be you");
   const [partner, ...more] = household.members.filter((member) => !member.you);
