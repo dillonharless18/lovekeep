@@ -1,4 +1,4 @@
-import { CoupleView, err, ok, SignInResponse, type Result } from "@kin/shared";
+import { HouseholdView, err, ok, SignInResponse, type Result } from "@kin/shared";
 import type { z } from "zod";
 import type { KinApi } from "./ports";
 
@@ -44,21 +44,21 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "invalid-identity-token",
     }),
 
-  getCouple: (sessionToken) =>
-    request(`${baseUrl}/couple`, withSession(sessionToken), CoupleView, {
+  getHousehold: (sessionToken) =>
+    request(`${baseUrl}/household`, withSession(sessionToken), HouseholdView, {
       401: "signed-out",
-      404: "couple-not-set-up",
+      404: "household-not-set-up",
     }),
 
-  setUpCouple: (sessionToken, setup) =>
-    request(`${baseUrl}/couple`, withJsonBody("POST", setup, sessionToken), CoupleView, {
+  setUpHousehold: (sessionToken, setup) =>
+    request(`${baseUrl}/household`, withJsonBody("POST", setup, sessionToken), HouseholdView, {
       401: "signed-out",
-      409: "couple-already-set-up",
+      409: "household-already-set-up",
     }),
 
-  updateCouple: (sessionToken, changes) =>
-    request(`${baseUrl}/couple`, withJsonBody("PATCH", changes, sessionToken), CoupleView, {
+  updateHousehold: (sessionToken, changes) =>
+    request(`${baseUrl}/household`, withJsonBody("PATCH", changes, sessionToken), HouseholdView, {
       401: "signed-out",
-      404: "couple-not-set-up",
+      404: "household-not-set-up",
     }),
 });

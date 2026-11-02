@@ -1,7 +1,7 @@
-import { CoupleId, err, MemberId, ok, type CoupleView } from "@kin/shared";
+import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@kin/shared";
 import {
-  afterCoupleLoaded,
-  afterCoupleSaved,
+  afterHouseholdLoaded,
+  afterHouseholdSaved,
   afterLaunch,
   afterSignIn,
   afterSignInFailed,
@@ -10,8 +10,8 @@ import {
   suggestedNameOf,
 } from "./core";
 
-const alexAndSam: CoupleView = {
-  id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+const alexAndSam: HouseholdView = {
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
   members: [
     { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true },
@@ -40,56 +40,56 @@ describe("afterLaunch", () => {
   });
 });
 
-describe("afterCoupleLoaded", () => {
-  it("goes home with the Couple", () => {
-    expect(afterCoupleLoaded("session-1", ok(alexAndSam))).toEqual({
+describe("afterHouseholdLoaded", () => {
+  it("goes home with the Household", () => {
+    expect(afterHouseholdLoaded("session-1", ok(alexAndSam))).toEqual({
       kind: "show",
-      state: { status: "ready", sessionToken: "session-1", couple: alexAndSam },
+      state: { status: "ready", sessionToken: "session-1", household: alexAndSam },
     });
   });
 
-  it("goes to setup, keeping Apple's suggested name, when there's no Couple yet", () => {
-    expect(afterCoupleLoaded("session-1", err("couple-not-set-up"), "Alex")).toEqual({
+  it("goes to setup, keeping Apple's suggested name, when there's no Household yet", () => {
+    expect(afterHouseholdLoaded("session-1", err("household-not-set-up"), "Alex")).toEqual({
       kind: "show",
       state: { status: "needs-setup", sessionToken: "session-1", suggestedName: "Alex" },
     });
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterCoupleLoaded("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdLoaded("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
 
   it("offers a retry when Kin can't be reached", () => {
-    expect(afterCoupleLoaded("session-1", err("unreachable"))).toEqual({
+    expect(afterHouseholdLoaded("session-1", err("unreachable"))).toEqual({
       kind: "show",
       state: { status: "unreachable" },
     });
   });
 });
 
-describe("afterCoupleSaved", () => {
-  it("goes home with the saved Couple", () => {
-    expect(afterCoupleSaved("session-1", ok(alexAndSam))).toEqual({
+describe("afterHouseholdSaved", () => {
+  it("goes home with the saved Household", () => {
+    expect(afterHouseholdSaved("session-1", ok(alexAndSam))).toEqual({
       kind: "show",
-      state: { status: "ready", sessionToken: "session-1", couple: alexAndSam },
+      state: { status: "ready", sessionToken: "session-1", household: alexAndSam },
     });
   });
 
   it("stays put and reports it when Kin can't be reached", () => {
-    expect(afterCoupleSaved("session-1", err("unreachable"))).toEqual({
+    expect(afterHouseholdSaved("session-1", err("unreachable"))).toEqual({
       kind: "stay",
       problem: "unreachable",
     });
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterCoupleSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
 
-  it.each(["couple-already-set-up", "couple-not-set-up"] as const)(
+  it.each(["household-already-set-up", "household-not-set-up"] as const)(
     "re-checks where the session stands after %s",
     (error) => {
-      expect(afterCoupleSaved("session-1", err(error))).toEqual({
+      expect(afterHouseholdSaved("session-1", err(error))).toEqual({
         kind: "check",
         sessionToken: "session-1",
       });
@@ -142,7 +142,7 @@ describe("suggestedNameOf", () => {
     expect(suggestedNameOf({ status: "unreachable", suggestedName: "Alex" })).toBe("Alex");
   });
 
-  it("has none once the Couple is set up", () => {
+  it("has none once the Household is set up", () => {
     expect(suggestedNameOf({ status: "loading" })).toBeUndefined();
   });
 });

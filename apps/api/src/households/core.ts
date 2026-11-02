@@ -1,10 +1,10 @@
 import {
   err,
   ok,
-  type CoupleChanges,
-  type CoupleId,
-  type CoupleSetup,
-  type CoupleView,
+  type HouseholdChanges,
+  type HouseholdId,
+  type HouseholdSetup,
+  type HouseholdView,
   type Language,
   type MemberId,
   type MemberView,
@@ -21,28 +21,28 @@ export type Member = {
   readonly identity?: Identity;
 };
 
-export type Couple = {
-  readonly id: CoupleId;
+export type Household = {
+  readonly id: HouseholdId;
   readonly language: Language;
   readonly members: readonly [Member, Member];
 };
 
-export type NewCoupleIds = {
-  readonly coupleId: CoupleId;
+export type NewHouseholdIds = {
+  readonly householdId: HouseholdId;
   readonly yourMemberId: MemberId;
   readonly partnerMemberId: MemberId;
 };
 
-export const setUpCouple = (input: {
-  readonly existing: Couple | undefined;
-  readonly ids: NewCoupleIds;
+export const setUpHousehold = (input: {
+  readonly existing: Household | undefined;
+  readonly ids: NewHouseholdIds;
   readonly identity: Identity;
-  readonly setup: CoupleSetup;
-}): Result<Couple, "couple-already-set-up"> => {
+  readonly setup: HouseholdSetup;
+}): Result<Household, "household-already-set-up"> => {
   const { existing, ids, identity, setup } = input;
-  if (existing) return err("couple-already-set-up");
+  if (existing) return err("household-already-set-up");
   return ok({
-    id: ids.coupleId,
+    id: ids.householdId,
     language: setup.language,
     members: [
       { id: ids.yourMemberId, name: setup.yourName, identity },
@@ -65,17 +65,17 @@ export const isLinkedTo = (member: Member, identity: Identity) =>
   member.identity !== undefined && sameIdentity(member.identity, identity);
 
 // "You" is whichever Member the signed-in identity belongs to.
-export const updateCouple = (
-  couple: Couple,
+export const updateHousehold = (
+  household: Household,
   identity: Identity,
-  changes: CoupleChanges,
-): Couple => {
-  const youAreFirst = isLinkedTo(couple.members[0], identity);
+  changes: HouseholdChanges,
+): Household => {
+  const youAreFirst = isLinkedTo(household.members[0], identity);
   const [you, partner] = youAreFirst
-    ? couple.members
-    : [couple.members[1], couple.members[0]];
+    ? household.members
+    : [household.members[1], household.members[0]];
   if (!isLinkedTo(you, identity)) {
-    throw new Error("updateCouple called for an identity outside the Couple");
+    throw new Error("updateHousehold called for an identity outside the Household");
   }
 
   const updatedYou: Member = { ...you, name: changes.yourName ?? you.name };
@@ -85,7 +85,7 @@ export const updateCouple = (
   );
 
   return {
-    ...couple,
+    ...household,
     members: youAreFirst
       ? [updatedYou, updatedPartner]
       : [updatedPartner, updatedYou],
@@ -100,21 +100,21 @@ const toMemberView = (member: Member, viewer: Identity): MemberView => ({
   you: isLinkedTo(member, viewer),
 });
 
-// The Couple as the signed-in viewer sees it: their own Member is "you".
-export const toCoupleView = (couple: Couple, viewer: Identity): CoupleView => ({
-  id: couple.id,
-  language: couple.language,
+// The Household as the signed-in viewer sees it: their own Member is "you".
+export const toHouseholdView = (household: Household, viewer: Identity): HouseholdView => ({
+  id: household.id,
+  language: household.language,
   members: [
-    toMemberView(couple.members[0], viewer),
-    toMemberView(couple.members[1], viewer),
+    toMemberView(household.members[0], viewer),
+    toMemberView(household.members[1], viewer),
   ],
 });
 
-// After the repository stores a new Couple. A setup racing this one may have
-// linked the identity first; the creator then already has a Couple.
-export const afterCoupleCreated = (
+// After the repository stores a new Household. A setup racing this one may have
+// linked the identity first; the creator then already has a Household.
+export const afterHouseholdCreated = (
   stored: Result<void, "identity-already-linked">,
-  couple: Couple,
+  household: Household,
   creator: Identity,
-): Result<CoupleView, "couple-already-set-up"> =>
-  stored.ok ? ok(toCoupleView(couple, creator)) : err("couple-already-set-up");
+): Result<HouseholdView, "household-already-set-up"> =>
+  stored.ok ? ok(toHouseholdView(household, creator)) : err("household-already-set-up");

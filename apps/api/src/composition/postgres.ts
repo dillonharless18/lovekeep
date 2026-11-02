@@ -1,5 +1,5 @@
-import { makePostgresCouplesRepository } from "../couples/postgres-couples-repository";
-import { makeCouples } from "../couples/shell";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { makeHouseholds } from "../households/shell";
 import type { ServerDeps } from "../http/server";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
@@ -21,8 +21,8 @@ export const composeWithPostgres = async (config: {
       tokenGenerator: makeCryptoTokenGenerator(),
       sessionsRepository: makePostgresSessionsRepository(db),
     }),
-    couples: makeCouples({
-      couplesRepository: makePostgresCouplesRepository(db),
+    households: makeHouseholds({
+      householdsRepository: makePostgresHouseholdsRepository(db),
       idGenerator: makeCryptoIdGenerator(),
     }),
   };

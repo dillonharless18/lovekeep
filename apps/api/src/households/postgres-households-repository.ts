@@ -1,9 +1,9 @@
-import { CoupleId, err, Language, MemberId, ok } from "@kin/shared";
+import { HouseholdId, err, Language, MemberId, ok } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
-import type { Couple, Member } from "./core";
-import type { CouplesRepository } from "./ports";
+import type { Household, Member } from "./core";
+import type { HouseholdsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -23,14 +23,14 @@ const memberColumns = (member: Member) => ({
   identity_subject: member.identity?.subject ?? null,
 });
 
-const insert = async (trx: Transaction<Database>, couple: Couple) => {
-  await trx.insertInto("couples").values({ id: couple.id, language: couple.language }).execute();
+const insert = async (trx: Transaction<Database>, household: Household) => {
+  await trx.insertInto("households").values({ id: household.id, language: household.language }).execute();
   await trx
     .insertInto("members")
     .values(
-      couple.members.map((member, position) => ({
+      household.members.map((member, position) => ({
         id: member.id,
-        couple_id: couple.id,
+        household_id: household.id,
         position,
         ...memberColumns(member),
       })),
@@ -38,21 +38,21 @@ const insert = async (trx: Transaction<Database>, couple: Couple) => {
     .execute();
 };
 
-// Updates the Couple's rows, inserting any Member that's new.
-const upsert = async (trx: Transaction<Database>, couple: Couple) => {
+// Updates the Household's rows, inserting any Member that's new.
+const upsert = async (trx: Transaction<Database>, household: Household) => {
   await trx
-    .insertInto("couples")
-    .values({ id: couple.id, language: couple.language })
+    .insertInto("households")
+    .values({ id: household.id, language: household.language })
     .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({ language: couple.language }),
+      conflict.column("id").doUpdateSet({ language: household.language }),
     )
     .execute();
 
-  for (const [position, member] of couple.members.entries()) {
+  for (const [position, member] of household.members.entries()) {
     const columns = memberColumns(member);
     await trx
       .insertInto("members")
-      .values({ id: member.id, couple_id: couple.id, position, ...columns })
+      .values({ id: member.id, household_id: household.id, position, ...columns })
       .onConflict((conflict) => conflict.column("id").doUpdateSet(columns))
       .execute();
   }
@@ -66,38 +66,38 @@ const isIdentityTaken = (error: unknown) =>
   "constraint" in error &&
   error.constraint === "members_identity_key";
 
-export const makePostgresCouplesRepository = (
+export const makePostgresHouseholdsRepository = (
   db: Kysely<Database>,
-): CouplesRepository => ({
+): HouseholdsRepository => ({
   findByIdentity: async (identity) => {
-    const couple = await db
-      .selectFrom("couples")
-      .innerJoin("members", "members.couple_id", "couples.id")
-      .select(["couples.id", "couples.language"])
+    const household = await db
+      .selectFrom("households")
+      .innerJoin("members", "members.household_id", "households.id")
+      .select(["households.id", "households.language"])
       .where("members.identity_provider", "=", identity.provider)
       .where("members.identity_subject", "=", identity.subject)
       .executeTakeFirst();
-    if (!couple) return undefined;
+    if (!household) return undefined;
 
     const members = await db
       .selectFrom("members")
       .selectAll()
-      .where("couple_id", "=", couple.id)
+      .where("household_id", "=", household.id)
       .orderBy("position")
       .execute();
     const [first, second] = members;
     if (!first || !second) return undefined;
 
     return {
-      id: CoupleId.parse(couple.id),
-      language: Language.parse(couple.language),
+      id: HouseholdId.parse(household.id),
+      language: Language.parse(household.language),
       members: [toMember(first), toMember(second)],
     };
   },
 
-  create: async (couple) => {
+  create: async (household) => {
     try {
-      await db.transaction().execute((trx) => insert(trx, couple));
+      await db.transaction().execute((trx) => insert(trx, household));
       return ok(undefined);
     } catch (error) {
       if (isIdentityTaken(error)) return err("identity-already-linked");
@@ -105,7 +105,7 @@ export const makePostgresCouplesRepository = (
     }
   },
 
-  save: async (couple) => {
-    await db.transaction().execute((trx) => upsert(trx, couple));
+  save: async (household) => {
+    await db.transaction().execute((trx) => upsert(trx, household));
   },
 });

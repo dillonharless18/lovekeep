@@ -1,9 +1,9 @@
 import {
   err,
   ok,
-  type CoupleChanges,
-  type CoupleSetup,
-  type CoupleView,
+  type HouseholdChanges,
+  type HouseholdSetup,
+  type HouseholdView,
   type Result,
 } from "@kin/shared";
 import {
@@ -17,14 +17,14 @@ import {
 } from "react";
 import { useDeps } from "../deps";
 import {
-  afterCoupleLoaded,
-  afterCoupleSaved,
+  afterHouseholdLoaded,
+  afterHouseholdSaved,
   afterLaunch,
   afterSignIn,
   afterSignInFailed,
   nameToSuggest,
   suggestedNameOf,
-  type SaveCoupleError,
+  type SaveHouseholdError,
   type SessionDecision,
   type SessionState,
   type SignInFailure,
@@ -34,11 +34,11 @@ type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
   readonly signInWithApple: () => Promise<Result<void, SignInFailure>>;
-  readonly setUpCouple: (setup: CoupleSetup) => Promise<Result<void, "unreachable">>;
-  readonly updateCouple: (changes: CoupleChanges) => Promise<Result<void, "unreachable">>;
+  readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
+  readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
 };
 
-type Save = (sessionToken: string) => Promise<Result<CoupleView, SaveCoupleError>>;
+type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHouseholdError>>;
 
 const SessionContext = createContext<Session | undefined>(undefined);
 
@@ -59,8 +59,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           setState({ status: "signed-out" });
           return;
         case "check": {
-          const loaded = await api.getCouple(decision.sessionToken);
-          await apply(afterCoupleLoaded(decision.sessionToken, loaded, decision.suggestedName));
+          const loaded = await api.getHousehold(decision.sessionToken);
+          await apply(afterHouseholdLoaded(decision.sessionToken, loaded, decision.suggestedName));
           return;
         }
         case "stay":
@@ -101,12 +101,12 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return ok(undefined);
   }, [api, appleSignIn, apply, sessionStore, state]);
 
-  const saveCouple = useCallback(
+  const saveHousehold = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {
       if (state.status !== "needs-setup" && state.status !== "ready") {
-        throw new Error(`Couple saved while ${state.status}`);
+        throw new Error(`Household saved while ${state.status}`);
       }
-      const decision = afterCoupleSaved(state.sessionToken, await save(state.sessionToken));
+      const decision = afterHouseholdSaved(state.sessionToken, await save(state.sessionToken));
       if (decision.kind === "stay") return err(decision.problem);
       await apply(decision);
       return ok(undefined);
@@ -119,10 +119,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       state,
       retry,
       signInWithApple,
-      setUpCouple: (setup) => saveCouple((token) => api.setUpCouple(token, setup)),
-      updateCouple: (changes) => saveCouple((token) => api.updateCouple(token, changes)),
+      setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
+      updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
     }),
-    [api, retry, saveCouple, signInWithApple, state],
+    [api, retry, saveHousehold, signInWithApple, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
@@ -134,9 +134,9 @@ export const useSession = () => {
   return session;
 };
 
-// For screens that only exist once the Couple is set up.
-export const useCouple = () => {
+// For screens that only exist once the Household is set up.
+export const useHousehold = () => {
   const { state } = useSession();
-  if (state.status !== "ready") throw new Error(`Couple used while ${state.status}`);
-  return state.couple;
+  if (state.status !== "ready") throw new Error(`Household used while ${state.status}`);
+  return state.household;
 };

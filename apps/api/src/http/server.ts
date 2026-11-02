@@ -1,19 +1,19 @@
 import {
-  CoupleChanges,
-  CoupleSetup,
-  CoupleView,
+  HouseholdChanges,
+  HouseholdSetup,
+  HouseholdView,
   SignInRequest,
   SignInResponse,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
-import type { Couples } from "../couples/shell";
+import type { Households } from "../households/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
 
 export type ServerDeps = {
   readonly sessions: Sessions;
-  readonly couples: Couples;
+  readonly households: Households;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -67,9 +67,9 @@ export const buildServer = (
     );
   });
 
-  // Every route in here needs a session. The Couple always comes from the
+  // Every route in here needs a session. The Household always comes from the
   // signed-in identity, never from the request, so no route can name another
-  // Couple's data.
+  // Household's data.
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
 
@@ -95,28 +95,28 @@ export const buildServer = (
       return identity;
     };
 
-    signedIn.get("/couple", async (request, reply) => {
-      const result = await deps.couples.getCoupleFor(identityOf(request));
+    signedIn.get("/household", async (request, reply) => {
+      const result = await deps.households.getHouseholdFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
-      return CoupleView.parse(result.value);
+      return HouseholdView.parse(result.value);
     });
 
-    signedIn.post("/couple", async (request, reply) => {
-      const body = CoupleSetup.safeParse(request.body);
+    signedIn.post("/household", async (request, reply) => {
+      const body = HouseholdSetup.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.couples.setUpCouple(identityOf(request), body.data);
+      const result = await deps.households.setUpHousehold(identityOf(request), body.data);
       if (!result.ok) return reply.code(409).send({ error: result.error });
-      return reply.code(201).send(CoupleView.parse(result.value));
+      return reply.code(201).send(HouseholdView.parse(result.value));
     });
 
-    signedIn.patch("/couple", async (request, reply) => {
-      const body = CoupleChanges.safeParse(request.body);
+    signedIn.patch("/household", async (request, reply) => {
+      const body = HouseholdChanges.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.couples.updateCoupleFor(identityOf(request), body.data);
+      const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
       if (!result.ok) return reply.code(404).send({ error: result.error });
-      return CoupleView.parse(result.value);
+      return HouseholdView.parse(result.value);
     });
   });
 

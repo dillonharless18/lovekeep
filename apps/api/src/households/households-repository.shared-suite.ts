@@ -1,17 +1,17 @@
-import { CoupleId, MemberId } from "@kin/shared";
+import { HouseholdId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Couple } from "./core";
-import type { CouplesRepository } from "./ports";
+import type { Household } from "./core";
+import type { HouseholdsRepository } from "./ports";
 
-// The single description of how any CouplesRepository behaves. Runs against
+// The single description of how any HouseholdsRepository behaves. Runs against
 // the in-memory fake (fast suite) and the Postgres adapter (integration suite).
-export const describeCouplesRepository = (
+export const describeHouseholdsRepository = (
   name: string,
-  makeRepository: () => Promise<CouplesRepository>,
+  makeRepository: () => Promise<HouseholdsRepository>,
 ) => {
-  describe(`CouplesRepository: ${name}`, () => {
-    const alexAndSam: Couple = {
-      id: CoupleId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  describe(`HouseholdsRepository: ${name}`, () => {
+    const alexAndSam: Household = {
+      id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
       language: "en",
       members: [
         {
@@ -27,7 +27,7 @@ export const describeCouplesRepository = (
       ],
     };
 
-    it("finds a created Couple by a linked Member's identity", async () => {
+    it("finds a created Household by a linked Member's identity", async () => {
       const repository = await makeRepository();
       expect(await repository.create(alexAndSam)).toEqual({ ok: true, value: undefined });
 
@@ -45,11 +45,11 @@ export const describeCouplesRepository = (
       ).toBeUndefined();
     });
 
-    it("refuses to create a second Couple for an identity already linked", async () => {
+    it("refuses to create a second Household for an identity already linked", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const secondCouple: Couple = {
-        id: CoupleId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"),
+      const secondHousehold: Household = {
+        id: HouseholdId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"),
         language: "en",
         members: [
           {
@@ -61,7 +61,7 @@ export const describeCouplesRepository = (
         ],
       };
 
-      expect(await repository.create(secondCouple)).toEqual({
+      expect(await repository.create(secondHousehold)).toEqual({
         ok: false,
         error: "identity-already-linked",
       });
@@ -70,10 +70,10 @@ export const describeCouplesRepository = (
       ).toEqual(alexAndSam);
     });
 
-    it("saving an edited Couple replaces what was stored", async () => {
+    it("saving an edited Household replaces what was stored", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const edited: Couple = {
+      const edited: Household = {
         ...alexAndSam,
         members: [
           { ...alexAndSam.members[0], name: "Alexandra" },

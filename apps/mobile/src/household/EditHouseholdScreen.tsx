@@ -1,29 +1,29 @@
 import { router } from "expo-router";
-import { useCouple, useSession } from "../session/SessionProvider";
-import { CoupleForm } from "./CoupleForm";
+import { useHousehold, useSession } from "../session/SessionProvider";
+import { HouseholdForm } from "./HouseholdForm";
 import { changesFrom, youAndPartner } from "./core";
 
-export const EditCoupleScreen = () => {
-  const { updateCouple } = useSession();
-  const couple = useCouple();
-  const { you, partner } = youAndPartner(couple);
+export const EditHouseholdScreen = () => {
+  const { updateHousehold } = useSession();
+  const household = useHousehold();
+  const { you, partner } = youAndPartner(household);
 
   return (
-    <CoupleForm
-      title="couple.editTitle"
-      submitLabel="couple.save"
+    <HouseholdForm
+      title="household.editTitle"
+      submitLabel="household.save"
       showLanguage={false}
       initial={{
         yourName: you.name,
         partnerName: partner.name,
         partnerEmail: partner.email ?? "",
-        language: couple.language,
+        language: household.language,
       }}
       submit={async (values) => {
         const changes = changesFrom(values);
         if (!changes.ok) return changes.error;
 
-        const saved = await updateCouple(changes.value);
+        const saved = await updateHousehold(changes.value);
         if (!saved.ok) return "common.unreachable";
         router.back();
         return undefined;

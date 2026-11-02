@@ -1,6 +1,6 @@
-import type { CoupleId, MemberId } from "@kin/shared";
+import type { HouseholdId, MemberId } from "@kin/shared";
 
 export type IdGenerator = {
-  readonly newCoupleId: () => CoupleId;
+  readonly newHouseholdId: () => HouseholdId;
   readonly newMemberId: () => MemberId;
 };

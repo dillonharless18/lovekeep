@@ -1,0 +1,63 @@
+import {
+  err,
+  ok,
+  type HouseholdChanges,
+  type HouseholdSetup,
+  type HouseholdView,
+  type Result,
+} from "@kin/shared";
+import type { IdGenerator } from "../ids/ports";
+import type { Identity } from "../sessions/core";
+import { afterHouseholdCreated, setUpHousehold, toHouseholdView, updateHousehold } from "./core";
+import type { HouseholdsRepository } from "./ports";
+
+export type HouseholdsDeps = {
+  readonly householdsRepository: HouseholdsRepository;
+  readonly idGenerator: IdGenerator;
+};
+
+// Every operation works on the signed-in user's own Household, found through
+// their identity. No operation takes a Household id, so none can reach another
+// Household's data.
+export const makeHouseholds = (deps: HouseholdsDeps) => ({
+  setUpHousehold: async (
+    identity: Identity,
+    setup: HouseholdSetup,
+  ): Promise<Result<HouseholdView, "household-already-set-up">> => {
+    const created = setUpHousehold({
+      existing: await deps.householdsRepository.findByIdentity(identity),
+      ids: {
+        householdId: deps.idGenerator.newHouseholdId(),
+        yourMemberId: deps.idGenerator.newMemberId(),
+        partnerMemberId: deps.idGenerator.newMemberId(),
+      },
+      identity,
+      setup,
+    });
+    if (!created.ok) return created;
+
+    const stored = await deps.householdsRepository.create(created.value);
+    return afterHouseholdCreated(stored, created.value, identity);
+  },
+
+  getHouseholdFor: async (
+    identity: Identity,
+  ): Promise<Result<HouseholdView, "household-not-set-up">> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    return household ? ok(toHouseholdView(household, identity)) : err("household-not-set-up");
+  },
+
+  updateHouseholdFor: async (
+    identity: Identity,
+    changes: HouseholdChanges,
+  ): Promise<Result<HouseholdView, "household-not-set-up">> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+
+    const updated = updateHousehold(household, identity, changes);
+    await deps.householdsRepository.save(updated);
+    return ok(toHouseholdView(updated, identity));
+  },
+});
+
+export type Households = ReturnType<typeof makeHouseholds>;

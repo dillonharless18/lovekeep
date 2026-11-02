@@ -2,8 +2,8 @@ import { z } from "zod";
 import { Language } from "./i18n";
 
 // Branded, so code past the boundary only ever sees ids that were validated.
-export const CoupleId = z.uuid().brand<"CoupleId">();
-export type CoupleId = z.infer<typeof CoupleId>;
+export const HouseholdId = z.uuid().brand<"HouseholdId">();
+export type HouseholdId = z.infer<typeof HouseholdId>;
 
 export const MemberId = z.uuid().brand<"MemberId">();
 export type MemberId = z.infer<typeof MemberId>;
@@ -24,26 +24,26 @@ export const MemberView = z.object({
 });
 export type MemberView = z.infer<typeof MemberView>;
 
-export const CoupleView = z.object({
-  id: CoupleId,
+export const HouseholdView = z.object({
+  id: HouseholdId,
   language: Language,
   members: z.tuple([MemberView, MemberView]),
 });
-export type CoupleView = z.infer<typeof CoupleView>;
+export type HouseholdView = z.infer<typeof HouseholdView>;
 
 // "You" is the signed-in Member; "partner" is the other one.
-export const CoupleSetup = z.object({
+export const HouseholdSetup = z.object({
   yourName: MemberName,
   partnerName: MemberName,
   partnerEmail: Email.optional(),
   language: Language,
 });
-export type CoupleSetup = z.infer<typeof CoupleSetup>;
+export type HouseholdSetup = z.infer<typeof HouseholdSetup>;
 
-export const CoupleChanges = z.object({
+export const HouseholdChanges = z.object({
   yourName: MemberName.optional(),
   partnerName: MemberName.optional(),
   // null removes the partner's email.
   partnerEmail: Email.nullable().optional(),
 });
-export type CoupleChanges = z.infer<typeof CoupleChanges>;
+export type HouseholdChanges = z.infer<typeof HouseholdChanges>;

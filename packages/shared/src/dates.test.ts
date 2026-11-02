@@ -4,7 +4,7 @@ import { formatDateTime } from "./dates";
 describe("formatDateTime", () => {
   const meetingStart = new Date("2026-11-03T19:30:00Z");
 
-  it("formats for the language, in the Couple's time zone", () => {
+  it("formats for the language, in the Household's time zone", () => {
     expect(
       formatDateTime(meetingStart, {
         language: "en",
