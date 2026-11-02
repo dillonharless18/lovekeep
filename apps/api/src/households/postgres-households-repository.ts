@@ -85,13 +85,13 @@ export const makePostgresHouseholdsRepository = (
       .where("household_id", "=", household.id)
       .orderBy("position")
       .execute();
-    const [first, second] = members;
+    const [first, second, ...rest] = members;
     if (!first || !second) return undefined;
 
     return {
       id: HouseholdId.parse(household.id),
       language: Language.parse(household.language),
-      members: [toMember(first), toMember(second)],
+      members: [toMember(first), toMember(second), ...rest.map(toMember)],
     };
   },
 

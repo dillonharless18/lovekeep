@@ -115,7 +115,10 @@ export const buildServer = (
       if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) {
+        const status = result.error === "member-not-in-household" ? 422 : 404;
+        return reply.code(status).send({ error: result.error });
+      }
       return HouseholdView.parse(result.value);
     });
   });

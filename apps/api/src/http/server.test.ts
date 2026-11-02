@@ -11,8 +11,7 @@ import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from ".
 
 const alexAndSam = {
   yourName: "Alex",
-  partnerName: "Sam",
-  partnerEmail: "sam@example.com",
+  otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
 };
 
@@ -49,6 +48,8 @@ const makeTestServer = (
 
   return { server, signIn };
 };
+
+type TestServer = ReturnType<typeof makeTestServer>["server"];
 
 describe("POST /sessions", () => {
   it("issues a session token for a verified identity token", async () => {
@@ -96,7 +97,7 @@ describe("POST /sessions", () => {
   });
 
   describe("behind a trusted proxy", () => {
-    const attempt = (server: ReturnType<typeof makeTestServer>["server"], from: string, forwardedFor: string) =>
+    const attempt = (server: TestServer, from: string, forwardedFor: string) =>
       server.inject({
         method: "POST",
         url: "/sessions",
@@ -232,6 +233,24 @@ describe("/household", () => {
     expect(created.json()).toEqual(loaded.json());
   });
 
+  it("sets up a Household of three, with its Members in order", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const created = await server.inject({
+      method: "POST",
+      url: "/household",
+      headers: await signIn("alex-apple-token"),
+      payload: { ...alexAndSam, otherMembers: [{ name: "Sam" }, { name: "Robin" }] },
+    });
+
+    expect(created.statusCode).toBe(201);
+    expect(HouseholdView.parse(created.json()).members).toMatchObject([
+      { name: "Alex", you: true },
+      { name: "Sam", you: false },
+      { name: "Robin", you: false },
+    ]);
+  });
+
   it("returns 409 when the Household is already set up", async () => {
     const { server, signIn } = makeTestServer();
     const headers = await signIn("alex-apple-token");
@@ -249,8 +268,9 @@ describe("/household", () => {
   });
 
   it.each([
-    ["a blank name", { ...alexAndSam, partnerName: "  " }],
-    ["an invalid partner email", { ...alexAndSam, partnerEmail: "sam at example" }],
+    ["a blank name", { ...alexAndSam, otherMembers: [{ name: "  " }] }],
+    ["an invalid partner email", { ...alexAndSam, otherMembers: [{ name: "Sam", email: "sam at example" }] }],
+    ["no other Member", { ...alexAndSam, otherMembers: [] }],
     ["an unsupported language", { ...alexAndSam, language: "xx" }],
   ])("returns 400 for setup with %s", async (_, payload) => {
     const { server, signIn } = makeTestServer();
@@ -266,16 +286,34 @@ describe("/household", () => {
     expect(response.json()).toEqual({ error: "invalid-request" });
   });
 
+  // Sets up a Household as `headers`' user and returns its Members as the
+  // API sent them.
+  const setUp = async (
+    server: TestServer,
+    headers: { readonly authorization: string },
+    payload: object = alexAndSam,
+  ) => {
+    const created = await server.inject({ method: "POST", url: "/household", headers, payload });
+    return HouseholdView.parse(created.json()).members;
+  };
+
+  const jordanAndRiley = { yourName: "Jordan", otherMembers: [{ name: "Riley" }], language: "en" };
+
   it("edits names and the partner email", async () => {
     const { server, signIn } = makeTestServer();
     const headers = await signIn("alex-apple-token");
-    await server.inject({ method: "POST", url: "/household", headers, payload: alexAndSam });
+    const [alex, sam] = await setUp(server, headers);
 
     const response = await server.inject({
       method: "PATCH",
       url: "/household",
       headers,
-      payload: { yourName: "Alexandra", partnerEmail: "samuel@example.com" },
+      payload: {
+        members: [
+          { id: alex?.id, name: "Alexandra" },
+          { id: sam?.id, email: "samuel@example.com" },
+        ],
+      },
     });
 
     expect(response.statusCode).toBe(200);
@@ -285,23 +323,54 @@ describe("/household", () => {
     ]);
   });
 
+  it("returns 422 for an edit to a Member outside the Household, changing nothing", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    const [, riley] = await setUp(server, jordan, jordanAndRiley);
+
+    const response = await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers: alex,
+      payload: { members: [{ id: riley?.id, name: "Morgan" }] },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({ error: "member-not-in-household" });
+    const jordanSees = await server.inject({ method: "GET", url: "/household", headers: jordan });
+    expect(HouseholdView.parse(jordanSees.json()).members[1]).toMatchObject({ name: "Riley" });
+  });
+
+  it("returns 400 for an edit that changes one Member twice", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [alex] = await setUp(server, headers);
+
+    const response = await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers,
+      payload: { members: [{ id: alex?.id, name: "Al" }, { id: alex?.id, name: "Alexandra" }] },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
   it("only ever shows and edits the signed-in Member's own Household", async () => {
     const { server, signIn } = makeTestServer();
     const alex = await signIn("alex-apple-token");
     const jordan = await signIn("jordan-apple-token");
-    await server.inject({ method: "POST", url: "/household", headers: alex, payload: alexAndSam });
-    await server.inject({
-      method: "POST",
-      url: "/household",
-      headers: jordan,
-      payload: { yourName: "Jordan", partnerName: "Riley", language: "en" },
-    });
+    await setUp(server, alex);
+    const [, riley] = await setUp(server, jordan, jordanAndRiley);
 
     await server.inject({
       method: "PATCH",
       url: "/household",
       headers: jordan,
-      payload: { partnerName: "Morgan", partnerEmail: "morgan@example.com" },
+      payload: { members: [{ id: riley?.id, name: "Morgan", email: "morgan@example.com" }] },
     });
 
     const alexSees = await server.inject({ method: "GET", url: "/household", headers: alex });

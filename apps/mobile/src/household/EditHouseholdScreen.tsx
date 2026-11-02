@@ -6,7 +6,8 @@ import { changesFrom, youAndPartner } from "./core";
 export const EditHouseholdScreen = () => {
   const { updateHousehold } = useSession();
   const household = useHousehold();
-  const { you, partner } = youAndPartner(household);
+  const couple = youAndPartner(household);
+  const { you, partner } = couple;
 
   return (
     <HouseholdForm
@@ -20,7 +21,7 @@ export const EditHouseholdScreen = () => {
         language: household.language,
       }}
       submit={async (values) => {
-        const changes = changesFrom(values);
+        const changes = changesFrom(values, couple);
         if (!changes.ok) return changes.error;
 
         const saved = await updateHousehold(changes.value);

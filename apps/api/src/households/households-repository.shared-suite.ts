@@ -70,6 +70,36 @@ export const describeHouseholdsRepository = (
       ).toEqual(alexAndSam);
     });
 
+    it("keeps a Household of three, with its Members in order", async () => {
+      const repository = await makeRepository();
+      const alex = { id: MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c"), name: "Alex" };
+      const threeOfUs: Household = {
+        id: HouseholdId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"),
+        language: "en",
+        members: [
+          { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Sam" },
+          {
+            id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"),
+            name: "Robin",
+            identity: { provider: "apple", subject: "apple-robin" },
+          },
+          alex,
+        ],
+      };
+      await repository.create(threeOfUs);
+
+      const [sam, robin] = threeOfUs.members;
+      const renamed: Household = {
+        ...threeOfUs,
+        members: [sam, robin, { ...alex, name: "Alexis" }],
+      };
+      await repository.save(renamed);
+
+      expect(
+        await repository.findByIdentity({ provider: "apple", subject: "apple-robin" }),
+      ).toEqual(renamed);
+    });
+
     it("saving an edited Household replaces what was stored", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);

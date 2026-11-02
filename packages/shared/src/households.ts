@@ -24,26 +24,56 @@ export const MemberView = z.object({
 });
 export type MemberView = z.infer<typeof MemberView>;
 
+// A Household holds two or more Members. v1's screens serve a couple, but
+// nothing below them assumes two. The cap bounds what one setup can create.
+export const MIN_MEMBERS = 2;
+export const MAX_MEMBERS = 10;
+
+// The Members in their Household's order. Exactly one of them is the viewer.
 export const HouseholdView = z.object({
   id: HouseholdId,
   language: Language,
-  members: z.tuple([MemberView, MemberView]),
+  members: z
+    .array(MemberView)
+    .min(MIN_MEMBERS)
+    .max(MAX_MEMBERS)
+    .readonly()
+    .refine((members) => members.filter(({ you }) => you).length === 1, {
+      message: "Exactly one Member is you",
+    }),
 });
 export type HouseholdView = z.infer<typeof HouseholdView>;
 
-// "You" is the signed-in Member; "partner" is the other one.
+export const NewMember = z.object({
+  name: MemberName,
+  email: Email.optional(),
+});
+export type NewMember = z.infer<typeof NewMember>;
+
+// "You" is the signed-in Member; the other Members follow in this order.
 export const HouseholdSetup = z.object({
   yourName: MemberName,
-  partnerName: MemberName,
-  partnerEmail: Email.optional(),
+  otherMembers: z.array(NewMember).min(MIN_MEMBERS - 1).max(MAX_MEMBERS - 1).readonly(),
   language: Language,
 });
 export type HouseholdSetup = z.infer<typeof HouseholdSetup>;
 
+export const MemberChanges = z.object({
+  id: MemberId,
+  name: MemberName.optional(),
+  // null removes the Member's email.
+  email: Email.nullable().optional(),
+});
+export type MemberChanges = z.infer<typeof MemberChanges>;
+
+// Changes to any of the Household's Members, each named by id.
 export const HouseholdChanges = z.object({
-  yourName: MemberName.optional(),
-  partnerName: MemberName.optional(),
-  // null removes the partner's email.
-  partnerEmail: Email.nullable().optional(),
+  members: z
+    .array(MemberChanges)
+    .max(MAX_MEMBERS)
+    .readonly()
+    .refine((members) => new Set(members.map(({ id }) => id)).size === members.length, {
+      message: "Each Member is changed at most once",
+    }),
 });
 export type HouseholdChanges = z.infer<typeof HouseholdChanges>;

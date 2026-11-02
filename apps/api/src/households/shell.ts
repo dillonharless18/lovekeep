@@ -29,7 +29,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
       ids: {
         householdId: deps.idGenerator.newHouseholdId(),
         yourMemberId: deps.idGenerator.newMemberId(),
-        partnerMemberId: deps.idGenerator.newMemberId(),
+        otherMemberIds: setup.otherMembers.map(() => deps.idGenerator.newMemberId()),
       },
       identity,
       setup,
@@ -50,13 +50,14 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
   updateHouseholdFor: async (
     identity: Identity,
     changes: HouseholdChanges,
-  ): Promise<Result<HouseholdView, "household-not-set-up">> => {
+  ): Promise<Result<HouseholdView, "household-not-set-up" | "member-not-in-household">> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
 
-    const updated = updateHousehold(household, identity, changes);
-    await deps.householdsRepository.save(updated);
-    return ok(toHouseholdView(updated, identity));
+    const updated = updateHousehold(household, changes);
+    if (!updated.ok) return updated;
+    await deps.householdsRepository.save(updated.value);
+    return ok(toHouseholdView(updated.value, identity));
   },
 });
 

@@ -86,7 +86,7 @@ describe("afterHouseholdSaved", () => {
     expect(afterHouseholdSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
 
-  it.each(["household-already-set-up", "household-not-set-up"] as const)(
+  it.each(["household-already-set-up", "household-not-set-up", "member-not-in-household"] as const)(
     "re-checks where the session stands after %s",
     (error) => {
       expect(afterHouseholdSaved("session-1", err(error))).toEqual({

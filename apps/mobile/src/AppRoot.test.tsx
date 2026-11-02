@@ -43,7 +43,7 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
   if (!signedIn.ok) throw new Error(signedIn.error);
   const { sessionToken } = signedIn.value;
   if (options.withHousehold) {
-    await api.setUpHousehold(sessionToken, { yourName: "Alex", partnerName: "Sam", language: "en" });
+    await api.setUpHousehold(sessionToken, { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" });
   }
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
@@ -207,6 +207,6 @@ describe("a returning user", () => {
 
     expect(await screen.findByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
     const household = await api.getHousehold(sessionToken);
-    expect(household.ok && household.value.members[1].email).toBe("samuel@example.com");
+    expect(household.ok && household.value.members[1]?.email).toBe("samuel@example.com");
   });
 });

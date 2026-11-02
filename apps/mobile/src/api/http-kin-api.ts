@@ -60,5 +60,6 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     request(`${baseUrl}/household`, withJsonBody("PATCH", changes, sessionToken), HouseholdView, {
       401: "signed-out",
       404: "household-not-set-up",
+      422: "member-not-in-household",
     }),
 });

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, type HouseholdView } from "@kin/shared";
+import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@kin/shared";
 import { changesFrom, setupFrom, youAndPartner, type HouseholdFormValues } from "./core";
 
 const filledIn: HouseholdFormValues = {
@@ -8,18 +8,41 @@ const filledIn: HouseholdFormValues = {
   language: "en",
 };
 
+const member = (name: "Alex" | "Sam" | "Robin", you: boolean): MemberView => ({
+  id: MemberId.parse(
+    {
+      Alex: "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      Sam: "6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+      Robin: "7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+    }[name],
+  ),
+  name,
+  linked: true,
+  you,
+});
+
+const householdOf = (...members: readonly MemberView[]): HouseholdView => ({
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members,
+});
+
 describe("setupFrom", () => {
-  it("builds the setup request from the form", () => {
+  it("builds the setup request from the form, with the partner as the other Member", () => {
     expect(setupFrom(filledIn)).toEqual({
       ok: true,
-      value: { yourName: "Alex", partnerName: "Sam", partnerEmail: "sam@example.com", language: "en" },
+      value: {
+        yourName: "Alex",
+        otherMembers: [{ name: "Sam", email: "sam@example.com" }],
+        language: "en",
+      },
     });
   });
 
   it("leaves the partner's email out when the field is blank", () => {
     expect(setupFrom({ ...filledIn, partnerEmail: "  " })).toEqual({
       ok: true,
-      value: { yourName: "Alex", partnerName: "Sam", language: "en" },
+      value: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" },
     });
   });
 
@@ -46,59 +69,65 @@ describe("setupFrom", () => {
 });
 
 describe("changesFrom", () => {
-  it("builds the edit request from the form", () => {
-    expect(changesFrom(filledIn)).toEqual({
+  const couple = { you: member("Alex", true), partner: member("Sam", false) };
+
+  it("builds the edit request from the form, naming each Member by id", () => {
+    expect(changesFrom(filledIn, couple)).toEqual({
       ok: true,
-      value: { yourName: "Alex", partnerName: "Sam", partnerEmail: "sam@example.com" },
+      value: {
+        members: [
+          { id: couple.you.id, name: "Alex" },
+          { id: couple.partner.id, name: "Sam", email: "sam@example.com" },
+        ],
+      },
     });
   });
 
   it("removes the partner's email when the field is emptied", () => {
-    expect(changesFrom({ ...filledIn, partnerEmail: "" })).toEqual({
+    expect(changesFrom({ ...filledIn, partnerEmail: "" }, couple)).toEqual({
       ok: true,
-      value: { yourName: "Alex", partnerName: "Sam", partnerEmail: null },
+      value: {
+        members: [
+          { id: couple.you.id, name: "Alex" },
+          { id: couple.partner.id, name: "Sam", email: null },
+        ],
+      },
     });
   });
 
   it("says when a name is too long", () => {
-    expect(changesFrom({ ...filledIn, partnerName: "S".repeat(51) })).toEqual({
+    expect(changesFrom({ ...filledIn, partnerName: "S".repeat(51) }, couple)).toEqual({
       ok: false,
       error: "household.nameTooLong",
+    });
+  });
+
+  it("says when the email doesn't look right", () => {
+    expect(changesFrom({ ...filledIn, partnerEmail: "sam at example" }, couple)).toEqual({
+      ok: false,
+      error: "household.emailInvalid",
     });
   });
 });
 
 describe("youAndPartner", () => {
   it("finds you and your partner whatever order the Members come in", () => {
-    const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", linked: true, you: true };
-    const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: false };
-    const household: HouseholdView = {
-      id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-      language: "en",
-      members: [alex, sam],
-    };
+    const sam = member("Sam", true);
+    const alex = member("Alex", false);
 
-    expect(youAndPartner(household)).toEqual({ you: sam, partner: alex });
-  });
-});
-
-describe("youAndPartner, guarding the you marker", () => {
-  const member = (name: string, you: boolean) => ({
-    id: MemberId.parse(name === "Alex" ? "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d" : "6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
-    name,
-    linked: true,
-    you,
-  });
-  const householdOf = (alexIsYou: boolean, samIsYou: boolean): HouseholdView => ({
-    id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-    language: "en",
-    members: [member("Alex", alexIsYou), member("Sam", samIsYou)],
+    expect(youAndPartner(householdOf(alex, sam))).toEqual({ you: sam, partner: alex });
   });
 
+  // These screens serve a couple. A Household they can't show as one means
+  // the API sent something unexpected, so they fail loudly.
   it.each([
-    ["neither Member is", false, false],
-    ["both Members are", true, true],
-  ])("fails loudly when %s marked you", (_, alexIsYou, samIsYou) => {
-    expect(() => youAndPartner(householdOf(alexIsYou, samIsYou))).toThrow();
+    ["neither Member is marked you", householdOf(member("Alex", false), member("Sam", false))],
+    ["both Members are marked you", householdOf(member("Alex", true), member("Sam", true))],
+    [
+      "the Household has three Members",
+      householdOf(member("Alex", true), member("Sam", false), member("Robin", false)),
+    ],
+  ])("fails loudly when %s", (_, household) => {
+    expect(() => youAndPartner(household)).toThrow();
   });
 });

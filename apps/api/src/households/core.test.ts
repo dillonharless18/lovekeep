@@ -1,122 +1,155 @@
-import { HouseholdId, err, MemberId, ok } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
-import { afterHouseholdCreated, setUpHousehold, toHouseholdView, updateHousehold, type Household } from "./core";
+import {
+  afterHouseholdCreated,
+  setUpHousehold,
+  toHouseholdView,
+  updateHousehold,
+  type Household,
+} from "./core";
 
 const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
 
-const ids = {
-  householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  yourMemberId: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
-  partnerMemberId: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const robinId = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+
+const alexAndSam: Household = {
+  id: householdId,
+  language: "en",
+  members: [
+    { id: alexId, name: "Alex", identity: alexIdentity },
+    { id: samId, name: "Sam", email: "sam@example.com" },
+  ],
 };
 
 describe("setUpHousehold", () => {
   it("makes the signed-in user the linked first Member and the partner unlinked", () => {
     const result = setUpHousehold({
       existing: undefined,
-      ids,
+      ids: { householdId, yourMemberId: alexId, otherMemberIds: [samId] },
       identity: alexIdentity,
       setup: {
         yourName: "Alex",
-        partnerName: "Sam",
-        partnerEmail: "sam@example.com",
+        otherMembers: [{ name: "Sam", email: "sam@example.com" }],
         language: "en",
       },
     });
 
-    expect(result).toEqual({
-      ok: true,
-      value: {
-        id: ids.householdId,
+    expect(result).toEqual({ ok: true, value: alexAndSam });
+  });
+
+  it("adds every other Member, unlinked, in the order given", () => {
+    const result = setUpHousehold({
+      existing: undefined,
+      ids: { householdId, yourMemberId: alexId, otherMemberIds: [samId, robinId] },
+      identity: alexIdentity,
+      setup: {
+        yourName: "Alex",
+        otherMembers: [{ name: "Sam" }, { name: "Robin", email: "robin@example.com" }],
         language: "en",
-        members: [
-          { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
-          { id: ids.partnerMemberId, name: "Sam", email: "sam@example.com" },
-        ],
       },
     });
+
+    expect(result.ok && result.value.members).toEqual([
+      { id: alexId, name: "Alex", identity: alexIdentity },
+      { id: samId, name: "Sam" },
+      { id: robinId, name: "Robin", email: "robin@example.com" },
+    ]);
   });
 
   it("refuses when the signed-in user already has a Household", () => {
-    const setup = { yourName: "Alex", partnerName: "Sam", language: "en" } as const;
-    const first = setUpHousehold({ existing: undefined, ids, identity: alexIdentity, setup });
-    if (!first.ok) throw new Error("first setup failed");
-
     expect(
-      setUpHousehold({ existing: first.value, ids, identity: alexIdentity, setup }),
+      setUpHousehold({
+        existing: alexAndSam,
+        ids: { householdId, yourMemberId: alexId, otherMemberIds: [samId] },
+        identity: alexIdentity,
+        setup: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" },
+      }),
     ).toEqual({ ok: false, error: "household-already-set-up" });
   });
 });
 
 describe("updateHousehold", () => {
-  const alexAndSam: Household = {
-    id: ids.householdId,
-    language: "en",
-    members: [
-      { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
-      { id: ids.partnerMemberId, name: "Sam", email: "sam@example.com" },
-    ],
-  };
-
   it("renames both Members and changes the partner's email", () => {
     expect(
-      updateHousehold(alexAndSam, alexIdentity, {
-        yourName: "Alexandra",
-        partnerName: "Samuel",
-        partnerEmail: "samuel@example.com",
+      updateHousehold(alexAndSam, {
+        members: [
+          { id: alexId, name: "Alexandra" },
+          { id: samId, name: "Samuel", email: "samuel@example.com" },
+        ],
       }),
-    ).toEqual({
-      ...alexAndSam,
-      members: [
-        { id: ids.yourMemberId, name: "Alexandra", identity: alexIdentity },
-        { id: ids.partnerMemberId, name: "Samuel", email: "samuel@example.com" },
-      ],
-    });
+    ).toEqual(
+      ok({
+        ...alexAndSam,
+        members: [
+          { id: alexId, name: "Alexandra", identity: alexIdentity },
+          { id: samId, name: "Samuel", email: "samuel@example.com" },
+        ],
+      }),
+    );
   });
 
   it("keeps what isn't changed and removes the partner's email on null", () => {
-    expect(
-      updateHousehold(alexAndSam, alexIdentity, { partnerEmail: null }),
-    ).toEqual({
+    expect(updateHousehold(alexAndSam, { members: [{ id: samId, email: null }] })).toEqual(
+      ok({
+        ...alexAndSam,
+        members: [
+          { id: alexId, name: "Alex", identity: alexIdentity },
+          { id: samId, name: "Sam" },
+        ],
+      }),
+    );
+  });
+
+  it("changes any Member of a larger Household, keeping their order", () => {
+    const threeOfUs: Household = {
       ...alexAndSam,
-      members: [
-        { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
-        { id: ids.partnerMemberId, name: "Sam" },
-      ],
+      members: [...alexAndSam.members, { id: robinId, name: "Robin" }],
+    };
+
+    const updated = updateHousehold(threeOfUs, {
+      members: [{ id: robinId, name: "Robin Jr", email: "robin@example.com" }],
     });
+
+    expect(updated.ok && updated.value.members).toEqual([
+      { id: alexId, name: "Alex", identity: alexIdentity },
+      { id: samId, name: "Sam", email: "sam@example.com" },
+      { id: robinId, name: "Robin Jr", email: "robin@example.com" },
+    ]);
+  });
+
+  it("refuses to change a Member who isn't in the Household", () => {
+    expect(
+      updateHousehold(alexAndSam, { members: [{ id: robinId, name: "Robin" }] }),
+    ).toEqual({ ok: false, error: "member-not-in-household" });
   });
 });
 
 describe("toHouseholdView", () => {
   it("marks the Member the viewer is linked to as you, wherever they sit", () => {
     const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
-    const bothLinked: Household = {
-      id: ids.householdId,
+    const allLinked: Household = {
+      id: householdId,
       language: "en",
       members: [
-        { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
-        { id: ids.partnerMemberId, name: "Sam", identity: samIdentity },
+        { id: alexId, name: "Alex", identity: alexIdentity },
+        { id: samId, name: "Sam", identity: samIdentity },
+        { id: robinId, name: "Robin", identity: { provider: "apple", subject: "apple-robin" } },
       ],
     };
 
-    expect(toHouseholdView(bothLinked, samIdentity).members).toEqual([
-      { id: ids.yourMemberId, name: "Alex", linked: true, you: false },
-      { id: ids.partnerMemberId, name: "Sam", linked: true, you: true },
+    expect(toHouseholdView(allLinked, samIdentity).members).toEqual([
+      { id: alexId, name: "Alex", linked: true, you: false },
+      { id: samId, name: "Sam", linked: true, you: true },
+      { id: robinId, name: "Robin", linked: true, you: false },
     ]);
   });
 });
 
 describe("afterHouseholdCreated", () => {
-  const alexAndSam: Household = {
-    id: ids.householdId,
-    language: "en",
-    members: [
-      { id: ids.yourMemberId, name: "Alex", identity: alexIdentity },
-      { id: ids.partnerMemberId, name: "Sam" },
-    ],
-  };
-
   it("returns the new Household as the creator sees it", () => {
     expect(afterHouseholdCreated(ok(undefined), alexAndSam, alexIdentity)).toEqual({
       ok: true,

@@ -8,7 +8,10 @@ export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";
 export type LoadHouseholdError = "household-not-set-up" | RequestFailure;
 export type SetUpHouseholdError = "household-already-set-up" | RequestFailure;
-export type UpdateHouseholdError = "household-not-set-up" | RequestFailure;
+export type UpdateHouseholdError =
+  | "household-not-set-up"
+  | "member-not-in-household"
+  | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 
 // Why Apple's own sign-in sheet didn't produce a credential.
@@ -79,8 +82,9 @@ export const afterHouseholdLoaded = (
   }
 };
 
-// After setting up or editing the Household. A Household that turns out to exist
-// already, or not to exist, means the screen is out of date: check again.
+// After setting up or editing the Household. A Household that turns out to
+// exist already, or not to exist, or not to hold a Member the edit named, means
+// the screen is out of date: check again.
 export const afterHouseholdSaved = (
   sessionToken: string,
   saved: Result<HouseholdView, SaveHouseholdError>,
@@ -95,6 +99,7 @@ export const afterHouseholdSaved = (
       return { kind: "sign-out" };
     case "household-already-set-up":
     case "household-not-set-up":
+    case "member-not-in-household":
       return { kind: "check", sessionToken };
   }
 };

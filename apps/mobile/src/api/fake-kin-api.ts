@@ -50,13 +50,13 @@ export const makeFakeKinApi = () => {
         language: setup.language,
         members: [
           { id: MemberId.parse(nextUuid()), name: setup.yourName, linked: true, you: true },
-          {
+          ...setup.otherMembers.map(({ name, email }) => ({
             id: MemberId.parse(nextUuid()),
-            name: setup.partnerName,
-            ...(setup.partnerEmail ? { email: setup.partnerEmail } : {}),
+            name,
+            ...(email ? { email } : {}),
             linked: false,
             you: false,
-          },
+          })),
         ],
       };
       households.set(identity, household);
@@ -70,20 +70,23 @@ export const makeFakeKinApi = () => {
       const household = households.get(identity);
       if (!household) return err("household-not-set-up");
 
+      const memberIds = new Set(household.members.map(({ id }) => id));
+      if (changes.members.some(({ id }) => !memberIds.has(id))) {
+        return err("member-not-in-household");
+      }
+
       const edit = (member: MemberView): MemberView => {
-        if (member.you) return { ...member, name: changes.yourName ?? member.name };
+        const change = changes.members.find(({ id }) => id === member.id);
+        if (!change) return member;
         const { email: previous, ...withoutEmail } = member;
-        const email = changes.partnerEmail === undefined ? previous : changes.partnerEmail;
+        const email = change.email === undefined ? previous : change.email;
         return {
           ...withoutEmail,
-          name: changes.partnerName ?? member.name,
+          name: change.name ?? member.name,
           ...(email ? { email } : {}),
         };
       };
-      const updated: HouseholdView = {
-        ...household,
-        members: [edit(household.members[0]), edit(household.members[1])],
-      };
+      const updated: HouseholdView = { ...household, members: household.members.map(edit) };
       households.set(identity, updated);
       return ok(updated);
     },
