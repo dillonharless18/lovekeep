@@ -2,11 +2,13 @@ import {
   err,
   ok,
   type HouseholdChanges,
+  type HouseholdErrors,
   type HouseholdId,
   type HouseholdSetup,
   type HouseholdView,
   type Language,
   type MemberChanges,
+  type MemberChangesError,
   type MemberId,
   type MemberView,
   type NewMember,
@@ -58,7 +60,7 @@ export const setUpHousehold = (input: {
   readonly ids: NewHouseholdIds;
   readonly identity: Identity;
   readonly setup: HouseholdSetup;
-}): Result<Household, "household-already-set-up"> => {
+}): Result<Household, HouseholdErrors["setUp"]> => {
   const { existing, ids, identity, setup } = input;
   if (existing) return err("household-already-set-up");
 
@@ -93,7 +95,7 @@ const applyChanges = (member: Member, changes: MemberChanges | undefined): Membe
 export const updateHousehold = (
   household: Household,
   changes: HouseholdChanges,
-): Result<Household, "member-not-in-household"> => {
+): Result<Household, MemberChangesError> => {
   const memberIds = new Set(household.members.map(({ id }) => id));
   if (changes.members.some(({ id }) => !memberIds.has(id))) return err("member-not-in-household");
 
@@ -126,5 +128,5 @@ export const afterHouseholdCreated = (
   stored: Result<void, "identity-already-linked">,
   household: Household,
   creator: Identity,
-): Result<HouseholdView, "household-already-set-up"> =>
+): Result<HouseholdView, HouseholdErrors["setUp"]> =>
   stored.ok ? ok(toHouseholdView(household, creator)) : err("household-already-set-up");

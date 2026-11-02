@@ -77,3 +77,14 @@ export const HouseholdChanges = z.object({
     }),
 });
 export type HouseholdChanges = z.infer<typeof HouseholdChanges>;
+
+// Why the API refuses a change to a Member.
+export type MemberChangesError = "member-not-in-household";
+
+// The expected failures of each Household operation, as the API reports them.
+// The API's core and shell, and the app's session, all derive from these.
+export type HouseholdErrors = {
+  readonly get: "household-not-set-up";
+  readonly setUp: "household-already-set-up";
+  readonly update: "household-not-set-up" | MemberChangesError;
+};

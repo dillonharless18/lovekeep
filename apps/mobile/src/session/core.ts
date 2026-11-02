@@ -1,4 +1,4 @@
-import type { HouseholdView, Result } from "@kin/shared";
+import type { HouseholdErrors, HouseholdView, Result } from "@kin/shared";
 
 // Why a call to the Kin API failed. The API port returns these, and this core
 // decides what each one leads to.
@@ -6,12 +6,9 @@ import type { HouseholdView, Result } from "@kin/shared";
 // token, or Kin couldn't be reached at all.
 export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";
-export type LoadHouseholdError = "household-not-set-up" | RequestFailure;
-export type SetUpHouseholdError = "household-already-set-up" | RequestFailure;
-export type UpdateHouseholdError =
-  | "household-not-set-up"
-  | "member-not-in-household"
-  | RequestFailure;
+export type LoadHouseholdError = HouseholdErrors["get"] | RequestFailure;
+export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
+export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 
 // Why Apple's own sign-in sheet didn't produce a credential.

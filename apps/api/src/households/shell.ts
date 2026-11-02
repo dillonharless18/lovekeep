@@ -2,6 +2,7 @@ import {
   err,
   ok,
   type HouseholdChanges,
+  type HouseholdErrors,
   type HouseholdSetup,
   type HouseholdView,
   type Result,
@@ -23,7 +24,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
   setUpHousehold: async (
     identity: Identity,
     setup: HouseholdSetup,
-  ): Promise<Result<HouseholdView, "household-already-set-up">> => {
+  ): Promise<Result<HouseholdView, HouseholdErrors["setUp"]>> => {
     const created = setUpHousehold({
       existing: await deps.householdsRepository.findByIdentity(identity),
       ids: {
@@ -42,7 +43,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
 
   getHouseholdFor: async (
     identity: Identity,
-  ): Promise<Result<HouseholdView, "household-not-set-up">> => {
+  ): Promise<Result<HouseholdView, HouseholdErrors["get"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     return household ? ok(toHouseholdView(household, identity)) : err("household-not-set-up");
   },
@@ -50,7 +51,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
   updateHouseholdFor: async (
     identity: Identity,
     changes: HouseholdChanges,
-  ): Promise<Result<HouseholdView, "household-not-set-up" | "member-not-in-household">> => {
+  ): Promise<Result<HouseholdView, HouseholdErrors["update"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
 
