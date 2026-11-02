@@ -1,4 +1,5 @@
 import {
+  changesEmail,
   err,
   ok,
   type HouseholdChanges,
@@ -94,11 +95,6 @@ export const isLinkedTo = (member: Member, identity: Identity) =>
 const applyChanges = (member: Member, changes: MemberChanges | undefined): Member =>
   changes ? withEmail({ ...member, name: changes.name ?? member.name }, changes.email) : member;
 
-// Whether the change gives the Member a different email or removes theirs.
-// Sending the email back as it is changes nothing.
-const changesEmail = (member: Member, changes: MemberChanges) =>
-  changes.email !== undefined && (changes.email ?? undefined) !== member.email;
-
 // A linked Member's email is theirs: only they may change it. An unlinked
 // Member's email is kept by the others.
 const mayChangeEmailOf = (member: Member, viewer: Identity) =>
@@ -111,23 +107,22 @@ export const updateHousehold = (
   viewer: Identity,
   changes: HouseholdChanges,
 ): Result<Household, MemberChangesError> => {
-  const changed = changes.members.map((change) => ({
-    change,
-    member: household.members.find(({ id }) => id === change.id),
-  }));
-  if (changed.some(({ member }) => !member)) return err("member-not-in-household");
+  const changed = changes.members.flatMap((change) => {
+    const member = household.members.find(({ id }) => id === change.id);
+    return member ? [{ change, member }] : [];
+  });
+  if (changed.length < changes.members.length) return err("member-not-in-household");
   const changesAnotherMembersEmail = changed.some(
     ({ member, change }) =>
-      member && changesEmail(member, change) && !mayChangeEmailOf(member, viewer),
+      changesEmail(member.email, change.email) && !mayChangeEmailOf(member, viewer),
   );
   if (changesAnotherMembersEmail) return err("email-owned-by-member");
 
+  const changeFor = new Map(changed.map(({ member, change }) => [member.id, change]));
   return ok({
     ...household,
     members: membersOf(
-      household.members.map((member) =>
-        applyChanges(member, changes.members.find(({ id }) => id === member.id)),
-      ),
+      household.members.map((member) => applyChanges(member, changeFor.get(member.id))),
     ),
   });
 };

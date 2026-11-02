@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { HouseholdChanges, HouseholdSetup, HouseholdView, MAX_MEMBERS } from "./households";
+import {
+  changesEmail,
+  HouseholdChanges,
+  HouseholdSetup,
+  HouseholdView,
+  MAX_MEMBERS,
+} from "./households";
+
+describe("changesEmail", () => {
+  it.each([
+    ["a different email", "sam@example.com", "samuel@example.com", true],
+    ["removing an email", "sam@example.com", null, true],
+    ["a first email", undefined, "sam@example.com", true],
+    ["the same email", "sam@example.com", "sam@example.com", false],
+    ["no email asked for", "sam@example.com", undefined, false],
+    ["removing an email that isn't there", undefined, null, false],
+  ] as const)("treats %s as a change: %s", (_, current, requested, expected) => {
+    expect(changesEmail(current, requested)).toBe(expected);
+  });
+});
 
 const memberIds = [
   "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d",

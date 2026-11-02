@@ -78,6 +78,13 @@ export const HouseholdChanges = z.object({
 });
 export type HouseholdChanges = z.infer<typeof HouseholdChanges>;
 
+// Whether a requested email (null removes it) differs from a Member's current
+// one. Sending the email back as it is changes nothing.
+export const changesEmail = (
+  current: string | undefined,
+  requested: string | null | undefined,
+): boolean => requested !== undefined && (requested ?? undefined) !== current;
+
 // Why the API refuses a change to a Member.
 export type MemberChangesError =
   | "member-not-in-household"
