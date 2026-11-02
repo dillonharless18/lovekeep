@@ -74,14 +74,9 @@ export const makeFakeKinApi = () => {
       if (changes.members.some(({ id }) => !memberIds.has(id))) {
         return err("member-not-in-household");
       }
-      // As the API rules: a linked Member's email is theirs to change. This
-      // fake links only you, so the rule can't trigger here yet.
-      const takesLinkedEmail = changes.members.some(({ id, email }) => {
-        const member = household.members.find((candidate) => candidate.id === id);
-        const changesEmail = email !== undefined && (email ?? undefined) !== member?.email;
-        return member?.linked && !member.you && changesEmail;
-      });
-      if (takesLinkedEmail) return err("email-owned-by-member");
+      // The API's email-owned-by-member rule needs a second linked Member,
+      // which v1 can't create, so the fake (like the HTTP adapter) leaves it
+      // out until v2's partner invite.
 
       const edit = (member: MemberView): MemberView => {
         const change = changes.members.find(({ id }) => id === member.id);
