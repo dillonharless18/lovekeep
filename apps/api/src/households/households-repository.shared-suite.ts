@@ -3,6 +3,22 @@ import { describe, expect, it } from "vitest";
 import type { Household } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
+// Each id stands for one Household or one Member, and no literal is reused
+// for anything else.
+const alexAndSamId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const alexAndRobinId = HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+const secondAlexId = MemberId.parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
+const robinId = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+const jordanAndRileyId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+const jordanId = MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
+const rileyId = MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b");
+const morganId = MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c");
+
+const alex = { provider: "apple", subject: "apple-alex" } as const;
+const jordan = { provider: "apple", subject: "apple-jordan" } as const;
+
 // The single description of how any HouseholdsRepository behaves. Runs against
 // the in-memory fake (fast suite) and the Postgres adapter (integration suite).
 export const describeHouseholdsRepository = (
@@ -11,19 +27,20 @@ export const describeHouseholdsRepository = (
 ) => {
   describe(`HouseholdsRepository: ${name}`, () => {
     const alexAndSam: Household = {
-      id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+      id: alexAndSamId,
       language: "en",
       members: [
-        {
-          id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
-          name: "Alex",
-          identity: { provider: "apple", subject: "apple-alex" },
-        },
-        {
-          id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
-          name: "Sam",
-          email: "sam@example.com",
-        },
+        { id: alexId, name: "Alex", identity: alex },
+        { id: samId, name: "Sam", email: "sam@example.com" },
+      ],
+    };
+
+    const jordanAndRiley: Household = {
+      id: jordanAndRileyId,
+      language: "en",
+      members: [
+        { id: jordanId, name: "Jordan", identity: jordan },
+        { id: rileyId, name: "Riley" },
       ],
     };
 
@@ -31,9 +48,7 @@ export const describeHouseholdsRepository = (
       const repository = await makeRepository();
       expect(await repository.create(alexAndSam)).toEqual({ ok: true, value: undefined });
 
-      expect(
-        await repository.findByIdentity({ provider: "apple", subject: "apple-alex" }),
-      ).toEqual(alexAndSam);
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
     it("finds nothing for an identity no Member has", async () => {
@@ -48,56 +63,37 @@ export const describeHouseholdsRepository = (
     it("refuses to create a second Household for an identity already linked", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const secondHousehold: Household = {
-        id: HouseholdId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"),
+      const alexAndRobin: Household = {
+        id: alexAndRobinId,
         language: "en",
         members: [
-          {
-            id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"),
-            name: "Alex",
-            identity: { provider: "apple", subject: "apple-alex" },
-          },
-          { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Robin" },
+          { id: secondAlexId, name: "Alex", identity: alex },
+          { id: robinId, name: "Robin" },
         ],
       };
 
-      expect(await repository.create(secondHousehold)).toEqual({
+      expect(await repository.create(alexAndRobin)).toEqual({
         ok: false,
         error: "identity-already-linked",
       });
-      expect(
-        await repository.findByIdentity({ provider: "apple", subject: "apple-alex" }),
-      ).toEqual(alexAndSam);
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
     it("keeps a Household of three, with its Members in order", async () => {
       const repository = await makeRepository();
-      const alex = { id: MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c"), name: "Alex" };
       const threeOfUs: Household = {
-        id: HouseholdId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"),
-        language: "en",
-        members: [
-          { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Sam" },
-          {
-            id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"),
-            name: "Robin",
-            identity: { provider: "apple", subject: "apple-robin" },
-          },
-          alex,
-        ],
+        ...jordanAndRiley,
+        members: [...jordanAndRiley.members, { id: morganId, name: "Morgan" }],
       };
       await repository.create(threeOfUs);
 
-      const [sam, robin] = threeOfUs.members;
       const renamed: Household = {
         ...threeOfUs,
-        members: [sam, robin, { ...alex, name: "Alexis" }],
+        members: [...jordanAndRiley.members, { id: morganId, name: "Morgana" }],
       };
       await repository.save(renamed);
 
-      expect(
-        await repository.findByIdentity({ provider: "apple", subject: "apple-robin" }),
-      ).toEqual(renamed);
+      expect(await repository.findByIdentity(jordan)).toEqual(renamed);
     });
 
     it("saving an edited Household replaces what was stored", async () => {
@@ -106,16 +102,50 @@ export const describeHouseholdsRepository = (
       const edited: Household = {
         ...alexAndSam,
         members: [
-          { ...alexAndSam.members[0], name: "Alexandra" },
-          { id: alexAndSam.members[1].id, name: "Sam" },
+          { id: alexId, name: "Alexandra", identity: alex },
+          { id: samId, name: "Sam" },
         ],
       };
 
       await repository.save(edited);
 
-      expect(
-        await repository.findByIdentity({ provider: "apple", subject: "apple-alex" }),
-      ).toEqual(edited);
+      expect(await repository.findByIdentity(alex)).toEqual(edited);
+    });
+
+    it("save never touches another Household's Member", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+      const mallory = { provider: "apple", subject: "apple-mallory" } as const;
+
+      // A save of Jordan's Household that names Sam, who belongs to Alex's.
+      await repository.save({
+        ...jordanAndRiley,
+        members: [
+          ...jordanAndRiley.members,
+          { id: samId, name: "Samuel", email: "mallory@example.com", identity: mallory },
+        ],
+      });
+
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+      expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
+      expect(await repository.findByIdentity(mallory)).toBeUndefined();
+    });
+
+    it("save leaves a stored Member's identity as it was", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+
+      await repository.save({
+        ...alexAndSam,
+        members: [
+          { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-mallory" } },
+          { id: samId, name: "Sam", email: "sam@example.com", identity: jordan },
+        ],
+      });
+
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+      expect(await repository.findByIdentity(jordan)).toBeUndefined();
     });
   });
 };

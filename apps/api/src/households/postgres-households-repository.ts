@@ -38,7 +38,9 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
-// Updates the Household's rows, inserting any Member that's new.
+// Updates the Household's rows, inserting any Member that's new. A stored
+// Member changes only in name, email and position, and only when it belongs
+// to this Household: saving never moves a Member, nor links or unlinks one.
 const upsert = async (trx: Transaction<Database>, household: Household) => {
   await trx
     .insertInto("households")
@@ -53,7 +55,12 @@ const upsert = async (trx: Transaction<Database>, household: Household) => {
     await trx
       .insertInto("members")
       .values({ id: member.id, household_id: household.id, position, ...columns })
-      .onConflict((conflict) => conflict.column("id").doUpdateSet(columns))
+      .onConflict((conflict) =>
+        conflict
+          .column("id")
+          .doUpdateSet({ name: columns.name, email: columns.email, position })
+          .where("members.household_id", "=", household.id),
+      )
       .execute();
   }
 };
