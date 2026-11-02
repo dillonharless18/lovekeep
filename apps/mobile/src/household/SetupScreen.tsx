@@ -1,22 +1,22 @@
 import { useSession } from "../session/SessionProvider";
-import { CoupleForm } from "./CoupleForm";
+import { HouseholdForm } from "./HouseholdForm";
 import { setupFrom } from "./core";
 
 export const SetupScreen = () => {
-  const { state, setUpCouple } = useSession();
+  const { state, setUpHousehold } = useSession();
   const suggestedName = state.status === "needs-setup" ? state.suggestedName : undefined;
 
   return (
-    <CoupleForm
-      title="couple.setupTitle"
-      submitLabel="couple.continue"
+    <HouseholdForm
+      title="household.setupTitle"
+      submitLabel="household.continue"
       showLanguage
       initial={{ yourName: suggestedName ?? "", partnerName: "", partnerEmail: "", language: "en" }}
       submit={async (values) => {
         const setup = setupFrom(values);
         if (!setup.ok) return setup.error;
 
-        const saved = await setUpCouple(setup.value);
+        const saved = await setUpHousehold(setup.value);
         return saved.ok ? undefined : "common.unreachable";
       }}
     />

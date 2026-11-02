@@ -1,7 +1,7 @@
 import type { Language } from "./i18n";
 
 // Dates and times are always formatted for the reader's language and the
-// Couple's time zone, never assembled by hand.
+// Household's time zone, never assembled by hand.
 export const formatDateTime = (
   date: Date,
   options: { readonly language: Language; readonly timeZone: string },

@@ -1,4 +1,4 @@
-export * from "./couples";
+export * from "./households";
 export * from "./dates";
 export * from "./i18n";
 export * from "./result";

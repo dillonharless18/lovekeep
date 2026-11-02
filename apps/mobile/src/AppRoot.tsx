@@ -10,7 +10,7 @@ export type { Deps };
 
 // Which screens exist depends on where the session stands. A screen that
 // isn't available sends people to where they belong: onboarding when signed
-// out, setup before the Couple exists, home after.
+// out, setup before the Household exists, home after.
 const redirectFor = {
   "signed-out": "/onboarding",
   "needs-setup": "/setup",
@@ -45,7 +45,7 @@ const Screens = () => {
       </Stack.Protected>
       <Stack.Protected guard={state.status === "ready"} redirectTo={redirectTo}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="couple" />
+        <Stack.Screen name="household" />
       </Stack.Protected>
     </Stack>
   );

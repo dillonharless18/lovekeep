@@ -1,44 +1,132 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { HouseholdId, MemberId } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
-import { Migrator } from "kysely/migration";
+import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { connectDatabase, migrateToLatest, migrations, type Database } from "./database";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
 
 let container: StartedPostgreSqlContainer;
-let db: Kysely<Database>;
+const opened: Kysely<Database>[] = [];
 
 beforeAll(async () => {
   container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
 });
 
 afterAll(async () => {
-  await db?.destroy();
+  await Promise.all(opened.map((db) => db.destroy()));
   await container?.stop();
 });
 
+// Each test migrates its own empty database, so their schemas can differ.
+let databases = 0;
+const freshDatabase = async () => {
+  const name = `migrations_${++databases}`;
+  const admin = connectDatabase(container.getConnectionUri());
+  await sql`create database ${sql.id(name)}`.execute(admin);
+  await admin.destroy();
+
+  const url = new URL(container.getConnectionUri());
+  url.pathname = `/${name}`;
+  const db = connectDatabase(url.toString());
+  opened.push(db);
+  return db;
+};
+
+const migrateTo = async (db: Kysely<Database>, name: string) => {
+  const { error } = await makeMigrator(db).migrateTo(name);
+  if (error) throw error;
+};
+
+const tableExists = async (db: Kysely<Database>, table: string) => {
+  const { rows } = await sql<{ found: string | null }>`select to_regclass(${table}) as found`.execute(db);
+  return rows[0]?.found !== null;
+};
+
 describe("migration 0002-sign-in", () => {
   it("upgrades a database that already holds Couples from the walking skeleton", async () => {
-    const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
-    const toSkeleton = await migrator.migrateTo("0001-couples");
-    if (toSkeleton.error) throw toSkeleton.error;
+    const db = await freshDatabase();
+    await migrateTo(db, "0001-couples");
     // Rows in the skeleton's shape: Members keyed by Couple and position.
     await sql`insert into couples (id) values ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f')`.execute(db);
     await sql`insert into members (couple_id, position, name) values
       ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 0, 'Alex'),
       ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 1, 'Sam')`.execute(db);
 
-    await migrateToLatest(db);
+    await migrateTo(db, "0002-sign-in");
 
-    const couple = await db.selectFrom("couples").selectAll().executeTakeFirstOrThrow();
-    const members = await db.selectFrom("members").selectAll().orderBy("position").execute();
-    expect(couple.language).toBe("en");
-    expect(members.map(({ name, email, identity_provider }) => ({ name, email, identity_provider })))
+    const couples = await sql<{ language: string }>`select language from couples`.execute(db);
+    const members = await sql<{
+      id: string;
+      name: string;
+      email: string | null;
+      identity_provider: string | null;
+    }>`select id, name, email, identity_provider from members order by position`.execute(db);
+    expect(couples.rows.map(({ language }) => language)).toEqual(["en"]);
+    expect(members.rows.map(({ name, email, identity_provider }) => ({ name, email, identity_provider })))
       .toEqual([
         { name: "Alex", email: null, identity_provider: null },
         { name: "Sam", email: null, identity_provider: null },
       ]);
     // Every existing Member got its own id.
-    expect(new Set(members.map(({ id }) => id)).size).toBe(2);
+    expect(new Set(members.rows.map(({ id }) => id)).size).toBe(2);
+  });
+});
+
+describe("migration 202611011200-households", () => {
+  it("keeps every Couple and Member from ticket 02 as a Household", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "0002-sign-in");
+    // Rows in ticket 02's shape: a Couple of a linked Member and an unlinked
+    // partner with an email.
+    await sql`insert into couples (id, language) values ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en')`.execute(db);
+    await sql`insert into members (id, couple_id, position, name, email, identity_provider, identity_subject) values
+      ('5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 0, 'Alex', null, 'apple', 'apple-alex'),
+      ('6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 1, 'Sam', 'sam@example.com', null, null)`.execute(db);
+
+    await migrateToLatest(db);
+
+    expect(
+      await makePostgresHouseholdsRepository(db).findByIdentity({ provider: "apple", subject: "apple-alex" }),
+    ).toEqual({
+      id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+      language: "en",
+      members: [
+        {
+          id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+          name: "Alex",
+          identity: { provider: "apple", subject: "apple-alex" },
+        },
+        {
+          id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+          name: "Sam",
+          email: "sam@example.com",
+        },
+      ],
+    });
+    expect(await tableExists(db, "couples")).toBe(false);
+  });
+});
+
+describe("the migrator", () => {
+  // Tickets built in parallel each add a timestamp-named migration, and they
+  // can land in either order.
+  const creatingTable = (table: string): Migration => ({
+    up: async (db) => {
+      await db.schema.createTable(table).addColumn("id", "integer").execute();
+    },
+  });
+
+  it("applies a migration that lands after a later-named one has already run", async () => {
+    const db = await freshDatabase();
+    const later = { "209912312359-later-sibling": creatingTable("later_sibling") };
+    const earlier = { "209912312358-earlier-sibling": creatingTable("earlier_sibling") };
+    const first = await makeMigrator(db, { ...migrations, ...later }).migrateToLatest();
+    if (first.error) throw first.error;
+
+    const second = await makeMigrator(db, { ...migrations, ...later, ...earlier }).migrateToLatest();
+
+    expect(second.error).toBeUndefined();
+    expect(await tableExists(db, "earlier_sibling")).toBe(true);
   });
 });

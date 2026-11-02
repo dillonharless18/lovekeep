@@ -2,7 +2,7 @@ import { err, ok } from "@kin/shared";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
-import CoupleRoute from "./app/couple";
+import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
@@ -23,7 +23,7 @@ const renderApp = (deps: Deps) =>
     "sign-in": SignInRoute,
     setup: SetupRoute,
     index: HomeRoute,
-    couple: CoupleRoute,
+    household: HouseholdRoute,
   });
 
 const alexSignsIn = makeFakeAppleSignIn(
@@ -36,20 +36,20 @@ const apiKnowingAlex = () => {
   return api;
 };
 
-// A returning user's device: signed in, and optionally with a Couple.
-const signedInDevice = async (options: { withCouple: boolean }) => {
+// A returning user's device: signed in, and optionally with a Household.
+const signedInDevice = async (options: { withHousehold: boolean }) => {
   const api = apiKnowingAlex();
   const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
   if (!signedIn.ok) throw new Error(signedIn.error);
   const { sessionToken } = signedIn.value;
-  if (options.withCouple) {
-    await api.setUpCouple(sessionToken, { yourName: "Alex", partnerName: "Sam", language: "en" });
+  if (options.withHousehold) {
+    await api.setUpHousehold(sessionToken, { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" });
   }
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
 
 describe("a new user", () => {
-  it("reads onboarding, signs in with Apple, sets up the Couple and lands home", async () => {
+  it("reads onboarding, signs in with Apple, sets up the Household and lands home", async () => {
     const api = apiKnowingAlex();
     const sessionStore = makeFakeSessionStore();
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
@@ -72,16 +72,16 @@ describe("a new user", () => {
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
     const sessionToken = await sessionStore.load();
     expect(sessionToken).toBeDefined();
-    const couple = await api.getCouple(sessionToken ?? "");
-    expect(couple.ok && couple.value.members[1]).toMatchObject({
+    const household = await api.getHousehold(sessionToken ?? "");
+    expect(household.ok && household.value.members[1]).toMatchObject({
       name: "Sam",
       email: "sam@example.com",
       linked: false,
     });
   });
 
-  it("is asked for both names before the Couple is set up", async () => {
-    const { api, sessionStore } = await signedInDevice({ withCouple: false });
+  it("is asked for both names before the Household is set up", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: false });
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
     await fireEvent.changeText(await screen.findByLabelText("Your name"), "Alex");
@@ -91,7 +91,7 @@ describe("a new user", () => {
   });
 
   it("is told when an email address doesn't look right", async () => {
-    const { api, sessionStore } = await signedInDevice({ withCouple: false });
+    const { api, sessionStore } = await signedInDevice({ withHousehold: false });
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
     await fireEvent.changeText(await screen.findByLabelText("Your name"), "Alex");
@@ -124,12 +124,12 @@ describe("a new user", () => {
     expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
   });
 
-  it("keeps Apple's name when loading the new Couple can't reach Kin", async () => {
+  it("keeps Apple's name when loading the new Household can't reach Kin", async () => {
     const api = apiKnowingAlex();
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore: makeFakeSessionStore() });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
 
-    api.setUnreachable(new Set(["getCouple"]));
+    api.setUnreachable(new Set(["getHousehold"]));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
@@ -157,15 +157,15 @@ describe("a new user", () => {
 });
 
 describe("a returning user", () => {
-  it("with a Couple goes straight home", async () => {
-    const { api, sessionStore } = await signedInDevice({ withCouple: true });
+  it("with a Household goes straight home", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
-  it("without a Couple yet goes to setup", async () => {
-    const { api, sessionStore } = await signedInDevice({ withCouple: false });
+  it("without a Household yet goes to setup", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: false });
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
     expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
@@ -180,7 +180,7 @@ describe("a returning user", () => {
   });
 
   it("can retry when Kin can't be reached", async () => {
-    const { api, sessionStore } = await signedInDevice({ withCouple: true });
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     api.setUnreachable(true);
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
@@ -194,7 +194,7 @@ describe("a returning user", () => {
   });
 
   it("edits the names and the partner's email", async () => {
-    const { api, sessionToken, sessionStore } = await signedInDevice({ withCouple: true });
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
@@ -206,7 +206,7 @@ describe("a returning user", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
-    const couple = await api.getCouple(sessionToken);
-    expect(couple.ok && couple.value.members[1].email).toBe("samuel@example.com");
+    const household = await api.getHousehold(sessionToken);
+    expect(household.ok && household.value.members[1]?.email).toBe("samuel@example.com");
   });
 });

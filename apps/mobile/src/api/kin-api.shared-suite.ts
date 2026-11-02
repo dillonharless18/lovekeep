@@ -1,4 +1,4 @@
-import type { CoupleSetup } from "@kin/shared";
+import { MemberId, type HouseholdSetup } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // The single description of how any KinApi behaves. Runs against the
@@ -11,10 +11,9 @@ export type KinApiSubject = {
   readonly stop?: () => Promise<void>;
 };
 
-const alexAndSam: CoupleSetup = {
+const alexAndSam: HouseholdSetup = {
   yourName: "Alex",
-  partnerName: "Sam",
-  partnerEmail: "sam@example.com",
+  otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
 };
 
@@ -47,59 +46,106 @@ export const describeKinApi = (
     });
 
     it("treats a session token it never issued as signed out", async () => {
-      expect(await subject.api.getCouple("made-up")).toEqual({
+      expect(await subject.api.getHousehold("made-up")).toEqual({
         ok: false,
         error: "signed-out",
       });
     });
 
-    it("has no Couple for a new sign-in", async () => {
-      expect(await subject.api.getCouple(await signIn())).toEqual({
+    it("has no Household for a new sign-in", async () => {
+      expect(await subject.api.getHousehold(await signIn())).toEqual({
         ok: false,
-        error: "couple-not-set-up",
+        error: "household-not-set-up",
       });
     });
 
-    it("sets up the Couple with the caller as the linked you", async () => {
+    it("sets up the Household with the caller as the linked you", async () => {
       const sessionToken = await signIn();
 
-      const created = await subject.api.setUpCouple(sessionToken, alexAndSam);
+      const created = await subject.api.setUpHousehold(sessionToken, alexAndSam);
 
       expect(created.ok && created.value.members).toMatchObject([
         { name: "Alex", linked: true, you: true },
         { name: "Sam", email: "sam@example.com", linked: false, you: false },
       ]);
-      expect(await subject.api.getCouple(sessionToken)).toEqual(created);
+      expect(await subject.api.getHousehold(sessionToken)).toEqual(created);
+    });
+
+    it("sets up a Household of three, keeping the Members' order", async () => {
+      const sessionToken = await signIn();
+
+      const created = await subject.api.setUpHousehold(sessionToken, {
+        ...alexAndSam,
+        otherMembers: [{ name: "Sam" }, { name: "Robin" }],
+      });
+
+      expect(created.ok && created.value.members.map(({ name }) => name)).toEqual([
+        "Alex",
+        "Sam",
+        "Robin",
+      ]);
+      expect(await subject.api.getHousehold(sessionToken)).toEqual(created);
     });
 
     it("refuses a second setup", async () => {
       const sessionToken = await signIn();
-      await subject.api.setUpCouple(sessionToken, alexAndSam);
+      await subject.api.setUpHousehold(sessionToken, alexAndSam);
 
-      expect(await subject.api.setUpCouple(sessionToken, alexAndSam)).toEqual({
+      expect(await subject.api.setUpHousehold(sessionToken, alexAndSam)).toEqual({
         ok: false,
-        error: "couple-already-set-up",
+        error: "household-already-set-up",
       });
     });
 
+    // Sets up Alex and Sam's Household, returning its Members.
+    const setUpAlexAndSam = async (sessionToken: string) => {
+      const created = await subject.api.setUpHousehold(sessionToken, alexAndSam);
+      if (!created.ok) throw new Error(`setup failed: ${created.error}`);
+      const [alex, sam] = created.value.members;
+      if (!alex || !sam) throw new Error("setup returned fewer than two Members");
+      return { alex, sam };
+    };
+
     it("edits names, keeps what isn't changed, and removes the email on null", async () => {
       const sessionToken = await signIn();
-      await subject.api.setUpCouple(sessionToken, alexAndSam);
+      const { alex, sam } = await setUpAlexAndSam(sessionToken);
 
-      await subject.api.updateCouple(sessionToken, { yourName: "Alexandra" });
-      const updated = await subject.api.updateCouple(sessionToken, { partnerEmail: null });
+      await subject.api.updateHousehold(sessionToken, {
+        members: [{ id: alex.id, name: "Alexandra" }],
+      });
+      const updated = await subject.api.updateHousehold(sessionToken, {
+        members: [{ id: sam.id, email: null }],
+      });
 
       expect(updated.ok && updated.value.members).toEqual([
         expect.objectContaining({ name: "Alexandra", you: true }),
         expect.not.objectContaining({ email: expect.anything() }),
       ]);
-      expect(updated.ok && updated.value.members[1].name).toBe("Sam");
+      expect(updated.ok && updated.value.members[1]?.name).toBe("Sam");
+    });
+
+    it("refuses an edit to a Member outside the Household", async () => {
+      const sessionToken = await signIn();
+      const { alex } = await setUpAlexAndSam(sessionToken);
+
+      expect(
+        await subject.api.updateHousehold(sessionToken, {
+          members: [
+            { id: alex.id, name: "Alexandra" },
+            { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Robin" },
+          ],
+        }),
+      ).toEqual({ ok: false, error: "member-not-in-household" });
+      const loaded = await subject.api.getHousehold(sessionToken);
+      expect(loaded.ok && loaded.value.members[0]?.name).toBe("Alex");
     });
 
     it("can't edit before setup", async () => {
       expect(
-        await subject.api.updateCouple(await signIn(), { yourName: "Alexandra" }),
-      ).toEqual({ ok: false, error: "couple-not-set-up" });
+        await subject.api.updateHousehold(await signIn(), {
+          members: [{ id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alexandra" }],
+        }),
+      ).toEqual({ ok: false, error: "household-not-set-up" });
     });
   });
 };

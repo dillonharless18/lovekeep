@@ -2,8 +2,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { describeCouplesRepository } from "./couples-repository.shared-suite";
-import { makePostgresCouplesRepository } from "./postgres-couples-repository";
+import { describeHouseholdsRepository } from "./households-repository.shared-suite";
+import { makePostgresHouseholdsRepository } from "./postgres-households-repository";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -19,7 +19,7 @@ afterAll(async () => {
   await container?.stop();
 });
 
-describeCouplesRepository("Postgres", async () => {
-  await db.deleteFrom("couples").execute();
-  return makePostgresCouplesRepository(db);
+describeHouseholdsRepository("Postgres", async () => {
+  await db.deleteFrom("households").execute();
+  return makePostgresHouseholdsRepository(db);
 });

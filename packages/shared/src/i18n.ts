@@ -36,7 +36,7 @@ export const translations = {
       failed: "Sign in didn't work. Please try again.",
       unavailable: "Sign in with Apple isn't available on this device.",
     },
-    couple: {
+    household: {
       setupTitle: "Set up Kin",
       editTitle: "Your names",
       yourName: "Your name",
@@ -54,7 +54,7 @@ export const translations = {
     },
     home: {
       welcome: "Welcome, {{you}} & {{partner}}",
-      editCouple: "Edit names",
+      editHousehold: "Edit names",
     },
   },
 } as const;

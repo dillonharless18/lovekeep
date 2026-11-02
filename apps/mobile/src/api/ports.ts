@@ -1,32 +1,32 @@
 import type {
-  CoupleChanges,
-  CoupleSetup,
-  CoupleView,
+  HouseholdChanges,
+  HouseholdSetup,
+  HouseholdView,
   Result,
   SignInRequest,
   SignInResponse,
 } from "@kin/shared";
 
 import type {
-  LoadCoupleError,
-  SetUpCoupleError,
+  LoadHouseholdError,
+  SetUpHouseholdError,
   SignInError,
-  UpdateCoupleError,
+  UpdateHouseholdError,
 } from "../session/core";
 
 export type KinApi = {
   readonly signIn: (
     request: SignInRequest,
   ) => Promise<Result<SignInResponse, SignInError>>;
-  readonly getCouple: (
+  readonly getHousehold: (
     sessionToken: string,
-  ) => Promise<Result<CoupleView, LoadCoupleError>>;
-  readonly setUpCouple: (
+  ) => Promise<Result<HouseholdView, LoadHouseholdError>>;
+  readonly setUpHousehold: (
     sessionToken: string,
-    setup: CoupleSetup,
-  ) => Promise<Result<CoupleView, SetUpCoupleError>>;
-  readonly updateCouple: (
+    setup: HouseholdSetup,
+  ) => Promise<Result<HouseholdView, SetUpHouseholdError>>;
+  readonly updateHousehold: (
     sessionToken: string,
-    changes: CoupleChanges,
-  ) => Promise<Result<CoupleView, UpdateCoupleError>>;
+    changes: HouseholdChanges,
+  ) => Promise<Result<HouseholdView, UpdateHouseholdError>>;
 };

@@ -1,0 +1,33 @@
+import { router } from "expo-router";
+import { useHousehold, useSession } from "../session/SessionProvider";
+import { HouseholdForm } from "./HouseholdForm";
+import { changesFrom, youAndPartner } from "./core";
+
+export const EditHouseholdScreen = () => {
+  const { updateHousehold } = useSession();
+  const household = useHousehold();
+  const { you, partner } = youAndPartner(household);
+
+  return (
+    <HouseholdForm
+      title="household.editTitle"
+      submitLabel="household.save"
+      showLanguage={false}
+      initial={{
+        yourName: you.name,
+        partnerName: partner.name,
+        partnerEmail: partner.email ?? "",
+        language: household.language,
+      }}
+      submit={async (values) => {
+        const changes = changesFrom(values, { you, partner });
+        if (!changes.ok) return changes.error;
+
+        const saved = await updateHousehold(changes.value);
+        if (!saved.ok) return "common.unreachable";
+        router.back();
+        return undefined;
+      }}
+    />
+  );
+};

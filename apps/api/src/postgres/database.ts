@@ -3,12 +3,13 @@ import { Migrator, type Migration } from "kysely/migration";
 import pg from "pg";
 import * as initialSchema from "./migrations/0001-couples";
 import * as signIn from "./migrations/0002-sign-in";
+import * as households from "./migrations/202611011200-households";
 
 export type Database = {
-  couples: { id: string; language: string };
+  households: { id: string; language: string };
   members: {
     id: string;
-    couple_id: string;
+    household_id: string;
     position: number;
     name: string;
     email: string | null;
@@ -33,13 +34,24 @@ export const connectDatabase = (connectionString: string) =>
 export const migrations: Record<string, Migration> = {
   "0001-couples": initialSchema,
   "0002-sign-in": signIn,
+  // From here on, migrations are named by UTC time (YYYYMMDDHHMM-slug), so
+  // tickets built in parallel don't claim the same number.
+  "202611011200-households": households,
 };
 
-export const migrateToLatest = async (db: Kysely<Database>) => {
-  const migrator = new Migrator({
+export const makeMigrator = (
+  db: Kysely<Database>,
+  available: Record<string, Migration> = migrations,
+) =>
+  new Migrator({
     db,
-    provider: { getMigrations: async () => migrations },
+    provider: { getMigrations: async () => available },
+    // A branch's migration may land after a later-named one from another
+    // branch has already run; it still applies.
+    allowUnorderedMigrations: true,
   });
-  const { error } = await migrator.migrateToLatest();
+
+export const migrateToLatest = async (db: Kysely<Database>) => {
+  const { error } = await makeMigrator(db).migrateToLatest();
   if (error) throw error;
 };

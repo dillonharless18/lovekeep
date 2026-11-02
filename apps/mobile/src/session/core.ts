@@ -1,4 +1,4 @@
-import type { CoupleView, Result } from "@kin/shared";
+import type { HouseholdErrors, HouseholdView, Result } from "@kin/shared";
 
 // Why a call to the Kin API failed. The API port returns these, and this core
 // decides what each one leads to.
@@ -6,10 +6,10 @@ import type { CoupleView, Result } from "@kin/shared";
 // token, or Kin couldn't be reached at all.
 export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";
-export type LoadCoupleError = "couple-not-set-up" | RequestFailure;
-export type SetUpCoupleError = "couple-already-set-up" | RequestFailure;
-export type UpdateCoupleError = "couple-not-set-up" | RequestFailure;
-export type SaveCoupleError = SetUpCoupleError | UpdateCoupleError;
+export type LoadHouseholdError = HouseholdErrors["get"] | RequestFailure;
+export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
+export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
+export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 
 // Why Apple's own sign-in sheet didn't produce a credential.
 export type AppleSignInError = "cancelled" | "failed";
@@ -24,12 +24,12 @@ export type SessionState =
   | { readonly status: "unreachable"; readonly suggestedName?: string }
   | { readonly status: "signed-out"; readonly suggestedName?: string }
   | { readonly status: "needs-setup"; readonly sessionToken: string; readonly suggestedName?: string }
-  | { readonly status: "ready"; readonly sessionToken: string; readonly couple: CoupleView };
+  | { readonly status: "ready"; readonly sessionToken: string; readonly household: HouseholdView };
 
 // What the shell does next.
 export type SessionDecision =
   | { readonly kind: "show"; readonly state: SessionState }
-  // Ask the API for this session's Couple, then decide with afterCoupleLoaded.
+  // Ask the API for this session's Household, then decide with afterHouseholdLoaded.
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
   // Forget the stored session token, then show onboarding.
   | { readonly kind: "sign-out" }
@@ -58,16 +58,16 @@ export const afterLaunch = (
     ? { kind: "check", sessionToken: storedToken, ...withName(suggestedName) }
     : { kind: "show", state: { status: "signed-out", ...withName(suggestedName) } };
 
-export const afterCoupleLoaded = (
+export const afterHouseholdLoaded = (
   sessionToken: string,
-  loaded: Result<CoupleView, LoadCoupleError>,
+  loaded: Result<HouseholdView, LoadHouseholdError>,
   suggestedName?: string,
 ): SessionDecision => {
   if (loaded.ok) {
-    return { kind: "show", state: { status: "ready", sessionToken, couple: loaded.value } };
+    return { kind: "show", state: { status: "ready", sessionToken, household: loaded.value } };
   }
   switch (loaded.error) {
-    case "couple-not-set-up":
+    case "household-not-set-up":
       return {
         kind: "show",
         state: { status: "needs-setup", sessionToken, ...withName(suggestedName) },
@@ -79,22 +79,26 @@ export const afterCoupleLoaded = (
   }
 };
 
-// After setting up or editing the Couple. A Couple that turns out to exist
-// already, or not to exist, means the screen is out of date: check again.
-export const afterCoupleSaved = (
+// After setting up or editing the Household. A Household that turns out to
+// exist already, or not to exist, or not to hold a Member the edit named, or to
+// have a linked partner whose email only they can change, means the screen is
+// out of date: check again.
+export const afterHouseholdSaved = (
   sessionToken: string,
-  saved: Result<CoupleView, SaveCoupleError>,
+  saved: Result<HouseholdView, SaveHouseholdError>,
 ): SessionDecision => {
   if (saved.ok) {
-    return { kind: "show", state: { status: "ready", sessionToken, couple: saved.value } };
+    return { kind: "show", state: { status: "ready", sessionToken, household: saved.value } };
   }
   switch (saved.error) {
     case "unreachable":
       return { kind: "stay", problem: "unreachable" };
     case "signed-out":
       return { kind: "sign-out" };
-    case "couple-already-set-up":
-    case "couple-not-set-up":
+    case "household-already-set-up":
+    case "household-not-set-up":
+    case "member-not-in-household":
+    case "email-owned-by-member":
       return { kind: "check", sessionToken };
   }
 };

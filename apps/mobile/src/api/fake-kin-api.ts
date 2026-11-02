@@ -1,20 +1,20 @@
 import {
-  CoupleId,
+  HouseholdId,
   err,
   MemberId,
   ok,
-  type CoupleView,
+  type HouseholdView,
   type MemberView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // An in-memory stand-in for the Kin API, following the same rules: only
 // registered identity tokens sign in, and each session sees only its own
-// Couple.
+// Household.
 export const makeFakeKinApi = () => {
   const identityTokens = new Set<string>();
   const sessions = new Map<string, string>(); // session token → identity token
-  const couples = new Map<string, CoupleView>(); // identity token → Couple
+  const households = new Map<string, HouseholdView>(); // identity token → Household
   // true makes every call fail as unreachable; a set makes only those calls fail.
   let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
   const cannotReach = (call: keyof KinApi) =>
@@ -32,59 +32,65 @@ export const makeFakeKinApi = () => {
       return ok({ sessionToken });
     },
 
-    getCouple: async (sessionToken) => {
-      if (cannotReach("getCouple")) return err("unreachable");
+    getHousehold: async (sessionToken) => {
+      if (cannotReach("getHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
-      const couple = couples.get(identity);
-      return couple ? ok(couple) : err("couple-not-set-up");
+      const household = households.get(identity);
+      return household ? ok(household) : err("household-not-set-up");
     },
 
-    setUpCouple: async (sessionToken, setup) => {
-      if (cannotReach("setUpCouple")) return err("unreachable");
+    setUpHousehold: async (sessionToken, setup) => {
+      if (cannotReach("setUpHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
-      if (couples.has(identity)) return err("couple-already-set-up");
-      const couple: CoupleView = {
-        id: CoupleId.parse(nextUuid()),
+      if (households.has(identity)) return err("household-already-set-up");
+      const household: HouseholdView = {
+        id: HouseholdId.parse(nextUuid()),
         language: setup.language,
         members: [
           { id: MemberId.parse(nextUuid()), name: setup.yourName, linked: true, you: true },
-          {
+          ...setup.otherMembers.map(({ name, email }) => ({
             id: MemberId.parse(nextUuid()),
-            name: setup.partnerName,
-            ...(setup.partnerEmail ? { email: setup.partnerEmail } : {}),
+            name,
+            ...(email ? { email } : {}),
             linked: false,
             you: false,
-          },
+          })),
         ],
       };
-      couples.set(identity, couple);
-      return ok(couple);
+      households.set(identity, household);
+      return ok(household);
     },
 
-    updateCouple: async (sessionToken, changes) => {
-      if (cannotReach("updateCouple")) return err("unreachable");
+    updateHousehold: async (sessionToken, changes) => {
+      if (cannotReach("updateHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
-      const couple = couples.get(identity);
-      if (!couple) return err("couple-not-set-up");
+      const household = households.get(identity);
+      if (!household) return err("household-not-set-up");
+
+      const memberIds = new Set(household.members.map(({ id }) => id));
+      if (changes.members.some(({ id }) => !memberIds.has(id))) {
+        return err("member-not-in-household");
+      }
+      // The API's email-owned-by-member rule needs a second linked Member,
+      // which v1 can't create, so the fake (like the HTTP adapter) leaves it
+      // out until v2's partner invite.
 
       const edit = (member: MemberView): MemberView => {
-        if (member.you) return { ...member, name: changes.yourName ?? member.name };
+        const change = changes.members.find(({ id }) => id === member.id);
+        if (!change) return member;
         const { email: previous, ...withoutEmail } = member;
-        const email = changes.partnerEmail === undefined ? previous : changes.partnerEmail;
+        const email = change.email === undefined ? previous : change.email;
         return {
           ...withoutEmail,
-          name: changes.partnerName ?? member.name,
+          name: change.name ?? member.name,
           ...(email ? { email } : {}),
         };
       };
-      const updated: CoupleView = {
-        ...couple,
-        members: [edit(couple.members[0]), edit(couple.members[1])],
-      };
-      couples.set(identity, updated);
+      const updated: HouseholdView = { ...household, members: household.members.map(edit) };
+      households.set(identity, updated);
       return ok(updated);
     },
   };

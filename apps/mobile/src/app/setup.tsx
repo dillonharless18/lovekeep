@@ -1,4 +1,4 @@
-import { SetupScreen } from "../couple/SetupScreen";
+import { SetupScreen } from "../household/SetupScreen";
 
 export default function Setup() {
   return <SetupScreen />;
