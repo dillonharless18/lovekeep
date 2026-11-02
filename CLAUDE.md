@@ -5,11 +5,11 @@ A weekly meeting app for couples. The core loop: record a meeting, get a summary
 - a Fastify API and Azure Functions on Node
 - PostgreSQL
 
-Domain terms live in `GLOSSARY.md`. Read it before naming anything, and use its terms: Couple, Member, Meeting, Topic, Agenda, Carryover, Memory, Resurfacing, ImportantDate, Entitlement and so on. Specs and tickets live in `local_documentation/<feature>/`, which is gitignored.
+Domain terms live in `GLOSSARY.md`. Read it before naming anything, and use its terms: Household, Member, Meeting, Topic, Agenda, Carryover, Memory, Resurfacing, ImportantDate, Entitlement and so on. Specs and tickets live in `local_documentation/<feature>/`, which is gitignored.
 
 ## Architecture: functional core, imperative shell
 
-Kin uses a light functional style: plain TypeScript functions, readonly data types and discriminated unions. No functional-programming library is used. Each module (Couples, Topics, Meetings, Memory, Reminders, …) has four layers, and the mobile app follows the same layers: its React providers and screens are shell, and the decisions they act on (what follows a sign-in, a failed request or a save) are core functions.
+Kin uses a light functional style: plain TypeScript functions, readonly data types and discriminated unions. No functional-programming library is used. Each module (Households, Topics, Meetings, Memory, Reminders, …) has four layers, and the mobile app follows the same layers: its React providers and screens are shell, and the decisions they act on (what follows a sign-in, a failed request or a save) are core functions.
 
 - **Core:** pure functions that take data and return data. Every business rule lives here.
   - It receives the current time as a `now` argument and the records it needs as arguments.
