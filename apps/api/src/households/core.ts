@@ -47,10 +47,17 @@ const withEmail = (member: Member, email: string | null | undefined): Member => 
   return email === null ? rest : { ...rest, email };
 };
 
-// Every Member, changed by `change`, in the same order.
-const mapMembers = (members: Members, change: (member: Member, index: number) => Member): Members => {
-  const [first, second, ...rest] = members;
-  return [change(first, 0), change(second, 1), ...rest.map((member, i) => change(member, i + 2))];
+// The list as a Household's Members, when it holds at least two.
+export const asMembers = (list: readonly Member[]): Members | undefined => {
+  const [first, second, ...rest] = list;
+  return first && second ? [first, second, ...rest] : undefined;
+};
+
+// The core never builds a Household of fewer than two, so that is a bug.
+const membersOf = (list: readonly Member[]): Members => {
+  const members = asMembers(list);
+  if (!members) throw new Error("A Household holds at least two Members");
+  return members;
 };
 
 // The signed-in user becomes the linked first Member, and every other Member
@@ -64,9 +71,6 @@ export const setUpHousehold = (input: {
   const { existing, ids, identity, setup } = input;
   if (existing) return err("household-already-set-up");
 
-  // The setup schema guarantees at least one other Member.
-  const [firstOther, ...laterOthers] = setup.otherMembers;
-  if (!firstOther) throw new Error("setUpHousehold needs at least one other Member");
   const otherMember = ({ name, email }: NewMember, index: number): Member => {
     const id = ids.otherMemberIds[index];
     if (!id) throw new Error("setUpHousehold needs an id for each other Member");
@@ -76,11 +80,11 @@ export const setUpHousehold = (input: {
   return ok({
     id: ids.householdId,
     language: setup.language,
-    members: [
+    // The setup schema guarantees at least one other Member.
+    members: membersOf([
       { id: ids.yourMemberId, name: setup.yourName, identity },
-      otherMember(firstOther, 0),
-      ...laterOthers.map((member, index) => otherMember(member, index + 1)),
-    ],
+      ...setup.otherMembers.map(otherMember),
+    ]),
   });
 };
 
@@ -101,8 +105,10 @@ export const updateHousehold = (
 
   return ok({
     ...household,
-    members: mapMembers(household.members, (member) =>
-      applyChanges(member, changes.members.find(({ id }) => id === member.id)),
+    members: membersOf(
+      household.members.map((member) =>
+        applyChanges(member, changes.members.find(({ id }) => id === member.id)),
+      ),
     ),
   });
 };

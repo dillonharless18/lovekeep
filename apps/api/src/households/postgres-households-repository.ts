@@ -2,7 +2,7 @@ import { HouseholdId, err, Language, MemberId, ok } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
-import type { Household, Member } from "./core";
+import { asMembers, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
@@ -85,13 +85,13 @@ export const makePostgresHouseholdsRepository = (
       .where("household_id", "=", household.id)
       .orderBy("position")
       .execute();
-    const [first, second, ...rest] = members;
-    if (!first || !second) return undefined;
+    const householdMembers = asMembers(members.map(toMember));
+    if (!householdMembers) return undefined;
 
     return {
       id: HouseholdId.parse(household.id),
       language: Language.parse(household.language),
-      members: [toMember(first), toMember(second), ...rest.map(toMember)],
+      members: householdMembers,
     };
   },
 
