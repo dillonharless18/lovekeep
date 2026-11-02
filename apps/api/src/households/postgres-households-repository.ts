@@ -1,4 +1,4 @@
-import { HouseholdId, err, Language, MemberId, ok } from "@kin/shared";
+import { HouseholdId, err, Language, MemberId, ok, type MemberChanges } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
@@ -38,32 +38,11 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
-// Updates the Household's rows, inserting any Member that's new. A stored
-// Member changes only in name, email and position, and only when it belongs
-// to this Household: saving never moves a Member, nor links or unlinks one.
-const upsert = async (trx: Transaction<Database>, household: Household) => {
-  await trx
-    .insertInto("households")
-    .values({ id: household.id, language: household.language })
-    .onConflict((conflict) =>
-      conflict.column("id").doUpdateSet({ language: household.language }),
-    )
-    .execute();
-
-  for (const [position, member] of household.members.entries()) {
-    const columns = memberColumns(member);
-    await trx
-      .insertInto("members")
-      .values({ id: member.id, household_id: household.id, position, ...columns })
-      .onConflict((conflict) =>
-        conflict
-          .column("id")
-          .doUpdateSet({ name: columns.name, email: columns.email, position })
-          .where("members.household_id", "=", household.id),
-      )
-      .execute();
-  }
-};
+// The columns a write names, and no others. null removes the email.
+const writtenColumns = ({ name, email }: MemberChanges) => ({
+  ...(name === undefined ? {} : { name }),
+  ...(email === undefined ? {} : { email }),
+});
 
 const isIdentityTaken = (error: unknown) =>
   typeof error === "object" &&
@@ -112,7 +91,20 @@ export const makePostgresHouseholdsRepository = (
     }
   },
 
-  save: async (household) => {
-    await db.transaction().execute((trx) => upsert(trx, household));
+  // Each write touches one row, and only while that Member belongs to this
+  // Household.
+  updateMembers: async (householdId, writes) => {
+    await db.transaction().execute(async (trx) => {
+      for (const write of writes) {
+        const columns = writtenColumns(write);
+        if (Object.keys(columns).length === 0) continue;
+        await trx
+          .updateTable("members")
+          .set(columns)
+          .where("id", "=", write.id)
+          .where("household_id", "=", householdId)
+          .execute();
+      }
+    });
   },
 });

@@ -54,8 +54,9 @@ export const asMembers = (list: readonly Member[]): Members | undefined => {
   return first && second ? [first, second, ...rest] : undefined;
 };
 
-// The core never builds a Household of fewer than two, so that is a bug.
-const membersOf = (list: readonly Member[]): Members => {
+// For a list that must hold two or more, such as a Household's Members after
+// a change: fewer is a bug.
+export const membersOf = (list: readonly Member[]): Members => {
   const members = asMembers(list);
   if (!members) throw new Error("A Household holds at least two Members");
   return members;
@@ -100,13 +101,31 @@ const applyChanges = (member: Member, changes: MemberChanges | undefined): Membe
 const mayChangeEmailOf = (member: Member, viewer: Identity) =>
   member.identity === undefined || isLinkedTo(member, viewer);
 
+// The part of a change that differs from the Member as loaded, if any. Values
+// sent back as they are aren't written, so an edit made from a stale screen
+// can't undo what someone changed after it loaded.
+const writeFor = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
+  const write = {
+    ...(name !== undefined && name !== member.name ? { name } : {}),
+    ...(email !== undefined && changesEmail(member.email, email) ? { email } : {}),
+  };
+  return Object.keys(write).length > 0 ? { id: member.id, ...write } : undefined;
+};
+
+// What an edit decides: the Household as it now stands, and the only Member
+// values the repository should write.
+export type HouseholdUpdate = {
+  readonly household: Household;
+  readonly writes: readonly MemberChanges[];
+};
+
 // Each change names its Member by id, so it reaches any Member of the
 // Household. Members keep their order.
 export const updateHousehold = (
   household: Household,
   viewer: Identity,
   changes: HouseholdChanges,
-): Result<Household, MemberChangesError> => {
+): Result<HouseholdUpdate, MemberChangesError> => {
   const changed = changes.members.flatMap((change) => {
     const member = household.members.find(({ id }) => id === change.id);
     return member ? [{ change, member }] : [];
@@ -118,12 +137,16 @@ export const updateHousehold = (
   );
   if (changesAnotherMembersEmail) return err("email-owned-by-member");
 
-  const changeFor = new Map(changed.map(({ member, change }) => [member.id, change]));
+  const writes = changed.flatMap(({ member, change }) => writeFor(member, change) ?? []);
+  const writeTo = new Map(writes.map((write) => [write.id, write]));
   return ok({
-    ...household,
-    members: membersOf(
-      household.members.map((member) => applyChanges(member, changeFor.get(member.id))),
-    ),
+    household: {
+      ...household,
+      members: membersOf(
+        household.members.map((member) => applyChanges(member, writeTo.get(member.id))),
+      ),
+    },
+    writes,
   });
 };
 

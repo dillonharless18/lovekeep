@@ -1,14 +1,17 @@
-import { err, ok, type HouseholdId } from "@kin/shared";
-import type { Identity } from "../sessions/core";
-import { asMembers, isLinkedTo, type Household, type Member } from "./core";
+import { err, ok, type HouseholdId, type MemberChanges } from "@kin/shared";
+import { sameIdentity, type Identity } from "../sessions/core";
+import { isLinkedTo, membersOf, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
-// A stored Member keeps the identity it was stored with.
-const withIdentityOf = (stored: Member, member: Member): Member => {
-  const { identity: _ignored, ...rest } = member;
-  return stored.identity ? { ...rest, identity: stored.identity } : rest;
+const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
+  if (!write) return member;
+  const { email: before, ...rest } = member;
+  const email = write.email === undefined ? before : (write.email ?? undefined);
+  return { ...rest, name: write.name ?? member.name, ...(email === undefined ? {} : { email }) };
 };
 
+// Follows the same rules as Postgres: an identity belongs to one Member at
+// most, and an update writes only what it names within its own Household.
 export const makeFakeHouseholdsRepository = (
   seed: readonly Household[] = [],
 ): HouseholdsRepository => {
@@ -21,34 +24,28 @@ export const makeFakeHouseholdsRepository = (
       household.members.some((member) => isLinkedTo(member, identity)),
     );
 
-  const belongsToAnother = (member: Member, household: Household) =>
-    [...households.values()].some(
-      (other) => other.id !== household.id && other.members.some(({ id }) => id === member.id),
-    );
+  const identities = (household: Household) =>
+    household.members.flatMap(({ identity }) => (identity ? [identity] : []));
 
   return {
     findByIdentity,
     create: async (household) => {
-      for (const { identity } of household.members) {
-        if (identity && (await findByIdentity(identity))) return err("identity-already-linked");
+      const created = identities(household);
+      const sharedWithin = created.some((identity, index) =>
+        created.slice(index + 1).some((other) => sameIdentity(identity, other)),
+      );
+      if (sharedWithin) return err("identity-already-linked");
+      for (const identity of created) {
+        if (await findByIdentity(identity)) return err("identity-already-linked");
       }
       households.set(household.id, household);
       return ok(undefined);
     },
-    // Like Postgres: a Member of another Household is left alone, and a stored
-    // Member's identity never changes.
-    save: async (household) => {
-      const stored = households.get(household.id);
-      const members = asMembers(
-        household.members
-          .filter((member) => !belongsToAnother(member, household))
-          .map((member) => {
-            const before = stored?.members.find(({ id }) => id === member.id);
-            return before ? withIdentityOf(before, member) : member;
-          }),
-      );
-      if (!members) throw new Error("A saved Household needs two Members of its own");
-      households.set(household.id, { ...household, members });
+    updateMembers: async (householdId, writes) => {
+      const stored = households.get(householdId);
+      if (!stored) return;
+      const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
+      households.set(householdId, { ...stored, members: membersOf(stored.members.map(write)) });
     },
   };
 };

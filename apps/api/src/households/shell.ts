@@ -57,8 +57,8 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
 
     const updated = updateHousehold(household, identity, changes);
     if (!updated.ok) return updated;
-    await deps.householdsRepository.save(updated.value);
-    return ok(toHouseholdView(updated.value, identity));
+    await deps.householdsRepository.updateMembers(household.id, updated.value.writes);
+    return ok(toHouseholdView(updated.value.household, identity));
   },
 });
 

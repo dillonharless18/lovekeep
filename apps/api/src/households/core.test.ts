@@ -83,9 +83,15 @@ describe("updateHousehold", () => {
       }),
     ).toEqual(
       ok({
-        ...alexAndSam,
-        members: [
-          { id: alexId, name: "Alexandra", identity: alexIdentity },
+        household: {
+          ...alexAndSam,
+          members: [
+            { id: alexId, name: "Alexandra", identity: alexIdentity },
+            { id: samId, name: "Samuel", email: "samuel@example.com" },
+          ],
+        },
+        writes: [
+          { id: alexId, name: "Alexandra" },
           { id: samId, name: "Samuel", email: "samuel@example.com" },
         ],
       }),
@@ -93,15 +99,33 @@ describe("updateHousehold", () => {
   });
 
   it("keeps what isn't changed and removes the partner's email on null", () => {
-    expect(updateHousehold(alexAndSam, alexIdentity, { members: [{ id: samId, email: null }] })).toEqual(
+    expect(
+      updateHousehold(alexAndSam, alexIdentity, { members: [{ id: samId, email: null }] }),
+    ).toEqual(
       ok({
-        ...alexAndSam,
-        members: [
-          { id: alexId, name: "Alex", identity: alexIdentity },
-          { id: samId, name: "Sam" },
-        ],
+        household: {
+          ...alexAndSam,
+          members: [
+            { id: alexId, name: "Alex", identity: alexIdentity },
+            { id: samId, name: "Sam" },
+          ],
+        },
+        writes: [{ id: samId, email: null }],
       }),
     );
+  });
+
+  // So an edit made from a stale screen can't undo a change someone else made
+  // after it loaded.
+  it("writes only the values that change, leaving out those sent back as they are", () => {
+    const updated = updateHousehold(alexAndSam, alexIdentity, {
+      members: [
+        { id: alexId, name: "Alexandra" },
+        { id: samId, name: "Sam", email: "sam@example.com" },
+      ],
+    });
+
+    expect(updated.ok && updated.value.writes).toEqual([{ id: alexId, name: "Alexandra" }]);
   });
 
   it("changes any Member of a larger Household, keeping their order", () => {
@@ -114,7 +138,7 @@ describe("updateHousehold", () => {
       members: [{ id: robinId, name: "Robin Jr", email: "robin@example.com" }],
     });
 
-    expect(updated.ok && updated.value.members).toEqual([
+    expect(updated.ok && updated.value.household.members).toEqual([
       { id: alexId, name: "Alex", identity: alexIdentity },
       { id: samId, name: "Sam", email: "sam@example.com" },
       { id: robinId, name: "Robin Jr", email: "robin@example.com" },
@@ -152,28 +176,24 @@ describe("updateHousehold, when the partner is linked too", () => {
       members: [{ id: samId, email: "samuel@example.com" }],
     });
 
-    expect(updated.ok && updated.value.members[1]).toEqual({
-      id: samId,
-      name: "Sam",
-      email: "samuel@example.com",
-      identity: samIdentity,
+    expect(updated.ok && updated.value).toEqual({
+      household: {
+        ...bothLinked,
+        members: [
+          bothLinked.members[0],
+          { id: samId, name: "Sam", email: "samuel@example.com", identity: samIdentity },
+        ],
+      },
+      writes: [{ id: samId, email: "samuel@example.com" }],
     });
   });
 
   it("accepts another linked Member's email sent back unchanged, as an edit form does", () => {
-    expect(
-      updateHousehold(bothLinked, alexIdentity, {
-        members: [{ id: samId, name: "Samuel", email: "sam@example.com" }],
-      }),
-    ).toEqual(
-      ok({
-        ...bothLinked,
-        members: [
-          bothLinked.members[0],
-          { id: samId, name: "Samuel", email: "sam@example.com", identity: samIdentity },
-        ],
-      }),
-    );
+    const updated = updateHousehold(bothLinked, alexIdentity, {
+      members: [{ id: samId, name: "Samuel", email: "sam@example.com" }],
+    });
+
+    expect(updated.ok && updated.value.writes).toEqual([{ id: samId, name: "Samuel" }]);
   });
 });
 

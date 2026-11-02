@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import type { HouseholdId, MemberChanges, Result } from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 
@@ -8,6 +8,11 @@ export type HouseholdsRepository = {
   // Stores a new Household, unless one of its identities already belongs to a
   // Member, which can happen when two setups race.
   readonly create: (household: Household) => Promise<Result<void, "identity-already-linked">>;
-  // Stores changes to an existing Household.
-  readonly save: (household: Household) => Promise<void>;
+  // Writes only the values named, of only the Members named, and only where
+  // they belong to this Household. Nothing else about any Member changes: no
+  // Member is added, removed, moved, reordered, linked or unlinked.
+  readonly updateMembers: (
+    householdId: HouseholdId,
+    writes: readonly MemberChanges[],
+  ) => Promise<void>;
 };

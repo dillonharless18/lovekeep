@@ -18,6 +18,7 @@ const morganId = MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c");
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const jordan = { provider: "apple", subject: "apple-jordan" } as const;
+const mallory = { provider: "apple", subject: "apple-mallory" } as const;
 
 // The single description of how any HouseholdsRepository behaves. Runs against
 // the in-memory fake (fast suite) and the Postgres adapter (integration suite).
@@ -79,6 +80,23 @@ export const describeHouseholdsRepository = (
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
+    it("refuses a Household whose Members share an identity, storing nothing", async () => {
+      const repository = await makeRepository();
+      const twoMallories: Household = {
+        ...jordanAndRiley,
+        members: [
+          { id: jordanId, name: "Jordan", identity: mallory },
+          { id: rileyId, name: "Riley", identity: mallory },
+        ],
+      };
+
+      expect(await repository.create(twoMallories)).toEqual({
+        ok: false,
+        error: "identity-already-linked",
+      });
+      expect(await repository.findByIdentity(mallory)).toBeUndefined();
+    });
+
     it("keeps a Household of three, with its Members in order", async () => {
       const repository = await makeRepository();
       const threeOfUs: Household = {
@@ -87,65 +105,55 @@ export const describeHouseholdsRepository = (
       };
       await repository.create(threeOfUs);
 
-      const renamed: Household = {
+      await repository.updateMembers(jordanAndRileyId, [{ id: morganId, name: "Morgana" }]);
+
+      expect(await repository.findByIdentity(jordan)).toEqual({
         ...threeOfUs,
         members: [...jordanAndRiley.members, { id: morganId, name: "Morgana" }],
-      };
-      await repository.save(renamed);
-
-      expect(await repository.findByIdentity(jordan)).toEqual(renamed);
+      });
     });
 
-    it("saving an edited Household replaces what was stored", async () => {
+    it("updates only the Members and values it names, leaving the rest as stored", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const edited: Household = {
+
+      await repository.updateMembers(alexAndSamId, [{ id: alexId, name: "Alexandra" }]);
+      await repository.updateMembers(alexAndSamId, [{ id: samId, email: null }]);
+
+      expect(await repository.findByIdentity(alex)).toEqual({
         ...alexAndSam,
         members: [
           { id: alexId, name: "Alexandra", identity: alex },
           { id: samId, name: "Sam" },
         ],
-      };
-
-      await repository.save(edited);
-
-      expect(await repository.findByIdentity(alex)).toEqual(edited);
+      });
     });
 
-    it("save never touches another Household's Member", async () => {
+    // An edit loaded before another one landed writes only what it changes,
+    // so it can't put back the value the other edit replaced.
+    it("keeps an earlier change to a value a later update doesn't name", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+
+      await repository.updateMembers(alexAndSamId, [{ id: samId, email: "samuel@example.com" }]);
+      await repository.updateMembers(alexAndSamId, [{ id: samId, name: "Samuel" }]);
+
+      const loaded = await repository.findByIdentity(alex);
+      expect(loaded?.members[1]).toEqual({ id: samId, name: "Samuel", email: "samuel@example.com" });
+    });
+
+    it("never touches another Household's Member", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
       await repository.create(jordanAndRiley);
-      const mallory = { provider: "apple", subject: "apple-mallory" } as const;
 
-      // A save of Jordan's Household that names Sam, who belongs to Alex's.
-      await repository.save({
-        ...jordanAndRiley,
-        members: [
-          ...jordanAndRiley.members,
-          { id: samId, name: "Samuel", email: "mallory@example.com", identity: mallory },
-        ],
-      });
+      // An update to Jordan's Household that names Sam, who belongs to Alex's.
+      await repository.updateMembers(jordanAndRileyId, [
+        { id: samId, name: "Samuel", email: "mallory@example.com" },
+      ]);
 
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
       expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
-      expect(await repository.findByIdentity(mallory)).toBeUndefined();
-    });
-
-    it("save leaves a stored Member's identity as it was", async () => {
-      const repository = await makeRepository();
-      await repository.create(alexAndSam);
-
-      await repository.save({
-        ...alexAndSam,
-        members: [
-          { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-mallory" } },
-          { id: samId, name: "Sam", email: "sam@example.com", identity: jordan },
-        ],
-      });
-
-      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
-      expect(await repository.findByIdentity(jordan)).toBeUndefined();
     });
   });
 };
