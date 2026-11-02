@@ -25,7 +25,8 @@ export const MemberView = z.object({
 export type MemberView = z.infer<typeof MemberView>;
 
 // A Household holds two or more Members. v1's screens serve a couple, but
-// nothing below them assumes two. The cap bounds what one setup can create.
+// nothing below them assumes two. The cap bounds the input of one request;
+// what the API sends back isn't capped.
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 10;
 
@@ -36,7 +37,6 @@ export const HouseholdView = z.object({
   members: z
     .array(MemberView)
     .min(MIN_MEMBERS)
-    .max(MAX_MEMBERS)
     .readonly()
     .refine((members) => members.filter(({ you }) => you).length === 1, {
       message: "Exactly one Member is you",

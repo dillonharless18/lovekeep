@@ -27,6 +27,17 @@ describe("HouseholdView", () => {
     expect(parsed.members.map(({ name }) => name)).toEqual(["Alex", "Sam", "Robin"]);
   });
 
+  it(`shows a Household of more than ${MAX_MEMBERS}: the cap bounds only what a request may send`, () => {
+    const many = Array.from({ length: MAX_MEMBERS + 1 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      name: `Member ${i}`,
+      linked: i === 0,
+      you: i === 0,
+    }));
+
+    expect(HouseholdView.safeParse(householdOf(many)).success).toBe(true);
+  });
+
   it("refuses a Household of one", () => {
     expect(HouseholdView.safeParse(householdOf([member(0, true)])).success).toBe(false);
   });
