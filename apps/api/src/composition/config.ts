@@ -15,12 +15,18 @@ export type Config = {
       readonly adapters: "postgres";
       readonly databaseUrl: string;
       readonly appleAudiences: readonly string[];
+      // Kin's Google OAuth client IDs. Empty means Google sign-in is off.
+      readonly googleAudiences: readonly string[];
     }
 );
 
 // Every Expo Go project shares this audience, so a token minted for any of
 // them would be accepted. Only for trying sign-in from Expo Go in development.
 const EXPO_GO_AUDIENCE = "host.exp.Exponent";
+
+// The shape of a Google OAuth client ID, such as
+// `123456789012-abc123.apps.googleusercontent.com`.
+const GoogleClientId = z.string().regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
 
 const Port = z.coerce.number().int().min(1).max(65535);
 const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
@@ -39,6 +45,20 @@ const trustedProxiesFrom = (list: string) => {
     throw new Error(`KIN_TRUSTED_PROXIES must list IP addresses or CIDR ranges: ${list}`);
   }
   return addresses;
+};
+
+const googleAudiencesFrom = (list: string | undefined, production: boolean) => {
+  // Without a Google client, development runs with Google sign-in off. In
+  // production the app offers Google, so the server must accept it.
+  if (list === undefined) {
+    if (production) throw new Error("GOOGLE_AUDIENCES is required in production");
+    return [];
+  }
+  const audiences = list.split(",").map((audience) => audience.trim());
+  if (!audiences.every((audience) => GoogleClientId.safeParse(audience).success)) {
+    throw new Error(`GOOGLE_AUDIENCES must list Google OAuth client IDs: ${list}`);
+  }
+  return audiences;
 };
 
 const required = (env: Env, name: string) => {
@@ -74,7 +94,16 @@ export const readConfig = (env: Env): Config => {
         `${EXPO_GO_AUDIENCE} is shared by every Expo Go project; set KIN_ALLOW_EXPO_GO=1 to accept it in development`,
       );
     }
-    return { adapters, host: "0.0.0.0", port, ...trustedProxies, databaseUrl, appleAudiences };
+    const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES, production);
+    return {
+      adapters,
+      host: "0.0.0.0",
+      port,
+      ...trustedProxies,
+      databaseUrl,
+      appleAudiences,
+      googleAudiences,
+    };
   }
 
   throw new Error("KIN_ADAPTERS is required: fakes or postgres");

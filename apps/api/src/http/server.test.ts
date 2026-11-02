@@ -5,6 +5,7 @@ import {
   HouseholdView,
   MemberId,
   SignInResponse,
+  type IdentityProvider,
 } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
@@ -36,6 +37,14 @@ const makeTestServer = (
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register("alex-apple-token", { provider: "apple", subject: "apple-alex" });
   identityVerifier.register("jordan-apple-token", { provider: "apple", subject: "apple-jordan" });
+  // Google mints a new ID token on every sign-in; its subject stays the same.
+  identityVerifier.register("alex-google-token", { provider: "google", subject: "google-alex" });
+  identityVerifier.register("alex-google-token-later", {
+    provider: "google",
+    subject: "google-alex",
+  });
+  // A Google account whose subject happens to equal an Apple one's.
+  identityVerifier.register("lookalike-google-token", { provider: "google", subject: "apple-alex" });
 
   const sessions = makeSessions({
     identityVerifier,
@@ -52,11 +61,11 @@ const makeTestServer = (
     }),
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
-  const signIn = async (identityToken: string) => {
+  const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
     const response = await server.inject({
       method: "POST",
       url: "/sessions",
-      payload: { provider: "apple", identityToken },
+      payload: { provider, identityToken },
     });
     return { authorization: `Bearer ${SignInResponse.parse(response.json()).sessionToken}` };
   };
@@ -442,6 +451,50 @@ describe("/household", () => {
       { name: "Jordan", you: true },
       { name: "Morgan", email: "morgan@example.com", you: false },
     ]);
+  });
+
+  it("returns the same Household when the same Google account signs in again", async () => {
+    const { server, signIn } = makeTestServer();
+    const firstSignIn = await signIn("alex-google-token", "google");
+    const [alex] = await setUp(server, firstSignIn);
+
+    const later = await server.inject({
+      method: "GET",
+      url: "/household",
+      headers: await signIn("alex-google-token-later", "google"),
+    });
+
+    expect(later.statusCode).toBe(200);
+    expect(HouseholdView.parse(later.json()).members).toMatchObject([
+      { id: alex?.id, name: "Alex", you: true },
+      { name: "Sam", email: "sam@example.com", you: false },
+    ]);
+  });
+
+  it("keeps a Google account apart from an Apple ID with the same subject", async () => {
+    const { server, signIn } = makeTestServer();
+    await setUp(server, await signIn("alex-apple-token"));
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/household",
+      headers: await signIn("lookalike-google-token", "google"),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it("refuses an Apple token presented as Google's", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider: "google", identityToken: "alex-apple-token" },
+    });
+
+    expect(response.statusCode).toBe(401);
   });
 
   it.each([

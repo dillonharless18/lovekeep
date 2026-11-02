@@ -7,18 +7,24 @@ import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
+import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier";
+import { makeIdentityVerifierByProvider } from "../sessions/identity-verifier-by-provider";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { makeSessions } from "../sessions/shell";
 
 export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
   readonly appleAudiences: readonly string[];
+  readonly googleAudiences: readonly string[];
 }): Promise<ServerDeps> => {
   const db = connectDatabase(config.databaseUrl);
   await migrateToLatest(db);
 
   const sessions = makeSessions({
-    identityVerifier: makeAppleIdentityVerifier({ audiences: config.appleAudiences }),
+    identityVerifier: makeIdentityVerifierByProvider({
+      apple: makeAppleIdentityVerifier({ audiences: config.appleAudiences }),
+      google: makeGoogleIdentityVerifier({ audiences: config.googleAudiences }),
+    }),
     tokenGenerator: makeCryptoTokenGenerator(),
     sessionsRepository: makePostgresSessionsRepository(db),
   });

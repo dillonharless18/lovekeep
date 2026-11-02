@@ -19,6 +19,8 @@ const morganId = MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c");
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const jordan = { provider: "apple", subject: "apple-jordan" } as const;
 const mallory = { provider: "apple", subject: "apple-mallory" } as const;
+// A Google account whose subject happens to equal Alex's Apple subject.
+const lookalike = { provider: "google", subject: "apple-alex" } as const;
 
 // The single description of how any HouseholdsRepository behaves. Runs against
 // the in-memory fake (fast suite) and the Postgres adapter (integration suite).
@@ -59,6 +61,23 @@ export const describeHouseholdsRepository = (
       expect(
         await repository.findByIdentity({ provider: "apple", subject: "apple-someone-else" }),
       ).toBeUndefined();
+    });
+
+    it("tells a Google identity apart from an Apple identity with the same subject", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      const lookalikeAndRobin: Household = {
+        id: alexAndRobinId,
+        language: "en",
+        members: [
+          { id: secondAlexId, name: "Alex", identity: lookalike },
+          { id: robinId, name: "Robin" },
+        ],
+      };
+
+      expect(await repository.create(lookalikeAndRobin)).toEqual({ ok: true, value: undefined });
+      expect(await repository.findByIdentity(lookalike)).toEqual(lookalikeAndRobin);
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
     it("refuses to create a second Household for an identity already linked", async () => {

@@ -7,6 +7,9 @@ const postgres = {
   APPLE_AUDIENCES: "app.kin",
 };
 
+const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
+const GOOGLE_WEB_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
+
 describe("readConfig", () => {
   it("requires the adapters to be chosen explicitly", () => {
     expect(() => readConfig({})).toThrow(/KIN_ADAPTERS/);
@@ -62,8 +65,38 @@ describe("readConfig", () => {
       port: 8080,
       databaseUrl: "postgres://localhost/kin",
       appleAudiences: ["app.kin"],
+      googleAudiences: [],
     });
   });
+
+  it("accepts Google tokens for the OAuth client IDs it's given", () => {
+    expect(
+      readConfig({
+        ...postgres,
+        GOOGLE_AUDIENCES: `${GOOGLE_IOS_CLIENT}, ${GOOGLE_WEB_CLIENT}`,
+      }),
+    ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT, GOOGLE_WEB_CLIENT] });
+  });
+
+  it("leaves Google sign-in off in development until a Google client is configured", () => {
+    expect(readConfig(postgres)).toMatchObject({ googleAudiences: [] });
+  });
+
+  it("requires GOOGLE_AUDIENCES in production, where the app offers Google", () => {
+    expect(() => readConfig({ ...postgres, NODE_ENV: "production" })).toThrow(/GOOGLE_AUDIENCES/);
+    expect(
+      readConfig({ ...postgres, NODE_ENV: "production", GOOGLE_AUDIENCES: GOOGLE_IOS_CLIENT }),
+    ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT] });
+  });
+
+  it.each(["app.kin", "host.exp.Exponent", "*", "kin.apps.googleusercontent.com", ","])(
+    "refuses a Google audience of %s, which isn't a Google OAuth client ID",
+    (value) => {
+      expect(() => readConfig({ ...postgres, GOOGLE_AUDIENCES: value })).toThrow(
+        /GOOGLE_AUDIENCES/,
+      );
+    },
+  );
 
   it.each(["DATABASE_URL", "APPLE_AUDIENCES"])("requires %s for Postgres", (name) => {
     expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);

@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKEN, ok } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, ok } from "@kin/shared";
 import Constants from "expo-constants";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
@@ -18,7 +18,7 @@ const apiUrl =
 // all-fakes backend accepts, for simulators and local development.
 const appleSignIn =
   process.env.EXPO_PUBLIC_FAKE_SIGN_IN === "1"
-    ? makeFakeAppleSignIn(ok({ identityToken: DEV_IDENTITY_TOKEN }))
+    ? makeFakeAppleSignIn(ok({ identityToken: DEV_IDENTITY_TOKENS.apple }))
     : expoAppleSignIn;
 
 export const deps: Deps = {
