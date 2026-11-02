@@ -1,6 +1,8 @@
 import { DEV_IDENTITY_TOKEN } from "@kin/shared";
+import { systemClock } from "../clock/system-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
+import { householdDataOwners } from "./household-data-owners";
 import type { ServerDeps } from "../http/server";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
@@ -15,17 +17,22 @@ export const composeWithFakes = (): ServerDeps => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKEN, { provider: "apple", subject: "dev-user" });
 
+  const sessions = makeSessions({
+    identityVerifier,
+    // Real random tokens: this backend can be reachable from the local
+    // network, where sequential fake tokens would be guessable.
+    tokenGenerator: makeCryptoTokenGenerator(),
+    sessionsRepository: makeFakeSessionsRepository(),
+  });
+
   return {
-    sessions: makeSessions({
-      identityVerifier,
-      // Real random tokens: this backend can be reachable from the local
-      // network, where sequential fake tokens would be guessable.
-      tokenGenerator: makeCryptoTokenGenerator(),
-      sessionsRepository: makeFakeSessionsRepository(),
-    }),
+    sessions,
     households: makeHouseholds({
       householdsRepository: makeFakeHouseholdsRepository(),
       idGenerator: makeFakeIdGenerator(),
+      // The real time: export documents carry it.
+      clock: systemClock,
+      dataOwners: householdDataOwners({ sessions }),
     }),
   };
 };

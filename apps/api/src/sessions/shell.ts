@@ -5,6 +5,7 @@ import {
   type SignInRequest,
   type SignInResponse,
 } from "@kin/shared";
+import type { HouseholdDataOwner } from "../households/ports";
 import { MAX_SESSIONS_PER_IDENTITY, type Identity } from "./core";
 import type { IdentityVerifier, SessionsRepository, TokenGenerator } from "./ports";
 
@@ -36,6 +37,19 @@ export const makeSessions = (deps: SessionsDeps) => ({
     const identity = await deps.sessionsRepository.findIdentity(sessionToken);
     return identity ? ok(identity) : err("unknown-session");
   },
+
+  // Deleting a Household signs out every one of its linked Members, on every
+  // device, so no old session can reach anything. Sessions hold only token
+  // hashes, which aren't the Household's to keep, so they have no export
+  // section.
+  householdData: {
+    module: "sessions",
+    deleteHouseholdData: async (household) => {
+      for (const { identity } of household.members) {
+        if (identity) await deps.sessionsRepository.endSessionsOf(identity);
+      }
+    },
+  } satisfies HouseholdDataOwner,
 });
 
 export type Sessions = ReturnType<typeof makeSessions>;

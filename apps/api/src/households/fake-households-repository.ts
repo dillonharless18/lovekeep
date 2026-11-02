@@ -47,5 +47,8 @@ export const makeFakeHouseholdsRepository = (
       const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
       households.set(householdId, { ...stored, members: membersOf(stored.members.map(write)) });
     },
+    deleteHousehold: async (householdId) => {
+      households.delete(householdId);
+    },
   };
 };

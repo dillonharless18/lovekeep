@@ -33,6 +33,20 @@ export const describeSessionsRepository = (
       expect(await repository.findIdentity("sam-1")).toEqual(sam);
     });
 
+    it("ends every session of an identity, leaving other identities signed in", async () => {
+      const repository = await makeRepository();
+      const sam = { provider: "apple", subject: "apple-sam" } as const;
+      await repository.save("alex-phone", alex);
+      await repository.save("sam-phone", sam);
+      await repository.save("alex-tablet", alex);
+
+      await repository.endSessionsOf(alex);
+
+      expect(await repository.findIdentity("alex-phone")).toBeUndefined();
+      expect(await repository.findIdentity("alex-tablet")).toBeUndefined();
+      expect(await repository.findIdentity("sam-phone")).toEqual(sam);
+    });
+
     it("finds nothing for a token it never issued", async () => {
       const repository = await makeRepository();
       await repository.save("token-for-alex", alex);

@@ -3,8 +3,11 @@ import {
   err,
   ok,
   type HouseholdChanges,
+  type ExportedMember,
   type HouseholdErrors,
+  type HouseholdExport,
   type HouseholdId,
+  type JsonValue,
   type HouseholdSetup,
   type HouseholdView,
   type Language,
@@ -164,6 +167,45 @@ export const toHouseholdView = (household: Household, viewer: Identity): Househo
   language: household.language,
   members: household.members.map((member) => toMemberView(member, viewer)),
 });
+
+// One module's part of a Household's export.
+export type ExportSection = {
+  readonly module: string;
+  readonly data: JsonValue;
+};
+
+const toExportedMember = (member: Member): ExportedMember => ({
+  id: member.id,
+  name: member.name,
+  ...(member.email === undefined ? {} : { email: member.email }),
+  linked: member.identity !== undefined,
+});
+
+// Everything Kin holds for the Household, as one document: the Household and
+// its Members, then each other module's section under the module's name. The
+// identity a linked Member signs in with stays out: it means nothing outside
+// Kin and Apple.
+export const toHouseholdExport = (input: {
+  readonly household: Household;
+  readonly exportedAt: Date;
+  readonly sections: readonly ExportSection[];
+}): HouseholdExport => {
+  const { household, exportedAt, sections } = input;
+  const names = sections.map(({ module }) => module);
+  if (new Set(names).size !== names.length) {
+    throw new Error(`Export sections need distinct names: ${names.join(", ")}`);
+  }
+
+  return {
+    exportedAt: exportedAt.toISOString(),
+    household: {
+      id: household.id,
+      language: household.language,
+      members: household.members.map(toExportedMember),
+    },
+    sections: Object.fromEntries(sections.map(({ module, data }) => [module, data])),
+  };
+};
 
 // After the repository stores a new Household. A setup racing this one may have
 // linked the identity first; the creator then already has a Household.

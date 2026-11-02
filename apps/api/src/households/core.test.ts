@@ -4,6 +4,7 @@ import type { Identity } from "../sessions/core";
 import {
   afterHouseholdCreated,
   setUpHousehold,
+  toHouseholdExport,
   toHouseholdView,
   updateHousehold,
   type Household,
@@ -230,5 +231,50 @@ describe("afterHouseholdCreated", () => {
     expect(
       afterHouseholdCreated(err("identity-already-linked"), alexAndSam, alexIdentity),
     ).toEqual({ ok: false, error: "household-already-set-up" });
+  });
+});
+
+describe("toHouseholdExport", () => {
+  const exportedAt = new Date("2026-11-01T09:30:00.000Z");
+
+  it("holds the Household, its Members in order, and each module's section under its name", () => {
+    const topics = [{ title: "Weekend away" }];
+    const schedule = { weekday: "sunday" };
+
+    expect(
+      toHouseholdExport({
+        household: alexAndSam,
+        exportedAt,
+        sections: [
+          { module: "topics", data: topics },
+          { module: "schedule", data: schedule },
+        ],
+      }),
+    ).toEqual({
+      exportedAt: "2026-11-01T09:30:00.000Z",
+      household: {
+        id: householdId,
+        language: "en",
+        members: [
+          { id: alexId, name: "Alex", linked: true },
+          { id: samId, name: "Sam", email: "sam@example.com", linked: false },
+        ],
+      },
+      sections: { topics, schedule },
+    });
+  });
+
+  // Section names come from the composition root, so a clash is a wiring bug.
+  it("refuses to build an export when two modules share a section name", () => {
+    expect(() =>
+      toHouseholdExport({
+        household: alexAndSam,
+        exportedAt,
+        sections: [
+          { module: "topics", data: [] },
+          { module: "topics", data: [] },
+        ],
+      }),
+    ).toThrow("distinct names");
   });
 });

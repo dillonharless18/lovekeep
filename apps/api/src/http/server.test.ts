@@ -1,5 +1,13 @@
-import { HouseholdId, HouseholdView, MemberId, SignInResponse } from "@kin/shared";
+import {
+  HouseholdExport,
+  HouseholdId,
+  HouseholdView,
+  MemberId,
+  SignInResponse,
+} from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
+import { householdDataOwners } from "../composition/household-data-owners";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -8,6 +16,8 @@ import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
 import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+
+const now = new Date("2026-11-01T09:30:00.000Z");
 
 const alexAndSam = {
   yourName: "Alex",
@@ -26,15 +36,18 @@ const makeTestServer = (
   identityVerifier.register("alex-apple-token", { provider: "apple", subject: "apple-alex" });
   identityVerifier.register("jordan-apple-token", { provider: "apple", subject: "apple-jordan" });
 
+  const sessions = makeSessions({
+    identityVerifier,
+    tokenGenerator: makeFakeTokenGenerator(),
+    sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
+  });
   const server = buildServer({
-    sessions: makeSessions({
-      identityVerifier,
-      tokenGenerator: makeFakeTokenGenerator(),
-      sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
-    }),
+    sessions,
     households: makeHouseholds({
       householdsRepository: options.householdsRepository ?? makeFakeHouseholdsRepository(),
       idGenerator: makeFakeIdGenerator(),
+      clock: makeFakeClock(now),
+      dataOwners: householdDataOwners({ sessions }),
     }),
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
@@ -444,5 +457,111 @@ describe("/household", () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).not.toHaveProperty("members");
+  });
+
+  describe("DELETE", () => {
+    it("deletes the Household, after which the old session reaches nothing", async () => {
+      const { server, signIn } = makeTestServer();
+      const headers = await signIn("alex-apple-token");
+      await setUp(server, headers);
+
+      const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
+
+      expect(deleted.statusCode).toBe(204);
+      expect(deleted.body).toBe("");
+      for (const [method, url] of [
+        ["GET", "/household"],
+        ["GET", "/household/export"],
+        ["DELETE", "/household"],
+      ] as const) {
+        const after = await server.inject({ method, url, headers });
+        expect(after.statusCode).toBe(401);
+        expect(after.json()).toEqual({ error: "not-signed-in" });
+      }
+    });
+
+    it("lets the person sign in again and start a new Household from scratch", async () => {
+      const { server, signIn } = makeTestServer();
+      await setUp(server, await signIn("alex-apple-token"));
+      await server.inject({
+        method: "DELETE",
+        url: "/household",
+        headers: await signIn("alex-apple-token"),
+      });
+
+      const headers = await signIn("alex-apple-token");
+      const loaded = await server.inject({ method: "GET", url: "/household", headers });
+
+      expect(loaded.statusCode).toBe(404);
+      expect(loaded.json()).toEqual({ error: "household-not-set-up" });
+    });
+
+    it("leaves another Household and its sessions alone", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const jordan = await signIn("jordan-apple-token");
+      await setUp(server, alex);
+      await setUp(server, jordan, jordanAndRiley);
+
+      await server.inject({ method: "DELETE", url: "/household", headers: alex });
+
+      const jordanSees = await server.inject({ method: "GET", url: "/household", headers: jordan });
+      expect(jordanSees.statusCode).toBe(200);
+      expect(HouseholdView.parse(jordanSees.json()).members).toMatchObject([
+        { name: "Jordan" },
+        { name: "Riley" },
+      ]);
+    });
+
+    it("returns 404 household-not-set-up before setup", async () => {
+      const { server, signIn } = makeTestServer();
+
+      const response = await server.inject({
+        method: "DELETE",
+        url: "/household",
+        headers: await signIn("alex-apple-token"),
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ error: "household-not-set-up" });
+    });
+  });
+
+  describe("GET /household/export", () => {
+    it("returns everything Kin holds for the caller's Household, and no one else's", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const [you, partner] = await setUp(server, alex);
+      await setUp(server, await signIn("jordan-apple-token"), jordanAndRiley);
+
+      const response = await server.inject({ method: "GET", url: "/household/export", headers: alex });
+
+      expect(response.statusCode).toBe(200);
+      expect(HouseholdExport.parse(response.json())).toEqual({
+        exportedAt: "2026-11-01T09:30:00.000Z",
+        household: {
+          id: expect.any(String),
+          language: "en",
+          members: [
+            { id: you?.id, name: "Alex", linked: true },
+            { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
+          ],
+        },
+        sections: {},
+      });
+    });
+
+    it("returns 404 household-not-set-up before setup", async () => {
+      const { server, signIn } = makeTestServer();
+
+      const response = await server.inject({
+        method: "GET",
+        url: "/household/export",
+        headers: await signIn("alex-apple-token"),
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ error: "household-not-set-up" });
+    });
   });
 });

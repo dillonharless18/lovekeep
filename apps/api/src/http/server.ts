@@ -1,5 +1,6 @@
 import {
   HouseholdChanges,
+  HouseholdExport,
   HouseholdSetup,
   HouseholdView,
   SignInRequest,
@@ -126,6 +127,20 @@ export const buildServer = (
         return reply.code(updateHouseholdStatus[result.error]).send({ error: result.error });
       }
       return HouseholdView.parse(result.value);
+    });
+
+    // Deletes the caller's Household and everything every module keeps for it,
+    // and signs out all its Members, this session included.
+    signedIn.delete("/household", async (request, reply) => {
+      const result = await deps.households.deleteHouseholdFor(identityOf(request));
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.get("/household/export", async (request, reply) => {
+      const result = await deps.households.exportHouseholdFor(identityOf(request));
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return HouseholdExport.parse(result.value);
     });
   });
 

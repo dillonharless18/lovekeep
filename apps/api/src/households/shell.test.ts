@@ -1,10 +1,53 @@
-import { MemberId } from "@kin/shared";
+import { HouseholdId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
+import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
+import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
+import { makeSessions } from "../sessions/shell";
+import type { Household } from "./core";
+import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeHouseholds } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
+const jordan = { provider: "apple", subject: "apple-jordan" } as const;
+const robin = { provider: "apple", subject: "apple-robin" } as const;
+
+const now = new Date("2026-11-01T09:30:00.000Z");
+
+// Households wired to the real Sessions module, plus a stand-in "notes" module
+// for the data-owning modules still to come. Sign in with "<name>-apple-token".
+const makeTestKin = (seed: readonly Household[] = []) => {
+  const identityVerifier = makeFakeIdentityVerifier();
+  for (const identity of [alex, jordan, robin]) {
+    identityVerifier.register(`${identity.subject}-token`, identity);
+  }
+  const sessions = makeSessions({
+    identityVerifier,
+    tokenGenerator: makeFakeTokenGenerator(),
+    sessionsRepository: makeFakeSessionsRepository(),
+  });
+  const notes = makeFakeHouseholdDataOwner("notes");
+  const households = makeHouseholds({
+    householdsRepository: makeFakeHouseholdsRepository(seed),
+    idGenerator: makeFakeIdGenerator(),
+    clock: makeFakeClock(now),
+    dataOwners: [sessions.householdData, notes],
+  });
+
+  const signIn = async (identity: { readonly subject: string }) => {
+    const signedIn = await sessions.signIn({
+      provider: "apple",
+      identityToken: `${identity.subject}-token`,
+    });
+    if (!signedIn.ok) throw new Error(signedIn.error);
+    return signedIn.value.sessionToken;
+  };
+
+  return { households, sessions, notes, signIn };
+};
 
 const setup = {
   yourName: "Alex",
@@ -14,16 +57,14 @@ const setup = {
 
 // The fake hands out ids in this order: Household, your Member, then each
 // other Member.
-const householdId = "00000000-0000-4000-8000-000000000001";
+const householdId = HouseholdId.parse("00000000-0000-4000-8000-000000000001");
 const yourMemberId = MemberId.parse("00000000-0000-4000-8000-000000000002");
 const partnerMemberId = MemberId.parse("00000000-0000-4000-8000-000000000003");
 const thirdMemberId = MemberId.parse("00000000-0000-4000-8000-000000000004");
+// The next Household set up in the same test.
+const secondHouseholdId = HouseholdId.parse("00000000-0000-4000-8000-000000000004");
 
-const makeTestHouseholds = () =>
-  makeHouseholds({
-    householdsRepository: makeFakeHouseholdsRepository(),
-    idGenerator: makeFakeIdGenerator(),
-  });
+const makeTestHouseholds = () => makeTestKin().households;
 
 describe("setUpHousehold", () => {
   it("creates the Household, which the signed-in user can then load", async () => {
@@ -117,5 +158,115 @@ describe("updateHouseholdFor", () => {
         members: [{ id: yourMemberId, name: "Alexandra" }],
       }),
     ).toEqual({ ok: false, error: "household-not-set-up" });
+  });
+});
+
+const jordanAndRiley = {
+  yourName: "Jordan",
+  otherMembers: [{ name: "Riley" }],
+  language: "en",
+} as const;
+
+describe("deleteHouseholdFor", () => {
+  it("deletes the Household, its Members and every module's data, leaving other Households alone", async () => {
+    const { households, notes } = makeTestKin();
+    await households.setUpHousehold(alex, setup);
+    const jordansHousehold = await households.setUpHousehold(jordan, jordanAndRiley);
+    notes.store(householdId, ["Plan a weekend away"]);
+    notes.store(secondHouseholdId, ["Fix the gate"]);
+
+    expect(await households.deleteHouseholdFor(alex)).toEqual({ ok: true, value: undefined });
+
+    expect(await households.getHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+    expect(notes.holds(householdId)).toBeUndefined();
+    expect(await households.getHouseholdFor(jordan)).toEqual(jordansHousehold);
+    expect(notes.holds(secondHouseholdId)).toEqual(["Fix the gate"]);
+  });
+
+  it("ends every session of every linked Member, on every device, and no one else's", async () => {
+    // Setup links only its creator, so this Household of two linked Members
+    // is seeded.
+    const alexAndJordan: Household = {
+      id: householdId,
+      language: "en",
+      members: [
+        { id: yourMemberId, name: "Alex", identity: alex },
+        { id: partnerMemberId, name: "Jordan", identity: jordan },
+      ],
+    };
+    const { households, sessions, signIn } = makeTestKin([alexAndJordan]);
+    const alexsPhone = await signIn(alex);
+    const alexsTablet = await signIn(alex);
+    const jordansPhone = await signIn(jordan);
+    const robinsPhone = await signIn(robin);
+
+    await households.deleteHouseholdFor(alex);
+
+    for (const ended of [alexsPhone, alexsTablet, jordansPhone]) {
+      expect(await sessions.identityFor(ended)).toEqual({ ok: false, error: "unknown-session" });
+    }
+    expect(await sessions.identityFor(robinsPhone)).toEqual({ ok: true, value: robin });
+  });
+
+  it("leaves the Household in place when a module fails part-way, so deleting again finishes", async () => {
+    const { households, notes } = makeTestKin();
+    const created = await households.setUpHousehold(alex, setup);
+    notes.store(householdId, ["Plan a weekend away"]);
+    notes.simulateOutage(new Error("notes store unreachable"));
+
+    await expect(households.deleteHouseholdFor(alex)).rejects.toThrow("unreachable");
+    expect(await households.getHouseholdFor(alex)).toEqual(created);
+
+    notes.simulateOutage(undefined);
+    expect(await households.deleteHouseholdFor(alex)).toEqual({ ok: true, value: undefined });
+    expect(await households.getHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+    expect(notes.holds(householdId)).toBeUndefined();
+  });
+
+  it("reports household-not-set-up before setup", async () => {
+    expect(await makeTestHouseholds().deleteHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+  });
+});
+
+describe("exportHouseholdFor", () => {
+  it("returns the Household, its Members and each module's section, stamped with the time", async () => {
+    const { households, notes } = makeTestKin();
+    await households.setUpHousehold(alex, setup);
+    await households.setUpHousehold(jordan, jordanAndRiley);
+    notes.store(householdId, ["Plan a weekend away"]);
+    notes.store(secondHouseholdId, ["Fix the gate"]);
+
+    expect(await households.exportHouseholdFor(alex)).toEqual({
+      ok: true,
+      value: {
+        exportedAt: "2026-11-01T09:30:00.000Z",
+        household: {
+          id: householdId,
+          language: "en",
+          members: [
+            { id: yourMemberId, name: "Alex", linked: true },
+            { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false },
+          ],
+        },
+        // Sessions keeps nothing the Household would keep, so has no section.
+        sections: { notes: ["Plan a weekend away"] },
+      },
+    });
+  });
+
+  it("reports household-not-set-up before setup", async () => {
+    expect(await makeTestHouseholds().exportHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
   });
 });

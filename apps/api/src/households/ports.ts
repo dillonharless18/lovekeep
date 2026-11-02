@@ -1,4 +1,4 @@
-import type { HouseholdId, MemberChanges, Result } from "@kin/shared";
+import type { HouseholdId, JsonValue, MemberChanges, Result } from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 
@@ -15,4 +15,24 @@ export type HouseholdsRepository = {
     householdId: HouseholdId,
     writes: readonly MemberChanges[],
   ) => Promise<void>;
+  // Deletes the Household and every one of its Members, for real. Deleting
+  // one that's already gone does nothing, so a deletion can be retried.
+  readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
+};
+
+// Another module that keeps data belonging to a Household: Sessions now, and
+// Topics, Meetings, Memories and the rest as they arrive. Each one hands
+// Households one of these, and the composition roots list them all, so a new
+// module plugs into deletion and export without changing Households.
+export type HouseholdDataOwner = {
+  // The module's name, which is also its section's name in the export.
+  readonly module: string;
+  // Deletes, for real, everything the module keeps for the Household: rows,
+  // blobs and scheduled work. Deleting what's already gone does nothing, so a
+  // deletion that failed part-way can be run again.
+  readonly deleteHouseholdData: (household: Household) => Promise<void>;
+  // Everything the module keeps for the Household, as its export section.
+  // Left out by a module whose data isn't the Household's to keep, such as
+  // session tokens.
+  readonly exportHouseholdData?: (household: Household) => Promise<JsonValue>;
 };

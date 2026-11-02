@@ -107,4 +107,9 @@ export const makePostgresHouseholdsRepository = (
       }
     });
   },
+
+  // Its Members go with it: members.household_id cascades on delete.
+  deleteHousehold: async (householdId) => {
+    await db.deleteFrom("households").where("id", "=", householdId).execute();
+  },
 });

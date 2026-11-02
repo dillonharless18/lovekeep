@@ -48,4 +48,12 @@ export const makePostgresSessionsRepository = (
       )
       .execute();
   },
+
+  endSessionsOf: async (identity) => {
+    await db
+      .deleteFrom("sessions")
+      .where("identity_provider", "=", identity.provider)
+      .where("identity_subject", "=", identity.subject)
+      .execute();
+  },
 });

@@ -1,5 +1,7 @@
+import { systemClock } from "../clock/system-clock";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
+import { householdDataOwners } from "./household-data-owners";
 import type { ServerDeps } from "../http/server";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
@@ -15,15 +17,19 @@ export const composeWithPostgres = async (config: {
   const db = connectDatabase(config.databaseUrl);
   await migrateToLatest(db);
 
+  const sessions = makeSessions({
+    identityVerifier: makeAppleIdentityVerifier({ audiences: config.appleAudiences }),
+    tokenGenerator: makeCryptoTokenGenerator(),
+    sessionsRepository: makePostgresSessionsRepository(db),
+  });
+
   return {
-    sessions: makeSessions({
-      identityVerifier: makeAppleIdentityVerifier({ audiences: config.appleAudiences }),
-      tokenGenerator: makeCryptoTokenGenerator(),
-      sessionsRepository: makePostgresSessionsRepository(db),
-    }),
+    sessions,
     households: makeHouseholds({
       householdsRepository: makePostgresHouseholdsRepository(db),
       idGenerator: makeCryptoIdGenerator(),
+      clock: systemClock,
+      dataOwners: householdDataOwners({ sessions }),
     }),
   };
 };
