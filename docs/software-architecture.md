@@ -35,7 +35,8 @@ Every layer imports from here, so these files define the terms the rest of the c
 
 - **Households core:**
   - `setUpHousehold` makes the signed-in user the linked first Member and every other Member unlinked, in the order given. It refuses if a Household already exists.
-  - `updateHousehold` edits any Member's name and email, and refuses a change to a Member outside the Household (`member-not-in-household`).
+  - `updateHousehold` edits Members' names and emails. It refuses a change to a Member outside the Household (`member-not-in-household`), and a change to another linked Member's email (`email-owned-by-member`): a linked Member's email is theirs, and only they can change it. Sending that email back unchanged is allowed.
+  - It returns the edited Household plus the writes: only the Members and values that differ from what it loaded, so an edit from a stale screen can't put back a value someone changed since.
   - `toHouseholdView` shapes the response.
   - Ids come in as arguments, so the core stays pure.
 - **Households shell:** `makeHouseholds(deps)` follows the load → core → save pattern. Every operation takes the signed-in identity, not a Household id, so it can only ever reach that person's own Household.
@@ -46,7 +47,9 @@ Every layer imports from here, so these files define the terms the rest of the c
 `apps/api/src/households/`, `sessions/` and `ids/`
 
 - **Ports** are plain object types written in domain terms:
-  - `HouseholdsRepository` (`findByIdentity`, `create`, `save`): `create` refuses an Identity that's already linked, so two setups racing still end in 409.
+  - `HouseholdsRepository` (`findByIdentity`, `create`, `updateMembers`):
+    - `create` refuses an Identity that's already linked, so two setups racing still end in 409.
+    - `updateMembers` writes only the values it names, of Members in that Household. It can't add, remove, reorder or relink a Member.
   - `SessionsRepository`
   - `IdentityVerifier`
   - `TokenGenerator`
