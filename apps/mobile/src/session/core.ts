@@ -80,8 +80,9 @@ export const afterHouseholdLoaded = (
 };
 
 // After setting up or editing the Household. A Household that turns out to
-// exist already, or not to exist, or not to hold a Member the edit named, means
-// the screen is out of date: check again.
+// exist already, or not to exist, or not to hold a Member the edit named, or to
+// have a linked partner whose email only they can change, means the screen is
+// out of date: check again.
 export const afterHouseholdSaved = (
   sessionToken: string,
   saved: Result<HouseholdView, SaveHouseholdError>,
@@ -97,6 +98,7 @@ export const afterHouseholdSaved = (
     case "household-already-set-up":
     case "household-not-set-up":
     case "member-not-in-household":
+    case "email-owned-by-member":
       return { kind: "check", sessionToken };
   }
 };

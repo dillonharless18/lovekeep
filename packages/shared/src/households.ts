@@ -79,7 +79,10 @@ export const HouseholdChanges = z.object({
 export type HouseholdChanges = z.infer<typeof HouseholdChanges>;
 
 // Why the API refuses a change to a Member.
-export type MemberChangesError = "member-not-in-household";
+export type MemberChangesError =
+  | "member-not-in-household"
+  // A linked Member's email is theirs, so only they can change it.
+  | "email-owned-by-member";
 
 // The expected failures of each Household operation, as the API reports them.
 // The API's core and shell, and the app's session, all derive from these.

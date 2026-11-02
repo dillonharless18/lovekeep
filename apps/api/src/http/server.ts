@@ -4,6 +4,7 @@ import {
   HouseholdView,
   SignInRequest,
   SignInResponse,
+  type HouseholdErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
@@ -23,6 +24,12 @@ const bearerToken = (authorization: string | undefined) =>
 // request came through one.
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
+
+const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
+  "household-not-set-up": 404,
+  "member-not-in-household": 422,
+  "email-owned-by-member": 403,
+};
 
 export const buildServer = (
   deps: ServerDeps,
@@ -116,8 +123,7 @@ export const buildServer = (
 
       const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
       if (!result.ok) {
-        const status = result.error === "member-not-in-household" ? 422 : 404;
-        return reply.code(status).send({ error: result.error });
+        return reply.code(updateHouseholdStatus[result.error]).send({ error: result.error });
       }
       return HouseholdView.parse(result.value);
     });

@@ -55,7 +55,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
 
-    const updated = updateHousehold(household, changes);
+    const updated = updateHousehold(household, identity, changes);
     if (!updated.ok) return updated;
     await deps.householdsRepository.save(updated.value);
     return ok(toHouseholdView(updated.value, identity));

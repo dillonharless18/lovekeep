@@ -94,14 +94,33 @@ export const isLinkedTo = (member: Member, identity: Identity) =>
 const applyChanges = (member: Member, changes: MemberChanges | undefined): Member =>
   changes ? withEmail({ ...member, name: changes.name ?? member.name }, changes.email) : member;
 
+// Whether the change gives the Member a different email or removes theirs.
+// Sending the email back as it is changes nothing.
+const changesEmail = (member: Member, changes: MemberChanges) =>
+  changes.email !== undefined && (changes.email ?? undefined) !== member.email;
+
+// A linked Member's email is theirs: only they may change it. An unlinked
+// Member's email is kept by the others.
+const mayChangeEmailOf = (member: Member, viewer: Identity) =>
+  member.identity === undefined || isLinkedTo(member, viewer);
+
 // Each change names its Member by id, so it reaches any Member of the
 // Household. Members keep their order.
 export const updateHousehold = (
   household: Household,
+  viewer: Identity,
   changes: HouseholdChanges,
 ): Result<Household, MemberChangesError> => {
-  const memberIds = new Set(household.members.map(({ id }) => id));
-  if (changes.members.some(({ id }) => !memberIds.has(id))) return err("member-not-in-household");
+  const changed = changes.members.map((change) => ({
+    change,
+    member: household.members.find(({ id }) => id === change.id),
+  }));
+  if (changed.some(({ member }) => !member)) return err("member-not-in-household");
+  const changesAnotherMembersEmail = changed.some(
+    ({ member, change }) =>
+      member && changesEmail(member, change) && !mayChangeEmailOf(member, viewer),
+  );
+  if (changesAnotherMembersEmail) return err("email-owned-by-member");
 
   return ok({
     ...household,

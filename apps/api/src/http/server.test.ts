@@ -1,4 +1,4 @@
-import { HouseholdView, SignInResponse } from "@kin/shared";
+import { HouseholdId, HouseholdView, MemberId, SignInResponse } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
@@ -18,6 +18,7 @@ const alexAndSam = {
 const makeTestServer = (
   options: {
     readonly sessionsRepository?: ReturnType<typeof makeFakeSessionsRepository>;
+    readonly householdsRepository?: ReturnType<typeof makeFakeHouseholdsRepository>;
     readonly trustedProxies?: readonly string[];
   } = {},
 ) => {
@@ -32,7 +33,7 @@ const makeTestServer = (
       sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
     }),
     households: makeHouseholds({
-      householdsRepository: makeFakeHouseholdsRepository(),
+      householdsRepository: options.householdsRepository ?? makeFakeHouseholdsRepository(),
       idGenerator: makeFakeIdGenerator(),
     }),
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
@@ -341,6 +342,50 @@ describe("/household", () => {
     expect(response.json()).toEqual({ error: "member-not-in-household" });
     const jordanSees = await server.inject({ method: "GET", url: "/household", headers: jordan });
     expect(HouseholdView.parse(jordanSees.json()).members[1]).toMatchObject({ name: "Riley" });
+  });
+
+  it("returns 403 for an edit to another linked Member's email, changing nothing", async () => {
+    // Setup links only its creator, so this Household of two linked Members
+    // is seeded.
+    const alexAndJordan = {
+      id: HouseholdId.parse("6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"),
+      language: "en",
+      members: [
+        {
+          id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+          name: "Alex",
+          identity: { provider: "apple", subject: "apple-alex" },
+        },
+        {
+          id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"),
+          name: "Jordan",
+          email: "jordan@example.com",
+          identity: { provider: "apple", subject: "apple-jordan" },
+        },
+      ],
+    } as const;
+    const { server, signIn } = makeTestServer({
+      householdsRepository: makeFakeHouseholdsRepository([alexAndJordan]),
+    });
+    const [, jordan] = alexAndJordan.members;
+
+    const response = await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers: await signIn("alex-apple-token"),
+      payload: { members: [{ id: jordan.id, email: "alex-now@example.com" }] },
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({ error: "email-owned-by-member" });
+    const jordanSees = await server.inject({
+      method: "GET",
+      url: "/household",
+      headers: await signIn("jordan-apple-token"),
+    });
+    expect(HouseholdView.parse(jordanSees.json()).members[1]).toMatchObject({
+      email: "jordan@example.com",
+    });
   });
 
   it("returns 400 for an edit that changes one Member twice", async () => {

@@ -75,7 +75,7 @@ describe("setUpHousehold", () => {
 describe("updateHousehold", () => {
   it("renames both Members and changes the partner's email", () => {
     expect(
-      updateHousehold(alexAndSam, {
+      updateHousehold(alexAndSam, alexIdentity, {
         members: [
           { id: alexId, name: "Alexandra" },
           { id: samId, name: "Samuel", email: "samuel@example.com" },
@@ -93,7 +93,7 @@ describe("updateHousehold", () => {
   });
 
   it("keeps what isn't changed and removes the partner's email on null", () => {
-    expect(updateHousehold(alexAndSam, { members: [{ id: samId, email: null }] })).toEqual(
+    expect(updateHousehold(alexAndSam, alexIdentity, { members: [{ id: samId, email: null }] })).toEqual(
       ok({
         ...alexAndSam,
         members: [
@@ -110,7 +110,7 @@ describe("updateHousehold", () => {
       members: [...alexAndSam.members, { id: robinId, name: "Robin" }],
     };
 
-    const updated = updateHousehold(threeOfUs, {
+    const updated = updateHousehold(threeOfUs, alexIdentity, {
       members: [{ id: robinId, name: "Robin Jr", email: "robin@example.com" }],
     });
 
@@ -123,8 +123,57 @@ describe("updateHousehold", () => {
 
   it("refuses to change a Member who isn't in the Household", () => {
     expect(
-      updateHousehold(alexAndSam, { members: [{ id: robinId, name: "Robin" }] }),
+      updateHousehold(alexAndSam, alexIdentity, { members: [{ id: robinId, name: "Robin" }] }),
     ).toEqual({ ok: false, error: "member-not-in-household" });
+  });
+});
+
+describe("updateHousehold, when the partner is linked too", () => {
+  const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
+  const bothLinked: Household = {
+    ...alexAndSam,
+    members: [
+      { id: alexId, name: "Alex", email: "alex@example.com", identity: alexIdentity },
+      { id: samId, name: "Sam", email: "sam@example.com", identity: samIdentity },
+    ],
+  };
+
+  it.each([
+    ["change", "samuel@example.com"],
+    ["remove", null],
+  ])("refuses to let Alex %s Sam's email, which is Sam's own", (_, email) => {
+    expect(
+      updateHousehold(bothLinked, alexIdentity, { members: [{ id: samId, email }] }),
+    ).toEqual({ ok: false, error: "email-owned-by-member" });
+  });
+
+  it("lets each linked Member change their own email", () => {
+    const updated = updateHousehold(bothLinked, samIdentity, {
+      members: [{ id: samId, email: "samuel@example.com" }],
+    });
+
+    expect(updated.ok && updated.value.members[1]).toEqual({
+      id: samId,
+      name: "Sam",
+      email: "samuel@example.com",
+      identity: samIdentity,
+    });
+  });
+
+  it("accepts another linked Member's email sent back unchanged, as an edit form does", () => {
+    expect(
+      updateHousehold(bothLinked, alexIdentity, {
+        members: [{ id: samId, name: "Samuel", email: "sam@example.com" }],
+      }),
+    ).toEqual(
+      ok({
+        ...bothLinked,
+        members: [
+          bothLinked.members[0],
+          { id: samId, name: "Samuel", email: "sam@example.com", identity: samIdentity },
+        ],
+      }),
+    );
   });
 });
 
