@@ -35,11 +35,13 @@ export const migrations: Record<string, Migration> = {
   "0002-sign-in": signIn,
 };
 
-export const migrateToLatest = async (db: Kysely<Database>) => {
-  const migrator = new Migrator({
+export const makeMigrator = (db: Kysely<Database>) =>
+  new Migrator({
     db,
     provider: { getMigrations: async () => migrations },
   });
-  const { error } = await migrator.migrateToLatest();
+
+export const migrateToLatest = async (db: Kysely<Database>) => {
+  const { error } = await makeMigrator(db).migrateToLatest();
   if (error) throw error;
 };

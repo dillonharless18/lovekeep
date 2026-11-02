@@ -1,8 +1,7 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
-import { Migrator } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { connectDatabase, migrateToLatest, migrations, type Database } from "./database";
+import { connectDatabase, makeMigrator, migrateToLatest, type Database } from "./database";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -19,8 +18,7 @@ afterAll(async () => {
 
 describe("migration 0002-sign-in", () => {
   it("upgrades a database that already holds Couples from the walking skeleton", async () => {
-    const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
-    const toSkeleton = await migrator.migrateTo("0001-couples");
+    const toSkeleton = await makeMigrator(db).migrateTo("0001-couples");
     if (toSkeleton.error) throw toSkeleton.error;
     // Rows in the skeleton's shape: Members keyed by Couple and position.
     await sql`insert into couples (id) values ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f')`.execute(db);
