@@ -1,4 +1,4 @@
-import { MemberId, type HouseholdSetup } from "@kin/shared";
+import { EXPORTS_PER_MINUTE, MemberId, type HouseholdSetup } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // The single description of how any KinApi behaves. Runs against the
@@ -165,10 +165,16 @@ export const describeKinApi = (
       });
     });
 
-    it("can't delete before setup", async () => {
-      expect(await subject.api.deleteHousehold(await signIn())).toEqual({
+    it("can't delete before setup, and signs the session out anyway", async () => {
+      const sessionToken = await signIn();
+
+      expect(await subject.api.deleteHousehold(sessionToken)).toEqual({
         ok: false,
         error: "household-not-set-up",
+      });
+      expect(await subject.api.getHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "signed-out",
       });
     });
 
@@ -183,6 +189,19 @@ export const describeKinApi = (
         { id: sam.id, name: "Sam", email: "sam@example.com", linked: false },
       ]);
       expect(exported.ok && exported.value.exportedAt).toEqual(expect.any(String));
+    });
+
+    it("refuses exports past the per-minute limit as rate-limited", async () => {
+      const sessionToken = await signIn();
+      await setUpAlexAndSam(sessionToken);
+      for (let i = 0; i < EXPORTS_PER_MINUTE; i++) {
+        expect((await subject.api.exportHousehold(sessionToken)).ok).toBe(true);
+      }
+
+      expect(await subject.api.exportHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "rate-limited",
+      });
     });
 
     it("can't export before setup", async () => {

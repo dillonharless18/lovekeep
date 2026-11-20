@@ -98,5 +98,6 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     request(`${baseUrl}/household/export`, withSession(sessionToken), HouseholdExport, {
       401: "signed-out",
       404: "household-not-set-up",
+      429: "rate-limited",
     }),
 });

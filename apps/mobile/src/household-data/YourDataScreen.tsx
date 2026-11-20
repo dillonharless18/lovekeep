@@ -5,10 +5,17 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../session/SessionProvider";
 import { colors, ui } from "../ui/styles";
 
-type Problem = "common.unreachable" | "yourData.shareFailed";
+type Failure = "unreachable" | "rate-limited" | "share-failed";
 
-const problemFor = (error: "unreachable" | "share-failed"): Problem =>
-  error === "unreachable" ? "common.unreachable" : "yourData.shareFailed";
+const problems = {
+  unreachable: "common.unreachable",
+  "rate-limited": "yourData.exportRateLimited",
+  "share-failed": "yourData.shareFailed",
+} as const satisfies Readonly<Record<Failure, string>>;
+
+type Problem = (typeof problems)[Failure];
+
+const problemFor = (error: Failure): Problem => problems[error];
 
 // Export the Household's data, or delete it all. Deleting asks first, on this
 // screen, and once it's done the phone is signed out and back at onboarding.
@@ -19,7 +26,7 @@ export const YourDataScreen = () => {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | undefined>();
 
-  const run = async (call: () => Promise<Result<void, "unreachable" | "share-failed">>) => {
+  const run = async (call: () => Promise<Result<void, Failure>>) => {
     setBusy(true);
     setProblem(undefined);
     try {

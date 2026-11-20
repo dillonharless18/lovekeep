@@ -1,4 +1,5 @@
 import {
+  EXPORTS_PER_MINUTE,
   HouseholdChanges,
   HouseholdExport,
   HouseholdSetup,
@@ -25,7 +26,6 @@ const bearerToken = (authorization: string | undefined) =>
 // request came through one.
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
-export const EXPORTS_PER_MINUTE = 5;
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,

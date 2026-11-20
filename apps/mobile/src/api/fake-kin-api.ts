@@ -1,4 +1,5 @@
 import {
+  EXPORTS_PER_MINUTE,
   HouseholdId,
   err,
   MemberId,
@@ -21,6 +22,7 @@ export const makeFakeKinApi = () => {
     unreachable === true || (unreachable !== false && unreachable.has(call));
   // The time every export is stamped with.
   const exportedAt = "2026-11-01T09:30:00.000Z";
+  const exportsBy = new Map<string, number>(); // identity token → exports
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
@@ -100,13 +102,14 @@ export const makeFakeKinApi = () => {
       if (cannotReach("deleteHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
-      if (!households.delete(identity)) return err("household-not-set-up");
+      const deleted = households.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
-      // their sessions ends every Member's.
+      // their sessions ends every Member's. Like the API, it ends them even
+      // when there's no Household left, as after a deletion cut short.
       for (const [token, owner] of [...sessions]) {
         if (owner === identity) sessions.delete(token);
       }
-      return ok(undefined);
+      return deleted ? ok(undefined) : err("household-not-set-up");
     },
 
     // The real API adds a section for each module that keeps Household data;
@@ -117,6 +120,10 @@ export const makeFakeKinApi = () => {
       if (!identity) return err("signed-out");
       const household = households.get(identity);
       if (!household) return err("household-not-set-up");
+      // Like the API's per-minute limit, without the minute: tests are short.
+      const exported = (exportsBy.get(identity) ?? 0) + 1;
+      exportsBy.set(identity, exported);
+      if (exported > EXPORTS_PER_MINUTE) return err("rate-limited");
       return ok({
         exportedAt,
         household: {

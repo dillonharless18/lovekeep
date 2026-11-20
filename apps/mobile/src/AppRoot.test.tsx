@@ -1,4 +1,4 @@
-import { err, HouseholdExport, ok } from "@kin/shared";
+import { err, EXPORTS_PER_MINUTE, HouseholdExport, ok } from "@kin/shared";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
@@ -248,6 +248,35 @@ describe("a partner's data", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
 
     expect(await screen.findByText("This phone couldn't share the file.")).toBeOnTheScreen();
+  });
+
+  it("is told to wait after exporting too often", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    for (let i = 0; i < EXPORTS_PER_MINUTE; i++) await api.exportHousehold(sessionToken);
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+
+    expect(
+      await screen.findByText("You've exported a few times just now. Please wait a minute and try again."),
+    ).toBeOnTheScreen();
+  });
+
+  it("leaves no export on the phone once deleted, even one a share left behind", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const exportSharer = makeFakeExportSharer();
+    exportSharer.cutOffShares();
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+    await waitFor(() => expect(exportSharer.leftovers()).toHaveLength(1));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete account" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(exportSharer.leftovers()).toEqual([]);
   });
 
   it("is deleted after confirming, which signs the phone out", async () => {

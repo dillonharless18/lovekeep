@@ -30,6 +30,7 @@ import {
   type SaveHouseholdError,
   type SessionDecision,
   type SessionState,
+  type StayProblem,
   type SignInFailure,
 } from "./core";
 
@@ -43,7 +44,7 @@ type Session = {
   // signed out.
   readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
   // Hands the Household's export to the share sheet.
-  readonly exportHousehold: () => Promise<Result<void, "unreachable" | "share-failed">>;
+  readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
 };
 
 type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHouseholdError>>;
@@ -57,13 +58,15 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
-    async function apply(decision: SessionDecision): Promise<void> {
+    async function apply(decision: SessionDecision<StayProblem>): Promise<void> {
       switch (decision.kind) {
         case "show":
           setState(decision.state);
           return;
         case "sign-out":
           await sessionStore.clear();
+          // No export of this Household's data stays on the phone.
+          await exportSharer.clearLeftovers();
           setState({ status: "signed-out" });
           return;
         case "check": {
@@ -75,7 +78,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return;
       }
     },
-    [api, sessionStore],
+    [api, exportSharer, sessionStore],
   );
 
   // The state starts as loading, so launch needs no reset; a retry does.
@@ -120,7 +123,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   // Carries out what follows a call. Staying put hands the problem back to
   // the screen, which tells the person.
   const settle = useCallback(
-    async (decision: SessionDecision): Promise<Result<void, "unreachable">> => {
+    async <Problem extends StayProblem>(
+      decision: SessionDecision<Problem>,
+    ): Promise<Result<void, Problem>> => {
       if (decision.kind === "stay") return err(decision.problem);
       await apply(decision);
       return ok(undefined);
@@ -138,7 +143,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
-    return settle(afterHouseholdDeleted(token, await api.deleteHousehold(token)));
+    return settle(afterHouseholdDeleted(await api.deleteHousehold(token)));
   }, [api, sessionToken, settle]);
 
   const exportHousehold = useCallback(async () => {

@@ -11,7 +11,8 @@ export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
 export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
-export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure;
+// Kin allows a few exports a minute.
+export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure | "rate-limited";
 
 // Why Apple's own sign-in sheet didn't produce a credential.
 export type AppleSignInError = "cancelled" | "failed";
@@ -28,15 +29,19 @@ export type SessionState =
   | { readonly status: "needs-setup"; readonly sessionToken: string; readonly suggestedName?: string }
   | { readonly status: "ready"; readonly sessionToken: string; readonly household: HouseholdView };
 
-// What the shell does next.
-export type SessionDecision =
+// Why the shell stays on the current screen.
+export type StayProblem = "unreachable" | "rate-limited";
+
+// What the shell does next. Most events can only stay because Kin couldn't
+// be reached; an export can also stay because it was asked for too often.
+export type SessionDecision<Problem extends StayProblem = "unreachable"> =
   | { readonly kind: "show"; readonly state: SessionState }
   // Ask the API for this session's Household, then decide with afterHouseholdLoaded.
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
   // Forget the stored session token, then show onboarding.
   | { readonly kind: "sign-out" }
   // Keep the current screen and tell the person what went wrong.
-  | { readonly kind: "stay"; readonly problem: "unreachable" };
+  | { readonly kind: "stay"; readonly problem: Problem };
 
 const withName = (suggestedName: string | undefined) =>
   suggestedName ? { suggestedName } : {};
@@ -105,15 +110,16 @@ export const afterHouseholdSaved = (
   }
 };
 
-// A call about an existing Household that didn't work. No Household there
-// means the screen is out of date: check again.
-const afterHouseholdCallFailed = (
+// After exporting the Household didn't work. No Household to export means
+// the screen is out of date: check again.
+export const afterExportFailed = (
   sessionToken: string,
-  error: DeleteHouseholdError | ExportHouseholdError,
-): SessionDecision => {
+  error: ExportHouseholdError,
+): SessionDecision<StayProblem> => {
   switch (error) {
     case "unreachable":
-      return { kind: "stay", problem: "unreachable" };
+    case "rate-limited":
+      return { kind: "stay", problem: error };
     case "signed-out":
       return { kind: "sign-out" };
     case "household-not-set-up":
@@ -121,15 +127,19 @@ const afterHouseholdCallFailed = (
   }
 };
 
-export const afterExportFailed = afterHouseholdCallFailed;
-
-// After asking Kin to delete the Household. Once it's gone, the API has ended
-// this session too, so the device signs out and starts again at onboarding.
-export const afterHouseholdDeleted = (
-  sessionToken: string,
-  deleted: Result<void, DeleteHouseholdError>,
-): SessionDecision =>
-  deleted.ok ? { kind: "sign-out" } : afterHouseholdCallFailed(sessionToken, deleted.error);
+// After asking Kin to delete the Household. Whether this request deleted it
+// or an earlier one did (household-not-set-up), the API has ended this
+// session too, so the phone signs out and starts again at onboarding.
+export const afterHouseholdDeleted = (deleted: Result<void, DeleteHouseholdError>): SessionDecision => {
+  if (deleted.ok) return { kind: "sign-out" };
+  switch (deleted.error) {
+    case "unreachable":
+      return { kind: "stay", problem: "unreachable" };
+    case "signed-out":
+    case "household-not-set-up":
+      return { kind: "sign-out" };
+  }
+};
 
 // After Kin accepts a sign-in: check where the new session stands, taking the
 // name along for the setup screen.

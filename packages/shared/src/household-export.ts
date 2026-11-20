@@ -2,6 +2,10 @@ import { z } from "zod";
 import { HouseholdId, MemberId, MIN_MEMBERS } from "./households";
 import { Language } from "./i18n";
 
+// How many exports each person may ask for a minute. Each one reads
+// everything every module keeps for the Household.
+export const EXPORTS_PER_MINUTE = 5;
+
 // Any value JSON can hold.
 export const JsonValue = z.json();
 export type JsonValue = z.infer<typeof JsonValue>;

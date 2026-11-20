@@ -64,6 +64,7 @@ export const translations = {
         "Get everything Kin keeps for the two of you as one file, to save or send wherever you like.",
       export: "Export our data",
       shareFailed: "This phone couldn't share the file.",
+      exportRateLimited: "You've exported a few times just now. Please wait a minute and try again.",
       deleteTitle: "Delete account",
       deleteBody:
         "Delete your account and everything Kin keeps for the two of you, on every phone.",
