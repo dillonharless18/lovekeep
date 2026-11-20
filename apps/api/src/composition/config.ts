@@ -47,13 +47,10 @@ const trustedProxiesFrom = (list: string) => {
   return addresses;
 };
 
-const googleAudiencesFrom = (list: string | undefined, production: boolean) => {
-  // Without a Google client, development runs with Google sign-in off. In
-  // production the app offers Google, so the server must accept it.
-  if (list === undefined) {
-    if (production) throw new Error("GOOGLE_AUDIENCES is required in production");
-    return [];
-  }
+// Unset leaves Google sign-in off: every Google token is refused, and the app
+// offers Apple only until a build carries a Google client.
+const googleAudiencesFrom = (list: string | undefined) => {
+  if (list === undefined) return [];
   const audiences = list.split(",").map((audience) => audience.trim());
   if (!audiences.every((audience) => GoogleClientId.safeParse(audience).success)) {
     throw new Error(`GOOGLE_AUDIENCES must list Google OAuth client IDs: ${list}`);
@@ -94,7 +91,7 @@ export const readConfig = (env: Env): Config => {
         `${EXPO_GO_AUDIENCE} is shared by every Expo Go project; set KIN_ALLOW_EXPO_GO=1 to accept it in development`,
       );
     }
-    const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES, production);
+    const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
     return {
       adapters,
       host: "0.0.0.0",

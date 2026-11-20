@@ -90,7 +90,7 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `KIN_ADAPTERS` must be set (`fakes` or `postgres`), and fakes are refused in production.
   - The fakes server listens only on this computer unless `KIN_LISTEN_ON_NETWORK=1`.
   - Expo Go's shared Apple audience is refused unless `KIN_ALLOW_EXPO_GO=1`, and never in production.
-  - `GOOGLE_AUDIENCES` may list only Google OAuth client IDs. Unset, Google sign-in is off; production refuses to start without it.
+  - `GOOGLE_AUDIENCES` may list only Google OAuth client IDs. Unset, Google sign-in is off and every Google token is refused, in production as in development.
   - `npm run dev -w apps/api` runs on fakes locally; `npm run dev:phone -w apps/api` opens it to the Wi-Fi for Expo Go.
 
 ### 5. The mobile app

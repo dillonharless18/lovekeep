@@ -78,16 +78,14 @@ describe("readConfig", () => {
     ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT, GOOGLE_WEB_CLIENT] });
   });
 
-  it("leaves Google sign-in off in development until a Google client is configured", () => {
-    expect(readConfig(postgres)).toMatchObject({ googleAudiences: [] });
-  });
-
-  it("requires GOOGLE_AUDIENCES in production, where the app offers Google", () => {
-    expect(() => readConfig({ ...postgres, NODE_ENV: "production" })).toThrow(/GOOGLE_AUDIENCES/);
-    expect(
-      readConfig({ ...postgres, NODE_ENV: "production", GOOGLE_AUDIENCES: GOOGLE_IOS_CLIENT }),
-    ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT] });
-  });
+  it.each(["development", "production"])(
+    "leaves Google sign-in off in %s until a Google client is configured",
+    (nodeEnv) => {
+      expect(readConfig({ ...postgres, NODE_ENV: nodeEnv })).toMatchObject({
+        googleAudiences: [],
+      });
+    },
+  );
 
   it.each(["app.kin", "host.exp.Exponent", "*", "kin.apps.googleusercontent.com", ","])(
     "refuses a Google audience of %s, which isn't a Google OAuth client ID",
