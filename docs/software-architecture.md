@@ -1,17 +1,17 @@
 # Software architecture
 
-A map of Kin's layers and a short tour of the code. The modules so far are Households and Sessions (sign-in). The rules behind the layers are in `CLAUDE.md`.
+A map of Kin's layers and a short tour of the code. The modules so far are Households, Sessions (sign-in) and Topics (the Topic Inbox). The rules behind the layers are in `CLAUDE.md`.
 
 ## Map
 
-- **Shared types:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
-- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`]
-- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`]
-- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
+- **Shared types:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
+- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`]
+- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`]
+- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
 - **Fakes:** a `fake-*` file beside every port, and a `*.shared-suite.ts` for each repository
-- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
+- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `topics/postgres-topics-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
 - **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`, `composition/household-data-owners.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
-- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `home/`, `app/`]
+- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `home/`, `topics/TopicInbox.tsx`, `app/`]
 
 ## Tour
 
@@ -42,6 +42,12 @@ Every layer imports from here, so these files define the terms the rest of the c
   - Ids come in as arguments, so the core stays pure.
 - **Households shell:** `makeHouseholds(deps)` follows the load → core → save pattern. Every operation takes the signed-in identity, not a Household id, so it can only ever reach that person's own Household.
 - **Sessions:** `signIn` asks the identity verifier who the Apple or Google token belongs to and issues a session token. `identityFor` turns a session token back into that identity.
+- **Topics core** (`topics/core.ts`): the Topic Inbox's rules, for the Member who's looking.
+  - A Private Topic is visible only to its author. For anyone else it doesn't exist: editing or removing it is `topic-not-found`, and it's left out of their inbox and their export. Ticket 08 shows it to every Member once the Meeting starts.
+  - `addTopic` puts a Topic at the end. The inbox holds at most `MAX_OPEN_TOPICS` (100), counting every Topic, hidden or not.
+  - `editTopic` lets any Member edit the text of a Topic they see, and only its author change whether it's private (`not-topic-author`). It writes only what differs.
+  - `reorderTopics` takes the order of exactly the Topics the viewer sees (else `order-out-of-date`). Hidden Topics keep their places in the Household's order.
+- **Topics shell:** `makeTopics(deps)` finds the caller's Household through the Households repository's `findByIdentity`, and acts as the Member linked to the caller. Like Households, no operation takes a Household id.
 
 ### 3. Ports, fakes, shared suites and adapters
 
@@ -54,9 +60,10 @@ Every layer imports from here, so these files define the terms the rest of the c
     - `deleteHousehold` removes the Household and its Members for real, and does nothing if they're already gone.
   - `HouseholdDataOwner`: another module's part in deleting and exporting a Household (section 6). Its fake keeps one value per Household and can be told to fail. Its contract is one shared suite that every owner runs.
   - `SessionsRepository` (`save`, `findIdentity`, `keepNewest`, `endSessionsOf`)
+  - `TopicsRepository` (`topicsOf`, `add`, `update`, `setPositions`, `remove`, `deleteHouseholdTopics`): every operation names the Household and reaches only its Topics. `topicsOf` returns all of them, Private Topics included; the core decides who sees what.
   - `IdentityVerifier`
   - `TokenGenerator`
-  - `IdGenerator`
+  - `IdGenerator`: Household, Member and Topic ids
   - `Clock`: the current time. The fake stands still at the time a test sets.
 - **Fakes:**
   - The repository fakes are in-memory maps.
@@ -79,6 +86,7 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422.
   - `DELETE /household` deletes it and everything in it (204), and `GET /household/export` returns the export, at most 5 times a minute per person. Both answer 404 before setup. See section 6.
+  - `GET /topics` and `POST /topics` list and add Topics; `PATCH` and `DELETE /topics/:id` edit and remove one; `PUT /topics/order` reorders. Before setup they answer 404 `household-not-set-up`, and a Topic the caller can't see 404 `topic-not-found`, so the app reads which from the body. A full inbox or an out-of-date order gets 409, and changing whether another Member's Topic is private 403.
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
   - Each caller is rate-limited before any session check: 10 sign-ins a minute, 120 other requests. Callers are told apart by IP address. Behind a proxy, `KIN_TRUSTED_PROXIES` lists its addresses or CIDR ranges; only those may report a caller's address through `X-Forwarded-For` (none by default). An identity keeps at most 10 sessions, so signing in again ends the oldest.
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
@@ -114,6 +122,10 @@ The app uses the same pattern, with four outside capabilities.
 - **Tests:**
   - `AppRoot.test.tsx` renders the real routes with fakes for all three ports, and drives whole journeys such as onboarding → sign-in → setup → home.
   - `kin-api.shared-suite.ts` describes the API's behaviour once. It runs against the fake in the fast suite, and in the integration suite (`jest.integration.config.js`, plain Node) against the HTTP adapter talking to a freshly started API on fakes.
+- **Topic Inbox:** `topics/TopicInbox.tsx` on the home screen, with `topics/useTopicInbox.ts` as its shell.
+  - Quick-add is a text field, a "Make it private" switch and Add. Each Topic moves up or down a place, is edited in place (the private switch only on your own), or removed.
+  - `topics/core.ts` checks what was typed, works out the new order, and decides what follows a failed call: stay and say why (unreachable, inbox full), reload an inbox that changed since it loaded, or ask the session to `recheck` when the session or Household is gone.
+  - The `KinApi` port has the five Topic calls, in the fake, the HTTP adapter and the shared suite. The app leaves out `not-topic-author` until v2's partner invite brings another linked Member, as it does `email-owned-by-member`.
 - **Your data:** `household-data/YourDataScreen.tsx` at `/your-data`, linked from home.
   - Export fetches the document and hands it to `ExportSharer`, whose adapter writes it to the cache with `expo-file-system`, opens the share sheet with `expo-sharing`, then deletes the file. `household-data/core.ts` names the file `kin-export-YYYY-MM-DD.json`, and recognises it from the same parts. A rate-limited export tells the person to wait a minute.
   - Delete asks on the same screen first (not an `Alert`, so tests drive it without mocks). The session core's `afterHouseholdDeleted` then signs the phone out, back to onboarding, and signing out clears any export left in the cache.
@@ -135,8 +147,9 @@ Every record belongs to one Household, so "delete the account" and "export our d
 
   Until step 2 the Household can still be found, and until step 3 the caller is still signed in. So if any step before the last fails, the same session asks again and finishes the job. If ending sessions itself fails, the Household is already gone. A retry then finds no Household, so `householdDeletionFor` ends the caller's own sessions and still answers `household-not-set-up`. A retry can't end other Members' sessions, because nothing links them to the caller once the Household is gone, so only the first attempt ends those. There's no cross-module transaction.
 - **Export:** `exportHouseholdFor(identity)` builds `HouseholdExport`: `{ exportedAt, household: { id, language, members }, sections: { <module>: … } }`. Members carry `linked` but not their Apple identity.
-- **Sessions** is the only owner so far, and it runs last, in `afterHousehold`. Ending access there ends every session of every linked Member, on every device, so the old session token gets 401 afterwards. A delete that finds no Household ends the caller's own sessions too.
-- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, and delete again without complaint. Its third argument says whether the owner writes an export section (`{ empty }`) or not (`"none"`). The export cases (only that Household's data, empty after deletion) run only for an owner with a section; for one without, the suite checks it has none. It runs against the fake owner, and against the Sessions owner over the fake (`sessions/household-data.test.ts`) and over Postgres (`sessions/postgres-sessions-repository.integration.test.ts`).
+- **Topics** is the first owner in `beforeHousehold`: deleting removes every Topic of the Household, and its export section is the asking Member's inbox, each Topic with its author and `addedAt`.
+- **Sessions** runs last, in `afterHousehold`. Ending access there ends every session of every linked Member, on every device, so the old session token gets 401 afterwards. A delete that finds no Household ends the caller's own sessions too.
+- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, and delete again without complaint. Its third argument says whether the owner writes an export section (`{ empty, keepsPrivateEntries }`) or not (`"none"`). The export cases (only that Household's data, empty after deletion) run only for an owner with a section; for one without, the suite checks it has none. An owner that keeps private entries also gives its subject `keepPrivateDataFor`, and the suite checks that another Member's export leaves them out and the author's keeps them. It runs against the fake owner, Sessions and Topics, each over its fake (`sessions/household-data.test.ts`, `topics/household-data.test.ts`) and over Postgres (`sessions/postgres-sessions-repository.integration.test.ts`, `topics/postgres-topics-repository.integration.test.ts`).
 - **Export rate limit:** each person may export `EXPORTS_PER_MINUTE` (5, in the shared package) times a minute, on top of the 120 requests every signed-in caller gets.
 
 **Adding a module (Topics, Meeting Schedule, …):**
@@ -144,7 +157,7 @@ Every record belongs to one Household, so "delete the account" and "export our d
 1. Give its repository port a "delete everything for a Household" operation, and cover it in the repository's shared suite, so the fake and Postgres both honour it. Make it idempotent.
 2. If it has data to export, give the repository a way to load all of it for a Household, and decide the section's shape. Its shared-suite cases cover that too.
 3. Return a `householdData: HouseholdDataOwner` from the module's `makeX(deps)`, the way `makeSessions` does.
-4. Run `describeHouseholdDataOwner` against that owner twice: over the repository's fake in the fast suite, and over its Postgres adapter in the integration suite. Sessions does this with one subject builder (`sessions/household-data-subject.ts`) used by both. Pass `{ empty: … }` with the section a Household with nothing kept exports, such as `[]`. If the module keeps anything private to one Member, add a case to its own tests that another Member's export leaves it out.
+4. Run `describeHouseholdDataOwner` against that owner twice: over the repository's fake in the fast suite, and over its Postgres adapter in the integration suite. Sessions does this with one subject builder (`sessions/household-data-subject.ts`) used by both. Pass `{ empty: …, keepsPrivateEntries: … }`: the section a Household with nothing kept exports, such as `[]`, and whether the module keeps anything private to one Member. If it does, give the subject `keepPrivateDataFor`, and the suite checks no other Member's export holds it. Topics (`topics/household-data-subject.ts`) is an example.
 5. Add the module to `DataOwningModules`, and its owner to `beforeHousehold` in `composition/household-data-owners.ts`. Only a module that controls access, as Sessions does, goes in `afterHousehold`. TypeScript then makes both composition roots (and the server tests) pass the module, so no root can leave its data behind.
 6. Show it end to end in `http/server.test.ts`, which wires the real owners through `householdDataOwners`: after `DELETE /household` the module's data is gone, and `GET /household/export` holds its section.
 
