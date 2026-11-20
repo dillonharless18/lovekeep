@@ -52,7 +52,7 @@ Every layer imports from here, so these files define the terms the rest of the c
     - `create` refuses an Identity that's already linked, so two setups racing still end in 409.
     - `updateMembers` writes only the values it names, of Members in that Household. It can't add, remove, reorder or relink a Member.
     - `deleteHousehold` removes the Household and its Members for real, and does nothing if they're already gone.
-  - `HouseholdDataOwner`: another module's part in deleting and exporting a Household (section 6). Its fake keeps one value per Household and can be told to fail.
+  - `HouseholdDataOwner`: another module's part in deleting and exporting a Household (section 6). Its fake keeps one value per Household and can be told to fail. Its contract is one shared suite that every owner runs.
   - `SessionsRepository` (`save`, `findIdentity`, `keepNewest`, `endSessionsOf`)
   - `IdentityVerifier`
   - `TokenGenerator`
@@ -75,7 +75,7 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **Routes:**
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422.
-  - `DELETE /household` deletes it and everything in it (204), and `GET /household/export` returns the export. Both answer 404 before setup. See section 6.
+  - `DELETE /household` deletes it and everything in it (204), and `GET /household/export` returns the export, at most 5 times a minute per person. Both answer 404 before setup. See section 6.
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
   - Each caller is rate-limited before any session check: 10 sign-ins a minute, 120 other requests. Callers are told apart by IP address. Behind a proxy, `KIN_TRUSTED_PROXIES` lists its addresses or CIDR ranges; only those may report a caller's address through `X-Forwarded-For` (none by default). An identity keeps at most 10 sessions, so signing in again ends the oldest.
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
@@ -113,7 +113,7 @@ The app uses the same pattern, with four outside capabilities.
 
 ### 6. Deleting and exporting a Household
 
-`apps/api/src/households/ports.ts` (`HouseholdDataOwner`), `households/shell.ts`, `composition/household-data-owners.ts`
+`apps/api/src/households/ports.ts` (`HouseholdDataOwner`, `HouseholdDataOwners`), `households/shell.ts`, `households/household-data-owner.shared-suite.ts`, `composition/household-data-owners.ts`
 
 Every record belongs to one Household, so "delete the account" and "export our data" both mean "everything every module keeps for this Household".
 
@@ -121,16 +121,27 @@ Every record belongs to one Household, so "delete the account" and "export our d
   - `module`: the module's name, which also names its export section.
   - `deleteHouseholdData(household)`: deletes, for real, everything the module keeps for the Household: rows, blobs, scheduled reminders. It must do nothing when there's nothing left, because a failed deletion is retried.
   - `exportHouseholdData(household)`: the module's section, any JSON. Optional, for data that isn't the Household's to keep (Sessions leaves it out: its rows are token hashes).
-- **Deletion:** `deleteHouseholdFor(identity)` runs every owner's deletion in order, then deletes the Household itself last. Until that last step the Household can still be found, so if any step fails, asking again finishes the job. There's no cross-module transaction.
+- **Deletion order:** `deleteHouseholdFor(identity)` loads the Household once, then deletes in three steps. `composition/household-data-owners.ts` lists the owners in two groups around the Household:
+  1. `beforeHousehold`, in list order: every module holding the Household's data (Topics, Meeting Schedule and the rest).
+  2. the Household and its Members.
+  3. `afterHousehold`: Sessions, using the identities of the Household as loaded.
+
+  Until step 2 the Household can still be found, and until step 3 the person is still signed in. So if any step before the last fails, the same session asks again and finishes the job. If ending sessions itself fails, the Household is already gone, so the leftover sessions reach nothing. There's no cross-module transaction.
 - **Export:** `exportHouseholdFor(identity)` builds `HouseholdExport`: `{ exportedAt, household: { id, language, members }, sections: { <module>: … } }`. Members carry `linked` but not their Apple identity.
-- **Sessions** is the first owner. Its deletion ends every session of every linked Member, on every device, so the old session token gets 401 afterwards.
+- **Sessions** is the first owner, in `afterHousehold`. Its deletion ends every session of every linked Member, on every device, so the old session token gets 401 afterwards.
+- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, delete again without complaint, and export an empty section afterwards. It runs against the fake owner and the Sessions owner (`sessions/household-data.test.ts`).
+- **Export rate limit:** each person may export 5 times a minute, on top of the 120 requests every signed-in caller gets.
 
 **Adding a module (Topics, Meeting Schedule, …):**
 
 1. Give its repository port a "delete everything for a Household" operation, and cover it in the repository's shared suite, so the fake and Postgres both honour it. Make it idempotent.
 2. If it has data to export, give the repository a way to load all of it for a Household, and decide the section's shape. Its shared-suite cases cover that too.
 3. Return a `householdData: HouseholdDataOwner` from the module's `makeX(deps)`, the way `makeSessions` does.
-4. Add the module to `DataOwningModules` and to the list in `composition/household-data-owners.ts`. TypeScript then makes both composition roots (and the server tests) pass it, so no root can leave its data behind.
-5. Nothing in `households/` changes. A Households shell test with the real module wired in shows its data gone after deletion and its section in the export.
-6. If its tables reference `households`, still delete through the repository: the cascade must work whatever database sits underneath, and blobs and queued work have no foreign keys.
+4. Run `describeHouseholdDataOwner` against that owner, wired as the composition roots wire it, the way `sessions/household-data.test.ts` does. Give it the section a Household with nothing kept exports (`emptySection`, such as `[]`).
+5. Add the module to `DataOwningModules`, and its owner to `beforeHousehold` in `composition/household-data-owners.ts`. Only a module that controls access, as Sessions does, goes in `afterHousehold`. TypeScript then makes both composition roots (and the server tests) pass the module, so no root can leave its data behind.
+6. Show it end to end in `http/server.test.ts`, which wires the real owners through `householdDataOwners`: after `DELETE /household` the module's data is gone, and `GET /household/export` holds its section.
+
+Nothing in `households/` changes for a new module, neither its code nor its tests.
+
+If its tables reference `households`, still delete through the repository: the cascade must work whatever database sits underneath, and blobs and queued work have no foreign keys.
 
