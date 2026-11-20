@@ -1,0 +1,209 @@
+import { HouseholdId, MemberId, TopicId, type TopicView } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
+import type { Household } from "../households/core";
+import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeTopicsRepository } from "./fake-topics-repository";
+import { makeTopics } from "./shell";
+
+const alex = { provider: "apple", subject: "apple-alex" } as const;
+const sam = { provider: "apple", subject: "apple-sam" } as const;
+const jordan = { provider: "apple", subject: "apple-jordan" } as const;
+const stranger = { provider: "apple", subject: "apple-stranger" } as const;
+
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+
+// Both linked, as with v2's partner invite, so each has their own view.
+const alexAndSam: Household = {
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members: [
+    { id: alexId, name: "Alex", identity: alex },
+    { id: samId, name: "Sam", identity: sam },
+  ],
+};
+
+const jordanAndRiley: Household = {
+  id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
+  language: "en",
+  members: [
+    { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Jordan", identity: jordan },
+    { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" },
+  ],
+};
+
+const now = new Date("2026-11-20T09:30:00.000Z");
+
+const makeTestTopics = () => {
+  const topicsRepository = makeFakeTopicsRepository();
+  const topics = makeTopics({
+    households: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    topicsRepository,
+    idGenerator: makeFakeIdGenerator(),
+    clock: makeFakeClock(now),
+  });
+
+  const add = async (identity: typeof alex | typeof sam | typeof jordan, text: string, isPrivate = false) => {
+    const added = await topics.addTopicFor(identity, { text, private: isPrivate });
+    if (!added.ok) throw new Error(added.error);
+    return added.value;
+  };
+
+  const textsFor = async (identity: typeof alex | typeof sam | typeof jordan) => {
+    const listed = await topics.listTopicsFor(identity);
+    if (!listed.ok) throw new Error(listed.error);
+    return listed.value.topics.map(({ text }) => text);
+  };
+
+  return { topics, topicsRepository, add, textsFor };
+};
+
+describe("Topics", () => {
+  it("adds Topics to the end of the Household's inbox, which every Member shares", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+
+    const added = await topics.addTopicFor(alex, { text: "Plan a weekend away", private: false });
+    await add(sam, "Daycare costs");
+
+    expect(added).toEqual({
+      ok: true,
+      value: { id: expect.any(String), text: "Plan a weekend away", private: false, author: alexId },
+    });
+    expect(await textsFor(alex)).toEqual(["Plan a weekend away", "Daycare costs"]);
+    expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Daycare costs"]);
+    expect(await textsFor(jordan)).toEqual([]);
+  });
+
+  it("shows a Private Topic only to its author", async () => {
+    const { add, textsFor } = makeTestTopics();
+    await add(alex, "Plan a weekend away");
+    await add(sam, "Alex's birthday surprise", true);
+
+    expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
+    expect(await textsFor(alex)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("edits a Topic, and lets only its author mark it private", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const daycare = await add(sam, "Daycare costs");
+
+    const edited = await topics.editTopicFor(alex, daycare.id, { text: "Daycare costs next year" });
+    const markedByAlex = await topics.editTopicFor(alex, daycare.id, { private: true });
+    const markedBySam = await topics.editTopicFor(sam, daycare.id, { private: true });
+
+    expect(edited).toEqual({ ok: true, value: { ...daycare, text: "Daycare costs next year" } });
+    expect(markedByAlex).toEqual({ ok: false, error: "not-topic-author" });
+    expect(markedBySam.ok && markedBySam.value.private).toBe(true);
+    expect(await textsFor(alex)).toEqual([]);
+  });
+
+  it("can't edit or remove another Member's Private Topic, which stays as it was", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const surprise = await add(sam, "Alex's birthday surprise", true);
+
+    expect(await topics.editTopicFor(alex, surprise.id, { text: "Found it" })).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(await topics.removeTopicFor(alex, surprise.id)).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("removes a Topic", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const weekend = await add(alex, "Plan a weekend away");
+    await add(alex, "Daycare costs");
+
+    expect(await topics.removeTopicFor(sam, weekend.id)).toEqual({ ok: true, value: undefined });
+    expect(await textsFor(alex)).toEqual(["Daycare costs"]);
+  });
+
+  it("reorders the inbox, keeping another Member's Private Topic where its author put it", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const weekend = await add(alex, "Plan a weekend away");
+    await add(sam, "Alex's birthday surprise", true);
+    const daycare = await add(alex, "Daycare costs");
+
+    const reordered = await topics.reorderTopicsFor(alex, [daycare.id, weekend.id]);
+
+    expect(reordered.ok && reordered.value.topics.map(({ text }) => text)).toEqual([
+      "Daycare costs",
+      "Plan a weekend away",
+    ]);
+    expect(await textsFor(alex)).toEqual(["Daycare costs", "Plan a weekend away"]);
+    expect(await textsFor(sam)).toEqual([
+      "Daycare costs",
+      "Alex's birthday surprise",
+      "Plan a weekend away",
+    ]);
+  });
+
+  it("refuses an order made from an out-of-date inbox, changing nothing", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const weekend = await add(alex, "Plan a weekend away");
+    await add(sam, "Daycare costs");
+
+    expect(await topics.reorderTopicsFor(alex, [weekend.id])).toEqual({
+      ok: false,
+      error: "order-out-of-date",
+    });
+    expect(await textsFor(alex)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("never reaches another Household's Topic", async () => {
+    const { topics, add, textsFor } = makeTestTopics();
+    const jordans = await add(jordan, "Holiday plans");
+
+    expect(await topics.editTopicFor(alex, jordans.id, { text: "Mine now" })).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(await topics.removeTopicFor(alex, jordans.id)).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(await textsFor(jordan)).toEqual(["Holiday plans"]);
+  });
+
+  it("does nothing for someone without a Household", async () => {
+    const { topics } = makeTestTopics();
+    const anyTopic = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+    const notSetUp = { ok: false, error: "household-not-set-up" };
+
+    expect(await topics.listTopicsFor(stranger)).toEqual(notSetUp);
+    expect(await topics.addTopicFor(stranger, { text: "Hello", private: false })).toEqual(notSetUp);
+    expect(await topics.editTopicFor(stranger, anyTopic, { text: "Hello" })).toEqual(notSetUp);
+    expect(await topics.removeTopicFor(stranger, anyTopic)).toEqual(notSetUp);
+    expect(await topics.reorderTopicsFor(stranger, [])).toEqual(notSetUp);
+  });
+
+  describe("as a HouseholdDataOwner", () => {
+    it("exports the Topics the asking Member sees, leaving out the other Member's Private Topics", async () => {
+      const { topics, add } = makeTestTopics();
+      const weekend = await add(alex, "Plan a weekend away");
+      const worry = await add(alex, "Feeling stretched at work", true);
+      await add(sam, "Alex's birthday surprise", true);
+
+      const section = await topics.householdData.exportHouseholdData?.(alexAndSam, alex);
+
+      const exported = (topic: TopicView) => ({ ...topic, addedAt: now.toISOString() });
+      expect(topics.householdData.module).toBe("topics");
+      expect(section).toEqual([exported(weekend), exported(worry)]);
+    });
+
+    it("deletes every Topic of the Household, Private Topics included", async () => {
+      const { topics, topicsRepository, add } = makeTestTopics();
+      await add(alex, "Plan a weekend away");
+      await add(sam, "Alex's birthday surprise", true);
+
+      await topics.householdData.deleteHouseholdData(alexAndSam);
+
+      expect(await topicsRepository.topicsOf(alexAndSam.id)).toEqual([]);
+    });
+  });
+});

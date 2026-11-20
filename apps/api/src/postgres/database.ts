@@ -4,6 +4,7 @@ import pg from "pg";
 import * as initialSchema from "./migrations/0001-couples";
 import * as signIn from "./migrations/0002-sign-in";
 import * as households from "./migrations/202611011200-households";
+import * as topics from "./migrations/202611201206-topics";
 
 export type Database = {
   households: { id: string; language: string };
@@ -22,6 +23,15 @@ export type Database = {
     identity_subject: string;
     created_at: Generated<Date>;
   };
+  topics: {
+    id: string;
+    household_id: string;
+    author_member_id: string;
+    text: string;
+    private: boolean;
+    position: number;
+    added_at: Date;
+  };
 };
 
 export const connectDatabase = (connectionString: string) =>
@@ -37,6 +47,7 @@ export const migrations: Record<string, Migration> = {
   // From here on, migrations are named by UTC time (YYYYMMDDHHMM-slug), so
   // tickets built in parallel don't claim the same number.
   "202611011200-households": households,
+  "202611201206-topics": topics,
 };
 
 export const makeMigrator = (

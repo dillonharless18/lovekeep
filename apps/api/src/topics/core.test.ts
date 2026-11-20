@@ -1,0 +1,238 @@
+import { MAX_OPEN_TOPICS, MemberId, TopicId } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import {
+  addTopic,
+  editTopic,
+  removeTopic,
+  reorderTopics,
+  toTopicInbox,
+  topicsExport,
+  type Topic,
+} from "./core";
+
+const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+
+const now = new Date("2026-11-20T09:30:00.000Z");
+const earlier = new Date("2026-11-18T19:00:00.000Z");
+
+const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
+
+const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
+  id: topicId(n),
+  author: alex,
+  text: `Topic ${n}`,
+  private: false,
+  position: n,
+  addedAt: earlier,
+  ...fields,
+});
+
+const weekendAway = topic(1, { text: "Plan a weekend away" });
+const daycare = topic(2, { text: "Daycare costs", author: sam });
+const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: sam, private: true });
+const alexsWorry = topic(4, { text: "Feeling stretched at work", private: true });
+
+const textsOf = (topics: readonly { readonly text: string }[]) => topics.map(({ text }) => text);
+
+describe("toTopicInbox", () => {
+  it("shows the Topics in the Household's order, leaving out other Members' Private Topics", () => {
+    const inbox = toTopicInbox([alexsWorry, daycare, samsSurprise, weekendAway], alex);
+
+    expect(inbox).toEqual({
+      topics: [
+        { id: weekendAway.id, text: "Plan a weekend away", private: false, author: alex },
+        { id: daycare.id, text: "Daycare costs", private: false, author: sam },
+        { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alex },
+      ],
+    });
+  });
+
+  it("shows each Member their own Private Topics", () => {
+    expect(textsOf(toTopicInbox([weekendAway, samsSurprise, alexsWorry], sam).topics)).toEqual([
+      "Plan a weekend away",
+      "Alex's birthday surprise",
+    ]);
+  });
+
+  it("keeps Topics that share a position in the order they were added", () => {
+    const first = topic(7, { position: 2, addedAt: earlier, text: "First" });
+    const second = topic(6, { position: 2, addedAt: now, text: "Second" });
+
+    expect(textsOf(toTopicInbox([second, first], alex).topics)).toEqual(["First", "Second"]);
+  });
+});
+
+describe("addTopic", () => {
+  it("adds the Topic at the end of the inbox, by its author, at the current time", () => {
+    const added = addTopic({
+      topics: [weekendAway, samsSurprise],
+      author: alex,
+      id: topicId(9),
+      now,
+      topic: { text: "Kids' swim lessons", private: true },
+    });
+
+    expect(added).toEqual({
+      ok: true,
+      value: {
+        id: topicId(9),
+        author: alex,
+        text: "Kids' swim lessons",
+        private: true,
+        position: 4,
+        addedAt: now,
+      },
+    });
+  });
+
+  it("starts an empty inbox at the first position", () => {
+    const added = addTopic({
+      topics: [],
+      author: sam,
+      id: topicId(9),
+      now,
+      topic: { text: "Daycare costs", private: false },
+    });
+
+    expect(added.ok && added.value.position).toBe(0);
+  });
+
+  it("refuses a Topic once the inbox is full, counting other Members' Private Topics", () => {
+    const full = Array.from({ length: MAX_OPEN_TOPICS }, (_, n) =>
+      topic(n + 10, { author: sam, private: true }),
+    );
+
+    expect(
+      addTopic({ topics: full, author: alex, id: topicId(9), now, topic: { text: "One more", private: false } }),
+    ).toEqual({ ok: false, error: "topic-inbox-full" });
+  });
+});
+
+describe("editTopic", () => {
+  it("changes the text of any Topic the viewer sees, writing only what changed", () => {
+    const edited = editTopic([weekendAway, daycare], alex, daycare.id, {
+      text: "Daycare costs for next year",
+      private: false,
+    });
+
+    expect(edited).toEqual({
+      ok: true,
+      value: {
+        topic: { ...daycare, text: "Daycare costs for next year" },
+        write: { id: daycare.id, text: "Daycare costs for next year" },
+      },
+    });
+  });
+
+  it("lets the author mark their Topic private, and back", () => {
+    const marked = editTopic([weekendAway], alex, weekendAway.id, { private: true });
+    const unmarked = editTopic([alexsWorry], alex, alexsWorry.id, { private: false });
+
+    expect(marked.ok && marked.value.write).toEqual({ id: weekendAway.id, private: true });
+    expect(unmarked.ok && unmarked.value.topic.private).toBe(false);
+  });
+
+  it("refuses to mark another Member's Topic private", () => {
+    expect(editTopic([daycare], alex, daycare.id, { private: true })).toEqual({
+      ok: false,
+      error: "not-topic-author",
+    });
+  });
+
+  it("writes nothing for a change that matches the Topic as it is", () => {
+    const edited = editTopic([daycare], alex, daycare.id, { text: "Daycare costs", private: false });
+
+    expect(edited).toEqual({ ok: true, value: { topic: daycare, write: undefined } });
+  });
+
+  it("treats another Member's Private Topic as not found, so its existence stays hidden", () => {
+    expect(editTopic([samsSurprise], alex, samsSurprise.id, { text: "Seen it" })).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(editTopic([weekendAway], alex, topicId(99), { text: "Gone" })).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+  });
+});
+
+describe("removeTopic", () => {
+  it("removes a Topic the viewer sees", () => {
+    expect(removeTopic([weekendAway, daycare], alex, daycare.id)).toEqual({
+      ok: true,
+      value: daycare.id,
+    });
+  });
+
+  it("can't remove another Member's Private Topic, or one that's gone", () => {
+    expect(removeTopic([samsSurprise], alex, samsSurprise.id)).toEqual({
+      ok: false,
+      error: "topic-not-found",
+    });
+    expect(removeTopic([], alex, weekendAway.id)).toEqual({ ok: false, error: "topic-not-found" });
+  });
+});
+
+describe("reorderTopics", () => {
+  const inbox = [weekendAway, daycare, samsSurprise, alexsWorry];
+
+  it("puts the viewer's Topics in the order given, keeping hidden Topics where they were", () => {
+    const reordered = reorderTopics(inbox, alex, [alexsWorry.id, weekendAway.id, daycare.id]);
+
+    expect(reordered.ok && textsOf(reordered.value.inbox)).toEqual([
+      "Feeling stretched at work",
+      "Plan a weekend away",
+      "Daycare costs",
+    ]);
+    // Sam's surprise stays third in the Household's order, where Sam put it.
+    expect(reordered.ok && reordered.value.writes).toEqual([
+      { id: alexsWorry.id, position: 0 },
+      { id: samsSurprise.id, position: 2 },
+      { id: daycare.id, position: 3 },
+    ]);
+  });
+
+  it("writes only the positions that change", () => {
+    const reordered = reorderTopics(
+      [topic(0), topic(1), topic(2)],
+      alex,
+      [topicId(0), topicId(2), topicId(1)],
+    );
+
+    expect(reordered.ok && reordered.value.writes).toEqual([
+      { id: topicId(2), position: 1 },
+      { id: topicId(1), position: 2 },
+    ]);
+  });
+
+  it.each([
+    ["leaves out a Topic the viewer sees", [weekendAway.id, daycare.id]],
+    ["names a Topic that's gone", [weekendAway.id, daycare.id, alexsWorry.id, topicId(99)]],
+    ["names another Member's Private Topic", [weekendAway.id, daycare.id, alexsWorry.id, samsSurprise.id]],
+  ])("refuses an order that %s as out of date", (_, order) => {
+    expect(reorderTopics(inbox, alex, order)).toEqual({ ok: false, error: "order-out-of-date" });
+  });
+});
+
+describe("topicsExport", () => {
+  it("exports the Topics the viewer sees, in order, with who added each and when", () => {
+    expect(topicsExport([samsSurprise, daycare, weekendAway], alex)).toEqual([
+      {
+        id: weekendAway.id,
+        text: "Plan a weekend away",
+        private: false,
+        author: alex,
+        addedAt: "2026-11-18T19:00:00.000Z",
+      },
+      {
+        id: daycare.id,
+        text: "Daycare costs",
+        private: false,
+        author: sam,
+        addedAt: "2026-11-18T19:00:00.000Z",
+      },
+    ]);
+  });
+});

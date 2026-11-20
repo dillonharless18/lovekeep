@@ -1,7 +1,7 @@
 import { HouseholdId, MemberId, type JsonValue } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
-import type { Household } from "./core";
+import type { Household, Member } from "./core";
 import type { HouseholdDataOwner } from "./ports";
 
 // What a module's test hands the suite: its owner, wired the way its
@@ -13,21 +13,41 @@ export type HouseholdDataOwnerSubject = {
   readonly keepDataFor: (household: Household) => Promise<void>;
   // Whether the module still keeps anything at all for the Household.
   readonly holdsDataFor: (household: Household) => Promise<boolean>;
+  // Has the module keep something only the author can see, such as a Private
+  // Topic, through its own operations. Needed when the export contract says
+  // the module keeps private entries.
+  readonly keepPrivateDataFor?: (household: Household, author: Member) => Promise<void>;
 };
 
-// Whether the module writes an export section, and if so, the section for a
-// Household it keeps nothing for, such as [] for a list.
-export type ExportSectionContract = { readonly empty: JsonValue } | "none";
+// Whether the module writes an export section, and if so:
+// - `empty`: the section for a Household it keeps nothing for, such as [] for
+//   a list
+// - `keepsPrivateEntries`: whether it keeps anything private to one Member,
+//   such as Private Topics. Every owner with a section says so, and one that
+//   does is checked for leaving them out of other Members' exports.
+export type ExportSectionContract =
+  | { readonly empty: JsonValue; readonly keepsPrivateEntries: boolean }
+  | "none";
 
 const alex: Identity = { provider: "apple", subject: "apple-alex" };
+const sam: Identity = { provider: "apple", subject: "apple-sam" };
+
+const alexMember: Member = {
+  id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  name: "Alex",
+  identity: alex,
+};
+// Linked too, as with v2's partner invite, so each has their own view.
+const samMember: Member = {
+  id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+  name: "Sam",
+  identity: sam,
+};
 
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
-  members: [
-    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", identity: alex },
-    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
-  ],
+  members: [alexMember, samMember],
 };
 
 const jordanAndRiley: Household = {
@@ -83,10 +103,14 @@ export const describeHouseholdDataOwner = (
         expect(owner.exportHouseholdData).toBeUndefined();
       });
     } else {
-      // The section as Alex, the linked Member who asks, sees it.
-      const exportFor = async (owner: HouseholdDataOwner, household: Household) => {
+      // The section as a linked Member who asks sees it: Alex, unless named.
+      const exportFor = async (
+        owner: HouseholdDataOwner,
+        household: Household,
+        viewer: Identity = alex,
+      ) => {
         if (!owner.exportHouseholdData) throw new Error(`${name} writes no export section`);
-        return owner.exportHouseholdData(household, alex);
+        return owner.exportHouseholdData(household, viewer);
       };
 
       it("exports what it keeps, and only for that Household", async () => {
@@ -105,6 +129,38 @@ export const describeHouseholdDataOwner = (
 
         expect(await exportFor(owner, alexAndSam)).toEqual(exportSection.empty);
       });
+
+      if (exportSection.keepsPrivateEntries) {
+        // A Member's export holds what they may see: their own private
+        // entries, never another Member's.
+        it("leaves out entries private to another Member", async () => {
+          const { owner, keepDataFor, keepPrivateDataFor } = await makeSubject();
+          if (!keepPrivateDataFor) {
+            throw new Error(`${name} keeps private entries, so its subject needs keepPrivateDataFor`);
+          }
+          await keepDataFor(alexAndSam);
+          const shared = await exportFor(owner, alexAndSam);
+
+          await keepPrivateDataFor(alexAndSam, samMember);
+
+          expect(await exportFor(owner, alexAndSam, alex)).toEqual(shared);
+          expect(await exportFor(owner, alexAndSam, sam)).not.toEqual(shared);
+        });
+
+        it("keeps the asking Member's own private entries in their export", async () => {
+          const { owner, keepDataFor, keepPrivateDataFor } = await makeSubject();
+          if (!keepPrivateDataFor) {
+            throw new Error(`${name} keeps private entries, so its subject needs keepPrivateDataFor`);
+          }
+          await keepDataFor(alexAndSam);
+          const shared = await exportFor(owner, alexAndSam);
+
+          await keepPrivateDataFor(alexAndSam, alexMember);
+
+          expect(await exportFor(owner, alexAndSam, alex)).not.toEqual(shared);
+          expect(await exportFor(owner, alexAndSam, sam)).toEqual(shared);
+        });
+      }
     }
   });
 };

@@ -11,6 +11,8 @@ import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier
 import { makeIdentityVerifierByProvider } from "../sessions/identity-verifier-by-provider";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { makeSessions } from "../sessions/shell";
+import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
+import { makeTopics } from "../topics/shell";
 
 export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
@@ -30,14 +32,22 @@ export const composeWithPostgres = async (config: {
   });
 
   const householdsRepository = makePostgresHouseholdsRepository(db);
+  const idGenerator = makeCryptoIdGenerator();
+  const topics = makeTopics({
+    households: householdsRepository,
+    topicsRepository: makePostgresTopicsRepository(db),
+    idGenerator,
+    clock: systemClock,
+  });
 
   return {
     sessions,
     households: makeHouseholds({
       householdsRepository,
-      idGenerator: makeCryptoIdGenerator(),
+      idGenerator,
       clock: systemClock,
-      dataOwners: householdDataOwners({ sessions }),
+      dataOwners: householdDataOwners({ sessions, topics }),
     }),
+    topics,
   };
 };
