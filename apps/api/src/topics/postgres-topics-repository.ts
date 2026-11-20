@@ -1,5 +1,5 @@
-import { MemberId, TopicId } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import { err, MemberId, ok, TopicId } from "@kin/shared";
+import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import type { Topic, TopicWrite } from "./core";
 import type { TopicsRepository } from "./ports";
@@ -19,6 +19,14 @@ const writtenColumns = ({ text, private: isPrivate }: TopicWrite) => ({
   ...(isPrivate === undefined ? {} : { private: isPrivate }),
 });
 
+// A Topic the viewer can see, as the core decides it: not another Member's
+// Private Topic. Checked again as the row is written, since its author may
+// make it private after an edit loaded it.
+const visibleTo =
+  (viewer: MemberId) =>
+  (eb: ExpressionBuilder<Database, "topics">) =>
+    eb.or([eb("private", "=", false), eb("author_member_id", "=", viewer)]);
+
 // Every statement is limited to the Household it's given, so an id from
 // another Household reaches nothing.
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
@@ -31,22 +39,39 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return rows.map(toTopic);
   },
 
-  add: async (householdId, topic) => {
-    await db
-      .insertInto("topics")
-      .values({
-        id: topic.id,
-        household_id: householdId,
-        author_member_id: topic.author,
-        text: topic.text,
-        private: topic.private,
-        position: topic.position,
-        added_at: topic.addedAt,
-      })
-      .execute();
-  },
+  // Locks the Household's row, so adds to one inbox take turns between the
+  // count and the insert, and racing adds can't pass the limit together.
+  add: (householdId, { topic, inboxHoldsAtMost }) =>
+    db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom("households")
+        .select("id")
+        .where("id", "=", householdId)
+        .forUpdate()
+        .execute();
+      const { count } = await trx
+        .selectFrom("topics")
+        .select((eb) => eb.fn.countAll<string>().as("count"))
+        .where("household_id", "=", householdId)
+        .executeTakeFirstOrThrow();
+      if (Number(count) >= inboxHoldsAtMost) return err("topic-inbox-full");
 
-  update: async (householdId, write) => {
+      await trx
+        .insertInto("topics")
+        .values({
+          id: topic.id,
+          household_id: householdId,
+          author_member_id: topic.author,
+          text: topic.text,
+          private: topic.private,
+          position: topic.position,
+          added_at: topic.addedAt,
+        })
+        .execute();
+      return ok(undefined);
+    }),
+
+  update: async (householdId, viewer, write) => {
     const columns = writtenColumns(write);
     if (Object.keys(columns).length === 0) return;
     await db
@@ -54,6 +79,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
       .set(columns)
       .where("id", "=", write.id)
       .where("household_id", "=", householdId)
+      .where(visibleTo(viewer))
       .execute();
   },
 
@@ -70,11 +96,12 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     });
   },
 
-  remove: async (householdId, id) => {
+  remove: async (householdId, viewer, id) => {
     await db
       .deleteFrom("topics")
       .where("id", "=", id)
       .where("household_id", "=", householdId)
+      .where(visibleTo(viewer))
       .execute();
   },
 

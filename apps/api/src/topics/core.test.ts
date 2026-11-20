@@ -2,6 +2,7 @@ import { MAX_OPEN_TOPICS, MemberId, TopicId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import {
   addTopic,
+  afterTopicStored,
   editTopic,
   removeTopic,
   reorderTopics,
@@ -64,7 +65,7 @@ describe("toTopicInbox", () => {
 });
 
 describe("addTopic", () => {
-  it("adds the Topic at the end of the inbox, by its author, at the current time", () => {
+  it("adds the Topic at the end of the inbox, by its author, at the current time, while there's room", () => {
     const added = addTopic({
       topics: [weekendAway, samsSurprise],
       author: alex,
@@ -76,12 +77,15 @@ describe("addTopic", () => {
     expect(added).toEqual({
       ok: true,
       value: {
-        id: topicId(9),
-        author: alex,
-        text: "Kids' swim lessons",
-        private: true,
-        position: 4,
-        addedAt: now,
+        topic: {
+          id: topicId(9),
+          author: alex,
+          text: "Kids' swim lessons",
+          private: true,
+          position: 4,
+          addedAt: now,
+        },
+        inboxHoldsAtMost: MAX_OPEN_TOPICS,
       },
     });
   });
@@ -95,7 +99,7 @@ describe("addTopic", () => {
       topic: { text: "Daycare costs", private: false },
     });
 
-    expect(added.ok && added.value.position).toBe(0);
+    expect(added.ok && added.value.topic.position).toBe(0);
   });
 
   it("refuses a Topic once the inbox is full, counting other Members' Private Topics", () => {
@@ -106,6 +110,22 @@ describe("addTopic", () => {
     expect(
       addTopic({ topics: full, author: alex, id: topicId(9), now, topic: { text: "One more", private: false } }),
     ).toEqual({ ok: false, error: "topic-inbox-full" });
+  });
+});
+
+describe("afterTopicStored", () => {
+  it("shows the stored Topic", () => {
+    expect(afterTopicStored({ ok: true, value: undefined }, alexsWorry)).toEqual({
+      ok: true,
+      value: { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alex },
+    });
+  });
+
+  it("refuses a Topic another add beat to the last place", () => {
+    expect(afterTopicStored({ ok: false, error: "topic-inbox-full" }, alexsWorry)).toEqual({
+      ok: false,
+      error: "topic-inbox-full",
+    });
   });
 });
 

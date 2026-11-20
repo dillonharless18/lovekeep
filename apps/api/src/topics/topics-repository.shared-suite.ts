@@ -55,6 +55,18 @@ const jordansTopic: Topic = {
   addedAt,
 };
 
+// Room to spare, for tests that aren't about the limit.
+const roomy = 100;
+
+const topicNumbered = (n: number, author = alexId): Topic => ({
+  id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
+  author,
+  text: `Topic ${n}`,
+  private: false,
+  position: n,
+  addedAt,
+});
+
 const byPosition = (topics: readonly Topic[]) =>
   [...topics].sort((a, b) => a.position - b.position);
 
@@ -69,7 +81,10 @@ export const describeTopicsRepository = (
   describe(`TopicsRepository: ${name}`, () => {
     const withTopics = async (...topics: readonly (readonly [Household, Topic])[]) => {
       const repository = await makeRepository([alexAndSam, jordanAndRiley]);
-      for (const [household, topic] of topics) await repository.add(household.id, topic);
+      for (const [household, topic] of topics) {
+        const added = await repository.add(household.id, { topic, inboxHoldsAtMost: roomy });
+        if (!added.ok) throw new Error(added.error);
+      }
       return repository;
     };
 
@@ -96,8 +111,8 @@ export const describeTopicsRepository = (
     it("writes only the values named", async () => {
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 
-      await repository.update(alexAndSam.id, { id: weekendAway.id, text: "Weekend in Asheville" });
-      await repository.update(alexAndSam.id, { id: samsSurprise.id, private: false });
+      await repository.update(alexAndSam.id, alexId, { id: weekendAway.id, text: "Weekend in Asheville" });
+      await repository.update(alexAndSam.id, samId, { id: samsSurprise.id, private: false });
 
       expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([
         { ...weekendAway, text: "Weekend in Asheville" },
@@ -122,8 +137,8 @@ export const describeTopicsRepository = (
     it("removes a Topic, and removing it again does nothing", async () => {
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 
-      await repository.remove(alexAndSam.id, weekendAway.id);
-      await repository.remove(alexAndSam.id, weekendAway.id);
+      await repository.remove(alexAndSam.id, samId, weekendAway.id);
+      await repository.remove(alexAndSam.id, samId, weekendAway.id);
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
@@ -131,11 +146,55 @@ export const describeTopicsRepository = (
     it("never reaches another Household's Topic", async () => {
       const repository = await withTopics([jordanAndRiley, jordansTopic]);
 
-      await repository.update(alexAndSam.id, { id: jordansTopic.id, text: "Changed" });
+      await repository.update(alexAndSam.id, jordanId, { id: jordansTopic.id, text: "Changed" });
       await repository.setPositions(alexAndSam.id, [{ id: jordansTopic.id, position: 5 }]);
-      await repository.remove(alexAndSam.id, jordansTopic.id);
+      await repository.remove(alexAndSam.id, jordanId, jordansTopic.id);
 
       expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([jordansTopic]);
+    });
+
+    // An edit or removal loads the inbox first; the Topic's author may make it
+    // private before the write lands.
+    it("never writes to or removes another Member's Private Topic", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+
+      await repository.update(alexAndSam.id, alexId, { id: samsSurprise.id, text: "Found it" });
+      await repository.remove(alexAndSam.id, alexId, samsSurprise.id);
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
+    });
+
+    it("stores a Topic only while the inbox holds fewer than the addition allows", async () => {
+      const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
+
+      const added = await repository.add(alexAndSam.id, {
+        topic: topicNumbered(7),
+        inboxHoldsAtMost: 2,
+      });
+
+      expect(added).toEqual({ ok: false, error: "topic-inbox-full" });
+      expect(await repository.topicsOf(alexAndSam.id)).toHaveLength(2);
+    });
+
+    it("counts only the Household's own Topics toward its limit", async () => {
+      const repository = await withTopics([jordanAndRiley, jordansTopic]);
+
+      expect(
+        await repository.add(alexAndSam.id, { topic: weekendAway, inboxHoldsAtMost: 1 }),
+      ).toEqual({ ok: true, value: undefined });
+    });
+
+    it("lets only one of several adds racing for the last place land", async () => {
+      const repository = await withTopics([alexAndSam, weekendAway]);
+
+      const racing = await Promise.all(
+        [7, 8, 9, 10].map((n) =>
+          repository.add(alexAndSam.id, { topic: topicNumbered(n), inboxHoldsAtMost: 2 }),
+        ),
+      );
+
+      expect(racing.filter(({ ok }) => ok)).toHaveLength(1);
+      expect(await repository.topicsOf(alexAndSam.id)).toHaveLength(2);
     });
 
     it("deletes every Topic of a Household, leaving other Households' alone, and again without complaint", async () => {

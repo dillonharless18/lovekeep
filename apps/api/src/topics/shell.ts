@@ -15,6 +15,7 @@ import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
   addTopic,
+  afterTopicStored,
   editTopic,
   memberIdOf,
   removeTopic,
@@ -85,8 +86,8 @@ export const makeTopics = (deps: TopicsDeps) => {
         topic,
       });
       if (!added.ok) return added;
-      await deps.topicsRepository.add(loaded.household.id, added.value);
-      return ok(toTopicView(added.value));
+      const stored = await deps.topicsRepository.add(loaded.household.id, added.value);
+      return afterTopicStored(stored, added.value.topic);
     },
 
     editTopicFor: async (
@@ -100,7 +101,7 @@ export const makeTopics = (deps: TopicsDeps) => {
       const edited = editTopic(loaded.topics, loaded.viewer, id, changes);
       if (!edited.ok) return edited;
       if (edited.value.write) {
-        await deps.topicsRepository.update(loaded.household.id, edited.value.write);
+        await deps.topicsRepository.update(loaded.household.id, loaded.viewer, edited.value.write);
       }
       return ok(toTopicView(edited.value.topic));
     },
@@ -114,7 +115,7 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const removed = removeTopic(loaded.topics, loaded.viewer, id);
       if (!removed.ok) return removed;
-      await deps.topicsRepository.remove(loaded.household.id, removed.value);
+      await deps.topicsRepository.remove(loaded.household.id, loaded.viewer, removed.value);
       return ok(undefined);
     },
 

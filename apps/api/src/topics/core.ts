@@ -78,22 +78,41 @@ export const toTopicInbox = (topics: readonly Topic[], viewer: Viewer): TopicInb
   topics: visibleTo(topics, viewer).map(toTopicView),
 });
 
+// What adding decides: the new Topic, stored only while the inbox holds fewer
+// than `inboxHoldsAtMost`. The repository checks that as it stores, so two
+// adds racing for the last place can't both land.
+export type TopicAddition = {
+  readonly topic: Topic;
+  readonly inboxHoldsAtMost: number;
+};
+
 // A new Topic goes to the end of the inbox. The cap counts every Topic the
-// Household holds, hidden or not, so it reveals nothing about Private Topics
-// beyond how full the inbox is.
+// Household holds, other Members' Private Topics included. So once a second
+// Member is linked (v2), a Member near the cap can infer how many Topics are
+// hidden from them, though nothing else about them.
 export const addTopic = (input: {
   readonly topics: readonly Topic[];
   readonly author: MemberId;
   readonly id: TopicId;
   readonly now: Date;
   readonly topic: NewTopic;
-}): Result<Topic, "topic-inbox-full"> => {
+}): Result<TopicAddition, "topic-inbox-full"> => {
   const { topics, author, id, now, topic } = input;
   if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
-  return ok({ id, author, text: topic.text, private: topic.private, position: last + 1, addedAt: now });
+  return ok({
+    topic: { id, author, text: topic.text, private: topic.private, position: last + 1, addedAt: now },
+    inboxHoldsAtMost: MAX_OPEN_TOPICS,
+  });
 };
+
+// After the repository tried to store an added Topic. Another add may have
+// filled the inbox since it was loaded.
+export const afterTopicStored = (
+  stored: Result<void, "topic-inbox-full">,
+  topic: Topic,
+): Result<TopicView, "topic-inbox-full"> => (stored.ok ? ok(toTopicView(topic)) : stored);
 
 // What an edit decides: the Topic as it now stands, and the values the
 // repository should write, if any differ from what was loaded.
