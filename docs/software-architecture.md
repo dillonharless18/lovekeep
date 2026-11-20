@@ -99,7 +99,7 @@ The app uses the same pattern, with four outside capabilities.
   - `KinApi`: HTTP, validated with the shared schemas
   - `AppleSignIn`: `expo-apple-authentication`, including Apple's own button
   - `SessionStore`: `expo-secure-store`, so the token sits in the Keychain
-  - `ExportSharer`: `expo-file-system` and `expo-sharing`, which hand the export to the share sheet. The fake keeps the files it was handed.
+  - `ExportSharer`: `expo-file-system` and `expo-sharing`, which hand the export to the share sheet, and `clearLeftovers`, which removes any copy an earlier share left in the cache. The fake keeps the files it was handed and the copies still on the device. The adapter is tested over in-memory stand-ins for both Expo modules (`household-data/in-memory-expo-modules.ts`).
 - **Composition:** `composition.ts` builds the real deps. `EXPO_PUBLIC_FAKE_SIGN_IN=1` swaps in a fake Apple sign-in that sends `DEV_IDENTITY_TOKEN`. `app/_layout.tsx` initialises i18n and renders `AppRoot` with those deps.
 - **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a deletion, a failed export or sign-in) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
 - **Household screens:** setup and editing serve a couple: you plus one partner. `household/core.ts` turns the form into a one-other-Member setup or an id-keyed edit, and `youAndPartner` fails loudly on any Household it can't show as a couple.
@@ -108,36 +108,36 @@ The app uses the same pattern, with four outside capabilities.
   - `AppRoot.test.tsx` renders the real routes with fakes for all three ports, and drives whole journeys such as onboarding → sign-in → setup → home.
   - `kin-api.shared-suite.ts` describes the API's behaviour once. It runs against the fake in the fast suite, and in the integration suite (`jest.integration.config.js`, plain Node) against the HTTP adapter talking to a freshly started API on fakes.
 - **Your data:** `household-data/YourDataScreen.tsx` at `/your-data`, linked from home.
-  - Export fetches the document and hands it to `ExportSharer`, whose adapter writes it to the cache with `expo-file-system`, opens the share sheet with `expo-sharing`, then deletes the file. `household-data/core.ts` names the file `kin-export-YYYY-MM-DD.json`.
-  - Delete asks on the same screen first (not an `Alert`, so tests drive it without mocks). The session core's `afterHouseholdDeleted` then signs the phone out, back to onboarding.
+  - Export fetches the document and hands it to `ExportSharer`, whose adapter writes it to the cache with `expo-file-system`, opens the share sheet with `expo-sharing`, then deletes the file. `household-data/core.ts` names the file `kin-export-YYYY-MM-DD.json`, and recognises it from the same parts. A rate-limited export tells the person to wait a minute.
+  - Delete asks on the same screen first (not an `Alert`, so tests drive it without mocks). The session core's `afterHouseholdDeleted` then signs the phone out, back to onboarding, and signing out clears any export left in the cache.
 
 ### 6. Deleting and exporting a Household
 
-`apps/api/src/households/ports.ts` (`HouseholdDataOwner`, `HouseholdDataOwners`), `households/shell.ts`, `households/household-data-owner.shared-suite.ts`, `composition/household-data-owners.ts`
+`apps/api/src/households/ports.ts` (`HouseholdDataOwner`, `HouseholdAccessOwner`, `HouseholdDataOwners`), `households/core.ts` (`householdDeletionFor`), `households/shell.ts`, `households/household-data-owner.shared-suite.ts`, `composition/household-data-owners.ts`
 
 Every record belongs to one Household, so "delete the account" and "export our data" both mean "everything every module keeps for this Household".
 
 - **The plug-in point:** each module that keeps Household data hands Households a `HouseholdDataOwner`:
   - `module`: the module's name, which also names its export section.
   - `deleteHouseholdData(household)`: deletes, for real, everything the module keeps for the Household: rows, blobs, scheduled reminders. It must do nothing when there's nothing left, because a failed deletion is retried.
-  - `exportHouseholdData(household)`: the module's section, any JSON. Optional, for data that isn't the Household's to keep (Sessions leaves it out: its rows are token hashes).
+  - `exportHouseholdData(household, viewer)`: the module's section, any JSON, for the Member who asked (`viewer`). It leaves out whatever is private to another Member, such as their Private Topics. Optional, for data that isn't the Household's to keep (Sessions leaves it out: its rows are token hashes).
 - **Deletion order:** `deleteHouseholdFor(identity)` loads the Household once, then deletes in three steps. `composition/household-data-owners.ts` lists the owners in two groups around the Household:
   1. `beforeHousehold`, in list order: every module holding the Household's data (Topics, Meeting Schedule and the rest).
   2. the Household and its Members.
-  3. `afterHousehold`: Sessions, using the identities of the Household as loaded.
+  3. `afterHousehold`: Sessions, a `HouseholdAccessOwner`, ending the access of the identities the core's `householdDeletionFor` names. With a Household, those are all its linked Members.
 
-  Until step 2 the Household can still be found, and until step 3 the person is still signed in. So if any step before the last fails, the same session asks again and finishes the job. If ending sessions itself fails, the Household is already gone, so the leftover sessions reach nothing. There's no cross-module transaction.
+  Until step 2 the Household can still be found, and until step 3 the caller is still signed in. So if any step before the last fails, the same session asks again and finishes the job. If ending sessions itself fails, the Household is already gone. A retry then finds no Household, so `householdDeletionFor` ends the caller's own sessions and still answers `household-not-set-up`. A retry can't end other Members' sessions, because nothing links them to the caller once the Household is gone, so only the first attempt ends those. There's no cross-module transaction.
 - **Export:** `exportHouseholdFor(identity)` builds `HouseholdExport`: `{ exportedAt, household: { id, language, members }, sections: { <module>: … } }`. Members carry `linked` but not their Apple identity.
-- **Sessions** is the first owner, in `afterHousehold`. Its deletion ends every session of every linked Member, on every device, so the old session token gets 401 afterwards.
-- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, delete again without complaint, and export an empty section afterwards. It runs against the fake owner and the Sessions owner (`sessions/household-data.test.ts`).
-- **Export rate limit:** each person may export 5 times a minute, on top of the 120 requests every signed-in caller gets.
+- **Sessions** is the only owner so far, and it runs last, in `afterHousehold`. Ending access there ends every session of every linked Member, on every device, so the old session token gets 401 afterwards. A delete that finds no Household ends the caller's own sessions too.
+- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, and delete again without complaint. Its third argument says whether the owner writes an export section (`{ empty }`) or not (`"none"`). The export cases (only that Household's data, empty after deletion) run only for an owner with a section; for one without, the suite checks it has none. It runs against the fake owner, and against the Sessions owner over the fake (`sessions/household-data.test.ts`) and over Postgres (`sessions/postgres-sessions-repository.integration.test.ts`).
+- **Export rate limit:** each person may export `EXPORTS_PER_MINUTE` (5, in the shared package) times a minute, on top of the 120 requests every signed-in caller gets.
 
 **Adding a module (Topics, Meeting Schedule, …):**
 
 1. Give its repository port a "delete everything for a Household" operation, and cover it in the repository's shared suite, so the fake and Postgres both honour it. Make it idempotent.
 2. If it has data to export, give the repository a way to load all of it for a Household, and decide the section's shape. Its shared-suite cases cover that too.
 3. Return a `householdData: HouseholdDataOwner` from the module's `makeX(deps)`, the way `makeSessions` does.
-4. Run `describeHouseholdDataOwner` against that owner, wired as the composition roots wire it, the way `sessions/household-data.test.ts` does. Give it the section a Household with nothing kept exports (`emptySection`, such as `[]`).
+4. Run `describeHouseholdDataOwner` against that owner twice: over the repository's fake in the fast suite, and over its Postgres adapter in the integration suite. Sessions does this with one subject builder (`sessions/household-data-subject.ts`) used by both. Pass `{ empty: … }` with the section a Household with nothing kept exports, such as `[]`. If the module keeps anything private to one Member, add a case to its own tests that another Member's export leaves it out.
 5. Add the module to `DataOwningModules`, and its owner to `beforeHousehold` in `composition/household-data-owners.ts`. Only a module that controls access, as Sessions does, goes in `afterHousehold`. TypeScript then makes both composition roots (and the server tests) pass the module, so no root can leave its data behind.
 6. Show it end to end in `http/server.test.ts`, which wires the real owners through `householdDataOwners`: after `DELETE /household` the module's data is gone, and `GET /household/export` holds its section.
 
