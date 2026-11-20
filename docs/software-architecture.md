@@ -1,17 +1,17 @@
 # Software architecture
 
-A map of Kin's layers and a short tour of the code. The modules so far are Households, Sessions (sign-in) and Topics (the Topic Inbox). The rules behind the layers are in `CLAUDE.md`.
+A map of Kin's layers and a short tour of the code. The modules so far are Households, Sessions (sign-in), Topics (the Topic Inbox), Scheduling (the Meeting Schedule and its calendar invites) and Meetings. The rules behind the layers are in `CLAUDE.md`.
 
 ## Map
 
-- **Shared types:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
-- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`]
-- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`]
-- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
+- **Shared types and rules:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `meeting-schedule.ts`, `meeting-schedule-rules.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
+- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`, `scheduling/core.ts`, `scheduling/icalendar.ts`, `scheduling/invite-email.ts`, `meetings/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`, `schedule/core.ts`]
+- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`, `scheduling/shell.ts`, `meetings/shell.ts`]
+- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `scheduling/ports.ts`, `meetings/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
 - **Fakes:** a `fake-*` file beside every port, and a `*.shared-suite.ts` for each repository
-- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `topics/postgres-topics-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
+- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `topics/postgres-topics-repository.ts`, `scheduling/postgres-meeting-schedules-repository.ts`, `scheduling/azure-calendar-invite-sender.ts`, `meetings/postgres-meetings-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
 - **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`, `composition/household-data-owners.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
-- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `home/`, `topics/TopicInbox.tsx`, `app/`]
+- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `schedule/MeetingScheduleScreen.tsx`, `home/`, `topics/TopicInbox.tsx`, `app/`]
 
 ## Tour
 
@@ -24,11 +24,13 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **Branded ids:** `HouseholdId` and `MemberId` are UUIDs that TypeScript won't accept as plain strings. The only way to get one is by parsing, so every id past the boundary has been validated.
 - **`HouseholdView`** is what the API sends back: `{ id, language, members }`. It holds two or more Members, in order, and exactly one of them is `you`. Each Member has a name, an optional email, `linked` (signed in on their own device) and `you` (the Member the viewer is). It holds no display text; the app's translation catalog builds strings like "Welcome, Alex & Sam".
 - **`HouseholdSetup` and `HouseholdChanges`** are the setup and edit inputs, and they carry the name and email rules both sides validate with.
-  - Setup takes `yourName` and one or more `otherMembers`, at most `MAX_MEMBERS` (10) in all.
+  - Setup takes `yourName`, an optional `yourEmail` (for your own calendar invite) and one or more `otherMembers`, at most `MAX_MEMBERS` (10) in all.
   - Changes name each Member by id, so an edit can reach any Member of the Household.
 - **`HouseholdExport`** (`household-export.ts`) is the export document. Only the Household part has a fixed shape; each other module's section is any JSON under the module's name, so a new module doesn't change the schema.
 - **`SignInRequest` and `SignInResponse`** cover sign-in with Apple or Google (`IdentityProvider`). `DEV_IDENTITY_TOKENS` holds the identity token the all-fakes backend accepts from each provider, for local development.
 - **`Result`** is how expected failures such as `"household-not-set-up"` come back to the caller, as values instead of exceptions.
+- **The Meeting Schedule** (`meeting-schedule.ts`): `MeetingCadence` is every N weeks (1–4) on a `Weekday`, or monthly on a `WeekOfMonth` (first to fourth, or last). A `MeetingScheduleSetting` adds a `LocalTime` (`HH:MM`), an IANA `TimeZone` and an optional `startsOn`. An `OccurrenceChange` skips, moves or restores one Meeting. `MeetingScheduleView` lists the `upcoming` Meetings, skipped ones included.
+- **Its rules** (`meeting-schedule-rules.ts`) are pure functions shared by the API and the app's fake API, so both follow one set: `setRecurrence`, `changeOccurrence`, `upcomingMeetings`, `nextMeeting`, and `instantOf` (local time to an instant: a time in the spring-forward gap moves later, one that happens twice is the earlier). Meetings keep their local time across daylight saving because only the rule's local date and time are stored; the instant is worked out from the zone each time.
 
 ### 2. Core and shell
 
@@ -49,6 +51,20 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `reorderTopics` takes the order of exactly the Topics the viewer sees (else `order-out-of-date`). Hidden Topics keep their places in the Household's order.
 - **Topics shell:** `makeTopics(deps)` finds the caller's Household through the Households repository's `findByIdentity`, and acts as the Member linked to the caller. Like Households, no operation takes a Household id.
 
+### 2a. Scheduling and Meetings
+
+`apps/api/src/scheduling/` and `meetings/`
+
+- **Scheduling core:**
+  - A `MeetingSchedule` is the Household's recurrence plus its calendar invite: a sequence number and the Members holding the invite.
+  - `afterRecurrenceChanged` decides what a change sends: one request to every Member with an email (same UID, next sequence), and a cancel to anyone who held the invite but no longer has an email in the Household.
+  - `cancellationOnDeletion` is the cancel a deleted Household sends.
+  - `icalendar.ts` writes Kin's own iCalendar: `METHOD:REQUEST` or `CANCEL`, a `VTIMEZONE` built from Intl's offsets, `DTSTART;TZID=…`, `RRULE:FREQ=WEEKLY;INTERVAL=N;BYDAY=…` or `FREQ=MONTHLY;BYDAY=1SU`/`-1FR`, `EXDATE` for skips, and a `RECURRENCE-ID` event per move. Lines are CRLF, escaped and folded at 75 octets.
+  - `invite-email.ts` writes the email's subject and text from the catalog, with the next Meeting formatted for the Household's language and time zone.
+- **Scheduling shell:** `makeScheduling(deps)`: `getScheduleFor`, `setScheduleFor`, `changeOccurrenceFor`. Each change saves the schedule first, then sends the invites, and reports `invites: "sent" | "not-sent" | "no-recipients"`. A changed schedule keeps the rhythm of the one it replaces: unless `startsOn` is given, its first Meeting is on or after the old schedule's next one. Changes to single Meetings that the new rule still holds carry over.
+- **Meetings:** `makeMeetings(deps).startUnscheduledMeetingFor` starts a Meeting in progress now, or joins the one already in progress, so two phones starting at once share one (a unique index in Postgres; the fake checks and adds in one step).
+- Both modules find the Household through `HouseholdsRepository.findByIdentity` only, so neither can reach another Household.
+
 ### 3. Ports, fakes, shared suites and adapters
 
 `apps/api/src/households/`, `sessions/`, `ids/` and `clock/`
@@ -68,6 +84,8 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `TokenGenerator`
   - `IdGenerator`: Household, Member and Topic ids
   - `Clock`: the current time. The fake stands still at the time a test sets.
+  - `MeetingSchedulesRepository` (`find`, `save`, `deleteFor`) and `MeetingsRepository` (`inProgressFor`, `add`, `allFor`, `deleteFor`), each with a shared suite.
+  - `CalendarInviteSender`: `send(invite)` answers `not-sent` when the invite couldn't go out. Its fake holds each email address's calendar the way a calendar app does: a request adds or replaces the event with that UID, a cancel removes it, and an older sequence changes nothing.
 - **Fakes:**
   - The repository fakes are in-memory maps.
   - The fake identity verifier accepts only tokens a test registers.
@@ -79,6 +97,7 @@ Every layer imports from here, so these files define the terms the rest of the c
     - Apple: issuer `https://appleid.apple.com`, audiences from `APPLE_AUDIENCES` (the app's bundle id).
     - Google: issuer `https://accounts.google.com` or `accounts.google.com`, audiences from `GOOGLE_AUDIENCES` (Kin's Google OAuth client IDs). The identity is the token's `sub`, never its email.
     - `makeIdentityVerifierByProvider` checks each token by the rules of the provider it claims, so one provider's token can't pass as another's.
+  - The Azure calendar invite sender sends one email to all an invite's recipients through Azure Communication Services Email (`@azure/communication-email`), with the `.ics` attached as `text/calendar` and engagement tracking off. A failure the service reports, or a send that hasn't settled in 15 seconds, is `not-sent`; the log gets the reason but no addresses. It's tested offline: the real SDK runs over a stand-in HTTP client that plays the service.
   - `postgres/database.ts` holds the connection and the migrations. Migrations after `0002` are named by UTC time (`YYYYMMDDHHMM-slug`), and the migrator accepts one that lands after a later-named one has run, so tickets built in parallel can merge in either order.
 
 ### 4. HTTP routes and composition roots
@@ -90,18 +109,21 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422.
   - `DELETE /household` deletes it and everything in it (204), and `GET /household/export` returns the export, at most 5 times a minute per person. Both answer 404 before setup. See section 6.
   - `GET /topics` and `POST /topics` list and add Topics; `PATCH` and `DELETE /topics/:id` edit and remove one; `PUT /topics/order` reorders. Before setup they answer 404 `household-not-set-up`, and a Topic the caller can't see 404 `topic-not-found`, so the app reads which from the body. A full inbox or an out-of-date order gets 409, and changing whether another Member's Topic is private 403.
+  - `GET` and `PUT /meeting-schedule` read and set the schedule; `PUT /meeting-schedule/occurrences/:date` skips, moves or restores one Meeting (422 for a date the schedule holds no Meeting on, one that's over, a move into the past, or too many changes). 404 is `household-not-set-up` or `no-meeting-schedule`, named in the body.
+  - `POST /meetings` starts an unscheduled Meeting (201), or answers the one in progress (200).
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
   - Each caller is rate-limited before any session check: 10 sign-ins a minute, 120 other requests. Callers are told apart by IP address. Behind a proxy, `KIN_TRUSTED_PROXIES` lists its addresses or CIDR ranges; only those may report a caller's address through `X-Forwarded-For` (none by default). An identity keeps at most 10 sessions, so signing in again ends the oldest.
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
   - Bodies are parsed with the shared schemas, so bad input gets 400 before it reaches the shell.
 - **Composition roots:** each one wires real or fake adapters into the shells.
   - `composeWithFakes` needs no database, Apple or Google, and accepts `DEV_IDENTITY_TOKENS`.
-  - `composeWithPostgres` connects, migrates, and verifies real Apple and Google tokens for the audiences in `APPLE_AUDIENCES` and `GOOGLE_AUDIENCES`.
+  - `composeWithPostgres` connects, migrates, and verifies real Apple and Google tokens for the audiences in `APPLE_AUDIENCES` and `GOOGLE_AUDIENCES`, and sends calendar invites through Azure.
 - **`main.ts`** reads its environment through `composition/config.ts`, a pure function that refuses to start a misconfigured server:
   - `KIN_ADAPTERS` must be set (`fakes` or `postgres`), and fakes are refused in production.
   - The fakes server listens only on this computer unless `KIN_LISTEN_ON_NETWORK=1`.
   - Expo Go's shared Apple audience is refused unless `KIN_ALLOW_EXPO_GO=1`, and never in production.
   - `GOOGLE_AUDIENCES` may list only Google OAuth client IDs. Unset, Google sign-in is off and every Google token is refused, in production as in development.
+  - Postgres needs `AZURE_COMMUNICATION_CONNECTION_STRING` (`endpoint=https://…;accesskey=…`, https only, never repeated in an error) and `KIN_INVITE_SENDER_ADDRESS`. Azure's managed test domain (`*.azurecomm.net`) is refused in production.
   - `npm run dev -w apps/api` runs on fakes locally; `npm run dev:phone -w apps/api` opens it to the Wi-Fi for Expo Go.
 
 ### 5. The mobile app
@@ -129,6 +151,8 @@ The app uses the same pattern, with four outside capabilities.
   - Quick-add is a text field, a "Make it private" switch and Add. Each Topic moves up or down a place, is edited in place (the private switch only on your own), or removed.
   - `topics/core.ts` checks what was typed (`topicFrom`), decides who gets the private switch (`canChangePrivacy`), works out the new order, and decides what follows a failed load or call. The options are: stay and say why (unreachable, inbox full), offer to load again, reload an inbox that changed since it loaded, or ask the session to `recheck` when the session or Household is gone. The hook carries out each decision in one place.
   - The `KinApi` port has the five Topic calls, in the fake, the HTTP adapter and the shared suite. The app leaves out `not-topic-author` until v2's partner invite brings another linked Member, as it does `email-owned-by-member`.
+- **Meeting Schedule:** `schedule/MeetingScheduleScreen.tsx` at `/schedule`, linked from home. A form sets how often, the week of the month for monthly, the weekday and the time; a new schedule takes the phone's time zone (`Deps.deviceTimeZone`, from `expo-localization`), a changed one keeps its own. The upcoming Meetings each offer skip and move, or put back. `schedule/core.ts` turns the form into a setting, describes the recurrence in words (weekday and time from Intl), and picks the message for each outcome. The screen's calls go through the session's `call`, which signs out on a lost session and checks again on a lost Household (`afterSignedInCallFailed`); every other result goes back to the screen.
+- **Home** starts an unscheduled Meeting with "Start a meeting now".
 - **Your data:** `household-data/YourDataScreen.tsx` at `/your-data`, linked from home.
   - Export fetches the document and hands it to `ExportSharer`, whose adapter writes it to the cache with `expo-file-system`, opens the share sheet with `expo-sharing`, then deletes the file. `household-data/core.ts` names the file `kin-export-YYYY-MM-DD.json`, and recognises it from the same parts. A rate-limited export tells the person to wait a minute.
   - Delete asks on the same screen first (not an `Alert`, so tests drive it without mocks). The session core's `afterHouseholdDeleted` then signs the phone out, back to onboarding, and signing out clears any export left in the cache.
@@ -151,8 +175,9 @@ Every record belongs to one Household, so "delete the account" and "export our d
   Until step 2 the Household can still be found, and until step 3 the caller is still signed in. So if any step before the last fails, the same session asks again and finishes the job. If ending sessions itself fails, the Household is already gone. A retry then finds no Household, so `householdDeletionFor` ends the caller's own sessions and still answers `household-not-set-up`. A retry can't end other Members' sessions, because nothing links them to the caller once the Household is gone, so only the first attempt ends those. There's no cross-module transaction.
 - **Export:** `exportHouseholdFor(identity)` builds `HouseholdExport`: `{ exportedAt, household: { id, language, members }, sections: { <module>: … } }`. Members carry `linked` but not their Apple identity.
 - **Topics** is the first owner in `beforeHousehold`: deleting removes every Topic of the Household, and its export section is the asking Member's inbox, each Topic with its author and `addedAt`.
+- **Scheduling and Meetings** follow: Scheduling (`meetingSchedule`, its section the schedule or `null`) and Meetings (`meetings`, a list) in `beforeHousehold`. Scheduling's deletion deletes the schedule, then sends a cancel so the Meetings leave the calendars too; a cancel that can't go out doesn't stop the deletion.
 - **Sessions** runs last, in `afterHousehold`. Ending access there ends every session of every linked Member, on every device, so the old session token gets 401 afterwards. A delete that finds no Household ends the caller's own sessions too.
-- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, and delete again without complaint. Its third argument says whether the owner writes an export section (`{ empty }`) or not (`"none"`). The export cases (only that Household's data, empty after deletion) run only for an owner with a section; for one without, the suite checks it has none. Every subject says whether the owner keeps entries private to one Member (`privateEntries: "kept"` with `keepPrivateDataFor`, or `"none"`). For an owner that keeps them, the deletion cases store private entries too, and the suite checks that another Member's export leaves them out and the author's keeps them. For one that doesn't, the two privacy cases are reported as skipped. It runs against the fake owner, Sessions and Topics, each over its fake (`sessions/household-data.test.ts`, `topics/household-data.test.ts`) and over Postgres (`sessions/postgres-sessions-repository.integration.test.ts`, `topics/postgres-topics-repository.integration.test.ts`).
+- **The contract:** `describeHouseholdDataOwner` in `households/household-data-owner.shared-suite.ts` describes what every owner must do: keep nothing for a deleted Household while leaving others alone, and delete again without complaint. Its third argument says whether the owner writes an export section (`{ empty }`) or not (`"none"`). The export cases (only that Household's data, empty after deletion) run only for an owner with a section; for one without, the suite checks it has none. Every subject says whether the owner keeps entries private to one Member (`privateEntries: "kept"` with `keepPrivateDataFor`, or `"none"`). For an owner that keeps them, the deletion cases store private entries too, and the suite checks that another Member's export leaves them out and the author's keeps them. For one that doesn't, the two privacy cases are reported as skipped. It runs against the fake owner, Sessions and Topics, each over its fake (`sessions/household-data.test.ts`, `topics/household-data.test.ts`) and over Postgres (`sessions/postgres-sessions-repository.integration.test.ts`, `topics/postgres-topics-repository.integration.test.ts`). The Scheduling and Meetings owners run it the same way, each through one subject builder (`<module>/household-data-subject.ts`).
 - **Export rate limit:** each person may export `EXPORTS_PER_MINUTE` (5, in the shared package) times a minute, on top of the 120 requests every signed-in caller gets.
 
 **Adding a module (Topics, Meeting Schedule, …):**
