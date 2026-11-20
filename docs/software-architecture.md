@@ -4,14 +4,14 @@ A map of Kin's layers and a short tour of the code. The modules so far are House
 
 ## Map
 
-- **Shared types:** `packages/shared/src/` → [`households.ts`, `sessions.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
-- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`]
+- **Shared types:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
+- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`]
 - **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`]
-- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `ids/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`]
+- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
 - **Fakes:** a `fake-*` file beside every port, and a `*.shared-suite.ts` for each repository
-- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `session/secure-session-store.ts`]
-- **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
-- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `home/`, `app/`]
+- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
+- **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`, `composition/household-data-owners.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
+- **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `home/`, `app/`]
 
 ## Tour
 
@@ -26,6 +26,7 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **`HouseholdSetup` and `HouseholdChanges`** are the setup and edit inputs, and they carry the name and email rules both sides validate with.
   - Setup takes `yourName` and one or more `otherMembers`, at most `MAX_MEMBERS` (10) in all.
   - Changes name each Member by id, so an edit can reach any Member of the Household.
+- **`HouseholdExport`** (`household-export.ts`) is the export document. Only the Household part has a fixed shape; each other module's section is any JSON under the module's name, so a new module doesn't change the schema.
 - **`SignInRequest` and `SignInResponse`** cover sign-in. `DEV_IDENTITY_TOKEN` is the identity token the all-fakes backend accepts, for local development.
 - **`Result`** is how expected failures such as `"household-not-set-up"` come back to the caller, as values instead of exceptions.
 
@@ -44,16 +45,19 @@ Every layer imports from here, so these files define the terms the rest of the c
 
 ### 3. Ports, fakes, shared suites and adapters
 
-`apps/api/src/households/`, `sessions/` and `ids/`
+`apps/api/src/households/`, `sessions/`, `ids/` and `clock/`
 
 - **Ports** are plain object types written in domain terms:
-  - `HouseholdsRepository` (`findByIdentity`, `create`, `updateMembers`):
+  - `HouseholdsRepository` (`findByIdentity`, `create`, `updateMembers`, `deleteHousehold`):
     - `create` refuses an Identity that's already linked, so two setups racing still end in 409.
     - `updateMembers` writes only the values it names, of Members in that Household. It can't add, remove, reorder or relink a Member.
-  - `SessionsRepository`
+    - `deleteHousehold` removes the Household and its Members for real, and does nothing if they're already gone.
+  - `HouseholdDataOwner`: another module's part in deleting and exporting a Household (section 6). Its fake keeps one value per Household and can be told to fail.
+  - `SessionsRepository` (`save`, `findIdentity`, `keepNewest`, `endSessionsOf`)
   - `IdentityVerifier`
   - `TokenGenerator`
   - `IdGenerator`
+  - `Clock`: the current time. The fake stands still at the time a test sets.
 - **Fakes:**
   - The repository fakes are in-memory maps.
   - The fake identity verifier accepts only tokens a test registers.
@@ -71,6 +75,7 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **Routes:**
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422.
+  - `DELETE /household` deletes it and everything in it (204), and `GET /household/export` returns the export. Both answer 404 before setup. See section 6.
   - One hook resolves the bearer token to an identity, and a missing or unknown token gets 401.
   - Each caller is rate-limited before any session check: 10 sign-ins a minute, 120 other requests. Callers are told apart by IP address. Behind a proxy, `KIN_TRUSTED_PROXIES` lists its addresses or CIDR ranges; only those may report a caller's address through `X-Forwarded-For` (none by default). An identity keeps at most 10 sessions, so signing in again ends the oldest.
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
@@ -88,16 +93,44 @@ Every layer imports from here, so these files define the terms the rest of the c
 
 `apps/mobile/src/`
 
-The app uses the same pattern, with three outside capabilities.
+The app uses the same pattern, with four outside capabilities.
 
 - **Ports, each with an adapter and a fake:**
   - `KinApi`: HTTP, validated with the shared schemas
   - `AppleSignIn`: `expo-apple-authentication`, including Apple's own button
   - `SessionStore`: `expo-secure-store`, so the token sits in the Keychain
+  - `ExportSharer`: `expo-file-system` and `expo-sharing`, which hand the export to the share sheet. The fake keeps the files it was handed.
 - **Composition:** `composition.ts` builds the real deps. `EXPO_PUBLIC_FAKE_SIGN_IN=1` swaps in a fake Apple sign-in that sends `DEV_IDENTITY_TOKEN`. `app/_layout.tsx` initialises i18n and renders `AppRoot` with those deps.
-- **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a failed sign-in) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
+- **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a deletion, a failed export or sign-in) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
 - **Household screens:** setup and editing serve a couple: you plus one partner. `household/core.ts` turns the form into a one-other-Member setup or an id-keyed edit, and `youAndPartner` fails loudly on any Household it can't show as a couple.
 - **Navigation:** `AppRoot` puts each group of screens behind a `Stack.Protected` guard: onboarding and sign-in when signed out, setup before the Household exists, home and editing after. The routes in `app/` are thin wrappers around the screens.
 - **Tests:**
   - `AppRoot.test.tsx` renders the real routes with fakes for all three ports, and drives whole journeys such as onboarding → sign-in → setup → home.
   - `kin-api.shared-suite.ts` describes the API's behaviour once. It runs against the fake in the fast suite, and in the integration suite (`jest.integration.config.js`, plain Node) against the HTTP adapter talking to a freshly started API on fakes.
+- **Your data:** `household-data/YourDataScreen.tsx` at `/your-data`, linked from home.
+  - Export fetches the document and hands it to `ExportSharer`, whose adapter writes it to the cache with `expo-file-system`, opens the share sheet with `expo-sharing`, then deletes the file. `household-data/core.ts` names the file `kin-export-YYYY-MM-DD.json`.
+  - Delete asks on the same screen first (not an `Alert`, so tests drive it without mocks). The session core's `afterHouseholdDeleted` then signs the phone out, back to onboarding.
+
+### 6. Deleting and exporting a Household
+
+`apps/api/src/households/ports.ts` (`HouseholdDataOwner`), `households/shell.ts`, `composition/household-data-owners.ts`
+
+Every record belongs to one Household, so "delete the account" and "export our data" both mean "everything every module keeps for this Household".
+
+- **The plug-in point:** each module that keeps Household data hands Households a `HouseholdDataOwner`:
+  - `module`: the module's name, which also names its export section.
+  - `deleteHouseholdData(household)`: deletes, for real, everything the module keeps for the Household: rows, blobs, scheduled reminders. It must do nothing when there's nothing left, because a failed deletion is retried.
+  - `exportHouseholdData(household)`: the module's section, any JSON. Optional, for data that isn't the Household's to keep (Sessions leaves it out: its rows are token hashes).
+- **Deletion:** `deleteHouseholdFor(identity)` runs every owner's deletion in order, then deletes the Household itself last. Until that last step the Household can still be found, so if any step fails, asking again finishes the job. There's no cross-module transaction.
+- **Export:** `exportHouseholdFor(identity)` builds `HouseholdExport`: `{ exportedAt, household: { id, language, members }, sections: { <module>: … } }`. Members carry `linked` but not their Apple identity.
+- **Sessions** is the first owner. Its deletion ends every session of every linked Member, on every device, so the old session token gets 401 afterwards.
+
+**Adding a module (Topics, Meeting Schedule, …):**
+
+1. Give its repository port a "delete everything for a Household" operation, and cover it in the repository's shared suite, so the fake and Postgres both honour it. Make it idempotent.
+2. If it has data to export, give the repository a way to load all of it for a Household, and decide the section's shape. Its shared-suite cases cover that too.
+3. Return a `householdData: HouseholdDataOwner` from the module's `makeX(deps)`, the way `makeSessions` does.
+4. Add the module to `DataOwningModules` and to the list in `composition/household-data-owners.ts`. TypeScript then makes both composition roots (and the server tests) pass it, so no root can leave its data behind.
+5. Nothing in `households/` changes. A Households shell test with the real module wired in shows its data gone after deletion and its section in the export.
+6. If its tables reference `households`, still delete through the repository: the cascade must work whatever database sits underneath, and blobs and queued work have no foreign keys.
+
