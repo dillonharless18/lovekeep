@@ -5,17 +5,17 @@ import { isExportFileName } from "./core";
 import type { ExportSharer } from "./ports";
 
 // Deletes a file if it's still there, quietly: a copy that can't be removed
-// now is removed before the next export.
+// now is removed by the next clearLeftovers.
 const removeQuietly = (file: File) => {
   try {
     if (file.exists) file.delete();
   } catch {
-    // Left for clearLeftovers on the next export.
+    // Left for clearLeftovers.
   }
 };
 
 // Exports an earlier share didn't get to delete, if the app was killed
-// mid-share, say.
+// mid-share, say. Nothing else in the cache is touched.
 const clearLeftovers = () => {
   for (const entry of Paths.cache.list()) {
     if (entry instanceof File && isExportFileName(entry.name)) removeQuietly(entry);
@@ -40,6 +40,14 @@ export const expoExportSharer: ExportSharer = {
       return err("share-failed");
     } finally {
       removeQuietly(file);
+    }
+  },
+
+  clearLeftovers: async () => {
+    try {
+      clearLeftovers();
+    } catch {
+      // The cache couldn't be read; the next share or sign-out tries again.
     }
   },
 };
