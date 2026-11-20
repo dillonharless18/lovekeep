@@ -25,6 +25,7 @@ const bearerToken = (authorization: string | undefined) =>
 // request came through one.
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
+export const EXPORTS_PER_MINUTE = 5;
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,
@@ -83,8 +84,9 @@ export const buildServer = (
 
     // Before the session check, so callers with invalid tokens are limited too.
     // It also marks each request as checked, so a route in this scope can't
-    // set a tighter `config.rateLimit`: give such a route a child scope with
-    // its own rateLimit() hook instead.
+    // set a tighter `config.rateLimit`, and a child scope's own rateLimit()
+    // hook is skipped too. Give such a route a child scope whose hook checks a
+    // `createRateLimit()` limiter instead, as the export route does.
     signedIn.addHook(
       "onRequest",
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
@@ -137,10 +139,34 @@ export const buildServer = (
       return reply.code(204).send();
     });
 
-    signedIn.get("/household/export", async (request, reply) => {
-      const result = await deps.households.exportHouseholdFor(identityOf(request));
-      if (!result.ok) return reply.code(404).send({ error: result.error });
-      return HouseholdExport.parse(result.value);
+    // Each export reads everything every module keeps, so it gets a tighter
+    // limit of its own on top of the scope's, counted per signed-in identity
+    // (the session is checked by now), so people sharing an address don't
+    // use up each other's exports.
+    signedIn.register(async (exporting) => {
+      const exportLimit = exporting.createRateLimit({
+        max: EXPORTS_PER_MINUTE,
+        timeWindow: "1 minute",
+        keyGenerator: (request) => {
+          const { provider, subject } = identityOf(request);
+          return `export:${provider}:${subject}`;
+        },
+      });
+      exporting.addHook("onRequest", async (request, reply) => {
+        const limit = await exportLimit(request);
+        if (!limit.isAllowed && limit.isExceeded) {
+          return reply
+            .code(429)
+            .header("retry-after", limit.ttlInSeconds)
+            .send({ error: "rate-limited" });
+        }
+      });
+
+      exporting.get("/household/export", async (request, reply) => {
+        const result = await deps.households.exportHouseholdFor(identityOf(request));
+        if (!result.ok) return reply.code(404).send({ error: result.error });
+        return HouseholdExport.parse(result.value);
+      });
     });
   });
 

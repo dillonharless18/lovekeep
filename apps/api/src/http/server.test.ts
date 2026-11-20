@@ -15,7 +15,12 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
-import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+import {
+  buildServer,
+  EXPORTS_PER_MINUTE,
+  REQUESTS_PER_MINUTE,
+  SIGN_IN_ATTEMPTS_PER_MINUTE,
+} from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -549,6 +554,27 @@ describe("/household", () => {
         },
         sections: {},
       });
+    });
+
+    // Each export gathers every module's data, so callers get fewer of them.
+    it("limits how often one person can export, leaving their other requests and other people alone", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const jordan = await signIn("jordan-apple-token");
+      await setUp(server, alex);
+      await setUp(server, jordan, jordanAndRiley);
+      const exportAs = (headers: { readonly authorization: string }) =>
+        server.inject({ method: "GET", url: "/household/export", headers });
+
+      for (let i = 0; i < EXPORTS_PER_MINUTE; i++) expect((await exportAs(alex)).statusCode).toBe(200);
+      const limited = await exportAs(alex);
+
+      expect(limited.statusCode).toBe(429);
+      expect(limited.json()).toEqual({ error: "rate-limited" });
+      const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
+      expect(loaded.statusCode).toBe(200);
+      // Both callers share an address here, so the limit is per person.
+      expect((await exportAs(jordan)).statusCode).toBe(200);
     });
 
     it("returns 404 household-not-set-up before setup", async () => {
