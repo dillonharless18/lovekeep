@@ -62,6 +62,28 @@ describe("setUpHousehold", () => {
     ]);
   });
 
+  // So the calendar invite reaches the person setting up, too.
+  it("keeps the signed-in user's own email when they give one", () => {
+    const result = setUpHousehold({
+      existing: undefined,
+      ids: { householdId, yourMemberId: alexId, otherMemberIds: [samId] },
+      identity: alexIdentity,
+      setup: {
+        yourName: "Alex",
+        yourEmail: "alex@example.com",
+        otherMembers: [{ name: "Sam" }],
+        language: "en",
+      },
+    });
+
+    expect(result.ok && result.value.members[0]).toEqual({
+      id: alexId,
+      name: "Alex",
+      email: "alex@example.com",
+      identity: alexIdentity,
+    });
+  });
+
   it("refuses when the signed-in user already has a Household", () => {
     expect(
       setUpHousehold({

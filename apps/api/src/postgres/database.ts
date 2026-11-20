@@ -1,10 +1,11 @@
-import { Kysely, PostgresDialect, type Generated } from "kysely";
+import { Kysely, PostgresDialect, type Generated, type JSONColumnType } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
 import pg from "pg";
 import * as initialSchema from "./migrations/0001-couples";
 import * as signIn from "./migrations/0002-sign-in";
 import * as households from "./migrations/202611011200-households";
 import * as topics from "./migrations/202611201206-topics";
+import * as meetingScheduleAndMeetings from "./migrations/202611201200-meeting-schedule-and-meetings";
 
 export type Database = {
   households: { id: string; language: string };
@@ -32,6 +33,20 @@ export type Database = {
     position: number;
     added_at: Date;
   };
+  // jsonb columns: written as JSON text, read back parsed.
+  meeting_schedules: {
+    household_id: string;
+    rule: JSONColumnType<object, string, string>;
+    changes: JSONColumnType<object, string, string>;
+    invite_sequence: number;
+    invite_holders: JSONColumnType<object, string, string>;
+  };
+  meetings: {
+    id: string;
+    household_id: string;
+    status: string;
+    started_at: Date;
+  };
 };
 
 export const connectDatabase = (connectionString: string) =>
@@ -48,6 +63,7 @@ export const migrations: Record<string, Migration> = {
   // tickets built in parallel don't claim the same number.
   "202611011200-households": households,
   "202611201206-topics": topics,
+  "202611201200-meeting-schedule-and-meetings": meetingScheduleAndMeetings,
 };
 
 export const makeMigrator = (

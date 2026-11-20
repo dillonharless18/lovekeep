@@ -1,10 +1,16 @@
 import { systemClock } from "../clock/system-clock";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
+import type { CalendarInvitesConfig } from "./config";
 import { householdDataOwners } from "./household-data-owners";
 import type { ServerDeps } from "../http/server";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
+import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
+import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
+import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
+import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
+import { makeScheduling } from "../scheduling/shell";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier";
@@ -18,6 +24,7 @@ export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
   readonly appleAudiences: readonly string[];
   readonly googleAudiences: readonly string[];
+  readonly calendarInvites: CalendarInvitesConfig;
 }): Promise<ServerDeps> => {
   const db = connectDatabase(config.databaseUrl);
   await migrateToLatest(db);
@@ -30,14 +37,27 @@ export const composeWithPostgres = async (config: {
     tokenGenerator: makeCryptoTokenGenerator(),
     sessionsRepository: makePostgresSessionsRepository(db),
   });
-
   const householdsRepository = makePostgresHouseholdsRepository(db);
   const idGenerator = makeCryptoIdGenerator();
+  const clock = systemClock;
+  const scheduling = makeScheduling({
+    householdsRepository,
+    meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
+    calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
+    clock,
+  });
+  const meetings = makeMeetings({
+    householdsRepository,
+    meetingsRepository: makePostgresMeetingsRepository(db),
+    idGenerator,
+    clock,
+  });
+
   const topics = makeTopics({
     households: householdsRepository,
     topicsRepository: makePostgresTopicsRepository(db),
     idGenerator,
-    clock: systemClock,
+    clock,
   });
 
   return {
@@ -45,9 +65,11 @@ export const composeWithPostgres = async (config: {
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
-      clock: systemClock,
-      dataOwners: householdDataOwners({ sessions, topics }),
+      clock,
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
     }),
     topics,
+    scheduling,
+    meetings,
   };
 };

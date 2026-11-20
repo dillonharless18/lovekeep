@@ -17,8 +17,16 @@ export type Config = {
       readonly appleAudiences: readonly string[];
       // Kin's Google OAuth client IDs. Empty means Google sign-in is off.
       readonly googleAudiences: readonly string[];
+      readonly calendarInvites: CalendarInvitesConfig;
     }
 );
+
+// Azure Communication Services Email, which sends the calendar invites.
+export type CalendarInvitesConfig = {
+  // Holds the resource's access key: never logged or repeated in an error.
+  readonly connectionString: string;
+  readonly senderAddress: string;
+};
 
 // Every Expo Go project shares this audience, so a token minted for any of
 // them would be accepted. Only for trying sign-in from Expo Go in development.
@@ -29,6 +37,11 @@ const EXPO_GO_AUDIENCE = "host.exp.Exponent";
 const GoogleClientId = z.string().regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
 
 const Port = z.coerce.number().int().min(1).max(65535);
+const SenderAddress = z.email();
+
+// Azure's free managed sender domains, fine for development only: real users
+// get invites from a verified Kin domain.
+const AZURE_MANAGED_DOMAIN = /\.azurecomm\.net$/i;
 const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -64,6 +77,37 @@ const required = (env: Env, name: string) => {
   return value;
 };
 
+// "endpoint=https://<resource>.communication.azure.com/;accesskey=<key>". The
+// key names' case varies between the portal and the docs. Only an https
+// endpoint is accepted, since the key signs every request.
+const connectionStringFrom = (env: Env) => {
+  const name = "AZURE_COMMUNICATION_CONNECTION_STRING";
+  const value = required(env, name);
+  const parts = new Map(
+    value.split(";").flatMap((part) => {
+      const at = part.indexOf("=");
+      return at > 0 ? [[part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()] as const] : [];
+    }),
+  );
+  const endpoint = parts.get("endpoint");
+  const isHttps = endpoint !== undefined && URL.canParse(endpoint) && new URL(endpoint).protocol === "https:";
+  if (!isHttps || !parts.get("accesskey")) {
+    throw new Error(`${name} must be "endpoint=https://...;accesskey=..." (the value isn't shown: it holds a secret)`);
+  }
+  return value;
+};
+
+const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConfig => {
+  const connectionString = connectionStringFrom(env);
+  const senderAddress = parse(env, "KIN_INVITE_SENDER_ADDRESS", SenderAddress);
+  if (production && AZURE_MANAGED_DOMAIN.test(senderAddress)) {
+    throw new Error(
+      "KIN_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Kin domain",
+    );
+  }
+  return { connectionString, senderAddress };
+};
+
 export const readConfig = (env: Env): Config => {
   const production = env.NODE_ENV === "production";
   const port = env.PORT === undefined ? 3000 : parse(env, "PORT", Port);
@@ -92,6 +136,7 @@ export const readConfig = (env: Env): Config => {
       );
     }
     const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
+    const calendarInvites = calendarInvitesFrom(env, production);
     return {
       adapters,
       host: "0.0.0.0",
@@ -100,6 +145,7 @@ export const readConfig = (env: Env): Config => {
       databaseUrl,
       appleAudiences,
       googleAudiences,
+      calendarInvites,
     };
   }
 

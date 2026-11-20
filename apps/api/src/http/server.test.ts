@@ -4,6 +4,9 @@ import {
   HouseholdId,
   HouseholdView,
   MAX_OPEN_TOPICS,
+  MeetingScheduleSaved,
+  MeetingScheduleView,
+  MeetingView,
   MemberId,
   SignInResponse,
   TopicInbox,
@@ -16,6 +19,11 @@ import { householdDataOwners } from "../composition/household-data-owners";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeMeetings } from "../meetings/shell";
+import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
+import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
+import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
@@ -65,15 +73,27 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const calendars = makeFakeCalendarInviteSender();
+  const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const meetingsRepository = makeFakeMeetingsRepository();
+  const scheduling = makeScheduling({
+    householdsRepository,
+    meetingSchedulesRepository,
+    calendarInviteSender: calendars,
+    clock,
+  });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
     }),
     topics,
+    scheduling,
+    meetings,
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -85,7 +105,7 @@ const makeTestServer = (
     return { authorization: `Bearer ${SignInResponse.parse(response.json()).sessionToken}` };
   };
 
-  return { server, signIn };
+  return { server, signIn, calendars, meetingSchedulesRepository, meetingsRepository };
 };
 
 type TestServer = ReturnType<typeof makeTestServer>["server"];
@@ -631,7 +651,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { topics: [] },
+        sections: { topics: [], meetingSchedule: null, meetings: [] },
       });
     });
 
@@ -884,5 +904,227 @@ describe("/topics", () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual({ error: "not-signed-in" });
+  });
+});
+
+const everyOtherTuesday = {
+  cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+  time: "19:00",
+  timeZone: "America/New_York",
+};
+
+// Signs Alex in and sets up Alex and Sam's Household, with both emails.
+const alexAndSamSignedIn = async () => {
+  const test = makeTestServer();
+  const headers = await test.signIn("alex-apple-token");
+  const created = await test.server.inject({
+    method: "POST",
+    url: "/household",
+    headers,
+    payload: alexAndSam,
+  });
+  const household = HouseholdView.parse(created.json());
+  const [you] = household.members;
+  await test.server.inject({
+    method: "PATCH",
+    url: "/household",
+    headers,
+    payload: { members: [{ id: you?.id, email: "alex@example.com" }] },
+  });
+  return { ...test, headers, householdId: household.id };
+};
+
+describe("/meeting-schedule", () => {
+  it("sets the schedule, puts it in both Members' calendars, and returns it", async () => {
+    const { server, headers, calendars } = await alexAndSamSignedIn();
+
+    const saved = await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+    const loaded = await server.inject({ method: "GET", url: "/meeting-schedule", headers });
+
+    expect(saved.statusCode).toBe(200);
+    const { schedule, invites } = MeetingScheduleSaved.parse(saved.json());
+    expect(invites).toBe("sent");
+    expect(schedule.upcoming[0]).toMatchObject({ date: "2026-11-03", time: "19:00", startsAt: "2026-11-04T00:00:00.000Z" });
+    expect(MeetingScheduleView.parse(loaded.json())).toEqual(schedule);
+    expect(calendars.calendarOf("alex@example.com")).toHaveLength(1);
+    expect(calendars.calendarOf("sam@example.com")).toHaveLength(1);
+  });
+
+  it("returns 404 no-meeting-schedule until one is set", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "GET", url: "/meeting-schedule", headers });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "no-meeting-schedule" });
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "PUT",
+      url: "/meeting-schedule",
+      headers: await signIn("alex-apple-token"),
+      payload: everyOtherTuesday,
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it.each([
+    ["every five weeks", { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 5, weekday: "tuesday" } }],
+    ["an unknown time zone", { ...everyOtherTuesday, timeZone: "Nowhere/Special" }],
+  ])("returns 400 for a schedule of %s", async (_, payload) => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  describe("occurrences", () => {
+    const withSchedule = async () => {
+      const test = await alexAndSamSignedIn();
+      await test.server.inject({
+        method: "PUT",
+        url: "/meeting-schedule",
+        headers: test.headers,
+        payload: everyOtherTuesday,
+      });
+      return test;
+    };
+
+    it("skips one Meeting and moves another, leaving the recurrence alone", async () => {
+      const { server, headers } = await withSchedule();
+
+      await server.inject({
+        method: "PUT",
+        url: "/meeting-schedule/occurrences/2026-11-17",
+        headers,
+        payload: { kind: "skip" },
+      });
+      const moved = await server.inject({
+        method: "PUT",
+        url: "/meeting-schedule/occurrences/2026-12-01",
+        headers,
+        payload: { kind: "move", date: "2026-12-02", time: "18:00" },
+      });
+
+      expect(moved.statusCode).toBe(200);
+      const { schedule } = MeetingScheduleSaved.parse(moved.json());
+      expect(schedule.cadence).toEqual(everyOtherTuesday.cadence);
+      expect(schedule.upcoming.slice(0, 3)).toMatchObject([
+        { occurrence: "2026-11-03", status: "scheduled" },
+        { occurrence: "2026-11-17", status: "skipped" },
+        { occurrence: "2026-12-01", date: "2026-12-02", time: "18:00", status: "moved" },
+      ]);
+    });
+
+    it("returns 422 for a day the schedule holds no Meeting on", async () => {
+      const { server, headers } = await withSchedule();
+
+      const response = await server.inject({
+        method: "PUT",
+        url: "/meeting-schedule/occurrences/2026-11-10",
+        headers,
+        payload: { kind: "skip" },
+      });
+
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toEqual({ error: "not-an-occurrence" });
+    });
+
+    it("returns 404 no-meeting-schedule without a schedule", async () => {
+      const { server, headers } = await alexAndSamSignedIn();
+
+      const response = await server.inject({
+        method: "PUT",
+        url: "/meeting-schedule/occurrences/2026-11-03",
+        headers,
+        payload: { kind: "skip" },
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ error: "no-meeting-schedule" });
+    });
+
+    it.each([
+      ["a date that isn't one", "/meeting-schedule/occurrences/next-tuesday", { kind: "skip" }],
+      ["an unknown change", "/meeting-schedule/occurrences/2026-11-03", { kind: "cancel" }],
+    ])("returns 400 for %s", async (_, url, payload) => {
+      const { server, headers } = await withSchedule();
+
+      const response = await server.inject({ method: "PUT", url, headers, payload });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ error: "invalid-request" });
+    });
+  });
+});
+
+describe("POST /meetings", () => {
+  it("starts an unscheduled Meeting now, and joins it when asked again", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const started = await server.inject({ method: "POST", url: "/meetings", headers });
+    const again = await server.inject({ method: "POST", url: "/meetings", headers });
+
+    expect(started.statusCode).toBe(201);
+    expect(MeetingView.parse(started.json())).toEqual({
+      id: expect.any(String),
+      status: "in-progress",
+      startedAt: "2026-11-01T09:30:00.000Z",
+    });
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual(started.json());
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({ method: "POST", url: "/meetings", headers: await signIn("alex-apple-token") });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+});
+
+describe("the Meeting Schedule and Meetings in deletion and export", () => {
+  it("exports the schedule and Meetings", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+    await server.inject({ method: "POST", url: "/meetings", headers });
+
+    const exported = HouseholdExport.parse(
+      (await server.inject({ method: "GET", url: "/household/export", headers })).json(),
+    );
+
+    expect(exported.sections.meetingSchedule).toMatchObject({
+      cadence: everyOtherTuesday.cadence,
+      time: "19:00",
+      timeZone: "America/New_York",
+      firstOn: "2026-11-03",
+    });
+    expect(exported.sections.meetings).toEqual([
+      { id: expect.any(String), status: "in-progress", startedAt: "2026-11-01T09:30:00.000Z" },
+    ]);
+  });
+
+  it("deletes them with the Household, and takes the Meetings off both calendars", async () => {
+    const test = await alexAndSamSignedIn();
+    const { server, headers, householdId, calendars } = test;
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+    await server.inject({ method: "POST", url: "/meetings", headers });
+
+    const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(await test.meetingSchedulesRepository.find(householdId)).toBeUndefined();
+    expect(await test.meetingsRepository.allFor(householdId)).toEqual([]);
+    expect(calendars.calendarOf("alex@example.com")).toEqual([]);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
   });
 });
