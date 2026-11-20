@@ -1,4 +1,11 @@
-import { EXPORTS_PER_MINUTE, MemberId, type HouseholdSetup, type IdentityProvider } from "@kin/shared";
+import {
+  EXPORTS_PER_MINUTE,
+  MAX_OPEN_TOPICS,
+  MemberId,
+  TopicId,
+  type HouseholdSetup,
+  type IdentityProvider,
+} from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // The single description of how any KinApi behaves. Runs against the
@@ -16,6 +23,9 @@ const alexAndSam: HouseholdSetup = {
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
 };
+
+// A well-formed id of no Topic.
+const someTopicId = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 export const describeKinApi = (
   name: string,
@@ -236,6 +246,182 @@ export const describeKinApi = (
           members: [{ id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alexandra" }],
         }),
       ).toEqual({ ok: false, error: "household-not-set-up" });
+    });
+
+    describe("Topics", () => {
+      // Signs in and sets up Alex and Sam's Household, returning the session
+      // and Alex, the Member who adds Topics.
+      const readyForTopics = async () => {
+        const sessionToken = await signIn();
+        const { alex } = await setUpAlexAndSam(sessionToken);
+        return { sessionToken, alex };
+      };
+
+      const add = async (sessionToken: string, text: string, isPrivate = false) => {
+        const added = await subject.api.addTopic(sessionToken, { text, private: isPrivate });
+        if (!added.ok) throw new Error(`add failed: ${added.error}`);
+        return added.value;
+      };
+
+      const textsIn = async (sessionToken: string) => {
+        const listed = await subject.api.listTopics(sessionToken);
+        if (!listed.ok) throw new Error(`list failed: ${listed.error}`);
+        return listed.value.topics.map(({ text }) => text);
+      };
+
+      it("starts with an empty Topic Inbox", async () => {
+        const { sessionToken } = await readyForTopics();
+
+        expect(await subject.api.listTopics(sessionToken)).toEqual({ ok: true, value: { topics: [] } });
+      });
+
+      it("adds Topics to the end of the inbox, by the caller", async () => {
+        const { sessionToken, alex } = await readyForTopics();
+
+        const added = await subject.api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+        await add(sessionToken, "Feeling stretched at work", true);
+
+        expect(added).toEqual({
+          ok: true,
+          value: { id: expect.any(String), text: "Plan a weekend away", private: false, author: alex.id },
+        });
+        expect(await subject.api.listTopics(sessionToken)).toEqual({
+          ok: true,
+          value: {
+            topics: [
+              added.ok && added.value,
+              { id: expect.any(String), text: "Feeling stretched at work", private: true, author: alex.id },
+            ],
+          },
+        });
+      });
+
+      it("refuses a Topic once the inbox is full", async () => {
+        const { sessionToken } = await readyForTopics();
+        for (let i = 0; i < MAX_OPEN_TOPICS; i++) await add(sessionToken, `Topic ${i}`);
+
+        expect(await subject.api.addTopic(sessionToken, { text: "One more", private: false })).toEqual({
+          ok: false,
+          error: "topic-inbox-full",
+        });
+      });
+
+      it("edits a Topic's text and marks it private, keeping its place", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare");
+        await add(sessionToken, "Plan a weekend away");
+
+        const edited = await subject.api.updateTopic(sessionToken, daycare.id, {
+          text: "Daycare costs",
+          private: true,
+        });
+
+        expect(edited).toEqual({ ok: true, value: { ...daycare, text: "Daycare costs", private: true } });
+        expect(await textsIn(sessionToken)).toEqual(["Daycare costs", "Plan a weekend away"]);
+      });
+
+      it("removes a Topic", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare costs");
+        await add(sessionToken, "Plan a weekend away");
+
+        expect(await subject.api.removeTopic(sessionToken, daycare.id)).toEqual({
+          ok: true,
+          value: undefined,
+        });
+        expect(await textsIn(sessionToken)).toEqual(["Plan a weekend away"]);
+      });
+
+      it("reorders the inbox", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare costs");
+        const weekend = await add(sessionToken, "Plan a weekend away");
+
+        const reordered = await subject.api.reorderTopics(sessionToken, [weekend.id, daycare.id]);
+
+        expect(reordered).toEqual({ ok: true, value: { topics: [weekend, daycare] } });
+        expect(await textsIn(sessionToken)).toEqual(["Plan a weekend away", "Daycare costs"]);
+      });
+
+      it("refuses an order from an out-of-date inbox", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare costs");
+        await add(sessionToken, "Plan a weekend away");
+
+        expect(await subject.api.reorderTopics(sessionToken, [daycare.id])).toEqual({
+          ok: false,
+          error: "order-out-of-date",
+        });
+      });
+
+      it("treats a Topic it doesn't hold as not found", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare costs");
+        await subject.api.removeTopic(sessionToken, daycare.id);
+
+        expect(await subject.api.updateTopic(sessionToken, daycare.id, { text: "Back" })).toEqual({
+          ok: false,
+          error: "topic-not-found",
+        });
+        expect(await subject.api.removeTopic(sessionToken, daycare.id)).toEqual({
+          ok: false,
+          error: "topic-not-found",
+        });
+      });
+
+      // The API answers both with 404, so this checks the client tells them apart.
+      it("can't use the Topic Inbox before setup", async () => {
+        const sessionToken = await signIn();
+        const notSetUp = { ok: false, error: "household-not-set-up" };
+
+        expect(await subject.api.listTopics(sessionToken)).toEqual(notSetUp);
+        expect(await subject.api.addTopic(sessionToken, { text: "Daycare", private: false })).toEqual(
+          notSetUp,
+        );
+        expect(await subject.api.updateTopic(sessionToken, someTopicId, { text: "Daycare" })).toEqual(
+          notSetUp,
+        );
+        expect(await subject.api.removeTopic(sessionToken, someTopicId)).toEqual(notSetUp);
+        expect(await subject.api.reorderTopics(sessionToken, [])).toEqual(notSetUp);
+      });
+
+      it("treats every Topic call with a session token it never issued as signed out", async () => {
+        const signedOut = { ok: false, error: "signed-out" };
+
+        expect(await subject.api.listTopics("made-up")).toEqual(signedOut);
+        expect(await subject.api.addTopic("made-up", { text: "Daycare", private: false })).toEqual(
+          signedOut,
+        );
+        expect(await subject.api.updateTopic("made-up", someTopicId, { text: "Daycare" })).toEqual(
+          signedOut,
+        );
+        expect(await subject.api.removeTopic("made-up", someTopicId)).toEqual(signedOut);
+        expect(await subject.api.reorderTopics("made-up", [])).toEqual(signedOut);
+      });
+
+      it("exports the Topics, in order", async () => {
+        const { sessionToken, alex } = await readyForTopics();
+        await add(sessionToken, "Plan a weekend away");
+        await add(sessionToken, "Feeling stretched at work", true);
+
+        const exported = await subject.api.exportHousehold(sessionToken);
+
+        expect(exported.ok && exported.value.sections["topics"]).toEqual([
+          { id: expect.any(String), text: "Plan a weekend away", private: false, author: alex.id, addedAt: expect.any(String) },
+          { id: expect.any(String), text: "Feeling stretched at work", private: true, author: alex.id, addedAt: expect.any(String) },
+        ]);
+      });
+
+      it("deletes the Topics with the Household", async () => {
+        const { sessionToken } = await readyForTopics();
+        await add(sessionToken, "Plan a weekend away");
+        await subject.api.deleteHousehold(sessionToken);
+
+        const next = await signIn();
+        await setUpAlexAndSam(next);
+
+        expect(await textsIn(next)).toEqual([]);
+      });
     });
   });
 };

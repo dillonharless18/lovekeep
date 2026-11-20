@@ -38,6 +38,9 @@ import {
 type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
+  // Asks Kin again where this session stands, after a call found it signed
+  // out or the Household gone, and goes where that leads.
+  readonly recheck: () => Promise<void>;
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
@@ -142,6 +145,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [sessionToken, settle],
   );
 
+  const recheck = useCallback(
+    async () => apply({ kind: "check", sessionToken: sessionToken() }),
+    [apply, sessionToken],
+  );
+
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
     return settle(afterHouseholdDeleted(await api.deleteHousehold(token)));
@@ -158,13 +166,14 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     () => ({
       state,
       retry,
+      recheck,
       signIn,
       setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
     }),
-    [api, deleteHousehold, exportHousehold, retry, saveHousehold, signIn, state],
+    [api, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
