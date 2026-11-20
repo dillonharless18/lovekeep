@@ -108,6 +108,21 @@ describe("Google identity verifier", () => {
     }
   });
 
+  it("refuses a token that never expires", async () => {
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: "RS256", kid: "google-key" })
+      .setIssuer("https://accounts.google.com")
+      .setAudience(KIN_CLIENT_ID)
+      .setSubject("110169484474386276334")
+      .setIssuedAt()
+      .sign(googleKey.privateKey);
+
+    expect(await verifier.verify("google", token)).toEqual({
+      ok: false,
+      error: "invalid-identity-token",
+    });
+  });
+
   it("refuses something that isn't a token at all", async () => {
     expect(await verifier.verify("google", "not-a-jwt")).toEqual(refused);
   });

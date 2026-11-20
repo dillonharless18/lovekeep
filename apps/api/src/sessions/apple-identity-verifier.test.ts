@@ -91,6 +91,21 @@ describe("Apple identity verifier", () => {
     }
   });
 
+  it("refuses a token that never expires", async () => {
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: "RS256", kid: "apple-key" })
+      .setIssuer("https://appleid.apple.com")
+      .setAudience("app.kin")
+      .setSubject("001234.alex")
+      .setIssuedAt()
+      .sign(appleKey.privateKey);
+
+    expect(await verifier.verify("apple", token)).toEqual({
+      ok: false,
+      error: "invalid-identity-token",
+    });
+  });
+
   it("refuses something that isn't a token at all", async () => {
     expect(await verifier.verify("apple", "not-a-jwt")).toEqual({
       ok: false,

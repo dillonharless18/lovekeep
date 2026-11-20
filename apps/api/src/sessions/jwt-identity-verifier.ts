@@ -29,6 +29,8 @@ export const makeJwtIdentityVerifier = (config: {
         issuer: [...config.issuers],
         audience: [...config.audiences],
         algorithms: ["RS256"],
+        // jose checks `exp` only when it's present; a token must have one.
+        requiredClaims: ["exp"],
       });
       return payload.sub
         ? ok({ provider: config.provider, subject: payload.sub })
