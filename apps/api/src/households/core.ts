@@ -168,6 +168,32 @@ export const toHouseholdView = (household: Household, viewer: Identity): Househo
   members: household.members.map((member) => toMemberView(member, viewer)),
 });
 
+// The identities the Household's Members sign in with, in Member order.
+export const linkedIdentities = (household: Household): readonly Identity[] =>
+  household.members.flatMap(({ identity }) => (identity ? [identity] : []));
+
+// What deleting the caller's Household comes to.
+// - With a Household: delete its data and the Household, then end the access
+//   of every linked Member.
+// - Without one: an earlier deletion got as far as removing the Household but
+//   not ending access, or there never was one. Either way, end the caller's
+//   own access and report there's no Household. Other Members can't be found
+//   once the Household is gone, so their access is ended only by the first
+//   attempt.
+export type HouseholdDeletion = {
+  readonly household: Household | undefined;
+  readonly endAccessOf: readonly Identity[];
+  readonly outcome: Result<void, HouseholdErrors["delete"]>;
+};
+
+export const householdDeletionFor = (
+  household: Household | undefined,
+  caller: Identity,
+): HouseholdDeletion =>
+  household
+    ? { household, endAccessOf: linkedIdentities(household), outcome: ok(undefined) }
+    : { household: undefined, endAccessOf: [caller], outcome: err("household-not-set-up") };
+
 // One module's part of a Household's export.
 export type ExportSection = {
   readonly module: string;

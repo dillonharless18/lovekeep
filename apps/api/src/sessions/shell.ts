@@ -5,7 +5,8 @@ import {
   type SignInRequest,
   type SignInResponse,
 } from "@kin/shared";
-import type { HouseholdDataOwner } from "../households/ports";
+import { linkedIdentities } from "../households/core";
+import type { HouseholdAccessOwner } from "../households/ports";
 import { MAX_SESSIONS_PER_IDENTITY, type Identity } from "./core";
 import type { IdentityVerifier, SessionsRepository, TokenGenerator } from "./ports";
 
@@ -13,6 +14,17 @@ export type SessionsDeps = {
   readonly identityVerifier: IdentityVerifier;
   readonly tokenGenerator: TokenGenerator;
   readonly sessionsRepository: SessionsRepository;
+};
+
+const makeSessionsAccessOwner = (sessionsRepository: SessionsRepository): HouseholdAccessOwner => {
+  const endAccessOf = async (identities: readonly Identity[]) => {
+    for (const identity of identities) await sessionsRepository.endSessionsOf(identity);
+  };
+  return {
+    module: "sessions",
+    deleteHouseholdData: (household) => endAccessOf(linkedIdentities(household)),
+    endAccessOf,
+  };
 };
 
 export const makeSessions = (deps: SessionsDeps) => ({
@@ -42,14 +54,7 @@ export const makeSessions = (deps: SessionsDeps) => ({
   // device, so no old session can reach anything. Sessions hold only token
   // hashes, which aren't the Household's to keep, so they have no export
   // section.
-  householdData: {
-    module: "sessions",
-    deleteHouseholdData: async (household) => {
-      for (const { identity } of household.members) {
-        if (identity) await deps.sessionsRepository.endSessionsOf(identity);
-      }
-    },
-  } satisfies HouseholdDataOwner,
+  householdData: makeSessionsAccessOwner(deps.sessionsRepository),
 });
 
 export type Sessions = ReturnType<typeof makeSessions>;

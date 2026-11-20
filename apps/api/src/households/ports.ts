@@ -31,10 +31,20 @@ export type HouseholdDataOwner = {
   // blobs and scheduled work. Deleting what's already gone does nothing, so a
   // deletion that failed part-way can be run again.
   readonly deleteHouseholdData: (household: Household) => Promise<void>;
-  // Everything the module keeps for the Household, as its export section.
-  // Left out by a module whose data isn't the Household's to keep, such as
-  // session tokens.
-  readonly exportHouseholdData?: (household: Household) => Promise<JsonValue>;
+  // Everything the module keeps for the Household, as its export section for
+  // the Member who asked (`viewer`). The section leaves out whatever is
+  // private to another Member, such as their Private Topics. Left out by a
+  // module whose data isn't the Household's to keep, such as session tokens.
+  readonly exportHouseholdData?: (household: Household, viewer: Identity) => Promise<JsonValue>;
+};
+
+// A module that lets people in, which is Sessions. It keeps Household data
+// like any other owner, and can also end the access of identities it's given
+// directly: once the Household is gone, only the caller can still be found.
+export type HouseholdAccessOwner = HouseholdDataOwner & {
+  // Ends all access of each identity, on every device. Ending it again, or for
+  // an identity with none, does nothing.
+  readonly endAccessOf: (identities: readonly Identity[]) => Promise<void>;
 };
 
 // Every other module's owner, in the order deletion reaches them: the
@@ -44,8 +54,8 @@ export type HouseholdDataOwners = {
   // first, in order. Until the Household goes, it can still be found, so if
   // one of these fails, asking again finishes the job.
   readonly beforeHousehold: readonly HouseholdDataOwner[];
-  // Whatever lets someone in, which is Sessions. Deleted once the Household
-  // is gone, using the Household as loaded, so the person stays signed in to
-  // retry until there's nothing left to reach.
-  readonly afterHousehold: readonly HouseholdDataOwner[];
+  // Whatever lets someone in, which is Sessions. Ended once the Household is
+  // gone, for the identities the core decides (householdDeletionFor), so the
+  // person stays signed in to retry until there's nothing left to reach.
+  readonly afterHousehold: readonly HouseholdAccessOwner[];
 };

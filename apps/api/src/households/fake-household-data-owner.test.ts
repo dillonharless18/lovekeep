@@ -1,12 +1,15 @@
 import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 
-describeHouseholdDataOwner("in-memory fake", async () => {
-  const owner = makeFakeHouseholdDataOwner("notes");
-  return {
-    owner,
-    keepDataFor: async (household) => owner.store(household.id, ["Plan a weekend away"]),
-    holdsDataFor: async (household) => owner.holds(household.id) !== undefined,
-    emptySection: null,
-  };
-});
+describeHouseholdDataOwner(
+  "in-memory fake",
+  async () => {
+    const owner = makeFakeHouseholdDataOwner("notes");
+    return {
+      owner,
+      keepDataFor: async (household) => owner.store(household.id, "Plan a weekend away"),
+      holdsDataFor: async (household) => owner.holds(household.id) !== undefined,
+    };
+  },
+  { empty: [] },
+);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import {
   afterHouseholdCreated,
+  householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -231,6 +232,37 @@ describe("afterHouseholdCreated", () => {
     expect(
       afterHouseholdCreated(err("identity-already-linked"), alexAndSam, alexIdentity),
     ).toEqual({ ok: false, error: "household-already-set-up" });
+  });
+});
+
+describe("householdDeletionFor", () => {
+  const jordanIdentity: Identity = { provider: "apple", subject: "apple-jordan" };
+
+  it("deletes the Household, then ends the access of every linked Member", () => {
+    const alexAndJordan: Household = {
+      ...alexAndSam,
+      members: [
+        { id: alexId, name: "Alex", identity: alexIdentity },
+        { id: samId, name: "Sam" },
+        { id: robinId, name: "Jordan", identity: jordanIdentity },
+      ],
+    };
+
+    expect(householdDeletionFor(alexAndJordan, alexIdentity)).toEqual({
+      household: alexAndJordan,
+      endAccessOf: [alexIdentity, jordanIdentity],
+      outcome: { ok: true, value: undefined },
+    });
+  });
+
+  // An earlier deletion removed the Household but stopped before ending
+  // access, or there never was one.
+  it("ends only the caller's own access when there's no Household, and says so", () => {
+    expect(householdDeletionFor(undefined, alexIdentity)).toEqual({
+      household: undefined,
+      endAccessOf: [alexIdentity],
+      outcome: { ok: false, error: "household-not-set-up" },
+    });
   });
 });
 

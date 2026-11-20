@@ -13,6 +13,7 @@ import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
   afterHouseholdCreated,
+  householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -77,22 +78,28 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
   // Deletes the Household and everything every module keeps for it, for real:
   // the Household's data, then the Household, then its Members' sessions.
   // Until the Household goes it can still be found, and until the sessions go
-  // the person is still signed in, so a deletion that fails part-way can be
-  // asked for again and finishes the job.
+  // the caller is still signed in. A retry after a failure part-way finishes
+  // the job: if the Household is already gone, it still ends the caller's own
+  // sessions. Other Members' sessions can't be found by then, so only the
+  // first attempt ends them (see householdDeletionFor).
   deleteHouseholdFor: async (
     identity: Identity,
   ): Promise<Result<void, HouseholdErrors["delete"]>> => {
-    const household = await deps.householdsRepository.findByIdentity(identity);
-    if (!household) return err("household-not-set-up");
+    const deletion = householdDeletionFor(
+      await deps.householdsRepository.findByIdentity(identity),
+      identity,
+    );
 
-    for (const owner of deps.dataOwners.beforeHousehold) {
-      await owner.deleteHouseholdData(household);
+    if (deletion.household) {
+      for (const owner of deps.dataOwners.beforeHousehold) {
+        await owner.deleteHouseholdData(deletion.household);
+      }
+      await deps.householdsRepository.deleteHousehold(deletion.household.id);
     }
-    await deps.householdsRepository.deleteHousehold(household.id);
     for (const owner of deps.dataOwners.afterHousehold) {
-      await owner.deleteHouseholdData(household);
+      await owner.endAccessOf(deletion.endAccessOf);
     }
-    return ok(undefined);
+    return deletion.outcome;
   },
 
   exportHouseholdFor: async (
@@ -104,7 +111,9 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     const sections: ExportSection[] = [];
     const { beforeHousehold, afterHousehold } = deps.dataOwners;
     for (const { module, exportHouseholdData } of [...beforeHousehold, ...afterHousehold]) {
-      if (exportHouseholdData) sections.push({ module, data: await exportHouseholdData(household) });
+      if (exportHouseholdData) {
+        sections.push({ module, data: await exportHouseholdData(household, identity) });
+      }
     }
     return ok(toHouseholdExport({ household, exportedAt: deps.clock.now(), sections }));
   },

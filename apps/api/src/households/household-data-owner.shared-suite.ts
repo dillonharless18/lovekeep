@@ -1,5 +1,6 @@
 import { HouseholdId, MemberId, type JsonValue } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 import type { HouseholdDataOwner } from "./ports";
 
@@ -12,20 +13,19 @@ export type HouseholdDataOwnerSubject = {
   readonly keepDataFor: (household: Household) => Promise<void>;
   // Whether the module still keeps anything at all for the Household.
   readonly holdsDataFor: (household: Household) => Promise<boolean>;
-  // The module's export section for a Household it keeps nothing for, such
-  // as [] for a list. Left out by a module with no export section.
-  readonly emptySection?: JsonValue;
 };
+
+// Whether the module writes an export section, and if so, the section for a
+// Household it keeps nothing for, such as [] for a list.
+export type ExportSectionContract = { readonly empty: JsonValue } | "none";
+
+const alex: Identity = { provider: "apple", subject: "apple-alex" };
 
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
   members: [
-    {
-      id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
-      name: "Alex",
-      identity: { provider: "apple", subject: "apple-alex" },
-    },
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", identity: alex },
     { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
   ],
 };
@@ -45,10 +45,12 @@ const jordanAndRiley: Household = {
 
 // The contract every HouseholdDataOwner keeps, described once. Each module
 // that plugs into Household deletion and export runs it against its own
-// owner (see docs/software-architecture.md, section 6).
+// owner, over the fake and over the real adapter (see
+// docs/software-architecture.md, section 6).
 export const describeHouseholdDataOwner = (
   name: string,
   makeSubject: () => Promise<HouseholdDataOwnerSubject>,
+  exportSection: ExportSectionContract,
 ) => {
   describe(`HouseholdDataOwner: ${name}`, () => {
     it("keeps nothing for a deleted Household, and leaves other Households' data alone", async () => {
@@ -74,26 +76,35 @@ export const describeHouseholdDataOwner = (
       expect(await holdsDataFor(alexAndSam)).toBe(false);
     });
 
-    it("exports an empty section for a Household once it's deleted", async () => {
-      const { owner, keepDataFor, emptySection } = await makeSubject();
-      await keepDataFor(alexAndSam);
+    if (exportSection === "none") {
+      it("writes no export section", async () => {
+        const { owner } = await makeSubject();
 
-      await owner.deleteHouseholdData(alexAndSam);
+        expect(owner.exportHouseholdData).toBeUndefined();
+      });
+    } else {
+      // The section as Alex, the linked Member who asks, sees it.
+      const exportFor = async (owner: HouseholdDataOwner, household: Household) => {
+        if (!owner.exportHouseholdData) throw new Error(`${name} writes no export section`);
+        return owner.exportHouseholdData(household, alex);
+      };
 
-      expect(await owner.exportHouseholdData?.(alexAndSam)).toEqual(emptySection);
-    });
+      it("exports what it keeps, and only for that Household", async () => {
+        const { owner, keepDataFor } = await makeSubject();
+        await keepDataFor(alexAndSam);
 
-    it("exports what it keeps, and only for that Household", async () => {
-      const { owner, keepDataFor, emptySection } = await makeSubject();
-      await keepDataFor(alexAndSam);
+        expect(await exportFor(owner, alexAndSam)).not.toEqual(exportSection.empty);
+        expect(await exportFor(owner, jordanAndRiley)).toEqual(exportSection.empty);
+      });
 
-      if (!owner.exportHouseholdData) {
-        // No export section, so no empty one either.
-        expect(emptySection).toBeUndefined();
-        return;
-      }
-      expect(await owner.exportHouseholdData(alexAndSam)).not.toEqual(emptySection);
-      expect(await owner.exportHouseholdData(jordanAndRiley)).toEqual(emptySection);
-    });
+      it("exports an empty section for a Household once it's deleted", async () => {
+        const { owner, keepDataFor } = await makeSubject();
+        await keepDataFor(alexAndSam);
+
+        await owner.deleteHouseholdData(alexAndSam);
+
+        expect(await exportFor(owner, alexAndSam)).toEqual(exportSection.empty);
+      });
+    }
   });
 };

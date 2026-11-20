@@ -24,10 +24,11 @@ const makeTestKin = (seed: readonly Household[] = []) => {
   for (const identity of [alex, jordan, robin]) {
     identityVerifier.register(`${identity.subject}-token`, identity);
   }
+  const sessionsRepository = makeFakeSessionsRepository();
   const sessions = makeSessions({
     identityVerifier,
     tokenGenerator: makeFakeTokenGenerator(),
-    sessionsRepository: makeFakeSessionsRepository(),
+    sessionsRepository,
   });
   const notes = makeFakeHouseholdDataOwner("notes");
   const householdsRepository = makeFakeHouseholdsRepository(seed);
@@ -49,7 +50,7 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     return signedIn.value.sessionToken;
   };
 
-  return { households, householdsRepository, sessions, notes, signIn };
+  return { households, householdsRepository, sessions, sessionsRepository, notes, signIn };
 };
 
 const setup = {
@@ -175,8 +176,8 @@ describe("deleteHouseholdFor", () => {
     const { households, notes } = makeTestKin();
     await households.setUpHousehold(alex, setup);
     const jordansHousehold = await households.setUpHousehold(jordan, jordanAndRiley);
-    notes.store(householdId, ["Plan a weekend away"]);
-    notes.store(secondHouseholdId, ["Fix the gate"]);
+    notes.store(householdId, "Plan a weekend away");
+    notes.store(secondHouseholdId, "Fix the gate");
 
     expect(await households.deleteHouseholdFor(alex)).toEqual({ ok: true, value: undefined });
 
@@ -217,7 +218,7 @@ describe("deleteHouseholdFor", () => {
   it("leaves the Household in place when a module fails part-way, so deleting again finishes", async () => {
     const { households, notes } = makeTestKin();
     const created = await households.setUpHousehold(alex, setup);
-    notes.store(householdId, ["Plan a weekend away"]);
+    notes.store(householdId, "Plan a weekend away");
     notes.simulateOutage(new Error("notes store unreachable"));
 
     await expect(households.deleteHouseholdFor(alex)).rejects.toThrow("unreachable");
@@ -238,7 +239,7 @@ describe("deleteHouseholdFor", () => {
     const { households, householdsRepository, sessions, notes, signIn } = makeTestKin();
     const sessionToken = await signIn(alex);
     await households.setUpHousehold(alex, setup);
-    notes.store(householdId, ["Plan a weekend away"]);
+    notes.store(householdId, "Plan a weekend away");
     householdsRepository.simulateDeleteOutage(new Error("database unreachable"));
 
     await expect(households.deleteHouseholdFor(alex)).rejects.toThrow("unreachable");
@@ -262,10 +263,40 @@ describe("deleteHouseholdFor", () => {
     });
   });
 
-  it("reports household-not-set-up before setup", async () => {
-    expect(await makeTestHouseholds().deleteHouseholdFor(alex)).toEqual({
+  // The Household is gone by the time sessions end, so a retry can't find
+  // it. It still ends the caller's own sessions.
+  it("ends every one of the caller's sessions on a retry after ending them failed", async () => {
+    const { households, sessions, sessionsRepository, signIn } = makeTestKin();
+    const alexsPhone = await signIn(alex);
+    const alexsTablet = await signIn(alex);
+    await households.setUpHousehold(alex, setup);
+    sessionsRepository.simulateOutage(new Error("sessions store unreachable"));
+    await expect(households.deleteHouseholdFor(alex)).rejects.toThrow("unreachable");
+    sessionsRepository.simulateOutage(undefined);
+
+    const fromTablet = await sessions.identityFor(alexsTablet);
+    if (!fromTablet.ok) throw new Error(fromTablet.error);
+    expect(await households.deleteHouseholdFor(fromTablet.value)).toEqual({
       ok: false,
       error: "household-not-set-up",
+    });
+
+    for (const ended of [alexsPhone, alexsTablet]) {
+      expect(await sessions.identityFor(ended)).toEqual({ ok: false, error: "unknown-session" });
+    }
+  });
+
+  it("reports household-not-set-up before setup, and signs the caller out", async () => {
+    const { households, sessions, signIn } = makeTestKin();
+    const sessionToken = await signIn(alex);
+
+    expect(await households.deleteHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+    expect(await sessions.identityFor(sessionToken)).toEqual({
+      ok: false,
+      error: "unknown-session",
     });
   });
 });
@@ -275,8 +306,8 @@ describe("exportHouseholdFor", () => {
     const { households, notes } = makeTestKin();
     await households.setUpHousehold(alex, setup);
     await households.setUpHousehold(jordan, jordanAndRiley);
-    notes.store(householdId, ["Plan a weekend away"]);
-    notes.store(secondHouseholdId, ["Fix the gate"]);
+    notes.store(householdId, "Plan a weekend away");
+    notes.store(secondHouseholdId, "Fix the gate");
 
     expect(await households.exportHouseholdFor(alex)).toEqual({
       ok: true,
@@ -293,6 +324,32 @@ describe("exportHouseholdFor", () => {
         // Sessions keeps nothing the Household would keep, so has no section.
         sections: { notes: ["Plan a weekend away"] },
       },
+    });
+  });
+
+  it("gives each module the Member who asked, so a section leaves out what's private to another", async () => {
+    // Setup links only its creator, so this Household of two linked Members
+    // is seeded.
+    const alexAndJordan: Household = {
+      id: householdId,
+      language: "en",
+      members: [
+        { id: yourMemberId, name: "Alex", identity: alex },
+        { id: partnerMemberId, name: "Jordan", identity: jordan },
+      ],
+    };
+    const { households, notes } = makeTestKin([alexAndJordan]);
+    notes.store(householdId, "Plan a weekend away");
+    notes.store(householdId, "Anniversary surprise", { privateTo: jordan });
+
+    const alexsExport = await households.exportHouseholdFor(alex);
+    const jordansExport = await households.exportHouseholdFor(jordan);
+
+    expect(alexsExport.ok && alexsExport.value.sections).toEqual({
+      notes: ["Plan a weekend away"],
+    });
+    expect(jordansExport.ok && jordansExport.value.sections).toEqual({
+      notes: ["Plan a weekend away", "Anniversary surprise"],
     });
   });
 

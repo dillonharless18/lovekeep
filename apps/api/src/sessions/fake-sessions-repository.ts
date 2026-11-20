@@ -37,7 +37,8 @@ export const makeFakeSessionsRepository = () => {
 
   return {
     ...repository,
-    simulateOutage: (error: Error) => {
+    // undefined ends the outage.
+    simulateOutage: (error: Error | undefined) => {
       outage = error;
     },
   };
