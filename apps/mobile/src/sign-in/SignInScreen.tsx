@@ -21,8 +21,11 @@ export const SignInScreen = () => {
 
   useEffect(() => {
     for (const [provider, providerSignIn] of Object.entries(signInWith)) {
+      // A provider that can't say whether it's available counts as
+      // unavailable, so the screen never waits on it.
       providerSignIn
         .isAvailable()
+        .catch(() => false)
         .then((available) => setAvailability((known) => ({ ...known, [provider]: available })));
     }
   }, [signInWith]);

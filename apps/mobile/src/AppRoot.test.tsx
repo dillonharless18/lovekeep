@@ -14,16 +14,15 @@ import { initI18n } from "./i18n";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
-import { unavailableSignIn } from "./sign-in/unavailable-sign-in";
 
 beforeAll(async () => {
   await initI18n("en");
 });
 
-const alexSignsIn = makeFakeSignIn(
-  "apple",
-  ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
-);
+const alexSignsIn = makeFakeSignIn("apple", {
+  outcomes: [ok({ identityToken: "alex-apple-token", givenName: "Alex" })],
+});
+const googleUnavailable = makeFakeSignIn("google", { available: false });
 
 // Unless a test says otherwise, Alex signs in with Apple, Google isn't on
 // offer, and the share sheet is faked (a test can bring its own fake to read).
@@ -41,7 +40,7 @@ const renderApp = ({
         deps={{
           ...deps,
           exportSharer,
-          signInWith: { apple: alexSignsIn, google: unavailableSignIn, ...signInWith },
+          signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
     ),
@@ -131,11 +130,12 @@ describe("a new user", () => {
   it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
     const api = apiKnowingAlex();
     // Apple shares the name on the first sign-in only.
-    const appleSignIn = makeFakeSignIn(
-      "apple",
-      ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
-      ok({ identityToken: "alex-apple-token" }),
-    );
+    const appleSignIn = makeFakeSignIn("apple", {
+      outcomes: [
+        ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
+        ok({ identityToken: "alex-apple-token" }),
+      ],
+    });
     await renderApp({
       api,
       signInWith: { apple: appleSignIn },
@@ -170,7 +170,7 @@ describe("a new user", () => {
     const sessionStore = makeFakeSessionStore();
     await renderApp({
       api: apiKnowingAlex(),
-      signInWith: { apple: makeFakeSignIn("apple", err("failed")) },
+      signInWith: { apple: makeFakeSignIn("apple", { outcomes: [err("failed")] }) },
       sessionStore,
     });
 
@@ -344,10 +344,10 @@ describe("a partner's data", () => {
 });
 
 describe("signing in with Google", () => {
-  const alexSignsInWithGoogle = makeFakeSignIn(
-    "google",
-    ok({ identityToken: "alex-google-token", givenName: "Alex" }),
-  );
+  const alexSignsInWithGoogle = makeFakeSignIn("google", {
+    outcomes: [ok({ identityToken: "alex-google-token", givenName: "Alex" })],
+  });
+  const appleUnavailable = makeFakeSignIn("apple", { available: false });
 
   const apiKnowingAlexOnGoogle = () => {
     const api = makeFakeKinApi();
@@ -404,23 +404,29 @@ describe("signing in with Google", () => {
   });
 
   it("offers only Apple where Google sign-in isn't available, such as Expo Go", async () => {
-    await openSignIn({ google: unavailableSignIn });
+    await openSignIn({ google: googleUnavailable });
 
     expect(await screen.findByRole("button", { name: "Sign in with Apple" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
     expect(screen.queryByText(/isn't available/)).not.toBeOnTheScreen();
   });
 
-  it("offers Google alone where Apple sign-in isn't available", async () => {
-    await openSignIn({ apple: unavailableSignIn, google: alexSignsInWithGoogle });
+  it("doesn't offer Google where Apple sign-in isn't available", async () => {
+    await openSignIn({ apple: appleUnavailable, google: alexSignsInWithGoogle });
 
-    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Sign in with Apple" })).not.toBeOnTheScreen();
-    expect(screen.queryByText(/isn't available/)).not.toBeOnTheScreen();
+    expect(await screen.findByText("Sign-in isn't available on this device.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
+  });
+
+  it("treats a provider whose availability check fails as unavailable", async () => {
+    await openSignIn({ google: makeFakeSignIn("google", { available: "check-fails" }) });
+
+    expect(await screen.findByRole("button", { name: "Sign in with Apple" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
   });
 
   it("says sign-in isn't available when neither provider is", async () => {
-    await openSignIn({ apple: unavailableSignIn, google: unavailableSignIn });
+    await openSignIn({ apple: appleUnavailable, google: googleUnavailable });
 
     expect(await screen.findByText("Sign-in isn't available on this device.")).toBeOnTheScreen();
   });
@@ -428,7 +434,7 @@ describe("signing in with Google", () => {
   it("is told when Google sign-in fails, and stays signed out", async () => {
     const sessionStore = makeFakeSessionStore();
     await openSignIn(
-      { google: makeFakeSignIn("google", err("failed")) },
+      { google: makeFakeSignIn("google", { outcomes: [err("failed")] }) },
       apiKnowingAlexOnGoogle(),
       sessionStore,
     );

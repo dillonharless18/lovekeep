@@ -41,8 +41,8 @@ const nativeGoogleSignIn = (): ProviderSignIn => {
 const signInWith: Deps["signInWith"] =
   process.env.EXPO_PUBLIC_FAKE_SIGN_IN === "1"
     ? {
-        apple: makeFakeSignIn("apple", ok({ identityToken: DEV_IDENTITY_TOKENS.apple })),
-        google: makeFakeSignIn("google", ok({ identityToken: DEV_IDENTITY_TOKENS.google })),
+        apple: makeFakeSignIn("apple", { outcomes: [ok({ identityToken: DEV_IDENTITY_TOKENS.apple })] }),
+        google: makeFakeSignIn("google", { outcomes: [ok({ identityToken: DEV_IDENTITY_TOKENS.google })] }),
       }
     : { apple: expoAppleSignIn, google: nativeGoogleSignIn() };
 

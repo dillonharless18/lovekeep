@@ -17,10 +17,10 @@ describe("providersToOffer", () => {
       kind: "offer",
       providers: ["apple"],
     });
-    expect(providersToOffer({ apple: false, google: true })).toEqual({
-      kind: "offer",
-      providers: ["google"],
-    });
+  });
+
+  it("never offers Google without Apple, which the App Store requires alongside it", () => {
+    expect(providersToOffer({ apple: false, google: true })).toEqual({ kind: "none" });
   });
 
   it("says when no provider is available", () => {

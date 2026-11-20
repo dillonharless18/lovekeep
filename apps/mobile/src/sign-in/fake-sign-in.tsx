@@ -1,4 +1,4 @@
-import { type IdentityProvider, type Result } from "@kin/shared";
+import { err, type IdentityProvider, type Result } from "@kin/shared";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text } from "react-native";
 import type { ProviderSignInError } from "../session/core";
@@ -9,19 +9,28 @@ const labels = {
   google: "signIn.withGoogle",
 } as const satisfies Record<IdentityProvider, string>;
 
-// Answers sign-ins with the given outcomes in order, repeating the last one.
-// Tests use it, and so does the app's fake sign-in mode against the all-fakes
-// backend.
+type Outcome = Result<ProviderCredential, ProviderSignInError>;
+
+// A provider's sign-in for tests, and for the app's fake sign-in mode against
+// the all-fakes backend.
+// - `available`: whether this device can use the provider (default true);
+//   "check-fails" makes asking the device fail.
+// - `outcomes`: the answers to sign-ins, in order, repeating the last one.
 export const makeFakeSignIn = (
   provider: IdentityProvider,
-  first: Result<ProviderCredential, ProviderSignInError>,
-  ...later: Result<ProviderCredential, ProviderSignInError>[]
+  options: {
+    readonly available?: boolean | "check-fails";
+    readonly outcomes?: readonly [Outcome, ...Outcome[]];
+  } = {},
 ): ProviderSignIn => {
-  const outcomes = [first, ...later];
+  const { available = true, outcomes = [err("failed")] } = options;
   let attempts = 0;
   return {
-    isAvailable: async () => true,
-    signIn: async () => outcomes[Math.min(attempts++, outcomes.length - 1)] ?? first,
+    isAvailable: async () => {
+      if (available === "check-fails") throw new Error(`${provider} availability check failed`);
+      return available;
+    },
+    signIn: async () => outcomes[Math.min(attempts++, outcomes.length - 1)] ?? outcomes[0],
     Button: ({ onPress }) => {
       const { t } = useTranslation();
       return (
