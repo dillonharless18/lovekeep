@@ -53,6 +53,8 @@ export type NewMember = z.infer<typeof NewMember>;
 // "You" is the signed-in Member; the other Members follow in this order.
 export const HouseholdSetup = z.object({
   yourName: MemberName,
+  // Where your calendar invites go.
+  yourEmail: Email.optional(),
   otherMembers: z.array(NewMember).min(MIN_MEMBERS - 1).max(MAX_MEMBERS - 1).readonly(),
   language: Language,
 });
