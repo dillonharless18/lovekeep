@@ -1,5 +1,10 @@
 import { StyleSheet } from "react-native";
 
+export const colors = {
+  // Errors, and actions that can't be undone, such as deleting everything.
+  destructive: "#b00020",
+} as const;
+
 export const ui = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 24, gap: 16 },
@@ -7,7 +12,7 @@ export const ui = StyleSheet.create({
   heading: { fontSize: 20, fontWeight: "600", marginTop: 8 },
   body: { fontSize: 17, lineHeight: 24 },
   hint: { fontSize: 15, lineHeight: 20, color: "#666" },
-  error: { fontSize: 15, color: "#b00020" },
+  error: { fontSize: 15, color: colors.destructive },
   label: { fontSize: 15, fontWeight: "600" },
   input: {
     borderWidth: 1,

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../session/SessionProvider";
-import { ui } from "../ui/styles";
+import { colors, ui } from "../ui/styles";
 
 type Problem = "common.unreachable" | "yourData.shareFailed";
 
@@ -22,9 +22,13 @@ export const YourDataScreen = () => {
   const run = async (call: () => Promise<Result<void, "unreachable" | "share-failed">>) => {
     setBusy(true);
     setProblem(undefined);
-    const result = await call();
-    setBusy(false);
-    if (!result.ok) setProblem(problemFor(result.error));
+    try {
+      const result = await call();
+      if (!result.ok) setProblem(problemFor(result.error));
+    } finally {
+      // Even if the call throws, the buttons work again.
+      setBusy(false);
+    }
   };
 
   return (
@@ -104,8 +108,8 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#b00020",
+    borderColor: colors.destructive,
   },
-  destructive: { backgroundColor: "#b00020" },
+  destructive: { backgroundColor: colors.destructive },
   cancel: { alignItems: "center", paddingVertical: 8 },
 });

@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { exportFileFor } from "./core";
+import { exportFileFor, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -26,4 +26,17 @@ describe("exportFileFor", () => {
   it("is laid out for a person to read, one value per line", () => {
     expect(exportFileFor(exported).contents).toContain('\n  "exportedAt": "2026-11-01T09:30:00.000Z",\n');
   });
+});
+
+describe("isExportFileName", () => {
+  it("recognises the files exportFileFor names", () => {
+    expect(isExportFileName(exportFileFor(exported).name)).toBe(true);
+  });
+
+  it.each(["kin-export-2026-11-01.json.tmp", "notes.json", "kin-export-latest.json", "x-kin-export-2026-11-01.json"])(
+    "leaves other files alone: %s",
+    (name) => {
+      expect(isExportFileName(name)).toBe(false);
+    },
+  );
 });
