@@ -47,6 +47,22 @@ export const describeSessionsRepository = (
       expect(await repository.findIdentity("sam-phone")).toEqual(sam);
     });
 
+    // Deleting a Household is retried after a failure, so ending sessions
+    // again, or for an identity that has none, is fine.
+    it("ends sessions again, and for an identity with none, without complaint", async () => {
+      const repository = await makeRepository();
+      const sam = { provider: "apple", subject: "apple-sam" } as const;
+      await repository.save("sam-phone", sam);
+      await repository.save("alex-phone", alex);
+
+      await repository.endSessionsOf(alex);
+      await repository.endSessionsOf(alex);
+      await repository.endSessionsOf({ provider: "apple", subject: "apple-never-signed-in" });
+
+      expect(await repository.findIdentity("alex-phone")).toBeUndefined();
+      expect(await repository.findIdentity("sam-phone")).toEqual(sam);
+    });
+
     it("finds nothing for a token it never issued", async () => {
       const repository = await makeRepository();
       await repository.save("token-for-alex", alex);
