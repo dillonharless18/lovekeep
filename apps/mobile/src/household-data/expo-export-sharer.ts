@@ -1,0 +1,25 @@
+import { err, ok } from "@kin/shared";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import type { ExportSharer } from "./ports";
+
+// Writes the file to the app's cache, opens the iOS share sheet on it, then
+// deletes it once the sheet closes: the export holds everything about the
+// Household, so no copy stays behind unless the person saves one.
+export const expoExportSharer: ExportSharer = {
+  share: async ({ name, contents }) => {
+    if (!(await Sharing.isAvailableAsync())) return err("share-failed");
+    const file = new File(Paths.cache, name);
+    try {
+      file.create({ overwrite: true });
+      await file.write(contents);
+      // public.json makes iOS offer apps that open JSON; mimeType covers Android.
+      await Sharing.shareAsync(file.uri, { UTI: "public.json", mimeType: "application/json" });
+      return ok(undefined);
+    } catch {
+      return err("share-failed");
+    } finally {
+      if (file.exists) file.delete();
+    }
+  },
+};

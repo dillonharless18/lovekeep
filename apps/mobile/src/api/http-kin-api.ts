@@ -1,4 +1,11 @@
-import { HouseholdView, err, ok, SignInResponse, type Result } from "@kin/shared";
+import {
+  HouseholdExport,
+  HouseholdView,
+  err,
+  ok,
+  SignInResponse,
+  type Result,
+} from "@kin/shared";
 import type { z } from "zod";
 import type { KinApi } from "./ports";
 
@@ -75,5 +82,21 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       422: "member-not-in-household",
       // 403 email-owned-by-member needs a second linked Member, which arrives
       // with v2's partner invite, along with a shared-suite case for it.
+    }),
+
+  // 204 with no body. No content-type either: the API refuses an empty JSON body.
+  deleteHousehold: async (sessionToken) => {
+    const sent = await send(
+      `${baseUrl}/household`,
+      { ...withSession(sessionToken), method: "DELETE" },
+      { 401: "signed-out", 404: "household-not-set-up" },
+    );
+    return sent.ok ? ok(undefined) : sent;
+  },
+
+  exportHousehold: (sessionToken) =>
+    request(`${baseUrl}/household/export`, withSession(sessionToken), HouseholdExport, {
+      401: "signed-out",
+      404: "household-not-set-up",
     }),
 });

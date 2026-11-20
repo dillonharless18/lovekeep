@@ -10,6 +10,8 @@ export type LoadHouseholdError = HouseholdErrors["get"] | RequestFailure;
 export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
 export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
+export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
+export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure;
 
 // Why Apple's own sign-in sheet didn't produce a credential.
 export type AppleSignInError = "cancelled" | "failed";
@@ -102,6 +104,32 @@ export const afterHouseholdSaved = (
       return { kind: "check", sessionToken };
   }
 };
+
+// A call about an existing Household that didn't work. No Household there
+// means the screen is out of date: check again.
+const afterHouseholdCallFailed = (
+  sessionToken: string,
+  error: DeleteHouseholdError | ExportHouseholdError,
+): SessionDecision => {
+  switch (error) {
+    case "unreachable":
+      return { kind: "stay", problem: "unreachable" };
+    case "signed-out":
+      return { kind: "sign-out" };
+    case "household-not-set-up":
+      return { kind: "check", sessionToken };
+  }
+};
+
+export const afterExportFailed = afterHouseholdCallFailed;
+
+// After asking Kin to delete the Household. Once it's gone, the API has ended
+// this session too, so the device signs out and starts again at onboarding.
+export const afterHouseholdDeleted = (
+  sessionToken: string,
+  deleted: Result<void, DeleteHouseholdError>,
+): SessionDecision =>
+  deleted.ok ? { kind: "sign-out" } : afterHouseholdCallFailed(sessionToken, deleted.error);
 
 // After Kin accepts a sign-in: check where the new session stands, taking the
 // name along for the setup screen.

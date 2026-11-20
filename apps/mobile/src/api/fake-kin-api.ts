@@ -19,6 +19,8 @@ export const makeFakeKinApi = () => {
   let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
   const cannotReach = (call: keyof KinApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
+  // The time every export is stamped with.
+  const exportedAt = "2026-11-01T09:30:00.000Z";
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
@@ -92,6 +94,43 @@ export const makeFakeKinApi = () => {
       const updated: HouseholdView = { ...household, members: household.members.map(edit) };
       households.set(identity, updated);
       return ok(updated);
+    },
+
+    deleteHousehold: async (sessionToken) => {
+      if (cannotReach("deleteHousehold")) return err("unreachable");
+      const identity = sessions.get(sessionToken);
+      if (!identity) return err("signed-out");
+      if (!households.delete(identity)) return err("household-not-set-up");
+      // v1's fake Households have one linked Member, the caller, so ending
+      // their sessions ends every Member's.
+      for (const [token, owner] of [...sessions]) {
+        if (owner === identity) sessions.delete(token);
+      }
+      return ok(undefined);
+    },
+
+    // The real API adds a section for each module that keeps Household data;
+    // so far none does beyond the Household itself.
+    exportHousehold: async (sessionToken) => {
+      if (cannotReach("exportHousehold")) return err("unreachable");
+      const identity = sessions.get(sessionToken);
+      if (!identity) return err("signed-out");
+      const household = households.get(identity);
+      if (!household) return err("household-not-set-up");
+      return ok({
+        exportedAt,
+        household: {
+          id: household.id,
+          language: household.language,
+          members: household.members.map(({ id, name, email, linked }) => ({
+            id,
+            name,
+            ...(email ? { email } : {}),
+            linked,
+          })),
+        },
+        sections: {},
+      });
     },
   };
 

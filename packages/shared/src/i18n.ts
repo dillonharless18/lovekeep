@@ -55,6 +55,24 @@ export const translations = {
     home: {
       welcome: "Welcome, {{you}} & {{partner}}",
       editHousehold: "Edit names",
+      yourData: "Your data",
+    },
+    yourData: {
+      title: "Your data",
+      exportTitle: "Export",
+      exportBody:
+        "Get everything Kin keeps for the two of you as one file, to save or send wherever you like.",
+      export: "Export our data",
+      shareFailed: "This phone couldn't share the file.",
+      deleteTitle: "Delete account",
+      deleteBody:
+        "Delete your account and everything Kin keeps for the two of you, on every phone.",
+      delete: "Delete account",
+      confirmTitle: "Delete everything?",
+      confirmBody:
+        "Your names and everything else in Kin are deleted for good, and this phone is signed out. This can't be undone. If you'd like a copy, export your data first.",
+      confirmDelete: "Delete everything",
+      cancel: "Cancel",
     },
   },
 } as const;
