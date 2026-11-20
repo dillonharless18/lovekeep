@@ -425,6 +425,16 @@ describe("signing in with Google", () => {
     expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
   });
 
+  it("offers no sign-in when Apple's availability check fails, Google included", async () => {
+    await openSignIn({
+      apple: makeFakeSignIn("apple", { available: "check-fails" }),
+      google: alexSignsInWithGoogle,
+    });
+
+    expect(await screen.findByText("Sign-in isn't available on this device.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
+  });
+
   it("says sign-in isn't available when neither provider is", async () => {
     await openSignIn({ apple: appleUnavailable, google: googleUnavailable });
 
