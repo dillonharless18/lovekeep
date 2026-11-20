@@ -8,7 +8,8 @@ const postgres = {
 };
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
-const GOOGLE_WEB_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
+// A second iOS client, such as a staging build's.
+const SECOND_GOOGLE_IOS_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
 
 describe("readConfig", () => {
   it("requires the adapters to be chosen explicitly", () => {
@@ -73,9 +74,9 @@ describe("readConfig", () => {
     expect(
       readConfig({
         ...postgres,
-        GOOGLE_AUDIENCES: `${GOOGLE_IOS_CLIENT}, ${GOOGLE_WEB_CLIENT}`,
+        GOOGLE_AUDIENCES: `${GOOGLE_IOS_CLIENT}, ${SECOND_GOOGLE_IOS_CLIENT}`,
       }),
-    ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT, GOOGLE_WEB_CLIENT] });
+    ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT, SECOND_GOOGLE_IOS_CLIENT] });
   });
 
   it.each(["development", "production"])(
