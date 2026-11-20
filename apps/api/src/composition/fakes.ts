@@ -29,10 +29,12 @@ export const composeWithFakes = (): ServerDeps => {
     sessionsRepository: makeFakeSessionsRepository(),
   });
 
+  const householdsRepository = makeFakeHouseholdsRepository();
+
   return {
     sessions,
     households: makeHouseholds({
-      householdsRepository: makeFakeHouseholdsRepository(),
+      householdsRepository,
       idGenerator: makeFakeIdGenerator(),
       // The real time: export documents carry it.
       clock: systemClock,

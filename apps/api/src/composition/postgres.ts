@@ -29,10 +29,12 @@ export const composeWithPostgres = async (config: {
     sessionsRepository: makePostgresSessionsRepository(db),
   });
 
+  const householdsRepository = makePostgresHouseholdsRepository(db);
+
   return {
     sessions,
     households: makeHouseholds({
-      householdsRepository: makePostgresHouseholdsRepository(db),
+      householdsRepository,
       idGenerator: makeCryptoIdGenerator(),
       clock: systemClock,
       dataOwners: householdDataOwners({ sessions }),
