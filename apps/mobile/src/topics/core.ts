@@ -2,6 +2,7 @@ import {
   err,
   NewTopic,
   ok,
+  type MemberId,
   type Result,
   type TopicErrors,
   type TopicId,
@@ -33,8 +34,9 @@ export type TopicProblem =
   | "topics.inboxFull"
   | "common.unreachable";
 
-// What typing a Topic and pressing Add comes to.
-export const newTopicFrom = (
+// What a typed Topic and its private switch come to, for adding a Topic or
+// saving an edit.
+export const topicFrom = (
   text: string,
   isPrivate: boolean,
 ): Result<NewTopic, "topics.textRequired" | "topics.textTooLong"> => {
@@ -42,6 +44,10 @@ export const newTopicFrom = (
   if (parsed.success) return ok(parsed.data);
   return err(parsed.error.issues.some(({ code }) => code === "too_big") ? "topics.textTooLong" : "topics.textRequired");
 };
+
+// Only a Topic's author decides whether it's private, so only they get the
+// switch.
+export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;
 
 // The inbox's order with one Topic moved a place up or down, or undefined
 // when it's already at that end.
@@ -72,13 +78,29 @@ export const withTopicRemoved = (topics: readonly TopicView[], id: TopicId) =>
 
 // What follows a Topic call that failed:
 // - stay: keep the screen, and tell the person
+// - load-failed: the inbox couldn't load, so offer to try again
 // - reload: the inbox changed since it was loaded, so load it again
 // - check-session: the session or the Household is gone, so the session
 //   finds out where the person belongs
 export type TopicsDecision =
   | { readonly kind: "stay"; readonly problem: "common.unreachable" | "topics.inboxFull" }
+  | { readonly kind: "load-failed" }
   | { readonly kind: "reload" }
   | { readonly kind: "check-session" };
+
+// After loading the inbox didn't work. Listing fails only for want of Kin, a
+// session or a Household.
+export const afterTopicsLoadFailed = (error: ListTopicsError): TopicsDecision => {
+  switch (error) {
+    case "unreachable":
+      return { kind: "load-failed" };
+    case "signed-out":
+    case "household-not-set-up":
+      return { kind: "check-session" };
+  }
+};
+
+// After a change to the inbox didn't work.
 
 export const afterTopicCallFailed = (error: TopicCallError): TopicsDecision => {
   switch (error) {

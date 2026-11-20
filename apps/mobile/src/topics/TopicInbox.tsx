@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { ui } from "../ui/styles";
+import { canChangePrivacy } from "./core";
 import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
 
 // A small text button, labelled for screen readers with the Topic it acts on.
@@ -101,8 +102,7 @@ const TopicRow = (props: {
           maxLength={MAX_TOPIC_LENGTH}
           autoFocus
         />
-        {/* Only its author decides whether a Topic is private. */}
-        {topic.author === props.you && (
+        {canChangePrivacy(topic, props.you) && (
           <PrivateSwitch
             label={t("topics.private")}
             value={editing.isPrivate}

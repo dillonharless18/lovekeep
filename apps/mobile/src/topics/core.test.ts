@@ -1,13 +1,16 @@
 import { MAX_TOPIC_LENGTH, MemberId, TopicId, type TopicView } from "@kin/shared";
 import {
   afterTopicCallFailed,
-  newTopicFrom,
+  afterTopicsLoadFailed,
+  canChangePrivacy,
+  topicFrom,
   orderAfterMoving,
   withTopicEdited,
   withTopicRemoved,
 } from "./core";
 
 const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
 const topic = (n: number, text: string): TopicView => ({
   id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
@@ -21,9 +24,9 @@ const daycare = topic(2, "Daycare costs");
 const swimming = topic(3, "Swim lessons");
 const inbox = [weekend, daycare, swimming];
 
-describe("newTopicFrom", () => {
+describe("topicFrom", () => {
   it("trims what was typed", () => {
-    expect(newTopicFrom("  Plan a weekend away ", true)).toEqual({
+    expect(topicFrom("  Plan a weekend away ", true)).toEqual({
       ok: true,
       value: { text: "Plan a weekend away", private: true },
     });
@@ -33,7 +36,14 @@ describe("newTopicFrom", () => {
     ["nothing typed", "   ", "topics.textRequired"],
     ["too much typed", "a".repeat(MAX_TOPIC_LENGTH + 1), "topics.textTooLong"],
   ] as const)("refuses %s", (_, text, problem) => {
-    expect(newTopicFrom(text, false)).toEqual({ ok: false, error: problem });
+    expect(topicFrom(text, false)).toEqual({ ok: false, error: problem });
+  });
+});
+
+describe("canChangePrivacy", () => {
+  it("lets only a Topic's author change whether it's private", () => {
+    expect(canChangePrivacy(weekend, alex)).toBe(true);
+    expect(canChangePrivacy(weekend, sam)).toBe(false);
   });
 });
 
@@ -58,6 +68,16 @@ describe("the inbox after a change", () => {
 
   it("drops a removed Topic", () => {
     expect(withTopicRemoved(inbox, daycare.id)).toEqual([weekend, swimming]);
+  });
+});
+
+describe("afterTopicsLoadFailed", () => {
+  it.each([
+    ["unreachable", { kind: "load-failed" }],
+    ["signed-out", { kind: "check-session" }],
+    ["household-not-set-up", { kind: "check-session" }],
+  ] as const)("after %s", (error, decision) => {
+    expect(afterTopicsLoadFailed(error)).toEqual(decision);
   });
 });
 

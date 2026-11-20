@@ -4,14 +4,16 @@ import { useDeps } from "../deps";
 import { useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
-  newTopicFrom,
+  afterTopicsLoadFailed,
   orderAfterMoving,
+  topicFrom,
   withTopicAdded,
   withTopicEdited,
   withTopicRemoved,
   type ListTopicsError,
   type TopicCallError,
   type TopicProblem,
+  type TopicsDecision,
 } from "./core";
 
 export type TopicInboxState = {
@@ -41,31 +43,50 @@ export const useTopicInbox = (): TopicInboxState => {
   const [problem, setProblem] = useState<TopicProblem>();
   const [busy, setBusy] = useState(false);
 
-  // The latest recheck, for the load that runs once per session: recheck
-  // itself changes with every session state.
-  const recheckRef = useRef(recheck);
-  useEffect(() => {
-    recheckRef.current = recheck;
-  }, [recheck]);
+  // The latest carryOut, for the load that runs once per session: carryOut
+  // changes with every session state, through recheck.
+  const carryOutRef = useRef<(decision: TopicsDecision) => Promise<void>>(async () => {});
 
-  // Listing fails only for want of Kin, a session or a Household.
-  const settleLoaded = useCallback(async (listed: Result<TopicInbox, ListTopicsError>) => {
-    if (listed.ok) {
-      setTopics(listed.value.topics);
-      return;
-    }
-    if (afterTopicCallFailed(listed.error).kind === "check-session") await recheckRef.current();
-    else setLoadFailed(true);
+  const settleListed = useCallback(async (listed: Result<TopicInbox, ListTopicsError>) => {
+    if (listed.ok) setTopics(listed.value.topics);
+    else await carryOutRef.current(afterTopicsLoadFailed(listed.error));
   }, []);
 
+  const listInbox = useCallback(
+    async () => settleListed(await api.listTopics(sessionToken)),
+    [api, sessionToken, settleListed],
+  );
+
+  // Carries out what the core decided after a failed call.
+  const carryOut = async (decision: TopicsDecision) => {
+    switch (decision.kind) {
+      case "stay":
+        setProblem(decision.problem);
+        return;
+      case "load-failed":
+        setLoadFailed(true);
+        return;
+      case "reload":
+        await listInbox();
+        return;
+      case "check-session":
+        await recheck();
+        return;
+    }
+  };
+
   useEffect(() => {
-    api.listTopics(sessionToken).then(settleLoaded);
-  }, [api, sessionToken, settleLoaded]);
+    carryOutRef.current = carryOut;
+  });
+
+  useEffect(() => {
+    api.listTopics(sessionToken).then(settleListed);
+  }, [api, sessionToken, settleListed]);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
-    await settleLoaded(await api.listTopics(sessionToken));
-  }, [api, sessionToken, settleLoaded]);
+    await listInbox();
+  }, [listInbox]);
 
   // Runs one call, then applies its result to the inbox, or carries out what
   // follows its failure.
@@ -78,33 +99,19 @@ export const useTopicInbox = (): TopicInboxState => {
       setProblem(undefined);
       try {
         const result = await call();
-        if (result.ok) {
-          setTopics((current) => apply(result.value, current ?? []));
-          return true;
-        }
-        const decision = afterTopicCallFailed(result.error);
-        switch (decision.kind) {
-          case "stay":
-            setProblem(decision.problem);
-            break;
-          case "reload":
-            await load();
-            break;
-          case "check-session":
-            await recheck();
-            break;
-        }
-        return false;
+        if (result.ok) setTopics((current) => apply(result.value, current ?? []));
+        else await carryOutRef.current(afterTopicCallFailed(result.error));
+        return result.ok;
       } finally {
         setBusy(false);
       }
     },
-    [load, recheck],
+    [],
   );
 
   const add = useCallback(
     async (text: string, isPrivate: boolean) => {
-      const topic = newTopicFrom(text, isPrivate);
+      const topic = topicFrom(text, isPrivate);
       if (!topic.ok) {
         setProblem(topic.error);
         return false;
@@ -119,7 +126,7 @@ export const useTopicInbox = (): TopicInboxState => {
   // Sends both values; the API writes only what differs.
   const edit = useCallback(
     async (id: TopicId, text: string, isPrivate: boolean) => {
-      const changes = newTopicFrom(text, isPrivate);
+      const changes = topicFrom(text, isPrivate);
       if (!changes.ok) {
         setProblem(changes.error);
         return false;
