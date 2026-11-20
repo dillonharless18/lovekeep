@@ -9,7 +9,8 @@ export type SignInOffer =
   // Still asking the device which providers it can use.
   | { readonly kind: "checking" }
   | { readonly kind: "offer"; readonly providers: readonly IdentityProvider[] }
-  // This device can use none of them.
+  // Nothing can be offered: Apple isn't available, and Google is never
+  // offered without it.
   | { readonly kind: "none" };
 
 export const providersToOffer = (
