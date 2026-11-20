@@ -23,17 +23,25 @@ beforeAll(async () => {
   });
 });
 
+// `expiresAt: null` leaves the token without an expiry.
 const googleToken = (
-  overrides: { issuer?: string; audience?: string; expiresAt?: string | number; key?: KeyPair } = {},
-) =>
-  new SignJWT({ email: "alex@gmail.com", email_verified: true })
+  overrides: {
+    issuer?: string;
+    audience?: string;
+    expiresAt?: string | number | null;
+    key?: KeyPair;
+  } = {},
+) => {
+  const token = new SignJWT({ email: "alex@gmail.com", email_verified: true })
     .setProtectedHeader({ alg: "RS256", kid: "google-key" })
     .setIssuer(overrides.issuer ?? "https://accounts.google.com")
     .setAudience(overrides.audience ?? KIN_CLIENT_ID)
     .setSubject("110169484474386276334")
-    .setIssuedAt()
-    .setExpirationTime(overrides.expiresAt ?? "10m")
-    .sign((overrides.key ?? googleKey).privateKey);
+    .setIssuedAt();
+  const expiresAt = overrides.expiresAt === undefined ? "10m" : overrides.expiresAt;
+  if (expiresAt !== null) token.setExpirationTime(expiresAt);
+  return token.sign((overrides.key ?? googleKey).privateKey);
+};
 
 const refused = { ok: false, error: "invalid-identity-token" };
 
@@ -58,6 +66,7 @@ describe("Google identity verifier", () => {
       () => googleToken({ audience: "999999999999-other.apps.googleusercontent.com" }),
     ],
     ["that has expired", () => googleToken({ expiresAt: Math.floor(Date.now() / 1000) - 60 })],
+    ["that never expires", () => googleToken({ expiresAt: null })],
   ])("refuses a token %s", async (_, makeToken) => {
     expect(await verifier.verify("google", await makeToken())).toEqual(refused);
   });
@@ -113,21 +122,6 @@ describe("Google identity verifier", () => {
     } finally {
       googleDown.close();
     }
-  });
-
-  it("refuses a token that never expires", async () => {
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256", kid: "google-key" })
-      .setIssuer("https://accounts.google.com")
-      .setAudience(KIN_CLIENT_ID)
-      .setSubject("110169484474386276334")
-      .setIssuedAt()
-      .sign(googleKey.privateKey);
-
-    expect(await verifier.verify("google", token)).toEqual({
-      ok: false,
-      error: "invalid-identity-token",
-    });
   });
 
   it("refuses something that isn't a token at all", async () => {
