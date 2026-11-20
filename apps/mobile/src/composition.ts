@@ -23,17 +23,13 @@ const apiUrl =
 // configured. Expo Go lacks the native module, and requiring the adapter
 // there would throw, so it's required only past these checks.
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const nativeGoogleSignIn = (): ProviderSignIn => {
   if (!googleIosClientId || Platform.OS !== "ios" || isRunningInExpoGo()) {
     return unavailableSignIn;
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only outside Expo Go
   const { makeNativeGoogleSignIn } = require("./sign-in/native-google-sign-in") as typeof import("./sign-in/native-google-sign-in");
-  return makeNativeGoogleSignIn({
-    iosClientId: googleIosClientId,
-    ...(googleWebClientId ? { webClientId: googleWebClientId } : {}),
-  });
+  return makeNativeGoogleSignIn({ iosClientId: googleIosClientId });
 };
 
 // EXPO_PUBLIC_FAKE_SIGN_IN=1 skips Apple and Google and signs in with the
