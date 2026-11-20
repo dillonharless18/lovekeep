@@ -239,6 +239,100 @@ export const describeKinApi = (
       },
     );
 
+    describe("the Meeting Schedule", () => {
+      // Every Tuesday at 19:00 New York time. These cases hold whatever the
+      // day: the HTTP adapter's API runs on the real clock.
+      const everyTuesday = {
+        cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+        time: "19:00",
+        timeZone: "America/New_York",
+      } as const;
+
+      const withSchedule = async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
+        if (!saved.ok) throw new Error(`setting the schedule failed: ${saved.error}`);
+        return { sessionToken, saved: saved.value };
+      };
+
+      it("has none until one is set, and none before setup", async () => {
+        const sessionToken = await signIn();
+
+        expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({
+          ok: false,
+          error: "household-not-set-up",
+        });
+        await setUpAlexAndSam(sessionToken);
+        expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({
+          ok: false,
+          error: "no-meeting-schedule",
+        });
+      });
+
+      it("sets the schedule, lists Tuesdays at 19:00, and sends the invite to Sam's email", async () => {
+        const { sessionToken, saved } = await withSchedule();
+
+        expect(saved.invites).toBe("sent");
+        expect(saved.schedule.upcoming.length).toBeGreaterThan(1);
+        for (const meeting of saved.schedule.upcoming) {
+          expect(meeting).toMatchObject({ time: "19:00", status: "scheduled" });
+          expect(new Date(`${meeting.date}T12:00:00Z`).getUTCDay()).toBe(2);
+        }
+        expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({ ok: true, value: saved.schedule });
+      });
+
+      it("says no invite went out when no Member has an email", async () => {
+        const sessionToken = await signIn();
+        await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, otherMembers: [{ name: "Sam" }] });
+
+        const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
+
+        expect(saved.ok && saved.value.invites).toBe("no-recipients");
+      });
+
+      it("skips the next Meeting, keeping it listed", async () => {
+        const { sessionToken, saved } = await withSchedule();
+        const [next] = saved.schedule.upcoming;
+
+        const skipped = await subject.api.changeOccurrence(sessionToken, next?.occurrence ?? "", { kind: "skip" });
+
+        expect(skipped.ok && skipped.value.schedule.upcoming[0]).toMatchObject({
+          occurrence: next?.occurrence,
+          status: "skipped",
+        });
+      });
+
+      it("refuses to change a day the schedule holds no Meeting on", async () => {
+        const { sessionToken, saved } = await withSchedule();
+        const [next] = saved.schedule.upcoming;
+        const dayAfter = new Date(`${next?.occurrence}T12:00:00Z`);
+        dayAfter.setUTCDate(dayAfter.getUTCDate() + 1);
+
+        expect(
+          await subject.api.changeOccurrence(sessionToken, dayAfter.toISOString().slice(0, 10), { kind: "skip" }),
+        ).toEqual({ ok: false, error: "not-an-occurrence" });
+      });
+
+      it("starts a Meeting now, and joins it when asked again", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        const started = await subject.api.startMeeting(sessionToken);
+        const again = await subject.api.startMeeting(sessionToken);
+
+        expect(started.ok && started.value.status).toBe("in-progress");
+        expect(again).toEqual(started);
+      });
+
+      it.each(["getMeetingSchedule", "startMeeting"] as const)(
+        "treats %s with a session token it never issued as signed out",
+        async (call) => {
+          expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
+        },
+      );
+    });
+
     it("can't edit before setup", async () => {
       expect(
         await subject.api.updateHousehold(await signIn(), {

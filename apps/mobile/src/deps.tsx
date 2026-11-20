@@ -13,6 +13,8 @@ export type Deps = {
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;
+  // The phone's IANA time zone, which a new Meeting Schedule is set in.
+  readonly deviceTimeZone: () => string;
 };
 
 const DepsContext = createContext<Deps | undefined>(undefined);

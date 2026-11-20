@@ -14,6 +14,7 @@ import HomeRoute from "./app/index";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
 import SignInRoute from "./app/sign-in";
+import ScheduleRoute from "./app/schedule";
 import YourDataRoute from "./app/your-data";
 import { AppRoot, type Deps } from "./AppRoot";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
@@ -32,13 +33,15 @@ const alexSignsIn = makeFakeSignIn("apple", {
 const googleUnavailable = makeFakeSignIn("google", { available: false });
 
 // Unless a test says otherwise, Alex signs in with Apple, Google isn't on
-// offer, and the share sheet is faked (a test can bring its own fake to read).
+// offer, the share sheet is faked (a test can bring its own fake to read),
+// and the phone is in New York.
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
+  deviceTimeZone = () => "America/New_York",
   signInWith,
   ...deps
-}: Omit<Deps, "exportSharer" | "signInWith"> &
-  Partial<Pick<Deps, "exportSharer">> & {
+}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone"> &
+  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone">> & {
     readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
   }) =>
   renderRouter({
@@ -47,6 +50,7 @@ const renderApp = ({
         deps={{
           ...deps,
           exportSharer,
+          deviceTimeZone,
           signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
@@ -56,6 +60,7 @@ const renderApp = ({
     setup: SetupRoute,
     index: HomeRoute,
     household: HouseholdRoute,
+    schedule: ScheduleRoute,
     "your-data": YourDataRoute,
   });
 
@@ -91,6 +96,7 @@ describe("a new user", () => {
 
     // Apple shared the name on this first sign-in, so it's filled in.
     expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText("Your email (optional)"), "alex@example.com");
     await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
     await fireEvent.changeText(
       screen.getByLabelText("Your partner's email (optional)"),
@@ -102,6 +108,7 @@ describe("a new user", () => {
     const sessionToken = await sessionStore.load();
     expect(sessionToken).toBeDefined();
     const household = await api.getHousehold(sessionToken ?? "");
+    expect(household.ok && household.value.members[0]?.email).toBe("alex@example.com");
     expect(household.ok && household.value.members[1]).toMatchObject({
       name: "Sam",
       email: "sam@example.com",
@@ -459,6 +466,146 @@ describe("signing in with Google", () => {
 
     expect(await screen.findByText("Sign in didn't work. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
+describe("the Meeting Schedule", () => {
+  // The fake API's clock: Sunday, November 1, 2026, 4:30 AM in New York.
+  const openSchedule = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Meeting schedule" }));
+  };
+
+  const everyOtherTuesday = {
+    cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+    time: "19:00",
+    timeZone: "America/New_York",
+  } as const;
+
+  const withSchedule = async () => {
+    const device = await signedInDevice({ withHousehold: true });
+    await device.api.setMeetingSchedule(device.sessionToken, everyOtherTuesday);
+    return device;
+  };
+
+  it("is set to every other Tuesday evening, in the phone's time zone, and lists the Meetings", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore, deviceTimeZone: () => "America/Chicago" });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("radio", { name: "Every 2 weeks" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Tuesday" }));
+    await fireEvent.changeText(screen.getByLabelText("Time (24-hour, like 19:30)"), "19:00");
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Tuesday, November 17, 2026 at 7:00 PM")).toBeOnTheScreen();
+    const saved = await api.getMeetingSchedule(sessionToken);
+    expect(saved.ok && saved.value.timeZone).toBe("America/Chicago");
+  });
+
+  it("asks to add emails when no one would get the calendar invite", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Add your emails under Edit names to get calendar invites.")).toBeOnTheScreen();
+  });
+
+  it("is told the calendar invites went out", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const household = await api.getHousehold(sessionToken);
+    const partner = household.ok ? household.value.members[1] : undefined;
+    await api.updateHousehold(sessionToken, { members: [{ id: partner!.id, email: "sam@example.com" }] });
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Calendar invites sent.")).toBeOnTheScreen();
+  });
+
+  it("asks again for a time it can't read", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.changeText(await screen.findByLabelText("Time (24-hour, like 19:30)"), "7pm");
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Please enter the time as hours and minutes, like 19:30.")).toBeOnTheScreen();
+  });
+
+  it("changes to the last Friday of every month", async () => {
+    const { api, sessionToken, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Change schedule" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Once a month" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Last" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Friday" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("The last Friday of every month at 7:00 PM")).toBeOnTheScreen();
+    const saved = await api.getMeetingSchedule(sessionToken);
+    expect(saved.ok && saved.value.cadence).toEqual({ kind: "monthly", week: "last", weekday: "friday" });
+  });
+
+  it("skips one week, then puts it back", async () => {
+    const { api, sessionToken, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Skip Tuesday, November 17, 2026 at 7:00 PM" }),
+    );
+
+    expect(await screen.findByText("Skipped")).toBeOnTheScreen();
+    const skipped = await api.getMeetingSchedule(sessionToken);
+    expect(skipped.ok && skipped.value.upcoming[1]?.status).toBe("skipped");
+    expect(skipped.ok && skipped.value.cadence).toEqual(everyOtherTuesday.cadence);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Put back Tuesday, November 17, 2026 at 7:00 PM" }));
+
+    await waitFor(() => expect(screen.queryByText("Skipped")).not.toBeOnTheScreen());
+  });
+
+  it("moves one week to another day and time", async () => {
+    const { api, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Move Tuesday, November 3, 2026 at 7:00 PM" }));
+    await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-11-04");
+    await fireEvent.changeText(screen.getByLabelText("New time (24-hour, like 19:30)"), "18:00");
+    await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
+
+    expect(await screen.findByText("Wednesday, November 4, 2026 at 6:00 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Moved")).toBeOnTheScreen();
+  });
+
+  it("is told when a Meeting can't move into the past", async () => {
+    const { api, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Move Tuesday, November 3, 2026 at 7:00 PM" }));
+    await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-10-30");
+    await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
+
+    expect(await screen.findByText("Pick a time that hasn't passed yet.")).toBeOnTheScreen();
+  });
+});
+
+describe("an unscheduled Meeting", () => {
+  it("starts from home, with no schedule needed", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
+
+    expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
+    expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ status: "in-progress" });
   });
 });
 

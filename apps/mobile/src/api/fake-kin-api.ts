@@ -1,13 +1,20 @@
 import {
+  changeOccurrence,
   EXPORTS_PER_MINUTE,
   HouseholdId,
   err,
   MAX_OPEN_TOPICS,
+  MeetingId,
   MemberId,
   ok,
+  setRecurrence,
+  toMeetingScheduleView,
   TopicId,
   type HouseholdView,
   type IdentityProvider,
+  type MeetingRecurrence,
+  type MeetingScheduleSaved,
+  type MeetingView,
   type MemberView,
   type TopicView,
   type Result,
@@ -17,8 +24,12 @@ import type { KinApi } from "./ports";
 
 // An in-memory stand-in for the Kin API, following the same rules: only
 // identity tokens registered for the provider they're sent as sign in, and
-// each session sees only its own Household.
-export const makeFakeKinApi = () => {
+// each session sees only its own Household. The Meeting Schedule follows
+// the shared rules, as of `now`.
+export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
+  const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
+  const schedules = new Map<string, MeetingRecurrence>(); // identity token → recurrence
+  const meetingsInProgress = new Map<string, MeetingView>(); // identity token → Meeting
   const identityTokens = new Map<string, IdentityProvider>();
   const sessions = new Map<string, string>(); // session token → identity token
   const households = new Map<string, HouseholdView>(); // identity token → Household
@@ -66,6 +77,13 @@ export const makeFakeKinApi = () => {
     return household ? ok({ identity: identity.value, household }) : err("household-not-set-up");
   };
 
+  // What the API answers after a change to the schedule: the calendar invite
+  // goes to every Member with an email.
+  const saved = (household: HouseholdView, recurrence: MeetingRecurrence): MeetingScheduleSaved => ({
+    schedule: toMeetingScheduleView(recurrence, now()),
+    invites: household.members.some(({ email }) => email) ? "sent" : "no-recipients",
+  });
+
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
       if (cannotReach("signIn")) return err("unreachable");
@@ -89,7 +107,13 @@ export const makeFakeKinApi = () => {
         id: HouseholdId.parse(nextUuid()),
         language: setup.language,
         members: [
-          { id: MemberId.parse(nextUuid()), name: setup.yourName, linked: true, you: true },
+          {
+            id: MemberId.parse(nextUuid()),
+            name: setup.yourName,
+            ...(setup.yourEmail ? { email: setup.yourEmail } : {}),
+            linked: true,
+            you: true,
+          },
           ...setup.otherMembers.map(({ name, email }) => ({
             id: MemberId.parse(nextUuid()),
             name,
@@ -138,6 +162,8 @@ export const makeFakeKinApi = () => {
       const identity = signedIn.value;
       const deleted = households.delete(identity);
       topicsBy.delete(identity);
+      schedules.delete(identity);
+      meetingsInProgress.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
       // their sessions ends every Member's. Like the API, it ends them even
       // when there's no Household left, as after a deletion cut short.
@@ -147,6 +173,8 @@ export const makeFakeKinApi = () => {
       return deleted ? ok(undefined) : err("household-not-set-up");
     },
 
+    // The real API adds a section for each module that keeps Household data,
+    // which the app doesn't read; the fake leaves them out.
     exportHousehold: async (sessionToken) => {
       const found = householdOf("exportHousehold", sessionToken);
       if (!found.ok) return found;
@@ -224,10 +252,53 @@ export const makeFakeKinApi = () => {
       topicsBy.set(identity, reordered);
       return ok({ topics: reordered });
     },
+
+    getMeetingSchedule: async (sessionToken) => {
+      const found = householdOf("getMeetingSchedule", sessionToken);
+      if (!found.ok) return found;
+      const recurrence = schedules.get(found.value.identity);
+      return recurrence ? ok(toMeetingScheduleView(recurrence, now())) : err("no-meeting-schedule");
+    },
+
+    setMeetingSchedule: async (sessionToken, setting) => {
+      const found = householdOf("setMeetingSchedule", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const recurrence = setRecurrence({ existing: schedules.get(identity), setting, now: now() });
+      schedules.set(identity, recurrence);
+      return ok(saved(household, recurrence));
+    },
+
+    changeOccurrence: async (sessionToken, occurrence, change) => {
+      const found = householdOf("changeOccurrence", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const existing = schedules.get(identity);
+      if (!existing) return err("no-meeting-schedule");
+      const changed = changeOccurrence(existing, occurrence, change, now());
+      if (!changed.ok) return changed;
+      schedules.set(identity, changed.value);
+      return ok(saved(household, changed.value));
+    },
+
+    startMeeting: async (sessionToken) => {
+      const found = householdOf("startMeeting", sessionToken);
+      if (!found.ok) return found;
+      const { identity } = found.value;
+      const meeting = meetingsInProgress.get(identity) ?? {
+        id: MeetingId.parse(nextUuid()),
+        status: "in-progress",
+        startedAt: now().toISOString(),
+      };
+      meetingsInProgress.set(identity, meeting);
+      return ok(meeting);
+    },
   };
 
   return {
     ...api,
+    // Whether the Household has a Meeting in progress.
+    meetingInProgress: (identityToken: string) => meetingsInProgress.get(identityToken),
     // In this fake an identity token stands for one person, so signing in
     // again with the same token is the same account signing in again.
     registerIdentityToken: (identityToken: string, provider: IdentityProvider) => {

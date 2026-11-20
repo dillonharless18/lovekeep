@@ -9,6 +9,7 @@ import {
 
 const filledIn: HouseholdFormValues = {
   yourName: "Alex",
+  yourEmail: "",
   partnerName: "Sam",
   partnerEmail: "sam@example.com",
   language: "en",
@@ -49,6 +50,13 @@ describe("setupFrom", () => {
     expect(setupFrom({ ...filledIn, partnerEmail: "  " })).toEqual({
       ok: true,
       value: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" },
+    });
+  });
+
+  it("keeps your own email, for your calendar invite", () => {
+    expect(setupFrom({ ...filledIn, yourEmail: "alex@example.com" })).toMatchObject({
+      ok: true,
+      value: { yourName: "Alex", yourEmail: "alex@example.com" },
     });
   });
 
@@ -98,6 +106,19 @@ describe("changesFrom", () => {
           { id: alexAndSam.partner.id, name: "Sam", email: null },
         ],
       },
+    });
+  });
+
+  it("sets your own email, and removes it when the field is emptied", () => {
+    const withEmail: YouAndPartner = { ...alexAndSam, you: { ...alexAndSam.you, email: "alex@example.com" } };
+
+    expect(changesFrom({ ...filledIn, yourEmail: "alex@example.com" }, alexAndSam)).toMatchObject({
+      ok: true,
+      value: { members: [{ id: alexAndSam.you.id, name: "Alex", email: "alex@example.com" }, {}] },
+    });
+    expect(changesFrom(filledIn, withEmail)).toMatchObject({
+      ok: true,
+      value: { members: [{ id: alexAndSam.you.id, name: "Alex", email: null }, {}] },
     });
   });
 
