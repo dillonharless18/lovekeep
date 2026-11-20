@@ -10,7 +10,9 @@ import {
   type IdentityProvider,
   type MemberView,
   type TopicView,
+  type Result,
 } from "@kin/shared";
+import type { RequestFailure } from "../session/core";
 import type { KinApi } from "./ports";
 
 // An in-memory stand-in for the Kin API, following the same rules: only
@@ -40,6 +42,30 @@ export const makeFakeKinApi = () => {
     return ok({ identity, you: you.id, topics: topicsBy.get(identity) ?? [] });
   };
 
+  // The identity behind a session token, as the API's session check finds it.
+  const signedInAs = (
+    call: keyof KinApi,
+    sessionToken: string,
+  ): Result<string, RequestFailure> => {
+    if (cannotReach(call)) return err("unreachable");
+    const identity = sessions.get(sessionToken);
+    return identity ? ok(identity) : err("signed-out");
+  };
+
+  // The signed-in identity and its Household, for calls that need one.
+  const householdOf = (
+    call: keyof KinApi,
+    sessionToken: string,
+  ): Result<
+    { readonly identity: string; readonly household: HouseholdView },
+    RequestFailure | "household-not-set-up"
+  > => {
+    const identity = signedInAs(call, sessionToken);
+    if (!identity.ok) return identity;
+    const household = households.get(identity.value);
+    return household ? ok({ identity: identity.value, household }) : err("household-not-set-up");
+  };
+
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
       if (cannotReach("signIn")) return err("unreachable");
@@ -50,17 +76,14 @@ export const makeFakeKinApi = () => {
     },
 
     getHousehold: async (sessionToken) => {
-      if (cannotReach("getHousehold")) return err("unreachable");
-      const identity = sessions.get(sessionToken);
-      if (!identity) return err("signed-out");
-      const household = households.get(identity);
-      return household ? ok(household) : err("household-not-set-up");
+      const found = householdOf("getHousehold", sessionToken);
+      return found.ok ? ok(found.value.household) : found;
     },
 
     setUpHousehold: async (sessionToken, setup) => {
-      if (cannotReach("setUpHousehold")) return err("unreachable");
-      const identity = sessions.get(sessionToken);
-      if (!identity) return err("signed-out");
+      const signedIn = signedInAs("setUpHousehold", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const identity = signedIn.value;
       if (households.has(identity)) return err("household-already-set-up");
       const household: HouseholdView = {
         id: HouseholdId.parse(nextUuid()),
@@ -81,11 +104,9 @@ export const makeFakeKinApi = () => {
     },
 
     updateHousehold: async (sessionToken, changes) => {
-      if (cannotReach("updateHousehold")) return err("unreachable");
-      const identity = sessions.get(sessionToken);
-      if (!identity) return err("signed-out");
-      const household = households.get(identity);
-      if (!household) return err("household-not-set-up");
+      const found = householdOf("updateHousehold", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
 
       const memberIds = new Set(household.members.map(({ id }) => id));
       if (changes.members.some(({ id }) => !memberIds.has(id))) {
@@ -112,9 +133,9 @@ export const makeFakeKinApi = () => {
     },
 
     deleteHousehold: async (sessionToken) => {
-      if (cannotReach("deleteHousehold")) return err("unreachable");
-      const identity = sessions.get(sessionToken);
-      if (!identity) return err("signed-out");
+      const signedIn = signedInAs("deleteHousehold", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const identity = signedIn.value;
       const deleted = households.delete(identity);
       topicsBy.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
@@ -127,11 +148,9 @@ export const makeFakeKinApi = () => {
     },
 
     exportHousehold: async (sessionToken) => {
-      if (cannotReach("exportHousehold")) return err("unreachable");
-      const identity = sessions.get(sessionToken);
-      if (!identity) return err("signed-out");
-      const household = households.get(identity);
-      if (!household) return err("household-not-set-up");
+      const found = householdOf("exportHousehold", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
       // Like the API's per-minute limit, without the minute: tests are short.
       const exported = (exportsBy.get(identity) ?? 0) + 1;
       exportsBy.set(identity, exported);
