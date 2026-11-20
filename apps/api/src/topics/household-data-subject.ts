@@ -10,11 +10,8 @@ import type { Identity } from "../sessions/core";
 import type { TopicsRepository } from "./ports";
 import { makeTopics } from "./shell";
 
-// Topics exports a list, and Private Topics are private to their author.
-export const topicsExportSection: ExportSectionContract = {
-  empty: [],
-  keepsPrivateEntries: true,
-};
+// Topics exports a list.
+export const topicsExportSection: ExportSectionContract = { empty: [] };
 
 // Topics' part in deleting and exporting a Household, over whichever
 // repositories the test gives it: the Household is stored, and its Members add
@@ -52,9 +49,10 @@ export const topicsOwnerSubject = (repositories: {
     keepDataFor: async (household) => {
       await add(await stored(household), "Plan a weekend away", false);
     },
+    // A Private Topic is private to its author.
+    privateEntries: "kept",
     keepPrivateDataFor: async (household, author) => {
       await stored(household);
-      if (!author.identity) throw new Error("Only a linked Member adds Topics");
       await add(author.identity, "Birthday surprise", true);
     },
     holdsDataFor: async (household) =>

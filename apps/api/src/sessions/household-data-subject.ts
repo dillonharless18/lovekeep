@@ -25,6 +25,8 @@ export const sessionsOwnerSubject = (
 
   return {
     owner: sessions.householdData,
+    // Sessions keeps nothing private to one Member.
+    privateEntries: "none",
     keepDataFor: async (household) => {
       for (const { identity } of household.members) {
         if (!identity) continue;
