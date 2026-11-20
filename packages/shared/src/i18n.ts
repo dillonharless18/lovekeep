@@ -65,7 +65,8 @@ export const translations = {
       newTopicPlaceholder: "Something to talk about",
       add: "Add",
       addPrivate: "Make it private",
-      privateHint: "Only you see a private topic until your meeting starts.",
+      privateHint:
+        "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",
       private: "Private",
       editTopic: "Edit topic",
       edit: "Edit",
