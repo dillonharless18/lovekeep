@@ -1,14 +1,16 @@
+import type { IdentityProvider } from "@kin/shared";
 import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
 import type { ExportSharer } from "./household-data/ports";
 import type { SessionStore } from "./session/ports";
-import type { AppleSignIn } from "./sign-in/ports";
+import type { ProviderSignIn } from "./sign-in/ports";
 
 // The app's ports. The composition root provides real adapters; tests provide
 // fakes.
 export type Deps = {
   readonly api: KinApi;
-  readonly appleSignIn: AppleSignIn;
+  // One sign-in per identity provider.
+  readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;
 };

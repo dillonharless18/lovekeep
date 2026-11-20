@@ -1,41 +1,60 @@
+import type { IdentityProvider } from "@kin/shared";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDeps } from "../deps";
 import { signInMessage } from "../session/core";
 import { useSession } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
+import { providersToOffer } from "./core";
 
-type Message = "signIn.failed" | "signIn.unavailable" | "common.unreachable";
+type Message = "signIn.failed" | "common.unreachable";
+type Availability = Partial<Record<IdentityProvider, boolean>>;
 
 export const SignInScreen = () => {
   const { t } = useTranslation();
-  const { appleSignIn } = useDeps();
-  const { signInWithApple } = useSession();
-  const [available, setAvailable] = useState<boolean>();
+  const { signInWith } = useDeps();
+  const { signIn } = useSession();
+  const [availability, setAvailability] = useState<Availability>({});
   const [message, setMessage] = useState<Message>();
 
   useEffect(() => {
-    appleSignIn.isAvailable().then(setAvailable);
-  }, [appleSignIn]);
+    for (const [provider, providerSignIn] of Object.entries(signInWith)) {
+      providerSignIn
+        .isAvailable()
+        .then((available) => setAvailability((known) => ({ ...known, [provider]: available })));
+    }
+  }, [signInWith]);
 
-  const signIn = async () => {
+  const signInWithProvider = async (provider: IdentityProvider) => {
     setMessage(undefined);
-    const result = await signInWithApple();
+    const result = await signIn(provider);
     if (!result.ok) setMessage(signInMessage(result.error));
   };
 
-  const shown = available === false ? "signIn.unavailable" : message;
+  const offer = providersToOffer(availability);
+  const shown = offer.kind === "none" ? "signIn.unavailable" : message;
 
   return (
     <SafeAreaView style={ui.screen}>
       <View style={ui.content}>
         <Text style={ui.title}>{t("signIn.title")}</Text>
         <Text style={ui.body}>{t("signIn.body")}</Text>
-        {available && <appleSignIn.Button onPress={signIn} />}
+        {offer.kind === "offer" && (
+          <View style={styles.buttons}>
+            {offer.providers.map((provider) => {
+              const { Button } = signInWith[provider];
+              return <Button key={provider} onPress={() => signInWithProvider(provider)} />;
+            })}
+          </View>
+        )}
         {shown && <Text style={ui.error}>{t(shown)}</Text>}
       </View>
     </SafeAreaView>
   );
 };
+
+const styles = StyleSheet.create({
+  buttons: { gap: 12 },
+});

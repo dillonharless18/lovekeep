@@ -1,4 +1,4 @@
-import { EXPORTS_PER_MINUTE, MemberId, type HouseholdSetup } from "@kin/shared";
+import { EXPORTS_PER_MINUTE, MemberId, type HouseholdSetup, type IdentityProvider } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // The single description of how any KinApi behaves. Runs against the
@@ -6,8 +6,8 @@ import type { KinApi } from "./ports";
 // API on fakes (integration suite), so the fake can't drift from the API.
 export type KinApiSubject = {
   readonly api: KinApi;
-  // An identity token this API accepts.
-  readonly identityToken: string;
+  // An identity token this API accepts from each provider.
+  readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
 };
 
@@ -30,10 +30,10 @@ export const describeKinApi = (
       await subject.stop?.();
     });
 
-    const signIn = async () => {
+    const signIn = async (provider: IdentityProvider = "apple") => {
       const signedIn = await subject.api.signIn({
-        provider: "apple",
-        identityToken: subject.identityToken,
+        provider,
+        identityToken: subject.identityTokens[provider],
       });
       if (!signedIn.ok) throw new Error(`sign-in failed: ${signedIn.error}`);
       return signedIn.value.sessionToken;
@@ -43,6 +43,18 @@ export const describeKinApi = (
       expect(
         await subject.api.signIn({ provider: "apple", identityToken: "forged" }),
       ).toEqual({ ok: false, error: "invalid-identity-token" });
+    });
+
+    it("refuses an Apple identity token presented as Google's", async () => {
+      expect(
+        await subject.api.signIn({ provider: "google", identityToken: subject.identityTokens.apple }),
+      ).toEqual({ ok: false, error: "invalid-identity-token" });
+    });
+
+    it("finds the same Household when the same Google account signs in again", async () => {
+      const setUp = await subject.api.setUpHousehold(await signIn("google"), alexAndSam);
+
+      expect(await subject.api.getHousehold(await signIn("google"))).toEqual(setUp);
     });
 
     it("treats a session token it never issued as signed out", async () => {

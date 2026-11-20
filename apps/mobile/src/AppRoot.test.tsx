@@ -1,4 +1,4 @@
-import { err, EXPORTS_PER_MINUTE, HouseholdExport, ok } from "@kin/shared";
+import { err, EXPORTS_PER_MINUTE, HouseholdExport, ok, type IdentityProvider } from "@kin/shared";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
@@ -12,19 +12,39 @@ import { AppRoot, type Deps } from "./AppRoot";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
 import { makeFakeSessionStore } from "./session/fake-session-store";
-import { makeFakeAppleSignIn } from "./sign-in/fake-apple-sign-in";
+import { makeFakeSignIn } from "./sign-in/fake-sign-in";
+import type { ProviderSignIn } from "./sign-in/ports";
+import { unavailableSignIn } from "./sign-in/unavailable-sign-in";
 
 beforeAll(async () => {
   await initI18n("en");
 });
 
-// The share sheet is faked unless a test brings its own fake to read.
+const alexSignsIn = makeFakeSignIn(
+  "apple",
+  ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
+);
+
+// Unless a test says otherwise, Alex signs in with Apple, Google isn't on
+// offer, and the share sheet is faked (a test can bring its own fake to read).
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
+  signInWith,
   ...deps
-}: Omit<Deps, "exportSharer"> & Partial<Pick<Deps, "exportSharer">>) =>
+}: Omit<Deps, "exportSharer" | "signInWith"> &
+  Partial<Pick<Deps, "exportSharer">> & {
+    readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
+  }) =>
   renderRouter({
-    _layout: () => <AppRoot deps={{ ...deps, exportSharer }} />,
+    _layout: () => (
+      <AppRoot
+        deps={{
+          ...deps,
+          exportSharer,
+          signInWith: { apple: alexSignsIn, google: unavailableSignIn, ...signInWith },
+        }}
+      />
+    ),
     onboarding: OnboardingRoute,
     "sign-in": SignInRoute,
     setup: SetupRoute,
@@ -33,13 +53,9 @@ const renderApp = ({
     "your-data": YourDataRoute,
   });
 
-const alexSignsIn = makeFakeAppleSignIn(
-  ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
-);
-
 const apiKnowingAlex = () => {
   const api = makeFakeKinApi();
-  api.registerIdentityToken("alex-apple-token");
+  api.registerIdentityToken("alex-apple-token", "apple");
   return api;
 };
 
@@ -59,7 +75,7 @@ describe("a new user", () => {
   it("reads onboarding, signs in with Apple, sets up the Household and lands home", async () => {
     const api = apiKnowingAlex();
     const sessionStore = makeFakeSessionStore();
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     expect(await screen.findByText(/only records after you both say it's OK/)).toBeOnTheScreen();
     expect(screen.getByText(/deleted once they've been transcribed/)).toBeOnTheScreen();
@@ -89,7 +105,7 @@ describe("a new user", () => {
 
   it("is asked for both names before the Household is set up", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: false });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await fireEvent.changeText(await screen.findByLabelText("Your name"), "Alex");
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
@@ -99,7 +115,7 @@ describe("a new user", () => {
 
   it("is told when an email address doesn't look right", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: false });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await fireEvent.changeText(await screen.findByLabelText("Your name"), "Alex");
     await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
@@ -115,11 +131,16 @@ describe("a new user", () => {
   it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
     const api = apiKnowingAlex();
     // Apple shares the name on the first sign-in only.
-    const appleSignIn = makeFakeAppleSignIn(
+    const appleSignIn = makeFakeSignIn(
+      "apple",
       ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
       ok({ identityToken: "alex-apple-token" }),
     );
-    await renderApp({ api, appleSignIn, sessionStore: makeFakeSessionStore() });
+    await renderApp({
+      api,
+      signInWith: { apple: appleSignIn },
+      sessionStore: makeFakeSessionStore(),
+    });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
 
     api.setUnreachable(true);
@@ -133,7 +154,7 @@ describe("a new user", () => {
 
   it("keeps Apple's name when loading the new Household can't reach Kin", async () => {
     const api = apiKnowingAlex();
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore: makeFakeSessionStore() });
+    await renderApp({ api, sessionStore: makeFakeSessionStore() });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
 
     api.setUnreachable(new Set(["getHousehold"]));
@@ -149,7 +170,7 @@ describe("a new user", () => {
     const sessionStore = makeFakeSessionStore();
     await renderApp({
       api: apiKnowingAlex(),
-      appleSignIn: makeFakeAppleSignIn(err("failed")),
+      signInWith: { apple: makeFakeSignIn("apple", err("failed")) },
       sessionStore,
     });
 
@@ -166,21 +187,21 @@ describe("a new user", () => {
 describe("a returning user", () => {
   it("with a Household goes straight home", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
   it("without a Household yet goes to setup", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: false });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
   });
 
   it("whose session the API no longer accepts is signed out", async () => {
     const sessionStore = makeFakeSessionStore("revoked-session-token");
-    await renderApp({ api: apiKnowingAlex(), appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api: apiKnowingAlex(), sessionStore });
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
@@ -189,7 +210,7 @@ describe("a returning user", () => {
   it("can retry when Kin can't be reached", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     api.setUnreachable(true);
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     expect(
       await screen.findByText("We couldn't reach Kin. Please try again."),
@@ -202,7 +223,7 @@ describe("a returning user", () => {
 
   it("edits the names and the partner's email", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
     await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Samuel");
@@ -226,7 +247,7 @@ describe("a partner's data", () => {
   it("exports as one file handed to the share sheet", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const exportSharer = makeFakeExportSharer();
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+    await renderApp({ api, sessionStore, exportSharer });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
@@ -242,7 +263,7 @@ describe("a partner's data", () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const exportSharer = makeFakeExportSharer();
     exportSharer.setAvailable(false);
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+    await renderApp({ api, sessionStore, exportSharer });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
@@ -253,7 +274,7 @@ describe("a partner's data", () => {
   it("is told to wait after exporting too often", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     for (let i = 0; i < EXPORTS_PER_MINUTE; i++) await api.exportHousehold(sessionToken);
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
@@ -267,7 +288,7 @@ describe("a partner's data", () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const exportSharer = makeFakeExportSharer();
     exportSharer.cutOffShares();
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+    await renderApp({ api, sessionStore, exportSharer });
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
     await waitFor(() => expect(exportSharer.leftovers()).toHaveLength(1));
@@ -281,7 +302,7 @@ describe("a partner's data", () => {
 
   it("is deleted after confirming, which signs the phone out", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
@@ -295,7 +316,7 @@ describe("a partner's data", () => {
 
   it("is kept when the partner backs out of deleting", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
@@ -308,7 +329,7 @@ describe("a partner's data", () => {
 
   it("is kept, and the partner told, when deleting can't reach Kin", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+    await renderApp({ api, sessionStore });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
@@ -319,5 +340,101 @@ describe("a partner's data", () => {
     expect(await sessionStore.load()).toBe(sessionToken);
     api.setUnreachable(false);
     expect((await api.getHousehold(sessionToken)).ok).toBe(true);
+  });
+});
+
+describe("signing in with Google", () => {
+  const alexSignsInWithGoogle = makeFakeSignIn(
+    "google",
+    ok({ identityToken: "alex-google-token", givenName: "Alex" }),
+  );
+
+  const apiKnowingAlexOnGoogle = () => {
+    const api = makeFakeKinApi();
+    api.registerIdentityToken("alex-google-token", "google");
+    return api;
+  };
+
+  const openSignIn = async (
+    signInWith: Partial<Record<IdentityProvider, ProviderSignIn>>,
+    api = apiKnowingAlexOnGoogle(),
+    sessionStore = makeFakeSessionStore(),
+  ) => {
+    await renderApp({ api, signInWith, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
+  };
+
+  it("sets up the Household and lands home, with Google's name filled in", async () => {
+    const sessionStore = makeFakeSessionStore();
+    await openSignIn({ google: alexSignsInWithGoogle }, apiKnowingAlexOnGoogle(), sessionStore);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Google" }));
+    expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeDefined();
+  });
+
+  it("returns to the same Household when the same Google account signs in on a new device", async () => {
+    const api = apiKnowingAlexOnGoogle();
+    const firstDevice = await api.signIn({ provider: "google", identityToken: "alex-google-token" });
+    if (!firstDevice.ok) throw new Error(firstDevice.error);
+    await api.setUpHousehold(firstDevice.value.sessionToken, {
+      yourName: "Alex",
+      otherMembers: [{ name: "Sam" }],
+      language: "en",
+    });
+
+    await openSignIn({ google: alexSignsInWithGoogle }, api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Google" }));
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+
+  it("shows Sign in with Apple first, above Sign in with Google", async () => {
+    await openSignIn({ google: alexSignsInWithGoogle });
+
+    await screen.findByRole("button", { name: "Sign in with Google" });
+    const order = screen
+      .getAllByText(/^Sign in with (Apple|Google)$/)
+      .map((label) => label.props.children);
+    expect(order).toEqual(["Sign in with Apple", "Sign in with Google"]);
+  });
+
+  it("offers only Apple where Google sign-in isn't available, such as Expo Go", async () => {
+    await openSignIn({ google: unavailableSignIn });
+
+    expect(await screen.findByRole("button", { name: "Sign in with Apple" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/isn't available/)).not.toBeOnTheScreen();
+  });
+
+  it("offers Google alone where Apple sign-in isn't available", async () => {
+    await openSignIn({ apple: unavailableSignIn, google: alexSignsInWithGoogle });
+
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in with Apple" })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/isn't available/)).not.toBeOnTheScreen();
+  });
+
+  it("says sign-in isn't available when neither provider is", async () => {
+    await openSignIn({ apple: unavailableSignIn, google: unavailableSignIn });
+
+    expect(await screen.findByText("Sign-in isn't available on this device.")).toBeOnTheScreen();
+  });
+
+  it("is told when Google sign-in fails, and stays signed out", async () => {
+    const sessionStore = makeFakeSessionStore();
+    await openSignIn(
+      { google: makeFakeSignIn("google", err("failed")) },
+      apiKnowingAlexOnGoogle(),
+      sessionStore,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Google" }));
+
+    expect(await screen.findByText("Sign in didn't work. Please try again.")).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
   });
 });

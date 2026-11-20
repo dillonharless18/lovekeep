@@ -46,5 +46,5 @@ const startApi = async () => {
 
 describeKinApi("HTTP adapter against the API on fakes", async () => {
   const { url, stop } = await startApi();
-  return { api: makeHttpKinApi(url), identityToken: DEV_IDENTITY_TOKENS.apple, stop };
+  return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
 });
