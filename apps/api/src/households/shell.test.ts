@@ -30,11 +30,14 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     sessionsRepository: makeFakeSessionsRepository(),
   });
   const notes = makeFakeHouseholdDataOwner("notes");
+  const householdsRepository = makeFakeHouseholdsRepository(seed);
   const households = makeHouseholds({
-    householdsRepository: makeFakeHouseholdsRepository(seed),
+    householdsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
-    dataOwners: [sessions.householdData, notes],
+    // As composition/household-data-owners.ts orders them: the Household's
+    // data first, Sessions after the Household.
+    dataOwners: { beforeHousehold: [notes], afterHousehold: [sessions.householdData] },
   });
 
   const signIn = async (identity: { readonly subject: string }) => {
@@ -46,7 +49,7 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     return signedIn.value.sessionToken;
   };
 
-  return { households, sessions, notes, signIn };
+  return { households, householdsRepository, sessions, notes, signIn };
 };
 
 const setup = {
@@ -227,6 +230,36 @@ describe("deleteHouseholdFor", () => {
       error: "household-not-set-up",
     });
     expect(notes.holds(householdId)).toBeUndefined();
+  });
+
+  // Sessions end last, so a deletion that fails before then leaves the
+  // person signed in, and the same session can ask again.
+  it("keeps the session when the Household itself can't be deleted, so it can retry and finish", async () => {
+    const { households, householdsRepository, sessions, notes, signIn } = makeTestKin();
+    const sessionToken = await signIn(alex);
+    await households.setUpHousehold(alex, setup);
+    notes.store(householdId, ["Plan a weekend away"]);
+    householdsRepository.simulateDeleteOutage(new Error("database unreachable"));
+
+    await expect(households.deleteHouseholdFor(alex)).rejects.toThrow("unreachable");
+    const stillSignedIn = await sessions.identityFor(sessionToken);
+    expect(stillSignedIn).toEqual({ ok: true, value: alex });
+
+    householdsRepository.simulateDeleteOutage(undefined);
+    if (!stillSignedIn.ok) throw new Error(stillSignedIn.error);
+    expect(await households.deleteHouseholdFor(stillSignedIn.value)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(await households.getHouseholdFor(alex)).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+    expect(notes.holds(householdId)).toBeUndefined();
+    expect(await sessions.identityFor(sessionToken)).toEqual({
+      ok: false,
+      error: "unknown-session",
+    });
   });
 
   it("reports household-not-set-up before setup", async () => {

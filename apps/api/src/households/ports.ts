@@ -36,3 +36,16 @@ export type HouseholdDataOwner = {
   // session tokens.
   readonly exportHouseholdData?: (household: Household) => Promise<JsonValue>;
 };
+
+// Every other module's owner, in the order deletion reaches them: the
+// Household itself goes between the two groups.
+export type HouseholdDataOwners = {
+  // The Household's data: Topics, Meetings, Memories and the rest. Deleted
+  // first, in order. Until the Household goes, it can still be found, so if
+  // one of these fails, asking again finishes the job.
+  readonly beforeHousehold: readonly HouseholdDataOwner[];
+  // Whatever lets someone in, which is Sessions. Deleted once the Household
+  // is gone, using the Household as loaded, so the person stays signed in to
+  // retry until there's nothing left to reach.
+  readonly afterHousehold: readonly HouseholdDataOwner[];
+};

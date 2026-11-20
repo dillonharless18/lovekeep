@@ -1,4 +1,4 @@
-import type { HouseholdDataOwner } from "../households/ports";
+import type { HouseholdDataOwners } from "../households/ports";
 import type { Sessions } from "../sessions/shell";
 
 // The modules that keep Household data, each built by a composition root.
@@ -9,8 +9,13 @@ export type DataOwningModules = {
   readonly sessions: Sessions;
 };
 
-// In the order deletion reaches them. Households itself goes last, after all
-// of these (see deleteHouseholdFor).
-export const householdDataOwners = (
-  modules: DataOwningModules,
-): readonly HouseholdDataOwner[] => [modules.sessions.householdData];
+// The order deletion reaches them (see deleteHouseholdFor):
+//   1. beforeHousehold, in list order: every module holding the Household's
+//      data. Topics, Meeting Schedule and the rest go here.
+//   2. the Household and its Members.
+//   3. afterHousehold: Sessions, last of all, so the person stays signed in
+//      to retry until there's nothing left to reach.
+export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => ({
+  beforeHousehold: [],
+  afterHousehold: [modules.sessions.householdData],
+});
