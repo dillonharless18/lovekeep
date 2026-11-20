@@ -81,15 +81,22 @@ describe("Google identity verifier", () => {
     expect(await ecVerifier.verify("google", token)).toEqual(refused);
   });
 
-  it("refuses every token while no Google client is configured", async () => {
+  it("refuses every token while no Google client is configured, without fetching keys", async () => {
+    // Unreachable keys would make a key fetch throw, so a refusal shows none
+    // was attempted.
+    const googleDown = createServer((_, response) => response.writeHead(500).end());
+    await new Promise<void>((resolve) => googleDown.listen(0, resolve));
+    const { port } = googleDown.address() as AddressInfo;
     const offVerifier = makeGoogleIdentityVerifier({
       audiences: [],
-      keys: createLocalJWKSet({
-        keys: [{ ...(await exportJWK(googleKey.publicKey)), kid: "google-key", alg: "RS256" }],
-      }),
+      keys: createRemoteJWKSet(new URL(`http://localhost:${port}/oauth2/v3/certs`)),
     });
 
-    expect(await offVerifier.verify("google", await googleToken())).toEqual(refused);
+    try {
+      expect(await offVerifier.verify("google", await googleToken())).toEqual(refused);
+    } finally {
+      googleDown.close();
+    }
   });
 
   it("throws when Google's keys can't be fetched, rather than blaming the token", async () => {
