@@ -55,7 +55,7 @@ describe("topicChangesFrom", () => {
     });
   });
 
-  it("lets a Topic kept from before hidden characters were refused change only its privacy", () => {
+  it("lets a Topic whose text the rule would refuse change only its privacy", () => {
     expect(topicChangesFrom(spoofed, spoofed.text, true)).toEqual({ ok: true, value: { private: true } });
   });
 

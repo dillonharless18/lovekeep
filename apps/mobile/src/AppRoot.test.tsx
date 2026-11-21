@@ -848,13 +848,14 @@ describe("the Topic Inbox", () => {
     await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare \u202Estsoc");
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("Use only letters, numbers, symbols and emoji in a topic.")).toBeOnTheScreen();
+    expect(await screen.findByText("This topic has hidden characters. Retype it and try again.")).toBeOnTheScreen();
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });
 
-  it("marks private a Topic kept from before hidden characters were refused, leaving its text alone", async () => {
+  it("marks private a stored Topic whose text the Topic text rule would refuse, leaving its text alone", async () => {
     const spoofed = "Daycare \u202Estsoc";
-    const { api, sessionToken, sessionStore } = await deviceWithTopics(spoofed);
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    api.storeTopic(sessionToken, { text: spoofed, private: false });
     await renderApp({ api, sessionStore });
 
     await fireEvent.press(await screen.findByRole("button", { name: `Edit “${spoofed}”` }));

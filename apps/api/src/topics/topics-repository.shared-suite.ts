@@ -87,7 +87,7 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([jordansTopic]);
     });
 
-    it("keeps text that Topic text is no longer allowed to hold, through reads, edits and removal", async () => {
+    it("keeps text the Topic text rule would refuse, through reads, edits and removal", async () => {
       const spoofed = { ...weekendAway, text: "Daycare \u202Estsoc" };
       const repository = await withTopics([alexAndSam, spoofed]);
 

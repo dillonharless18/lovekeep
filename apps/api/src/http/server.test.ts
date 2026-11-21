@@ -796,7 +796,7 @@ describe("/topics", () => {
     expect(await inboxOf(server, headers)).toEqual([familyTrip]);
   });
 
-  it("still lists, edits, exports and removes a Topic stored before hidden characters were refused", async () => {
+  it("lists, edits, exports and removes a stored Topic whose text the Topic text rule would refuse", async () => {
     const { server, signIn, householdsRepository, topicsRepository } = makeTestServer();
     const headers = await signIn("alex-apple-token");
     const [you] = await setUp(server, headers);

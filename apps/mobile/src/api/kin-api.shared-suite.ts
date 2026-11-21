@@ -465,6 +465,32 @@ export const describeKinApi = (
         });
       });
 
+      it("marks a Topic private without changing its text or place", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare");
+        await add(sessionToken, "Plan a weekend away");
+
+        expect(await subject.api.updateTopic(sessionToken, daycare.id, { private: true })).toEqual({
+          ok: true,
+          value: { ...daycare, private: true },
+        });
+        expect(await textsIn(sessionToken)).toEqual(["Daycare", "Plan a weekend away"]);
+      });
+
+      it("refuses Topic text with hidden characters, leaving the inbox as it was", async () => {
+        const { sessionToken } = await readyForTopics();
+        const daycare = await add(sessionToken, "Daycare");
+        const refused = { ok: false, error: "unreachable" };
+
+        expect(
+          await subject.api.addTopic(sessionToken, { text: "Daycare \u202Estsoc", private: false }),
+        ).toEqual(refused);
+        expect(await subject.api.updateTopic(sessionToken, daycare.id, { text: "Daycare\u2028costs" })).toEqual(
+          refused,
+        );
+        expect(await textsIn(sessionToken)).toEqual(["Daycare"]);
+      });
+
       it("edits a Topic's text and marks it private, keeping its place", async () => {
         const { sessionToken } = await readyForTopics();
         const daycare = await add(sessionToken, "Daycare");

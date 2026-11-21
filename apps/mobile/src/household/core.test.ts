@@ -104,6 +104,13 @@ describe("changesFrom", () => {
     });
   });
 
+  it("says when a name holds hidden characters", () => {
+    expect(changesFrom({ ...filledIn, partnerName: "Sam\u202E" }, alexAndSam)).toEqual({
+      ok: false,
+      error: "household.nameInvalid",
+    });
+  });
+
   it("removes the partner's email when the field is emptied", () => {
     expect(changesFrom({ ...filledIn, partnerEmail: "" }, alexAndSam)).toEqual({
       ok: true,

@@ -8,10 +8,12 @@ import {
   MAX_OPEN_TOPICS,
   MeetingId,
   MemberId,
+  NewTopic,
   nextMeeting,
   ok,
   setRecurrence,
   toMeetingScheduleView,
+  TopicChanges,
   TopicId,
   type AgendaMeeting,
   type HouseholdView,
@@ -233,13 +235,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return inbox.ok ? ok({ topics: inbox.value.topics }) : inbox;
     },
 
-    addTopic: async (sessionToken, { text, private: isPrivate }) => {
+    addTopic: async (sessionToken, newTopic) => {
       if (cannotReach("addTopic")) return err("unreachable");
       const inbox = inboxFor(sessionToken);
       if (!inbox.ok) return inbox;
+      const parsed = NewTopic.safeParse(newTopic);
+      if (!parsed.success) return err("unreachable");
       const { identity, you, topics } = inbox.value;
       if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
-      const topic: TopicView = { id: TopicId.parse(nextUuid()), text, private: isPrivate, author: you };
+      const topic: TopicView = { id: TopicId.parse(nextUuid()), ...parsed.data, author: you };
       topicsByIdentityToken.set(identity, [...topics, topic]);
       return ok(topic);
     },
@@ -248,10 +252,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (cannotReach("updateTopic")) return err("unreachable");
       const inbox = inboxFor(sessionToken);
       if (!inbox.ok) return inbox;
+      const parsed = TopicChanges.safeParse(changes);
+      if (!parsed.success) return err("unreachable");
       const { identity, topics } = inbox.value;
       const topic = topics.find((each) => each.id === id);
       if (!topic) return err("topic-not-found");
-      const edited = { ...topic, ...changes };
+      const edited = { ...topic, ...parsed.data };
       topicsByIdentityToken.set(identity, topics.map((each) => (each.id === id ? edited : each)));
       return ok(edited);
     },
@@ -377,6 +383,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     ...api,
     endSession: (sessionToken: SessionToken) => {
       sessions.delete(sessionToken);
+    },
+    storeTopic: (sessionToken: SessionToken, stored: { readonly text: string; readonly private: boolean }) => {
+      const inbox = inboxFor(sessionToken);
+      if (!inbox.ok) throw new Error(inbox.error);
+      const { identity, you, topics } = inbox.value;
+      const topic: TopicView = { id: TopicId.parse(nextUuid()), ...stored, author: you };
+      topicsByIdentityToken.set(identity, [...topics, topic]);
+      return topic;
     },
     meetingInProgress: (identityToken: IdentityToken) => meetingsInProgressByIdentityToken.get(identityToken),
     registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
