@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
-import { REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
+import { PUSH_RECEIPTS_READY_AFTER_MS, REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
 import { DUE_REMINDERS_PER_DISPATCH, makeReminders, REMINDERS_AT_ONCE, type Reminders } from "./shell";
@@ -22,7 +22,7 @@ const beforeTheMeeting: ReminderRequest = {
 
 const setUp = () => {
   const clock = makeFakeClock(scheduledAt);
-  const pushNotifier = makeFakePushNotifier();
+  const pushNotifier = makeFakePushNotifier({ clock });
   const remindersRepository = makeFakeRemindersRepository();
   const reminders = makeReminders({
     remindersRepository,
@@ -108,6 +108,27 @@ describe("dispatchDue", () => {
 
     expect(report.deliveries).toEqual({ sent: 1, "no-devices": 0, "not-sent": 1 });
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("checks what it sent once receipts are ready, so a Member whose app is gone has no devices next time", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    pushNotifier.uninstallsApp(alexId);
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+    await reminders.schedule(alexAndSam, { ...beforeTheMeeting, key: "meeting-soon:2026-11-28", dueAt: meetingAt });
+
+    clock.set(beforeTheMeeting.dueAt);
+    const first = await reminders.dispatchDue();
+    clock.set(new Date(beforeTheMeeting.dueAt.getTime() + PUSH_RECEIPTS_READY_AFTER_MS - 1));
+    await reminders.checkDeliveries();
+    expect(await pushNotifier.send(alexId, meetingSoon)).toBe("sent");
+    clock.set(new Date(beforeTheMeeting.dueAt.getTime() + PUSH_RECEIPTS_READY_AFTER_MS));
+    await reminders.checkDeliveries();
+    clock.set(meetingAt);
+    const second = await reminders.dispatchDue();
+
+    expect(first.deliveries).toEqual({ sent: 2, "no-devices": 0, "not-sent": 0 });
+    expect(second.deliveries).toEqual({ sent: 1, "no-devices": 1, "not-sent": 0 });
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
   });
 
   it("counts a Member with no devices apart from those it couldn't reach", async () => {

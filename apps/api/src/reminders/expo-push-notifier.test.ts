@@ -10,7 +10,10 @@ const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 const sentAt = new Date("2026-11-21T17:00:00.000Z");
+const receiptsReady = new Date(sentAt.getTime() + 15 * MINUTE_MS);
+const receiptsDiscarded = new Date(sentAt.getTime() + 24 * 60 * MINUTE_MS + 1);
 const sendUrl = "https://exp.host/--/api/v2/push/send";
+const receiptsUrl = "https://exp.host/--/api/v2/push/getReceipts";
 
 type Message = { readonly to: string };
 type Received = {
@@ -22,34 +25,41 @@ type Received = {
 type Answer = Response | Promise<Response>;
 type Replies = {
   readonly send?: (messages: readonly Message[]) => Answer;
+  readonly receipts?: (ids: readonly string[]) => Answer;
 };
 
-const ticketIdFor = (token: string) => `ticket:${token}`;
+const receiptIdFor = (token: string) => `receipt:${token}`;
 const ticketsFor = (messages: readonly Message[], ticket: (message: Message) => object) =>
   Response.json({ data: messages.map(ticket) });
 const allAccepted = (messages: readonly Message[]) =>
-  ticketsFor(messages, ({ to }) => ({ status: "ok", id: ticketIdFor(to) }));
+  ticketsFor(messages, ({ to }) => ({ status: "ok", id: receiptIdFor(to) }));
 const notRegistered = { status: "error", message: "not registered", details: { error: "DeviceNotRegistered" } };
+const receiptsAllOk = (ids: readonly string[]) =>
+  Response.json({ data: Object.fromEntries(ids.map((id) => [id, { status: "ok" }])) });
 
 const makeStandInExpoService = (replies: Replies = {}) => {
   const received: Received[] = [];
-  const replyTo = (body: unknown): Answer => (replies.send ?? allAccepted)(body as Message[]);
+  const replyTo = (url: string, body: unknown): Answer =>
+    url === receiptsUrl
+      ? (replies.receipts ?? receiptsAllOk)((body as { ids: string[] }).ids)
+      : (replies.send ?? allAccepted)(body as Message[]);
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const body = JSON.parse(String(init?.body)) as unknown;
     received.push({ url, headers: new Headers(init?.headers), redirect: init?.redirect, body });
     const signal = init?.signal;
-    if (!signal) return replyTo(body);
+    if (!signal) return replyTo(url, body);
     signal.throwIfAborted();
     const aborted = new Promise<never>((_, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
-    return Promise.race([replyTo(body), aborted]);
+    return Promise.race([replyTo(url, body), aborted]);
   };
   return {
     fetch: fetch as typeof globalThis.fetch,
     received,
-    sends: () => received.map(({ body }) => body as readonly Message[]),
+    sends: () => received.filter(({ url }) => url === sendUrl).map(({ body }) => body as readonly Message[]),
+    receiptRequests: () => received.filter(({ url }) => url === receiptsUrl),
   };
 };
 
@@ -79,7 +89,8 @@ const setUp = async (
     timeoutMs: 50,
     lookupTimeoutMs: 50,
   });
-  return { service, deviceTokens, clock, notifier, sendToSam: () => notifier.send(samId, meetingSoon) };
+  const awaited = () => deviceTokens.awaitingReceipts(receiptsDiscarded, 10_000);
+  return { service, deviceTokens, clock, notifier, awaited, sendToSam: () => notifier.send(samId, meetingSoon) };
 };
 
 // A spy: the log is the only place the adapter reports Expo's error code, and it stays out of the test output.
@@ -149,7 +160,7 @@ describe("Expo push notifier", () => {
 
   it("counts as sent when Expo accepted it for at least one device, and forgets a device Expo says isn't registered", async () => {
     const { deviceTokens, sendToSam } = await setUp({
-      replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: ticketIdFor(to) })) },
+      replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: receiptIdFor(to) })) },
     });
 
     expect(await sendToSam()).toBe("sent");
@@ -174,12 +185,26 @@ describe("Expo push notifier", () => {
 
   it("still counts as sent when the gone Devices can't be forgotten, and logs only that", async () => {
     const { sendToSam } = await setUp({
-      replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: ticketIdFor(to) })) },
+      replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: receiptIdFor(to) })) },
       breakDeviceStore: { forget: async () => Promise.reject(new Error("devices store down")) },
     });
 
     expect(await sendToSam()).toBe("sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Devices not forgotten: devices-unavailable"]]);
+  });
+
+  it("still awaits the receipts when the gone Devices can't be forgotten, and forgets them when the receipts can't be awaited", async () => {
+    const oneGone = (messages: readonly Message[]) =>
+      ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: receiptIdFor(to) }));
+    const forgetBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: { forget: async () => Promise.reject(new Error("down")) } });
+    const awaitBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: { awaitReceipts: async () => Promise.reject(new Error("down")) } });
+
+    await forgetBroken.sendToSam();
+    await awaitBroken.sendToSam();
+
+    expect((await forgetBroken.awaited()).map(({ receiptId }) => receiptId)).toEqual([receiptIdFor(samsTablet)]);
+    expect(await awaitBroken.deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
+    expect(console.error).toHaveBeenCalledWith("Push receipts not awaited: devices-unavailable");
   });
 
   it("is not sent when Expo refused it for every device, and logs only the error code", async () => {
@@ -210,5 +235,127 @@ describe("Expo push notifier", () => {
 
     expect(await sendToSam()).toBe("not-sent");
     expect(console.error).toHaveBeenCalledWith(`Push not sent: ${code}`);
+  });
+
+  describe("receipts", () => {
+    it("awaits a receipt for each message Expo accepted, as of the send's start", async () => {
+      const { awaited, sendToSam } = await setUp();
+
+      await sendToSam();
+
+      expect(await awaited()).toEqual([
+        { receiptId: receiptIdFor(samsPhone), token: samsPhone, memberId: samId, sentAt },
+        { receiptId: receiptIdFor(samsTablet), token: samsTablet, memberId: samId, sentAt },
+      ]);
+    });
+
+    it("asks for no receipts before Expo has them ready", async () => {
+      const { service, clock, notifier, sendToSam } = await setUp();
+      await sendToSam();
+
+      clock.set(new Date(receiptsReady.getTime() - 1));
+      await notifier.checkDeliveries();
+
+      expect(service.receiptRequests()).toEqual([]);
+    });
+
+    it("asks Expo for the ready receipts, then forgets the Devices it reports gone and settles what it answered", async () => {
+      const { service, clock, deviceTokens, notifier, awaited, sendToSam } = await setUp({
+        replies: {
+          receipts: (ids) =>
+            Response.json({ data: Object.fromEntries(ids.map((id) => [id, id === receiptIdFor(samsPhone) ? notRegistered : { status: "ok" }])) }),
+        },
+      });
+      await sendToSam();
+
+      clock.set(receiptsReady);
+      await notifier.checkDeliveries();
+
+      const [request] = service.receiptRequests();
+      expect(request?.headers.get("authorization")).toBe("Bearer expo-access-token");
+      expect(request?.redirect).toBe("error");
+      expect(request?.body).toEqual({ ids: [receiptIdFor(samsPhone), receiptIdFor(samsTablet)] });
+      expect(await deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
+      expect(await awaited()).toEqual([]);
+    });
+
+    it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
+      const { service, clock, deviceTokens, notifier } = await setUp();
+      await deviceTokens.awaitReceipts(
+        Array.from({ length: 1_001 }, (_, i) => ({ receiptId: `receipt-${i}`, token: samsPhone, memberId: samId, sentAt })),
+      );
+
+      clock.set(receiptsReady);
+      await notifier.checkDeliveries();
+      await notifier.checkDeliveries();
+
+      expect(service.receiptRequests().map(({ body }) => (body as { ids: string[] }).ids.length)).toEqual([1_000, 1]);
+    });
+
+    it.each(failures)("keeps awaiting the receipts when Expo answers with %s, and logs only that", async (_, reply, code) => {
+      const { clock, notifier, awaited, sendToSam } = await setUp({ replies: { receipts: reply } });
+      await sendToSam();
+
+      clock.set(receiptsReady);
+      await notifier.checkDeliveries();
+
+      expect(await awaited()).toHaveLength(2);
+      expect(console.error).toHaveBeenCalledWith(`Push receipts not checked: ${code}`);
+    });
+
+    it("settles receipts Expo no longer keeps without asking for them, even while Expo fails", async () => {
+      const { service, clock, deviceTokens, notifier, awaited } = await setUp({
+        replies: { receipts: () => new Response("Service unavailable", { status: 503 }) },
+      });
+      const fresh = { receiptId: "receipt-fresh", token: samsPhone, memberId: samId, sentAt: new Date(receiptsDiscarded.getTime() - 20 * MINUTE_MS) };
+      await deviceTokens.awaitReceipts([{ receiptId: "receipt-expired", token: samsPhone, memberId: samId, sentAt }, fresh]);
+
+      clock.set(receiptsDiscarded);
+      await notifier.checkDeliveries();
+
+      expect(await awaited()).toEqual([fresh]);
+      expect(service.receiptRequests().map(({ body }) => body)).toEqual([{ ids: ["receipt-fresh"] }]);
+    });
+
+    it("checks no receipts while the device store is unavailable, and logs only that", async () => {
+      const { service, clock, notifier, sendToSam } = await setUp({ breakDeviceStore: { awaitingReceipts: () => new Promise(() => {}) } });
+      await sendToSam();
+
+      clock.set(receiptsReady);
+      await notifier.checkDeliveries();
+
+      expect(service.receiptRequests()).toEqual([]);
+      expect(console.error).toHaveBeenCalledWith("Push receipts not checked: devices-unavailable");
+    });
+
+    it("asks Expo for no receipts once stopping", async () => {
+      const { service, clock, notifier, sendToSam } = await setUp();
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries(AbortSignal.abort());
+
+      expect(service.receiptRequests()).toEqual([]);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("ends the check quietly when stopped during the receipts request, and keeps the receipts awaited", async () => {
+      const stopping = new AbortController();
+      const { clock, notifier, awaited, sendToSam } = await setUp({
+        replies: {
+          receipts: () => {
+            stopping.abort();
+            return new Promise<Response>(() => {});
+          },
+        },
+      });
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries(stopping.signal);
+
+      expect(await awaited()).toHaveLength(2);
+      expect(console.error).not.toHaveBeenCalled();
+    });
   });
 });

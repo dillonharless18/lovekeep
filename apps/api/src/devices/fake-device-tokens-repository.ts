@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
-import { newestFirst, type PushedDevice, type RegisteredDevice } from "./core";
+import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
@@ -12,10 +12,16 @@ const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevi
 
 export const makeFakeDeviceTokensRepository = () => {
   let devices: readonly HeldDevice[] = [];
+  let receipts: readonly AwaitedReceipt[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   const without = (isGone: (held: HeldDevice) => boolean) => {
     devices = devices.filter((held) => !isGone(held));
+    receipts = receipts.filter((receipt) => devices.some((held) => held.token === receipt.token));
   };
+  const heldAsPushed = (pushed: PushedDevice) => (held: HeldDevice) =>
+    pushed.token === held.token &&
+    pushed.memberId === held.memberId &&
+    held.registeredAt.getTime() <= pushed.sentAt.getTime();
   const devicesOf = (memberId: HeldDevice["memberId"]) =>
     newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
 
@@ -43,11 +49,21 @@ export const makeFakeDeviceTokensRepository = () => {
       without((held) => held.householdId === householdId);
     },
     forget: async (pushed) => {
-      const isGone = (held: HeldDevice) => (gone: PushedDevice) =>
-        gone.token === held.token &&
-        gone.memberId === held.memberId &&
-        held.registeredAt.getTime() <= gone.sentAt.getTime();
-      without((held) => pushed.some(isGone(held)));
+      without((held) => pushed.some((gone) => heldAsPushed(gone)(held)));
+    },
+    awaitReceipts: async (awaited) => {
+      for (const receipt of awaited) {
+        const isNew = !receipts.some((each) => each.receiptId === receipt.receiptId);
+        if (isNew && devices.some(heldAsPushed(receipt))) receipts = [...receipts, receipt];
+      }
+    },
+    awaitingReceipts: async (sentBy, limit) =>
+      receipts
+        .filter((receipt) => receipt.sentAt.getTime() <= sentBy.getTime())
+        .toSorted((a, b) => a.sentAt.getTime() - b.sentAt.getTime())
+        .slice(0, limit),
+    settleReceipts: async (receiptIds) => {
+      receipts = receipts.filter((receipt) => !receiptIds.includes(receipt.receiptId));
     },
   };
 

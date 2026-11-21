@@ -2,20 +2,37 @@ import type { DeviceToken, MemberId } from "@kin/shared";
 import { z } from "zod";
 import type { Clock } from "../clock/ports";
 import type { DeviceTokensRepository } from "../devices/ports";
-import { batchesOf, devicesGone, type DeviceAnswer, type PushDelivery, type PushNotification } from "./core";
+import {
+  afterPush,
+  batchesOf,
+  PUSH_RECEIPTS_KEPT_FOR_MS,
+  PUSH_RECEIPTS_READY_AFTER_MS,
+  receiptsAnswered,
+  receiptsToCheck,
+  type DeviceAnswer,
+  type PushDelivery,
+  type PushNotification,
+  type ReceiptAnswer,
+} from "./core";
 import type { PushNotifier } from "./ports";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const SEND_TIMEOUT_MS = 15_000;
 const DEVICE_LOOKUP_TIMEOUT_MS = 5_000;
-// Expo's push service takes at most 100 messages per request, and answers
-// DeviceNotRegistered for a token it will no longer deliver to:
+// Expo's push service takes at most 100 messages per send request and 1,000
+// ids per receipts request, and answers DeviceNotRegistered for a token it will
+// no longer deliver to:
 // https://docs.expo.dev/push-notifications/sending-notifications/
 const MESSAGES_PER_REQUEST = 100;
+const RECEIPTS_PER_REQUEST = 1_000;
 const DEVICE_NOT_REGISTERED = "DeviceNotRegistered";
 
 export type ExpoPushNotifierConfig = {
-  readonly deviceTokens: Pick<DeviceTokensRepository, "tokensOf" | "forget">;
+  readonly deviceTokens: Pick<
+    DeviceTokensRepository,
+    "tokensOf" | "forget" | "awaitReceipts" | "awaitingReceipts" | "settleReceipts"
+  >;
   readonly clock: Clock;
   readonly accessToken?: string;
   readonly fetch?: typeof fetch;
@@ -23,22 +40,33 @@ export type ExpoPushNotifierConfig = {
   readonly lookupTimeoutMs?: number;
 };
 
+const ExpoError = z.object({ status: z.literal("error"), details: z.object({ error: z.string().optional() }).optional() });
+type ExpoError = z.infer<typeof ExpoError>;
+
 const PushTickets = z.object({
-  data: z.array(
-    z.union([
-      z.object({ status: z.literal("ok") }),
-      z.object({ status: z.literal("error"), details: z.object({ error: z.string().optional() }).optional() }),
-    ]),
-  ),
+  data: z.array(z.union([z.object({ status: z.literal("ok"), id: z.string().min(1) }), ExpoError])),
 });
 type PushTicket = z.infer<typeof PushTickets>["data"][number];
 
-const answerTo = (ticket: PushTicket): DeviceAnswer["answer"] => {
-  if (ticket.status === "ok") return "accepted";
-  return ticket.details?.error === DEVICE_NOT_REGISTERED ? "device-gone" : "refused";
+const PushReceipts = z.object({
+  data: z.record(z.string(), z.union([z.object({ status: z.literal("ok") }), ExpoError])),
+});
+type PushReceipt = z.infer<typeof PushReceipts>["data"][string];
+
+const isDeviceNotRegistered = (answer: ExpoError) => answer.details?.error === DEVICE_NOT_REGISTERED;
+
+const answerTo = (token: DeviceToken, ticket: PushTicket): DeviceAnswer => {
+  if (ticket.status === "ok") return { token, answer: "accepted", receiptId: ticket.id };
+  return { token, answer: isDeviceNotRegistered(ticket) ? "device-gone" : "refused" };
+};
+
+const receiptAnswerTo = (receipt: PushReceipt): ReceiptAnswer => {
+  if (receipt.status === "ok") return "delivered";
+  return isDeviceNotRegistered(receipt) ? "device-gone" : "failed";
 };
 
 class NotSent extends Error {}
+class Stopped extends Error {}
 
 const notSent = (code: string): PushDelivery => {
   console.error(`Push not sent: ${code}`);
@@ -68,30 +96,38 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
       throw new NotSent("devices-unavailable");
     });
 
-  const ticketsFor = async (devices: readonly DeviceToken[], notification: PushNotification) => {
-    const messages = devices.map((to) => ({ to, title: notification.title, body: notification.body, sound: "default" }));
-    const response = await fetchFrom(EXPO_PUSH_URL, {
+  const askExpo = async <T>(url: string, body: unknown, answer: z.ZodType<T>, stopping?: AbortSignal): Promise<T> => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const response = await fetchFrom(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(messages),
+      body: JSON.stringify(body),
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: stopping ? AbortSignal.any([timeout, stopping]) : timeout,
     }).catch((error: unknown) => {
+      if (stopping?.aborted) throw new Stopped();
       throw new NotSent(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable");
     });
     if (!response.ok) throw new NotSent(String(response.status));
-    const tickets = PushTickets.safeParse(await response.json().catch(() => undefined));
-    if (!tickets.success || tickets.data.data.length !== devices.length) throw new NotSent("unreadable-response");
-    return tickets.data.data;
+    const parsed = answer.safeParse(await response.json().catch(() => undefined));
+    if (!parsed.success) throw new NotSent("unreadable-response");
+    return parsed.data;
   };
 
-  const forgetGone = async (push: { readonly memberId: MemberId; readonly sentAt: Date }, answers: readonly DeviceAnswer[]) => {
+  const guarded = async (failure: string, work: () => Promise<void>) => {
     try {
-      await inDeviceStore(() => deviceTokens.forget(devicesGone(push, answers)));
+      await inDeviceStore(work);
     } catch (error) {
       if (!(error instanceof NotSent)) throw error;
-      console.error(`Devices not forgotten: ${error.message}`);
+      console.error(`${failure}: ${error.message}`);
     }
+  };
+
+  const ticketsFor = async (devices: readonly DeviceToken[], notification: PushNotification) => {
+    const messages = devices.map((to) => ({ to, title: notification.title, body: notification.body, sound: "default" }));
+    const { data } = await askExpo(EXPO_PUSH_URL, messages, PushTickets);
+    if (data.length !== devices.length) throw new NotSent("unreadable-response");
+    return data;
   };
 
   const deliver = async (
@@ -104,12 +140,36 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
     ).flat();
     const answers = tickets.flatMap((ticket, i) => {
       const token = devices[i];
-      return token ? [{ token, answer: answerTo(ticket) }] : [];
+      return token ? [answerTo(token, ticket)] : [];
     });
-    await forgetGone(push, answers);
+    const followUp = afterPush(push, answers);
+    await Promise.all([
+      guarded("Devices not forgotten", () => deviceTokens.forget(followUp.forget)),
+      guarded("Push receipts not awaited", () => deviceTokens.awaitReceipts(followUp.awaitReceipts)),
+    ]);
     if (answers.some(({ answer }) => answer === "accepted")) return "sent";
     const [refusal] = tickets.flatMap((ticket) => (ticket.status === "error" ? [ticket.details?.error] : []));
     return notSent(refusal ?? "refused");
+  };
+
+  const checkReceipts = async (stopping?: AbortSignal) => {
+    const step = <T>(work: () => Promise<T>) => {
+      if (stopping?.aborted) throw new Stopped();
+      return inDeviceStore(work);
+    };
+    const now = clock.now();
+    const awaited = await step(() =>
+      deviceTokens.awaitingReceipts(new Date(now.getTime() - PUSH_RECEIPTS_READY_AFTER_MS), RECEIPTS_PER_REQUEST),
+    );
+    const { expired, ask } = receiptsToCheck(awaited, new Date(now.getTime() - PUSH_RECEIPTS_KEPT_FOR_MS));
+    if (expired.length > 0) await step(() => deviceTokens.settleReceipts(expired));
+    if (ask.length === 0) return;
+    if (stopping?.aborted) throw new Stopped();
+    const { data } = await askExpo(EXPO_RECEIPTS_URL, { ids: ask.map(({ receiptId }) => receiptId) }, PushReceipts, stopping);
+    const answers = new Map(Object.entries(data).map(([id, receipt]) => [id, receiptAnswerTo(receipt)]));
+    const { forget, settle } = receiptsAnswered(ask, answers);
+    await step(() => deviceTokens.forget(forget));
+    await step(() => deviceTokens.settleReceipts(settle));
   };
 
   return {
@@ -122,6 +182,16 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
       } catch (error) {
         if (error instanceof NotSent) return notSent(error.message);
         throw error;
+      }
+    },
+
+    checkDeliveries: async (stopping) => {
+      try {
+        await checkReceipts(stopping);
+      } catch (error) {
+        if (error instanceof Stopped) return;
+        if (!(error instanceof NotSent)) throw error;
+        console.error(`Push receipts not checked: ${error.message}`);
       }
     },
   };

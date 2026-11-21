@@ -4,16 +4,17 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam } from "../testing/households";
 import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "./dispatch-timer";
 import { makeFakePushNotifier } from "./fake-push-notifier";
+import { PUSH_RECEIPTS_READY_AFTER_MS } from "./core";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
 import { makeReminders, REMINDERS_AT_ONCE } from "./shell";
 
-const [, { id: samId }] = alexAndSam.members;
+const [{ id: alexId }, { id: samId }] = alexAndSam.members;
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const dueAt = new Date("2026-11-21T17:00:00.000Z");
 
 const setUp = async (clockAt = new Date("2026-11-21T16:59:30.000Z")) => {
   const clock = makeFakeClock(clockAt);
-  const pushNotifier = makeFakePushNotifier();
+  const pushNotifier = makeFakePushNotifier({ clock });
   const remindersRepository = makeFakeRemindersRepository();
   const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator: makeFakeIdGenerator(), clock });
   await reminders.schedule(alexAndSam, { key: "meeting-soon", for: { kind: "household" }, dueAt, notification: meetingSoon });
@@ -117,5 +118,33 @@ describe("startDispatchingReminders", () => {
     await stopping;
     expect(pushNotifier.inboxOf(samId)).toHaveLength(REMINDERS_AT_ONCE);
     expect(await remindersRepository.allFor(alexAndSam.id)).toHaveLength(1);
+  });
+
+  it("still logs the dispatch report when the delivery check fails, and logs only the check's error name", async () => {
+    const { reminders, pushNotifier } = await setUp(dueAt);
+    pushNotifier.failsDeliveryChecks();
+    const stop = startDispatchingReminders(reminders);
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    expect(console.log).toHaveBeenCalledWith("Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0");
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt check failed: Error"]]);
+    await stop();
+  });
+
+  it("checks no deliveries once stopping", async () => {
+    const { reminders, clock, pushNotifier } = await setUp(dueAt);
+    pushNotifier.uninstallsApp(alexId);
+    await pushNotifier.send(alexId, meetingSoon);
+    clock.set(new Date(dueAt.getTime() + PUSH_RECEIPTS_READY_AFTER_MS));
+    const release = pushNotifier.holdSends();
+    const stop = startDispatchingReminders(reminders);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    const stopping = stop();
+    release();
+    await stopping;
+
+    expect(await pushNotifier.send(alexId, meetingSoon)).toBe("sent");
   });
 });
