@@ -78,6 +78,12 @@ describe("readConfig", () => {
     });
   });
 
+  it("passes Expo an access token when one is set", () => {
+    const config = readConfig({ ...postgres, EXPO_ACCESS_TOKEN: "expo-access-token" });
+
+    expect(config.adapters === "postgres" && config.expoAccessToken).toBe("expo-access-token");
+  });
+
   it("accepts Google tokens for the OAuth client IDs it's given", () => {
     expect(
       readConfig({

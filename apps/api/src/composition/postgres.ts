@@ -1,13 +1,16 @@
 import { systemClock } from "../clock/system-clock";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
+import type { Composition } from "./composition";
 import type { CalendarInvitesConfig } from "./config";
 import { householdDataOwners } from "./household-data-owners";
-import type { ServerDeps } from "../http/server";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
+import { makeExpoPushNotifier } from "../reminders/expo-push-notifier";
+import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
 import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
@@ -21,12 +24,15 @@ import { makeSessions } from "../sessions/shell";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makeTopics } from "../topics/shell";
 
+const noRegisteredDevices = async (): Promise<readonly string[]> => [];
+
 export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
   readonly appleAudiences: readonly string[];
   readonly googleAudiences: readonly string[];
   readonly calendarInvites: CalendarInvitesConfig;
-}): Promise<ServerDeps> => {
+  readonly expoAccessToken?: string;
+}): Promise<Composition> => {
   const db = connectDatabase(config.databaseUrl);
   await migrateToLatest(db);
 
@@ -63,6 +69,15 @@ export const composeWithPostgres = async (config: {
     idGenerator,
     clock,
   });
+  const reminders = makeReminders({
+    remindersRepository: makePostgresRemindersRepository(db),
+    pushNotifier: makeExpoPushNotifier({
+      devicesOf: noRegisteredDevices,
+      ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
+    }),
+    idGenerator,
+    clock,
+  });
 
   return {
     sessions,
@@ -70,10 +85,11 @@ export const composeWithPostgres = async (config: {
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders }),
     }),
     topics,
     scheduling,
     meetings,
+    reminders,
   };
 };

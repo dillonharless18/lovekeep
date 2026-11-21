@@ -2,11 +2,14 @@ import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
+import type { Composition } from "./composition";
 import { householdDataOwners } from "./household-data-owners";
-import type { ServerDeps } from "../http/server";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
@@ -18,7 +21,7 @@ import { makeSessions } from "../sessions/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 
-export const composeWithFakes = (): ServerDeps => {
+export const composeWithFakes = (): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
   identityVerifier.register(DEV_IDENTITY_TOKENS.google, {
@@ -58,6 +61,12 @@ export const composeWithFakes = (): ServerDeps => {
     idGenerator,
     clock,
   });
+  const reminders = makeReminders({
+    remindersRepository: makeFakeRemindersRepository(),
+    pushNotifier: makeFakePushNotifier(),
+    idGenerator,
+    clock,
+  });
 
   return {
     sessions,
@@ -65,10 +74,11 @@ export const composeWithFakes = (): ServerDeps => {
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders }),
     }),
     topics,
     scheduling,
     meetings,
+    reminders,
   };
 };

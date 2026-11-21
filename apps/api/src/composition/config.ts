@@ -14,6 +14,7 @@ export type Config = {
       readonly appleAudiences: readonly string[];
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
+      readonly expoAccessToken?: string;
     }
 );
 
@@ -149,6 +150,7 @@ export const readConfig = (env: Env): Config => {
       appleAudiences,
       googleAudiences,
       calendarInvites,
+      ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}),
     };
   }
 
