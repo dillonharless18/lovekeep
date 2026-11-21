@@ -1,4 +1,5 @@
 import { DEV_IDENTITY_TOKENS } from "@kin/shared";
+import { makeAgenda } from "../agenda/shell";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
@@ -39,9 +40,10 @@ export const composeWithFakes = (): Composition => {
   const householdsRepository = makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
   const clock = systemClock;
+  const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const scheduling = makeScheduling({
     householdsRepository,
-    meetingSchedulesRepository: makeFakeMeetingSchedulesRepository(),
+    meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
@@ -54,10 +56,11 @@ export const composeWithFakes = (): Composition => {
     clock,
   });
 
+  const topicsRepository = makeFakeTopicsRepository();
   const topics = makeTopics({
     householdsRepository,
     meetingsRepository,
-    topicsRepository: makeFakeTopicsRepository(),
+    topicsRepository,
     idGenerator,
     clock,
   });
@@ -80,5 +83,12 @@ export const composeWithFakes = (): Composition => {
     scheduling,
     meetings,
     reminders,
+    agenda: makeAgenda({
+      householdsRepository,
+      topicsRepository,
+      meetingsRepository,
+      meetingSchedulesRepository,
+      clock,
+    }),
   };
 };

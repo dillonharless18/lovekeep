@@ -10,3 +10,4 @@ export * from "./meeting-schedule-rules";
 export * from "./reminders";
 export * from "./important-dates";
 export * from "./important-date-rules";
+export * from "./agenda";

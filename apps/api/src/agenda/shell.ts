@@ -1,0 +1,37 @@
+import { err, ok, type AgendaErrors, type AgendaView, type Result } from "@kin/shared";
+import type { Clock } from "../clock/ports";
+import type { HouseholdsRepository } from "../households/ports";
+import type { MeetingsRepository } from "../meetings/ports";
+import type { MeetingSchedulesRepository } from "../scheduling/ports";
+import type { Identity } from "../sessions/core";
+import { memberIdOf } from "../topics/core";
+import type { TopicsRepository } from "../topics/ports";
+import { buildAgenda } from "./core";
+
+export type AgendaDeps = {
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly topicsRepository: Pick<TopicsRepository, "topicsOf">;
+  readonly meetingsRepository: Pick<MeetingsRepository, "inProgressFor">;
+  readonly meetingSchedulesRepository: Pick<MeetingSchedulesRepository, "find">;
+  readonly clock: Clock;
+};
+
+export const makeAgenda = (deps: AgendaDeps) => ({
+  previewAgendaFor: async (identity: Identity): Promise<Result<AgendaView, AgendaErrors["preview"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+    const member = memberIdOf(household, identity);
+    if (!member) throw new Error("A Household found by identity has that identity's Member");
+
+    const [topics, inProgress, schedule] = await Promise.all([
+      deps.topicsRepository.topicsOf(household.id),
+      deps.meetingsRepository.inProgressFor(household.id),
+      deps.meetingSchedulesRepository.find(household.id),
+    ]);
+    return ok(
+      buildAgenda({ member, topics, inProgress, recurrence: schedule?.recurrence, now: deps.clock.now() }),
+    );
+  },
+});
+
+export type Agenda = ReturnType<typeof makeAgenda>;
