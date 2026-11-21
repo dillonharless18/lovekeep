@@ -7,6 +7,7 @@ import * as households from "./migrations/202611011200-households";
 import * as meetingScheduleAndMeetings from "./migrations/202611201200-meeting-schedule-and-meetings";
 import * as topics from "./migrations/202611201206-topics";
 import * as reminders from "./migrations/202611211147-reminders";
+import * as importantDates from "./migrations/202611211150-important-dates";
 
 export type Database = {
   households: { id: string; language: string };
@@ -50,6 +51,16 @@ export type Database = {
     at: Date;
     recipients: number;
   };
+  important_dates: {
+    id: string;
+    household_id: string;
+    kind: string;
+    title: string;
+    month: number;
+    day: number;
+    year: number | null;
+    added_at: Date;
+  };
   meetings: {
     id: string;
     household_id: string;
@@ -81,6 +92,7 @@ export const migrations: Record<string, Migration> = {
   "202611201200-meeting-schedule-and-meetings": meetingScheduleAndMeetings,
   "202611201206-topics": topics,
   "202611211147-reminders": reminders,
+  "202611211150-important-dates": importantDates,
 };
 
 export const makeMigrator = (
