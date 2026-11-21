@@ -36,11 +36,6 @@ const notSent = (code: string): PushDelivery => {
 const inChunks = <T>(items: readonly T[], size: number): readonly (readonly T[])[] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
-const timeoutAfter = (ms: number) =>
-  new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new NotSent("timeout")), ms).unref();
-  });
-
 export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifier => {
   const fetchFrom = config.fetch ?? fetch;
   const timeoutMs = config.timeoutMs ?? SEND_TIMEOUT_MS;
@@ -56,6 +51,7 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
       method: "POST",
       headers,
       body: JSON.stringify(messages),
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     }).catch((error: unknown) => {
       throw new NotSent(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable");
@@ -77,10 +73,12 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
 
   return {
     send: async (memberId, notification) => {
-      const devices = await config.devicesOf(memberId);
-      if (devices.length === 0) return "no-devices";
       try {
-        return await Promise.race([deliver(devices, notification), timeoutAfter(timeoutMs)]);
+        const devices = await config.devicesOf(memberId).catch(() => {
+          throw new NotSent("devices-unavailable");
+        });
+        if (devices.length === 0) return "no-devices";
+        return await deliver(devices, notification);
       } catch (error) {
         if (error instanceof NotSent) return notSent(error.message);
         throw error;

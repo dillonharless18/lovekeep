@@ -121,6 +121,18 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
+  it("counts a Member with no devices apart from those it couldn't reach", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    pushNotifier.hasNoDevices(alexId);
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(meetingAt);
+    const report = await reminders.dispatchDue();
+
+    expect(report.deliveries).toEqual({ sent: 1, "no-devices": 1, "not-sent": 0 });
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+  });
+
   it("sends or expires a reminder once when two dispatches run at the same time", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);

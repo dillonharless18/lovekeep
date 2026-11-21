@@ -7,7 +7,12 @@ const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const samsPhone = "ExponentPushToken[sams-phone]";
 const samsTablet = "ExponentPushToken[sams-tablet]";
 
-type Received = { readonly url: string; readonly headers: Headers; readonly messages: readonly unknown[] };
+type Received = {
+  readonly url: string;
+  readonly headers: Headers;
+  readonly redirect: RequestInit["redirect"];
+  readonly messages: readonly unknown[];
+};
 type Reply = (messages: readonly unknown[]) => Response | Promise<Response>;
 
 const ticketsFor = (messages: readonly unknown[], ticket: object) =>
@@ -18,8 +23,14 @@ const makeStandInExpoService = (reply: Reply = allAccepted) => {
   const received: Received[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const messages = JSON.parse(String(init?.body)) as unknown[];
-    received.push({ url: String(input), headers: new Headers(init?.headers), messages });
-    return reply(messages);
+    received.push({ url: String(input), headers: new Headers(init?.headers), redirect: init?.redirect, messages });
+    const signal = init?.signal;
+    if (!signal) return reply(messages);
+    signal.throwIfAborted();
+    const aborted = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    return Promise.race([reply(messages), aborted]);
   };
   return { fetch: fetch as typeof globalThis.fetch, received };
 };
@@ -27,9 +38,10 @@ const makeStandInExpoService = (reply: Reply = allAccepted) => {
 const notifierOver = (
   service: ReturnType<typeof makeStandInExpoService>,
   devices: readonly string[] = [samsPhone, samsTablet],
+  devicesOf = async (memberId: MemberId): Promise<readonly string[]> => (memberId === samId ? devices : []),
 ) =>
   makeExpoPushNotifier({
-    devicesOf: async (memberId) => (memberId === samId ? devices : []),
+    devicesOf,
     accessToken: "expo-access-token",
     fetch: service.fetch,
     timeoutMs: 50,
@@ -52,6 +64,7 @@ describe("Expo push notifier", () => {
     expect(service.received[0]?.url).toBe("https://exp.host/--/api/v2/push/send");
     expect(service.received[0]?.headers.get("authorization")).toBe("Bearer expo-access-token");
     expect(service.received[0]?.headers.get("content-type")).toBe("application/json");
+    expect(service.received[0]?.redirect).toBe("error");
     expect(service.received[0]?.messages).toEqual([
       { to: samsPhone, title: "Kin", body: "Your meeting starts in an hour.", sound: "default" },
       { to: samsTablet, title: "Kin", body: "Your meeting starts in an hour.", sound: "default" },
@@ -62,6 +75,15 @@ describe("Expo push notifier", () => {
     const service = makeStandInExpoService();
 
     expect(await notifierOver(service, []).send(samId, meetingSoon)).toBe("no-devices");
+    expect(service.received).toEqual([]);
+  });
+
+  it("is not sent when the Member's devices can't be looked up, and logs only that", async () => {
+    const service = makeStandInExpoService();
+    const unavailable = async () => Promise.reject(new Error("devices store down: kin-db.internal"));
+
+    expect(await notifierOver(service, [], unavailable).send(samId, meetingSoon)).toBe("not-sent");
+    expect(console.error).toHaveBeenCalledWith("Push not sent: devices-unavailable");
     expect(service.received).toEqual([]);
   });
 
