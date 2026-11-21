@@ -525,6 +525,21 @@ describe("the Meeting Schedule", () => {
     expect(await screen.findByText("Calendar invites sent.")).toBeOnTheScreen();
   });
 
+  it("is told when the invites weren't updated because the day's limit is reached", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const household = await api.getHousehold(sessionToken);
+    const partner = household.ok ? household.value.members[1] : undefined;
+    await api.updateHousehold(sessionToken, { members: [{ id: partner!.id, email: "sam@example.com" }] });
+    api.reportInvitesAs("over-budget");
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText(/calendar invites weren't updated/)).toBeOnTheScreen();
+    expect((await api.getMeetingSchedule(sessionToken)).ok).toBe(true);
+  });
+
   it("asks again for a time it can't read", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });

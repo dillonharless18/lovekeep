@@ -122,22 +122,26 @@ const inviteNotices = {
   "over-budget": { key: "schedule.invitesOverBudget", problem: true },
 } as const satisfies Readonly<Record<InviteDelivery, { key: string; problem: boolean }>>;
 
+type ChangeError = SetMeetingScheduleError | ChangeOccurrenceError;
+
+const LEFT_TO_THE_SESSION = undefined;
+
 const changeProblems = {
-  "no-meeting-schedule": "schedule.notAnOccurrence",
+  "no-meeting-schedule": "schedule.scheduleGone",
   "not-an-occurrence": "schedule.notAnOccurrence",
   "occurrence-over": "schedule.occurrenceOver",
   "move-to-past": "schedule.moveToPast",
   "too-far-ahead": "schedule.tooFarAhead",
   "too-many-changes": "schedule.tooManyChanges",
   unreachable: "common.unreachable",
-} as const;
-
-type ChangeProblem = keyof typeof changeProblems;
+  "signed-out": LEFT_TO_THE_SESSION,
+  "household-not-set-up": LEFT_TO_THE_SESSION,
+} as const satisfies Readonly<Record<ChangeError, string | undefined>>;
 
 export type ScheduleMessage = {
   readonly key:
     | (typeof inviteNotices)[InviteDelivery]["key"]
-    | (typeof changeProblems)[ChangeProblem]
+    | NonNullable<(typeof changeProblems)[ChangeError]>
     | "schedule.timeInvalid"
     | "schedule.moveInvalid";
   readonly problem: boolean;
@@ -148,15 +152,10 @@ export type AfterScheduleChange = {
   readonly message?: ScheduleMessage;
 };
 
-const isChangeProblem = (error: string): error is ChangeProblem => error in changeProblems;
-
-export const afterScheduleChanged = (
-  result: Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>,
-): AfterScheduleChange => {
+export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, ChangeError>): AfterScheduleChange => {
   if (result.ok) return { schedule: result.value.schedule, message: inviteNotices[result.value.invites] };
-  return isChangeProblem(result.error)
-    ? { message: { key: changeProblems[result.error], problem: true } }
-    : {};
+  const key = changeProblems[result.error];
+  return key ? { message: { key, problem: true } } : {};
 };
 
 export const formProblem = (key: "schedule.timeInvalid" | "schedule.moveInvalid"): ScheduleMessage => ({

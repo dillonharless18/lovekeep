@@ -106,12 +106,13 @@ export const translations = {
         "Saved, but the calendar invites couldn't be sent. They'll go out with your next change.",
       noRecipients: "Add your emails under Edit names to get calendar invites.",
       invitesOverBudget:
-        "Saved. You've changed the schedule a lot today, so the calendar invites will catch up with your next change tomorrow.",
+        "Saved, but the calendar invites weren't updated: you've changed the schedule a lot today. The limit resets within 24 hours, and your next change after that will update them.",
       tooFarAhead: "Pick a date within the next year.",
       occurrenceOver: "That meeting is already over.",
       moveToPast: "Pick a time that hasn't passed yet.",
       tooManyChanges: "That's a lot of changed meetings. Put some back first.",
       notAnOccurrence: "That meeting isn't on the schedule any more.",
+      scheduleGone: "There's no meeting schedule any more. Set one to carry on.",
     },
     topics: {
       title: "To talk about",

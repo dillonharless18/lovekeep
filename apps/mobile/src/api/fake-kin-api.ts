@@ -74,10 +74,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return household ? ok({ identity: identity.value, household }) : err("household-not-set-up");
   };
 
-  const saved = (household: HouseholdView, recurrence: MeetingRecurrence): MeetingScheduleSaved => ({
-    schedule: toMeetingScheduleView(recurrence, now()),
-    invites: household.members.some(({ email }) => email) ? "sent" : "no-recipients",
-  });
+  let troubledDelivery: "not-sent" | "over-budget" | undefined;
+  const saved = (household: HouseholdView, recurrence: MeetingRecurrence): MeetingScheduleSaved => {
+    const hasRecipients = household.members.some(({ email }) => email);
+    return {
+      schedule: toMeetingScheduleView(recurrence, now()),
+      invites: hasRecipients ? (troubledDelivery ?? "sent") : "no-recipients",
+    };
+  };
 
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
@@ -168,8 +172,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return deleted ? ok(undefined) : err("household-not-set-up");
     },
 
-    // The real API adds a section for each module that keeps Household data,
-    // which the app doesn't read; the fake leaves them out.
     exportHousehold: async (sessionToken) => {
       const found = householdOf("exportHousehold", sessionToken);
       if (!found.ok) return found;
@@ -298,6 +300,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     // again with the same token is the same account signing in again.
     registerIdentityToken: (identityToken: string, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);
+    },
+    reportInvitesAs: (delivery: "not-sent" | "over-budget" | undefined) => {
+      troubledDelivery = delivery;
     },
     setUnreachable: (value: boolean | ReadonlySet<keyof KinApi>) => {
       unreachable = value;

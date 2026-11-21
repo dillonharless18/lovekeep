@@ -149,6 +149,8 @@ describe("afterScheduleChanged", () => {
   });
 
   it.each([
+    ["no-meeting-schedule", "schedule.scheduleGone"],
+    ["not-an-occurrence", "schedule.notAnOccurrence"],
     ["occurrence-over", "schedule.occurrenceOver"],
     ["move-to-past", "schedule.moveToPast"],
     ["too-far-ahead", "schedule.tooFarAhead"],

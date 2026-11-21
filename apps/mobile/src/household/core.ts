@@ -39,7 +39,6 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 const isBlank = (text: string) => text.trim() === "";
 
 // The form serves you and a partner, the one other Member.
-// A blank email field at setup means that Member has no email.
 export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, HouseholdFormProblem> => {
   const setup = HouseholdSetup.safeParse({
     yourName: values.yourName,
@@ -55,8 +54,6 @@ export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, H
   return setup.success ? ok(setup.data) : err(problemWith(setup.error.issues));
 };
 
-// The edit names each Member by id. An emptied email field removes that
-// Member's email; your own is left out when it stays empty.
 export const changesFrom = (
   values: HouseholdFormValues,
   { you, partner }: YouAndPartner,

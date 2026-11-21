@@ -240,8 +240,6 @@ export const describeKinApi = (
     );
 
     describe("the Meeting Schedule", () => {
-      // The HTTP adapter's API runs on the real clock, so these cases hold
-      // whatever the day.
       const everyTuesday = {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
