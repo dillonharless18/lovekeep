@@ -63,6 +63,8 @@ export const translations = {
       importantDates: "Important dates",
       startMeeting: "Start a meeting now",
       meetingStarted: "Your meeting has started.",
+      consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
+      giveConsent: "Agree to recording",
     },
     schedule: {
       title: "Meeting schedule",
@@ -158,6 +160,7 @@ export const translations = {
       confirm: "We're OK recording",
       recorded: "Consent recorded. Recording happens on {{name}}'s phone.",
       meetingNotFound: "This meeting can't be found. Start it again from home.",
+      backHome: "Back to home",
     },
     importantDates: {
       title: "Important dates",

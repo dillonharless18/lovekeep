@@ -6,7 +6,8 @@ import {
   ok,
   type IdentityProvider,
 } from "@kin/shared";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
@@ -704,6 +705,44 @@ describe("Consent", () => {
     const household = await api.getHousehold(sessionToken);
     const alex = household.ok ? household.value.members.find((member) => member.you) : undefined;
     expect(api.meetingInProgress("alex-apple-token")?.consent).toMatchObject({ recordingMemberId: alex?.id });
+  });
+
+  it("goes back home once Consent is recorded", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    await confirmBoth();
+    await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+    await screen.findByText("Consent recorded. Recording happens on Alex's phone.");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+
+    expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+  });
+
+  it("offers Consent again after backing out of it", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+
+    await act(() => router.back());
+
+    expect(
+      await screen.findByText("Your meeting has started. Kin records only once you've both agreed."),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
+  });
+
+  it("asks for Consent when joining a Meeting started without it", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await renderApp({ api, sessionStore });
+
+    await startFromHome();
+
+    expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ id: started.value.id, consent: null });
   });
 
   it("can be taken back before it's recorded", async () => {

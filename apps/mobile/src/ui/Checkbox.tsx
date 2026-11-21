@@ -4,13 +4,16 @@ import { ui } from "./styles";
 export const Checkbox = (props: {
   readonly label: string;
   readonly checked: boolean;
+  readonly disabled: boolean;
   readonly onPress: () => void;
 }) => (
   <Pressable
     accessibilityRole="checkbox"
-    accessibilityState={{ checked: props.checked }}
+    accessibilityState={{ checked: props.checked, disabled: props.disabled }}
     accessibilityLabel={props.label}
+    disabled={props.disabled}
     onPress={props.onPress}
+    hitSlop={8}
     style={styles.row}
   >
     <View style={[styles.box, props.checked && styles.checked]}>
