@@ -9,6 +9,7 @@ import * as topics from "./migrations/202611201206-topics";
 import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
+import * as deviceTokens from "./migrations/202611211830-device-tokens";
 
 export type Database = {
   households: { id: string; language: string };
@@ -78,12 +79,35 @@ export type Database = {
     title: string;
     body: string;
   };
+  device_tokens: {
+    token: string;
+    household_id: string;
+    member_id: string;
+    registered_at: Date;
+  };
 };
 
-export const connectDatabase = (connectionString: string) =>
+export type DatabaseTimeLimits = {
+  readonly connectMs: number;
+  readonly statementMs: number;
+  readonly answerMs: number;
+};
+
+export const DATABASE_TIME_LIMITS: DatabaseTimeLimits = {
+  connectMs: 5_000,
+  statementMs: 10_000,
+  answerMs: 12_000,
+};
+
+export const connectDatabase = (connectionString: string, limits: DatabaseTimeLimits = DATABASE_TIME_LIMITS) =>
   new Kysely<Database>({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString }),
+      pool: new pg.Pool({
+        connectionString,
+        connectionTimeoutMillis: limits.connectMs,
+        statement_timeout: limits.statementMs,
+        query_timeout: limits.answerMs,
+      }),
     }),
   });
 
@@ -96,6 +120,7 @@ export const migrations: Record<string, Migration> = {
   "202611211147-reminders": reminders,
   "202611211150-important-dates": importantDates,
   "202611211415-meeting-consent": meetingConsent,
+  "202611211830-device-tokens": deviceTokens,
 };
 
 export const makeMigrator = (

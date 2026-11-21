@@ -123,3 +123,23 @@ describe("the migrator", () => {
     expect(await tableExists(db, "earlier_sibling")).toBe(true);
   });
 });
+
+describe("the database's time limits", () => {
+  const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
+    const db = connectDatabase(container.getConnectionUri(), { connectMs: 5_000, ...limits });
+    opened.push(db);
+    return db;
+  };
+
+  it("cancels a statement that runs past its limit", async () => {
+    const db = connectWith({ statementMs: 100, answerMs: 5_000 });
+
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toMatchObject({ code: "57014" });
+  });
+
+  it("stops waiting for an answer the database doesn't send in time", async () => {
+    const db = connectWith({ statementMs: 5_000, answerMs: 100 });
+
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+  });
+});

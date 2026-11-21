@@ -1,11 +1,14 @@
-import { MemberId } from "@kin/shared";
+import { DeviceToken, HouseholdId, MemberId } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
+import type { DeviceTokensRepository } from "../devices/ports";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
+const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
-const samsPhone = "ExponentPushToken[sams-phone]";
-const samsTablet = "ExponentPushToken[sams-tablet]";
+const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
+const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 
 type Received = {
   readonly url: string;
@@ -35,23 +38,30 @@ const makeStandInExpoService = (reply: Reply = allAccepted) => {
   return { fetch: fetch as typeof globalThis.fetch, received };
 };
 
-type DevicesOf = (memberId: MemberId) => Promise<readonly string[]>;
+type DeviceLookup = Pick<DeviceTokensRepository, "tokensOf">;
 
-const samHolds =
-  (devices: readonly string[]): DevicesOf =>
-  async (memberId) =>
-    memberId === samId ? devices : [];
+const samHolds = async (newestLast: readonly DeviceToken[]): Promise<DeviceLookup> => {
+  const deviceTokens = makeFakeDeviceTokensRepository();
+  for (const [minute, token] of newestLast.entries()) {
+    await deviceTokens.register(householdId, { token, memberId: samId, registeredAt: new Date(Date.UTC(2026, 10, 21, 12, minute)) });
+  }
+  return deviceTokens;
+};
 
-const notifierOver = (
+const notifierOver = async (
   service: ReturnType<typeof makeStandInExpoService>,
-  devicesOf: DevicesOf = samHolds([samsPhone, samsTablet]),
+  deviceTokens?: DeviceLookup,
 ) =>
   makeExpoPushNotifier({
-    devicesOf,
+    deviceTokens: deviceTokens ?? (await samHolds([samsTablet, samsPhone])),
     accessToken: "expo-access-token",
     fetch: service.fetch,
     timeoutMs: 50,
+    lookupTimeoutMs: 50,
   });
+
+const sendToSam = async (service: ReturnType<typeof makeStandInExpoService>, deviceTokens?: DeviceLookup) =>
+  (await notifierOver(service, deviceTokens)).send(samId, meetingSoon);
 
 // A spy: the log is the only place the adapter reports Expo's error code, and it stays out of the test output.
 beforeEach(() => {
@@ -65,7 +75,7 @@ describe("Expo push notifier", () => {
   it("sends the notification to each of the Member's devices through Expo's push service", async () => {
     const service = makeStandInExpoService();
 
-    expect(await notifierOver(service).send(samId, meetingSoon)).toBe("sent");
+    expect(await sendToSam(service)).toBe("sent");
     expect(service.received).toHaveLength(1);
     expect(service.received[0]?.url).toBe("https://exp.host/--/api/v2/push/send");
     expect(service.received[0]?.headers.get("authorization")).toBe("Bearer expo-access-token");
@@ -80,24 +90,32 @@ describe("Expo push notifier", () => {
   it("asks Expo nothing for a Member with no devices", async () => {
     const service = makeStandInExpoService();
 
-    expect(await notifierOver(service, samHolds([])).send(samId, meetingSoon)).toBe("no-devices");
+    expect(await sendToSam(service, await samHolds([]))).toBe("no-devices");
     expect(service.received).toEqual([]);
   });
 
-  it("is not sent when the Member's devices can't be looked up, and logs only that", async () => {
+  it.each<[string, DeviceLookup["tokensOf"]]>([
+    ["fails", async () => Promise.reject(new Error("devices store down: kin-db.internal"))],
+    [
+      "throws before it starts",
+      () => {
+        throw new Error("devices store down: kin-db.internal");
+      },
+    ],
+    ["never answers", () => new Promise(() => {})],
+  ])("is not sent when looking up the Member's devices %s, and logs only that", async (_, tokensOf) => {
     const service = makeStandInExpoService();
-    const unavailable = async () => Promise.reject(new Error("devices store down: kin-db.internal"));
 
-    expect(await notifierOver(service, unavailable).send(samId, meetingSoon)).toBe("not-sent");
+    expect(await sendToSam(service, { tokensOf })).toBe("not-sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: devices-unavailable"]]);
     expect(service.received).toEqual([]);
   });
 
   it("sends at most 100 messages a request, as Expo allows", async () => {
     const service = makeStandInExpoService();
-    const devices = Array.from({ length: 150 }, (_, i) => `ExponentPushToken[device-${i}]`);
+    const devices = Array.from({ length: 150 }, (_, i) => DeviceToken.parse(`ExponentPushToken[device-${i}]`));
 
-    expect(await notifierOver(service, samHolds(devices)).send(samId, meetingSoon)).toBe("sent");
+    expect(await sendToSam(service, await samHolds(devices))).toBe("sent");
     expect(service.received.map(({ messages }) => messages.length)).toEqual([100, 50]);
   });
 
@@ -111,7 +129,7 @@ describe("Expo push notifier", () => {
       }),
     );
 
-    expect(await notifierOver(service).send(samId, meetingSoon)).toBe("sent");
+    expect(await sendToSam(service)).toBe("sent");
   });
 
   it("is not sent when Expo refused it for every device, and logs only the error code", async () => {
@@ -119,7 +137,7 @@ describe("Expo push notifier", () => {
       ticketsFor(messages, { status: "error", message: `"${samsPhone}" is not registered`, details: { error: "DeviceNotRegistered" } }),
     );
 
-    expect(await notifierOver(service).send(samId, meetingSoon)).toBe("not-sent");
+    expect(await sendToSam(service)).toBe("not-sent");
     expect(console.error).toHaveBeenCalledWith("Push not sent: DeviceNotRegistered");
   });
 
@@ -131,7 +149,7 @@ describe("Expo push notifier", () => {
   ])("is not sent when Expo answers with %s", async (_, reply, code) => {
     const service = makeStandInExpoService(reply);
 
-    expect(await notifierOver(service).send(samId, meetingSoon)).toBe("not-sent");
+    expect(await sendToSam(service)).toBe("not-sent");
     expect(console.error).toHaveBeenCalledWith(`Push not sent: ${code}`);
   });
 });
