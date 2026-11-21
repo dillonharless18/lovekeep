@@ -1,5 +1,7 @@
 import {
   AgendaView,
+  DeviceRegistration,
+  DeviceToken,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
   HouseholdExport,
@@ -33,6 +35,7 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
+import type { Devices } from "../devices/shell";
 import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
@@ -49,6 +52,7 @@ export type ServerDeps = {
   readonly meetings: Meetings;
   readonly agenda: Agenda;
   readonly importantDates: ImportantDates;
+  readonly devices: Devices;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -101,6 +105,8 @@ const importantDateStatus: Readonly<
 };
 
 const ImportantDateParams = z.object({ id: ImportantDateId });
+
+const DeviceParams = z.object({ token: DeviceToken });
 
 export const buildServer = (
   deps: ServerDeps,
@@ -335,6 +341,24 @@ export const buildServer = (
         params.data.id,
       );
       if (!result.ok) return reply.code(importantDateStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.post("/device-tokens", async (request, reply) => {
+      const body = DeviceRegistration.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.devices.registerDeviceFor(identityOf(request), body.data.token);
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.delete("/device-tokens/:token", async (request, reply) => {
+      const params = DeviceParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.devices.unregisterDeviceFor(identityOf(request), params.data.token);
+      if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(204).send();
     });
 

@@ -1,6 +1,8 @@
 import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { makeAgenda } from "../agenda/shell";
 import { systemClock } from "../clock/system-clock";
+import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
+import { makeDevices } from "../devices/shell";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -80,13 +82,19 @@ export const composeWithFakes = (): Composition => {
     clock,
   });
 
+  const devices = makeDevices({
+    households: householdsRepository,
+    deviceTokensRepository: makeFakeDeviceTokensRepository(),
+    clock,
+  });
+
   return {
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
     }),
     topics,
     scheduling,
@@ -100,5 +108,6 @@ export const composeWithFakes = (): Composition => {
       clock,
     }),
     importantDates,
+    devices,
   };
 };
