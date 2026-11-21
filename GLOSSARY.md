@@ -12,6 +12,7 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Meeting Schedule**: the Household's recurring slot, from which Meetings are generated. It repeats every N weeks (1 to 4) on a weekday, or monthly on the first, second, third, fourth or last weekday, at a local time in the Meeting Schedule's own time zone (an IANA zone; it moves to the Household when another module needs one). Meetings keep that local time across daylight-saving changes. A single Meeting can be skipped or moved without changing the recurrence.
 - **Occurrence**: a date the Meeting Schedule's recurrence puts a Meeting on. It names that Meeting when it's skipped or moved, even after a move to another day.
 - **Calendar invite**: the one recurring event each Member with an email gets in their own calendar. Every change to the Meeting Schedule updates it, and deleting the Household cancels it.
+- **Invite budget**: at most 20 Calendar invite recipients, requests and cancels alike, per signed-in person in any rolling 24 hours. It isn't Household data, so deleting the Household doesn't reset it.
 - **Topic**: something a Member wants to discuss. It lives in the **Topic Inbox** until a Meeting takes it up.
 - **Private Topic**: a Topic that only its author can see until the Meeting starts.
 - **Agenda**: what is presented at the start of a Meeting: new Topics, Carryover Topics, Resurfaced Memories, open ActionItems and upcoming ImportantDates.
