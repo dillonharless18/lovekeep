@@ -1,9 +1,10 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { HouseholdId, MemberId } from "@kin/shared";
+import { HouseholdId, MemberId, TimeZone, toMeetingScheduleView } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
 
@@ -149,36 +150,80 @@ describe("migration 202611211600-household-time-zone", () => {
 });
 
 describe("migration 202611211610-invite-time-zone", () => {
-  it("records each schedule's invite as sent in the zone its stored rule carries", async () => {
+  const now = new Date("2026-11-20T17:00:00Z");
+  const everyOtherTuesday = {
+    cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+    time: "19:00",
+    firstOn: "2026-11-24",
+  };
+  const householdsBeforeTheMove = [
+    { n: 1, timeZone: "America/New_York", ruleZone: "Europe/London", firstStartsAt: "2026-11-24T19:00:00.000Z" },
+    { n: 2, timeZone: "UTC", ruleZone: "America/New_York", firstStartsAt: "2026-11-25T00:00:00.000Z" },
+    { n: 3, timeZone: "Asia/Saigon", ruleZone: "Asia/Saigon", firstStartsAt: "2026-11-24T12:00:00.000Z" },
+    { n: 4, timeZone: "Asia/Tokyo", ruleZone: undefined, firstStartsAt: undefined },
+  ] as const;
+  const idOf = (n: number, kind: "household" | "member" | "partner") =>
+    `${{ household: "1", member: "2", partner: "3" }[kind]}0000000-0000-4000-8000-00000000000${n}`;
+  const identityOf = (n: number) => ({ provider: "apple", subject: `apple-h${n}` }) as const;
+
+  const insertRowsShapedBeforeTheMove = async (db: Kysely<Database>) => {
+    for (const { n, timeZone, ruleZone } of householdsBeforeTheMove) {
+      await sql`insert into households (id, language, time_zone) values (${idOf(n, "household")}, 'en', ${timeZone})`.execute(db);
+      await sql`insert into members (id, household_id, position, name, email, identity_provider, identity_subject) values
+        (${idOf(n, "member")}, ${idOf(n, "household")}, 0, 'Alex', 'alex@example.com', 'apple', ${identityOf(n).subject}),
+        (${idOf(n, "partner")}, ${idOf(n, "household")}, 1, 'Sam', 'sam@example.com', null, null)`.execute(db);
+      if (ruleZone === undefined) continue;
+      const holders = [
+        { address: "alex@example.com", name: "Alex" },
+        { address: "sam@example.com", name: "Sam" },
+      ];
+      await sql`insert into meeting_schedules
+        (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date) values
+        (${idOf(n, "household")}, ${JSON.stringify({ ...everyOtherTuesday, timeZone: ruleZone })}, '[]', 2,
+         ${JSON.stringify(holders)}, true)`.execute(db);
+    }
+  };
+
+  it("keeps every existing schedule's Meetings and invite where they were", async () => {
     const db = await freshDatabase();
     await migrateTo(db, "202611211600-household-time-zone");
-    await sql`insert into households (id, language, time_zone) values
-      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en', 'Europe/London')`.execute(db);
-    const rule = {
-      cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
-      time: "19:00",
-      timeZone: "Europe/London",
-      firstOn: "2026-11-24",
-    };
-    const holders = [{ address: "sam@example.com", name: "Sam" }];
-    await sql`insert into meeting_schedules
-      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date) values
-      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', ${JSON.stringify(rule)}, '[]', 3, ${JSON.stringify(holders)}, true)`.execute(
-      db,
-    );
+    await insertRowsShapedBeforeTheMove(db);
 
     await migrateToLatest(db);
 
-    expect(
-      await makePostgresMeetingSchedulesRepository(db).find(HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f")),
-    ).toEqual({
-      householdId: "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f",
-      recurrence: {
-        rule: { cadence: rule.cadence, time: "19:00", firstOn: "2026-11-24" },
-        changes: [],
-      },
-      invite: { sequence: 3, holders, upToDate: true, timeZone: "Europe/London" },
-    });
+    const households = makePostgresHouseholdsRepository(db);
+    const schedules = makePostgresMeetingSchedulesRepository(db);
+    for (const { n, ruleZone, firstStartsAt } of householdsBeforeTheMove) {
+      const household = await households.findByIdentity(identityOf(n));
+      if (!household) throw new Error(`Household ${n} wasn't read back`);
+      const schedule = await schedules.find(household.id);
+      if (ruleZone === undefined) {
+        expect(household.timeZone).toBe("Asia/Tokyo");
+        expect(schedule).toBeUndefined();
+        continue;
+      }
+      if (!schedule) throw new Error(`Household ${n}'s schedule wasn't read back`);
+      expect(household.timeZone).toBe(TimeZone.parse(ruleZone));
+      expect(schedule.invite.timeZone).toBe(household.timeZone);
+      expect(toMeetingScheduleView(schedule.recurrence, household.timeZone, now).upcoming[0]?.startsAt).toBe(firstStartsAt);
+      const plan = invitesFor({ household, existing: schedule, recurrence: schedule.recurrence, now });
+      expect(plan.request).toBeUndefined();
+      expect(plan.cancel).toBeUndefined();
+    }
+  });
+
+  it("refuses a schedule without an invite zone, and going down takes the column away again", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211610-invite-time-zone");
+    await sql`insert into households (id, language, time_zone) values (${idOf(1, "household")}, 'en', 'UTC')`.execute(db);
+    const withoutAZone = sql`insert into meeting_schedules
+      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date) values
+      (${idOf(1, "household")}, ${JSON.stringify({ ...everyOtherTuesday, timeZone: "UTC" })}, '[]', 0, '[]', false)`;
+
+    await expect(withoutAZone.execute(db)).rejects.toThrow('null value in column "invite_time_zone"');
+
+    await migrateTo(db, "202611211600-household-time-zone");
+    await expect(withoutAZone.execute(db)).resolves.toBeDefined();
   });
 });
 

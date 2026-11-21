@@ -2,6 +2,7 @@ import {
   DAY_MS,
   MEETING_LENGTH_MINUTES,
   MINUTE_MS,
+  TimeZone,
   WEEKDAYS,
   offsetMinutesAt,
   translations,
@@ -9,7 +10,6 @@ import {
   type LocalTime,
   type MeetingCadence,
   type MeetingRule,
-  type TimeZone,
   type Weekday,
 } from "@kin/shared";
 import type { CalendarInvite, InviteRecipient } from "./core";
@@ -143,7 +143,8 @@ const fold = (line: string) => {
 
 export const toICalendar = (invite: CalendarInvite, options: { readonly organizer: string }): string => {
   const { rule, changes } = invite.recurrence;
-  const { timeZone } = invite;
+  // TZID goes into the calendar unescaped, so only a listed zone may reach it.
+  const timeZone = TimeZone.parse(invite.timeZone);
   const strings = translations[invite.language].calendarInvite;
   const cancelled = invite.method === "cancel";
 

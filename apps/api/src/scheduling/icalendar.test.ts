@@ -156,6 +156,12 @@ describe("toICalendar", () => {
     expect(moved).not.toContainEqual(expect.stringMatching(/^RRULE/));
   });
 
+  it("refuses to write a zone that isn't one Kin lists, so nothing unescaped reaches TZID", () => {
+    const smuggled = inviteFor(recurrenceOf(everyOtherTuesday), { timeZone: "Europe/London\r\nATTACH:http://x" });
+
+    expect(() => toICalendar(smuggled, { organizer })).toThrow();
+  });
+
   it("cancels the whole series", () => {
     const ics = toICalendar(
       inviteFor(recurrenceOf(everyOtherTuesday), { method: "cancel", to: [{ address: "sam@example.com", name: "Sam" }] }),
