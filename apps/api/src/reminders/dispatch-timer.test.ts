@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { alexAndSam } from "../testing/households";
 import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "./dispatch-timer";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
-import { alexAndSam } from "./reminders-repository.shared-suite";
 import { makeReminders, REMINDERS_AT_ONCE } from "./shell";
 
 const [, { id: samId }] = alexAndSam.members;

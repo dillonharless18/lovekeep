@@ -5,6 +5,7 @@ import type {
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
 import type { HouseholdsRepository } from "../households/ports";
+import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { ImportantDatesRepository } from "./ports";
 import { makeImportantDates } from "./shell";
@@ -26,12 +27,7 @@ export const importantDatesOwnerSubject = (repositories: {
   return {
     owner: importantDates.householdData,
     keepDataFor: async (household: Household) => {
-      const identity = household.members.find((member) => member.identity)?.identity;
-      if (!identity) throw new Error("A Household needs a linked Member to add ImportantDates");
-      if (!(await householdsRepository.findByIdentity(identity))) {
-        const created = await householdsRepository.create(household);
-        if (!created.ok) throw new Error(created.error);
-      }
+      const identity = await signedInMemberOfStored(householdsRepository, household);
       const added = await importantDates.addImportantDateFor(identity, {
         kind: "birthday",
         title: "Mom",

@@ -1,10 +1,10 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
-import type { Household } from "../households/core";
 import { afterAll, beforeAll } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { storeHouseholds } from "../testing/postgres-households";
 import { remindersExportSection, remindersOwnerSubject } from "./household-data-subject";
 import { makePostgresRemindersRepository } from "./postgres-reminders-repository";
 import { describeRemindersRepository } from "./reminders-repository.shared-suite";
@@ -23,18 +23,8 @@ afterAll(async () => {
   await container?.stop();
 });
 
-const storeHouseholds = async (households: readonly Household[]) => {
-  await db.deleteFrom("households").execute();
-  const householdsRepository = makePostgresHouseholdsRepository(db);
-  for (const household of households) {
-    const created = await householdsRepository.create(household);
-    if (!created.ok) throw new Error(created.error);
-  }
-  return householdsRepository;
-};
-
 describeRemindersRepository("Postgres", async (households) => {
-  const householdsRepository = await storeHouseholds(households);
+  const householdsRepository = await storeHouseholds(db, households);
   return {
     repository: makePostgresRemindersRepository(db),
     deleteHousehold: (household) => householdsRepository.deleteHousehold(household.id),
