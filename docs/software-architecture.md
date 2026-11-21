@@ -61,8 +61,8 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `HouseholdDataOwner`: another module's part in deleting and exporting a Household (section 6). Its fake keeps one value per Household and can be told to fail. Its contract is one shared suite that every owner runs.
   - `SessionsRepository` (`save`, `findIdentity`, `keepNewest`, `endSessionsOf`)
   - `TopicsRepository` (`topicsOf`, `add`, `update`, `setPositions`, `remove`, `deleteHouseholdTopics`): every operation names the Household and reaches only its Topics. `topicsOf` returns all of them, Private Topics included; the core decides who sees what.
-    - `add` stores a Topic only while the inbox has room. Postgres locks the Household's row between the count and the insert.
-    - `update` and `remove` take the viewer, and write only if the viewer can still see the Topic. So a Topic its author made private after an edit loaded it stays as it is.
+    - `add` stores a Topic only while the inbox has room. Postgres locks the Household's row `FOR NO KEY UPDATE` between the count and the insert, which makes racing adds take turns without blocking foreign-key checks.
+    - `update` and `remove` take the viewer, and write only if the viewer can still see the Topic. So a Topic its author made private after an edit loaded it stays as it is. Each reports whether a row `matched` or `missed`, and the core turns a miss into `topic-not-found` (`afterTopicEdited`, `afterTopicRemoved`).
     - The table keys a Topic's author to a Member of the Topic's own Household: `(household_id, author_member_id)` references `members (household_id, id)`.
   - `IdentityVerifier`
   - `TokenGenerator`
