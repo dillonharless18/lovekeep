@@ -16,7 +16,7 @@ const problems = {
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
-  const { exportHousehold, deleteHousehold, signOut } = useSession();
+  const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
@@ -103,12 +103,18 @@ export const YourDataScreen = () => {
         {t("yourData.signOutTitle")}
       </Text>
       <Text style={ui.body}>{t("yourData.signOutBody")}</Text>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={signOut} style={ui.button}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
+        onPress={() => run(signOut)}
+        style={ui.button}
+      >
         <Text style={ui.buttonLabel}>{t("yourData.signOut")}</Text>
       </Pressable>
 
       {failure === "signed-out" ? (
-        <Pressable accessibilityRole="button" onPress={signOut} style={ui.button}>
+        <Pressable accessibilityRole="button" onPress={signInAgain} style={ui.button}>
           <Text style={ui.buttonLabel}>{t("yourData.signInAgain")}</Text>
         </Pressable>
       ) : null}

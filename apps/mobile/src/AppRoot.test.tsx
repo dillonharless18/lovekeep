@@ -437,6 +437,47 @@ describe("reminders on this phone", () => {
     expect(api.devicesOf("alex-apple-token")).toEqual([]);
     expect(await sessionStore.load()).toBeUndefined();
   });
+
+  it("stays signed in when Kin can't be reached to take the phone off its reminders", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+    api.setUnreachable(new Set(["unregisterDeviceToken"]));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBe(sessionToken);
+    expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
+  });
+
+  it("signs out without asking Kin when the phone never registered", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore, pushRegistration: makeFakePushRegistration({ refuse: "not-allowed" }) });
+    api.setUnreachable(new Set(["registerDeviceToken", "unregisterDeviceToken"]));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
+  });
+
+  it("keeps the phone registered when Kin ended the session, since it can't be asked", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    api.endSession(sessionToken);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
+  });
 });
 
 describe("signing in with Google", () => {

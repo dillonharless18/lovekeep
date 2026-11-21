@@ -23,6 +23,7 @@ import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
 import { sessionToRegisterDeviceFor, type DeviceRegistration } from "../push/core";
 import {
+  afterDeviceTokenUnregistered,
   afterExportFailed,
   afterHouseholdDeleted,
   afterHouseholdLoaded,
@@ -49,7 +50,8 @@ type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: () => Promise<void>;
+  readonly signOut: () => Promise<Result<void, "unreachable">>;
+  readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E>>;
@@ -73,9 +75,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           setState(decision.state);
           return;
         case "sign-out": {
-          const registered = deviceRegisteredWith.current;
           deviceRegisteredWith.current = undefined;
-          if (registered) await api.unregisterDevice(registered.sessionToken, registered.token);
           await sessionStore.clear();
           // No export of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
@@ -105,7 +105,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     void (async () => {
       const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
       if (!token.ok) return;
-      const registered = await api.registerDevice(sessionToken, token.value);
+      const registered = await api.registerDeviceToken(sessionToken, token.value);
       if (registered.ok) deviceRegisteredWith.current = { sessionToken, token: token.value };
     })();
   }, [api, pushRegistration, state, t]);
@@ -167,7 +167,15 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [apply, sessionToken],
   );
 
-  const signOut = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+  const signInAgain = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+
+  const signOut = useCallback(async () => {
+    const registered = deviceRegisteredWith.current;
+    if (!registered) return settle<"unreachable">({ kind: "sign-out" });
+    return settle(
+      afterDeviceTokenUnregistered(await api.unregisterDeviceToken(registered.sessionToken, registered.token)),
+    );
+  }, [api, settle]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
@@ -207,9 +215,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       deleteHousehold,
       exportHousehold,
       signOut,
+      signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signOut, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

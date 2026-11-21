@@ -420,16 +420,16 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok(undefined);
     },
 
-    registerDevice: async (sessionToken, token) => {
-      const found = householdOf("registerDevice", sessionToken);
+    registerDeviceToken: async (sessionToken, token) => {
+      const found = householdOf("registerDeviceToken", sessionToken);
       if (!found.ok) return found;
       const others = devicesOf(found.value.identity).filter((held) => held !== token);
       devicesByIdentityToken.set(found.value.identity, [token, ...others].slice(0, MAX_DEVICE_TOKENS_PER_MEMBER));
       return ok(undefined);
     },
 
-    unregisterDevice: async (sessionToken, token) => {
-      const found = householdOf("unregisterDevice", sessionToken);
+    unregisterDeviceToken: async (sessionToken, token) => {
+      const found = householdOf("unregisterDeviceToken", sessionToken);
       if (!found.ok) return found;
       devicesByIdentityToken.set(
         found.value.identity,

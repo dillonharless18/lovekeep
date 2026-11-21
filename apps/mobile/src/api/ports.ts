@@ -28,7 +28,6 @@ import type {
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
 import type { StartMeetingError } from "../home/core";
-import type { RegisterDeviceError } from "../push/core";
 import type {
   AddImportantDateError,
   EditImportantDateError,
@@ -45,8 +44,10 @@ import type {
   DeleteHouseholdError,
   ExportHouseholdError,
   LoadHouseholdError,
+  RegisterDeviceTokenError,
   SetUpHouseholdError,
   SignInError,
+  UnregisterDeviceTokenError,
   UpdateHouseholdError,
 } from "../session/core";
 import type {
@@ -136,12 +137,12 @@ export type KinApi = {
     sessionToken: string,
     id: ImportantDateId,
   ) => Promise<Result<void, RemoveImportantDateError>>;
-  readonly registerDevice: (
+  readonly registerDeviceToken: (
     sessionToken: string,
     token: DeviceToken,
-  ) => Promise<Result<void, RegisterDeviceError>>;
-  readonly unregisterDevice: (
+  ) => Promise<Result<void, RegisterDeviceTokenError>>;
+  readonly unregisterDeviceToken: (
     sessionToken: string,
     token: DeviceToken,
-  ) => Promise<Result<void, RegisterDeviceError>>;
+  ) => Promise<Result<void, UnregisterDeviceTokenError>>;
 };

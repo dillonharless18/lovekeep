@@ -1,7 +1,6 @@
-import type { DeviceErrors, DeviceToken } from "@kin/shared";
-import type { RequestFailure, SessionState } from "../session/core";
+import type { DeviceToken } from "@kin/shared";
+import type { SessionState } from "../session/core";
 
-export type RegisterDeviceError = DeviceErrors["register"] | RequestFailure;
 export type PushRegistrationFailure = "not-allowed" | "unavailable";
 
 export type DeviceRegistration = {

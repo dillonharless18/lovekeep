@@ -110,8 +110,8 @@ const callsThatReadA404 = [
     (api: KinApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
   ],
   ["removeImportantDate", (api: KinApi) => api.removeImportantDate("any", someImportantDateId)],
-  ["registerDevice", (api: KinApi) => api.registerDevice("any", someDeviceToken)],
-  ["unregisterDevice", (api: KinApi) => api.unregisterDevice("any", someDeviceToken)],
+  ["registerDeviceToken", (api: KinApi) => api.registerDeviceToken("any", someDeviceToken)],
+  ["unregisterDeviceToken", (api: KinApi) => api.unregisterDeviceToken("any", someDeviceToken)],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Kin", () => {
@@ -147,8 +147,9 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({
       ok: false,
       error: "unreachable",
-    });    expect(await api.registerDevice("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
-    expect(await api.unregisterDevice("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
+    });
+    expect(await api.registerDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
   });
 
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {

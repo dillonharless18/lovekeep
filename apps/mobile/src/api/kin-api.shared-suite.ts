@@ -792,10 +792,10 @@ export const describeKinApi = (
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
 
-        expect(await subject.api.registerDevice(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
+        expect(await subject.api.registerDeviceToken(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
         expect(await devicesExported(sessionToken)).toEqual([{ token: thisPhone, registeredAt: expect.any(String) }]);
 
-        expect(await subject.api.unregisterDevice(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
+        expect(await subject.api.unregisterDeviceToken(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
         expect(await devicesExported(sessionToken)).toEqual([]);
       });
 
@@ -805,8 +805,8 @@ export const describeKinApi = (
           [sessionToken, "household-not-set-up"],
           ["made-up", "signed-out"],
         ] as const) {
-          expect(await subject.api.registerDevice(token, thisPhone)).toEqual({ ok: false, error });
-          expect(await subject.api.unregisterDevice(token, thisPhone)).toEqual({ ok: false, error });
+          expect(await subject.api.registerDeviceToken(token, thisPhone)).toEqual({ ok: false, error });
+          expect(await subject.api.unregisterDeviceToken(token, thisPhone)).toEqual({ ok: false, error });
         }
       });
     });

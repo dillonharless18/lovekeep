@@ -2,6 +2,7 @@ import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@kin/shared"
 import {
   afterExportFailed,
   afterSignedInCallFailed,
+  afterDeviceTokenUnregistered,
   afterHouseholdDeleted,
   afterHouseholdLoaded,
   afterHouseholdSaved,
@@ -104,6 +105,20 @@ describe("afterHouseholdSaved", () => {
       });
     },
   );
+});
+
+describe("afterDeviceTokenUnregistered", () => {
+  it.each([
+    ["Kin took the phone off its reminders", ok(undefined)],
+    ["the Household is already gone", err("household-not-set-up" as const)],
+    ["Kin had already ended the session", err("signed-out" as const)],
+  ])("signs out when %s", (_, unregistered) => {
+    expect(afterDeviceTokenUnregistered(unregistered)).toEqual({ kind: "sign-out" });
+  });
+
+  it("stays signed in when Kin can't be reached, so the phone can try again", () => {
+    expect(afterDeviceTokenUnregistered(err("unreachable"))).toEqual({ kind: "stay", problem: "unreachable" });
+  });
 });
 
 describe("afterHouseholdDeleted", () => {
