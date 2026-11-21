@@ -2,11 +2,10 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { ImportantDateId } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { Household } from "../households/core";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, jordanAndRiley, storeHouseholds } from "../testing/households";
 import { importantDatesExportSection, importantDatesOwnerSubject } from "./household-data-subject";
 import { describeImportantDatesRepository } from "./important-dates-repository.shared-suite";
 import { makePostgresImportantDatesRepository } from "./postgres-important-dates-repository";
@@ -25,22 +24,13 @@ afterAll(async () => {
   await container?.stop();
 });
 
-const storeHouseholds = async (households: readonly Household[]) => {
-  await db.deleteFrom("households").execute();
-  const householdsRepository = makePostgresHouseholdsRepository(db);
-  for (const household of households) {
-    const created = await householdsRepository.create(household);
-    if (!created.ok) throw new Error(created.error);
-  }
-};
-
 describeImportantDatesRepository("Postgres", async (households) => {
-  await storeHouseholds(households);
+  await storeHouseholds(db, households);
   return makePostgresImportantDatesRepository(db);
 });
 
 it("refuses a custom date stored without its year", async () => {
-  await storeHouseholds([alexAndSam, jordanAndRiley]);
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
 
   await expect(
     sql`insert into important_dates (id, household_id, kind, title, month, day, added_at)
@@ -51,7 +41,7 @@ it("refuses a custom date stored without its year", async () => {
 });
 
 it("goes with its Household when the Household is deleted", async () => {
-  await storeHouseholds([alexAndSam]);
+  await storeHouseholds(db, [alexAndSam]);
   const repository = makePostgresImportantDatesRepository(db);
   await repository.add(alexAndSam.id, {
     importantDate: {

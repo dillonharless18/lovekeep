@@ -2,12 +2,11 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { MAX_OPEN_TOPICS, TopicId } from "@kin/shared";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { Household } from "../households/core";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, jordanAndRiley, storeHouseholds } from "../testing/households";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
 
@@ -25,22 +24,13 @@ afterAll(async () => {
   await container?.stop();
 });
 
-const storeHouseholds = async (households: readonly Household[]) => {
-  await db.deleteFrom("households").execute();
-  const householdsRepository = makePostgresHouseholdsRepository(db);
-  for (const household of households) {
-    const created = await householdsRepository.create(household);
-    if (!created.ok) throw new Error(created.error);
-  }
-};
-
 describeTopicsRepository("Postgres", async (households) => {
-  await storeHouseholds(households);
+  await storeHouseholds(db, households);
   return makePostgresTopicsRepository(db);
 });
 
 it("refuses a Topic whose author is a Member of another Household", async () => {
-  await storeHouseholds([alexAndSam, jordanAndRiley]);
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const [jordan] = jordanAndRiley.members;
 
   await expect(
