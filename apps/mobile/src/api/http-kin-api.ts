@@ -74,6 +74,12 @@ const withSession = (sessionToken: string): RequestInit => ({
   headers: { authorization: `Bearer ${sessionToken}` },
 });
 
+// No content-type: the API refuses a JSON content-type with an empty body.
+const withoutBody = (method: string, sessionToken: string): RequestInit => ({
+  ...withSession(sessionToken),
+  method,
+});
+
 export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   signIn: (signInRequest) =>
     request(`${baseUrl}/sessions`, withJsonBody("POST", signInRequest), SignInResponse, {
@@ -97,14 +103,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
       422: "member-not-in-household",
-      // 403 email-owned-by-member needs a second linked Member, which v1 can't create.
     }),
 
-  // No content-type: the API refuses an empty JSON body.
   deleteHousehold: async (sessionToken) => {
     const sent = await send(
       `${baseUrl}/household`,
-      { ...withSession(sessionToken), method: "DELETE" },
+      withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: "household-not-set-up" },
     );
     return sent.ok ? ok(undefined) : sent;
@@ -141,11 +145,10 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  // No content-type: the API refuses an empty JSON body.
   removeTopic: async (sessionToken, id) => {
     const sent = await send(
       `${baseUrl}/topics/${encodeURIComponent(id)}`,
-      { ...withSession(sessionToken), method: "DELETE" },
+      withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: ["household-not-set-up", "topic-not-found"] },
     );
     return sent.ok ? ok(undefined) : sent;
@@ -184,9 +187,8 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  // The API refuses a JSON content-type with an empty body.
   startMeeting: (sessionToken) =>
-    request(`${baseUrl}/meetings`, { ...withSession(sessionToken), method: "POST" }, MeetingView, {
+    request(`${baseUrl}/meetings`, withoutBody("POST", sessionToken), MeetingView, {
       401: "signed-out",
       404: "household-not-set-up",
     }),
