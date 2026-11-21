@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
-import { alexAndSam, jordanAndRiley } from "./reminders-repository.shared-suite";
 import { DUE_REMINDERS_PER_DISPATCH, makeReminders, REMINDERS_AT_ONCE, type Reminders } from "./shell";
 
 const [{ id: alexId }, { id: samId }] = alexAndSam.members;

@@ -6,12 +6,9 @@ import type { Household } from "../households/core";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { importantDatesExportSection, importantDatesOwnerSubject } from "./household-data-subject";
-import {
-  alexAndSam,
-  describeImportantDatesRepository,
-  jordanAndRiley,
-} from "./important-dates-repository.shared-suite";
+import { describeImportantDatesRepository } from "./important-dates-repository.shared-suite";
 import { makePostgresImportantDatesRepository } from "./postgres-important-dates-repository";
 
 let container: StartedPostgreSqlContainer;

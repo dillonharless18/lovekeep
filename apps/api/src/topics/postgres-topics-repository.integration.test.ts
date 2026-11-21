@@ -7,12 +7,9 @@ import { describeHouseholdDataOwner } from "../households/household-data-owner.s
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
-import {
-  alexAndSam,
-  describeTopicsRepository,
-  jordanAndRiley,
-} from "./topics-repository.shared-suite";
+import { describeTopicsRepository } from "./topics-repository.shared-suite";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
