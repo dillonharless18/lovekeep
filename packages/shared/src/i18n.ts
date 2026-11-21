@@ -58,6 +58,7 @@ export const translations = {
       editHousehold: "Edit names",
       yourData: "Your data",
       schedule: "Meeting schedule",
+      agenda: "Next meeting's agenda",
       startMeeting: "Start a meeting now",
       meetingStarted: "Your meeting has started.",
     },
@@ -137,6 +138,15 @@ export const translations = {
       textRequired: "Type something to talk about first.",
       textTooLong: "A topic can be at most {{max}} characters.",
       inboxFull: "Your list is full. Remove a topic you've talked about to add another.",
+    },
+    agenda: {
+      title: "Next meeting's agenda",
+      scheduled: "Your next meeting is {{when}}.",
+      unscheduled: "No meeting is scheduled. This is the agenda whenever you start one.",
+      inProgress: "Your meeting is under way.",
+      newTopics: "New topics",
+      noNewTopics: "Nothing new to talk about yet.",
+      privateHint: "Topics your partner made private appear here once your meeting starts.",
     },
     yourData: {
       title: "Your data",

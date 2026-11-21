@@ -9,6 +9,7 @@ import {
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
+import AgendaRoute from "./app/agenda";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import OnboardingRoute from "./app/onboarding";
@@ -58,6 +59,7 @@ const renderApp = ({
     index: HomeRoute,
     household: HouseholdRoute,
     schedule: ScheduleRoute,
+    agenda: AgendaRoute,
     "your-data": YourDataRoute,
   });
 
@@ -654,6 +656,68 @@ describe("an unscheduled Meeting", () => {
 
     expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
     expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ status: "in-progress" });
+  });
+});
+
+describe("the Agenda preview", () => {
+  const openAgenda = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Next meeting's agenda" }));
+  };
+
+  it("previews the next Meeting with the Topics to talk about", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.setMeetingSchedule(sessionToken, {
+      cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+      time: "19:00",
+      timeZone: "America/New_York",
+    });
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(
+      await screen.findByText("Your next meeting is Tuesday, November 3, 2026 at 7:00 PM."),
+    ).toBeOnTheScreen();
+    expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
+    expect(screen.getByText("Feeling stretched at work")).toBeOnTheScreen();
+    expect(screen.getByText("Private")).toBeOnTheScreen();
+    expect(screen.getByText(/appear here once your meeting starts/)).toBeOnTheScreen();
+  });
+
+  it("says when no Meeting is scheduled, or nothing is new yet", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByText(/No meeting is scheduled/)).toBeOnTheScreen();
+    expect(screen.getByText("Nothing new to talk about yet.")).toBeOnTheScreen();
+  });
+
+  it("previews the Meeting under way once it has started", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.startMeeting(sessionToken);
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByText("Your meeting is under way.")).toBeOnTheScreen();
+    expect(screen.queryByText(/appear here once your meeting starts/)).not.toBeOnTheScreen();
+  });
+
+  it("offers a retry when Kin can't be reached", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["getAgenda"]));
+
+    await openAgenda();
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText(/No meeting is scheduled/)).toBeOnTheScreen();
   });
 });
 

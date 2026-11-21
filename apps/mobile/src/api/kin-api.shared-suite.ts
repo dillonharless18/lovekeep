@@ -354,7 +354,39 @@ export const describeKinApi = (
         expect(again).toEqual(started);
       });
 
-      it.each(["getMeetingSchedule", "startMeeting"] as const)(
+      it("previews the next Meeting's Agenda with the inbox's Topics as new Topics", async () => {
+        const { sessionToken, saved } = await withSchedule();
+        const added = await subject.api.addTopic(sessionToken, { text: "Plan a weekend away", private: true });
+
+        expect(await subject.api.getAgenda(sessionToken)).toEqual({
+          ok: true,
+          value: {
+            meeting: { kind: "scheduled", startsAt: saved.schedule.upcoming[0]?.startsAt, timeZone: "America/New_York" },
+            sections: [{ kind: "new-topics", topics: [added.ok && added.value] }],
+          },
+        });
+      });
+
+      it("previews an unscheduled Meeting without a schedule, and the Meeting in progress once started", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        const before = await subject.api.getAgenda(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        const during = await subject.api.getAgenda(sessionToken);
+
+        expect(before.ok && before.value.meeting).toEqual({ kind: "unscheduled" });
+        expect(during.ok && during.value.meeting).toEqual({
+          kind: "in-progress",
+          startedAt: started.ok && started.value.startedAt,
+        });
+      });
+
+      it("has no Agenda before setup", async () => {
+        expect(await subject.api.getAgenda(await signIn())).toEqual({ ok: false, error: "household-not-set-up" });
+      });
+
+      it.each(["getMeetingSchedule", "startMeeting", "getAgenda"] as const)(
         "treats %s with a session token it never issued as signed out",
         async (call) => {
           expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });

@@ -1,4 +1,5 @@
 import {
+  AgendaView,
   HouseholdExport,
   HouseholdView,
   MeetingScheduleSaved,
@@ -205,6 +206,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
 
   startMeeting: (sessionToken) =>
     request(`${baseUrl}/meetings`, withoutBody("POST", sessionToken), MeetingView, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  getAgenda: (sessionToken) =>
+    request(`${baseUrl}/agenda`, withSession(sessionToken), AgendaView, {
       401: "signed-out",
       404: "household-not-set-up",
     }),

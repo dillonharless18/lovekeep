@@ -6,10 +6,12 @@ import {
   MAX_OPEN_TOPICS,
   MeetingId,
   MemberId,
+  nextMeeting,
   ok,
   setRecurrence,
   toMeetingScheduleView,
   TopicId,
+  type AgendaMeeting,
   type HouseholdView,
   type IdentityProvider,
   type InviteDelivery,
@@ -94,6 +96,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     schedule: toMeetingScheduleView(recurrence, now()),
     invites: deliveryOf(identity, household, recurrence),
   });
+
+  const agendaMeetingFor = (identity: IdentityToken): AgendaMeeting => {
+    const inProgress = meetingsInProgressByIdentityToken.get(identity);
+    if (inProgress) return { kind: "in-progress", startedAt: inProgress.startedAt };
+    const recurrence = schedulesByIdentityToken.get(identity);
+    const next = recurrence && nextMeeting(recurrence, now());
+    if (!recurrence || !next) return { kind: "unscheduled" };
+    return { kind: "scheduled", startsAt: next.startsAt, timeZone: recurrence.rule.timeZone };
+  };
 
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
@@ -300,6 +311,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       };
       meetingsInProgressByIdentityToken.set(identity, meeting);
       return ok(meeting);
+    },
+
+    getAgenda: async (sessionToken) => {
+      const found = householdOf("getAgenda", sessionToken);
+      if (!found.ok) return found;
+      const { identity } = found.value;
+      return ok({
+        meeting: agendaMeetingFor(identity),
+        // v1's fake Households have one linked Member, who sees every Topic they added.
+        sections: [{ kind: "new-topics", topics: topicsByIdentityToken.get(identity) ?? [] }],
+      });
     },
   };
 

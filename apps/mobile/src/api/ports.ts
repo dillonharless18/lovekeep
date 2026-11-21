@@ -1,4 +1,5 @@
 import type {
+  AgendaView,
   HouseholdChanges,
   HouseholdExport,
   HouseholdSetup,
@@ -18,6 +19,7 @@ import type {
   TopicInbox,
   TopicView,
 } from "@kin/shared";
+import type { LoadAgendaError } from "../agenda/core";
 import type { StartMeetingError } from "../home/core";
 import type {
   ChangeOccurrenceError,
@@ -97,4 +99,7 @@ export type KinApi = {
   readonly startMeeting: (
     sessionToken: string,
   ) => Promise<Result<MeetingView, StartMeetingError>>;
+  readonly getAgenda: (
+    sessionToken: string,
+  ) => Promise<Result<AgendaView, LoadAgendaError>>;
 };

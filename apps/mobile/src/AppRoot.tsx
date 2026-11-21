@@ -44,6 +44,7 @@ const Screens = () => {
         <Stack.Screen name="index" />
         <Stack.Screen name="household" />
         <Stack.Screen name="schedule" />
+        <Stack.Screen name="agenda" />
         <Stack.Screen name="your-data" />
       </Stack.Protected>
     </Stack>
