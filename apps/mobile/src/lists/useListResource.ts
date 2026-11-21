@@ -28,23 +28,22 @@ export const useListResource = <
   readonly afterLoadFailed: (error: LoadError) => ListDecision<Problem>;
   readonly afterCallFailed: (error: CallError) => ListDecision<Problem>;
 }): ListResource<T, Problem, CallError> => {
-  const { list, itemsIn, afterLoadFailed, afterCallFailed } = options;
+  const { list } = options;
   const { recheck } = useSession();
   const [items, setItems] = useState<readonly T[]>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
 
-  // A ref, since carryOut changes with every session state and the load runs once per session.
+  // Refs, since callers may pass new functions each render and the load runs once per session.
+  const optionsRef = useRef(options);
   const carryOutRef = useRef<(decision: ListDecision<Problem>) => Promise<void>>(async () => {});
 
-  const settleListed = useCallback(
-    async (listed: Result<Listed, LoadError>) => {
-      if (listed.ok) setItems(itemsIn(listed.value));
-      else await carryOutRef.current(afterLoadFailed(listed.error));
-    },
-    [itemsIn, afterLoadFailed],
-  );
+  const settleListed = useCallback(async (listed: Result<Listed, LoadError>) => {
+    const { itemsIn, afterLoadFailed } = optionsRef.current;
+    if (listed.ok) setItems(itemsIn(listed.value));
+    else await carryOutRef.current(afterLoadFailed(listed.error));
+  }, []);
 
   const relist = useCallback(async () => settleListed(await list()), [list, settleListed]);
 
@@ -66,6 +65,7 @@ export const useListResource = <
   };
 
   useEffect(() => {
+    optionsRef.current = options;
     carryOutRef.current = carryOut;
   });
 
@@ -88,13 +88,13 @@ export const useListResource = <
       try {
         const result = await call();
         if (result.ok) setItems((current) => apply(result.value, current ?? []));
-        else await carryOutRef.current(afterCallFailed(result.error));
+        else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error));
         return result.ok;
       } finally {
         setBusy(false);
       }
     },
-    [afterCallFailed],
+    [],
   );
 
   return { items, loadFailed, problem, busy, load, showProblem: setProblem, run };
