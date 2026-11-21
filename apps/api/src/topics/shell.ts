@@ -20,6 +20,7 @@ import {
   afterTopicRemoved,
   afterTopicStored,
   editTopic,
+  linkedMemberOf,
   memberIdOf,
   removeTopic,
   reorderTopics,
@@ -41,8 +42,7 @@ export const makeTopics = (deps: TopicsDeps) => {
   const load = async (identity: Identity) => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return undefined;
-    const member = memberIdOf(household, identity);
-    if (!member) throw new Error("A Household found by identity has that identity's Member");
+    const member = linkedMemberOf(household, identity);
     return {
       household,
       viewer: topicViewer(member, await deps.meetingsRepository.inProgressFor(household.id)),

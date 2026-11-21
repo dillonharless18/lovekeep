@@ -35,7 +35,6 @@ const setUp = () => {
   const topicsRepository = makeFakeTopicsRepository();
   const meetingsRepository = makeFakeMeetingsRepository();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
-  const calendars = makeFakeCalendarInviteSender();
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(fridayMorning);
 
@@ -44,7 +43,7 @@ const setUp = () => {
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
-    calendarInviteSender: calendars,
+    calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
   });
@@ -67,7 +66,7 @@ const setUp = () => {
     return previewed.value;
   };
 
-  return { agenda, meetings, scheduling, calendars, add, previewFor };
+  return { agenda, meetings, scheduling, add, previewFor };
 };
 
 const newTopicTexts = (agenda: AgendaView) =>
@@ -99,30 +98,19 @@ describe("previewAgendaFor", () => {
   it("hides each Member's Private Topics from the other until the Meeting starts", async () => {
     const { meetings, add, previewFor } = setUp();
     await add(alex, "Plan a weekend away");
+    await add(alex, "Feeling stretched at work", true);
     await add(sam, "Alex's birthday surprise", true);
 
-    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away"]);
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
     expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
 
     await meetings.startUnscheduledMeetingFor(sam);
 
-    const started = await previewFor(alex);
-    expect(started.meeting).toEqual({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
-    expect(newTopicTexts(started)).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
-  });
-
-  it("never puts a Private Topic in a Calendar invite", async () => {
-    const { scheduling, calendars, add } = setUp();
-    await add(sam, "Alex's birthday surprise", true);
-
-    await scheduling.setScheduleFor(sam, {
-      cadence: { kind: "every-n-weeks", interval: 1, weekday: "sunday" },
-      time: "19:00",
-      timeZone: "America/New_York",
-    });
-
-    expect(calendars.calendarOf("alex@example.com")).toHaveLength(1);
-    expect(JSON.stringify(calendars.calendarOf("alex@example.com"))).not.toContain("birthday surprise");
+    const everyTopic = ["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"];
+    const startedForAlex = await previewFor(alex);
+    expect(startedForAlex.meeting).toEqual({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
+    expect(newTopicTexts(startedForAlex)).toEqual(everyTopic);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(everyTopic);
   });
 
   it("does nothing for someone without a Household", async () => {

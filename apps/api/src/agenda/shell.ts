@@ -4,7 +4,7 @@ import type { HouseholdsRepository } from "../households/ports";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSchedulesRepository } from "../scheduling/ports";
 import type { Identity } from "../sessions/core";
-import { memberIdOf } from "../topics/core";
+import { linkedMemberOf } from "../topics/core";
 import type { TopicsRepository } from "../topics/ports";
 import { buildAgenda } from "./core";
 
@@ -20,9 +20,7 @@ export const makeAgenda = (deps: AgendaDeps) => ({
   previewAgendaFor: async (identity: Identity): Promise<Result<AgendaView, AgendaErrors["preview"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
-    const member = memberIdOf(household, identity);
-    if (!member) throw new Error("A Household found by identity has that identity's Member");
-
+    const member = linkedMemberOf(household, identity);
     const [topics, inProgress, schedule] = await Promise.all([
       deps.topicsRepository.topicsOf(household.id),
       deps.meetingsRepository.inProgressFor(household.id),

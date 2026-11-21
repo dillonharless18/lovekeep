@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
+import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
+import { makeTopics } from "../topics/shell";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { CalendarInviteSender } from "./ports";
@@ -150,6 +154,32 @@ describe("setScheduleFor", () => {
       ok: false,
       error: "household-not-set-up",
     });
+  });
+
+  it("never puts a Private Topic in any Member's calendar", async () => {
+    const sam: Identity = { provider: "apple", subject: "apple-sam" };
+    const withSamLinked: Household = {
+      ...alexAndSam,
+      members: [alexsMember, { ...samsMember, identity: sam }],
+    };
+    const { scheduling, calendars, householdsRepository, clock } = setUp([withSamLinked]);
+    const topics = makeTopics({
+      householdsRepository,
+      topicsRepository: makeFakeTopicsRepository(),
+      meetingsRepository: makeFakeMeetingsRepository(),
+      idGenerator: makeFakeIdGenerator(),
+      clock,
+    });
+    const added = await topics.addTopicFor(sam, { text: "Alex's birthday surprise", private: true });
+
+    await scheduling.setScheduleFor(sam, everyOtherTuesday);
+
+    expect(added.ok).toBe(true);
+    for (const { email } of withSamLinked.members) {
+      const calendar = calendars.calendarOf(email ?? "");
+      expect(calendar).toHaveLength(1);
+      expect(JSON.stringify(calendar)).not.toContain("birthday surprise");
+    }
   });
 });
 
