@@ -1,40 +1,38 @@
-import { HouseholdId, MemberId } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
-import type { Household } from "../households/core";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
-import { startDispatchingReminders } from "./dispatch-timer";
+import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "./dispatch-timer";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
+import { alexAndSam } from "./reminders-repository.shared-suite";
 import { makeReminders } from "./shell";
 
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
-const alexAndSam: Household = {
-  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  language: "en",
-  members: [
-    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
-    { id: samId, name: "Sam" },
-  ],
-};
+const [, { id: samId }] = alexAndSam.members;
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const dueAt = new Date("2026-11-21T17:00:00.000Z");
 
-const setUp = async () => {
-  const clock = makeFakeClock(new Date("2026-11-21T16:59:30.000Z"));
+const setUp = async (clockAt = new Date("2026-11-21T16:59:30.000Z")) => {
+  const clock = makeFakeClock(clockAt);
   const pushNotifier = makeFakePushNotifier();
-  const reminders = makeReminders({
-    remindersRepository: makeFakeRemindersRepository(),
-    pushNotifier,
-    idGenerator: makeFakeIdGenerator(),
-    clock,
-  });
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator: makeFakeIdGenerator(), clock });
   await reminders.schedule(alexAndSam, { key: "meeting-soon", for: { kind: "household" }, dueAt, notification: meetingSoon });
-  return { reminders, clock, pushNotifier };
+  return { reminders, clock, pushNotifier, remindersRepository };
 };
 
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+};
+
+// Spies: the log is where the timer reports each dispatch, and it stays out of the test output.
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -42,48 +40,79 @@ afterEach(() => {
 });
 
 describe("startDispatchingReminders", () => {
-  it("dispatches the due reminders every minute", async () => {
+  it("dispatches the due reminders every interval, and logs only the report's counts", async () => {
     const { reminders, clock, pushNotifier } = await setUp();
     const stop = startDispatchingReminders(reminders);
 
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
     expect(pushNotifier.inboxOf(samId)).toEqual([]);
+    expect(console.log).not.toHaveBeenCalled();
 
     clock.set(dueAt);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
-    stop();
+    expect(console.log).toHaveBeenCalledWith("Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0");
+    await stop();
   });
 
   it("dispatches nothing once stopped", async () => {
     const { reminders, clock, pushNotifier } = await setUp();
     const stop = startDispatchingReminders(reminders);
 
-    stop();
+    await stop();
     clock.set(dueAt);
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(2 * DISPATCH_INTERVAL_MS);
 
     expect(pushNotifier.inboxOf(samId)).toEqual([]);
   });
 
   it("carries on after a dispatch fails, logging only the error's name", async () => {
-    // A spy: the log is where a failed dispatch is reported, and it stays out of the test output.
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let dispatches = 0;
-    // A stand-in dispatch: no fake port makes the real module's dispatch throw.
-    const failingOnce = {
-      dispatchDue: async () => {
-        dispatches += 1;
-        if (dispatches === 1) throw new TypeError("connection to Postgres lost: kin-db.internal");
-        return { expired: 0, deliveries: { sent: 0, "no-devices": 0, "not-sent": 0 } };
-      },
-    };
-    const stop = startDispatchingReminders(failingOnce);
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    const failure = Promise.reject(new TypeError("connection to Postgres lost: kin-db.internal"));
+    failure.catch(() => {});
+    remindersRepository.nextPendingWaitsFor(failure);
+    const stop = startDispatchingReminders(reminders);
 
-    await vi.advanceTimersByTimeAsync(120_000);
-
-    expect(dispatches).toBe(2);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
     expect(console.error).toHaveBeenCalledWith("Reminder dispatch failed: TypeError");
-    stop();
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    await stop();
+  });
+
+  it("starts no dispatch while one is still running", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    const slow = gate();
+    remindersRepository.nextPendingWaitsFor(slow.opened);
+    const stop = startDispatchingReminders(reminders);
+
+    await vi.advanceTimersByTimeAsync(2 * DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    slow.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    await stop();
+  });
+
+  it("stops only once the dispatch under way has delivered", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    const slow = gate();
+    remindersRepository.nextPendingWaitsFor(slow.opened);
+    const stop = startDispatchingReminders(reminders);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    let stopped = false;
+    const stopping = stop().then(() => {
+      stopped = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    slow.open();
+    await stopping;
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 });

@@ -141,6 +141,7 @@ export const readConfig = (env: Env): Config => {
     }
     const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
     const calendarInvites = calendarInvitesFrom(env, production);
+    if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
     return {
       adapters,
       host: "0.0.0.0",

@@ -5,6 +5,7 @@ import type { RemindersRepository } from "./ports";
 export const makeFakeRemindersRepository = () => {
   let reminders: readonly Reminder[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
+  let nextPendingGate: Promise<unknown> | undefined;
   const without = (isGone: (held: Reminder) => boolean) => {
     reminders = reminders.filter((held) => !isGone(held));
   };
@@ -19,8 +20,12 @@ export const makeFakeRemindersRepository = () => {
     cancel: async (householdId, key) => {
       without((held) => held.householdId === householdId && held.key === key);
     },
-    pending: async (dueBy, limit) =>
-      soonestFirst(reminders.filter((held) => held.dueAt.getTime() <= dueBy.getTime())).slice(0, limit),
+    pending: async (dueBy, limit) => {
+      const gate = nextPendingGate;
+      nextPendingGate = undefined;
+      await gate;
+      return soonestFirst(reminders.filter((held) => held.dueAt.getTime() <= dueBy.getTime())).slice(0, limit);
+    },
     take: async (ids) => {
       const taken = reminders.filter((held) => ids.includes(held.id));
       without((held) => ids.includes(held.id));
@@ -34,6 +39,9 @@ export const makeFakeRemindersRepository = () => {
 
   return {
     ...repository,
+    nextPendingWaitsFor: (gate: Promise<unknown>) => {
+      nextPendingGate = gate;
+    },
     householdDeleted: (householdId: HouseholdId) => {
       householdsGone = new Set([...householdsGone, householdId]);
       without((held) => held.householdId === householdId);

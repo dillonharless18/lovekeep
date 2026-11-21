@@ -1,24 +1,13 @@
-import { HouseholdId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
-import type { Household } from "../households/core";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
-import { DUE_REMINDERS_PER_DISPATCH, makeReminders, type Reminders } from "./shell";
+import { alexAndSam, jordanAndRiley } from "./reminders-repository.shared-suite";
+import { DUE_REMINDERS_PER_DISPATCH, makeReminders, PUSHES_AT_ONCE, type Reminders } from "./shell";
 
-const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
-
-const alexAndSam: Household = {
-  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  language: "en",
-  members: [
-    { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
-    { id: samId, name: "Sam" },
-  ],
-};
+const [{ id: alexId }, { id: samId }] = alexAndSam.members;
 
 const scheduledAt = new Date("2026-11-21T12:00:00.000Z");
 const meetingAt = new Date("2026-11-21T18:00:00.000Z");
@@ -134,6 +123,18 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(alexId)).toEqual([]);
   });
 
+  it("delivers more pushes than one batch holds", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    const keys = Array.from({ length: PUSHES_AT_ONCE }, (_, i) => `reminder-${i}`);
+    for (const key of keys) await reminders.schedule(alexAndSam, { ...beforeTheMeeting, key });
+
+    clock.set(meetingAt);
+    const report = await reminders.dispatchDue();
+
+    expect(report.deliveries.sent).toBe(2 * PUSHES_AT_ONCE);
+    expect(pushNotifier.inboxOf(samId)).toHaveLength(PUSHES_AT_ONCE);
+  });
+
   it("sends or expires a reminder once when two dispatches run at the same time", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);
@@ -166,11 +167,11 @@ describe("schedule", () => {
 
   it("refuses a Member from outside the Household, and keeps nothing", async () => {
     const { reminders, remindersRepository } = setUp();
-    const jordanId = MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
+    const [jordan] = jordanAndRiley.members;
 
     const scheduled = await reminders.schedule(alexAndSam, {
       ...beforeTheMeeting,
-      for: { kind: "member", memberId: jordanId },
+      for: { kind: "member", memberId: jordan.id },
     });
 
     expect(scheduled).toEqual({ ok: false, error: "member-not-in-household" });

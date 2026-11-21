@@ -7,6 +7,7 @@ import {
   REMINDER_LATENESS_LIMIT_MS,
   reminderFor,
   remindersDue,
+  remindersIncluding,
   toRemindersExport,
   type Reminder,
 } from "./core";
@@ -116,6 +117,20 @@ describe("dispatchReportOf", () => {
       expired: 1,
       deliveries: { sent: 2, "no-devices": 1, "not-sent": 1 },
     });
+  });
+});
+
+describe("remindersIncluding", () => {
+  it("keeps the reminders that include the viewer's Member, and leaves out another Member's own", () => {
+    const forSam = { ...reminderDueAt(now, "sam"), memberIds: [samId] };
+    const forAlex = { ...reminderDueAt(now, "alex"), memberIds: [alexId] };
+    const alex = { provider: "apple", subject: "apple-alex" } as const;
+
+    expect(remindersIncluding([reminderDueAt(now), forSam, forAlex], alexAndSam, alex)).toEqual([
+      reminderDueAt(now),
+      forAlex,
+    ]);
+    expect(remindersIncluding([forAlex], alexAndSam, { provider: "apple", subject: "apple-jordan" })).toEqual([]);
   });
 });
 

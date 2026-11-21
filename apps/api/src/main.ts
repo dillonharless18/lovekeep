@@ -12,5 +12,10 @@ const server = buildServer(
   config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies },
 );
 await server.listen({ host: config.host, port: config.port });
-startDispatchingReminders(composition.reminders);
+const stopDispatching = startDispatchingReminders(composition.reminders);
+process.once("SIGTERM", async () => {
+  await stopDispatching();
+  await server.close();
+  process.exit(0);
+});
 console.log(`Kin API (${config.adapters}) listening on ${config.host}:${config.port}`);

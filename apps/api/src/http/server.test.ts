@@ -1157,12 +1157,13 @@ describe("reminders in deletion and export", () => {
   const scheduleMeetingReminder = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
     const household = await test.householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
     if (!household) throw new Error("Alex's Household wasn't set up");
-    await test.reminders.schedule(household, {
+    const scheduled = await test.reminders.schedule(household, {
       key: "meeting-soon:2026-11-03",
       for: { kind: "household" },
       dueAt: new Date("2026-11-03T23:00:00.000Z"),
       notification: { title: "Kin", body: "Your meeting starts in an hour." },
     });
+    expect(scheduled).toEqual({ ok: true, value: undefined });
     return household;
   };
 
@@ -1188,6 +1189,7 @@ describe("reminders in deletion and export", () => {
   it("deletes them with the Household", async () => {
     const test = await alexAndSamSignedIn();
     await scheduleMeetingReminder(test);
+    expect(await test.remindersRepository.allFor(test.householdId)).toHaveLength(1);
 
     const deleted = await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
 

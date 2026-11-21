@@ -84,6 +84,11 @@ describe("readConfig", () => {
     expect(config.adapters === "postgres" && config.expoAccessToken).toBe("expo-access-token");
   });
 
+  it("requires an Expo access token in production, and only there", () => {
+    expect(() => readConfig({ ...postgres, NODE_ENV: "production" })).toThrow("EXPO_ACCESS_TOKEN is required in production");
+    expect(readConfig(postgres)).not.toHaveProperty("expoAccessToken");
+  });
+
   it("accepts Google tokens for the OAuth client IDs it's given", () => {
     expect(
       readConfig({
@@ -96,7 +101,7 @@ describe("readConfig", () => {
   it.each(["development", "production"])(
     "leaves Google sign-in off in %s until a Google client is configured",
     (nodeEnv) => {
-      expect(readConfig({ ...postgres, NODE_ENV: nodeEnv })).toMatchObject({
+      expect(readConfig({ ...postgres, NODE_ENV: nodeEnv, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
         googleAudiences: [],
       });
     },
@@ -160,7 +165,12 @@ describe("readConfig", () => {
         calendarInvites: { senderAddress: azureTestSender },
       });
       expect(
-        readConfig({ ...postgres, NODE_ENV: "production", KIN_INVITE_SENDER_ADDRESS: "meetings@kin.app" }),
+        readConfig({
+          ...postgres,
+          NODE_ENV: "production",
+          KIN_INVITE_SENDER_ADDRESS: "meetings@kin.app",
+          EXPO_ACCESS_TOKEN: "expo-access-token",
+        }),
       ).toMatchObject({ calendarInvites: { senderAddress: "meetings@kin.app" } });
     });
   });
