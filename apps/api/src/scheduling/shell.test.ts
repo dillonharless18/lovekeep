@@ -49,17 +49,26 @@ const setUp = (
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const householdsRepository = makeFakeHouseholdsRepository(households);
   const clock = makeFakeClock(now);
+  const inviteSendLedger = makeFakeInviteSendLedger();
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository),
-    inviteSendLedger: makeFakeInviteSendLedger(),
+    inviteSendLedger,
     clock,
   });
-  return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository };
+  return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository, inviteSendLedger };
 };
 
 const CHANGES_IN_A_COUPLES_DAILY_BUDGET = 10;
+
+const spendTheDaysBudget = async (scheduling: ReturnType<typeof setUp>["scheduling"]) => {
+  for (let change = 0; change < CHANGES_IN_A_COUPLES_DAILY_BUDGET; change++) {
+    await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, time: `${10 + change}:00` });
+  }
+};
+
+const anotherChange = { ...everyOtherTuesday, time: "21:15" };
 
 const valueOf = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -257,13 +266,30 @@ describe("the daily invite budget", () => {
 
   it("sends again a day later", async () => {
     const { scheduling, clock } = setUp();
-    for (let i = 0; i <= CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
-      await scheduling.setScheduleFor(alex, everyOtherTuesday);
-    }
+    await spendTheDaysBudget(scheduling);
 
     clock.set(new Date(now.getTime() + DAY_MS));
 
-    expect(valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday)).invites).toBe("sent");
+    expect(valueOf(await scheduling.setScheduleFor(alex, anotherChange)).invites).toBe("sent");
+  });
+
+  it("isn't spent by saving the same schedule again and again", async () => {
+    const { scheduling, calendars, inviteSendLedger } = setUp();
+    const recipientsLeftAfterOneRequestToTwo = 18;
+    const reserving = (recipients: number) => ({
+      send: { at: now, recipients },
+      since: new Date(now.getTime() - DAY_MS),
+      allows: (sendsSince: readonly { readonly recipients: number }[]) =>
+        sendsSince.reduce((total, send) => total + send.recipients, 0) + recipients <= 20,
+    });
+
+    const saves = [];
+    for (let save = 0; save < 30; save++) saves.push(valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday)));
+
+    expect(saves.map(({ invites }) => invites)).toEqual(["sent", ...Array(29).fill("unchanged")]);
+    expect(calendars.calendarOf("sam@example.com")).toMatchObject([{ sequence: 0 }]);
+    expect(await inviteSendLedger.reserve(alex, reserving(recipientsLeftAfterOneRequestToTwo + 1))).toBe(false);
+    expect(await inviteSendLedger.reserve(alex, reserving(recipientsLeftAfterOneRequestToTwo))).toBe(true);
   });
 
   it("holds for changes made at the same moment", async () => {
@@ -282,9 +308,7 @@ describe("the daily invite budget", () => {
 
   it("isn't reset by deleting the Household and setting it up again", async () => {
     const { scheduling, householdsRepository } = setUp();
-    for (let i = 0; i < CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
-      await scheduling.setScheduleFor(alex, everyOtherTuesday);
-    }
+    await spendTheDaysBudget(scheduling);
 
     await scheduling.householdData.deleteHouseholdData(alexAndSam);
     await householdsRepository.deleteHousehold(alexAndSam.id);
@@ -295,9 +319,7 @@ describe("the daily invite budget", () => {
 
   it("counts the cancel a deletion sends, and sends none over budget", async () => {
     const { scheduling, calendars } = setUp();
-    for (let i = 0; i < CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
-      await scheduling.setScheduleFor(alex, everyOtherTuesday);
-    }
+    await spendTheDaysBudget(scheduling);
 
     await scheduling.householdData.deleteHouseholdData(alexAndSam);
     await new Promise((settled) => setImmediate(settled));

@@ -45,7 +45,7 @@ export const composeWithPostgres = async (config: {
     householdsRepository,
     meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
     calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
-    inviteSendLedger: makePostgresInviteSendLedger(db),
+    inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
     clock,
   });
   const meetings = makeMeetings({

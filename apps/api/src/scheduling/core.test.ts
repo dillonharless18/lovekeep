@@ -7,7 +7,6 @@ import {
   cancellationOnDeletion,
   INVITE_RECIPIENTS_PER_DAY,
   invitesFor,
-  recipientCount,
   reservationFor,
   type InviteOutcome,
   type InvitePlan,
@@ -86,7 +85,7 @@ describe("invitesFor", () => {
   it("updates the same event with a higher sequence each time", () => {
     const first = change({});
 
-    const second = change({ existing: first.schedule });
+    const second = change({ household: withoutSamsEmail, existing: first.schedule });
 
     expect(second.plan).toMatchObject({ sequence: 1, request: { sequence: 1 } });
     expect(second.schedule.invite.sequence).toBe(1);
@@ -99,27 +98,57 @@ describe("invitesFor", () => {
 
     expect(plan.cancel?.to).toEqual([samHolds]);
     expect(plan.request?.to).toEqual([alexHolds]);
-    expect(recipientCount(plan)).toBe(2);
   });
 });
 
 describe("reservationFor", () => {
   const anHourAgo = { at: new Date(now.getTime() - DAY_MS / 24), recipients: INVITE_RECIPIENTS_PER_DAY - 2 };
 
-  it(`allows up to ${INVITE_RECIPIENTS_PER_DAY} recipients in the day before now`, () => {
-    expect(reservationFor(2, now)?.allows([anHourAgo])).toBe(true);
-    expect(reservationFor(3, now)?.allows([anHourAgo])).toBe(false);
+  const requestToBoth = change({}).plan;
+  const requestAndCancel = change({ household: withoutSamsEmail, existing: change({}).schedule }).plan;
+  const withARobin = { ...requestAndCancel, cancel: { ...requestToBoth.request!, to: [samHolds, { address: "robin@example.com", name: "Robin" }] } };
+
+  it(`allows up to ${INVITE_RECIPIENTS_PER_DAY} recipients, request and cancel alike, in the day before now`, () => {
+    expect(reservationFor(requestAndCancel, now)?.allows([anHourAgo])).toBe(true);
+    expect(reservationFor(withARobin, now)?.allows([anHourAgo])).toBe(false);
   });
 
   it("counts from 24 hours back, and records the send at now", () => {
-    expect(reservationFor(2, now)).toMatchObject({
+    expect(reservationFor(requestToBoth, now)).toMatchObject({
       send: { at: now, recipients: 2 },
       since: new Date("2026-11-19T17:00:00Z"),
     });
   });
 
   it("needs no reservation when there's no one to send to", () => {
-    expect(reservationFor(0, now)).toBeUndefined();
+    expect(reservationFor({}, now)).toBeUndefined();
+  });
+});
+
+describe("a save that changes nothing the calendars hold", () => {
+  it("sends nothing, and keeps the sequence and the holders", () => {
+    const first = change({});
+
+    const again = change({ existing: first.schedule });
+    const differentCase: Household = {
+      ...alexAndSam,
+      members: [{ ...alex, email: "Alex@Example.com" }, sam],
+    };
+
+    expect(again.plan).toEqual({ unchanged: true, sequence: 0 });
+    expect(reservationFor(again.plan, now)).toBeUndefined();
+    expect(again.delivery).toBe("unchanged");
+    expect(again.schedule).toEqual(first.schedule);
+    expect(change({ household: differentCase, existing: first.schedule }).delivery).toBe("unchanged");
+  });
+
+  it("sends again when a holder's name changes, or the request never went out", () => {
+    const first = change({});
+    const renamed: Household = { ...alexAndSam, members: [alex, { ...sam, name: "Samuel" }] };
+    const neverSent = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
+
+    expect(change({ household: renamed, existing: first.schedule }).plan.request?.sequence).toBe(1);
+    expect(change({ existing: neverSent.schedule }).plan.request?.sequence).toBe(1);
   });
 });
 
@@ -182,10 +211,17 @@ describe("cancellationOnDeletion", () => {
     const { schedule } = change({});
 
     expect(cancellationOnDeletion(schedule, alexAndSam, now)).toMatchObject({
-      method: "cancel",
-      sequence: 1,
-      to: schedule.invite.holders,
+      sender: alex.identity,
+      cancel: { method: "cancel", sequence: 1, to: schedule.invite.holders },
     });
+  });
+
+  it("sends nothing with no one holding it, or no linked Member to count it against", () => {
+    const { schedule } = change({});
+    const noOneLinked: Household = { ...alexAndSam, members: [{ id: alex.id, name: alex.name }, sam] };
+
+    expect(cancellationOnDeletion(change({ household: withoutEmails }).schedule, alexAndSam, now)).toBeUndefined();
+    expect(cancellationOnDeletion(schedule, noOneLinked, now)).toBeUndefined();
   });
 });
 

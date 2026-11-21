@@ -141,6 +141,7 @@ describe("afterScheduleChanged", () => {
     ["not-sent", "schedule.invitesNotSent", true],
     ["no-recipients", "schedule.noRecipients", false],
     ["over-budget", "schedule.invitesOverBudget", true],
+    ["unchanged", "schedule.invitesUnchanged", false],
   ] as const)("shows the saved schedule and says the invites were %s", (invites, key, problem) => {
     expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }))).toEqual({
       schedule: weeklyTuesdays,

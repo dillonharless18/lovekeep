@@ -25,6 +25,7 @@ export type CalendarInvitesConfig = {
   // Holds the resource's access key: never logged or repeated in an error.
   readonly connectionString: string;
   readonly senderAddress: string;
+  readonly ledgerKey: string;
 };
 
 // Every Expo Go project shares this audience, so a token minted for any of
@@ -96,6 +97,17 @@ const connectionStringFrom = (env: Env) => {
   return value;
 };
 
+const MIN_LEDGER_KEY_BYTES = 32;
+
+const ledgerKeyFrom = (env: Env) => {
+  const name = "KIN_INVITE_LEDGER_KEY";
+  const key = required(env, name);
+  if (Buffer.byteLength(key, "utf8") < MIN_LEDGER_KEY_BYTES) {
+    throw new Error(`${name} must be at least ${MIN_LEDGER_KEY_BYTES} bytes (the value isn't shown: it's a secret)`);
+  }
+  return key;
+};
+
 const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConfig => {
   const connectionString = connectionStringFrom(env);
   const senderAddress = parse(env, "KIN_INVITE_SENDER_ADDRESS", SenderAddress);
@@ -104,7 +116,7 @@ const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConf
       "KIN_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Kin domain",
     );
   }
-  return { connectionString, senderAddress };
+  return { connectionString, senderAddress, ledgerKey: ledgerKeyFrom(env) };
 };
 
 export const readConfig = (env: Env): Config => {

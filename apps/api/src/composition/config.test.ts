@@ -3,6 +3,7 @@ import { readConfig } from "./config";
 
 const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const kinSender = "meetings@kin.app";
+const ledgerKey = "0123456789abcdef0123456789abcdef";
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
 const postgres = {
@@ -11,6 +12,7 @@ const postgres = {
   APPLE_AUDIENCES: "app.kin",
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
   KIN_INVITE_SENDER_ADDRESS: kinSender,
+  KIN_INVITE_LEDGER_KEY: ledgerKey,
 };
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
@@ -73,7 +75,7 @@ describe("readConfig", () => {
       databaseUrl: "postgres://localhost/kin",
       appleAudiences: ["app.kin"],
       googleAudiences: [],
-      calendarInvites: { connectionString, senderAddress: kinSender },
+      calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
     });
   });
 
@@ -104,7 +106,7 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS"])(
+  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS", "KIN_INVITE_LEDGER_KEY"])(
     "requires %s for Postgres",
     (name) => {
       expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
@@ -130,6 +132,13 @@ describe("readConfig", () => {
       expect(readConfig({ ...postgres, AZURE_COMMUNICATION_CONNECTION_STRING: portal })).toMatchObject({
         calendarInvites: { connectionString: portal },
       });
+    });
+
+    it("refuses an invite ledger key shorter than 32 bytes, without repeating it", () => {
+      const read = () => readConfig({ ...postgres, KIN_INVITE_LEDGER_KEY: "0123456789abcdef0123456789abcde" });
+
+      expect(read).toThrow(/KIN_INVITE_LEDGER_KEY/);
+      expect(read).not.toThrow(/0123456789abcdef/);
     });
 
     it("refuses a sender that isn't an email address", () => {

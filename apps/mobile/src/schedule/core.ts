@@ -120,6 +120,7 @@ const inviteNotices = {
   "not-sent": { key: "schedule.invitesNotSent", problem: true },
   "no-recipients": { key: "schedule.noRecipients", problem: false },
   "over-budget": { key: "schedule.invitesOverBudget", problem: true },
+  unchanged: { key: "schedule.invitesUnchanged", problem: false },
 } as const satisfies Readonly<Record<InviteDelivery, { key: string; problem: boolean }>>;
 
 type ChangeError = SetMeetingScheduleError | ChangeOccurrenceError;

@@ -1,17 +1,17 @@
 import { sql, type Kysely } from "kysely";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Database } from "../postgres/database";
 import type { Identity } from "../sessions/core";
 import type { InviteSendLedger } from "./ports";
 
 // The ledger outlives the Household, so it keeps no identity, only a hash.
-const hashOf = ({ provider, subject }: Identity) =>
-  createHash("sha256").update(`${provider}\n${subject}`).digest("base64url");
+const hashOf = ({ provider, subject }: Identity, key: string) =>
+  createHmac("sha256", key).update(`${provider}\n${subject}`).digest("base64url");
 
-export const makePostgresInviteSendLedger = (db: Kysely<Database>): InviteSendLedger => ({
+export const makePostgresInviteSendLedger = (db: Kysely<Database>, key: string): InviteSendLedger => ({
   reserve: (identity, { send, since, allows }) =>
     db.transaction().execute(async (trx) => {
-      const identityHash = hashOf(identity);
+      const identityHash = hashOf(identity, key);
       // Held until the transaction ends, so reservations for one identity
       // run one at a time.
       await sql`select pg_advisory_xact_lock(hashtextextended(${identityHash}, 0))`.execute(trx);

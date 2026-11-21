@@ -115,7 +115,7 @@ export const MeetingScheduleView = z.object({
 });
 export type MeetingScheduleView = z.infer<typeof MeetingScheduleView>;
 
-export const InviteDelivery = z.enum(["sent", "not-sent", "no-recipients", "over-budget"]);
+export const InviteDelivery = z.enum(["sent", "not-sent", "no-recipients", "over-budget", "unchanged"]);
 export type InviteDelivery = z.infer<typeof InviteDelivery>;
 
 export const MeetingScheduleSaved = z.object({

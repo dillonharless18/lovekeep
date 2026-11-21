@@ -105,6 +105,7 @@ export const translations = {
       invitesNotSent:
         "Saved, but the calendar invites couldn't be sent. They'll go out with your next change.",
       noRecipients: "Add your emails under Edit names to get calendar invites.",
+      invitesUnchanged: "Calendar invites are already up to date.",
       invitesOverBudget:
         "Saved, but the calendar invites weren't updated: you've changed the schedule a lot today. The limit resets within 24 hours, and your next change after that will update them.",
       tooFarAhead: "Pick a date within the next year.",

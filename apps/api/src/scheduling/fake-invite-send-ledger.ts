@@ -13,6 +13,7 @@ export const makeFakeInviteSendLedger = (): InviteSendLedger => {
       const reserved = lastReservation.then(async () => {
         const key = keyOf(identity);
         const sendsSince = (sendsBy.get(key) ?? []).filter(({ at }) => at > since);
+        // Yields as the adapter's database round trip does, so only the lock keeps reservations apart.
         await Promise.resolve();
         const allowed = allows(sendsSince);
         sendsBy.set(key, allowed ? [...sendsSince, send] : sendsSince);

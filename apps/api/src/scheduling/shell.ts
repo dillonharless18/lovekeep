@@ -14,7 +14,7 @@ import {
   type Result,
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
-import { linkedIdentities, type Household } from "../households/core";
+import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";
 import {
@@ -22,7 +22,6 @@ import {
   cancellationAfterHouseholdGone,
   cancellationOnDeletion,
   invitesFor,
-  recipientCount,
   reservationFor,
   toScheduleExport,
   type CalendarInvite,
@@ -52,7 +51,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
 
   const reserveThenSend = async (sender: Identity, plan: InvitePlan, now: Date): Promise<InviteOutcome> => {
     const { request, cancel } = plan;
-    const reservation = reservationFor(recipientCount(plan), now);
+    const reservation = reservationFor(plan, now);
     if (reservation && !(await inviteSendLedger.reserve(sender, reservation))) return { kind: "over-budget" };
     return {
       kind: "sent",
@@ -123,11 +122,10 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       module: "meetingSchedule",
       deleteHouseholdData: async (household) => {
         const deleted = await meetingSchedulesRepository.deleteFor(household.id);
-        const cancel = deleted && cancellationOnDeletion(deleted, household, clock.now());
-        const [sender] = linkedIdentities(household);
-        if (!cancel || !sender) return;
+        const decided = deleted && cancellationOnDeletion(deleted, household, clock.now());
+        if (!decided) return;
         // Deletion never waits on or fails because of an email.
-        void cancelWithinBudget(sender, cancel).catch((error: unknown) => {
+        void cancelWithinBudget(decided.sender, decided.cancel).catch((error: unknown) => {
           console.error(`Calendar invite cancel not sent: ${errorCodeOf(error)}`);
         });
       },

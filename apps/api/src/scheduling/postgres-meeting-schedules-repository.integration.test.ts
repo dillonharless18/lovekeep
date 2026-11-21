@@ -49,9 +49,11 @@ describeMeetingSchedulesRepository("Postgres", async () => {
   };
 });
 
+const ledgerKey = "an-invite-ledger-key-for-tests-only";
+
 describeInviteSendLedger("Postgres", async () => {
   await db.deleteFrom("invite_sends").execute();
-  return makePostgresInviteSendLedger(db);
+  return makePostgresInviteSendLedger(db, ledgerKey);
 });
 
 // Reads the table directly: what the ledger stores can't be seen through its
@@ -61,7 +63,7 @@ it("keeps the invite ledger when the Household goes, and stores no identity in i
   await db.deleteFrom("invite_sends").execute();
   const alex = { provider: "apple", subject: "apple-alex" } as const;
   const at = new Date("2026-11-20T12:00:00.000Z");
-  await makePostgresInviteSendLedger(db).reserve(alex, {
+  await makePostgresInviteSendLedger(db, ledgerKey).reserve(alex, {
     send: { at, recipients: 2 },
     since: new Date("2026-11-19T12:00:00.000Z"),
     allows: () => true,
