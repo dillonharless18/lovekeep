@@ -5,7 +5,7 @@ import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "./dispatch-time
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
 import { alexAndSam } from "./reminders-repository.shared-suite";
-import { makeReminders } from "./shell";
+import { makeReminders, REMINDERS_AT_ONCE } from "./shell";
 
 const [, { id: samId }] = alexAndSam.members;
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
@@ -97,10 +97,12 @@ describe("startDispatchingReminders", () => {
     await stop();
   });
 
-  it("stops only once the dispatch under way has delivered", async () => {
+  it("stops after the batch under way has delivered, and leaves the rest", async () => {
     const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
-    const slow = gate();
-    remindersRepository.nextPendingWaitsFor(slow.opened);
+    for (let i = 0; i < REMINDERS_AT_ONCE; i++) {
+      await reminders.schedule(alexAndSam, { key: `reminder-${i}`, for: { kind: "household" }, dueAt, notification: meetingSoon });
+    }
+    const release = pushNotifier.holdSends();
     const stop = startDispatchingReminders(reminders);
     await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
 
@@ -111,8 +113,9 @@ describe("startDispatchingReminders", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(stopped).toBe(false);
 
-    slow.open();
+    release();
     await stopping;
-    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toHaveLength(REMINDERS_AT_ONCE);
+    expect(await remindersRepository.allFor(alexAndSam.id)).toHaveLength(1);
   });
 });

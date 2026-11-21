@@ -2,7 +2,10 @@ import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {
+  batchesOf,
+  countsOf,
   deliveriesFor,
+  didAnything,
   dispatchReportOf,
   REMINDER_LATENESS_LIMIT_MS,
   reminderFor,
@@ -106,6 +109,29 @@ describe("deliveriesFor", () => {
       { memberId: samId, notification: meetingSoon },
       { memberId: samId, notification: other },
     ]);
+  });
+});
+
+describe("didAnything", () => {
+  it("is true once a dispatch expired or delivered anything", () => {
+    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 0, "not-sent": 0 } })).toBe(false);
+    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 1, "not-sent": 0 } })).toBe(true);
+  });
+});
+
+describe("countsOf", () => {
+  it("names each count of a dispatch report, and nothing else", () => {
+    expect(countsOf({ expired: 1, deliveries: { sent: 2, "no-devices": 3, "not-sent": 4 } })).toBe(
+      "expired 1, sent 2, no-devices 3, not-sent 4",
+    );
+  });
+});
+
+describe("batchesOf", () => {
+  it("splits items into batches of a size, the last one holding the rest", () => {
+    expect(batchesOf([], 2)).toEqual([]);
+    expect(batchesOf([1, 2, 3, 4], 2)).toEqual([[1, 2], [3, 4]]);
+    expect(batchesOf([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 });
 

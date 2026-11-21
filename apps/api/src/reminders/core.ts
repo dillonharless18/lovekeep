@@ -119,3 +119,9 @@ export const dispatchReportOf = (
     "not-sent": deliveries.filter((delivery) => delivery === "not-sent").length,
   },
 });
+
+export const didAnything = ({ expired, deliveries }: DispatchReport) =>
+  expired + deliveries.sent + deliveries["no-devices"] + deliveries["not-sent"] > 0;
+
+export const countsOf = ({ expired, deliveries }: DispatchReport) =>
+  `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;
