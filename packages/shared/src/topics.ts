@@ -7,7 +7,6 @@ export type TopicId = z.infer<typeof TopicId>;
 export const MAX_TOPIC_LENGTH = 280;
 export const TopicText = z.string().trim().min(1).max(MAX_TOPIC_LENGTH);
 
-// Also bounds a reorder request.
 export const MAX_OPEN_TOPICS = 100;
 
 export const NewTopic = z.object({

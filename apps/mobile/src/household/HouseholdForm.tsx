@@ -6,8 +6,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ui } from "../ui/styles";
 import type { HouseholdFormProblem, HouseholdFormValues } from "./core";
 
-// The form behind both setup and editing. `submit` checks and saves the
-// values, answering with the problem to show if it couldn't.
 export const HouseholdForm = (props: {
   readonly title: "household.setupTitle" | "household.editTitle";
   readonly submitLabel: "household.continue" | "household.save";

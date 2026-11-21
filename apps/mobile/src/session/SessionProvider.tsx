@@ -44,10 +44,7 @@ type Session = {
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
-  // Deletes the Household and all its data; once it's gone, the phone is
-  // signed out.
   readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
-  // Hands the Household's export to the share sheet.
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -58,8 +55,6 @@ type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHousehol
 
 const SessionContext = createContext<Session | undefined>(undefined);
 
-// The shell around the session core: it loads through the ports, asks the
-// core what follows, and carries out that decision.
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const { api, signInWith, sessionStore, exportSharer } = useDeps();
   const [state, setState] = useState<SessionState>({ status: "loading" });
@@ -88,7 +83,6 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [api, exportSharer, sessionStore],
   );
 
-  // The state starts as loading, so launch needs no reset; a retry does.
   useEffect(() => {
     sessionStore.load().then((storedToken) => apply(afterLaunch(storedToken)));
   }, [apply, sessionStore]);
@@ -119,7 +113,6 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return ok(undefined);
   }, [api, signInWith, apply, sessionStore, state]);
 
-  // The session token, for a call only a signed-in phone can make.
   const sessionToken = useCallback(() => {
     if (state.status !== "needs-setup" && state.status !== "ready") {
       throw new Error(`Signed-in call made while ${state.status}`);
@@ -127,8 +120,6 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return state.sessionToken;
   }, [state]);
 
-  // Carries out what follows a call. Staying put hands the problem back to
-  // the screen, which tells the person.
   const settle = useCallback(
     async <Problem extends StayProblem>(
       decision: SessionDecision<Problem>,
@@ -204,7 +195,6 @@ export const useSession = () => {
   return session;
 };
 
-// For screens that only exist once the Household is set up.
 export const useHousehold = () => {
   const { state } = useSession();
   if (state.status !== "ready") throw new Error(`Household used while ${state.status}`);

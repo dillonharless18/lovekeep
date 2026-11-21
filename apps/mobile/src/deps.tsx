@@ -5,11 +5,8 @@ import type { ExportSharer } from "./household-data/ports";
 import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
 
-// The app's ports. The composition root provides real adapters; tests provide
-// fakes.
 export type Deps = {
   readonly api: KinApi;
-  // One sign-in per identity provider.
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;

@@ -21,7 +21,6 @@ const freePort = () =>
     });
   });
 
-// A fresh API on fakes for each test, so no state carries between tests.
 const startApi = async () => {
   const port = await freePort();
   const api = spawn(tsx, ["src/main.ts"], {

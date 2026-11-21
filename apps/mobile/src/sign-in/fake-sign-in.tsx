@@ -11,11 +11,6 @@ const labels = {
 
 type Outcome = Result<ProviderCredential, ProviderSignInError>;
 
-// A provider's sign-in for tests, and for the app's fake sign-in mode against
-// the all-fakes backend.
-// - `available`: whether this device can use the provider (default true);
-//   "check-fails" makes asking the device fail.
-// - `outcomes`: the answers to sign-ins, in order, repeating the last one.
 export const makeFakeSignIn = (
   provider: IdentityProvider,
   options: {

@@ -30,8 +30,6 @@ const knownErrorIn = async <E extends string>(
   }
 };
 
-// Sends a request. Any network failure becomes "unreachable"; a known error
-// status becomes its error, and any other failure status "unreachable".
 const send = async <E extends string>(
   url: string,
   init: RequestInit,
@@ -47,8 +45,6 @@ const send = async <E extends string>(
   }
 };
 
-// Sends a request and parses a successful body with the shared schema. A body
-// that isn't JSON, or doesn't match, becomes "unreachable".
 const request = async <T, E extends string>(
   url: string,
   init: RequestInit,
@@ -101,11 +97,10 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
       422: "member-not-in-household",
-      // 403 email-owned-by-member needs a second linked Member, which arrives
-      // with v2's partner invite, along with a shared-suite case for it.
+      // 403 email-owned-by-member needs a second linked Member, which v1 can't create.
     }),
 
-  // 204 with no body. No content-type either: the API refuses an empty JSON body.
+  // No content-type: the API refuses an empty JSON body.
   deleteHousehold: async (sessionToken) => {
     const sent = await send(
       `${baseUrl}/household`,
@@ -146,7 +141,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  // 204 with no body, so no content-type either.
+  // No content-type: the API refuses an empty JSON body.
   removeTopic: async (sessionToken, id) => {
     const sent = await send(
       `${baseUrl}/topics/${encodeURIComponent(id)}`,

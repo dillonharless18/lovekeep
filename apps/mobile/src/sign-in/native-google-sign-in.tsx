@@ -9,16 +9,14 @@ import {
 import { StyleSheet } from "react-native";
 import type { ProviderSignIn } from "./ports";
 
-// Kin's Google iOS OAuth client. ID tokens it obtains carry this client ID as
-// their audience, so the API's GOOGLE_AUDIENCES must list it.
+// ID tokens carry this client ID as their audience, so the API's
+// GOOGLE_AUDIENCES must list it.
 export type GoogleClient = {
   readonly iosClientId: string;
 };
 
-// Sign in with Google through Google's native SDK. It needs a development or
-// production build: importing this file in Expo Go throws, because Expo Go
-// doesn't include the native module, so the composition root only requires it
-// outside Expo Go.
+// Importing this file in Expo Go throws, because Expo Go doesn't include
+// Google's native module.
 export const makeNativeGoogleSignIn = (client: GoogleClient): ProviderSignIn => {
   GoogleSignin.configure({ iosClientId: client.iosClientId });
 

@@ -17,8 +17,6 @@ type Problem = (typeof problems)[Failure];
 
 const problemFor = (error: Failure): Problem => problems[error];
 
-// Export the Household's data, or delete it all. Deleting asks first, on this
-// screen, and once it's done the phone is signed out and back at onboarding.
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold } = useSession();
@@ -33,7 +31,6 @@ export const YourDataScreen = () => {
       const result = await call();
       if (!result.ok) setProblem(problemFor(result.error));
     } finally {
-      // Even if the call throws, the buttons work again.
       setBusy(false);
     }
   };

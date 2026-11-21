@@ -121,7 +121,6 @@ describe("afterHouseholdDeleted", () => {
     });
   });
 
-  // An earlier attempt deleted it; the API has ended this session anyway.
   it("signs out when there was no Household left to delete", () => {
     expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out" });
   });

@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// Every user-facing string, keyed by language. The app and server-sent
-// messages both read from here; nothing user-facing is hard-coded.
 export const translations = {
   en: {
     common: {

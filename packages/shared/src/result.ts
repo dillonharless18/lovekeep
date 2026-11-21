@@ -1,4 +1,3 @@
-// Expected failures are values, not exceptions. See CLAUDE.md.
 export type Result<T, E extends string> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };

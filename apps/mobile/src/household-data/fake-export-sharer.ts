@@ -2,10 +2,6 @@ import { err, ok } from "@kin/shared";
 import type { ExportFile } from "./core";
 import type { ExportSharer } from "./ports";
 
-// Keeps every file the person was handed, and the copies still on the
-// device, for tests to read. It can be told that sharing isn't possible, as
-// on a device without a share sheet, or that a share is cut off before its
-// copy is removed, as when the app is killed mid-share.
 export const makeFakeExportSharer = () => {
   const shared: ExportFile[] = [];
   let onDevice: readonly ExportFile[] = [];
@@ -27,7 +23,6 @@ export const makeFakeExportSharer = () => {
   return {
     ...sharer,
     shared: (): readonly ExportFile[] => [...shared],
-    // Export copies still on the device.
     leftovers: (): readonly ExportFile[] => onDevice,
     setAvailable: (value: boolean) => {
       available = value;

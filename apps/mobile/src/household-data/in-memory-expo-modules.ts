@@ -1,9 +1,4 @@
-// In-memory stand-ins for the parts of expo-file-system and expo-sharing that
-// expoExportSharer uses. The real modules are native and don't run under
-// Jest. These keep the cache's files in memory, so a test reads what's left
-// in the cache and what was shared, not which calls were made.
-
-const cache = new Map<string, string>(); // file name → contents
+const cache = new Map<string, string>();
 const shared: { readonly name: string; readonly contents: string }[] = [];
 let sharingAvailable = true;
 let shareFailure: Error | undefined;
@@ -54,7 +49,6 @@ export const sharing = {
   },
 };
 
-// For tests.
 export const standIn = {
   reset: () => {
     cache.clear();

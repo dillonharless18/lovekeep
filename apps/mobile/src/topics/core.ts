@@ -12,7 +12,7 @@ import type { RequestFailure } from "../session/core";
 
 export type ListTopicsError = TopicErrors["list"] | RequestFailure;
 export type AddTopicError = TopicErrors["add"] | RequestFailure;
-// not-topic-author needs a second linked Member, which arrives with v2's partner invite.
+// not-topic-author needs a second linked Member, which v1 can't create.
 export type EditTopicError = Exclude<TopicErrors["edit"], "not-topic-author"> | RequestFailure;
 export type RemoveTopicError = TopicErrors["remove"] | RequestFailure;
 export type ReorderTopicsError = TopicErrors["reorder"] | RequestFailure;

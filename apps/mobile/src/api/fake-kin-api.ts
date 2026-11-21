@@ -23,24 +23,22 @@ import {
 import type { RequestFailure } from "../session/core";
 import type { KinApi } from "./ports";
 
-// An in-memory stand-in for the Kin API, following the same rules: only
-// identity tokens registered for the provider they're sent as sign in, and
-// each session sees only its own Household.
+type SessionToken = string;
+type IdentityToken = string;
+
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const schedulesByIdentityToken = new Map<string, MeetingRecurrence>();
   const invitesHeldByIdentityToken = new Map<string, string>();
   const meetingsInProgressByIdentityToken = new Map<string, MeetingView>();
   const identityTokens = new Map<string, IdentityProvider>();
-  const sessions = new Map<string, string>(); // session token → identity token
-  const households = new Map<string, HouseholdView>(); // identity token → Household
-  // true makes every call fail as unreachable; a set makes only those calls fail.
+  const sessions = new Map<SessionToken, IdentityToken>();
+  const households = new Map<IdentityToken, HouseholdView>();
   let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
   const cannotReach = (call: keyof KinApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
-  // The time every export is stamped with.
   const exportedAt = "2026-11-01T09:30:00.000Z";
-  const exportsBy = new Map<string, number>(); // identity token → exports
+  const exportsBy = new Map<IdentityToken, number>();
   const topicsBy = new Map<string, readonly TopicView[]>();
   let issued = 0;
   const nextUuid = () =>
@@ -150,9 +148,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         return err("member-not-in-household");
       }
       // The API's email-owned-by-member rule needs a second linked Member,
-      // which v1 can't create, so the fake (like the HTTP adapter) leaves it
-      // out until v2's partner invite.
-
+      // which v1 can't create, so the fake (like the HTTP adapter) leaves it out.
       const edit = (member: MemberView): MemberView => {
         const change = changes.members.find(({ id }) => id === member.id);
         if (!change) return member;
@@ -179,8 +175,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       invitesHeldByIdentityToken.delete(identity);
       meetingsInProgressByIdentityToken.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
-      // their sessions ends every Member's. Like the API, it ends them even
-      // when there's no Household left, as after a deletion cut short.
+      // their sessions ends every Member's.
       for (const [token, owner] of [...sessions]) {
         if (owner === identity) sessions.delete(token);
       }
@@ -311,8 +306,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   return {
     ...api,
     meetingInProgress: (identityToken: string) => meetingsInProgressByIdentityToken.get(identityToken),
-    // In this fake an identity token stands for one person, so signing in
-    // again with the same token is the same account signing in again.
     registerIdentityToken: (identityToken: string, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);
     },
