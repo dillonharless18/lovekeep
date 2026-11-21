@@ -46,4 +46,5 @@ export const deps: Deps = {
   exportSharer: expoExportSharer,
   deviceTimeZone: () =>
     getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  clock: { now: () => new Date() },
 };

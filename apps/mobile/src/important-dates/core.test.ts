@@ -136,7 +136,7 @@ describe("afterImportantDateCallFailed", () => {
   it.each([
     ["unreachable", { kind: "stay", problem: "common.unreachable" }],
     ["too-many-important-dates", { kind: "stay", problem: "importantDates.tooMany" }],
-    ["important-date-not-found", { kind: "reload" }],
+    ["important-date-not-found", { kind: "reload", problem: "importantDates.gone" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("after %s decides %o", (error, decision) => {

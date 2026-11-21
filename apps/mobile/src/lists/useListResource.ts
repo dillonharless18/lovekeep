@@ -10,6 +10,7 @@ export type ListResource<T, Problem extends string, CallError extends string> = 
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly showProblem: (problem: Problem) => void;
+  readonly clearProblem: () => void;
   readonly run: <V>(
     call: () => Promise<Result<V, CallError>>,
     apply: (value: V, items: readonly T[]) => readonly T[],
@@ -57,6 +58,7 @@ export const useListResource = <
         return;
       case "reload":
         await relist();
+        if (decision.problem) setProblem(decision.problem);
         return;
       case "check-session":
         await recheck();
@@ -97,5 +99,7 @@ export const useListResource = <
     [],
   );
 
-  return { items, loadFailed, problem, busy, load, showProblem: setProblem, run };
+  const clearProblem = useCallback(() => setProblem(undefined), []);
+
+  return { items, loadFailed, problem, busy, load, showProblem: setProblem, clearProblem, run };
 };

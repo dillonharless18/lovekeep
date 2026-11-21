@@ -20,6 +20,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
       sessionStore: makeFakeSessionStore(),
       exportSharer: makeFakeExportSharer(),
       deviceTimeZone: () => "UTC",
+      clock: { now: () => new Date("2026-11-21T15:00:00.000Z") },
     }}
   >
     <SessionProvider>{children}</SessionProvider>

@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
+import { makeFakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import ImportantDatesRoute from "./app/important-dates";
@@ -37,10 +38,11 @@ const googleUnavailable = makeFakeSignIn("google", { available: false });
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
   deviceTimeZone = () => "America/New_York",
+  clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
   signInWith,
   ...deps
-}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone"> &
-  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone">> & {
+}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock"> &
+  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone" | "clock">> & {
     readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
   }) =>
   renderRouter({
@@ -50,6 +52,7 @@ const renderApp = ({
           ...deps,
           exportSharer,
           deviceTimeZone,
+          clock,
           signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
@@ -928,11 +931,14 @@ describe("ImportantDates", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Important dates" }));
   };
 
-  const titlesKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
+  const datesKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
     const listed = await api.listImportantDates(sessionToken);
     if (!listed.ok) throw new Error(listed.error);
-    return listed.value.importantDates.map(({ title }) => title);
+    return listed.value.importantDates;
   };
+
+  const titlesKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) =>
+    (await datesKept(api, sessionToken)).map(({ title }) => title);
 
   const deviceWithMomsBirthday = async () => {
     const device = await signedInDevice({ withHousehold: true });
@@ -1012,6 +1018,37 @@ describe("ImportantDates", () => {
 
     expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("lists the soonest first, and marks a one-off date that has passed", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2026 });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 12, day: 12, year: 2019 });
+    await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")) });
+    await openImportantDates();
+
+    await screen.findByText("Wedding");
+    expect(screen.getAllByTestId("important-date-title").map((node) => node.props.children)).toEqual([
+      "Wedding",
+      "Mom",
+      "Moved in",
+    ]);
+    expect(screen.getByText("Passed")).toBeOnTheScreen();
+  });
+
+  it("goes back to adding, and says so, when the date being edited was deleted", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+    const [mom] = await datesKept(api, sessionToken);
+    if (!mom) throw new Error("Mom's birthday wasn't kept");
+    await api.removeImportantDate(sessionToken, mom.id);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("That date was deleted, so it can't be changed.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add date" })).toBeOnTheScreen();
   });
 
   it("can try loading the dates again when Kin can't be reached", async () => {

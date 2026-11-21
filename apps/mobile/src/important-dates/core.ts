@@ -39,6 +39,7 @@ export type ImportantDateFormProblem =
 export type ImportantDateProblem =
   | ImportantDateFormProblem
   | "importantDates.tooMany"
+  | "importantDates.gone"
   | "common.unreachable";
 
 export type ImportantDateForm = {
@@ -112,7 +113,9 @@ export const whenItFalls = (
     : t("importantDates.yearlySince", { kind, day, year: importantDate.year });
 };
 
-export type ImportantDatesDecision = ListDecision<"common.unreachable" | "importantDates.tooMany">;
+export type ImportantDatesDecision = ListDecision<
+  "common.unreachable" | "importantDates.tooMany" | "importantDates.gone"
+>;
 
 export const afterImportantDatesLoadFailed = (
   error: ListImportantDatesError,
@@ -135,7 +138,7 @@ export const afterImportantDateCallFailed = (
     case "too-many-important-dates":
       return { kind: "stay", problem: "importantDates.tooMany" };
     case "important-date-not-found":
-      return { kind: "reload" };
+      return { kind: "reload", problem: "importantDates.gone" };
     case "signed-out":
     case "household-not-set-up":
       return { kind: "check-session" };

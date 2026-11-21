@@ -1,6 +1,7 @@
 import {
   formatMonth,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
+  type ImportantDateId,
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
@@ -11,6 +12,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useHousehold } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
+import { RowButton } from "../ui/RowButton";
 import { ui } from "../ui/styles";
 import { whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
 import { useImportantDates } from "./useImportantDates";
@@ -33,6 +35,7 @@ const DateForm = (props: {
   readonly language: Language;
   readonly saveLabel: string;
   readonly busy: boolean;
+  readonly clearAfterSave: boolean;
   readonly onSave: (form: ImportantDateForm) => Promise<boolean>;
   readonly onCancel?: () => void;
 }) => {
@@ -41,7 +44,7 @@ const DateForm = (props: {
   const set = (changes: Partial<ImportantDateForm>) => setForm({ ...form, ...changes });
 
   const save = async () => {
-    if ((await props.onSave(form)) && !props.onCancel) setForm(emptyForm);
+    if ((await props.onSave(form)) && props.clearAfterSave) setForm(emptyForm);
   };
 
   return (
@@ -78,18 +81,20 @@ const DateForm = (props: {
           />
         ))}
       </Choices>
+      <Text style={ui.label}>{t("importantDates.day")}</Text>
       <TextInput
         accessibilityLabel={t("importantDates.day")}
-        placeholder={t("importantDates.day")}
         style={ui.input}
         value={form.day}
         onChangeText={(day) => set({ day })}
         keyboardType="number-pad"
         maxLength={2}
       />
+      <Text style={ui.label}>{t("importantDates.year")}</Text>
       <TextInput
         accessibilityLabel={t("importantDates.year")}
-        placeholder={t("importantDates.year")}
+        accessibilityHint={t("importantDates.yearHint")}
+        placeholder={t("importantDates.yearHint")}
         style={ui.input}
         value={form.year}
         onChangeText={(year) => set({ year })}
@@ -106,9 +111,12 @@ const DateForm = (props: {
         <Text style={ui.buttonLabel}>{props.saveLabel}</Text>
       </Pressable>
       {props.onCancel && (
-        <Pressable accessibilityRole="button" onPress={props.onCancel} hitSlop={8}>
-          <Text style={ui.link}>{t("importantDates.cancel")}</Text>
-        </Pressable>
+        <RowButton
+          label={t("importantDates.cancel")}
+          accessibilityLabel={t("importantDates.cancel")}
+          disabled={props.busy}
+          onPress={props.onCancel}
+        />
       )}
     </View>
   );
@@ -127,28 +135,24 @@ const DateRow = (props: {
 
   return (
     <View style={styles.row}>
-      <Text style={ui.body}>{importantDate.title}</Text>
+      <Text testID="important-date-title" style={ui.body}>
+        {importantDate.title}
+      </Text>
       <Text style={ui.hint}>{whenItFalls(importantDate, props.language, t)}</Text>
       {nextOn === undefined && <Text style={styles.passed}>{t("importantDates.passed")}</Text>}
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
+        <RowButton
+          label={t("importantDates.edit")}
           accessibilityLabel={t("importantDates.editLabel", named)}
           disabled={props.busy}
           onPress={props.onEdit}
-          hitSlop={8}
-        >
-          <Text style={ui.link}>{t("importantDates.edit")}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+        />
+        <RowButton
+          label={t("importantDates.remove")}
           accessibilityLabel={t("importantDates.removeLabel", named)}
           disabled={props.busy}
           onPress={props.onRemove}
-          hitSlop={8}
-        >
-          <Text style={ui.link}>{t("importantDates.remove")}</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -158,7 +162,13 @@ export const ImportantDatesScreen = () => {
   const { t } = useTranslation();
   const { language } = useHousehold();
   const state = useImportantDates();
-  const [editing, setEditing] = useState<ImportantDateView>();
+  const [editingId, setEditingId] = useState<ImportantDateId>();
+  const editing = state.importantDates?.find(({ importantDate }) => importantDate.id === editingId)?.importantDate;
+
+  const editOrAdd = (id: ImportantDateId | undefined) => {
+    state.clearProblem();
+    setEditingId(id);
+  };
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -174,12 +184,13 @@ export const ImportantDatesScreen = () => {
             language={language}
             saveLabel={t("importantDates.save")}
             busy={state.busy}
+            clearAfterSave={false}
             onSave={async (form) => {
               const saved = await state.edit(editing.id, form);
-              if (saved) setEditing(undefined);
+              if (saved) setEditingId(undefined);
               return saved;
             }}
-            onCancel={() => setEditing(undefined)}
+            onCancel={() => editOrAdd(undefined)}
           />
         ) : (
           <DateForm
@@ -187,6 +198,7 @@ export const ImportantDatesScreen = () => {
             language={language}
             saveLabel={t("importantDates.add")}
             busy={state.busy}
+            clearAfterSave
             onSave={state.add}
           />
         )}
@@ -212,7 +224,7 @@ export const ImportantDatesScreen = () => {
             dated={dated}
             language={language}
             busy={state.busy}
-            onEdit={() => setEditing(dated.importantDate)}
+            onEdit={() => editOrAdd(dated.importantDate.id)}
             onRemove={() => state.remove(dated.importantDate.id)}
           />
         ))}
