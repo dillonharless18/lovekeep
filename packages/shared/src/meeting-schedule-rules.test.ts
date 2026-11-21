@@ -113,7 +113,41 @@ describe("setRecurrence and upcomingMeetings", () => {
       existing,
     );
 
-    expect(thursdays.rule.firstOn).toBe("2026-12-10");
+    expect(thursdays.rule.firstOn).toBe("2026-11-26");
+  });
+
+  it("starts on the next Monday when a weekly Tuesday moves to Monday midweek", () => {
+    const tuesdays = set({ ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" } });
+
+    const mondays = set(
+      { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 1, weekday: "monday" } },
+      new Date("2026-11-25T12:00:00Z"),
+      tuesdays,
+    );
+
+    expect(mondays.rule.firstOn).toBe("2026-11-30");
+  });
+
+  it("keeps every-other-week weeks, Monday to Sunday, when Tuesday moves to Monday", () => {
+    const existing = set(everyOtherTuesday);
+
+    const mondays = set(
+      { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 2, weekday: "monday" } },
+      new Date("2026-11-25T12:00:00Z"),
+      existing,
+    );
+
+    expect(mondays.rule.firstOn).toBe("2026-12-07");
+  });
+
+  it("never walks the first Meeting forward, however often the monthly rule alternates", () => {
+    const firstSunday = { ...everyOtherTuesday, cadence: { kind: "monthly", week: "first", weekday: "sunday" } } as const;
+    const lastFriday = { ...everyOtherTuesday, cadence: { kind: "monthly", week: "last", weekday: "friday" } } as const;
+    let recurrence = set(firstSunday);
+
+    for (let i = 0; i < 40; i++) recurrence = set(i % 2 === 0 ? lastFriday : firstSunday, now, recurrence);
+
+    expect(recurrence.rule.firstOn).toBe("2026-12-06");
   });
 
   it("starts afresh, on the next matching day, when the interval changes", () => {
@@ -139,6 +173,15 @@ describe("setRecurrence and upcomingMeetings", () => {
       error: "too-far-ahead",
     });
     expect(MAX_DAYS_AHEAD).toBe(366);
+  });
+
+  it("refuses when the first matching day falls past the year, though the start asked for doesn't", () => {
+    const lastDayAllowed = "2027-11-21";
+
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: lastDayAllowed }, now })).toEqual({
+      ok: false,
+      error: "too-far-ahead",
+    });
   });
 
   it("keeps the changes to Meetings the new recurrence still holds, and drops the rest", () => {

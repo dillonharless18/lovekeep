@@ -45,7 +45,9 @@ export const weekdayOf = (date: LocalDate): Weekday => {
 
 const weekdayIndex = (weekday: Weekday) => WEEKDAYS.indexOf(weekday);
 
-const later = (a: LocalDate, b: LocalDate) => (a > b ? a : b);
+const isAfter = (a: LocalDate, b: LocalDate) => daysOf(a) > daysOf(b);
+
+const later = (a: LocalDate, b: LocalDate) => (isAfter(a, b) ? a : b);
 
 const offsetFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -92,16 +94,24 @@ const nthWeekday = (cadence: Extract<MeetingCadence, { kind: "monthly" }>, year:
   return dateOf(firstDay + ((target - firstWeekday + 7) % 7) + 7 * nth);
 };
 
+const MOST_DATES_WALKED = 600;
+
+const ranOut = (): never => {
+  throw new Error(`No Meeting date found within ${MOST_DATES_WALKED} steps`);
+};
+
 function* daysOnCadenceWeekday(cadence: MeetingCadence, from: LocalDate): Generator<LocalDate> {
   if (cadence.kind === "every-n-weeks") {
     const ahead = (weekdayIndex(cadence.weekday) - weekdayIndex(weekdayOf(from)) + 7) % 7;
-    for (let date = addDays(from, ahead); ; date = addDays(date, 7)) yield date;
+    for (let weeks = 0; weeks < MOST_DATES_WALKED; weeks++) yield addDays(from, ahead + 7 * weeks);
+    return ranOut();
   }
   const start = new Date(daysOf(from) * DAY_MS);
-  for (let months = 0; ; months++) {
+  for (let months = 0; months < MOST_DATES_WALKED; months++) {
     const date = nthWeekday(cadence, start.getUTCFullYear(), start.getUTCMonth() + months);
-    if (date >= from) yield date;
+    if (!isAfter(from, date)) yield date;
   }
+  return ranOut();
 }
 
 function* occurrencesFrom(rule: MeetingRule, from: LocalDate): Generator<LocalDate> {
@@ -112,7 +122,8 @@ function* occurrencesFrom(rule: MeetingRule, from: LocalDate): Generator<LocalDa
   }
   const step = 7 * rule.cadence.interval;
   const steps = Math.ceil((daysOf(start) - daysOf(rule.firstOn)) / step);
-  for (let date = addDays(rule.firstOn, steps * step); ; date = addDays(date, step)) yield date;
+  for (let walked = 0; walked < MOST_DATES_WALKED; walked++) yield addDays(rule.firstOn, (steps + walked) * step);
+  return ranOut();
 }
 
 export const isOccurrence = (rule: MeetingRule, date: LocalDate): boolean => {
@@ -175,15 +186,12 @@ export const upcomingMeetings = (
 export const nextMeeting = (recurrence: MeetingRecurrence, now: Date): UpcomingMeeting | undefined =>
   upcomingMeetings(recurrence, now).find(({ status }) => status !== "skipped");
 
-const nextOccurrenceOf = (rule: MeetingRule, now: Date): LocalDate | undefined => {
-  for (const date of occurrencesFrom(rule, addDays(localDateOf(now, rule.timeZone), -1))) {
-    if (instantOf(date, rule.time, rule.timeZone) > now) return date;
-  }
-  return undefined;
-};
+const DAYS_FROM_MONDAY_TO_1970 = 3;
+
+const mondayWeekOf = (date: LocalDate) => Math.floor((daysOf(date) + DAYS_FROM_MONDAY_TO_1970) / 7);
 
 const onTheSameWeeks = (anchor: LocalDate, interval: number) => (date: LocalDate) => {
-  const weeks = Math.floor((daysOf(date) - daysOf(anchor)) / 7);
+  const weeks = mondayWeekOf(date) - mondayWeekOf(anchor);
   return ((weeks % interval) + interval) % interval === 0;
 };
 
@@ -205,13 +213,12 @@ const firstMeetingOf = (input: {
 }): LocalDate => {
   const { existing, setting, now } = input;
   const today = localDateOf(now, setting.timeZone);
-  const existingNext = existing && nextOccurrenceOf(existing.rule, now);
-  const startsOn = later(setting.startsOn ?? existingNext ?? today, today);
+  const startsOn = later(setting.startsOn ?? today, today);
   const onKeptWeeks = weeksKeptFrom(existing, setting);
   for (const date of daysOnCadenceWeekday(setting.cadence, startsOn)) {
     if (onKeptWeeks(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
   }
-  throw new Error("Unreachable: days on a weekday never run out");
+  return ranOut();
 };
 
 export const setRecurrence = (input: {
@@ -220,15 +227,11 @@ export const setRecurrence = (input: {
   readonly now: Date;
 }): Result<MeetingRecurrence, "too-far-ahead"> => {
   const { setting, existing, now } = input;
-  if (setting.startsOn !== undefined && setting.startsOn > lastDayAllowed(setting.timeZone, now)) {
-    return err("too-far-ahead");
-  }
-  const rule: MeetingRule = {
-    cadence: setting.cadence,
-    time: setting.time,
-    timeZone: setting.timeZone,
-    firstOn: firstMeetingOf(input),
-  };
+  const lastDay = lastDayAllowed(setting.timeZone, now);
+  if (setting.startsOn !== undefined && isAfter(setting.startsOn, lastDay)) return err("too-far-ahead");
+  const firstOn = firstMeetingOf(input);
+  if (isAfter(firstOn, lastDay)) return err("too-far-ahead");
+  const rule: MeetingRule = { cadence: setting.cadence, time: setting.time, timeZone: setting.timeZone, firstOn };
   const changes = (existing?.changes ?? [])
     .filter(({ occurrence }) => isOccurrence(rule, occurrence))
     .filter(stillMatters(rule, now));
@@ -243,7 +246,9 @@ export const changeOccurrence = (
 ): Result<MeetingRecurrence, OccurrenceChangeError> => {
   const { rule, changes } = recurrence;
   const lastDay = lastDayAllowed(rule.timeZone, now);
-  if (occurrence > lastDay || (change.kind === "move" && change.date > lastDay)) return err("too-far-ahead");
+  if (isAfter(occurrence, lastDay) || (change.kind === "move" && isAfter(change.date, lastDay))) {
+    return err("too-far-ahead");
+  }
   if (!isOccurrence(rule, occurrence)) return err("not-an-occurrence");
   const current = changes.find((existing) => existing.occurrence === occurrence);
   if (!endsAfter(startOf(rule, occurrence, current), now)) return err("occurrence-over");

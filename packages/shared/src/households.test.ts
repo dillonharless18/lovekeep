@@ -79,8 +79,11 @@ describe("HouseholdSetup", () => {
   it.each([
     ["a line break", "Sam\nBCC: everyone"],
     ["a control character", "Sam\u0007"],
-    ["a right-to-left override", "Sam‮gnp.exe"],
-    ["a zero-width space", "Sa​m"],
+    ["a right-to-left override", "Sam\u202Egnp.exe"],
+    ["a zero-width space", "Sa\u200Bm"],
+    ["a line separator", "Sam\u2028BCC: everyone"],
+    ["a paragraph separator", "Sam\u2029BCC: everyone"],
+    ["nothing visible", "\u200D\u200D"],
   ])("refuses a name with %s", (_, name) => {
     expect(HouseholdSetup.safeParse(setup([{ name }])).success).toBe(false);
   });

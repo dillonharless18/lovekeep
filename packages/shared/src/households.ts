@@ -10,16 +10,18 @@ export type MemberId = z.infer<typeof MemberId>;
 
 export const MAX_NAME_LENGTH = 50;
 // Names reach email headers, calendar invites and other people's screens, so
-// control and invisible format characters (line breaks, bidi overrides) are
-// refused. The zero-width joiner stays: emoji such as 👩‍👩‍👧 are built with it.
-const HIDDEN_CHARACTERS = /(?!‍)[\p{Cc}\p{Cf}]/u;
+// control, format and line-separator characters are refused. The zero-width
+// joiner stays, because emoji such as family emoji are built with it.
+const HIDDEN_CHARACTERS = /(?!\u200D)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{S}\p{P}]/u;
 
 export const MemberName = z
   .string()
   .trim()
   .min(1)
   .max(MAX_NAME_LENGTH)
-  .refine((name) => !HIDDEN_CHARACTERS.test(name), "no control or format characters");
+  .refine((name) => !HIDDEN_CHARACTERS.test(name), "no control or format characters")
+  .refine((name) => VISIBLE_CHARACTER.test(name), "at least one visible character");
 
 export const Email = z.string().trim().pipe(z.email().max(254));
 
