@@ -5,8 +5,6 @@ import { makeGoogleIdentityVerifier } from "./google-identity-verifier";
 import { makeIdentityVerifierByProvider } from "./identity-verifier-by-provider";
 import type { IdentityVerifier } from "./ports";
 
-// Stand-ins for Apple's and Google's signing keys, each published as its
-// provider's key set.
 type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
 let appleKey: KeyPair;
 let googleKey: KeyPair;

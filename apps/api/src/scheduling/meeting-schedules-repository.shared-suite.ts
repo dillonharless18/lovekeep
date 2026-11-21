@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
+// Postgres needs both Households to exist before their schedules.
 export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
 
@@ -36,7 +37,6 @@ export type MeetingSchedulesRepositorySubject = {
   readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
 };
 
-// Postgres needs both Households to exist before their schedules.
 export const describeMeetingSchedulesRepository = (
   name: string,
   makeSubject: () => Promise<MeetingSchedulesRepositorySubject>,

@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { isLinkedTo, membersOf, type Household, type Member } from "./core";
+import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -10,14 +10,10 @@ const withWrite = (member: Member, write: MemberChanges | undefined): Member => 
   return { ...rest, name: write.name ?? member.name, ...(email === undefined ? {} : { email }) };
 };
 
-// Follows the same rules as Postgres: an identity belongs to one Member at
-// most, and an update writes only what it names within its own Household.
 export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) => {
   const households = new Map<HouseholdId, Household>(
     seed.map((household) => [household.id, household]),
   );
-  // Set by simulateDeleteOutage: deleting a Household then fails the way an
-  // unreachable database would, while reads still work.
   let deleteOutage: Error | undefined;
 
   const findByIdentity = async (identity: Identity) =>
@@ -46,7 +42,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       const stored = households.get(householdId);
       if (!stored) return;
       const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
-      households.set(householdId, { ...stored, members: membersOf(stored.members.map(write)) });
+      households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(write)) });
     },
     deleteHousehold: async (householdId) => {
       if (deleteOutage) throw deleteOutage;

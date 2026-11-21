@@ -2,7 +2,7 @@ import { HouseholdId, err, Language, MemberId, ok, type MemberChanges } from "@k
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
-import { asMembers, type Household, type Member } from "./core";
+import { membersIfAtLeastTwo, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
@@ -38,7 +38,6 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
-// The columns a write names, and no others. null removes the email.
 const writtenColumns = ({ name, email }: MemberChanges) => ({
   ...(name === undefined ? {} : { name }),
   ...(email === undefined ? {} : { email }),
@@ -71,7 +70,7 @@ export const makePostgresHouseholdsRepository = (
       .where("household_id", "=", household.id)
       .orderBy("position")
       .execute();
-    const householdMembers = asMembers(members.map(toMember));
+    const householdMembers = membersIfAtLeastTwo(members.map(toMember));
     if (!householdMembers) return undefined;
 
     return {
@@ -91,8 +90,7 @@ export const makePostgresHouseholdsRepository = (
     }
   },
 
-  // Each write touches one row, and only while that Member belongs to this
-  // Household.
+  // The household_id check keeps a write from reaching another Household's Member.
   updateMembers: async (householdId, writes) => {
     await db.transaction().execute(async (trx) => {
       for (const write of writes) {

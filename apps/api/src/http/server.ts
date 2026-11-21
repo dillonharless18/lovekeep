@@ -43,8 +43,6 @@ export type ServerDeps = {
 const bearerToken = (authorization: string | undefined) =>
   authorization?.match(/^Bearer (\S+)$/)?.[1];
 
-// Per caller: their IP address, as reported by a trusted proxy when the
-// request came through one.
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
 
@@ -83,16 +81,13 @@ const OccurrenceParams = z.object({ occurrence: LocalDate });
 
 export const buildServer = (
   deps: ServerDeps,
-  // The proxies whose X-Forwarded-For is believed, by address or CIDR range.
-  // None unless deployed behind one; anyone else's header is ignored.
   options: { readonly trustedProxies?: readonly string[] } = {},
 ) => {
   const server = Fastify(
     options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
   );
 
-  // Callers learn only that something failed. Malformed requests (bad JSON,
-  // say) are their fault; anything else is ours, and its detail stays in the
+  // Callers learn only that something failed: an error's detail stays in the
   // server's log.
   server.setErrorHandler((error, _request, reply) => {
     const status = (error as { statusCode?: number }).statusCode;
@@ -104,9 +99,7 @@ export const buildServer = (
     return reply.code(500).send({ error: "internal" });
   });
 
-  // Sign-in is limited tightly, since each attempt checks a token with Apple
-  // and stores a session; signed-in routes generously. The routes are
-  // registered after the plugin, so its hooks see them.
+  // Fastify applies the plugin's hooks only to routes registered after it.
   server.register(rateLimit, { global: false });
 
   server.register(async (signIn) => {
@@ -124,17 +117,16 @@ export const buildServer = (
     );
   });
 
-  // Every route in here needs a session. The Household always comes from the
-  // signed-in identity, never from the request, so no route can name another
-  // Household's data.
+  // The Household always comes from the signed-in identity, never from the
+  // request, so no route can name another Household's data.
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
 
     // Before the session check, so callers with invalid tokens are limited too.
-    // It also marks each request as checked, so a route in this scope can't
-    // set a tighter `config.rateLimit`, and a child scope's own rateLimit()
-    // hook is skipped too. Give such a route a child scope whose hook checks a
-    // `createRateLimit()` limiter instead, as the export route does.
+    // @fastify/rate-limit then marks each request as checked, so a route here
+    // can't set a tighter `config.rateLimit` and a child scope's rateLimit() hook
+    // is skipped. A tighter limit needs a child scope whose hook checks a
+    // `createRateLimit()` limiter, as the export route does.
     signedIn.addHook(
       "onRequest",
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
@@ -179,8 +171,6 @@ export const buildServer = (
       return HouseholdView.parse(result.value);
     });
 
-    // Deletes the caller's Household and everything every module keeps for it,
-    // and signs out all its Members, this session included.
     signedIn.delete("/household", async (request, reply) => {
       const result = await deps.households.deleteHouseholdFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
@@ -269,10 +259,8 @@ export const buildServer = (
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
 
-    // Each export reads everything every module keeps, so it gets a tighter
-    // limit of its own on top of the scope's, counted per signed-in identity
-    // (the session is checked by now), so people sharing an address don't
-    // use up each other's exports.
+    // Keyed by identity, which the session check has set by now, so people
+    // sharing an address don't use up each other's exports.
     signedIn.register(async (exporting) => {
       const exportLimit = exporting.createRateLimit({
         max: EXPORTS_PER_MINUTE,

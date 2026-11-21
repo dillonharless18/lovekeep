@@ -75,7 +75,7 @@ export type TopicAddition = {
   readonly inboxHoldsAtMost: number;
 };
 
-// Counting hidden Topics lets a v2 Member near the cap infer how many are hidden from them.
+// Counting hidden Topics lets a second linked Member near the cap infer how many are hidden from them.
 export const addTopic = (input: {
   readonly topics: readonly Topic[];
   readonly author: MemberId;

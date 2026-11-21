@@ -3,8 +3,6 @@ import type { SessionsRepository } from "./ports";
 
 export const makeFakeSessionsRepository = () => {
   const sessions = new Map<string, Identity>();
-  // Set by simulateOutage: every call then fails the way an unreachable
-  // database would.
   let outage: Error | undefined;
   const available = () => {
     if (outage) throw outage;
@@ -37,7 +35,6 @@ export const makeFakeSessionsRepository = () => {
 
   return {
     ...repository,
-    // undefined ends the outage.
     simulateOutage: (error: Error | undefined) => {
       outage = error;
     },

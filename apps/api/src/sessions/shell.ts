@@ -50,10 +50,6 @@ export const makeSessions = (deps: SessionsDeps) => ({
     return identity ? ok(identity) : err("unknown-session");
   },
 
-  // Deleting a Household signs out every one of its linked Members, on every
-  // device, so no old session can reach anything. Sessions hold only token
-  // hashes, which aren't the Household's to keep, so they have no export
-  // section.
   householdData: makeSessionsAccessOwner(deps.sessionsRepository),
 });
 

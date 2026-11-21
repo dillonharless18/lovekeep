@@ -67,8 +67,6 @@ export const connectDatabase = (connectionString: string) =>
 export const migrations: Record<string, Migration> = {
   "0001-couples": initialSchema,
   "0002-sign-in": signIn,
-  // From here on, migrations are named by UTC time (YYYYMMDDHHMM-slug), so
-  // tickets built in parallel don't claim the same number.
   "202611011200-households": households,
   "202611201206-topics": topics,
   "202611201200-meeting-schedule-and-meetings": meetingScheduleAndMeetings,
@@ -81,8 +79,8 @@ export const makeMigrator = (
   new Migrator({
     db,
     provider: { getMigrations: async () => available },
-    // A branch's migration may land after a later-named one from another
-    // branch has already run; it still applies.
+    // Branches built in parallel can land a migration after a later-named one
+    // has already run.
     allowUnorderedMigrations: true,
   });
 

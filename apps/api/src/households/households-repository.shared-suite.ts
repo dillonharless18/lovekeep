@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Household } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
-// Each id stands for one Household or one Member, and no literal is reused
-// for anything else.
 const alexAndSamId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
@@ -19,11 +17,8 @@ const morganId = MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c");
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const jordan = { provider: "apple", subject: "apple-jordan" } as const;
 const mallory = { provider: "apple", subject: "apple-mallory" } as const;
-// A Google account whose subject happens to equal Alex's Apple subject.
-const lookalike = { provider: "google", subject: "apple-alex" } as const;
+const googleIdentityWithAlexsAppleSubject = { provider: "google", subject: "apple-alex" } as const;
 
-// The single description of how any HouseholdsRepository behaves. Runs against
-// the in-memory fake (fast suite) and the Postgres adapter (integration suite).
 export const describeHouseholdsRepository = (
   name: string,
   makeRepository: () => Promise<HouseholdsRepository>,
@@ -66,17 +61,17 @@ export const describeHouseholdsRepository = (
     it("tells a Google identity apart from an Apple identity with the same subject", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const lookalikeAndRobin: Household = {
+      const alexAndRobin: Household = {
         id: alexAndRobinId,
         language: "en",
         members: [
-          { id: secondAlexId, name: "Alex", identity: lookalike },
+          { id: secondAlexId, name: "Alex", identity: googleIdentityWithAlexsAppleSubject },
           { id: robinId, name: "Robin" },
         ],
       };
 
-      expect(await repository.create(lookalikeAndRobin)).toEqual({ ok: true, value: undefined });
-      expect(await repository.findByIdentity(lookalike)).toEqual(lookalikeAndRobin);
+      expect(await repository.create(alexAndRobin)).toEqual({ ok: true, value: undefined });
+      expect(await repository.findByIdentity(googleIdentityWithAlexsAppleSubject)).toEqual(alexAndRobin);
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
@@ -148,8 +143,6 @@ export const describeHouseholdsRepository = (
       });
     });
 
-    // An edit loaded before another one landed writes only what it changes,
-    // so it can't put back the value the other edit replaced.
     it("keeps an earlier change to a value a later update doesn't name", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
@@ -176,14 +169,12 @@ export const describeHouseholdsRepository = (
       const repository = await makeRepository();
       await repository.create(alexAndSam);
       await repository.deleteHousehold(alexAndSamId);
-      // Sam's Member id is free again too, so a new Household can reuse it.
       const alexAndSamAgain: Household = { ...alexAndSam, id: alexAndRobinId };
 
       expect(await repository.create(alexAndSamAgain)).toEqual({ ok: true, value: undefined });
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSamAgain);
     });
 
-    // A deletion that failed part-way is retried, so deleting again is fine.
     it("deletes a Household that's already gone without complaint", async () => {
       const repository = await makeRepository();
       await repository.create(jordanAndRiley);
@@ -198,7 +189,6 @@ export const describeHouseholdsRepository = (
       await repository.create(alexAndSam);
       await repository.create(jordanAndRiley);
 
-      // An update to Jordan's Household that names Sam, who belongs to Alex's.
       await repository.updateMembers(jordanAndRileyId, [
         { id: samId, name: "Samuel", email: "mallory@example.com" },
       ]);

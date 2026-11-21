@@ -4,8 +4,6 @@ import type { AddressInfo } from "node:net";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeGoogleIdentityVerifier } from "./google-identity-verifier";
 
-// Real Google ID tokens can't be minted in a test, so these stand in for
-// Google's signing key and published key set.
 type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
 let googleKey: KeyPair;
 let impostorKey: KeyPair;
@@ -23,7 +21,6 @@ beforeAll(async () => {
   });
 });
 
-// `expiresAt: null` leaves the token without an expiry.
 const googleToken = (
   overrides: {
     issuer?: string;
@@ -46,7 +43,6 @@ const googleToken = (
 const refused = { ok: false, error: "invalid-identity-token" };
 
 describe("Google identity verifier", () => {
-  // Google documents both forms of its issuer.
   it.each(["https://accounts.google.com", "accounts.google.com"])(
     "returns the Google identity for a token Google signed for Kin, issued as %s",
     async (issuer) => {

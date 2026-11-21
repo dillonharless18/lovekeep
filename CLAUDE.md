@@ -33,6 +33,27 @@ The rules:
 - **Boundary validation:** parse every outside input with the shared Zod schemas before it reaches the shell. That covers HTTP bodies, webhooks and LLM output. Core code then trusts its types.
 - **User-facing text:** read every user-facing string from the translation catalog, and format dates and times for the user's locale.
 
+## Comments
+
+Don't write comments. Names, types, small functions and test names carry the meaning. A comment is allowed only when it records a why that the code can't express and a careful reader would otherwise get wrong:
+
+- a workaround for a vendor or platform quirk, such as "jest-expo replaces fetch even in a node environment"
+- an outside rule the code obeys, with its source, such as Apple's App Review guideline 4.8 or RFC 5545
+- a security reason a line must not be simplified away
+
+Keep such a comment to that reason. The one-line justification a mock needs (see Testing) is also allowed, as are `eslint-disable` and `@ts-expect-error` directives with their reasons.
+
+Never write any of these comments:
+
+- one that restates what the code does
+- a doc comment that repeats a name or signature
+- a section banner
+- a narration of steps
+- history, such as "used to…" or "ticket 05 added…"
+- a TODO, which belongs in a ticket
+
+When a comment seems needed to explain what code means, rename or extract instead.
+
 ## Testing
 
 Test behaviour through each module's public functions: its core functions and its shell operations. Leave private helpers to be covered through them.

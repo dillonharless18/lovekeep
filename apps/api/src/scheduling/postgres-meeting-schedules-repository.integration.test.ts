@@ -89,7 +89,7 @@ describeHouseholdDataOwner(
 );
 
 // Writes the table directly: a row the adapter can't read can only be made
-// outside it, and deleting a Household must still work.
+// outside it.
 it("deletes a schedule it can no longer read, with nothing to cancel", async () => {
   await withHouseholdsOnly();
   await db
