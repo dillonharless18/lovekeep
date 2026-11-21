@@ -33,6 +33,7 @@ const jordan = { member: jordanId, meetingStartedAt: undefined };
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
 const alexInMeeting = { ...alex, meetingStartedAt: new Date("2026-11-20T09:30:00.000Z") };
 const alexInEarlierMeeting = { ...alex, meetingStartedAt: new Date("2026-11-18T18:00:00.000Z") };
+const alexAtTheStart = { ...alex, meetingStartedAt: addedAt };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -178,6 +179,17 @@ export const describeTopicsRepository = (
       expect(await repository.remove(alexAndSam.id, alexInMeeting, samsSurprise.id)).toBe("matched");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
+    });
+
+    it("writes to and removes another Member's Private Topic added at the instant the Meeting started", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+
+      expect(
+        await repository.update(alexAndSam.id, alexAtTheStart, { id: samsSurprise.id, text: "Party on Saturday" }),
+      ).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAtTheStart, samsSurprise.id)).toBe("matched");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
     });
 
     it("never writes to or removes another Member's Private Topic added after the Meeting started", async () => {

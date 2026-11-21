@@ -36,6 +36,7 @@ const jordanAndRiley: Household = {
 };
 
 const now = new Date("2026-11-20T09:30:00.000Z");
+const afterTheStart = new Date("2026-11-20T10:15:00.000Z");
 
 const makeTestTopics = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
@@ -102,7 +103,7 @@ describe("Topics", () => {
   it("keeps hidden a Private Topic added after the Meeting started, which belongs to the next one", async () => {
     const { meetings, clock, add, textsFor } = makeTestTopics();
     await meetings.startUnscheduledMeetingFor(alex);
-    clock.set(new Date("2026-11-20T10:15:00.000Z"));
+    clock.set(afterTheStart);
 
     await add(sam, "Alex's birthday surprise", true);
 
