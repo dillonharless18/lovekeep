@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { MAX_OPEN_TOPICS, MAX_TOPIC_LENGTH, NewTopic, TopicChanges, TopicOrder } from "./topics";
+
+const topicIds = [
+  "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+  "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+];
+
+describe("NewTopic", () => {
+  it("trims the text", () => {
+    expect(NewTopic.parse({ text: "  Plan a weekend away ", private: false })).toEqual({
+      text: "Plan a weekend away",
+      private: false,
+    });
+  });
+
+  it.each([
+    ["blank text", { text: "   ", private: false }],
+    ["text past the limit", { text: "a".repeat(MAX_TOPIC_LENGTH + 1), private: false }],
+    ["no private flag", { text: "Daycare costs" }],
+  ])("refuses %s", (_, input) => {
+    expect(NewTopic.safeParse(input).success).toBe(false);
+  });
+
+  it("accepts text right at the limit", () => {
+    expect(NewTopic.safeParse({ text: "a".repeat(MAX_TOPIC_LENGTH), private: true }).success).toBe(
+      true,
+    );
+  });
+});
+
+describe("TopicChanges", () => {
+  it("accepts a change to the text or the private flag alone", () => {
+    expect(TopicChanges.parse({ text: " Daycare " })).toEqual({ text: "Daycare" });
+    expect(TopicChanges.parse({ private: true })).toEqual({ private: true });
+  });
+
+  it("refuses a change that changes nothing", () => {
+    expect(TopicChanges.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("TopicOrder", () => {
+  it("refuses an order naming a Topic twice", () => {
+    expect(TopicOrder.safeParse({ order: [topicIds[0], topicIds[1], topicIds[0]] }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses an order longer than an inbox can be", () => {
+    const tooMany = Array.from(
+      { length: MAX_OPEN_TOPICS + 1 },
+      (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    );
+    expect(TopicOrder.safeParse({ order: tooMany }).success).toBe(false);
+  });
+});

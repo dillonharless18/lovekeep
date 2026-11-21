@@ -3,9 +3,14 @@ import type {
   HouseholdExport,
   HouseholdSetup,
   HouseholdView,
+  NewTopic,
   Result,
   SignInRequest,
   SignInResponse,
+  TopicChanges,
+  TopicId,
+  TopicInbox,
+  TopicView,
 } from "@kin/shared";
 
 import type {
@@ -16,6 +21,13 @@ import type {
   SignInError,
   UpdateHouseholdError,
 } from "../session/core";
+import type {
+  AddTopicError,
+  EditTopicError,
+  ListTopicsError,
+  RemoveTopicError,
+  ReorderTopicsError,
+} from "../topics/core";
 
 export type KinApi = {
   readonly signIn: (
@@ -40,4 +52,24 @@ export type KinApi = {
   readonly exportHousehold: (
     sessionToken: string,
   ) => Promise<Result<HouseholdExport, ExportHouseholdError>>;
+  readonly listTopics: (
+    sessionToken: string,
+  ) => Promise<Result<TopicInbox, ListTopicsError>>;
+  readonly addTopic: (
+    sessionToken: string,
+    topic: NewTopic,
+  ) => Promise<Result<TopicView, AddTopicError>>;
+  readonly updateTopic: (
+    sessionToken: string,
+    id: TopicId,
+    changes: TopicChanges,
+  ) => Promise<Result<TopicView, EditTopicError>>;
+  readonly removeTopic: (
+    sessionToken: string,
+    id: TopicId,
+  ) => Promise<Result<void, RemoveTopicError>>;
+  readonly reorderTopics: (
+    sessionToken: string,
+    order: readonly TopicId[],
+  ) => Promise<Result<TopicInbox, ReorderTopicsError>>;
 };

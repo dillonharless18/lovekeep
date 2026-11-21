@@ -9,6 +9,8 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeSessions } from "../sessions/shell";
+import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
+import { makeTopics } from "../topics/shell";
 
 // Every port faked and in memory: local app development and the end-to-end
 // smoke test need no Postgres or cloud services. Sign in with a dev identity
@@ -29,14 +31,24 @@ export const composeWithFakes = (): ServerDeps => {
     sessionsRepository: makeFakeSessionsRepository(),
   });
 
+  const householdsRepository = makeFakeHouseholdsRepository();
+  const idGenerator = makeFakeIdGenerator();
+  const topics = makeTopics({
+    households: householdsRepository,
+    topicsRepository: makeFakeTopicsRepository(),
+    idGenerator,
+    clock: systemClock,
+  });
+
   return {
     sessions,
     households: makeHouseholds({
-      householdsRepository: makeFakeHouseholdsRepository(),
-      idGenerator: makeFakeIdGenerator(),
+      householdsRepository,
+      idGenerator,
       // The real time: export documents carry it.
       clock: systemClock,
-      dataOwners: householdDataOwners({ sessions }),
+      dataOwners: householdDataOwners({ sessions, topics }),
     }),
+    topics,
   };
 };

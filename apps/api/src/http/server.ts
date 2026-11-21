@@ -5,18 +5,28 @@ import {
   HouseholdSetup,
   HouseholdView,
   SignInRequest,
+  NewTopic,
   SignInResponse,
+  TopicChanges,
+  TopicId,
+  TopicInbox,
+  TopicOrder,
+  TopicView,
   type HouseholdErrors,
+  type TopicErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
+import { z } from "zod";
 import type { Households } from "../households/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
+import type { Topics } from "../topics/shell";
 
 export type ServerDeps = {
   readonly sessions: Sessions;
   readonly households: Households;
+  readonly topics: Topics;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -32,6 +42,16 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
   "member-not-in-household": 422,
   "email-owned-by-member": 403,
 };
+
+const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
+  "household-not-set-up": 404,
+  "topic-not-found": 404,
+  "not-topic-author": 403,
+  "topic-inbox-full": 409,
+  "order-out-of-date": 409,
+};
+
+const TopicParams = z.object({ id: TopicId });
 
 export const buildServer = (
   deps: ServerDeps,
@@ -136,6 +156,51 @@ export const buildServer = (
     signedIn.delete("/household", async (request, reply) => {
       const result = await deps.households.deleteHouseholdFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.get("/topics", async (request, reply) => {
+      const result = await deps.topics.listTopicsFor(identityOf(request));
+      if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
+      return TopicInbox.parse(result.value);
+    });
+
+    signedIn.post("/topics", async (request, reply) => {
+      const body = NewTopic.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.topics.addTopicFor(identityOf(request), body.data);
+      if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
+      return reply.code(201).send(TopicView.parse(result.value));
+    });
+
+    signedIn.put("/topics/order", async (request, reply) => {
+      const body = TopicOrder.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.topics.reorderTopicsFor(identityOf(request), body.data.order);
+      if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
+      return TopicInbox.parse(result.value);
+    });
+
+    signedIn.patch("/topics/:id", async (request, reply) => {
+      const params = TopicParams.safeParse(request.params);
+      const body = TopicChanges.safeParse(request.body);
+      if (!params.success || !body.success) {
+        return reply.code(400).send({ error: "invalid-request" });
+      }
+
+      const result = await deps.topics.editTopicFor(identityOf(request), params.data.id, body.data);
+      if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
+      return TopicView.parse(result.value);
+    });
+
+    signedIn.delete("/topics/:id", async (request, reply) => {
+      const params = TopicParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.topics.removeTopicFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
       return reply.code(204).send();
     });
 

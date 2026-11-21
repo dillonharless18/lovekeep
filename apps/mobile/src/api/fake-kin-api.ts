@@ -2,11 +2,14 @@ import {
   EXPORTS_PER_MINUTE,
   HouseholdId,
   err,
+  MAX_OPEN_TOPICS,
   MemberId,
   ok,
+  TopicId,
   type HouseholdView,
   type IdentityProvider,
   type MemberView,
+  type TopicView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
@@ -24,9 +27,18 @@ export const makeFakeKinApi = () => {
   // The time every export is stamped with.
   const exportedAt = "2026-11-01T09:30:00.000Z";
   const exportsBy = new Map<string, number>(); // identity token → exports
+  const topicsBy = new Map<string, readonly TopicView[]>();
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
+
+  const inboxFor = (sessionToken: string) => {
+    const identity = sessions.get(sessionToken);
+    if (!identity) return err("signed-out");
+    const you = households.get(identity)?.members.find((member) => member.you);
+    if (!you) return err("household-not-set-up");
+    return ok({ identity, you: you.id, topics: topicsBy.get(identity) ?? [] });
+  };
 
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
@@ -104,6 +116,7 @@ export const makeFakeKinApi = () => {
       const identity = sessions.get(sessionToken);
       if (!identity) return err("signed-out");
       const deleted = households.delete(identity);
+      topicsBy.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
       // their sessions ends every Member's. Like the API, it ends them even
       // when there's no Household left, as after a deletion cut short.
@@ -113,8 +126,6 @@ export const makeFakeKinApi = () => {
       return deleted ? ok(undefined) : err("household-not-set-up");
     },
 
-    // The real API adds a section for each module that keeps Household data;
-    // so far none does beyond the Household itself.
     exportHousehold: async (sessionToken) => {
       if (cannotReach("exportHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
@@ -137,8 +148,62 @@ export const makeFakeKinApi = () => {
             linked,
           })),
         },
-        sections: {},
+        sections: {
+          topics: (topicsBy.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
+        },
       });
+    },
+
+    listTopics: async (sessionToken) => {
+      if (cannotReach("listTopics")) return err("unreachable");
+      const inbox = inboxFor(sessionToken);
+      return inbox.ok ? ok({ topics: inbox.value.topics }) : inbox;
+    },
+
+    addTopic: async (sessionToken, { text, private: isPrivate }) => {
+      if (cannotReach("addTopic")) return err("unreachable");
+      const inbox = inboxFor(sessionToken);
+      if (!inbox.ok) return inbox;
+      const { identity, you, topics } = inbox.value;
+      if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
+      const topic: TopicView = { id: TopicId.parse(nextUuid()), text, private: isPrivate, author: you };
+      topicsBy.set(identity, [...topics, topic]);
+      return ok(topic);
+    },
+
+    updateTopic: async (sessionToken, id, changes) => {
+      if (cannotReach("updateTopic")) return err("unreachable");
+      const inbox = inboxFor(sessionToken);
+      if (!inbox.ok) return inbox;
+      const { identity, topics } = inbox.value;
+      const topic = topics.find((each) => each.id === id);
+      if (!topic) return err("topic-not-found");
+      const edited = { ...topic, ...changes };
+      topicsBy.set(identity, topics.map((each) => (each.id === id ? edited : each)));
+      return ok(edited);
+    },
+
+    removeTopic: async (sessionToken, id) => {
+      if (cannotReach("removeTopic")) return err("unreachable");
+      const inbox = inboxFor(sessionToken);
+      if (!inbox.ok) return inbox;
+      const { identity, topics } = inbox.value;
+      if (!topics.some((topic) => topic.id === id)) return err("topic-not-found");
+      topicsBy.set(identity, topics.filter((topic) => topic.id !== id));
+      return ok(undefined);
+    },
+
+    reorderTopics: async (sessionToken, order) => {
+      if (cannotReach("reorderTopics")) return err("unreachable");
+      const inbox = inboxFor(sessionToken);
+      if (!inbox.ok) return inbox;
+      const { identity, topics } = inbox.value;
+      const reordered = order.flatMap((id) => topics.find((topic) => topic.id === id) ?? []);
+      if (reordered.length !== topics.length || order.length !== topics.length) {
+        return err("order-out-of-date");
+      }
+      topicsBy.set(identity, reordered);
+      return ok({ topics: reordered });
     },
   };
 

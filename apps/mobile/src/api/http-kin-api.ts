@@ -4,23 +4,41 @@ import {
   err,
   ok,
   SignInResponse,
+  TopicInbox,
+  TopicView,
   type Result,
 } from "@kin/shared";
 import type { z } from "zod";
 import type { KinApi } from "./ports";
+
+type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
+
+const knownErrorIn = async <E extends string>(
+  response: Response,
+  errors: E | readonly E[] | undefined,
+): Promise<E | undefined> => {
+  if (errors === undefined || typeof errors === "string") return errors;
+  try {
+    const body: unknown = await response.json();
+    const named = typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
+    return errors.find((error) => error === named);
+  } catch {
+    return undefined;
+  }
+};
 
 // Sends a request. Any network failure becomes "unreachable"; a known error
 // status becomes its error, and any other failure status "unreachable".
 const send = async <E extends string>(
   url: string,
   init: RequestInit,
-  errorsByStatus: Readonly<Record<number, E>>,
+  errorsByStatus: ErrorsByStatus<E>,
 ): Promise<Result<Response, E | "unreachable">> => {
   try {
     const response = await fetch(url, init);
-    const knownError = errorsByStatus[response.status];
-    if (knownError) return err(knownError);
-    return response.ok ? ok(response) : err("unreachable");
+    if (response.ok) return ok(response);
+    const knownError = await knownErrorIn(response, errorsByStatus[response.status]);
+    return err(knownError ?? "unreachable");
   } catch {
     return err("unreachable");
   }
@@ -32,7 +50,7 @@ const request = async <T, E extends string>(
   url: string,
   init: RequestInit,
   schema: z.ZodType<T>,
-  errorsByStatus: Readonly<Record<number, E>>,
+  errorsByStatus: ErrorsByStatus<E>,
 ): Promise<Result<T, E | "unreachable">> => {
   const sent = await send(url, init, errorsByStatus);
   if (!sent.ok) return sent;
@@ -99,5 +117,46 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
       429: "rate-limited",
+    }),
+
+  listTopics: (sessionToken) =>
+    request(`${baseUrl}/topics`, withSession(sessionToken), TopicInbox, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  addTopic: (sessionToken, topic) =>
+    request(`${baseUrl}/topics`, withJsonBody("POST", topic, sessionToken), TopicView, {
+      401: "signed-out",
+      404: "household-not-set-up",
+      409: "topic-inbox-full",
+    }),
+
+  updateTopic: (sessionToken, id, changes) =>
+    request(
+      `${baseUrl}/topics/${encodeURIComponent(id)}`,
+      withJsonBody("PATCH", changes, sessionToken),
+      TopicView,
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "topic-not-found"],
+      },
+    ),
+
+  // 204 with no body, so no content-type either.
+  removeTopic: async (sessionToken, id) => {
+    const sent = await send(
+      `${baseUrl}/topics/${encodeURIComponent(id)}`,
+      { ...withSession(sessionToken), method: "DELETE" },
+      { 401: "signed-out", 404: ["household-not-set-up", "topic-not-found"] },
+    );
+    return sent.ok ? ok(undefined) : sent;
+  },
+
+  reorderTopics: (sessionToken, order) =>
+    request(`${baseUrl}/topics/order`, withJsonBody("PUT", { order }, sessionToken), TopicInbox, {
+      401: "signed-out",
+      404: "household-not-set-up",
+      409: "order-out-of-date",
     }),
 });

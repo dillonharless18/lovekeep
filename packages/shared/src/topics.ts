@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { MemberId } from "./households";
+
+export const TopicId = z.uuid().brand<"TopicId">();
+export type TopicId = z.infer<typeof TopicId>;
+
+export const MAX_TOPIC_LENGTH = 280;
+export const TopicText = z.string().trim().min(1).max(MAX_TOPIC_LENGTH);
+
+// Also bounds a reorder request.
+export const MAX_OPEN_TOPICS = 100;
+
+export const NewTopic = z.object({
+  text: TopicText,
+  private: z.boolean(),
+});
+export type NewTopic = z.infer<typeof NewTopic>;
+
+export const TopicChanges = z
+  .object({
+    text: TopicText.optional(),
+    private: z.boolean().optional(),
+  })
+  .refine(({ text, private: isPrivate }) => text !== undefined || isPrivate !== undefined, {
+    message: "A change names the text, the private flag or both",
+  });
+export type TopicChanges = z.infer<typeof TopicChanges>;
+
+export const TopicOrder = z.object({
+  order: z
+    .array(TopicId)
+    .max(MAX_OPEN_TOPICS)
+    .readonly()
+    .refine((order) => new Set(order).size === order.length, {
+      message: "Each Topic appears once",
+    }),
+});
+export type TopicOrder = z.infer<typeof TopicOrder>;
+
+export const TopicView = z.object({
+  id: TopicId,
+  text: z.string(),
+  private: z.boolean(),
+  author: MemberId,
+});
+export type TopicView = z.infer<typeof TopicView>;
+
+export const TopicInbox = z.object({
+  topics: z.array(TopicView).readonly(),
+});
+export type TopicInbox = z.infer<typeof TopicInbox>;
+
+export const ExportedTopic = TopicView.extend({ addedAt: z.iso.datetime() });
+export type ExportedTopic = z.infer<typeof ExportedTopic>;
+
+export type TopicErrors = {
+  readonly list: "household-not-set-up";
+  readonly add: "household-not-set-up" | "topic-inbox-full";
+  readonly edit: "household-not-set-up" | "topic-not-found" | "not-topic-author";
+  readonly remove: "household-not-set-up" | "topic-not-found";
+  readonly reorder: "household-not-set-up" | "order-out-of-date";
+};

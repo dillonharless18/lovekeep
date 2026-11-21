@@ -1,4 +1,11 @@
-import { err, EXPORTS_PER_MINUTE, HouseholdExport, ok, type IdentityProvider } from "@kin/shared";
+import {
+  err,
+  EXPORTS_PER_MINUTE,
+  HouseholdExport,
+  MAX_OPEN_TOPICS,
+  ok,
+  type IdentityProvider,
+} from "@kin/shared";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
@@ -452,5 +459,182 @@ describe("signing in with Google", () => {
 
     expect(await screen.findByText("Sign in didn't work. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
+  });
+});
+
+describe("the Topic Inbox", () => {
+  const topicsOnScreen = () => screen.queryAllByTestId("topic-text").map((node) => node.props.children);
+
+  const topicsKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
+    const listed = await api.listTopics(sessionToken);
+    if (!listed.ok) throw new Error(listed.error);
+    return listed.value.topics;
+  };
+
+  const deviceWithTopics = async (...texts: readonly string[]) => {
+    const device = await signedInDevice({ withHousehold: true });
+    for (const text of texts) await device.api.addTopic(device.sessionToken, { text, private: false });
+    return device;
+  };
+
+  it("quick-adds a Topic from home, then clears the field for the next", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByText(/Nothing to talk about yet/)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Plan a weekend away");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Plan a weekend away")).toBeOnTheScreen();
+    expect(screen.getByLabelText("New topic").props.value).toBe("");
+    expect(await topicsKept(api, sessionToken)).toMatchObject([
+      { text: "Plan a weekend away", private: false },
+    ]);
+  });
+
+  it("adds a private Topic, marked as private", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Feeling stretched at work");
+    await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Feeling stretched at work")).toBeOnTheScreen();
+    expect(screen.getByText("Private")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([
+      { text: "Feeling stretched at work", private: true },
+    ]);
+  });
+
+  it("is asked to type something before adding", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "   ");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Type something to talk about first.")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("keeps what was typed, and says so, when adding can't reach Kin", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["addTopic"]));
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Plan a weekend away");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByLabelText("New topic").props.value).toBe("Plan a weekend away");
+    api.setUnreachable(false);
+    expect(await topicsKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("shows the Topics already in the inbox", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
+    await renderApp({ api, sessionStore });
+
+    await screen.findByText("Daycare costs");
+    expect(topicsOnScreen()).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("edits a Topic and marks it private", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare");
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Daycare”" }));
+    await fireEvent.changeText(screen.getByLabelText("Edit topic"), "Daycare costs");
+    await fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Edit topic")).not.toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs", private: true }]);
+  });
+
+  it("leaves a Topic as it was when editing is cancelled", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare");
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Daycare”" }));
+    await fireEvent.changeText(screen.getByLabelText("Edit topic"), "Something else");
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByText("Daycare")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare" }]);
+  });
+
+  it("removes a Topic", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Remove “Plan a weekend away”" }));
+
+    await waitFor(() => expect(topicsOnScreen()).toEqual(["Daycare costs"]));
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs" }]);
+  });
+
+  it("reorders Topics a place at a time", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics(
+      "Plan a weekend away",
+      "Daycare costs",
+      "Swim lessons",
+    );
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Move “Swim lessons” up" }));
+    await waitFor(() =>
+      expect(topicsOnScreen()).toEqual(["Plan a weekend away", "Swim lessons", "Daycare costs"]),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Move “Plan a weekend away” down" }));
+
+    await waitFor(() =>
+      expect(topicsOnScreen()).toEqual(["Swim lessons", "Plan a weekend away", "Daycare costs"]),
+    );
+    expect((await topicsKept(api, sessionToken)).map(({ text }) => text)).toEqual([
+      "Swim lessons",
+      "Plan a weekend away",
+      "Daycare costs",
+    ]);
+    expect(screen.queryByRole("button", { name: "Move “Swim lessons” up" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Move “Daycare costs” down" })).not.toBeOnTheScreen();
+  });
+
+  it("is told when the inbox is full", async () => {
+    const texts = Array.from({ length: MAX_OPEN_TOPICS }, (_, i) => `Topic ${i}`);
+    const { api, sessionStore } = await deviceWithTopics(...texts);
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "One more");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText(/Your list is full/)).toBeOnTheScreen();
+  });
+
+  it("signs the phone out when a Topic call finds the session gone", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    await screen.findByText("Daycare costs");
+    await api.deleteHousehold(sessionToken);
+
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Plan a weekend away");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
+  });
+
+  it("can try loading the inbox again when Kin can't be reached", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    api.setUnreachable(new Set(["listTopics"]));
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
   });
 });

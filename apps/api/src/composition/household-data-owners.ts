@@ -1,5 +1,6 @@
 import type { HouseholdDataOwners } from "../households/ports";
 import type { Sessions } from "../sessions/shell";
+import type { Topics } from "../topics/shell";
 
 // The modules that keep Household data, each built by a composition root.
 // A new data-owning module adds itself here and below; TypeScript then makes
@@ -7,6 +8,7 @@ import type { Sessions } from "../sessions/shell";
 // when a Household is deleted or out of an export.
 export type DataOwningModules = {
   readonly sessions: Sessions;
+  readonly topics: Topics;
 };
 
 // The order deletion reaches them (see deleteHouseholdFor):
@@ -16,6 +18,6 @@ export type DataOwningModules = {
 //   3. afterHousehold: Sessions, last of all, so the person stays signed in
 //      to retry until there's nothing left to reach.
 export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => ({
-  beforeHousehold: [],
+  beforeHousehold: [modules.topics.householdData],
   afterHousehold: [modules.sessions.householdData],
 });

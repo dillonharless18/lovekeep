@@ -3,8 +3,11 @@ import {
   HouseholdExport,
   HouseholdId,
   HouseholdView,
+  MAX_OPEN_TOPICS,
   MemberId,
   SignInResponse,
+  TopicInbox,
+  TopicView,
   type IdentityProvider,
 } from "@kin/shared";
 import { describe, expect, it } from "vitest";
@@ -17,6 +20,8 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
+import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
+import { makeTopics } from "../topics/shell";
 import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
@@ -51,14 +56,24 @@ const makeTestServer = (
     tokenGenerator: makeFakeTokenGenerator(),
     sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
   });
+  const householdsRepository = options.householdsRepository ?? makeFakeHouseholdsRepository();
+  const idGenerator = makeFakeIdGenerator();
+  const clock = makeFakeClock(now);
+  const topics = makeTopics({
+    households: householdsRepository,
+    topicsRepository: makeFakeTopicsRepository(),
+    idGenerator,
+    clock,
+  });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
-      householdsRepository: options.householdsRepository ?? makeFakeHouseholdsRepository(),
-      idGenerator: makeFakeIdGenerator(),
-      clock: makeFakeClock(now),
-      dataOwners: householdDataOwners({ sessions }),
+      householdsRepository,
+      idGenerator,
+      clock,
+      dataOwners: householdDataOwners({ sessions, topics }),
     }),
+    topics,
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -221,6 +236,19 @@ describe("signed-in routes", () => {
   });
 });
 
+// Sets up a Household as `headers`' user and returns its Members as the
+// API sent them.
+const setUp = async (
+  server: TestServer,
+  headers: { readonly authorization: string },
+  payload: object = alexAndSam,
+) => {
+  const created = await server.inject({ method: "POST", url: "/household", headers, payload });
+  return HouseholdView.parse(created.json()).members;
+};
+
+const jordanAndRiley = { yourName: "Jordan", otherMembers: [{ name: "Riley" }], language: "en" };
+
 describe("/household", () => {
   it("returns 404 household-not-set-up before setup", async () => {
     const { server, signIn } = makeTestServer();
@@ -309,19 +337,6 @@ describe("/household", () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-request" });
   });
-
-  // Sets up a Household as `headers`' user and returns its Members as the
-  // API sent them.
-  const setUp = async (
-    server: TestServer,
-    headers: { readonly authorization: string },
-    payload: object = alexAndSam,
-  ) => {
-    const created = await server.inject({ method: "POST", url: "/household", headers, payload });
-    return HouseholdView.parse(created.json()).members;
-  };
-
-  const jordanAndRiley = { yourName: "Jordan", otherMembers: [{ name: "Riley" }], language: "en" };
 
   it("edits names and the partner email", async () => {
     const { server, signIn } = makeTestServer();
@@ -534,6 +549,21 @@ describe("/household", () => {
       }
     });
 
+    it("deletes the Household's Topics, so a new Household starts with an empty inbox", async () => {
+      const { server, signIn } = makeTestServer();
+      const before = await signIn("alex-apple-token");
+      await setUp(server, before);
+      await addTopic(server, before, { text: "Plan a weekend away", private: false });
+      await addTopic(server, before, { text: "Feeling stretched at work", private: true });
+
+      await server.inject({ method: "DELETE", url: "/household", headers: before });
+
+      const headers = await signIn("alex-apple-token");
+      await setUp(server, headers);
+      const inbox = await server.inject({ method: "GET", url: "/topics", headers });
+      expect(inbox.json()).toEqual({ topics: [] });
+    });
+
     it("lets the person sign in again and start a new Household from scratch", async () => {
       const { server, signIn } = makeTestServer();
       await setUp(server, await signIn("alex-apple-token"));
@@ -601,8 +631,27 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: {},
+        sections: { topics: [] },
       });
+    });
+
+    it("holds the caller's Topics in their section", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const [you] = await setUp(server, alex);
+      await addTopic(server, alex, { text: "Plan a weekend away", private: false });
+      await addTopic(server, alex, { text: "Feeling stretched at work", private: true });
+      const jordan = await signIn("jordan-apple-token");
+      await setUp(server, jordan, jordanAndRiley);
+      await addTopic(server, jordan, { text: "Holiday plans", private: false });
+
+      const response = await server.inject({ method: "GET", url: "/household/export", headers: alex });
+
+      const addedAt = now.toISOString();
+      expect(HouseholdExport.parse(response.json()).sections["topics"]).toEqual([
+        { id: expect.any(String), text: "Plan a weekend away", private: false, author: you?.id, addedAt },
+        { id: expect.any(String), text: "Feeling stretched at work", private: true, author: you?.id, addedAt },
+      ]);
     });
 
     // Each export gathers every module's data, so callers get fewer of them.
@@ -638,5 +687,202 @@ describe("/household", () => {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({ error: "household-not-set-up" });
     });
+  });
+});
+
+const addTopic = async (
+  server: TestServer,
+  headers: { readonly authorization: string },
+  payload: { readonly text: string; readonly private: boolean },
+) => {
+  const added = await server.inject({ method: "POST", url: "/topics", headers, payload });
+  return TopicView.parse(added.json());
+};
+
+describe("/topics", () => {
+  const inboxOf = async (server: TestServer, headers: { readonly authorization: string }) => {
+    const response = await server.inject({ method: "GET", url: "/topics", headers });
+    return TopicInbox.parse(response.json()).topics.map(({ text }) => text);
+  };
+
+  it("adds Topics to the Household's inbox, in order", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [you] = await setUp(server, headers);
+
+    const added = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: "  Plan a weekend away ", private: false },
+    });
+    await addTopic(server, headers, { text: "Daycare costs", private: true });
+
+    expect(added.statusCode).toBe(201);
+    expect(added.json()).toEqual({
+      id: expect.any(String),
+      text: "Plan a weekend away",
+      private: false,
+      author: you?.id,
+    });
+    expect(await inboxOf(server, headers)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("edits a Topic, marking it private", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    const topic = await addTopic(server, headers, { text: "Daycare", private: false });
+
+    const edited = await server.inject({
+      method: "PATCH",
+      url: `/topics/${topic.id}`,
+      headers,
+      payload: { text: "Daycare costs", private: true },
+    });
+
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({ ...topic, text: "Daycare costs", private: true });
+  });
+
+  it("removes a Topic", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    const topic = await addTopic(server, headers, { text: "Daycare costs", private: false });
+    await addTopic(server, headers, { text: "Plan a weekend away", private: false });
+
+    const removed = await server.inject({ method: "DELETE", url: `/topics/${topic.id}`, headers });
+
+    expect(removed.statusCode).toBe(204);
+    expect(removed.body).toBe("");
+    expect(await inboxOf(server, headers)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("reorders the inbox", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    const daycare = await addTopic(server, headers, { text: "Daycare costs", private: false });
+    const weekend = await addTopic(server, headers, { text: "Plan a weekend away", private: false });
+
+    const reordered = await server.inject({
+      method: "PUT",
+      url: "/topics/order",
+      headers,
+      payload: { order: [weekend.id, daycare.id] },
+    });
+
+    expect(reordered.statusCode).toBe(200);
+    expect(reordered.json()).toEqual({ topics: [weekend, daycare] });
+    expect(await inboxOf(server, headers)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("returns 409 for an order from an out-of-date inbox", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    const daycare = await addTopic(server, headers, { text: "Daycare costs", private: false });
+    await addTopic(server, headers, { text: "Plan a weekend away", private: false });
+
+    const response = await server.inject({
+      method: "PUT",
+      url: "/topics/order",
+      headers,
+      payload: { order: [daycare.id] },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "order-out-of-date" });
+  });
+
+  it("returns 409 once the inbox is full", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    for (let i = 0; i < MAX_OPEN_TOPICS; i++) {
+      await addTopic(server, headers, { text: `Topic ${i}`, private: false });
+    }
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: "One more", private: false },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "topic-inbox-full" });
+  });
+
+  it("never shows, edits or removes another Household's Topic", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    await setUp(server, jordan, jordanAndRiley);
+    const jordans = await addTopic(server, jordan, { text: "Holiday plans", private: false });
+
+    const edited = await server.inject({
+      method: "PATCH",
+      url: `/topics/${jordans.id}`,
+      headers: alex,
+      payload: { text: "Mine now" },
+    });
+    const removed = await server.inject({ method: "DELETE", url: `/topics/${jordans.id}`, headers: alex });
+
+    expect(await inboxOf(server, alex)).toEqual([]);
+    expect(edited.statusCode).toBe(404);
+    expect(edited.json()).toEqual({ error: "topic-not-found" });
+    expect(removed.statusCode).toBe(404);
+    expect(removed.json()).toEqual({ error: "topic-not-found" });
+    expect(await inboxOf(server, jordan)).toEqual(["Holiday plans"]);
+  });
+
+  it.each([
+    ["GET", "/topics", undefined],
+    ["POST", "/topics", { text: "Daycare costs", private: false }],
+    ["PATCH", "/topics/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { text: "Daycare costs" }],
+    ["DELETE", "/topics/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", undefined],
+    ["PUT", "/topics/order", { order: [] }],
+  ] as const)("%s %s returns 404 household-not-set-up before setup", async (method, url, payload) => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method,
+      url,
+      headers: await signIn("alex-apple-token"),
+      ...(payload ? { payload } : {}),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it.each([
+    ["POST", "/topics", { text: "   ", private: false }],
+    ["POST", "/topics", { text: "Daycare costs" }],
+    ["PATCH", "/topics/not-a-topic-id", { text: "Daycare costs" }],
+    ["PATCH", "/topics/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", {}],
+    ["DELETE", "/topics/not-a-topic-id", undefined],
+    ["PUT", "/topics/order", { order: ["not-a-topic-id"] }],
+  ] as const)("%s %s returns 400 for a malformed request", async (method, url, payload) => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+
+    const response = await server.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  it("returns 401 without a session", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({ method: "GET", url: "/topics" });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: "not-signed-in" });
   });
 });
