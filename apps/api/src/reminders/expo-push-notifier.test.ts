@@ -35,10 +35,16 @@ const makeStandInExpoService = (reply: Reply = allAccepted) => {
   return { fetch: fetch as typeof globalThis.fetch, received };
 };
 
+type DevicesOf = (memberId: MemberId) => Promise<readonly string[]>;
+
+const samHolds =
+  (devices: readonly string[]): DevicesOf =>
+  async (memberId) =>
+    memberId === samId ? devices : [];
+
 const notifierOver = (
   service: ReturnType<typeof makeStandInExpoService>,
-  devices: readonly string[] = [samsPhone, samsTablet],
-  devicesOf = async (memberId: MemberId): Promise<readonly string[]> => (memberId === samId ? devices : []),
+  devicesOf: DevicesOf = samHolds([samsPhone, samsTablet]),
 ) =>
   makeExpoPushNotifier({
     devicesOf,
@@ -74,7 +80,7 @@ describe("Expo push notifier", () => {
   it("asks Expo nothing for a Member with no devices", async () => {
     const service = makeStandInExpoService();
 
-    expect(await notifierOver(service, []).send(samId, meetingSoon)).toBe("no-devices");
+    expect(await notifierOver(service, samHolds([])).send(samId, meetingSoon)).toBe("no-devices");
     expect(service.received).toEqual([]);
   });
 
@@ -82,7 +88,7 @@ describe("Expo push notifier", () => {
     const service = makeStandInExpoService();
     const unavailable = async () => Promise.reject(new Error("devices store down: kin-db.internal"));
 
-    expect(await notifierOver(service, [], unavailable).send(samId, meetingSoon)).toBe("not-sent");
+    expect(await notifierOver(service, unavailable).send(samId, meetingSoon)).toBe("not-sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: devices-unavailable"]]);
     expect(service.received).toEqual([]);
   });
@@ -91,7 +97,7 @@ describe("Expo push notifier", () => {
     const service = makeStandInExpoService();
     const devices = Array.from({ length: 150 }, (_, i) => `ExponentPushToken[device-${i}]`);
 
-    expect(await notifierOver(service, devices).send(samId, meetingSoon)).toBe("sent");
+    expect(await notifierOver(service, samHolds(devices)).send(samId, meetingSoon)).toBe("sent");
     expect(service.received.map(({ messages }) => messages.length)).toEqual([100, 50]);
   });
 
