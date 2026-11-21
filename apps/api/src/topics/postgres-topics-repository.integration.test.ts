@@ -5,8 +5,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { storeHouseholds } from "../testing/postgres-households";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
-import { alexAndSam, jordanAndRiley, storeHouseholds } from "../testing/households";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
 

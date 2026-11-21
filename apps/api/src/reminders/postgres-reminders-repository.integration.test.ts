@@ -4,7 +4,7 @@ import { afterAll, beforeAll } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { storeHouseholds } from "../testing/households";
+import { storeHouseholds } from "../testing/postgres-households";
 import { remindersExportSection, remindersOwnerSubject } from "./household-data-subject";
 import { makePostgresRemindersRepository } from "./postgres-reminders-repository";
 import { describeRemindersRepository } from "./reminders-repository.shared-suite";
