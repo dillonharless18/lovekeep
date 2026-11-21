@@ -23,6 +23,7 @@ export const MemberName = z
   .refine((name) => VISIBLE_CHARACTER.test(name), "at least one visible character");
 
 export const Email = z.string().trim().pipe(z.email().max(254));
+const EmailOrNullToRemove = Email.nullable();
 
 export const MemberView = z.object({
   id: MemberId,
@@ -67,7 +68,7 @@ export type HouseholdSetup = z.infer<typeof HouseholdSetup>;
 export const MemberChanges = z.object({
   id: MemberId,
   name: MemberName.optional(),
-  email: Email.nullable().optional(),
+  email: EmailOrNullToRemove.optional(),
 });
 export type MemberChanges = z.infer<typeof MemberChanges>;
 
