@@ -2,6 +2,7 @@ import { ok } from "@kin/shared";
 import { renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { makeFakeKinApi } from "../api/fake-kin-api";
+import { makeFakeClock } from "../clock/fake-clock";
 import { DepsProvider } from "../deps";
 import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
 import { makeFakeSessionStore } from "../session/fake-session-store";
@@ -20,7 +21,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
       sessionStore: makeFakeSessionStore(),
       exportSharer: makeFakeExportSharer(),
       deviceTimeZone: () => "UTC",
-      clock: { now: () => new Date("2026-11-21T15:00:00.000Z") },
+      clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
     }}
   >
     <SessionProvider>{children}</SessionProvider>
