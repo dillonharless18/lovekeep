@@ -2,7 +2,7 @@ import { HouseholdId, err, Language, MemberId, ok, type MemberChanges } from "@k
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
-import { asMembers, type Household, type Member } from "./core";
+import { membersIfAtLeastTwo, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
@@ -70,7 +70,7 @@ export const makePostgresHouseholdsRepository = (
       .where("household_id", "=", household.id)
       .orderBy("position")
       .execute();
-    const householdMembers = asMembers(members.map(toMember));
+    const householdMembers = membersIfAtLeastTwo(members.map(toMember));
     if (!householdMembers) return undefined;
 
     return {

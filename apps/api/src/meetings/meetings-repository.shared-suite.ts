@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
+// Postgres needs both Households to exist before their Meetings.
 export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
 
@@ -16,7 +17,6 @@ const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeti
 const alexAndSamsMeeting = meeting("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", alexAndSamsId, "2026-11-20T17:00:00.000Z");
 const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", jordanAndRileysId, "2026-11-20T16:00:00.000Z");
 
-// Postgres needs both Households to exist before their Meetings.
 export const describeMeetingsRepository = (
   name: string,
   makeRepository: () => Promise<MeetingsRepository>,

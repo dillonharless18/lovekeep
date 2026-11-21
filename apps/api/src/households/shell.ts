@@ -12,7 +12,7 @@ import type { Clock } from "../clock/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
-  afterHouseholdCreated,
+  afterHouseholdStoredOrRaced,
   householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
@@ -47,7 +47,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     if (!created.ok) return created;
 
     const stored = await deps.householdsRepository.create(created.value);
-    return afterHouseholdCreated(stored, created.value, identity);
+    return afterHouseholdStoredOrRaced(stored, created.value, identity);
   },
 
   getHouseholdFor: async (

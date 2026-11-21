@@ -47,13 +47,13 @@ const withEmail = (member: Member, email: string | null | undefined): Member => 
   return email === null ? rest : { ...rest, email };
 };
 
-export const asMembers = (list: readonly Member[]): Members | undefined => {
+export const membersIfAtLeastTwo = (list: readonly Member[]): Members | undefined => {
   const [first, second, ...rest] = list;
   return first && second ? [first, second, ...rest] : undefined;
 };
 
-export const membersOf = (list: readonly Member[]): Members => {
-  const members = asMembers(list);
+export const membersOrThrow = (list: readonly Member[]): Members => {
+  const members = membersIfAtLeastTwo(list);
   if (!members) throw new Error("A Household holds at least two Members");
   return members;
 };
@@ -76,7 +76,7 @@ export const setUpHousehold = (input: {
   return ok({
     id: ids.householdId,
     language: setup.language,
-    members: membersOf([
+    members: membersOrThrow([
       withEmail({ id: ids.yourMemberId, name: setup.yourName, identity }, setup.yourEmail),
       ...setup.otherMembers.map(otherMember),
     ]),
@@ -92,7 +92,7 @@ const applyChanges = (member: Member, changes: MemberChanges | undefined): Membe
 const mayChangeEmailOf = (member: Member, viewer: Identity) =>
   member.identity === undefined || isLinkedTo(member, viewer);
 
-const writeFor = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
+const differingValuesOf = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
   const write = {
     ...(name !== undefined && name !== member.name ? { name } : {}),
     ...(email !== undefined && changesEmail(member.email, email) ? { email } : {}),
@@ -121,12 +121,12 @@ export const updateHousehold = (
   );
   if (changesAnotherMembersEmail) return err("email-owned-by-member");
 
-  const writes = changed.flatMap(({ member, change }) => writeFor(member, change) ?? []);
+  const writes = changed.flatMap(({ member, change }) => differingValuesOf(member, change) ?? []);
   const writeTo = new Map(writes.map((write) => [write.id, write]));
   return ok({
     household: {
       ...household,
-      members: membersOf(
+      members: membersOrThrow(
         household.members.map((member) => applyChanges(member, writeTo.get(member.id))),
       ),
     },
@@ -170,6 +170,7 @@ export type ExportSection = {
   readonly data: JsonValue;
 };
 
+// The identity a linked Member signs in with stays out of the export.
 const toExportedMember = (member: Member): ExportedMember => ({
   id: member.id,
   name: member.name,
@@ -199,7 +200,7 @@ export const toHouseholdExport = (input: {
   };
 };
 
-export const afterHouseholdCreated = (
+export const afterHouseholdStoredOrRaced = (
   stored: Result<void, "identity-already-linked">,
   household: Household,
   creator: Identity,

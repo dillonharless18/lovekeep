@@ -9,6 +9,7 @@ export const makeFakeMeetingsRepository = () => {
 
   const repository: MeetingsRepository = {
     inProgressFor: async (householdId) => inProgressFor(householdId),
+    // No await between the check and the add: atomic, like Postgres's unique index.
     add: async (meeting) => {
       if (inProgressFor(meeting.householdId)) return err("meeting-in-progress");
       meetings = [...meetings, meeting];

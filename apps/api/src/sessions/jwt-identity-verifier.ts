@@ -2,8 +2,7 @@ import { err, ok, type IdentityProvider } from "@kin/shared";
 import { errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { IdentityVerifier } from "./ports";
 
-// What jose throws when the token itself is at fault.
-const tokenProblems = [
+const joseErrorsForBadTokens = [
   errors.JWSInvalid,
   errors.JWTInvalid,
   errors.JWSSignatureVerificationFailed,
@@ -42,7 +41,7 @@ const verifyWith = (config: JwtVerifierConfig): IdentityVerifier => ({
         ? ok({ provider: config.provider, subject: payload.sub })
         : err("invalid-identity-token");
     } catch (error) {
-      if (tokenProblems.some((problem) => error instanceof problem)) {
+      if (joseErrorsForBadTokens.some((problem) => error instanceof problem)) {
         return err("invalid-identity-token");
       }
       throw error;

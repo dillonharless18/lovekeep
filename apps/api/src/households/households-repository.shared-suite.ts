@@ -17,7 +17,7 @@ const morganId = MemberId.parse("0f6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c");
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const jordan = { provider: "apple", subject: "apple-jordan" } as const;
 const mallory = { provider: "apple", subject: "apple-mallory" } as const;
-const googleAccountWithAlexsAppleSubject = { provider: "google", subject: "apple-alex" } as const;
+const googleIdentityWithAlexsAppleSubject = { provider: "google", subject: "apple-alex" } as const;
 
 export const describeHouseholdsRepository = (
   name: string,
@@ -61,17 +61,17 @@ export const describeHouseholdsRepository = (
     it("tells a Google identity apart from an Apple identity with the same subject", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
-      const googleAlexAndRobin: Household = {
+      const alexAndRobin: Household = {
         id: alexAndRobinId,
         language: "en",
         members: [
-          { id: secondAlexId, name: "Alex", identity: googleAccountWithAlexsAppleSubject },
+          { id: secondAlexId, name: "Alex", identity: googleIdentityWithAlexsAppleSubject },
           { id: robinId, name: "Robin" },
         ],
       };
 
-      expect(await repository.create(googleAlexAndRobin)).toEqual({ ok: true, value: undefined });
-      expect(await repository.findByIdentity(googleAccountWithAlexsAppleSubject)).toEqual(googleAlexAndRobin);
+      expect(await repository.create(alexAndRobin)).toEqual({ ok: true, value: undefined });
+      expect(await repository.findByIdentity(googleIdentityWithAlexsAppleSubject)).toEqual(alexAndRobin);
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 

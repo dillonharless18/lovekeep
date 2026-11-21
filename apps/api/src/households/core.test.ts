@@ -2,7 +2,7 @@ import { err, HouseholdId, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import {
-  afterHouseholdCreated,
+  afterHouseholdStoredOrRaced,
   householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
@@ -239,9 +239,9 @@ describe("toHouseholdView", () => {
   });
 });
 
-describe("afterHouseholdCreated", () => {
+describe("afterHouseholdStoredOrRaced", () => {
   it("returns the new Household as the creator sees it", () => {
-    expect(afterHouseholdCreated(ok(undefined), alexAndSam, alexIdentity)).toEqual({
+    expect(afterHouseholdStoredOrRaced(ok(undefined), alexAndSam, alexIdentity)).toEqual({
       ok: true,
       value: toHouseholdView(alexAndSam, alexIdentity),
     });
@@ -249,7 +249,7 @@ describe("afterHouseholdCreated", () => {
 
   it("reports the Household already set up when a racing setup linked the identity first", () => {
     expect(
-      afterHouseholdCreated(err("identity-already-linked"), alexAndSam, alexIdentity),
+      afterHouseholdStoredOrRaced(err("identity-already-linked"), alexAndSam, alexIdentity),
     ).toEqual({ ok: false, error: "household-already-set-up" });
   });
 });
