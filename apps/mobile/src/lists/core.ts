@@ -1,7 +1,7 @@
 export type ListDecision<Problem extends string> =
   | { readonly kind: "stay"; readonly problem: Problem }
   | { readonly kind: "load-failed" }
-  | { readonly kind: "reload" }
+  | { readonly kind: "reload"; readonly problem?: Problem }
   | { readonly kind: "check-session" };
 
 type Listed = { readonly id: string };

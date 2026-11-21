@@ -1,6 +1,7 @@
 import {
   EARLIEST_IMPORTANT_DATE_YEAR,
   err,
+  formatDayOfYear,
   ImportantDateTitle,
   LATEST_IMPORTANT_DATE_YEAR,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
@@ -10,6 +11,7 @@ import {
   type ImportantDateErrors,
   type ImportantDateKind,
   type ImportantDateView,
+  type Language,
   type LocalDate,
   type Result,
 } from "@kin/shared";
@@ -37,6 +39,7 @@ export type ImportantDateFormProblem =
 export type ImportantDateProblem =
   | ImportantDateFormProblem
   | "importantDates.tooMany"
+  | "importantDates.gone"
   | "common.unreachable";
 
 export type ImportantDateForm = {
@@ -93,7 +96,31 @@ export const inCalendarOrder = (
   return [...upcoming.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? "")), ...passed];
 };
 
-export type ImportantDatesDecision = ListDecision<"common.unreachable" | "importantDates.tooMany">;
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+export const whenItFalls = (
+  importantDate: ImportantDateView,
+  language: Language,
+  t: Translate,
+): string => {
+  const kind = t(`importantDates.kinds.${importantDate.kind}`);
+  if (importantDate.kind === "custom") {
+    return t("importantDates.once", { kind, day: formatDayOfYear(importantDate, language) });
+  }
+  const day = formatDayOfYear({ month: importantDate.month, day: importantDate.day }, language);
+  return importantDate.year === undefined
+    ? t("importantDates.yearly", { kind, day })
+    : t("importantDates.yearlySince", { kind, day, year: importantDate.year });
+};
+
+export type ImportantDatesDecision = ListDecision<
+  "common.unreachable" | "importantDates.tooMany" | "importantDates.gone"
+>;
+
+export const goneCountsAsRemoved = (
+  removed: Result<void, RemoveImportantDateError>,
+): Result<void, RemoveImportantDateError> =>
+  !removed.ok && removed.error === "important-date-not-found" ? ok(undefined) : removed;
 
 export const afterImportantDatesLoadFailed = (
   error: ListImportantDatesError,
@@ -116,7 +143,7 @@ export const afterImportantDateCallFailed = (
     case "too-many-important-dates":
       return { kind: "stay", problem: "importantDates.tooMany" };
     case "important-date-not-found":
-      return { kind: "reload" };
+      return { kind: "reload", problem: "importantDates.gone" };
     case "signed-out":
     case "household-not-set-up":
       return { kind: "check-session" };

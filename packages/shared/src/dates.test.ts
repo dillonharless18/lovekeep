@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatLocalTime, formatWeekday } from "./dates";
+import { formatDateTime, formatDayOfYear, formatLocalTime, formatMonth, formatWeekday } from "./dates";
 
 describe("formatDateTime", () => {
   const meetingStart = new Date("2026-11-03T19:30:00Z");
@@ -28,5 +28,23 @@ describe("formatWeekday and formatLocalTime", () => {
     expect(formatWeekday("tuesday", "en")).toBe("Tuesday");
     expect(formatWeekday("sunday", "en")).toBe("Sunday");
     expect(formatLocalTime("19:05", "en")).toBe("7:05 PM");
+  });
+});
+
+describe("formatDayOfYear", () => {
+  it("names the month and day, and the year when there is one", () => {
+    expect(formatDayOfYear({ month: 3, day: 3 }, "en")).toBe("March 3");
+    expect(formatDayOfYear({ month: 6, day: 12, year: 2019 }, "en")).toBe("June 12, 2019");
+  });
+
+  it("names 29 February without a year", () => {
+    expect(formatDayOfYear({ month: 2, day: 29 }, "en")).toBe("February 29");
+  });
+});
+
+describe("formatMonth", () => {
+  it("names the month for the language", () => {
+    expect(formatMonth(1, "en")).toBe("January");
+    expect(formatMonth(12, "en")).toBe("December");
   });
 });
