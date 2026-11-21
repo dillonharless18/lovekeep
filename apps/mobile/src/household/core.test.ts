@@ -67,6 +67,13 @@ describe("setupFrom", () => {
     });
   });
 
+  it("says when a name holds hidden characters", () => {
+    expect(setupFrom({ ...filledIn, partnerName: "Sam\u202E" })).toEqual({
+      ok: false,
+      error: "household.nameInvalid",
+    });
+  });
+
   it("says when a name is too long", () => {
     expect(setupFrom({ ...filledIn, yourName: "A".repeat(51) })).toEqual({
       ok: false,
@@ -94,6 +101,13 @@ describe("changesFrom", () => {
           { id: alexAndSam.partner.id, name: "Sam", email: "sam@example.com" },
         ],
       },
+    });
+  });
+
+  it("says when a name holds hidden characters", () => {
+    expect(changesFrom({ ...filledIn, partnerName: "Sam\u202E" }, alexAndSam)).toEqual({
+      ok: false,
+      error: "household.nameInvalid",
     });
   });
 

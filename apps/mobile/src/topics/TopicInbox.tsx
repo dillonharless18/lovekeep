@@ -71,7 +71,7 @@ const TopicRow = (props: {
 
   if (editing) {
     const save = async () => {
-      if (await inbox.edit(topic.id, editing.text, editing.isPrivate)) setEditing(undefined);
+      if (await inbox.edit(topic, editing.text, editing.isPrivate)) setEditing(undefined);
     };
     return (
       <View style={styles.row}>

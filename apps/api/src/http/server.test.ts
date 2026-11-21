@@ -14,6 +14,7 @@ import {
   MeetingView,
   MemberId,
   SignInResponse,
+  TopicId,
   TopicInbox,
   TopicView,
   type IdentityProvider,
@@ -140,6 +141,7 @@ const makeTestServer = (
     reminders,
     remindersRepository,
     importantDatesRepository,
+    topicsRepository,
   };
 };
 
@@ -777,6 +779,59 @@ describe("/topics", () => {
     expect(await inboxOf(server, headers)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
+  it("accepts emoji built with the zero-width joiner", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+    const familyTrip = "Family trip \u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+
+    const added = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: familyTrip, private: false },
+    });
+
+    expect(added.statusCode).toBe(201);
+    expect(await inboxOf(server, headers)).toEqual([familyTrip]);
+  });
+
+  it("lists, edits, exports and removes a stored Topic whose text the Topic text rule would refuse", async () => {
+    const { server, signIn, householdsRepository, topicsRepository } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [you] = await setUp(server, headers);
+    const household = await householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    if (!household || !you) throw new Error("The Household was set up");
+    const spoofed = {
+      id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
+      author: you.id,
+      text: "Daycare \u202Estsoc",
+      private: false,
+      position: 0,
+      addedAt: now,
+    };
+    await topicsRepository.add(household.id, { topic: spoofed, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+    const view = { id: spoofed.id, text: spoofed.text, private: true, author: you.id };
+
+    const edited = await server.inject({
+      method: "PATCH",
+      url: `/topics/${spoofed.id}`,
+      headers,
+      payload: { private: true },
+    });
+    const listed = await server.inject({ method: "GET", url: "/topics", headers });
+    const exported = await server.inject({ method: "GET", url: "/household/export", headers });
+    const removed = await server.inject({ method: "DELETE", url: `/topics/${spoofed.id}`, headers });
+
+    expect(edited.json()).toEqual(view);
+    expect(TopicInbox.parse(listed.json()).topics).toEqual([view]);
+    expect(HouseholdExport.parse(exported.json()).sections["topics"]).toEqual([
+      { ...view, addedAt: now.toISOString() },
+    ]);
+    expect(removed.statusCode).toBe(204);
+    expect(await inboxOf(server, headers)).toEqual([]);
+  });
+
   it("edits a Topic, marking it private", async () => {
     const { server, signIn } = makeTestServer();
     const headers = await signIn("alex-apple-token");
@@ -911,6 +966,10 @@ describe("/topics", () => {
   it.each([
     ["POST", "/topics", { text: "   ", private: false }],
     ["POST", "/topics", { text: "Daycare costs" }],
+    ["POST", "/topics", { text: "Daycare \u202Estsoc", private: false }],
+    ["POST", "/topics", { text: "Daycare\u2028costs", private: false }],
+    ["POST", "/topics", { text: "\u200B\u200B", private: false }],
+    ["PATCH", "/topics/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { text: "Daycare \u202Estsoc" }],
     ["PATCH", "/topics/not-a-topic-id", { text: "Daycare costs" }],
     ["PATCH", "/topics/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", {}],
     ["DELETE", "/topics/not-a-topic-id", undefined],

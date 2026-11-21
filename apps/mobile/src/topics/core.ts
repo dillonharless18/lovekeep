@@ -2,6 +2,7 @@ import {
   err,
   NewTopic,
   ok,
+  TopicChanges,
   type MemberId,
   type Result,
   type TopicErrors,
@@ -24,19 +25,34 @@ export type TopicCallError =
   | RemoveTopicError
   | ReorderTopicsError;
 
-export type TopicProblem =
-  | "topics.textRequired"
-  | "topics.textTooLong"
-  | "topics.inboxFull"
-  | "common.unreachable";
+export type TopicTextProblem = "topics.textRequired" | "topics.textTooLong" | "topics.textInvalid";
+
+export type TopicProblem = TopicTextProblem | "topics.inboxFull" | "common.unreachable";
+
+const problemWith = (issues: readonly { readonly code: string }[]): TopicTextProblem => {
+  if (issues.some(({ code }) => code === "too_big")) return "topics.textTooLong";
+  if (issues.some(({ code }) => code === "too_small")) return "topics.textRequired";
+  return "topics.textInvalid";
+};
 
 export const topicFrom = (
   text: string,
   isPrivate: boolean,
-): Result<NewTopic, "topics.textRequired" | "topics.textTooLong"> => {
+): Result<NewTopic, TopicTextProblem> => {
   const parsed = NewTopic.safeParse({ text, private: isPrivate });
-  if (parsed.success) return ok(parsed.data);
-  return err(parsed.error.issues.some(({ code }) => code === "too_big") ? "topics.textTooLong" : "topics.textRequired");
+  return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
+};
+
+export const topicChangesFrom = (
+  topic: TopicView,
+  text: string,
+  isPrivate: boolean,
+): Result<TopicChanges, TopicTextProblem> => {
+  const parsed = TopicChanges.safeParse({
+    ...(text.trim() === topic.text ? {} : { text }),
+    private: isPrivate,
+  });
+  return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
 export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;

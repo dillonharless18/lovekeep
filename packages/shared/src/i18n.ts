@@ -51,6 +51,7 @@ export const translations = {
       save: "Save",
       namesRequired: "Please enter both names.",
       nameTooLong: "Names can be at most {{max}} characters.",
+      nameInvalid: "One of the names has hidden characters. Retype it and try again.",
       emailInvalid: "That email address doesn't look right.",
     },
     home: {
@@ -138,6 +139,7 @@ export const translations = {
       cancel: "Cancel",
       textRequired: "Type something to talk about first.",
       textTooLong: "A topic can be at most {{max}} characters.",
+      textInvalid: "This topic has hidden characters. Retype it and try again.",
       inboxFull: "Your list is full. Remove a topic you've talked about to add another.",
     },
     agenda: {
@@ -174,7 +176,7 @@ export const translations = {
       passed: "Passed",
       titleRequired: "Give the date a name first.",
       titleTooLong: "A name can be at most {{max}} characters.",
-      titleInvalid: "Use only letters, numbers and symbols in the name.",
+      titleInvalid: "This name has hidden characters. Retype it and try again.",
       dayInvalid: "Pick a month and a day that month has.",
       yearRequired: "A one-off date needs its year.",
       yearInvalid: "Enter the year with four digits, like 1987.",

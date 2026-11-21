@@ -760,7 +760,10 @@ describe("the Topic Inbox", () => {
 
   const deviceWithTopics = async (...texts: readonly string[]) => {
     const device = await signedInDevice({ withHousehold: true });
-    for (const text of texts) await device.api.addTopic(device.sessionToken, { text, private: false });
+    for (const text of texts) {
+      const added = await device.api.addTopic(device.sessionToken, { text, private: false });
+      if (!added.ok) throw new Error(added.error);
+    }
     return device;
   };
 
@@ -839,6 +842,31 @@ describe("the Topic Inbox", () => {
     expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
     expect(screen.queryByLabelText("Edit topic")).not.toBeOnTheScreen();
     expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs", private: true }]);
+  });
+
+  it("is told when a Topic holds hidden characters", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare \u202Estsoc");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("This topic has hidden characters. Retype it and try again.")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("marks private a stored Topic whose text the Topic text rule would refuse, leaving its text alone", async () => {
+    const spoofed = "Daycare \u202Estsoc";
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    api.storeTopic(sessionToken, { text: spoofed, private: false });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: `Edit “${spoofed}”` }));
+    await fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Private")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: spoofed, private: true }]);
   });
 
   it("leaves a Topic as it was when editing is cancelled", async () => {
