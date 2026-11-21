@@ -10,6 +10,7 @@ import {
   type TopicView,
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import { linkedMemberOf, memberIdOf } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { MeetingsRepository } from "../meetings/ports";
@@ -20,8 +21,6 @@ import {
   afterTopicRemoved,
   afterTopicStored,
   editTopic,
-  linkedMemberOf,
-  memberIdOf,
   removeTopic,
   reorderTopics,
   toTopicInbox,

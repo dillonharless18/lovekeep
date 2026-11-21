@@ -86,6 +86,15 @@ export const setUpHousehold = (input: {
 export const isLinkedTo = (member: Member, identity: Identity) =>
   member.identity !== undefined && sameIdentity(member.identity, identity);
 
+export const memberIdOf = (household: Household, identity: Identity): MemberId | undefined =>
+  household.members.find((member) => isLinkedTo(member, identity))?.id;
+
+export const linkedMemberOf = (household: Household, identity: Identity): MemberId => {
+  const member = memberIdOf(household, identity);
+  if (!member) throw new Error("A Household found by identity has that identity's Member");
+  return member;
+};
+
 const applyChanges = (member: Member, changes: MemberChanges | undefined): Member =>
   changes ? withEmail({ ...member, name: changes.name ?? member.name }, changes.email) : member;
 

@@ -1,10 +1,10 @@
 import { err, ok, type AgendaErrors, type AgendaView, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import { linkedMemberOf } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSchedulesRepository } from "../scheduling/ports";
 import type { Identity } from "../sessions/core";
-import { linkedMemberOf } from "../topics/core";
 import type { TopicsRepository } from "../topics/ports";
 import { buildAgenda } from "./core";
 

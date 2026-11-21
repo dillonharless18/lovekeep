@@ -1,10 +1,9 @@
 import { err, ok, type MeetingErrors, type MeetingId, type MeetingView, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
-import type { Household } from "../households/core";
+import { linkedMemberOf, type Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
-import { linkedMemberOf } from "../topics/core";
 import {
   recordConsent,
   startUnscheduledMeeting,
