@@ -675,7 +675,7 @@ describe("/household", () => {
 
       expect(response.statusCode).toBe(200);
       expect(HouseholdExport.parse(response.json())).toEqual({
-        exportedAt: "2026-11-01T09:30:00.000Z",
+        exportedAt: now.toISOString(),
         household: {
           id: expect.any(String),
           language: "en",
@@ -1178,7 +1178,7 @@ describe("POST /meetings", () => {
     expect(MeetingView.parse(started.json())).toEqual({
       id: expect.any(String),
       status: "in-progress",
-      startedAt: "2026-11-01T09:30:00.000Z",
+      startedAt: now.toISOString(),
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -1241,7 +1241,7 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
       firstOn: "2026-11-03",
     });
     expect(exported.sections.meetings).toEqual([
-      { id: expect.any(String), status: "in-progress", startedAt: "2026-11-01T09:30:00.000Z" },
+      { id: expect.any(String), status: "in-progress", startedAt: now.toISOString() },
     ]);
   });
 
