@@ -1022,15 +1022,15 @@ describe("ImportantDates", () => {
 
   it("lists the soonest first, and marks a one-off date that has passed", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
-    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2026 });
+    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2099 });
     await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 12, day: 12, year: 2019 });
-    await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")) });
+    await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
     await openImportantDates();
 
     await screen.findByText("Wedding");
     expect(screen.getAllByTestId("important-date-title").map((node) => node.props.children)).toEqual([
-      "Wedding",
       "Mom",
+      "Wedding",
       "Moved in",
     ]);
     expect(screen.getByText("Passed")).toBeOnTheScreen();
@@ -1049,6 +1049,52 @@ describe("ImportantDates", () => {
 
     expect(await screen.findByText("That date was deleted, so it can't be changed.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Add date" })).toBeOnTheScreen();
+  });
+
+  it("deletes a date another Member already deleted without a problem", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await screen.findByText("Mom");
+    const [mom] = await datesKept(api, sessionToken);
+    if (!mom) throw new Error("Mom's birthday wasn't kept");
+    await api.removeImportantDate(sessionToken, mom.id);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Mom”" }));
+
+    expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
+    expect(screen.queryByText("That date was deleted, so it can't be changed.")).toBeNull();
+  });
+
+  it("clears a problem on Edit and on Cancel", async () => {
+    const { api, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    const dayProblem = "Pick a month and a day that month has.";
+
+    await fillIn({ title: "Dad", month: "April", day: "31" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+    expect(await screen.findByText(dayProblem)).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+    expect(screen.queryByText(dayProblem)).toBeNull();
+
+    await fillIn({ title: "Mom", month: "April", day: "31" });
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(dayProblem)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(dayProblem)).toBeNull();
+  });
+
+  it("goes back to adding when the date being edited is deleted from its row", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Mom”" }));
+
+    expect(await screen.findByRole("button", { name: "Add date" })).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual([]);
   });
 
   it("can try loading the dates again when Kin can't be reached", async () => {

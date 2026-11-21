@@ -2,6 +2,7 @@ import { ImportantDateId, MAX_IMPORTANT_DATE_TITLE_LENGTH, type ImportantDateVie
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,
+  goneCountsAsRemoved,
   importantDateFrom,
   inCalendarOrder,
   whenItFalls,
@@ -172,5 +173,15 @@ describe("whenItFalls", () => {
         t,
       ),
     ).toBe('importantDates.once{"kind":"importantDates.kinds.custom","day":"January 9, 2027"}');
+  });
+});
+
+describe("goneCountsAsRemoved", () => {
+  it("counts a date another Member already deleted as removed", () => {
+    expect(goneCountsAsRemoved({ ok: false, error: "important-date-not-found" })).toEqual({ ok: true, value: undefined });
+  });
+
+  it("keeps any other failure", () => {
+    expect(goneCountsAsRemoved({ ok: false, error: "unreachable" })).toEqual({ ok: false, error: "unreachable" });
   });
 });

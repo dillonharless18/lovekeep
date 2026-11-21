@@ -12,6 +12,7 @@ import { useSession } from "../session/SessionProvider";
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,
+  goneCountsAsRemoved,
   importantDateFrom,
   inCalendarOrder,
   type DatedImportantDate,
@@ -87,7 +88,10 @@ export const useImportantDates = (): ImportantDatesState => {
 
   const remove = useCallback(
     (id: ImportantDateId) =>
-      run(() => api.removeImportantDate(sessionToken, id), (_, current) => withRemoved(current, id)),
+      run(
+        async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id)),
+        (_, current) => withRemoved(current, id),
+      ),
     [api, run, sessionToken],
   );
 
