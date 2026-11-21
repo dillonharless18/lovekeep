@@ -25,6 +25,7 @@ export const meetingsOwnerSubject = (repositories: {
 
   return {
     owner: meetings.householdData,
+    privateEntries: "none",
     keepDataFor: async (household) => {
       await householdsRepository.create(household);
       const started = await meetings.startUnscheduledMeetingFor(signedInMemberOf(household));
