@@ -4,10 +4,10 @@ import {
   type PipelineRequest,
   type PipelineResponse,
 } from "@azure/core-rest-pipeline";
-import { setRecurrence } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeAzureCalendarInviteSender } from "./azure-calendar-invite-sender";
 import type { CalendarInvite } from "./core";
+import { recurrenceOf } from "./recurrence-for-tests";
 
 const endpoint = "https://kin-test.communication.azure.com";
 const connectionString = `endpoint=${endpoint}/;accesskey=${Buffer.from("not-a-real-key").toString("base64")}`;
@@ -18,15 +18,14 @@ const invite: CalendarInvite = {
   method: "request",
   uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
   sequence: 0,
-  recurrence: setRecurrence({
-    existing: undefined,
-    setting: {
+  recurrence: recurrenceOf(
+    {
       cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
       time: "19:00",
       timeZone: "America/New_York",
     },
     now,
-  }),
+  ),
   to: [
     { address: "alex@example.com", name: "Alex" },
     { address: "sam@example.com", name: "Sam" },
@@ -37,10 +36,6 @@ const invite: CalendarInvite = {
 
 type Reply = { readonly status: number; readonly body?: object; readonly headers?: Record<string, string> };
 
-// Azure Communication Services' email API, as far as sending one email goes:
-// the send is accepted and then polled until it settles. It answers each
-// request with the next reply it was given, and keeps what it was sent, so a
-// test runs the real SDK without a network.
 const makeStandInEmailService = (replies: (operation: string) => readonly Reply[]) => {
   const received: { method: string; url: string; body: unknown }[] = [];
   let next = 0;
@@ -77,7 +72,7 @@ const settled = (operation: string, status: string): Reply => ({
 const senderOver = (httpClient: HttpClient) =>
   makeAzureCalendarInviteSender({ connectionString, senderAddress, httpClient, pollIntervalMs: 1 });
 
-// The adapter logs why a send failed; the tests read nothing from it.
+// A spy only to keep the adapter's console log out of the test output.
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -112,7 +107,6 @@ describe("Azure calendar invite sender", () => {
     const [attachment] = message.attachments;
     expect(attachment?.name).toBe("kin-meetings.ics");
     expect(attachment?.contentType).toBe("text/calendar");
-    // Folded lines joined back up.
     const ics = Buffer.from(attachment?.contentInBase64 ?? "", "base64").toString("utf8").replace(/\r\n /g, "");
     expect(ics).toContain("METHOD:REQUEST\r\n");
     expect(ics).toContain(`ORGANIZER;CN=Kin:mailto:${senderAddress}\r\n`);
@@ -130,6 +124,20 @@ describe("Azure calendar invite sender", () => {
     ]);
 
     expect(await senderOver(service.httpClient).send(invite)).toEqual({ ok: false, error: "not-sent" });
+  });
+
+  // Reads the console spy: the log line is the behaviour, and no state shows it.
+  it("logs only the service's error code, never its message or the addresses", async () => {
+    const service = makeStandInEmailService(() => [
+      { status: 400, body: { error: { code: "InvalidRecipient", message: "sam@example.com is invalid" } } },
+    ]);
+
+    await senderOver(service.httpClient).send(invite);
+
+    const logged = vi.mocked(console.error).mock.calls.flat().join(" ");
+    expect(logged).toContain("InvalidRecipient");
+    expect(logged).not.toContain("@example.com");
+    expect(logged).not.toContain("is invalid");
   });
 
   it("gives up as not-sent when the email service doesn't settle in time", async () => {

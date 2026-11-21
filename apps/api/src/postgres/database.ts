@@ -33,13 +33,15 @@ export type Database = {
     position: number;
     added_at: Date;
   };
-  // jsonb columns: written as JSON text, read back parsed.
+  // pg sends a JavaScript array as a Postgres array, not JSON, so jsonb
+  // columns are written as JSON text.
   meeting_schedules: {
     household_id: string;
     rule: JSONColumnType<object, string, string>;
     changes: JSONColumnType<object, string, string>;
     invite_sequence: number;
     invite_holders: JSONColumnType<object, string, string>;
+    invite_recent_sends: JSONColumnType<object, string, string>;
   };
   meetings: {
     id: string;

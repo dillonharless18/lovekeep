@@ -9,7 +9,17 @@ export const MemberId = z.uuid().brand<"MemberId">();
 export type MemberId = z.infer<typeof MemberId>;
 
 export const MAX_NAME_LENGTH = 50;
-export const MemberName = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+// Names reach email headers, calendar invites and other people's screens, so
+// control and invisible format characters (line breaks, bidi overrides) are
+// refused. The zero-width joiner stays: emoji such as 👩‍👩‍👧 are built with it.
+const HIDDEN_CHARACTERS = /(?!‍)[\p{Cc}\p{Cf}]/u;
+
+export const MemberName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_NAME_LENGTH)
+  .refine((name) => !HIDDEN_CHARACTERS.test(name), "no control or format characters");
 
 export const Email = z.string().trim().pipe(z.email().max(254));
 
@@ -53,7 +63,6 @@ export type NewMember = z.infer<typeof NewMember>;
 // "You" is the signed-in Member; the other Members follow in this order.
 export const HouseholdSetup = z.object({
   yourName: MemberName,
-  // Where your calendar invites go.
   yourEmail: Email.optional(),
   otherMembers: z.array(NewMember).min(MIN_MEMBERS - 1).max(MAX_MEMBERS - 1).readonly(),
   language: Language,

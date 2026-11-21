@@ -1,8 +1,8 @@
-import { setRecurrence } from "@kin/shared";
-import { describe, expect, it } from "vitest";
-import { afterRecurrenceChanged } from "./core";
-import { inviteEmail } from "./invite-email";
 import { HouseholdId, MemberId } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import { invitesFor } from "./core";
+import { inviteEmail } from "./invite-email";
+import { recurrenceOf } from "./recurrence-for-tests";
 
 const now = new Date("2026-11-20T17:00:00Z");
 
@@ -15,22 +15,24 @@ const household = {
   ],
 } as const;
 
-const recurrence = setRecurrence({
-  existing: undefined,
-  setting: {
+const recurrence = recurrenceOf(
+  {
     cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
     time: "19:00",
     timeZone: "America/New_York",
   },
   now,
-});
+);
+
+const requestFor = () => {
+  const plan = invitesFor({ household, existing: undefined, recurrence, now });
+  if (plan.kind !== "send" || !plan.invites.request) throw new Error("no invite");
+  return plan.invites.request;
+};
 
 describe("inviteEmail", () => {
   it("greets the Members and gives the next Meeting on the Household's clock", () => {
-    const [invite] = afterRecurrenceChanged({ household, existing: undefined, recurrence, now }).invites;
-    if (!invite) throw new Error("no invite");
-
-    const email = inviteEmail(invite);
+    const email = inviteEmail(requestFor());
 
     expect(email.subject).toBe("Your Kin meetings");
     expect(email.plainText).toContain("Hi Alex and Sam,");
@@ -38,9 +40,6 @@ describe("inviteEmail", () => {
   });
 
   it("says the Meetings are cancelled", () => {
-    const [invite] = afterRecurrenceChanged({ household, existing: undefined, recurrence, now }).invites;
-    if (!invite) throw new Error("no invite");
-
-    expect(inviteEmail({ ...invite, method: "cancel" }).subject).toBe("Your Kin meetings are cancelled");
+    expect(inviteEmail({ ...requestFor(), method: "cancel" }).subject).toBe("Your Kin meetings are cancelled");
   });
 });

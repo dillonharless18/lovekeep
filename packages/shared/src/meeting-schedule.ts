@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// The days of the week, in JavaScript's order (Sunday is 0).
 export const WEEKDAYS = [
   "sunday",
   "monday",
@@ -13,36 +12,48 @@ export const WEEKDAYS = [
 export const Weekday = z.enum(WEEKDAYS);
 export type Weekday = z.infer<typeof Weekday>;
 
-// A day on the Household's calendar, with no time zone: YYYY-MM-DD.
 export const LocalDate = z.iso.date();
 export type LocalDate = z.infer<typeof LocalDate>;
 
-// A time of day on the Household's clock, 24-hour: HH:MM.
 export const LocalTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24-hour");
 export type LocalTime = z.infer<typeof LocalTime>;
 
-const isTimeZone = (name: string) => {
+const canonicalTimeZone = (name: string): string | undefined => {
   try {
-    new Intl.DateTimeFormat("en", { timeZone: name });
-    return true;
+    return new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
   } catch {
-    return false;
+    return undefined;
   }
 };
 
-// An IANA time zone, such as America/New_York.
-export const TimeZone = z.string().min(1).max(64).refine(isTimeZone, "an IANA time zone");
+// Intl accepts offsets such as "+05:30", which aren't zones: an iCalendar
+// TZID must name one. Intl.supportedValuesOf lists only region zones, and
+// leaves out UTC. An engine without it only ever parses zones the API has
+// already checked.
+const supportedTimeZones =
+  typeof Intl.supportedValuesOf === "function"
+    ? new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])
+    : undefined;
+
+export const TimeZone = z
+  .string()
+  .min(1)
+  .max(64)
+  .transform((name, context) => {
+    const canonical = canonicalTimeZone(name);
+    if (canonical === undefined || (supportedTimeZones && !supportedTimeZones.has(canonical))) {
+      context.addIssue({ code: "custom", message: "an IANA time zone" });
+      return z.NEVER;
+    }
+    return canonical;
+  });
 export type TimeZone = z.infer<typeof TimeZone>;
 
 export const MAX_WEEKS_BETWEEN_MEETINGS = 4;
 
-// Which week of the month a monthly Meeting falls in. There's no fifth: not
-// every month has one.
 export const WeekOfMonth = z.enum(["first", "second", "third", "fourth", "last"]);
 export type WeekOfMonth = z.infer<typeof WeekOfMonth>;
 
-// How a Meeting Schedule repeats: every N weeks on a weekday, or monthly on
-// the Nth (or last) weekday. Both map onto an iCalendar repeat rule.
 export const MeetingCadence = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("every-n-weeks"),
@@ -57,11 +68,6 @@ export const MeetingCadence = z.discriminatedUnion("kind", [
 ]);
 export type MeetingCadence = z.infer<typeof MeetingCadence>;
 
-// What the Household asks for when it sets or changes its Meeting Schedule.
-// Meetings start at `time` on the Household's clock in `timeZone`, so they
-// keep their local time across daylight-saving changes. The first Meeting is
-// the first matching day on or after `startsOn` (today if left out, or the
-// next Meeting of the schedule it replaces) that hasn't started yet.
 export const MeetingScheduleSetting = z.object({
   cadence: MeetingCadence,
   time: LocalTime,
@@ -70,20 +76,29 @@ export const MeetingScheduleSetting = z.object({
 });
 export type MeetingScheduleSetting = z.infer<typeof MeetingScheduleSetting>;
 
-// A change to one Meeting of the schedule, named by its occurrence (the date
-// the recurrence puts it on). The recurrence itself stays as it is.
+export const MeetingRule = z.object({
+  cadence: MeetingCadence,
+  time: LocalTime,
+  timeZone: TimeZone,
+  firstOn: LocalDate,
+});
+export type MeetingRule = z.infer<typeof MeetingRule>;
+
+export const ChangedOccurrence = z.discriminatedUnion("kind", [
+  z.object({ occurrence: LocalDate, kind: z.literal("skipped") }),
+  z.object({ occurrence: LocalDate, kind: z.literal("moved"), date: LocalDate, time: LocalTime }),
+]);
+export type ChangedOccurrence = z.infer<typeof ChangedOccurrence>;
+
 export const OccurrenceChange = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("skip") }),
   z.object({ kind: z.literal("move"), date: LocalDate, time: LocalTime }),
-  // Undoes a skip or a move.
   z.object({ kind: z.literal("as-scheduled") }),
 ]);
 export type OccurrenceChange = z.infer<typeof OccurrenceChange>;
 
 export const UpcomingMeeting = z.object({
-  // The date the recurrence puts it on, which names it for a change.
   occurrence: LocalDate,
-  // When it is, on the Household's clock, after any move.
   date: LocalDate,
   time: LocalTime,
   startsAt: z.iso.datetime(),
@@ -95,16 +110,12 @@ export const MeetingScheduleView = z.object({
   cadence: MeetingCadence,
   time: LocalTime,
   timeZone: TimeZone,
-  // The first Meeting of this recurrence.
   firstOn: LocalDate,
-  // The next Meetings, in order, skipped ones included so they can be undone.
   upcoming: z.array(UpcomingMeeting).readonly(),
 });
 export type MeetingScheduleView = z.infer<typeof MeetingScheduleView>;
 
-// After a change, whether the calendar invite went out: "no-recipients" when
-// no Member has an email.
-export const InviteDelivery = z.enum(["sent", "not-sent", "no-recipients"]);
+export const InviteDelivery = z.enum(["sent", "not-sent", "no-recipients", "over-budget"]);
 export type InviteDelivery = z.infer<typeof InviteDelivery>;
 
 export const MeetingScheduleSaved = z.object({
@@ -113,16 +124,16 @@ export const MeetingScheduleSaved = z.object({
 });
 export type MeetingScheduleSaved = z.infer<typeof MeetingScheduleSaved>;
 
-// Why the API refuses a change to one Meeting.
 export type OccurrenceChangeError =
   | "not-an-occurrence"
   | "occurrence-over"
   | "move-to-past"
+  | "too-far-ahead"
   | "too-many-changes";
 
 export type MeetingScheduleErrors = {
   readonly get: "household-not-set-up" | "no-meeting-schedule";
-  readonly set: "household-not-set-up";
+  readonly set: "household-not-set-up" | "too-far-ahead";
   readonly changeOccurrence: "household-not-set-up" | "no-meeting-schedule" | OccurrenceChangeError;
 };
 

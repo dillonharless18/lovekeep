@@ -9,9 +9,6 @@ export type InviteEmail = {
 const fill = (template: string, values: Readonly<Record<string, string>>) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
-// The email an invite goes out in, from the catalog, in the Household's
-// language. The next Meeting is written for that language, on the
-// Household's clock.
 export const inviteEmail = (invite: CalendarInvite): InviteEmail => {
   const strings = translations[invite.language].calendarInvite;
   const names = new Intl.ListFormat(invite.language, { type: "conjunction" }).format(

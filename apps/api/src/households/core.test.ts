@@ -62,7 +62,6 @@ describe("setUpHousehold", () => {
     ]);
   });
 
-  // So the calendar invite reaches the person setting up, too.
   it("keeps the signed-in user's own email when they give one", () => {
     const result = setUpHousehold({
       existing: undefined,

@@ -1,5 +1,7 @@
 import {
+  DAY_MS,
   MEETING_LENGTH_MINUTES,
+  MINUTE_MS,
   WEEKDAYS,
   offsetMinutesAt,
   translations,
@@ -11,14 +13,6 @@ import {
   type Weekday,
 } from "@kin/shared";
 import type { CalendarInvite, InviteRecipient } from "./core";
-
-// Kin's own iCalendar (RFC 5545) invite for a Household's Meeting Schedule.
-// Every invite has the schedule's UID and a higher SEQUENCE than the last, so
-// calendars update the one event. Times are on the Household's clock with a
-// TZID, so Meetings keep their local time across daylight-saving changes.
-
-const DAY_MS = 86_400_000;
-const MINUTE_MS = 60_000;
 
 const BYDAY: Readonly<Record<Weekday, string>> = {
   sunday: "SU",
@@ -46,12 +40,12 @@ const onClock = (rule: MeetingRule, date: LocalDate, time: LocalTime) =>
 const utcStamp = (instant: Date) =>
   `${instant.toISOString().slice(0, 19).replaceAll("-", "").replaceAll(":", "")}Z`;
 
-// TEXT values escape backslashes, semicolons, commas and line breaks.
+// RFC 5545 §3.3.11: TEXT escapes backslashes, semicolons, commas and line breaks.
 const text = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
-// A parameter value can't hold a double quote or a line break, and is quoted
-// when it holds a separator.
+// RFC 5545 §3.2: a parameter value can't hold a double quote or a line break,
+// and is quoted when it holds a separator.
 const parameter = (value: string) => {
   const clean = value.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
   return /[;:,]/.test(clean) ? `"${clean}"` : clean;
@@ -59,8 +53,6 @@ const parameter = (value: string) => {
 
 const attendee = ({ address, name }: InviteRecipient) =>
   `ATTENDEE;CN=${parameter(name)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${address}`;
-
-// --- VTIMEZONE, built from the zone's offsets ---
 
 const offsetText = (minutes: number) => {
   const sign = minutes < 0 ? "-" : "+";
@@ -70,8 +62,6 @@ const offsetText = (minutes: number) => {
 
 type Transition = { readonly at: number; readonly from: number; readonly to: number };
 
-// The instants in a year when the zone's offset changes, found by checking
-// each day and narrowing down to the minute.
 const transitionsIn = (timeZone: TimeZone, year: number): readonly Transition[] => {
   const offsetAt = (ms: number) => offsetMinutesAt(timeZone, new Date(ms));
   const found: Transition[] = [];
@@ -92,9 +82,8 @@ const transitionsIn = (timeZone: TimeZone, year: number): readonly Transition[] 
   return found;
 };
 
-// One observance (standard or daylight time), starting at the transition and
-// repeating yearly on the same weekday of the month. That holds for nearly
-// every zone; calendars that know the IANA name use their own rules anyway.
+// Assumes each change repeats yearly on the same weekday of the month, true of
+// nearly every zone; calendars that know the IANA name use their own rules.
 const observance = ({ at, from, to }: Transition) => {
   const local = new Date(at + from * MINUTE_MS);
   const day = local.getUTCDate();
@@ -112,8 +101,8 @@ const observance = ({ at, from, to }: Transition) => {
   ];
 };
 
-// The zone as of the year before the first Meeting, so every Meeting falls
-// after the observances start.
+// RFC 5545 §3.6.5: an observance applies only after its DTSTART, so the
+// observances start the year before the first Meeting.
 const timeZoneComponent = (rule: MeetingRule) => {
   const year = Number(rule.firstOn.slice(0, 4)) - 1;
   const transitions = transitionsIn(rule.timeZone, year);
@@ -131,10 +120,8 @@ const timeZoneComponent = (rule: MeetingRule) => {
   return ["BEGIN:VTIMEZONE", `TZID:${rule.timeZone}`, ...observances, "END:VTIMEZONE"];
 };
 
-// --- Lines ---
-
-// Lines longer than 75 octets continue on the next line after a space, split
-// between characters, never inside one.
+// RFC 5545 §3.1: lines fold after 75 octets. Folding between characters keeps
+// UTF-8 whole.
 const fold = (line: string) => {
   const parts: string[] = [];
   let current = "";
@@ -159,7 +146,6 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
   const strings = translations[invite.language].calendarInvite;
   const cancelled = invite.method === "cancel";
 
-  // What every component of the event carries.
   const common = [
     `UID:${invite.uid}`,
     `SEQUENCE:${invite.sequence}`,
@@ -171,7 +157,7 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
     `DESCRIPTION:${text(strings.description)}`,
     `STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`,
     "TRANSP:OPAQUE",
-    `ORGANIZER;CN=Kin:mailto:${options.organizer}`,
+    `ORGANIZER;CN=${parameter(translations[invite.language].onboarding.title)}:mailto:${options.organizer}`,
     ...invite.to.map(attendee),
   ];
 
@@ -188,7 +174,6 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
     "END:VEVENT",
   ];
 
-  // A cancel removes the whole series, moved Meetings with it.
   const moved = cancelled
     ? []
     : changes.flatMap((change) =>

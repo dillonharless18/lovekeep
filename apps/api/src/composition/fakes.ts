@@ -20,8 +20,6 @@ import { makeTopics } from "../topics/shell";
 // Every port faked and in memory: local app development and the end-to-end
 // smoke test need no Postgres or cloud services. Sign in with a dev identity
 // token (Apple's or Google's), then set up a Household as a new user would.
-// Calendar invites land in the fake's in-memory calendars, never in anyone's
-// inbox.
 export const composeWithFakes = (): ServerDeps => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
@@ -39,7 +37,6 @@ export const composeWithFakes = (): ServerDeps => {
   });
   const householdsRepository = makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
-  // The real time: schedules, Meetings and exports follow it.
   const clock = systemClock;
   const scheduling = makeScheduling({
     householdsRepository,

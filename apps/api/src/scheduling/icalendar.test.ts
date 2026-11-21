@@ -1,7 +1,8 @@
-import { changeOccurrence, setRecurrence, type MeetingRecurrence, type MeetingScheduleSetting } from "@kin/shared";
+import { changeOccurrence, type MeetingRecurrence, type MeetingScheduleSetting } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { CalendarInvite } from "./core";
 import { toICalendar } from "./icalendar";
+import { recurrenceOf as recurrenceAt } from "./recurrence-for-tests";
 
 const now = new Date("2026-11-20T17:00:00Z");
 const organizer = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
@@ -12,8 +13,7 @@ const everyOtherTuesday: MeetingScheduleSetting = {
   timeZone: "America/New_York",
 };
 
-const recurrenceOf = (setting: MeetingScheduleSetting) =>
-  setRecurrence({ existing: undefined, setting, now });
+const recurrenceOf = (setting: MeetingScheduleSetting) => recurrenceAt(setting, now);
 
 const change = (
   recurrence: MeetingRecurrence,
@@ -42,10 +42,8 @@ const inviteFor = (recurrence: MeetingRecurrence, overrides: Partial<CalendarInv
   ...overrides,
 });
 
-// The content lines, with folded lines joined back up.
 const linesOf = (ics: string) => ics.replace(/\r\n /g, "").split("\r\n");
 
-// Each component's lines, in order, by component name.
 const components = (ics: string, name: string) => {
   const found: string[][] = [];
   let current: string[] | undefined;

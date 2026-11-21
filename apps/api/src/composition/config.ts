@@ -21,7 +21,6 @@ export type Config = {
     }
 );
 
-// Azure Communication Services Email, which sends the calendar invites.
 export type CalendarInvitesConfig = {
   // Holds the resource's access key: never logged or repeated in an error.
   readonly connectionString: string;
@@ -39,8 +38,8 @@ const GoogleClientId = z.string().regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent
 const Port = z.coerce.number().int().min(1).max(65535);
 const SenderAddress = z.email();
 
-// Azure's free managed sender domains, fine for development only: real users
-// get invites from a verified Kin domain.
+// Azure's free managed sender domain is for development: real users get
+// invites from a verified Kin domain (spec, "Before productizing").
 const AZURE_MANAGED_DOMAIN = /\.azurecomm\.net$/i;
 const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 

@@ -2,11 +2,8 @@ import type { HouseholdId } from "@kin/shared";
 import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
-// One schedule per Household, in memory, as Postgres keeps them.
 export const makeFakeMeetingSchedulesRepository = () => {
   const schedules = new Map<HouseholdId, MeetingSchedule>();
-  // Set by simulateOutage: every call then fails the way an unreachable
-  // database would.
   let outage: Error | undefined;
   const available = () => {
     if (outage) throw outage;
@@ -23,13 +20,14 @@ export const makeFakeMeetingSchedulesRepository = () => {
     },
     deleteFor: async (householdId) => {
       available();
+      const deleted = schedules.get(householdId);
       schedules.delete(householdId);
+      return deleted;
     },
   };
 
   return {
     ...repository,
-    // undefined ends the outage.
     simulateOutage: (error: Error | undefined) => {
       outage = error;
     },

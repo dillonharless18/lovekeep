@@ -17,7 +17,7 @@ export type DataOwningModules = {
 
 // The order deletion reaches them (see deleteHouseholdFor):
 //   1. beforeHousehold, in list order: every module holding the Household's
-//      data. Topics and the rest go here too.
+//      data. Topics, Meeting Schedule and the rest go here.
 //   2. the Household and its Members.
 //   3. afterHousehold: Sessions, last of all, so the person stays signed in
 //      to retry until there's nothing left to reach.

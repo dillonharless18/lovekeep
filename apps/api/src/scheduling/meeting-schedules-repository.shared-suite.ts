@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
-const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
-const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
 
 const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
   householdId,
@@ -26,11 +26,11 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
       { address: "alex@example.com", name: "Alex" },
       { address: "sam@example.com", name: "Sam" },
     ],
+    recentSends: [{ at: new Date("2026-11-20T17:00:00.000Z"), recipients: 2 }],
   },
 });
 
-// The single description of how any MeetingSchedulesRepository behaves. Runs
-// against the in-memory fake (fast suite) and Postgres (integration suite).
+// Postgres needs both Households to exist before their schedules.
 export const describeMeetingSchedulesRepository = (
   name: string,
   makeRepository: () => Promise<MeetingSchedulesRepository>,
@@ -66,7 +66,7 @@ export const describeMeetingSchedulesRepository = (
           },
           changes: [],
         },
-        invite: { sequence: 3, holders: [] },
+        invite: { sequence: 3, holders: [], recentSends: [] },
       };
 
       await repository.save(monthly);
@@ -75,14 +75,16 @@ export const describeMeetingSchedulesRepository = (
       expect(await repository.find(jordanAndRileysId)).toEqual(everyOtherTuesday(jordanAndRileysId));
     });
 
-    it("deletes the Household's schedule, again without complaint, and no other", async () => {
+    it("deletes the Household's schedule, handing it back once, and no other", async () => {
       const repository = await makeRepository();
       await repository.save(everyOtherTuesday(alexAndSamsId));
       await repository.save(everyOtherTuesday(jordanAndRileysId));
 
-      await repository.deleteFor(alexAndSamsId);
-      await repository.deleteFor(alexAndSamsId);
+      const deleted = await repository.deleteFor(alexAndSamsId);
+      const again = await repository.deleteFor(alexAndSamsId);
 
+      expect(deleted).toEqual(everyOtherTuesday(alexAndSamsId));
+      expect(again).toBeUndefined();
       expect(await repository.find(alexAndSamsId)).toBeUndefined();
       expect(await repository.find(jordanAndRileysId)).toBeDefined();
     });

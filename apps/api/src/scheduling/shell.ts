@@ -18,42 +18,42 @@ import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";
 import {
-  afterRecurrenceChanged,
+  afterInvitesSent,
   cancellationOnDeletion,
-  deliveryOf,
+  invitesFor,
   toScheduleExport,
+  type ScheduleInvites,
   type MeetingSchedule,
+  type SendResults,
 } from "./core";
 import type { CalendarInviteSender, MeetingSchedulesRepository } from "./ports";
 
 export type SchedulingDeps = {
-  // Finds the signed-in person's Household.
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly meetingSchedulesRepository: MeetingSchedulesRepository;
   readonly calendarInviteSender: CalendarInviteSender;
   readonly clock: Clock;
 };
 
-// The Household's Meeting Schedule. Every operation works on the signed-in
-// person's own Household, and every change updates the calendar invite.
 export const makeScheduling = (deps: SchedulingDeps) => {
   const { householdsRepository, meetingSchedulesRepository, calendarInviteSender, clock } = deps;
 
-  // Keeps the changed recurrence, then sends the invites it calls for.
+  const sendEach = async ({ request, cancel }: ScheduleInvites): Promise<SendResults> => ({
+    ...(request ? { request: await calendarInviteSender.send(request) } : {}),
+    ...(cancel ? { cancel: await calendarInviteSender.send(cancel) } : {}),
+  });
+
   const keep = async (
     household: Household,
     existing: MeetingSchedule | undefined,
     recurrence: MeetingRecurrence,
   ): Promise<MeetingScheduleSaved> => {
     const now = clock.now();
-    const { schedule, invites } = afterRecurrenceChanged({ household, existing, recurrence, now });
+    const plan = invitesFor({ household, existing, recurrence, now });
+    const sent = plan.kind === "send" ? await sendEach(plan.invites) : {};
+    const { schedule, delivery } = afterInvitesSent({ household, existing, recurrence, plan, sent, now });
     await meetingSchedulesRepository.save(schedule);
-    const results = [];
-    for (const invite of invites) results.push(await calendarInviteSender.send(invite));
-    return {
-      schedule: toMeetingScheduleView(recurrence, now),
-      invites: deliveryOf(invites, results),
-    };
+    return { schedule: toMeetingScheduleView(recurrence, now), invites: delivery };
   };
 
   return {
@@ -67,7 +67,6 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       return ok(toMeetingScheduleView(schedule.recurrence, clock.now()));
     },
 
-    // Sets the schedule, or replaces its recurrence.
     setScheduleFor: async (
       identity: Identity,
       setting: MeetingScheduleSetting,
@@ -75,16 +74,11 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
       const existing = await meetingSchedulesRepository.find(household.id);
-      const recurrence = setRecurrence({
-        existing: existing?.recurrence,
-        setting,
-        now: clock.now(),
-      });
-      return ok(await keep(household, existing, recurrence));
+      const recurrence = setRecurrence({ existing: existing?.recurrence, setting, now: clock.now() });
+      if (!recurrence.ok) return recurrence;
+      return ok(await keep(household, existing, recurrence.value));
     },
 
-    // Skips or moves one Meeting, or puts it back, without changing the
-    // recurrence.
     changeOccurrenceFor: async (
       identity: Identity,
       occurrence: LocalDate,
@@ -99,17 +93,14 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       return ok(await keep(household, existing, changed.value));
     },
 
-    // Deleting the Household deletes its schedule, then takes the Meetings
-    // off the calendars holding the invite. The cancel is a courtesy: if it
-    // can't go out, the deletion still stands.
     householdData: {
       module: "meetingSchedule",
       deleteHouseholdData: async (household) => {
-        const schedule = await meetingSchedulesRepository.find(household.id);
-        if (!schedule) return;
-        await meetingSchedulesRepository.deleteFor(household.id);
-        const cancel = cancellationOnDeletion(schedule, household, clock.now());
-        if (cancel) await calendarInviteSender.send(cancel);
+        const deleted = await meetingSchedulesRepository.deleteFor(household.id);
+        const cancel = deleted && cancellationOnDeletion(deleted, household, clock.now());
+        // Deleting a Household must never wait on, or fail because of, an
+        // email: the cancel is a courtesy to the calendars holding the invite.
+        if (cancel) void calendarInviteSender.send(cancel).catch(() => undefined);
       },
       exportHouseholdData: async (household) => {
         const schedule = await meetingSchedulesRepository.find(household.id);

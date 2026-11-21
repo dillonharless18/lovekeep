@@ -2,8 +2,6 @@ import { err, ok } from "@kin/shared";
 import type { Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
-// Meetings in memory, in the order they started, with Postgres's rule of one
-// Meeting in progress per Household.
 export const makeFakeMeetingsRepository = () => {
   let meetings: readonly Meeting[] = [];
   const inProgressFor = (householdId: Meeting["householdId"]) =>

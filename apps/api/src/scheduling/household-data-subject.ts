@@ -1,30 +1,21 @@
-import type { Household } from "../households/core";
-import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeClock } from "../clock/fake-clock";
 import type {
   ExportSectionContract,
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
-import { makeFakeClock } from "../clock/fake-clock";
+import type { HouseholdsRepository } from "../households/ports";
+import { signedInMemberOf } from "../testing/signed-in-member";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import type { MeetingSchedulesRepository } from "./ports";
 import { makeScheduling } from "./shell";
 
-// A Household that never set a schedule exports none.
 export const meetingScheduleExportSection: ExportSectionContract = { empty: null };
 
-const signedInMemberOf = (household: Household) => {
-  const identity = household.members.find((member) => member.identity)?.identity;
-  if (!identity) throw new Error("The Household needs a linked Member to set its schedule");
-  return identity;
-};
-
-// The Meeting Schedule's part in deleting and exporting a Household, over
-// whichever repository the test gives it: a linked Member sets the schedule,
-// as they would in the app.
-export const meetingScheduleOwnerSubject = (
-  meetingSchedulesRepository: MeetingSchedulesRepository,
-): HouseholdDataOwnerSubject => {
-  const householdsRepository = makeFakeHouseholdsRepository();
+export const meetingScheduleOwnerSubject = (repositories: {
+  readonly meetingSchedulesRepository: MeetingSchedulesRepository;
+  readonly householdsRepository: HouseholdsRepository;
+}): HouseholdDataOwnerSubject => {
+  const { meetingSchedulesRepository, householdsRepository } = repositories;
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,

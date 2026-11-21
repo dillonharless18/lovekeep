@@ -2,9 +2,10 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
-import { describeMeetingsRepository } from "./meetings-repository.shared-suite";
+import { alexAndSamsId, describeMeetingsRepository, jordanAndRileysId } from "./meetings-repository.shared-suite";
 import { makePostgresMeetingsRepository } from "./postgres-meetings-repository";
 
 let container: StartedPostgreSqlContainer;
@@ -22,17 +23,25 @@ afterAll(async () => {
 });
 
 describeMeetingsRepository("Postgres", async () => {
-  await db.deleteFrom("meetings").execute();
+  await db.deleteFrom("households").execute();
+  await db
+    .insertInto("households")
+    .values([
+      { id: alexAndSamsId, language: "en" },
+      { id: jordanAndRileysId, language: "en" },
+    ])
+    .execute();
   return makePostgresMeetingsRepository(db);
 });
 
-// Meetings' part in deleting and exporting a Household, over Postgres as the
-// composition root wires it.
 describeHouseholdDataOwner(
   "Meetings over Postgres",
   async () => {
-    await db.deleteFrom("meetings").execute();
-    return meetingsOwnerSubject(makePostgresMeetingsRepository(db));
+    await db.deleteFrom("households").execute();
+    return meetingsOwnerSubject({
+      meetingsRepository: makePostgresMeetingsRepository(db),
+      householdsRepository: makePostgresHouseholdsRepository(db),
+    });
   },
   meetingsExportSection,
 );

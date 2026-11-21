@@ -13,17 +13,22 @@ export const formatDateTime = (
     timeZone: options.timeZone,
   }).format(date);
 
-// A weekday's name in the reader's language.
+export const MINUTE_MS = 60_000;
+export const DAY_MS = 86_400_000;
+
+export const minutesIntoDay = (time: LocalTime): number => {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+const A_SUNDAY = Date.UTC(2026, 10, 1);
+
 export const formatWeekday = (weekday: Weekday, language: Language): string =>
   new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(
-    // 2026-11-01 was a Sunday, and WEEKDAYS starts on Sunday.
-    new Date(Date.UTC(2026, 10, 1 + WEEKDAYS.indexOf(weekday))),
+    new Date(A_SUNDAY + WEEKDAYS.indexOf(weekday) * DAY_MS),
   );
 
-// A time on the Household's clock, written the reader's way (7:00 PM, 19:00).
-export const formatLocalTime = (time: LocalTime, language: Language): string => {
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2026, 10, 1, hours, minutes)),
+export const formatLocalTime = (time: LocalTime, language: Language): string =>
+  new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: "UTC" }).format(
+    new Date(A_SUNDAY + minutesIntoDay(time) * MINUTE_MS),
   );
-};

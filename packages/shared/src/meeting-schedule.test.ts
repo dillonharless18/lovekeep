@@ -20,11 +20,21 @@ describe("MeetingScheduleSetting", () => {
   });
 
   it.each([
+    ["america/new_york", "America/New_York"],
+    ["US/Eastern", "America/New_York"],
+    ["UTC", "UTC"],
+  ])("stores the zone %s by its canonical name, %s", (timeZone, canonical) => {
+    expect(MeetingScheduleSetting.parse({ ...everyTuesday, timeZone }).timeZone).toBe(canonical);
+  });
+
+  it.each([
     ["every five weeks", { ...everyTuesday, cadence: { kind: "every-n-weeks", interval: 5, weekday: "tuesday" } }],
     ["a fifth week of the month", { ...everyTuesday, cadence: { kind: "monthly", week: "fifth", weekday: "friday" } }],
     ["a time past midnight", { ...everyTuesday, time: "24:00" }],
     ["a 12-hour time", { ...everyTuesday, time: "7:00 PM" }],
     ["an unknown time zone", { ...everyTuesday, timeZone: "Mars/Olympus_Mons" }],
+    ["an offset rather than a zone", { ...everyTuesday, timeZone: "+05:30" }],
+    ["a fixed-offset Etc zone", { ...everyTuesday, timeZone: "Etc/GMT+5" }],
     ["an impossible date", { ...everyTuesday, startsOn: "2026-02-30" }],
   ])("refuses %s", (_, setting) => {
     expect(MeetingScheduleSetting.safeParse(setting).success).toBe(false);

@@ -1,10 +1,15 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { meetingScheduleExportSection, meetingScheduleOwnerSubject } from "./household-data-subject";
-import { describeMeetingSchedulesRepository } from "./meeting-schedules-repository.shared-suite";
+import {
+  alexAndSamsId,
+  describeMeetingSchedulesRepository,
+  jordanAndRileysId,
+} from "./meeting-schedules-repository.shared-suite";
 import { makePostgresMeetingSchedulesRepository } from "./postgres-meeting-schedules-repository";
 
 let container: StartedPostgreSqlContainer;
@@ -21,18 +26,73 @@ afterAll(async () => {
   await container?.stop();
 });
 
+const withHouseholdsOnly = async () => {
+  await db.deleteFrom("households").execute();
+  await db
+    .insertInto("households")
+    .values([
+      { id: alexAndSamsId, language: "en" },
+      { id: jordanAndRileysId, language: "en" },
+    ])
+    .execute();
+};
+
 describeMeetingSchedulesRepository("Postgres", async () => {
-  await db.deleteFrom("meeting_schedules").execute();
+  await withHouseholdsOnly();
   return makePostgresMeetingSchedulesRepository(db);
 });
 
-// The Meeting Schedule's part in deleting and exporting a Household, over
-// Postgres as the composition root wires it.
 describeHouseholdDataOwner(
   "Meeting Schedule over Postgres",
   async () => {
-    await db.deleteFrom("meeting_schedules").execute();
-    return meetingScheduleOwnerSubject(makePostgresMeetingSchedulesRepository(db));
+    await db.deleteFrom("households").execute();
+    return meetingScheduleOwnerSubject({
+      meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
+      householdsRepository: makePostgresHouseholdsRepository(db),
+    });
   },
   meetingScheduleExportSection,
 );
+
+// Writes the table directly: a row the adapter can't read can only be made
+// outside it, and deleting a Household must still work.
+it("deletes a schedule it can no longer read, with nothing to cancel", async () => {
+  await withHouseholdsOnly();
+  await db
+    .insertInto("meeting_schedules")
+    .values({
+      household_id: alexAndSamsId,
+      rule: JSON.stringify({ firstOn: "+010000-01-04" }),
+      changes: "[]",
+      invite_sequence: 0,
+      invite_holders: "[]",
+      invite_recent_sends: "[]",
+    })
+    .execute();
+  const repository = makePostgresMeetingSchedulesRepository(db);
+
+  expect(await repository.deleteFor(alexAndSamsId)).toBeUndefined();
+  expect(await db.selectFrom("meeting_schedules").selectAll().execute()).toEqual([]);
+});
+
+it("goes when its Household goes, whatever wrote it", async () => {
+  await withHouseholdsOnly();
+  const repository = makePostgresMeetingSchedulesRepository(db);
+  await repository.save({
+    householdId: alexAndSamsId,
+    recurrence: {
+      rule: {
+        cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+        time: "19:00",
+        timeZone: "America/New_York",
+        firstOn: "2026-11-24",
+      },
+      changes: [],
+    },
+    invite: { sequence: 0, holders: [], recentSends: [] },
+  });
+
+  await db.deleteFrom("households").where("id", "=", alexAndSamsId).execute();
+
+  expect(await repository.find(alexAndSamsId)).toBeUndefined();
+});

@@ -64,12 +64,18 @@ const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
 
 const TopicParams = z.object({ id: TopicId });
 
+const setScheduleStatus: Readonly<Record<MeetingScheduleErrors["set"], number>> = {
+  "household-not-set-up": 404,
+  "too-far-ahead": 422,
+};
+
 const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccurrence"], number>> = {
   "household-not-set-up": 404,
   "no-meeting-schedule": 404,
   "not-an-occurrence": 422,
   "occurrence-over": 422,
   "move-to-past": 422,
+  "too-far-ahead": 422,
   "too-many-changes": 422,
 };
 
@@ -232,19 +238,15 @@ export const buildServer = (
       return MeetingScheduleView.parse(result.value);
     });
 
-    // Sets the recurring Meeting slot, or changes it, and updates the
-    // calendar invite.
     signedIn.put("/meeting-schedule", async (request, reply) => {
       const body = MeetingScheduleSetting.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.scheduling.setScheduleFor(identityOf(request), body.data);
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(setScheduleStatus[result.error]).send({ error: result.error });
       return MeetingScheduleSaved.parse(result.value);
     });
 
-    // Skips or moves the one Meeting the recurrence puts on that date, or
-    // puts it back, and updates the calendar invite.
     signedIn.put("/meeting-schedule/occurrences/:occurrence", async (request, reply) => {
       const params = OccurrenceParams.safeParse(request.params);
       const body = OccurrenceChange.safeParse(request.body);
@@ -261,8 +263,6 @@ export const buildServer = (
       return MeetingScheduleSaved.parse(result.value);
     });
 
-    // Starts a Meeting now, scheduled or not: 201 for a new one, 200 when it
-    // joins the one already in progress.
     signedIn.post("/meetings", async (request, reply) => {
       const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });

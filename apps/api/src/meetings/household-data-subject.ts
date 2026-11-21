@@ -1,20 +1,21 @@
 import { makeFakeClock } from "../clock/fake-clock";
-import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import type {
   ExportSectionContract,
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
+import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { signedInMemberOf } from "../testing/signed-in-member";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings } from "./shell";
 
-// A Household that never held a Meeting exports an empty list.
 export const meetingsExportSection: ExportSectionContract = { empty: [] };
 
-// Meetings' part in deleting and exporting a Household, over whichever
-// repository the test gives it: a linked Member starts a Meeting.
-export const meetingsOwnerSubject = (meetingsRepository: MeetingsRepository): HouseholdDataOwnerSubject => {
-  const householdsRepository = makeFakeHouseholdsRepository();
+export const meetingsOwnerSubject = (repositories: {
+  readonly meetingsRepository: MeetingsRepository;
+  readonly householdsRepository: HouseholdsRepository;
+}): HouseholdDataOwnerSubject => {
+  const { meetingsRepository, householdsRepository } = repositories;
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
@@ -26,9 +27,7 @@ export const meetingsOwnerSubject = (meetingsRepository: MeetingsRepository): Ho
     owner: meetings.householdData,
     keepDataFor: async (household) => {
       await householdsRepository.create(household);
-      const identity = household.members.find((member) => member.identity)?.identity;
-      if (!identity) throw new Error("The Household needs a linked Member to start a Meeting");
-      const started = await meetings.startUnscheduledMeetingFor(identity);
+      const started = await meetings.startUnscheduledMeetingFor(signedInMemberOf(household));
       if (!started.ok) throw new Error(started.error);
     },
     holdsDataFor: async (household) => (await meetingsRepository.allFor(household.id)).length > 0,

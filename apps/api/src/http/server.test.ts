@@ -913,7 +913,6 @@ const everyOtherTuesday = {
   timeZone: "America/New_York",
 };
 
-// Signs Alex in and sets up Alex and Sam's Household, with both emails.
 const alexAndSamSignedIn = async () => {
   const test = makeTestServer();
   const headers = await test.signIn("alex-apple-token");
@@ -973,9 +972,24 @@ describe("/meeting-schedule", () => {
     expect(response.json()).toEqual({ error: "household-not-set-up" });
   });
 
+  it("returns 422 too-far-ahead for a first Meeting more than a year ahead", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({
+      method: "PUT",
+      url: "/meeting-schedule",
+      headers,
+      payload: { ...everyOtherTuesday, startsOn: "9999-12-28" },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({ error: "too-far-ahead" });
+  });
+
   it.each([
     ["every five weeks", { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 5, weekday: "tuesday" } }],
     ["an unknown time zone", { ...everyOtherTuesday, timeZone: "Nowhere/Special" }],
+    ["an offset for a time zone", { ...everyOtherTuesday, timeZone: "+05:30" }],
   ])("returns 400 for a schedule of %s", async (_, payload) => {
     const { server, headers } = await alexAndSamSignedIn();
 

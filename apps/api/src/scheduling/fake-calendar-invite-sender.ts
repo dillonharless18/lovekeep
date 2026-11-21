@@ -1,23 +1,23 @@
 import { err, ok, type MeetingRecurrence } from "@kin/shared";
 import type { CalendarInviteSender } from "./ports";
 
-// An event as it sits in someone's calendar.
 export type CalendarEntry = {
   readonly uid: string;
   readonly sequence: number;
   readonly recurrence: MeetingRecurrence;
 };
 
-// Each email address's calendar, as a calendar app keeps it: a request adds
-// the event or replaces an older one with the same UID, a cancel removes it,
-// and an invite older than the one held changes nothing.
+type Trouble = "outage" | "stall" | { readonly breaks: Error } | undefined;
+
 export const makeFakeCalendarInviteSender = () => {
   const calendars = new Map<string, ReadonlyMap<string, CalendarEntry>>();
-  let outage = false;
+  let trouble: Trouble;
 
   const sender: CalendarInviteSender = {
     send: async (invite) => {
-      if (outage) return err("not-sent");
+      if (trouble === "outage") return err("not-sent");
+      if (trouble === "stall") return new Promise(() => {});
+      if (trouble) throw trouble.breaks;
       for (const { address } of invite.to) {
         const calendar = new Map(calendars.get(address.toLowerCase()));
         const held = calendar.get(invite.uid);
@@ -41,9 +41,14 @@ export const makeFakeCalendarInviteSender = () => {
     calendarOf: (address: string): readonly CalendarEntry[] => [
       ...(calendars.get(address.toLowerCase())?.values() ?? []),
     ],
-    // While on, nothing goes out, as when the email service is down.
     simulateOutage: (on: boolean) => {
-      outage = on;
+      trouble = on ? "outage" : undefined;
+    },
+    simulateStall: () => {
+      trouble = "stall";
+    },
+    simulateBreakage: (error: Error) => {
+      trouble = { breaks: error };
     },
   };
 };

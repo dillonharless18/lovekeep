@@ -1,8 +1,11 @@
+import { DAY_MS, MINUTE_MS, minutesIntoDay } from "./dates";
 import {
   WEEKDAYS,
+  type ChangedOccurrence,
   type LocalDate,
   type LocalTime,
   type MeetingCadence,
+  type MeetingRule,
   type MeetingScheduleSetting,
   type MeetingScheduleView,
   type OccurrenceChange,
@@ -13,47 +16,17 @@ import {
 } from "./meeting-schedule";
 import { err, ok, type Result } from "./result";
 
-// The rules of a Meeting Schedule, as pure functions of the schedule and the
-// time. Shared, so the API and the app's stand-in for it follow one set.
-
-// How long a Meeting is held for, in calendars and in deciding when one is
-// over.
 export const MEETING_LENGTH_MINUTES = 60;
-// How many upcoming Meetings a schedule lists.
 export const UPCOMING_MEETINGS = 8;
-// How many single Meetings may be skipped or moved at once.
 export const MAX_OCCURRENCE_CHANGES = 50;
+export const MAX_DAYS_AHEAD = 366;
 
-// The repeat rule. `firstOn` is its first Meeting, which also sets the rhythm
-// of every-N-weeks Meetings.
-export type MeetingRule = {
-  readonly cadence: MeetingCadence;
-  readonly time: LocalTime;
-  readonly timeZone: TimeZone;
-  readonly firstOn: LocalDate;
-};
-
-// One Meeting skipped or moved, named by the date the rule puts it on.
-export type ChangedOccurrence =
-  | { readonly occurrence: LocalDate; readonly kind: "skipped" }
-  | {
-      readonly occurrence: LocalDate;
-      readonly kind: "moved";
-      readonly date: LocalDate;
-      readonly time: LocalTime;
-    };
-
-// The rule plus its changes to single Meetings, in date order.
 export type MeetingRecurrence = {
   readonly rule: MeetingRule;
   readonly changes: readonly ChangedOccurrence[];
 };
 
-const DAY_MS = 86_400_000;
-const MINUTE_MS = 60_000;
 const MEETING_LENGTH_MS = MEETING_LENGTH_MINUTES * MINUTE_MS;
-
-// --- Local dates, as whole days since 1970-01-01 ---
 
 const daysOf = (date: LocalDate): number => {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
@@ -74,11 +47,8 @@ const weekdayIndex = (weekday: Weekday) => WEEKDAYS.indexOf(weekday);
 
 const later = (a: LocalDate, b: LocalDate) => (a > b ? a : b);
 
-// --- Time zones ---
-
 const offsetFormats = new Map<string, Intl.DateTimeFormat>();
 
-// The zone's offset from UTC at an instant, in minutes (New York in winter: -300).
 export const offsetMinutesAt = (timeZone: TimeZone, instant: Date): number => {
   let format = offsetFormats.get(timeZone);
   if (!format) {
@@ -87,27 +57,19 @@ export const offsetMinutesAt = (timeZone: TimeZone, instant: Date): number => {
   }
   const name = format.formatToParts(instant).find(({ type }) => type === "timeZoneName")?.value;
   const match = name?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
-  if (!match) return 0; // "GMT" itself
+  // Intl writes UTC itself as a bare "GMT".
+  if (!match) return 0;
   const minutes = Number(match[2]) * 60 + Number(match[3]);
   return match[1] === "-" ? -minutes : minutes;
 };
 
-// The day on the zone's calendar at an instant.
 export const localDateOf = (instant: Date, timeZone: TimeZone): LocalDate =>
   new Date(instant.getTime() + offsetMinutesAt(timeZone, instant) * MINUTE_MS)
     .toISOString()
     .slice(0, 10);
 
-const minutesOf = (time: LocalTime) => {
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-};
-
-// The instant a time on the zone's clock happens. A time skipped when the
-// clocks go forward is read with the offset before the change, so it lands
-// that much later; a time that happens twice when they go back is the earlier.
 export const instantOf = (date: LocalDate, time: LocalTime, timeZone: TimeZone): Date => {
-  const asIfUtc = daysOf(date) * DAY_MS + minutesOf(time) * MINUTE_MS;
+  const asIfUtc = daysOf(date) * DAY_MS + minutesIntoDay(time) * MINUTE_MS;
   const before = offsetMinutesAt(timeZone, new Date(asIfUtc - DAY_MS));
   const after = offsetMinutesAt(timeZone, new Date(asIfUtc + DAY_MS));
   const valid = [before, after]
@@ -116,8 +78,6 @@ export const instantOf = (date: LocalDate, time: LocalTime, timeZone: TimeZone):
     .sort((a, b) => a - b);
   return new Date(valid[0] ?? asIfUtc - before * MINUTE_MS);
 };
-
-// --- Occurrences ---
 
 const nthWeekday = (cadence: Extract<MeetingCadence, { kind: "monthly" }>, year: number, month: number) => {
   const target = weekdayIndex(cadence.weekday);
@@ -132,9 +92,7 @@ const nthWeekday = (cadence: Extract<MeetingCadence, { kind: "monthly" }>, year:
   return dateOf(firstDay + ((target - firstWeekday + 7) % 7) + 7 * nth);
 };
 
-// Dates matching the cadence's day, from `from` on, ignoring any rhythm of
-// every-N-weeks: the candidates for a first Meeting.
-function* matchingDays(cadence: MeetingCadence, from: LocalDate): Generator<LocalDate> {
+function* daysOnCadenceWeekday(cadence: MeetingCadence, from: LocalDate): Generator<LocalDate> {
   if (cadence.kind === "every-n-weeks") {
     const ahead = (weekdayIndex(cadence.weekday) - weekdayIndex(weekdayOf(from)) + 7) % 7;
     for (let date = addDays(from, ahead); ; date = addDays(date, 7)) yield date;
@@ -146,11 +104,10 @@ function* matchingDays(cadence: MeetingCadence, from: LocalDate): Generator<Loca
   }
 }
 
-// The rule's Meeting dates, from `from` on.
 function* occurrencesFrom(rule: MeetingRule, from: LocalDate): Generator<LocalDate> {
   const start = later(from, rule.firstOn);
   if (rule.cadence.kind === "monthly") {
-    yield* matchingDays(rule.cadence, start);
+    yield* daysOnCadenceWeekday(rule.cadence, start);
     return;
   }
   const step = 7 * rule.cadence.interval;
@@ -165,7 +122,6 @@ export const isOccurrence = (rule: MeetingRule, date: LocalDate): boolean => {
 
 const endsAfter = (start: Date, now: Date) => start.getTime() + MEETING_LENGTH_MS > now.getTime();
 
-// When a Meeting is held, after any move.
 const heldAt = (rule: MeetingRule, occurrence: LocalDate, change: ChangedOccurrence | undefined) =>
   change?.kind === "moved"
     ? { date: change.date, time: change.time }
@@ -176,8 +132,6 @@ const startOf = (rule: MeetingRule, occurrence: LocalDate, change: ChangedOccurr
   return instantOf(date, time, rule.timeZone);
 };
 
-// A change still matters while either the Meeting it names or the one it
-// moved to isn't over.
 const stillMatters = (rule: MeetingRule, now: Date) => (change: ChangedOccurrence) =>
   endsAfter(instantOf(change.occurrence, rule.time, rule.timeZone), now) ||
   endsAfter(startOf(rule, change.occurrence, change), now);
@@ -185,7 +139,8 @@ const stillMatters = (rule: MeetingRule, now: Date) => (change: ChangedOccurrenc
 const inOrder = (changes: readonly ChangedOccurrence[]) =>
   [...changes].sort((a, b) => (a.occurrence < b.occurrence ? -1 : 1));
 
-// The next Meetings, skipped ones included, in the order they're held.
+const lastDayAllowed = (timeZone: TimeZone, now: Date) => addDays(localDateOf(now, timeZone), MAX_DAYS_AHEAD);
+
 export const upcomingMeetings = (
   recurrence: MeetingRecurrence,
   now: Date,
@@ -193,14 +148,11 @@ export const upcomingMeetings = (
 ): readonly UpcomingMeeting[] => {
   const { rule, changes } = recurrence;
   const changeOn = new Map(changes.map((change) => [change.occurrence, change]));
-  // Yesterday on, so a Meeting running past midnight is still found.
-  const from = addDays(localDateOf(now, rule.timeZone), -1);
+  const yesterday = addDays(localDateOf(now, rule.timeZone), -1);
 
-  // Enough of the rule's own dates that `count` of them are unchanged; every
-  // changed Meeting is considered as well, wherever it was moved to.
   const candidates = new Set<LocalDate>(changes.map(({ occurrence }) => occurrence));
   let unchanged = 0;
-  for (const date of occurrencesFrom(rule, from)) {
+  for (const date of occurrencesFrom(rule, yesterday)) {
     candidates.add(date);
     if (!changeOn.has(date)) unchanged++;
     if (unchanged >= count + 1) break;
@@ -220,14 +172,32 @@ export const upcomingMeetings = (
     .map((meeting) => ({ ...meeting, startsAt: meeting.startsAt.toISOString() }));
 };
 
-// The next Meeting that will be held, if any.
 export const nextMeeting = (recurrence: MeetingRecurrence, now: Date): UpcomingMeeting | undefined =>
   upcomingMeetings(recurrence, now).find(({ status }) => status !== "skipped");
 
-// The first Meeting of a new rule: the first matching day on or after
-// `startsOn` that hasn't started yet. Left out, `startsOn` is the date of the
-// replaced schedule's next Meeting, so a change of time or weekday keeps an
-// every-other-week rhythm; without one, it's today.
+const nextOccurrenceOf = (rule: MeetingRule, now: Date): LocalDate | undefined => {
+  for (const date of occurrencesFrom(rule, addDays(localDateOf(now, rule.timeZone), -1))) {
+    if (instantOf(date, rule.time, rule.timeZone) > now) return date;
+  }
+  return undefined;
+};
+
+const onTheSameWeeks = (anchor: LocalDate, interval: number) => (date: LocalDate) => {
+  const weeks = Math.floor((daysOf(date) - daysOf(anchor)) / 7);
+  return ((weeks % interval) + interval) % interval === 0;
+};
+
+const anyWeek = () => true;
+
+const weeksKeptFrom = (existing: MeetingRecurrence | undefined, setting: MeetingScheduleSetting) => {
+  if (!existing || setting.startsOn !== undefined) return anyWeek;
+  const before = existing.rule.cadence;
+  const after = setting.cadence;
+  if (before.kind !== "every-n-weeks" || after.kind !== "every-n-weeks") return anyWeek;
+  if (before.interval !== after.interval) return anyWeek;
+  return onTheSameWeeks(existing.rule.firstOn, after.interval);
+};
+
 const firstMeetingOf = (input: {
   readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
@@ -237,28 +207,22 @@ const firstMeetingOf = (input: {
   const today = localDateOf(now, setting.timeZone);
   const existingNext = existing && nextOccurrenceOf(existing.rule, now);
   const startsOn = later(setting.startsOn ?? existingNext ?? today, today);
-  for (const date of matchingDays(setting.cadence, startsOn)) {
-    if (instantOf(date, setting.time, setting.timeZone) > now) return date;
+  const onKeptWeeks = weeksKeptFrom(existing, setting);
+  for (const date of daysOnCadenceWeekday(setting.cadence, startsOn)) {
+    if (onKeptWeeks(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
   }
-  throw new Error("Unreachable: matching days never end");
+  throw new Error("Unreachable: days on a weekday never run out");
 };
 
-// The rule's next own date whose Meeting hasn't started, ignoring changes.
-const nextOccurrenceOf = (rule: MeetingRule, now: Date): LocalDate | undefined => {
-  for (const date of occurrencesFrom(rule, addDays(localDateOf(now, rule.timeZone), -1))) {
-    if (instantOf(date, rule.time, rule.timeZone) > now) return date;
-  }
-  return undefined;
-};
-
-// Sets the Household's recurrence, or replaces it. Changes to single Meetings
-// that the new rule still holds, and that aren't over, carry over.
 export const setRecurrence = (input: {
   readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
   readonly now: Date;
-}): MeetingRecurrence => {
+}): Result<MeetingRecurrence, "too-far-ahead"> => {
   const { setting, existing, now } = input;
+  if (setting.startsOn !== undefined && setting.startsOn > lastDayAllowed(setting.timeZone, now)) {
+    return err("too-far-ahead");
+  }
   const rule: MeetingRule = {
     cadence: setting.cadence,
     time: setting.time,
@@ -268,10 +232,9 @@ export const setRecurrence = (input: {
   const changes = (existing?.changes ?? [])
     .filter(({ occurrence }) => isOccurrence(rule, occurrence))
     .filter(stillMatters(rule, now));
-  return { rule, changes: inOrder(changes) };
+  return ok({ rule, changes: inOrder(changes) });
 };
 
-// Skips or moves one Meeting, or puts it back, leaving the rule as it is.
 export const changeOccurrence = (
   recurrence: MeetingRecurrence,
   occurrence: LocalDate,
@@ -279,6 +242,8 @@ export const changeOccurrence = (
   now: Date,
 ): Result<MeetingRecurrence, OccurrenceChangeError> => {
   const { rule, changes } = recurrence;
+  const lastDay = lastDayAllowed(rule.timeZone, now);
+  if (occurrence > lastDay || (change.kind === "move" && change.date > lastDay)) return err("too-far-ahead");
   if (!isOccurrence(rule, occurrence)) return err("not-an-occurrence");
   const current = changes.find((existing) => existing.occurrence === occurrence);
   if (!endsAfter(startOf(rule, occurrence, current), now)) return err("occurrence-over");
@@ -292,7 +257,6 @@ export const changeOccurrence = (
         return { occurrence, kind: "skipped" };
       case "move":
         if (instantOf(change.date, change.time, rule.timeZone) <= now) return "past";
-        // Moved to where the rule puts it anyway: as scheduled.
         if (change.date === occurrence && change.time === rule.time) return undefined;
         return { occurrence, kind: "moved", date: change.date, time: change.time };
     }

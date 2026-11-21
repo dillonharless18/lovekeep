@@ -6,18 +6,12 @@ import { toICalendar } from "./icalendar";
 import { inviteEmail } from "./invite-email";
 import type { CalendarInviteSender } from "./ports";
 
-// How long one invite may take, from the send to Azure settling it, before
-// it counts as not sent. The request that changed the schedule waits on it.
 const SEND_TIMEOUT_MS = 15_000;
 const POLL_INTERVAL_MS = 1_000;
 
 export type AzureCalendarInviteSenderConfig = {
-  // The Communication Services resource's connection string.
   readonly connectionString: string;
-  // The MailFrom address of a domain connected to the resource. Azure's
-  // managed test domain looks like DoNotReply@<guid>.azurecomm.net.
   readonly senderAddress: string;
-  // For tests only: a stand-in for the network.
   readonly httpClient?: HttpClient;
   readonly timeoutMs?: number;
   readonly pollIntervalMs?: number;
@@ -33,7 +27,6 @@ const toMessage = (invite: CalendarInvite, senderAddress: string): EmailMessage 
     attachments: [
       { name: "kin-meetings.ics", contentType: "text/calendar", contentInBase64: Buffer.from(ics).toString("base64") },
     ],
-    // No tracking pixels or rewritten links in Kin's emails.
     disableUserEngagementTracking: true,
   };
 };
@@ -41,10 +34,16 @@ const toMessage = (invite: CalendarInvite, senderAddress: string): EmailMessage 
 const isTimeout = (error: unknown) =>
   error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 
-// Sends the invite as one email to all its recipients through Azure
-// Communication Services Email, with Kin's own .ics attached. Failures the
-// service reports, or a send that doesn't settle in time, are "not-sent"; the
-// log gets the reason but no addresses.
+// @azure/core-lro reports an operation Azure failed as a plain Error whose
+// message starts this way, followed by the service's code and message.
+const isFailedOperation = (error: unknown) =>
+  error instanceof Error && error.message.startsWith("The long-running operation has failed");
+
+const notSent = (code: string | undefined) => {
+  console.error(`Calendar invite not sent: ${code ?? "unknown"}`);
+  return err("not-sent" as const);
+};
+
 export const makeAzureCalendarInviteSender = (config: AzureCalendarInviteSenderConfig): CalendarInviteSender => {
   const client = new EmailClient(config.connectionString, {
     ...(config.httpClient ? { httpClient: config.httpClient } : {}),
@@ -61,24 +60,11 @@ export const makeAzureCalendarInviteSender = (config: AzureCalendarInviteSenderC
           updateIntervalInMs: pollIntervalMs,
         });
         const result = await poller.pollUntilDone({ abortSignal });
-        if (result.status === KnownEmailSendStatus.Succeeded) return ok(undefined);
-        console.error(`Calendar invite not sent: ${result.status} ${result.error?.code ?? ""}`);
-        return err("not-sent");
+        return result.status === KnownEmailSendStatus.Succeeded ? ok(undefined) : notSent(result.error?.code);
       } catch (error) {
-        if (isRestError(error)) {
-          console.error(`Calendar invite not sent: ${error.statusCode ?? ""} ${error.code ?? ""}`);
-          return err("not-sent");
-        }
-        if (isTimeout(error) || abortSignal.aborted) {
-          console.error("Calendar invite not sent: timed out");
-          return err("not-sent");
-        }
-        // The poller (@azure/core-lro) reports a send Azure failed as this
-        // error, with the service's code and message after it.
-        if (error instanceof Error && error.message.startsWith("The long-running operation has failed")) {
-          console.error(`Calendar invite not sent: ${error.message}`);
-          return err("not-sent");
-        }
+        if (isRestError(error)) return notSent(error.code ?? String(error.statusCode ?? ""));
+        if (isTimeout(error) || abortSignal.aborted) return notSent("timeout");
+        if (isFailedOperation(error)) return notSent("operation-failed");
         throw error;
       }
     },

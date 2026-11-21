@@ -3,6 +3,7 @@ import type { MeetingScheduleSetting } from "./meeting-schedule";
 import {
   changeOccurrence,
   instantOf,
+  MAX_DAYS_AHEAD,
   MAX_OCCURRENCE_CHANGES,
   nextMeeting,
   setRecurrence,
@@ -10,7 +11,6 @@ import {
   type MeetingRecurrence,
 } from "./meeting-schedule-rules";
 
-// A Friday, noon in New York.
 const now = new Date("2026-11-20T17:00:00Z");
 const newYork = "America/New_York";
 
@@ -20,8 +20,11 @@ const everyOtherTuesday: MeetingScheduleSetting = {
   timeZone: newYork,
 };
 
-const set = (setting: MeetingScheduleSetting, at = now, existing?: MeetingRecurrence) =>
-  setRecurrence({ existing, setting, now: at });
+const set = (setting: MeetingScheduleSetting, at = now, existing?: MeetingRecurrence) => {
+  const result = setRecurrence({ existing, setting, now: at });
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+};
 
 const datesOf = (recurrence: MeetingRecurrence, at = now) =>
   upcomingMeetings(recurrence, at).map(({ date }) => date);
@@ -90,6 +93,52 @@ describe("setRecurrence and upcomingMeetings", () => {
     const replaced = set({ ...everyOtherTuesday, time: "20:00" }, afterFirst, existing);
 
     expect(replaced.rule.firstOn).toBe("2026-12-08");
+  });
+
+  it("keeps the every-other-week rhythm when the new time has already passed today", () => {
+    const existing = set({ ...everyOtherTuesday, startsOn: "2026-11-24" });
+    const halfAnHourBeforeTheMeeting = new Date("2026-12-08T23:30:00Z");
+
+    const replaced = set({ ...everyOtherTuesday, time: "18:00" }, halfAnHourBeforeTheMeeting, existing);
+
+    expect(replaced.rule.firstOn).toBe("2026-12-22");
+  });
+
+  it("keeps the rhythm when the weekday changes", () => {
+    const existing = set(everyOtherTuesday);
+
+    const thursdays = set(
+      { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 2, weekday: "thursday" } },
+      new Date("2026-11-25T12:00:00Z"),
+      existing,
+    );
+
+    expect(thursdays.rule.firstOn).toBe("2026-12-10");
+  });
+
+  it("starts afresh, on the next matching day, when the interval changes", () => {
+    const existing = set({ ...everyOtherTuesday, startsOn: "2026-11-24" });
+    const halfAnHourBeforeTheMeeting = new Date("2026-12-08T23:30:00Z");
+
+    const everyThirdWeek = set(
+      { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 3, weekday: "tuesday" }, time: "18:00" },
+      halfAnHourBeforeTheMeeting,
+      existing,
+    );
+
+    expect(everyThirdWeek.rule.firstOn).toBe("2026-12-15");
+  });
+
+  it("refuses a first Meeting more than a year ahead", () => {
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "2027-11-22" }, now })).toEqual({
+      ok: false,
+      error: "too-far-ahead",
+    });
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "9999-12-28" }, now })).toEqual({
+      ok: false,
+      error: "too-far-ahead",
+    });
+    expect(MAX_DAYS_AHEAD).toBe(366);
   });
 
   it("keeps the changes to Meetings the new recurrence still holds, and drops the rest", () => {
@@ -171,9 +220,17 @@ describe("changeOccurrence", () => {
     ).toEqual({ ok: false, error: "move-to-past" });
   });
 
+  it("refuses a Meeting, or a move, more than a year ahead", () => {
+    expect(changeOccurrence(recurrence, "9999-12-28", { kind: "skip" }, now)).toEqual({ ok: false, error: "too-far-ahead" });
+    expect(
+      changeOccurrence(recurrence, "2026-12-08", { kind: "move", date: "2027-11-22", time: "19:00" }, now),
+    ).toEqual({ ok: false, error: "too-far-ahead" });
+  });
+
   it("refuses more than a set number of changes at once", () => {
-    let many = recurrence;
-    const occurrences = upcomingMeetings(recurrence, now, MAX_OCCURRENCE_CHANGES + 1).map(({ occurrence }) => occurrence);
+    const weekly = set({ ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" } });
+    let many = weekly;
+    const occurrences = upcomingMeetings(weekly, now, MAX_OCCURRENCE_CHANGES + 1).map(({ occurrence }) => occurrence);
     for (const occurrence of occurrences.slice(0, MAX_OCCURRENCE_CHANGES)) {
       many = changed(many, occurrence, { kind: "skip" });
     }

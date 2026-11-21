@@ -1,5 +1,5 @@
 import { HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -8,7 +8,6 @@ import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
 import { makeScheduling } from "./shell";
 
-// A Friday, noon in New York.
 const now = new Date("2026-11-20T17:00:00Z");
 const alex: Identity = { provider: "apple", subject: "apple-alex" };
 const jordan: Identity = { provider: "apple", subject: "apple-jordan" };
@@ -194,13 +193,55 @@ describe("householdData", () => {
     expect(calendars.calendarOf("riley@example.com")).toHaveLength(1);
   });
 
-  it("still deletes the schedule when the cancel can't go out", async () => {
+  it.each([
+    ["can't go out", (calendars: ReturnType<typeof setUp>["calendars"]) => calendars.simulateOutage(true)],
+    ["never settles", (calendars: ReturnType<typeof setUp>["calendars"]) => calendars.simulateStall()],
+    [
+      "breaks in a way the adapter doesn't know",
+      (calendars: ReturnType<typeof setUp>["calendars"]) => calendars.simulateBreakage(new Error("socket hang up")),
+    ],
+  ])("deletes the schedule without waiting when the cancel %s", async (_, trouble) => {
     const { scheduling, calendars } = setUp();
     await scheduling.setScheduleFor(alex, everyOtherTuesday);
-    calendars.simulateOutage(true);
+    trouble(calendars);
 
     await scheduling.householdData.deleteHouseholdData(alexAndSam);
 
     expect(await scheduling.getScheduleFor(alex)).toEqual({ ok: false, error: "no-meeting-schedule" });
+  });
+});
+
+describe("the daily invite budget", () => {
+  it("keeps changing the schedule but stops sending invites once the day's budget is spent", async () => {
+    const { scheduling, calendars } = setUp();
+    const saves = [];
+    for (let i = 0; i < 11; i++) {
+      saves.push(valueOf(await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, time: `${10 + i}:00` })));
+    }
+
+    expect(saves.slice(0, 10).map(({ invites }) => invites)).toEqual(Array(10).fill("sent"));
+    expect(saves[10]?.invites).toBe("over-budget");
+    expect(saves[10]?.schedule.time).toBe("20:00");
+    expect(calendars.calendarOf("sam@example.com")[0]?.recurrence.rule.time).toBe("19:00");
+  });
+
+  it("sends again a day later", async () => {
+    const { scheduling, clock } = setUp();
+    for (let i = 0; i < 11; i++) await scheduling.setScheduleFor(alex, everyOtherTuesday);
+
+    clock.set(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+
+    expect(valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday)).invites).toBe("sent");
+  });
+});
+
+describe("dates far ahead", () => {
+  it("refuses a first Meeting more than a year ahead", async () => {
+    const { scheduling } = setUp();
+
+    expect(await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, startsOn: "9999-12-28" })).toEqual({
+      ok: false,
+      error: "too-far-ahead",
+    });
   });
 });

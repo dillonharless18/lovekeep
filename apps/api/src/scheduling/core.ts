@@ -1,4 +1,5 @@
 import {
+  DAY_MS,
   nextMeeting,
   type HouseholdId,
   type InviteDelivery,
@@ -10,47 +11,65 @@ import {
 } from "@kin/shared";
 import type { Household } from "../households/core";
 
-// A Member the calendar invite goes to.
+export const INVITE_RECIPIENTS_PER_DAY = 20;
+
 export type InviteRecipient = {
   readonly address: string;
   readonly name: string;
 };
 
-// The Household's Meeting Schedule: its recurrence, and the calendar invite
-// that carries it. Each invite sent has a higher sequence than the last, so a
-// calendar replaces the event rather than adding another.
+export type InviteSend = {
+  readonly at: Date;
+  readonly recipients: number;
+};
+
 export type MeetingSchedule = {
   readonly householdId: HouseholdId;
   readonly recurrence: MeetingRecurrence;
   readonly invite: {
     readonly sequence: number;
-    // The Members holding the invite, as of the last one sent.
     readonly holders: readonly InviteRecipient[];
+    readonly recentSends: readonly InviteSend[];
   };
 };
 
-// One email with an iCalendar invite: a request adds or updates the
-// recurring event in each recipient's calendar; a cancel removes it.
 export type CalendarInvite = {
   readonly method: "request" | "cancel";
-  // The same for every invite of a Household's schedule.
   readonly uid: string;
   readonly sequence: number;
   readonly recurrence: MeetingRecurrence;
   readonly to: readonly InviteRecipient[];
   readonly language: Language;
   readonly sentAt: Date;
-  // For the email's text: the next Meeting, if there is one.
   readonly next?: UpcomingMeeting;
+};
+
+export type ScheduleInvites = {
+  readonly request?: CalendarInvite;
+  readonly cancel?: CalendarInvite;
+};
+
+export type InvitePlan = { readonly kind: "send"; readonly invites: ScheduleInvites } | { readonly kind: "over-budget" };
+
+export type SendResults = {
+  readonly request?: Result<void, "not-sent">;
+  readonly cancel?: Result<void, "not-sent">;
 };
 
 export const inviteUidFor = (householdId: HouseholdId) => `meeting-schedule-${householdId}@kin`;
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-// Every Member with an email, in the Household's order.
+const includes = (recipients: readonly InviteRecipient[], { address }: InviteRecipient) =>
+  recipients.some((recipient) => sameAddress(recipient.address, address));
+
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
   household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
+
+const nextSequence = (existing: MeetingSchedule | undefined) => (existing ? existing.invite.sequence + 1 : 0);
+
+const sendsInTheLastDay = (sends: readonly InviteSend[], now: Date) =>
+  sends.filter(({ at }) => now.getTime() - at.getTime() < DAY_MS);
 
 const inviteOf = (input: {
   readonly method: CalendarInvite["method"];
@@ -73,37 +92,81 @@ const inviteOf = (input: {
   };
 };
 
-// What a change to the recurrence comes to: the schedule to keep, and the
-// invites to send. Every Member with an email gets the updated invite; anyone
-// who held it but has no email in the Household any more gets a cancel.
-export type ScheduleChange = {
-  readonly schedule: MeetingSchedule;
-  readonly invites: readonly CalendarInvite[];
-};
+const recipientCount = ({ request, cancel }: ScheduleInvites) =>
+  (request?.to.length ?? 0) + (cancel?.to.length ?? 0);
 
-export const afterRecurrenceChanged = (input: {
+export const invitesFor = (input: {
   readonly household: Household;
   readonly existing: MeetingSchedule | undefined;
   readonly recurrence: MeetingRecurrence;
   readonly now: Date;
-}): ScheduleChange => {
+}): InvitePlan => {
   const { household, existing, recurrence, now } = input;
   const recipients = recipientsOf(household);
-  const dropped = (existing?.invite.holders ?? []).filter(
-    (holder) => !recipients.some(({ address }) => sameAddress(address, holder.address)),
+  const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
+  const sequence = nextSequence(existing);
+  const inviteTo = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
+    to.length > 0 ? inviteOf({ method, household, recurrence, sequence, to, now }) : undefined;
+  const request = inviteTo("request", recipients);
+  const cancel = inviteTo("cancel", dropped);
+  const invites: ScheduleInvites = { ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
+
+  const usedToday = sendsInTheLastDay(existing?.invite.recentSends ?? [], now).reduce(
+    (total, { recipients: count }) => total + count,
+    0,
   );
-  const sequence = existing ? existing.invite.sequence + 1 : 0;
-  const send = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
-    to.length > 0 ? [inviteOf({ method, household, recurrence, sequence, to, now })] : [];
+  return usedToday + recipientCount(invites) > INVITE_RECIPIENTS_PER_DAY
+    ? { kind: "over-budget" }
+    : { kind: "send", invites };
+};
+
+const holdersAfter = (
+  before: readonly InviteRecipient[],
+  invites: ScheduleInvites,
+  sent: SendResults,
+): readonly InviteRecipient[] => {
+  const withRequest =
+    invites.request && sent.request?.ok
+      ? [...invites.request.to, ...before.filter((holder) => !includes(invites.request?.to ?? [], holder))]
+      : before;
+  return invites.cancel && sent.cancel?.ok
+    ? withRequest.filter((holder) => !includes(invites.cancel?.to ?? [], holder))
+    : withRequest;
+};
+
+const deliveryOf = (plan: InvitePlan, sent: SendResults): InviteDelivery => {
+  if (plan.kind === "over-budget") return "over-budget";
+  if (!plan.invites.request) return "no-recipients";
+  return sent.request?.ok ? "sent" : "not-sent";
+};
+
+export const afterInvitesSent = (input: {
+  readonly household: Household;
+  readonly existing: MeetingSchedule | undefined;
+  readonly recurrence: MeetingRecurrence;
+  readonly plan: InvitePlan;
+  readonly sent: SendResults;
+  readonly now: Date;
+}): { readonly schedule: MeetingSchedule; readonly delivery: InviteDelivery } => {
+  const { household, existing, recurrence, plan, sent, now } = input;
+  const before = existing?.invite.holders ?? [];
+  const recentSends = sendsInTheLastDay(existing?.invite.recentSends ?? [], now);
+  const attempted = plan.kind === "send" ? recipientCount(plan.invites) : 0;
 
   return {
-    schedule: { householdId: household.id, recurrence, invite: { sequence, holders: recipients } },
-    invites: [...send("request", recipients), ...send("cancel", dropped)],
+    schedule: {
+      householdId: household.id,
+      recurrence,
+      invite: {
+        sequence: nextSequence(existing),
+        holders: plan.kind === "send" ? holdersAfter(before, plan.invites, sent) : before,
+        recentSends: attempted > 0 ? [...recentSends, { at: now, recipients: attempted }] : recentSends,
+      },
+    },
+    delivery: deliveryOf(plan, sent),
   };
 };
 
-// When the Household is deleted, everyone holding the invite gets a cancel,
-// so its Meetings leave their calendars too.
 export const cancellationOnDeletion = (
   schedule: MeetingSchedule,
   household: Household,
@@ -120,17 +183,6 @@ export const cancellationOnDeletion = (
       })
     : undefined;
 
-// Whether the invites for a change went out: the request matters, since it
-// reaches the Members the Household has now.
-export const deliveryOf = (
-  invites: readonly CalendarInvite[],
-  results: readonly Result<void, "not-sent">[],
-): InviteDelivery => {
-  if (invites.length === 0) return "no-recipients";
-  return results.every(({ ok }) => ok) ? "sent" : "not-sent";
-};
-
-// The schedule's export section: everything kept for it.
 export const toScheduleExport = (schedule: MeetingSchedule): JsonValue => ({
   cadence: schedule.recurrence.rule.cadence,
   time: schedule.recurrence.rule.time,
@@ -140,5 +192,6 @@ export const toScheduleExport = (schedule: MeetingSchedule): JsonValue => ({
   invite: {
     sequence: schedule.invite.sequence,
     sentTo: schedule.invite.holders.map(({ address, name }) => ({ address, name })),
+    recentSends: schedule.invite.recentSends.map(({ at, recipients }) => ({ at: at.toISOString(), recipients })),
   },
 });
