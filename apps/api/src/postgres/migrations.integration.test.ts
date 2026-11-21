@@ -4,6 +4,7 @@ import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
 
 let container: StartedPostgreSqlContainer;
@@ -144,6 +145,40 @@ describe("migration 202611211600-household-time-zone", () => {
 
     await migrateTo(db, "202611211150-important-dates");
     await expect(withoutAZone.execute(db)).resolves.toBeDefined();
+  });
+});
+
+describe("migration 202611211610-invite-time-zone", () => {
+  it("records each schedule's invite as sent in the zone its stored rule carries", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211600-household-time-zone");
+    await sql`insert into households (id, language, time_zone) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en', 'Europe/London')`.execute(db);
+    const rule = {
+      cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+      time: "19:00",
+      timeZone: "Europe/London",
+      firstOn: "2026-11-24",
+    };
+    const holders = [{ address: "sam@example.com", name: "Sam" }];
+    await sql`insert into meeting_schedules
+      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', ${JSON.stringify(rule)}, '[]', 3, ${JSON.stringify(holders)}, true)`.execute(
+      db,
+    );
+
+    await migrateToLatest(db);
+
+    expect(
+      await makePostgresMeetingSchedulesRepository(db).find(HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f")),
+    ).toEqual({
+      householdId: "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f",
+      recurrence: {
+        rule: { cadence: rule.cadence, time: "19:00", firstOn: "2026-11-24" },
+        changes: [],
+      },
+      invite: { sequence: 3, holders, upToDate: true, timeZone: "Europe/London" },
+    });
   });
 });
 

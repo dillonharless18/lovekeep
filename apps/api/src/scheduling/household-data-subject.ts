@@ -33,7 +33,6 @@ export const meetingScheduleOwnerSubject = (repositories: {
       const saved = await scheduling.setScheduleFor(signedInMemberOf(household), {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
-        timeZone: "America/New_York",
       });
       if (!saved.ok) throw new Error(saved.error);
     },

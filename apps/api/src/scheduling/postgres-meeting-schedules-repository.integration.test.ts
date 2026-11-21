@@ -92,6 +92,7 @@ it("deletes a schedule it can no longer read, with nothing to cancel", async () 
       invite_sequence: 0,
       invite_holders: "[]",
       invite_up_to_date: false,
+      invite_time_zone: "America/New_York",
     })
     .execute();
   const repository = makePostgresMeetingSchedulesRepository(db);
@@ -109,15 +110,37 @@ it("goes when its Household goes, whatever wrote it", async () => {
       rule: {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
-        timeZone: "America/New_York",
         firstOn: "2026-11-24",
       },
       changes: [],
     },
-    invite: { sequence: 0, holders: [], upToDate: false },
+    invite: { sequence: 0, holders: [], upToDate: false, timeZone: "America/New_York" },
   });
 
   await db.deleteFrom("households").where("id", "=", alexAndSamsId).execute();
 
   expect(await repository.find(alexAndSamsId)).toBeUndefined();
+});
+
+// Reads the table directly: the zone's copy in the stored rule is there only
+// for code from before the zone moved, which reads the column itself.
+it("still writes the invite's zone into the stored rule, for a rollback to code that reads it there", async () => {
+  await withHouseholdsOnly();
+  const repository = makePostgresMeetingSchedulesRepository(db);
+  await repository.save({
+    householdId: alexAndSamsId,
+    recurrence: {
+      rule: { cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" }, time: "19:00", firstOn: "2026-11-24" },
+      changes: [],
+    },
+    invite: { sequence: 0, holders: [], upToDate: false, timeZone: "Europe/London" },
+  });
+
+  const row = await db
+    .selectFrom("meeting_schedules")
+    .select("rule")
+    .where("household_id", "=", alexAndSamsId)
+    .executeTakeFirst();
+
+  expect(row?.rule).toMatchObject({ timeZone: "Europe/London" });
 });

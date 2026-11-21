@@ -258,7 +258,6 @@ export const describeKinApi = (
       const everyTuesday = {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
-        timeZone: "America/New_York",
       } as const;
 
       const withSchedule = async () => {
@@ -269,11 +268,11 @@ export const describeKinApi = (
         return { sessionToken, saved: saved.value };
       };
 
-      it("holds a new schedule in the Household's zone, whatever zone the setting names", async () => {
+      it("holds the schedule in the Household's zone", async () => {
         const sessionToken = await signIn();
         await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, timeZone: "Europe/London" });
 
-        const saved = await subject.api.setMeetingSchedule(sessionToken, { ...everyTuesday, timeZone: "Asia/Tokyo" });
+        const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
 
         expect(saved.ok && saved.value.schedule.timeZone).toBe("Europe/London");
       });

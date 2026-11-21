@@ -34,8 +34,8 @@ const repeatRule = (cadence: MeetingCadence) =>
 const localDateTime = (date: LocalDate, time: LocalTime) =>
   `${date.replaceAll("-", "")}T${time.replace(":", "")}00`;
 
-const onClock = (rule: MeetingRule, date: LocalDate, time: LocalTime) =>
-  `TZID=${rule.timeZone}:${localDateTime(date, time)}`;
+const onClock = (timeZone: TimeZone, date: LocalDate, time: LocalTime) =>
+  `TZID=${timeZone}:${localDateTime(date, time)}`;
 
 const utcStamp = (instant: Date) =>
   `${instant.toISOString().slice(0, 19).replaceAll("-", "").replaceAll(":", "")}Z`;
@@ -103,10 +103,10 @@ const observance = ({ at, from, to }: Transition) => {
 
 // RFC 5545 §3.6.5: an observance applies only after its DTSTART, so the
 // observances start the year before the first Meeting.
-const timeZoneComponent = (rule: MeetingRule) => {
+const timeZoneComponent = (rule: MeetingRule, timeZone: TimeZone) => {
   const year = Number(rule.firstOn.slice(0, 4)) - 1;
-  const transitions = transitionsIn(rule.timeZone, year);
-  const offset = offsetMinutesAt(rule.timeZone, new Date(Date.UTC(year, 0, 1)));
+  const transitions = transitionsIn(timeZone, year);
+  const offset = offsetMinutesAt(timeZone, new Date(Date.UTC(year, 0, 1)));
   const observances =
     transitions.length > 0
       ? transitions.flatMap(observance)
@@ -117,7 +117,7 @@ const timeZoneComponent = (rule: MeetingRule) => {
           `TZOFFSETTO:${offsetText(offset)}`,
           "END:STANDARD",
         ];
-  return ["BEGIN:VTIMEZONE", `TZID:${rule.timeZone}`, ...observances, "END:VTIMEZONE"];
+  return ["BEGIN:VTIMEZONE", `TZID:${timeZone}`, ...observances, "END:VTIMEZONE"];
 };
 
 // RFC 5545 §3.1: lines fold after 75 octets. Folding between characters keeps
@@ -143,6 +143,7 @@ const fold = (line: string) => {
 
 export const toICalendar = (invite: CalendarInvite, options: { readonly organizer: string }): string => {
   const { rule, changes } = invite.recurrence;
+  const { timeZone } = invite;
   const strings = translations[invite.language].calendarInvite;
   const cancelled = invite.method === "cancel";
 
@@ -164,12 +165,12 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
   const series = [
     "BEGIN:VEVENT",
     ...common,
-    `DTSTART;${onClock(rule, rule.firstOn, rule.time)}`,
+    `DTSTART;${onClock(timeZone, rule.firstOn, rule.time)}`,
     ...details,
     repeatRule(rule.cadence),
     ...changes
       .filter(({ kind }) => kind === "skipped")
-      .map(({ occurrence }) => `EXDATE;${onClock(rule, occurrence, rule.time)}`),
+      .map(({ occurrence }) => `EXDATE;${onClock(timeZone, occurrence, rule.time)}`),
     ...people,
     "END:VEVENT",
   ];
@@ -181,8 +182,8 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
           ? [
               "BEGIN:VEVENT",
               ...common,
-              `RECURRENCE-ID;${onClock(rule, change.occurrence, rule.time)}`,
-              `DTSTART;${onClock(rule, change.date, change.time)}`,
+              `RECURRENCE-ID;${onClock(timeZone, change.occurrence, rule.time)}`,
+              `DTSTART;${onClock(timeZone, change.date, change.time)}`,
               ...details,
               ...people,
               "END:VEVENT",
@@ -196,7 +197,7 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
     "PRODID:-//Kin//Meeting Schedule//EN",
     "CALSCALE:GREGORIAN",
     `METHOD:${cancelled ? "CANCEL" : "REQUEST"}`,
-    ...timeZoneComponent(rule),
+    ...timeZoneComponent(rule, timeZone),
     ...series,
     ...moved,
     "END:VCALENDAR",

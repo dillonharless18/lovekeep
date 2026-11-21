@@ -1,4 +1,4 @@
-import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok } from "@kin/shared";
+import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok, TimeZone } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
@@ -15,6 +15,7 @@ const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSche
     sequence: row.invite_sequence,
     holders: Holders.parse(row.invite_holders),
     upToDate: row.invite_up_to_date,
+    timeZone: TimeZone.parse(row.invite_time_zone),
   },
 });
 
@@ -40,11 +41,12 @@ export const makePostgresMeetingSchedulesRepository = (
 
   save: async (schedule) => {
     const columns = {
-      rule: JSON.stringify(schedule.recurrence.rule),
+      rule: JSON.stringify({ ...schedule.recurrence.rule, timeZone: schedule.invite.timeZone }),
       changes: JSON.stringify(schedule.recurrence.changes),
       invite_sequence: schedule.invite.sequence,
       invite_holders: JSON.stringify(schedule.invite.holders),
       invite_up_to_date: schedule.invite.upToDate,
+      invite_time_zone: schedule.invite.timeZone,
     };
     try {
       await db

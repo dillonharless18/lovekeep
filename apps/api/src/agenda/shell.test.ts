@@ -81,7 +81,6 @@ describe("previewAgendaFor", () => {
     await scheduling.setScheduleFor(alex, {
       cadence: { kind: "every-n-weeks", interval: 1, weekday: "sunday" },
       time: "19:00",
-      timeZone: "America/New_York",
     });
     await add(alex, "Plan a weekend away");
     await add(sam, "Daycare costs");

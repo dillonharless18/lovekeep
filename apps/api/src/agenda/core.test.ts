@@ -10,6 +10,7 @@ const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 
 const fridayMorning = new Date("2026-11-20T09:30:00.000Z");
+const newYork = "America/New_York";
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
 
 const topic = (n: number, fields: Partial<Topic>): Topic => ({
@@ -32,7 +33,7 @@ const sundayEvenings = recurrenceOf(
   {
     cadence: { kind: "every-n-weeks", interval: 1, weekday: "sunday" },
     time: "19:00",
-    timeZone: "America/New_York",
+    timeZone: newYork,
     startsOn: "2026-11-22",
   },
   fridayMorning,
@@ -57,6 +58,7 @@ describe("buildAgenda", () => {
       topics: [daycare, weekendAway],
       inProgress: undefined,
       recurrence: sundayEvenings,
+      timeZone: newYork,
       now: fridayMorning,
     });
 
@@ -80,6 +82,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       inProgress: undefined,
       recurrence: sundayEvenings,
+      timeZone: newYork,
       now: fridayMorning,
     });
 
@@ -100,6 +103,7 @@ describe("buildAgenda", () => {
       topics: [weekendAway, addedDuring],
       inProgress,
       recurrence: sundayEvenings,
+      timeZone: newYork,
       now: fridayMorning,
     });
 
@@ -112,6 +116,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       inProgress,
       recurrence: sundayEvenings,
+      timeZone: newYork,
       now: fridayMorning,
     });
 
@@ -130,11 +135,29 @@ describe("buildAgenda", () => {
       topics: inbox,
       inProgress: undefined,
       recurrence: undefined,
+      timeZone: newYork,
       now: fridayMorning,
     });
 
     expect(agenda.meeting).toEqual({ kind: "unscheduled" });
     expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Alex's birthday surprise"]);
+  });
+
+  it("gives the next Meeting at its local time in the Household's zone", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [],
+      inProgress: undefined,
+      recurrence: sundayEvenings,
+      timeZone: "Europe/London",
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toEqual({
+      kind: "scheduled",
+      startsAt: "2026-11-22T19:00:00.000Z",
+      timeZone: "Europe/London",
+    });
   });
 
   it("previews the Meeting after a skipped one", () => {
@@ -148,6 +171,7 @@ describe("buildAgenda", () => {
       topics: [],
       inProgress: undefined,
       recurrence: skipped,
+      timeZone: newYork,
       now: fridayMorning,
     });
 

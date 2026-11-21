@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DAY_MS, MINUTE_MS } from "./dates";
 import type { MeetingCadence, MeetingScheduleSetting, Weekday, WeekOfMonth } from "./meeting-schedule";
+import type { TimeZone } from "./time-zones";
 import {
   changeOccurrence,
   instantOf,
@@ -15,28 +16,30 @@ import {
 const now = new Date("2026-11-20T17:00:00Z");
 const newYork = "America/New_York";
 
-const everyOtherTuesday: MeetingScheduleSetting = {
+type SettingInZone = MeetingScheduleSetting & { readonly timeZone: TimeZone };
+
+const everyOtherTuesday: SettingInZone = {
   cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
   time: "19:00",
   timeZone: newYork,
 };
 
-const set = (setting: MeetingScheduleSetting, at = now, existing?: MeetingRecurrence) => {
-  const result = setRecurrence({ existing, setting, now: at });
+const set = ({ timeZone, ...setting }: SettingInZone, at = now, existing?: MeetingRecurrence) => {
+  const result = setRecurrence({ existing, setting, timeZone, now: at });
   if (!result.ok) throw new Error(result.error);
   return result.value;
 };
 
 const datesOf = (recurrence: MeetingRecurrence, at = now) =>
-  upcomingMeetings(recurrence, at).map(({ date }) => date);
+  upcomingMeetings(recurrence, newYork, at).map(({ date }) => date);
 
 const changed = (
   recurrence: MeetingRecurrence,
   occurrence: string,
-  change: Parameters<typeof changeOccurrence>[2],
+  change: Parameters<typeof changeOccurrence>[3],
   at = now,
 ) => {
-  const result = changeOccurrence(recurrence, occurrence, change, at);
+  const result = changeOccurrence(recurrence, newYork, occurrence, change, at);
   if (!result.ok) throw new Error(result.error);
   return result.value;
 };
@@ -46,7 +49,7 @@ describe("setRecurrence and upcomingMeetings", () => {
     const recurrence = set(everyOtherTuesday);
 
     expect(recurrence.rule.firstOn).toBe("2026-11-24");
-    expect(upcomingMeetings(recurrence, now).slice(0, 3)).toEqual([
+    expect(upcomingMeetings(recurrence, newYork, now).slice(0, 3)).toEqual([
       { occurrence: "2026-11-24", date: "2026-11-24", time: "19:00", startsAt: "2026-11-25T00:00:00.000Z", status: "scheduled" },
       { occurrence: "2026-12-08", date: "2026-12-08", time: "19:00", startsAt: "2026-12-09T00:00:00.000Z", status: "scheduled" },
       { occurrence: "2026-12-22", date: "2026-12-22", time: "19:00", startsAt: "2026-12-23T00:00:00.000Z", status: "scheduled" },
@@ -59,9 +62,19 @@ describe("setRecurrence and upcomingMeetings", () => {
       new Date("2027-03-01T12:00:00Z"),
     );
 
-    const [beforeChange, afterChange] = upcomingMeetings(recurrence, new Date("2027-03-01T12:00:00Z"));
+    const [beforeChange, afterChange] = upcomingMeetings(recurrence, newYork, new Date("2027-03-01T12:00:00Z"));
     expect(beforeChange?.startsAt).toBe("2027-03-07T15:00:00.000Z");
     expect(afterChange?.startsAt).toBe("2027-03-14T14:00:00.000Z");
+  });
+
+  it("holds the same local dates and times in whatever zone it's read in, at that zone's instants", () => {
+    const recurrence = set(everyOtherTuesday);
+
+    const [inNewYork] = upcomingMeetings(recurrence, newYork, now);
+    const [inLondon] = upcomingMeetings(recurrence, "Europe/London", now);
+
+    expect(inNewYork).toMatchObject({ date: "2026-11-24", time: "19:00", startsAt: "2026-11-25T00:00:00.000Z" });
+    expect(inLondon).toMatchObject({ date: "2026-11-24", time: "19:00", startsAt: "2026-11-24T19:00:00.000Z" });
   });
 
   it("holds monthly Meetings on the first Sunday", () => {
@@ -165,11 +178,11 @@ describe("setRecurrence and upcomingMeetings", () => {
   });
 
   it("refuses a first Meeting more than a year ahead", () => {
-    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "2027-11-22" }, now })).toEqual({
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "2027-11-22" }, timeZone: newYork, now })).toEqual({
       ok: false,
       error: "too-far-ahead",
     });
-    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "9999-12-28" }, now })).toEqual({
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: "9999-12-28" }, timeZone: newYork, now })).toEqual({
       ok: false,
       error: "too-far-ahead",
     });
@@ -179,7 +192,7 @@ describe("setRecurrence and upcomingMeetings", () => {
   it("refuses when the first matching day falls past the year, though the start asked for doesn't", () => {
     const lastDayAllowed = "2027-11-21";
 
-    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: lastDayAllowed }, now })).toEqual({
+    expect(setRecurrence({ existing: undefined, setting: { ...everyOtherTuesday, startsOn: lastDayAllowed }, timeZone: newYork, now })).toEqual({
       ok: false,
       error: "too-far-ahead",
     });
@@ -224,14 +237,14 @@ describe("changeOccurrence", () => {
   it("skips one Meeting, keeping it listed so it can be undone", () => {
     const skipped = changed(recurrence, "2026-12-08", { kind: "skip" });
 
-    expect(upcomingMeetings(skipped, now)[1]).toMatchObject({ occurrence: "2026-12-08", status: "skipped" });
-    expect(nextMeeting(changed(recurrence, "2026-11-24", { kind: "skip" }), now)?.date).toBe("2026-12-08");
+    expect(upcomingMeetings(skipped, newYork, now)[1]).toMatchObject({ occurrence: "2026-12-08", status: "skipped" });
+    expect(nextMeeting(changed(recurrence, "2026-11-24", { kind: "skip" }), newYork, now)?.date).toBe("2026-12-08");
   });
 
   it("moves one Meeting without changing the recurrence, keeping the list in order", () => {
     const moved = changed(recurrence, "2026-11-24", { kind: "move", date: "2026-12-10", time: "08:30" });
 
-    expect(upcomingMeetings(moved, now).slice(0, 3)).toEqual([
+    expect(upcomingMeetings(moved, newYork, now).slice(0, 3)).toEqual([
       expect.objectContaining({ occurrence: "2026-12-08", status: "scheduled" }),
       { occurrence: "2026-11-24", date: "2026-12-10", time: "08:30", startsAt: "2026-12-10T13:30:00.000Z", status: "moved" },
       expect.objectContaining({ occurrence: "2026-12-22", status: "scheduled" }),
@@ -249,38 +262,38 @@ describe("changeOccurrence", () => {
   });
 
   it("refuses a date the recurrence doesn't hold a Meeting on", () => {
-    expect(changeOccurrence(recurrence, "2026-12-01", { kind: "skip" }, now)).toEqual({ ok: false, error: "not-an-occurrence" });
+    expect(changeOccurrence(recurrence, newYork, "2026-12-01", { kind: "skip" }, now)).toEqual({ ok: false, error: "not-an-occurrence" });
   });
 
   it("refuses to change a Meeting that's over", () => {
     const later = new Date("2026-12-01T12:00:00Z");
 
-    expect(changeOccurrence(recurrence, "2026-11-24", { kind: "skip" }, later)).toEqual({ ok: false, error: "occurrence-over" });
+    expect(changeOccurrence(recurrence, newYork, "2026-11-24", { kind: "skip" }, later)).toEqual({ ok: false, error: "occurrence-over" });
   });
 
   it("refuses to move a Meeting into the past", () => {
     expect(
-      changeOccurrence(recurrence, "2026-12-08", { kind: "move", date: "2026-11-19", time: "19:00" }, now),
+      changeOccurrence(recurrence, newYork, "2026-12-08", { kind: "move", date: "2026-11-19", time: "19:00" }, now),
     ).toEqual({ ok: false, error: "move-to-past" });
   });
 
   it("refuses a Meeting, or a move, more than a year ahead", () => {
-    expect(changeOccurrence(recurrence, "9999-12-28", { kind: "skip" }, now)).toEqual({ ok: false, error: "too-far-ahead" });
+    expect(changeOccurrence(recurrence, newYork, "9999-12-28", { kind: "skip" }, now)).toEqual({ ok: false, error: "too-far-ahead" });
     expect(
-      changeOccurrence(recurrence, "2026-12-08", { kind: "move", date: "2027-11-22", time: "19:00" }, now),
+      changeOccurrence(recurrence, newYork, "2026-12-08", { kind: "move", date: "2027-11-22", time: "19:00" }, now),
     ).toEqual({ ok: false, error: "too-far-ahead" });
   });
 
   it("refuses more than a set number of changes at once", () => {
     const weekly = set({ ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" } });
     let many = weekly;
-    const occurrences = upcomingMeetings(weekly, now, MAX_OCCURRENCE_CHANGES + 1).map(({ occurrence }) => occurrence);
+    const occurrences = upcomingMeetings(weekly, newYork, now, MAX_OCCURRENCE_CHANGES + 1).map(({ occurrence }) => occurrence);
     for (const occurrence of occurrences.slice(0, MAX_OCCURRENCE_CHANGES)) {
       many = changed(many, occurrence, { kind: "skip" });
     }
 
     const last = occurrences[MAX_OCCURRENCE_CHANGES] ?? "";
-    expect(changeOccurrence(many, last, { kind: "skip" }, now)).toEqual({ ok: false, error: "too-many-changes" });
+    expect(changeOccurrence(many, newYork, last, { kind: "skip" }, now)).toEqual({ ok: false, error: "too-many-changes" });
   });
 
   it("forgets changes to Meetings that are over", () => {

@@ -1,27 +1,27 @@
-import { changeOccurrence, type MeetingRecurrence, type MeetingScheduleSetting } from "@kin/shared";
+import { changeOccurrence, type MeetingRecurrence } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { CalendarInvite } from "./core";
 import { toICalendar } from "./icalendar";
-import { recurrenceOf as recurrenceAt } from "./recurrence-for-tests";
+import { recurrenceOf as recurrenceAt, type SettingInZone } from "./recurrence-for-tests";
 
 const now = new Date("2026-11-20T17:00:00Z");
 const organizer = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
-const everyOtherTuesday: MeetingScheduleSetting = {
+const everyOtherTuesday: SettingInZone = {
   cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
   time: "19:00",
   timeZone: "America/New_York",
 };
 
-const recurrenceOf = (setting: MeetingScheduleSetting) => recurrenceAt(setting, now);
+const recurrenceOf = (setting: SettingInZone) => recurrenceAt(setting, now);
 
 const change = (
   recurrence: MeetingRecurrence,
-  ...changes: Parameters<typeof changeOccurrence>[1 | 2][]
+  ...changes: Parameters<typeof changeOccurrence>[2 | 3][]
 ): MeetingRecurrence => {
   let changed = recurrence;
   for (let i = 0; i < changes.length; i += 2) {
-    const result = changeOccurrence(changed, changes[i] as string, changes[i + 1] as never, now);
+    const result = changeOccurrence(changed, everyOtherTuesday.timeZone, changes[i] as string, changes[i + 1] as never, now);
     if (!result.ok) throw new Error(result.error);
     changed = result.value;
   }
@@ -33,6 +33,7 @@ const inviteFor = (recurrence: MeetingRecurrence, overrides: Partial<CalendarInv
   uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
   sequence: 3,
   recurrence,
+  timeZone: everyOtherTuesday.timeZone,
   to: [
     { address: "alex@example.com", name: "Alex" },
     { address: "sam@example.com", name: "Sam, the \"best\"; partner" },
@@ -113,12 +114,10 @@ describe("toICalendar", () => {
   });
 
   it("describes a southern zone's last-Sunday rule, and a zone with no daylight saving", () => {
-    const sydney = toICalendar(inviteFor(recurrenceOf({ ...everyOtherTuesday, timeZone: "Australia/Sydney" })), {
-      organizer,
-    });
-    const tokyo = toICalendar(inviteFor(recurrenceOf({ ...everyOtherTuesday, timeZone: "Asia/Tokyo" })), {
-      organizer,
-    });
+    const inZone = (timeZone: string) =>
+      toICalendar(inviteFor(recurrenceOf({ ...everyOtherTuesday, timeZone }), { timeZone }), { organizer });
+    const sydney = inZone("Australia/Sydney");
+    const tokyo = inZone("Asia/Tokyo");
 
     expect(components(sydney, "STANDARD")).toEqual([
       ["DTSTART:20250406T030000", "TZOFFSETFROM:+1100", "TZOFFSETTO:+1000", "RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU"],

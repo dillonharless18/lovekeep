@@ -1,10 +1,11 @@
-import { err, ok, type MeetingRecurrence } from "@kin/shared";
+import { err, ok, type MeetingRecurrence, type TimeZone } from "@kin/shared";
 import type { CalendarInviteSender } from "./ports";
 
 export type CalendarEntry = {
   readonly uid: string;
   readonly sequence: number;
   readonly recurrence: MeetingRecurrence;
+  readonly timeZone: TimeZone;
 };
 
 type Trouble = "outage" | "stall" | { readonly breaks: Error } | undefined;
@@ -28,6 +29,7 @@ export const makeFakeCalendarInviteSender = () => {
             uid: invite.uid,
             sequence: invite.sequence,
             recurrence: invite.recurrence,
+            timeZone: invite.timeZone,
           });
         }
         calendars.set(address.toLowerCase(), calendar);

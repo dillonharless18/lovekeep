@@ -1045,7 +1045,6 @@ describe("/topics", () => {
 const everyOtherTuesday = {
   cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
   time: "19:00",
-  timeZone: "America/New_York",
 };
 
 const alexAndSamSignedIn = async () => {
@@ -1123,8 +1122,6 @@ describe("/meeting-schedule", () => {
 
   it.each([
     ["every five weeks", { ...everyOtherTuesday, cadence: { kind: "every-n-weeks", interval: 5, weekday: "tuesday" } }],
-    ["an unknown time zone", { ...everyOtherTuesday, timeZone: "Nowhere/Special" }],
-    ["an offset for a time zone", { ...everyOtherTuesday, timeZone: "+05:30" }],
   ])("returns 400 for a schedule of %s", async (_, payload) => {
     const { server, headers } = await alexAndSamSignedIn();
 
@@ -1132,6 +1129,21 @@ describe("/meeting-schedule", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  it("holds Meetings in the Household's time zone, whatever zone an older app sends", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const saved = await server.inject({
+      method: "PUT",
+      url: "/meeting-schedule",
+      headers,
+      payload: { ...everyOtherTuesday, timeZone: "Europe/London" },
+    });
+
+    const { schedule } = MeetingScheduleSaved.parse(saved.json());
+    expect(schedule.timeZone).toBe("America/New_York");
+    expect(schedule.upcoming[0]).toMatchObject({ time: "19:00", startsAt: "2026-11-04T00:00:00.000Z" });
   });
 
   describe("occurrences", () => {
@@ -1344,8 +1356,8 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
     expect(exported.sections.meetingSchedule).toMatchObject({
       cadence: everyOtherTuesday.cadence,
       time: "19:00",
-      timeZone: "America/New_York",
       firstOn: "2026-11-03",
+      invite: { timeZone: "America/New_York" },
     });
     expect(exported.sections.meetings).toEqual([
       {

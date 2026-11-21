@@ -19,6 +19,7 @@ import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
 import * as householdTimeZone from "./migrations/202611211600-household-time-zone";
+import * as inviteTimeZone from "./migrations/202611211610-invite-time-zone";
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
 
 export type Database = {
@@ -56,6 +57,7 @@ export type Database = {
     invite_sequence: number;
     invite_holders: JSONColumnType<object, string, string>;
     invite_up_to_date: boolean;
+    invite_time_zone: string;
   };
   invite_sends: {
     id: Generated<string>;
@@ -159,6 +161,7 @@ export const migrations: Record<string, Migration> = {
   "202611211150-important-dates": importantDates,
   "202611211415-meeting-consent": meetingConsent,
   "202611211600-household-time-zone": householdTimeZone,
+  "202611211610-invite-time-zone": inviteTimeZone,
   "202611211830-device-tokens": deviceTokens,
 };
 

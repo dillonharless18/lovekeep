@@ -27,7 +27,14 @@ export const makeAgenda = (deps: AgendaDeps) => ({
       deps.meetingSchedulesRepository.find(household.id),
     ]);
     return ok(
-      buildAgenda({ member, topics, inProgress, recurrence: schedule?.recurrence, now: deps.clock.now() }),
+      buildAgenda({
+        member,
+        topics,
+        inProgress,
+        recurrence: schedule?.recurrence,
+        timeZone: household.timeZone,
+        now: deps.clock.now(),
+      }),
     );
   },
 });

@@ -22,7 +22,7 @@ export const inviteEmail = (invite: CalendarInvite): InviteEmail => {
   }
   const next = formatDateTime(new Date(invite.next.startsAt), {
     language: invite.language,
-    timeZone: invite.recurrence.rule.timeZone,
+    timeZone: invite.timeZone,
   });
   return { subject: strings.requestSubject, plainText: fill(strings.requestBody, { names, next }) };
 };

@@ -42,7 +42,6 @@ export type MeetingCadence = z.infer<typeof MeetingCadence>;
 export const MeetingScheduleSetting = z.object({
   cadence: MeetingCadence,
   time: LocalTime,
-  timeZone: TimeZone,
   startsOn: LocalDate.optional(),
 });
 export type MeetingScheduleSetting = z.infer<typeof MeetingScheduleSetting>;
@@ -50,7 +49,6 @@ export type MeetingScheduleSetting = z.infer<typeof MeetingScheduleSetting>;
 export const MeetingRule = z.object({
   cadence: MeetingCadence,
   time: LocalTime,
-  timeZone: TimeZone,
   firstOn: LocalDate,
   lastStartedOn: LocalDate.optional(),
 });

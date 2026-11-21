@@ -138,14 +138,19 @@ const heldAt = (rule: MeetingRule, occurrence: LocalDate, change: ChangedOccurre
     ? { date: change.date, time: change.time }
     : { date: occurrence, time: rule.time };
 
-const startOf = (rule: MeetingRule, occurrence: LocalDate, change: ChangedOccurrence | undefined) => {
+const startOf = (
+  rule: MeetingRule,
+  timeZone: TimeZone,
+  occurrence: LocalDate,
+  change: ChangedOccurrence | undefined,
+) => {
   const { date, time } = heldAt(rule, occurrence, change);
-  return instantOf(date, time, rule.timeZone);
+  return instantOf(date, time, timeZone);
 };
 
-const stillMatters = (rule: MeetingRule, now: Date) => (change: ChangedOccurrence) =>
-  endsAfter(instantOf(change.occurrence, rule.time, rule.timeZone), now) ||
-  endsAfter(startOf(rule, change.occurrence, change), now);
+const stillMatters = (rule: MeetingRule, timeZone: TimeZone, now: Date) => (change: ChangedOccurrence) =>
+  endsAfter(instantOf(change.occurrence, rule.time, timeZone), now) ||
+  endsAfter(startOf(rule, timeZone, change.occurrence, change), now);
 
 const inOrder = (changes: readonly ChangedOccurrence[]) =>
   [...changes].sort((a, b) => (a.occurrence < b.occurrence ? -1 : 1));
@@ -154,12 +159,13 @@ const lastDayAllowed = (timeZone: TimeZone, now: Date) => addDays(localDateOf(no
 
 export const upcomingMeetings = (
   recurrence: MeetingRecurrence,
+  timeZone: TimeZone,
   now: Date,
   count: number = UPCOMING_MEETINGS,
 ): readonly UpcomingMeeting[] => {
   const { rule, changes } = recurrence;
   const changeOn = new Map(changes.map((change) => [change.occurrence, change]));
-  const yesterday = addDays(localDateOf(now, rule.timeZone), -1);
+  const yesterday = addDays(localDateOf(now, timeZone), -1);
 
   const candidates = new Set<LocalDate>(changes.map(({ occurrence }) => occurrence));
   let unchanged = 0;
@@ -173,7 +179,7 @@ export const upcomingMeetings = (
     .map((occurrence) => {
       const change = changeOn.get(occurrence);
       const { date, time } = heldAt(rule, occurrence, change);
-      const startsAt = instantOf(date, time, rule.timeZone);
+      const startsAt = instantOf(date, time, timeZone);
       const status = change?.kind === "skipped" ? "skipped" : change ? "moved" : "scheduled";
       return { occurrence, date, time, startsAt, status } as const;
     })
@@ -183,8 +189,12 @@ export const upcomingMeetings = (
     .map((meeting) => ({ ...meeting, startsAt: meeting.startsAt.toISOString() }));
 };
 
-export const nextMeeting = (recurrence: MeetingRecurrence, now: Date): UpcomingMeeting | undefined =>
-  upcomingMeetings(recurrence, now).find(({ status }) => status !== "skipped");
+export const nextMeeting = (
+  recurrence: MeetingRecurrence,
+  timeZone: TimeZone,
+  now: Date,
+): UpcomingMeeting | undefined =>
+  upcomingMeetings(recurrence, timeZone, now).find(({ status }) => status !== "skipped");
 
 const DAYS_FROM_MONDAY_TO_1970 = 3;
 
@@ -194,10 +204,15 @@ const monthOf = (date: LocalDate) => Number(date.slice(0, 4)) * 12 + Number(date
 
 const DAYS_SEARCHED_FOR_THE_LAST_MEETING = 42;
 
-const lastMeetingStarted = (rule: MeetingRule, today: LocalDate, now: Date): LocalDate | undefined => {
+const lastMeetingStarted = (
+  rule: MeetingRule,
+  timeZone: TimeZone,
+  today: LocalDate,
+  now: Date,
+): LocalDate | undefined => {
   for (let daysBack = 0; daysBack <= DAYS_SEARCHED_FOR_THE_LAST_MEETING; daysBack++) {
     const date = addDays(today, -daysBack);
-    if (isOccurrence(rule, date) && instantOf(date, rule.time, rule.timeZone) <= now) return date;
+    if (isOccurrence(rule, date) && instantOf(date, rule.time, timeZone) <= now) return date;
   }
   return undefined;
 };
@@ -210,24 +225,30 @@ const isAWholePeriodAfter = (last: LocalDate, cadence: MeetingCadence) => (date:
 
 const anyDate = () => true;
 
-const lastStartedBefore = (rule: MeetingRule, today: LocalDate, now: Date): LocalDate | undefined => {
-  const underTheRule = lastMeetingStarted(rule, today, now);
+const lastStartedBefore = (
+  rule: MeetingRule,
+  timeZone: TimeZone,
+  today: LocalDate,
+  now: Date,
+): LocalDate | undefined => {
+  const underTheRule = lastMeetingStarted(rule, timeZone, today, now);
   const carried = rule.lastStartedOn;
   return underTheRule && carried ? later(underTheRule, carried) : (underTheRule ?? carried);
 };
 
 const firstMeetingOf = (input: {
   readonly setting: MeetingScheduleSetting;
+  readonly timeZone: TimeZone;
   readonly lastStartedOn: LocalDate | undefined;
   readonly today: LocalDate;
   readonly now: Date;
 }): LocalDate => {
-  const { setting, lastStartedOn, today, now } = input;
+  const { setting, timeZone, lastStartedOn, today, now } = input;
   const startsOn = later(setting.startsOn ?? today, today);
   const farEnoughOn =
     lastStartedOn && setting.startsOn === undefined ? isAWholePeriodAfter(lastStartedOn, setting.cadence) : anyDate;
   for (const date of daysOnCadenceWeekday(setting.cadence, startsOn)) {
-    if (farEnoughOn(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
+    if (farEnoughOn(date) && instantOf(date, setting.time, timeZone) > now) return date;
   }
   return ranOut();
 };
@@ -241,26 +262,25 @@ const sameCadence = (a: MeetingCadence, b: MeetingCadence) =>
 const isAlreadySet = (rule: MeetingRule, setting: MeetingScheduleSetting) =>
   setting.startsOn === undefined &&
   sameCadence(rule.cadence, setting.cadence) &&
-  rule.time === setting.time &&
-  rule.timeZone === setting.timeZone;
+  rule.time === setting.time;
 
 const ruleFor = (input: {
   readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
+  readonly timeZone: TimeZone;
   readonly now: Date;
 }): Result<MeetingRule, "too-far-ahead"> => {
-  const { setting, existing, now } = input;
+  const { setting, timeZone, existing, now } = input;
   if (existing && isAlreadySet(existing.rule, setting)) return ok(existing.rule);
-  const lastDay = lastDayAllowed(setting.timeZone, now);
+  const lastDay = lastDayAllowed(timeZone, now);
   if (setting.startsOn !== undefined && isAfter(setting.startsOn, lastDay)) return err("too-far-ahead");
-  const today = localDateOf(now, setting.timeZone);
-  const lastStartedOn = existing && lastStartedBefore(existing.rule, today, now);
-  const firstOn = firstMeetingOf({ setting, lastStartedOn, today, now });
+  const today = localDateOf(now, timeZone);
+  const lastStartedOn = existing && lastStartedBefore(existing.rule, timeZone, today, now);
+  const firstOn = firstMeetingOf({ setting, timeZone, lastStartedOn, today, now });
   if (isAfter(firstOn, lastDay)) return err("too-far-ahead");
   return ok({
     cadence: setting.cadence,
     time: setting.time,
-    timeZone: setting.timeZone,
     firstOn,
     ...(lastStartedOn ? { lastStartedOn } : {}),
   });
@@ -269,32 +289,34 @@ const ruleFor = (input: {
 export const setRecurrence = (input: {
   readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
+  readonly timeZone: TimeZone;
   readonly now: Date;
 }): Result<MeetingRecurrence, "too-far-ahead"> => {
-  const { existing, now } = input;
+  const { existing, timeZone, now } = input;
   const decided = ruleFor(input);
   if (!decided.ok) return decided;
   const rule = decided.value;
   const changes = (existing?.changes ?? [])
     .filter(({ occurrence }) => isOccurrence(rule, occurrence))
-    .filter(stillMatters(rule, now));
+    .filter(stillMatters(rule, timeZone, now));
   return ok({ rule, changes: inOrder(changes) });
 };
 
 export const changeOccurrence = (
   recurrence: MeetingRecurrence,
+  timeZone: TimeZone,
   occurrence: LocalDate,
   change: OccurrenceChange,
   now: Date,
 ): Result<MeetingRecurrence, OccurrenceChangeError> => {
   const { rule, changes } = recurrence;
-  const lastDay = lastDayAllowed(rule.timeZone, now);
+  const lastDay = lastDayAllowed(timeZone, now);
   if (isAfter(occurrence, lastDay) || (change.kind === "move" && isAfter(change.date, lastDay))) {
     return err("too-far-ahead");
   }
   if (!isOccurrence(rule, occurrence)) return err("not-an-occurrence");
   const current = changes.find((existing) => existing.occurrence === occurrence);
-  if (!endsAfter(startOf(rule, occurrence, current), now)) return err("occurrence-over");
+  if (!endsAfter(startOf(rule, timeZone, occurrence, current), now)) return err("occurrence-over");
 
   const others = changes.filter((existing) => existing.occurrence !== occurrence);
   const replacement = ((): ChangedOccurrence | undefined | "past" => {
@@ -304,23 +326,27 @@ export const changeOccurrence = (
       case "skip":
         return { occurrence, kind: "skipped" };
       case "move":
-        if (instantOf(change.date, change.time, rule.timeZone) <= now) return "past";
+        if (instantOf(change.date, change.time, timeZone) <= now) return "past";
         if (change.date === occurrence && change.time === rule.time) return undefined;
         return { occurrence, kind: "moved", date: change.date, time: change.time };
     }
   })();
   if (replacement === "past") return err("move-to-past");
 
-  const kept = others.filter(stillMatters(rule, now));
+  const kept = others.filter(stillMatters(rule, timeZone, now));
   const next = replacement ? [...kept, replacement] : kept;
   if (next.length > MAX_OCCURRENCE_CHANGES) return err("too-many-changes");
   return ok({ rule, changes: inOrder(next) });
 };
 
-export const toMeetingScheduleView = (recurrence: MeetingRecurrence, now: Date): MeetingScheduleView => ({
+export const toMeetingScheduleView = (
+  recurrence: MeetingRecurrence,
+  timeZone: TimeZone,
+  now: Date,
+): MeetingScheduleView => ({
   cadence: recurrence.rule.cadence,
   time: recurrence.rule.time,
-  timeZone: recurrence.rule.timeZone,
+  timeZone,
   firstOn: recurrence.rule.firstOn,
-  upcoming: upcomingMeetings(recurrence, now),
+  upcoming: upcomingMeetings(recurrence, timeZone, now),
 });
