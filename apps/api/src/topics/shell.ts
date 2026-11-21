@@ -15,30 +15,26 @@ import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
   addTopic,
+  afterTopicEdited,
+  afterTopicRemoved,
   afterTopicStored,
   editTopic,
   memberIdOf,
   removeTopic,
   reorderTopics,
   toTopicInbox,
-  toTopicView,
   topicsExport,
 } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export type TopicsDeps = {
-  // Finds the signed-in person's Household, whose inbox every operation uses.
   readonly households: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: TopicsRepository;
   readonly idGenerator: Pick<IdGenerator, "newTopicId">;
   readonly clock: Clock;
 };
 
-// Every operation works on the signed-in person's own Household's inbox,
-// found through their identity, as the Member they are. No operation takes a
-// Household id, so none can reach another Household's Topics.
 export const makeTopics = (deps: TopicsDeps) => {
-  // The Household, the viewer's Member in it, and its Topics.
   const load = async (identity: Identity) => {
     const household = await deps.households.findByIdentity(identity);
     if (!household) return undefined;
@@ -100,10 +96,12 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const edited = editTopic(loaded.topics, loaded.viewer, id, changes);
       if (!edited.ok) return edited;
-      if (edited.value.write) {
-        await deps.topicsRepository.update(loaded.household.id, loaded.viewer, edited.value.write);
-      }
-      return ok(toTopicView(edited.value.topic));
+      const outcome = await deps.topicsRepository.update(
+        loaded.household.id,
+        loaded.viewer,
+        edited.value.write,
+      );
+      return afterTopicEdited(outcome, edited.value.topic);
     },
 
     removeTopicFor: async (
@@ -115,8 +113,12 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const removed = removeTopic(loaded.topics, loaded.viewer, id);
       if (!removed.ok) return removed;
-      await deps.topicsRepository.remove(loaded.household.id, loaded.viewer, removed.value);
-      return ok(undefined);
+      const outcome = await deps.topicsRepository.remove(
+        loaded.household.id,
+        loaded.viewer,
+        removed.value,
+      );
+      return afterTopicRemoved(outcome);
     },
 
     reorderTopicsFor: async (
@@ -132,8 +134,6 @@ export const makeTopics = (deps: TopicsDeps) => {
       return ok(toTopicInbox(reordered.value.inbox, loaded.viewer));
     },
 
-    // Deleting a Household deletes its whole inbox. Its export holds the
-    // Topics the Member who asked can see.
     householdData,
   };
 };

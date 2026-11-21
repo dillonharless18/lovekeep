@@ -1,7 +1,7 @@
 import { err, MemberId, ok, TopicId } from "@kin/shared";
 import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import type { Topic, TopicWrite } from "./core";
+import type { Topic, TopicWrite, TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
 const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
@@ -13,22 +13,19 @@ const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   addedAt: row.added_at,
 });
 
-// The columns a write names, and no others.
 const writtenColumns = ({ text, private: isPrivate }: TopicWrite) => ({
   ...(text === undefined ? {} : { text }),
   ...(isPrivate === undefined ? {} : { private: isPrivate }),
 });
 
-// A Topic the viewer can see, as the core decides it: not another Member's
-// Private Topic. Checked again as the row is written, since its author may
-// make it private after an edit loaded it.
+const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n ? "matched" : "missed");
+
+// Re-checked on write: the author may make the Topic private after the edit loaded it.
 const visibleTo =
   (viewer: MemberId) =>
   (eb: ExpressionBuilder<Database, "topics">) =>
     eb.or([eb("private", "=", false), eb("author_member_id", "=", viewer)]);
 
-// Every statement is limited to the Household it's given, so an id from
-// another Household reaches nothing.
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
   topicsOf: async (householdId) => {
     const rows = await db
@@ -39,15 +36,14 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return rows.map(toTopic);
   },
 
-  // Locks the Household's row, so adds to one inbox take turns between the
-  // count and the insert, and racing adds can't pass the limit together.
   add: (householdId, { topic, inboxHoldsAtMost }) =>
     db.transaction().execute(async (trx) => {
+      // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
       await trx
         .selectFrom("households")
         .select("id")
         .where("id", "=", householdId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .execute();
       const { count } = await trx
         .selectFrom("topics")
@@ -73,14 +69,15 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
 
   update: async (householdId, viewer, write) => {
     const columns = writtenColumns(write);
-    if (Object.keys(columns).length === 0) return;
-    await db
+    if (Object.keys(columns).length === 0) return "matched";
+    const updated = await db
       .updateTable("topics")
       .set(columns)
       .where("id", "=", write.id)
       .where("household_id", "=", householdId)
       .where(visibleTo(viewer))
-      .execute();
+      .executeTakeFirst();
+    return outcomeOf(updated.numUpdatedRows);
   },
 
   setPositions: async (householdId, positions) => {
@@ -97,12 +94,13 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
   },
 
   remove: async (householdId, viewer, id) => {
-    await db
+    const deleted = await db
       .deleteFrom("topics")
       .where("id", "=", id)
       .where("household_id", "=", householdId)
       .where(visibleTo(viewer))
-      .execute();
+      .executeTakeFirst();
+    return outcomeOf(deleted.numDeletedRows);
   },
 
   deleteHouseholdTopics: async (householdId) => {

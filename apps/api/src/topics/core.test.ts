@@ -2,6 +2,8 @@ import { MAX_OPEN_TOPICS, MemberId, TopicId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import {
   addTopic,
+  afterTopicEdited,
+  afterTopicRemoved,
   afterTopicStored,
   editTopic,
   removeTopic,
@@ -160,10 +162,10 @@ describe("editTopic", () => {
     });
   });
 
-  it("writes nothing for a change that matches the Topic as it is", () => {
+  it("names no values to write for a change that matches the Topic as it is", () => {
     const edited = editTopic([daycare], alex, daycare.id, { text: "Daycare costs", private: false });
 
-    expect(edited).toEqual({ ok: true, value: { topic: daycare, write: undefined } });
+    expect(edited).toEqual({ ok: true, value: { topic: daycare, write: { id: daycare.id } } });
   });
 
   it("treats another Member's Private Topic as not found, so its existence stays hidden", () => {
@@ -175,6 +177,28 @@ describe("editTopic", () => {
       ok: false,
       error: "topic-not-found",
     });
+  });
+});
+
+describe("afterTopicEdited", () => {
+  it("shows the edited Topic once its write matched", () => {
+    expect(afterTopicEdited("matched", daycare)).toEqual({
+      ok: true,
+      value: { id: daycare.id, text: "Daycare costs", private: false, author: sam },
+    });
+  });
+
+  it("treats a write that missed, the Topic gone or made private since, as not found", () => {
+    expect(afterTopicEdited("missed", daycare)).toEqual({ ok: false, error: "topic-not-found" });
+  });
+});
+
+describe("afterTopicRemoved", () => {
+  it.each([
+    ["matched", { ok: true, value: undefined }],
+    ["missed", { ok: false, error: "topic-not-found" }],
+  ] as const)("after a removal that %s", (outcome, result) => {
+    expect(afterTopicRemoved(outcome)).toEqual(result);
   });
 });
 
@@ -206,7 +230,6 @@ describe("reorderTopics", () => {
       "Plan a weekend away",
       "Daycare costs",
     ]);
-    // Sam's surprise stays third in the Household's order, where Sam put it.
     expect(reordered.ok && reordered.value.writes).toEqual([
       { id: alexsWorry.id, position: 0 },
       { id: samsSurprise.id, position: 2 },
