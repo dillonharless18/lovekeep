@@ -87,7 +87,26 @@ describe("buildAgenda", () => {
     expect(JSON.stringify(agenda)).not.toContain(samsSurprise.id);
   });
 
-  it("shows every Member's Private Topics once the Meeting is in progress, and that it is", () => {
+  it("leaves off the other Member's Private Topic added after the Meeting started", () => {
+    const addedDuring = topic(5, {
+      text: "Next week's worry",
+      author: sam,
+      private: true,
+      addedAt: new Date("2026-11-20T09:15:00.000Z"),
+    });
+
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [weekendAway, addedDuring],
+      inProgress,
+      recurrence: sundayEvenings,
+      now: fridayMorning,
+    });
+
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("shows every Member's Private Topics added before the Meeting started once it's in progress", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
