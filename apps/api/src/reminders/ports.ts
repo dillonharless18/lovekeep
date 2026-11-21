@@ -12,4 +12,5 @@ export type RemindersRepository = {
 
 export type PushNotifier = {
   readonly send: (memberId: MemberId, notification: PushNotification) => Promise<PushDelivery>;
+  readonly checkDeliveries: () => Promise<void>;
 };

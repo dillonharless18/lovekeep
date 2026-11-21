@@ -6,6 +6,8 @@ export const makeFakePushNotifier = () => {
   let inboxes: ReadonlyMap<MemberId, readonly PushNotification[]> = new Map();
   let unreachable: ReadonlySet<MemberId> = new Set();
   let withoutDevices: ReadonlySet<MemberId> = new Set();
+  let uninstalled: ReadonlySet<MemberId> = new Set();
+  let unconfirmed: ReadonlySet<MemberId> = new Set();
   let sendsGate: Promise<void> = Promise.resolve();
 
   const notifier: PushNotifier = {
@@ -13,8 +15,16 @@ export const makeFakePushNotifier = () => {
       await sendsGate;
       if (withoutDevices.has(memberId)) return "no-devices";
       if (unreachable.has(memberId)) return "not-sent";
+      if (uninstalled.has(memberId)) {
+        unconfirmed = new Set([...unconfirmed, memberId]);
+        return "sent";
+      }
       inboxes = new Map([...inboxes, [memberId, [...(inboxes.get(memberId) ?? []), notification]]]);
       return "sent";
+    },
+    checkDeliveries: async () => {
+      withoutDevices = new Set([...withoutDevices, ...unconfirmed]);
+      unconfirmed = new Set();
     },
   };
 
@@ -30,6 +40,9 @@ export const makeFakePushNotifier = () => {
         release = resolve;
       });
       return release;
+    },
+    uninstallsApp: (memberId: MemberId) => {
+      uninstalled = new Set([...uninstalled, memberId]);
     },
     hasNoDevices: (memberId: MemberId) => {
       withoutDevices = new Set([...withoutDevices, memberId]);

@@ -110,6 +110,22 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
+  it("follows up what it sent, so a Member whose app is gone counts as having no devices next time", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    pushNotifier.uninstallsApp(alexId);
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+    await reminders.schedule(alexAndSam, { ...beforeTheMeeting, key: "meeting-soon:2026-11-28", dueAt: meetingAt });
+
+    clock.set(beforeTheMeeting.dueAt);
+    const first = await reminders.dispatchDue();
+    clock.set(meetingAt);
+    const second = await reminders.dispatchDue();
+
+    expect(first.deliveries).toEqual({ sent: 2, "no-devices": 0, "not-sent": 0 });
+    expect(second.deliveries).toEqual({ sent: 1, "no-devices": 1, "not-sent": 0 });
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon, meetingSoon]);
+  });
+
   it("counts a Member with no devices apart from those it couldn't reach", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     pushNotifier.hasNoDevices(alexId);

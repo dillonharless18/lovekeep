@@ -140,6 +140,90 @@ export const describeDeviceTokensRepository = (
       expect(await repository.tokensOf(jordanId)).toEqual([jordansPhone]);
     });
 
+    it("forgets tokens wherever they're held, and leaves the rest", async () => {
+      const repository = await registered(await makeRepository(), alexsPhoneAt(1), samsPhoneAt(2), jordansPhoneAt(3));
+
+      await repository.forget([alexsPhone, jordansPhone, tokenFor("never-registered")]);
+      await repository.forget([]);
+
+      expect(await repository.devicesIn(alexAndSam.id)).toEqual([
+        { token: samsPhone, memberId: samId, registeredAt: registeredAt(2) },
+      ]);
+      expect(await repository.tokensOf(jordanId)).toEqual([]);
+    });
+
+    describe("receipts", () => {
+      const receipt = (ticketId: string, token: DeviceToken, minute: number) => ({
+        ticketId,
+        token,
+        sentAt: registeredAt(minute),
+      });
+
+      it("awaits receipts for the devices it holds, oldest first, up to a time and a limit", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1), samsPhoneAt(2));
+        await repository.awaitReceipts([
+          receipt("ticket-sam", samsPhone, 20),
+          receipt("ticket-alex", alexsPhone, 10),
+          receipt("ticket-later", alexsPhone, 40),
+          receipt("ticket-unknown-device", tokenFor("never-registered"), 10),
+        ]);
+        await repository.awaitReceipts([]);
+
+        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([
+          receipt("ticket-alex", alexsPhone, 10),
+          receipt("ticket-sam", samsPhone, 20),
+        ]);
+        expect(await repository.awaitingReceipts(registeredAt(30), 1)).toEqual([receipt("ticket-alex", alexsPhone, 10)]);
+      });
+
+      it("awaits a ticket once, however often it's recorded", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1));
+
+        await repository.awaitReceipts([receipt("ticket-alex", alexsPhone, 10)]);
+        await repository.awaitReceipts([receipt("ticket-alex", alexsPhone, 10)]);
+
+        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([receipt("ticket-alex", alexsPhone, 10)]);
+      });
+
+      it("stops awaiting settled receipts", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1), samsPhoneAt(2));
+        await repository.awaitReceipts([receipt("ticket-alex", alexsPhone, 10), receipt("ticket-sam", samsPhone, 20)]);
+
+        await repository.settleReceipts(["ticket-alex", "ticket-never-sent"]);
+        await repository.settleReceipts([]);
+
+        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([receipt("ticket-sam", samsPhone, 20)]);
+      });
+
+      it("keeps awaiting a receipt when its device moves to another Member", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1));
+        await repository.awaitReceipts([receipt("ticket-alex", alexsPhone, 10)]);
+
+        await registered(repository, { ...jordansPhoneAt(5), token: alexsPhone });
+
+        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([receipt("ticket-alex", alexsPhone, 10)]);
+      });
+
+      it("stops awaiting receipts for a device that's gone, however it went", async () => {
+        const subject = await makeSubject([alexAndSam, jordanAndRiley]);
+        const repository = await registered(subject.repository, alexsPhoneAt(1), alexsTabletAt(2), samsPhoneAt(3), jordansPhoneAt(4));
+        await repository.awaitReceipts([
+          receipt("ticket-phone", alexsPhone, 10),
+          receipt("ticket-tablet", alexsTablet, 10),
+          receipt("ticket-sam", samsPhone, 10),
+          receipt("ticket-jordan", jordansPhone, 10),
+        ]);
+
+        await repository.unregister(alexId, alexsPhone);
+        await repository.forget([alexsTablet]);
+        await subject.deleteHousehold(alexAndSam);
+
+        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([
+          receipt("ticket-jordan", jordansPhone, 10),
+        ]);
+      });
+    });
+
     it("holds nothing for a Household once it's gone, and registers nothing more for it", async () => {
       const subject = await makeSubject([alexAndSam, jordanAndRiley]);
       await registered(subject.repository, alexsPhoneAt(1), jordansPhoneAt(2));

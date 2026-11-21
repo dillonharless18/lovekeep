@@ -7,6 +7,7 @@
     "start": "tsx src/main.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:services": "vitest run --project services",
     "typecheck": "tsc -p .",
     "dev:phone": "KIN_ADAPTERS=fakes KIN_LISTEN_ON_NETWORK=1 tsx watch src/main.ts"
   },

@@ -9,6 +9,12 @@ export type RegisteredDevice = {
   readonly registeredAt: Date;
 };
 
+export type AwaitedReceipt = {
+  readonly ticketId: string;
+  readonly token: DeviceToken;
+  readonly sentAt: Date;
+};
+
 export const newestFirst = (devices: readonly RegisteredDevice[]): readonly RegisteredDevice[] =>
   devices.toSorted((a, b) => b.registeredAt.getTime() - a.registeredAt.getTime());
 

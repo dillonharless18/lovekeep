@@ -8,7 +8,15 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/**/*.integration.test.ts"],
+          exclude: ["src/**/*.integration.test.ts", "src/**/*.service.test.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "services",
+          include: ["src/**/*.service.test.ts"],
+          testTimeout: 60_000,
         },
       },
       {
