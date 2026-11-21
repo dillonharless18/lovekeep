@@ -61,7 +61,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
-    async function apply(decision: SessionDecision<StayProblem>): Promise<void> {
+    async function apply(decision: SessionDecision<string>): Promise<void> {
       switch (decision.kind) {
         case "show":
           setState(decision.state);

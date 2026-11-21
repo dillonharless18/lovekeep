@@ -108,7 +108,7 @@ export const afterExportFailed = (
 export const afterSignedInCallFailed = <E extends string>(
   sessionToken: string,
   error: E,
-): SessionDecision | { readonly kind: "stay"; readonly problem: E } => {
+): SessionDecision<E> => {
   switch (error) {
     case "signed-out":
       return { kind: "sign-out" };

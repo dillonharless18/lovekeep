@@ -1,12 +1,12 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS, TopicId } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi } from "./kin-api.shared-suite";
+import { describeKinApi, someTopicId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -72,8 +72,6 @@ const startStranger = async () => {
     stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
   };
 };
-
-const someTopicId = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const callsThatReadA404 = [
   ["getHousehold", (api: KinApi) => api.getHousehold("any")],
