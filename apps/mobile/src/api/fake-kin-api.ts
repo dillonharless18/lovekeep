@@ -305,6 +305,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
   return {
     ...api,
+    endSession: (sessionToken: SessionToken) => {
+      sessions.delete(sessionToken);
+    },
     meetingInProgress: (identityToken: IdentityToken) => meetingsInProgressByIdentityToken.get(identityToken),
     registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);

@@ -154,6 +154,8 @@ export const translations = {
       confirmBody:
         "Your names and everything else in Kin are deleted for good, and this phone is signed out. This can't be undone. If you'd like a copy, export your data first.",
       confirmDelete: "Delete everything",
+      signInAgainToDelete:
+        "Kin didn't accept this phone's sign-in. Nothing was deleted. Please sign in again, then delete.",
       cancel: "Cancel",
     },
     calendarInvite: {

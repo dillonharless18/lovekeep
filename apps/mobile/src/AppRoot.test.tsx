@@ -350,6 +350,22 @@ describe("a partner's data", () => {
     api.setUnreachable(false);
     expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });
+
+  it("is kept, and the partner asked to sign in again, when Kin doesn't accept the session while deleting", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    api.endSession(sessionToken);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByText(/Nothing was deleted\. Please sign in again/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Delete everything" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBe(sessionToken);
+    const signedInAgain = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
+    expect(signedInAgain.ok && (await api.getHousehold(signedInAgain.value.sessionToken)).ok).toBe(true);
+  });
 });
 
 describe("signing in with Google", () => {

@@ -44,7 +44,7 @@ type Session = {
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
-  readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
+  readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -121,7 +121,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [state]);
 
   const settle = useCallback(
-    async <Problem extends StayProblem>(
+    async <Problem extends string>(
       decision: SessionDecision<Problem>,
     ): Promise<Result<void, Problem>> => {
       if (decision.kind === "stay") return err(decision.problem);

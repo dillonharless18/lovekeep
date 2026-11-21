@@ -5,10 +5,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../session/SessionProvider";
 import { colors, ui } from "../ui/styles";
 
-type Failure = "unreachable" | "rate-limited" | "share-failed";
+type Failure = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
 
 const problems = {
   unreachable: "common.unreachable",
+  "signed-out": "yourData.signInAgainToDelete",
   "rate-limited": "yourData.exportRateLimited",
   "share-failed": "yourData.shareFailed",
 } as const satisfies Readonly<Record<Failure, string>>;

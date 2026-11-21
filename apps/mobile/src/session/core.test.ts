@@ -110,16 +110,12 @@ describe("afterHouseholdDeleted", () => {
     expect(afterHouseholdDeleted(ok(undefined))).toEqual({ kind: "sign-out" });
   });
 
-  it("signs out when the API no longer accepts the session", () => {
-    expect(afterHouseholdDeleted(err("signed-out"))).toEqual({ kind: "sign-out" });
-  });
-
-  it("stays put and reports it when Kin can't be reached", () => {
-    expect(afterHouseholdDeleted(err("unreachable"))).toEqual({
-      kind: "stay",
-      problem: "unreachable",
-    });
-  });
+  it.each(["unreachable", "signed-out"] as const)(
+    "stays put and reports it when %s, since nothing was deleted",
+    (error) => {
+      expect(afterHouseholdDeleted(err(error))).toEqual({ kind: "stay", problem: error });
+    },
+  );
 
   it("signs out when there was no Household left to delete", () => {
     expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out" });
