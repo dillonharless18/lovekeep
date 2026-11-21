@@ -1,4 +1,4 @@
-import { DAY_MS, err, HouseholdId, MemberId, ok } from "@kin/shared";
+import { DAY_MS, err, HouseholdId, MemberId, ok, type MeetingRecurrence } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {
@@ -49,6 +49,8 @@ const recurrence = recurrenceOf(
   now,
 );
 
+const anHourLater = recurrenceOf({ ...recurrence.rule, time: "20:00" }, now);
+
 const allSent = (plan: InvitePlan): InviteOutcome => ({
   kind: "sent",
   ...(plan.request ? { request: ok(undefined) } : {}),
@@ -58,12 +60,18 @@ const allSent = (plan: InvitePlan): InviteOutcome => ({
 const change = (input: {
   readonly household?: Household;
   readonly existing?: MeetingSchedule;
+  readonly to?: MeetingRecurrence;
   readonly outcome?: (plan: InvitePlan) => InviteOutcome;
 }) => {
   const household = input.household ?? alexAndSam;
-  const plan = invitesFor({ household, existing: input.existing, recurrence, now });
+  const changedTo = input.to ?? recurrence;
+  const plan = invitesFor({ household, existing: input.existing, recurrence: changedTo, now });
   const outcome = (input.outcome ?? allSent)(plan);
-  return { plan, outcome, ...afterInvitesSent({ household, existing: input.existing, recurrence, plan, outcome }) };
+  return {
+    plan,
+    outcome,
+    ...afterInvitesSent({ household, existing: input.existing, recurrence: changedTo, plan, outcome }),
+  };
 };
 
 describe("invitesFor", () => {
@@ -151,6 +159,20 @@ describe("a save that changes nothing the calendars hold", () => {
     expect(change({ household: renamed, existing: first.schedule }).plan.request?.sequence).toBe(1);
     expect(change({ existing: neverSent.schedule }).plan.request?.sequence).toBe(1);
   });
+
+  it.each([
+    ["wasn't sent", (): InviteOutcome => ({ kind: "sent", request: err("not-sent") })],
+    ["was over budget", (): InviteOutcome => ({ kind: "over-budget" })],
+  ])("sends the same save again when the request before it %s", (_, outcome) => {
+    const delivered = change({});
+    const notDelivered = change({ existing: delivered.schedule, to: anHourLater, outcome });
+
+    const again = change({ existing: notDelivered.schedule, to: anHourLater });
+
+    expect(again.plan.request?.sequence).toBe(2);
+    expect(again.delivery).toBe("sent");
+    expect(change({ existing: again.schedule, to: anHourLater }).delivery).toBe("unchanged");
+  });
 });
 
 describe("afterInvitesSent", () => {
@@ -204,6 +226,7 @@ describe("afterInvitesSent", () => {
     expect(delivery).toBe("no-recipients");
     expect(schedule.invite.holders).toEqual([]);
     expect(change({ household: withoutEmails }).delivery).toBe("no-recipients");
+    expect(change({ household: withoutEmails, existing: schedule }).delivery).toBe("no-recipients");
   });
 });
 
@@ -255,5 +278,13 @@ describe("toScheduleExport", () => {
 
     expect(toScheduleExport(carrying)).toMatchObject({ firstOn: "2026-11-24", lastStartedOn: "2026-11-10" });
     expect(toScheduleExport(schedule)).not.toHaveProperty("lastStartedOn");
+  });
+
+  it("says whether the calendars are known to hold the schedule", () => {
+    const sent = change({});
+    const notSent = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
+
+    expect(toScheduleExport(sent.schedule)).toMatchObject({ invite: { sequence: 0, upToDate: true } });
+    expect(toScheduleExport(notSent.schedule)).toMatchObject({ invite: { sequence: 0, upToDate: false } });
   });
 });

@@ -13,6 +13,7 @@ export const up = async (db: Kysely<unknown>) => {
     .addColumn("changes", "jsonb", (column) => column.notNull())
     .addColumn("invite_sequence", "integer", (column) => column.notNull())
     .addColumn("invite_holders", "jsonb", (column) => column.notNull())
+    .addColumn("invite_up_to_date", "boolean", (column) => column.notNull())
     .execute();
 
   // Not Household data: it has to outlive a deleted Household, or deleting

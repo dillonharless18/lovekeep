@@ -100,6 +100,7 @@ it("deletes a schedule it can no longer read, with nothing to cancel", async () 
       changes: "[]",
       invite_sequence: 0,
       invite_holders: "[]",
+      invite_up_to_date: false,
     })
     .execute();
   const repository = makePostgresMeetingSchedulesRepository(db);
@@ -122,7 +123,7 @@ it("goes when its Household goes, whatever wrote it", async () => {
       },
       changes: [],
     },
-    invite: { sequence: 0, holders: [] },
+    invite: { sequence: 0, holders: [], upToDate: false },
   });
 
   await db.deleteFrom("households").where("id", "=", alexAndSamsId).execute();

@@ -41,6 +41,7 @@ export type Database = {
     changes: JSONColumnType<object, string, string>;
     invite_sequence: number;
     invite_holders: JSONColumnType<object, string, string>;
+    invite_up_to_date: boolean;
   };
   invite_sends: {
     id: Generated<string>;

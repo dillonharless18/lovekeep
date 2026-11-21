@@ -15,7 +15,11 @@ const isHouseholdGone = (error: unknown) =>
 const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule => ({
   householdId: HouseholdId.parse(row.household_id),
   recurrence: { rule: MeetingRule.parse(row.rule), changes: z.array(ChangedOccurrence).parse(row.changes) },
-  invite: { sequence: row.invite_sequence, holders: Holders.parse(row.invite_holders) },
+  invite: {
+    sequence: row.invite_sequence,
+    holders: Holders.parse(row.invite_holders),
+    upToDate: row.invite_up_to_date,
+  },
 });
 
 const readable = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule | undefined => {
@@ -44,6 +48,7 @@ export const makePostgresMeetingSchedulesRepository = (
       changes: JSON.stringify(schedule.recurrence.changes),
       invite_sequence: schedule.invite.sequence,
       invite_holders: JSON.stringify(schedule.invite.holders),
+      invite_up_to_date: schedule.invite.upToDate,
     };
     try {
       await db

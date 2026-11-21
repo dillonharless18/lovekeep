@@ -32,6 +32,15 @@ const jordanAndRiley: Household = {
   ],
 };
 
+const [alexsMember, samsMember] = alexAndSam.members;
+const alexAndSamWithoutEmails: Household = {
+  ...alexAndSam,
+  members: [
+    { id: alexsMember.id, name: alexsMember.name, identity: alex },
+    { id: samsMember.id, name: samsMember.name },
+  ],
+};
+
 const everyOtherTuesday: MeetingScheduleSetting = {
   cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
   time: "19:00",
@@ -325,6 +334,67 @@ describe("the daily invite budget", () => {
     await new Promise((settled) => setImmediate(settled));
 
     expect(calendars.calendarOf("sam@example.com")).toHaveLength(1);
+  });
+});
+
+describe("a save after invites that didn't go out", () => {
+  const anHourLater = { ...everyOtherTuesday, time: "20:00" };
+
+  it("sends the same schedule again once the sender is back, then has nothing more to send", async () => {
+    const { scheduling, calendars } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    calendars.simulateOutage(true);
+    const duringTheOutage = valueOf(await scheduling.setScheduleFor(alex, anHourLater));
+    calendars.simulateOutage(false);
+
+    const again = valueOf(await scheduling.setScheduleFor(alex, anHourLater));
+    const onceMore = valueOf(await scheduling.setScheduleFor(alex, anHourLater));
+
+    expect(duringTheOutage.invites).toBe("not-sent");
+    expect(again.invites).toBe("sent");
+    expect(calendars.calendarOf("sam@example.com")[0]?.recurrence.rule.time).toBe("20:00");
+    expect(onceMore.invites).toBe("unchanged");
+  });
+
+  it("sends a skip again when skipping the same Meeting after an outage", async () => {
+    const { scheduling, calendars } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    calendars.simulateOutage(true);
+    const duringTheOutage = valueOf(await scheduling.changeOccurrenceFor(alex, "2026-12-08", { kind: "skip" }));
+    calendars.simulateOutage(false);
+
+    const again = valueOf(await scheduling.changeOccurrenceFor(alex, "2026-12-08", { kind: "skip" }));
+
+    expect(duringTheOutage.invites).toBe("not-sent");
+    expect(again.invites).toBe("sent");
+    expect(calendars.calendarOf("sam@example.com")[0]?.recurrence.changes).toEqual([
+      { occurrence: "2026-12-08", kind: "skipped" },
+    ]);
+  });
+
+  it("stays over budget for the same schedule saved again that day, and sends it a day later", async () => {
+    const { scheduling, calendars, clock } = setUp();
+    await spendTheDaysBudget(scheduling);
+    const overBudget = valueOf(await scheduling.setScheduleFor(alex, anotherChange));
+    const againThatDay = valueOf(await scheduling.setScheduleFor(alex, anotherChange));
+
+    clock.set(new Date(now.getTime() + DAY_MS));
+    const aDayLater = valueOf(await scheduling.setScheduleFor(alex, anotherChange));
+
+    expect(overBudget.invites).toBe("over-budget");
+    expect(againThatDay.invites).toBe("over-budget");
+    expect(aDayLater.invites).toBe("sent");
+    expect(calendars.calendarOf("sam@example.com")[0]?.recurrence.rule.time).toBe("21:15");
+  });
+
+  it("tells a Household with no emails that no one gets invites, each time it saves the same schedule", async () => {
+    const { scheduling } = setUp([alexAndSamWithoutEmails]);
+
+    const first = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+    const again = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+
+    expect(first.invites).toBe("no-recipients");
+    expect(again.invites).toBe("no-recipients");
   });
 });
 

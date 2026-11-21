@@ -14,6 +14,7 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
       time: "19:00",
       timeZone: "America/New_York",
       firstOn: "2026-11-24",
+      lastStartedOn: "2026-11-10",
     },
     changes: [
       { occurrence: "2026-12-08", kind: "skipped" },
@@ -26,6 +27,7 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
       { address: "alex@example.com", name: "Alex" },
       { address: "sam@example.com", name: "Sam" },
     ],
+    upToDate: true,
   },
 });
 
@@ -65,7 +67,7 @@ export const describeMeetingSchedulesRepository = (
 
       await repository.save(schedule);
 
-      expect(await repository.find(alexAndSamsId)).toEqual(schedule);
+      expect(await repository.find(alexAndSamsId)).toStrictEqual(schedule);
     });
 
     it("replaces the Household's schedule, leaving other Households' alone", async () => {
@@ -83,12 +85,12 @@ export const describeMeetingSchedulesRepository = (
           },
           changes: [],
         },
-        invite: { sequence: 3, holders: [] },
+        invite: { sequence: 3, holders: [], upToDate: false },
       };
 
       await repository.save(monthly);
 
-      expect(await repository.find(alexAndSamsId)).toEqual(monthly);
+      expect(await repository.find(alexAndSamsId)).toStrictEqual(monthly);
       expect(await repository.find(jordanAndRileysId)).toEqual(everyOtherTuesday(jordanAndRileysId));
     });
 

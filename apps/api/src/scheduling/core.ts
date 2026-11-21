@@ -37,6 +37,7 @@ export type MeetingSchedule = {
   readonly invite: {
     readonly sequence: number;
     readonly holders: readonly InviteRecipient[];
+    readonly upToDate: boolean;
   };
 };
 
@@ -129,7 +130,7 @@ export const invitesFor = (input: {
   const { household, existing, recurrence, now } = input;
   const recipients = recipientsOf(household);
   if (
-    existing &&
+    existing?.invite.upToDate &&
     isDeepStrictEqual(existing.recurrence, recurrence) &&
     holdsTheSame(existing.invite.holders, recipients)
   ) {
@@ -171,6 +172,7 @@ export const afterInvitesSent = (input: {
   readonly outcome: InviteOutcome;
 }): { readonly schedule: MeetingSchedule; readonly delivery: InviteDelivery } => {
   const { household, existing, recurrence, plan, outcome } = input;
+  const delivery = deliveryOf(plan, outcome);
   return {
     schedule: {
       householdId: household.id,
@@ -178,9 +180,10 @@ export const afterInvitesSent = (input: {
       invite: {
         sequence: plan.sequence,
         holders: holdersAfter(existing?.invite.holders ?? [], plan, outcome),
+        upToDate: delivery === "sent" || delivery === "unchanged",
       },
     },
-    delivery: deliveryOf(plan, outcome),
+    delivery,
   };
 };
 
@@ -223,5 +226,6 @@ export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: Meet
   invite: {
     sequence: invite.sequence,
     sentTo: invite.holders.map(({ address, name }) => ({ address, name })),
+    upToDate: invite.upToDate,
   },
 });
