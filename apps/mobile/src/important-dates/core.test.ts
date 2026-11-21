@@ -34,9 +34,17 @@ describe("importantDateFrom", () => {
     });
   });
 
+  it("reads a 29 February birthday without its year", () => {
+    expect(importantDateFrom(form({ month: 2, day: "29" }))).toEqual({
+      ok: true,
+      value: { kind: "birthday", title: "Mom", month: 2, day: 29 },
+    });
+  });
+
   it.each([
     ["no title", form({ title: "  " }), "importantDates.titleRequired"],
     ["a title past the limit", form({ title: "a".repeat(MAX_IMPORTANT_DATE_TITLE_LENGTH + 1) }), "importantDates.titleTooLong"],
+    ["a title with a hidden character", form({ title: "Mom\u202E" }), "importantDates.titleInvalid"],
     ["no month", form({ month: undefined }), "importantDates.dayInvalid"],
     ["a day the month doesn't have", form({ month: 4, day: "31" }), "importantDates.dayInvalid"],
     ["a day that isn't a number", form({ day: "3rd" }), "importantDates.dayInvalid"],
@@ -67,6 +75,41 @@ describe("inCalendarOrder", () => {
     year: 2026,
   };
   const moving: ImportantDateView = { ...movedIn, id: importantDateId(4), title: "Moving day", year: 2027 };
+
+  it("puts a date that falls today first", () => {
+    const today: ImportantDateView = { ...mom, id: importantDateId(5), title: "Today", month: 11, day: 21 };
+
+    expect(inCalendarOrder([mom, today], "2026-11-21").map(({ importantDate }) => importantDate.title)).toEqual([
+      "Today",
+      "Mom",
+    ]);
+  });
+
+  it("keeps dates on the same day in the order they were added", () => {
+    const dad: ImportantDateView = { ...mom, id: importantDateId(6), title: "Dad" };
+
+    expect(inCalendarOrder([dad, mom], "2026-11-21").map(({ importantDate }) => importantDate.title)).toEqual([
+      "Dad",
+      "Mom",
+    ]);
+  });
+
+  it("holds a year-less 29 February birthday on 28 February in a common year", () => {
+    const leapling: ImportantDateView = { ...mom, id: importantDateId(7), title: "Leapling", month: 2, day: 29 };
+
+    expect(inCalendarOrder([leapling], "2026-11-21")).toEqual([
+      { importantDate: leapling, nextOn: "2027-02-28" },
+    ]);
+  });
+
+  it("waits for an anniversary whose year is still ahead", () => {
+    const planned: ImportantDateView = { ...wedding, id: importantDateId(8), title: "Planned", year: 2028 };
+
+    expect(inCalendarOrder([planned, mom], "2026-11-21")).toEqual([
+      { importantDate: mom, nextOn: "2027-03-03" },
+      { importantDate: planned, nextOn: "2028-12-12" },
+    ]);
+  });
 
   it("puts the soonest first, and dates that won't come again last", () => {
     expect(inCalendarOrder([movedIn, mom, moving, wedding], "2026-11-21")).toEqual([

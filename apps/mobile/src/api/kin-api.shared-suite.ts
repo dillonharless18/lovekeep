@@ -1,6 +1,7 @@
 import {
   EXPORTS_PER_MINUTE,
   ImportantDateId,
+  MAX_IMPORTANT_DATES,
   MAX_OPEN_TOPICS,
   MemberId,
   TopicId,
@@ -30,6 +31,7 @@ const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, year
 export const describeKinApi = (
   name: string,
   makeSubject: () => Promise<KinApiSubject>,
+  options: { readonly limitsRequestsPerMinute?: boolean } = {},
 ) => {
   describe(`KinApi: ${name}`, () => {
     let subject: KinApiSubject;
@@ -619,6 +621,19 @@ export const describeKinApi = (
         });
         expect(await titlesIn(sessionToken)).toEqual(["Our wedding"]);
       });
+
+      (options.limitsRequestsPerMinute ? it.skip : it)(
+        "refuses a date once the Household keeps as many as Kin allows (more requests than a minute allows over HTTP)",
+        async () => {
+          const sessionToken = await readyForImportantDates();
+          for (let i = 0; i < MAX_IMPORTANT_DATES; i++) await add(sessionToken, momsBirthday);
+
+          expect(await subject.api.addImportantDate(sessionToken, wedding)).toEqual({
+            ok: false,
+            error: "too-many-important-dates",
+          });
+        },
+      );
 
       it("treats a date it doesn't hold as not found", async () => {
         const sessionToken = await readyForImportantDates();

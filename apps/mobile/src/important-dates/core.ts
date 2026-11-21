@@ -1,6 +1,7 @@
 import {
   EARLIEST_IMPORTANT_DATE_YEAR,
   err,
+  ImportantDateTitle,
   LATEST_IMPORTANT_DATE_YEAR,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
   NewImportantDate,
@@ -27,6 +28,7 @@ export type ImportantDateCallError =
 export type ImportantDateFormProblem =
   | "importantDates.titleRequired"
   | "importantDates.titleTooLong"
+  | "importantDates.titleInvalid"
   | "importantDates.dayInvalid"
   | "importantDates.yearRequired"
   | "importantDates.yearInvalid";
@@ -55,6 +57,7 @@ export const importantDateFrom = (
   const title = form.title.trim();
   if (title.length === 0) return err("importantDates.titleRequired");
   if (title.length > MAX_IMPORTANT_DATE_TITLE_LENGTH) return err("importantDates.titleTooLong");
+  if (!ImportantDateTitle.safeParse(title).success) return err("importantDates.titleInvalid");
 
   const yearText = form.year.trim();
   if (yearText.length === 0 && form.kind === "custom") return err("importantDates.yearRequired");

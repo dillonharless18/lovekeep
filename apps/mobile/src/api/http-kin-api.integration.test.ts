@@ -45,10 +45,14 @@ const startApi = async () => {
   };
 };
 
-describeKinApi("HTTP adapter against the API on fakes", async () => {
-  const { url, stop } = await startApi();
-  return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
-});
+describeKinApi(
+  "HTTP adapter against the API on fakes",
+  async () => {
+    const { url, stop } = await startApi();
+    return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
+  },
+  { limitsRequestsPerMinute: true },
+);
 
 type StrangerAnswer = {
   readonly status: number;
