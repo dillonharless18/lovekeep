@@ -53,6 +53,9 @@ export const HomeScreen = () => {
           <Pressable accessibilityRole="button" onPress={() => router.push("/schedule")}>
             <Text style={ui.link}>{t("home.schedule")}</Text>
           </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/important-dates")}>
+            <Text style={ui.link}>{t("home.importantDates")}</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push("/household")}>
             <Text style={ui.link}>{t("home.editHousehold")}</Text>
           </Pressable>

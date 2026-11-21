@@ -1,6 +1,7 @@
 import {
   EARLIEST_IMPORTANT_DATE_YEAR,
   err,
+  formatDayOfYear,
   ImportantDateTitle,
   LATEST_IMPORTANT_DATE_YEAR,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
@@ -10,6 +11,7 @@ import {
   type ImportantDateErrors,
   type ImportantDateKind,
   type ImportantDateView,
+  type Language,
   type LocalDate,
   type Result,
 } from "@kin/shared";
@@ -91,6 +93,23 @@ export const inCalendarOrder = (
   const upcoming = dated.filter(({ nextOn }) => nextOn !== undefined);
   const passed = dated.filter(({ nextOn }) => nextOn === undefined);
   return [...upcoming.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? "")), ...passed];
+};
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+export const whenItFalls = (
+  importantDate: ImportantDateView,
+  language: Language,
+  t: Translate,
+): string => {
+  const kind = t(`importantDates.kinds.${importantDate.kind}`);
+  if (importantDate.kind === "custom") {
+    return t("importantDates.once", { kind, day: formatDayOfYear(importantDate, language) });
+  }
+  const day = formatDayOfYear({ month: importantDate.month, day: importantDate.day }, language);
+  return importantDate.year === undefined
+    ? t("importantDates.yearly", { kind, day })
+    : t("importantDates.yearlySince", { kind, day, year: importantDate.year });
 };
 
 export type ImportantDatesDecision = ListDecision<"common.unreachable" | "importantDates.tooMany">;

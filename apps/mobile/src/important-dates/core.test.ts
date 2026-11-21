@@ -4,6 +4,7 @@ import {
   afterImportantDatesLoadFailed,
   importantDateFrom,
   inCalendarOrder,
+  whenItFalls,
   type ImportantDateForm,
 } from "./core";
 
@@ -140,5 +141,36 @@ describe("afterImportantDateCallFailed", () => {
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("after %s decides %o", (error, decision) => {
     expect(afterImportantDateCallFailed(error)).toEqual(decision);
+  });
+});
+
+describe("whenItFalls", () => {
+  const t = (key: string, params?: Record<string, string | number>) =>
+    `${key}${params ? JSON.stringify(params) : ""}`;
+
+  it("says a birthday comes every year, without a year to show", () => {
+    expect(
+      whenItFalls({ id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3 }, "en", t),
+    ).toBe('importantDates.yearly{"kind":"importantDates.kinds.birthday","day":"March 3"}');
+  });
+
+  it("says since when an anniversary with a year comes every year", () => {
+    expect(
+      whenItFalls(
+        { id: importantDateId(2), kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 },
+        "en",
+        t,
+      ),
+    ).toBe('importantDates.yearlySince{"kind":"importantDates.kinds.anniversary","day":"June 12","year":2019}');
+  });
+
+  it("gives a one-off date its year", () => {
+    expect(
+      whenItFalls(
+        { id: importantDateId(3), kind: "custom", title: "Moving day", month: 1, day: 9, year: 2027 },
+        "en",
+        t,
+      ),
+    ).toBe('importantDates.once{"kind":"importantDates.kinds.custom","day":"January 9, 2027"}');
   });
 });

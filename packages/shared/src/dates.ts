@@ -30,3 +30,21 @@ export const formatLocalTime = (time: LocalTime, language: Language): string =>
   new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: "UTC" }).format(
     new Date(A_SUNDAY + minutesIntoDay(time) * MINUTE_MS),
   );
+
+const A_LEAP_YEAR = 2000;
+
+export const formatDayOfYear = (
+  on: { readonly month: number; readonly day: number; readonly year?: number },
+  language: Language,
+): string =>
+  new Intl.DateTimeFormat(language, {
+    month: "long",
+    day: "numeric",
+    ...(on.year === undefined ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(on.year ?? A_LEAP_YEAR, on.month - 1, on.day)));
+
+export const formatMonth = (month: number, language: Language): string =>
+  new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(A_LEAP_YEAR, month - 1, 1)),
+  );

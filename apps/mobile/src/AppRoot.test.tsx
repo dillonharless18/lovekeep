@@ -12,6 +12,7 @@ import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
+import ImportantDatesRoute from "./app/important-dates";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
 import SignInRoute from "./app/sign-in";
@@ -61,6 +62,7 @@ const renderApp = ({
     schedule: ScheduleRoute,
     agenda: AgendaRoute,
     "your-data": YourDataRoute,
+    "important-dates": ImportantDatesRoute,
   });
 
 const apiKnowingAlex = () => {
@@ -918,5 +920,110 @@ describe("the Topic Inbox", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
+  });
+});
+
+describe("ImportantDates", () => {
+  const openImportantDates = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Important dates" }));
+  };
+
+  const titlesKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
+    const listed = await api.listImportantDates(sessionToken);
+    if (!listed.ok) throw new Error(listed.error);
+    return listed.value.importantDates.map(({ title }) => title);
+  };
+
+  const deviceWithMomsBirthday = async () => {
+    const device = await signedInDevice({ withHousehold: true });
+    await device.api.addImportantDate(device.sessionToken, { kind: "birthday", title: "Mom", month: 3, day: 3 });
+    return device;
+  };
+
+  const fillIn = async (fields: { readonly title: string; readonly month: string; readonly day: string; readonly year?: string }) => {
+    await fireEvent.changeText(screen.getByLabelText("Name"), fields.title);
+    await fireEvent.press(screen.getByRole("radio", { name: fields.month }));
+    await fireEvent.changeText(screen.getByLabelText("Day"), fields.day);
+    if (fields.year !== undefined) await fireEvent.changeText(screen.getByLabelText(/^Year/), fields.year);
+  };
+
+  it("adds a birthday that comes round every year", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
+    await fillIn({ title: "Mom", month: "March", day: "3" });
+    await fireEvent.press(screen.getByRole("button", { name: "Add date" }));
+
+    expect(await screen.findByText("Mom")).toBeOnTheScreen();
+    expect(screen.getByText("Birthday · March 3, every year")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+  });
+
+  it("adds a custom date once it has its year", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fireEvent.press(await screen.findByRole("radio", { name: "Other date" }));
+    await fillIn({ title: "Moving day", month: "January", day: "9" });
+    await fireEvent.press(screen.getByRole("button", { name: "Add date" }));
+    expect(await screen.findByText("A one-off date needs its year.")).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText(/^Year/), "2099");
+    await fireEvent.press(screen.getByRole("button", { name: "Add date" }));
+
+    expect(await screen.findByText("Other date · January 9, 2099")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Moving day"]);
+  });
+
+  it("is told when the day doesn't exist in that month", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fillIn({ title: "Mom", month: "April", day: "31" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+
+    expect(await screen.findByText("Pick a month and a day that month has.")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("edits a date", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Grandma");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Grandma")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Grandma"]);
+  });
+
+  it("deletes a date", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete “Mom”" }));
+
+    expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("can try loading the dates again when Kin can't be reached", async () => {
+    const { api, sessionStore } = await deviceWithMomsBirthday();
+    api.setUnreachable(new Set(["listImportantDates"]));
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Mom")).toBeOnTheScreen();
   });
 });
