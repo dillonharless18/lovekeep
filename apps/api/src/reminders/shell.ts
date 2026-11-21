@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import { ok, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner } from "../households/ports";
@@ -32,19 +32,19 @@ export const makeReminders = (deps: RemindersDeps) => {
       const reminder = reminderFor({ household, id: idGenerator.newReminderId(), request });
       if (!reminder.ok) return reminder;
       await remindersRepository.save(reminder.value);
-      return { ok: true, value: undefined };
+      return ok(undefined);
     },
 
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 
     dispatchDue: async (): Promise<DispatchReport> => {
       const dispatch = remindersDue(await remindersRepository.pending(), clock.now());
-      await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
+      const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
       const taken = await remindersRepository.take(dispatch.send.map((reminder) => reminder.id));
       const deliveries = await Promise.all(
         deliveriesFor(taken).map(({ memberId, notification }) => pushNotifier.send(memberId, notification)),
       );
-      return dispatchReportOf(dispatch, deliveries);
+      return dispatchReportOf(expired, deliveries);
     },
 
     householdData: {

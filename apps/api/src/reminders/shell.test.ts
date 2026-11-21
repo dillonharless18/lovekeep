@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
-import type { ReminderRequest } from "./core";
+import { REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
 import { makeReminders } from "./shell";
@@ -80,11 +80,11 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(alexId)).toEqual([]);
   });
 
-  it("drops a reminder more than six hours late without sending it", async () => {
+  it("drops a reminder later than the lateness limit without sending it", async () => {
     const { reminders, clock, pushNotifier, remindersRepository } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);
 
-    clock.set(new Date("2026-11-21T23:00:00.001Z"));
+    clock.set(new Date(beforeTheMeeting.dueAt.getTime() + REMINDER_LATENESS_LIMIT_MS + 1));
     const report = await reminders.dispatchDue();
 
     expect(report.expired).toBe(1);
@@ -104,14 +104,17 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
-  it("sends a reminder once when two dispatches run at the same time", async () => {
+  it("sends or expires a reminder once when two dispatches run at the same time", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);
+    const tooLate = new Date(meetingAt.getTime() - REMINDER_LATENESS_LIMIT_MS - 1);
+    await reminders.schedule(alexAndSam, { ...beforeTheMeeting, key: "too-late", dueAt: tooLate });
 
     clock.set(meetingAt);
-    await Promise.all([reminders.dispatchDue(), reminders.dispatchDue()]);
+    const [one, other] = await Promise.all([reminders.dispatchDue(), reminders.dispatchDue()]);
 
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(one.expired + other.expired).toBe(1);
   });
 });
 

@@ -4,6 +4,7 @@ import type { Household } from "../households/core";
 import {
   deliveriesFor,
   dispatchReportOf,
+  REMINDER_LATENESS_LIMIT_MS,
   reminderFor,
   remindersDue,
   toRemindersExport,
@@ -26,7 +27,6 @@ const alexAndSam: Household = {
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const reminderId = ReminderId.parse("00000000-0000-4000-8000-000000000001");
 const now = new Date("2026-11-21T18:00:00.000Z");
-const sixHours = 6 * 60 * 60 * 1000;
 
 const reminderDueAt = (dueAt: Date, key = "meeting-soon:2026-11-21"): Reminder => ({
   id: reminderId,
@@ -82,14 +82,14 @@ describe("remindersDue", () => {
     expect(remindersDue([due, ahead], now)).toEqual({ send: [due], expire: [] });
   });
 
-  it("still sends a reminder up to six hours late", () => {
-    const late = reminderDueAt(new Date(now.getTime() - sixHours));
+  it("still sends a reminder up to the lateness limit late", () => {
+    const late = reminderDueAt(new Date(now.getTime() - REMINDER_LATENESS_LIMIT_MS));
 
     expect(remindersDue([late], now)).toEqual({ send: [late], expire: [] });
   });
 
-  it("expires a reminder more than six hours late rather than send it out of its time", () => {
-    const tooLate = reminderDueAt(new Date(now.getTime() - sixHours - 1));
+  it("expires a reminder later than the limit rather than send it out of its time", () => {
+    const tooLate = reminderDueAt(new Date(now.getTime() - REMINDER_LATENESS_LIMIT_MS - 1));
 
     expect(remindersDue([tooLate], now)).toEqual({ send: [], expire: [tooLate] });
   });
@@ -112,7 +112,7 @@ describe("dispatchReportOf", () => {
   it("counts the reminders expired and each kind of delivery", () => {
     const tooLate = reminderDueAt(new Date("2026-11-20T18:00:00.000Z"));
 
-    expect(dispatchReportOf({ send: [], expire: [tooLate] }, ["sent", "not-sent", "sent", "no-devices"])).toEqual({
+    expect(dispatchReportOf([tooLate], ["sent", "not-sent", "sent", "no-devices"])).toEqual({
       expired: 1,
       deliveries: { sent: 2, "no-devices": 1, "not-sent": 1 },
     });

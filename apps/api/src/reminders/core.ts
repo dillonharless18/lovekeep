@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type JsonValue, type MemberId, type ReminderId, type Result } from "@kin/shared";
+import { err, MINUTE_MS, ok, type HouseholdId, type JsonValue, type MemberId, type ReminderId, type Result } from "@kin/shared";
 import type { Household } from "../households/core";
 
 export type PushNotification = {
@@ -43,7 +43,7 @@ export type DispatchReport = {
   readonly deliveries: Readonly<Record<PushDelivery, number>>;
 };
 
-const REMINDER_LATENESS_LIMIT_MS = 6 * 60 * 60 * 1000;
+export const REMINDER_LATENESS_LIMIT_MS = 6 * 60 * MINUTE_MS;
 
 const recipientsOf = (household: Household, recipients: ReminderRecipients): readonly MemberId[] =>
   recipients.kind === "household"
@@ -95,10 +95,10 @@ export const toRemindersExport = (reminders: readonly Reminder[]): JsonValue =>
     }));
 
 export const dispatchReportOf = (
-  dispatch: ReminderDispatch,
+  expired: readonly Reminder[],
   deliveries: readonly PushDelivery[],
 ): DispatchReport => ({
-  expired: dispatch.expire.length,
+  expired: expired.length,
   deliveries: {
     sent: deliveries.filter((delivery) => delivery === "sent").length,
     "no-devices": deliveries.filter((delivery) => delivery === "no-devices").length,

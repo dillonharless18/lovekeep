@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Reminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
-// Postgres needs both Households to exist before their reminders.
 export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
 
@@ -19,8 +18,8 @@ const reminder = (id: string, householdId: HouseholdId, key: string, dueAt: stri
   notification: { title: "Kin", body: `Reminder ${key}` },
 });
 
-const thisWeeks = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSamsId, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");
-const nextWeeks = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSamsId, "meeting:2026-11-28", "2026-11-28T18:00:00.000Z");
+const soonest = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSamsId, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");
+const later = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSamsId, "meeting:2026-11-28", "2026-11-28T18:00:00.000Z");
 const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordanAndRileysId, "meeting:2026-11-21", "2026-11-21T17:00:00.000Z");
 
 export const describeRemindersRepository = (
@@ -30,21 +29,21 @@ export const describeRemindersRepository = (
   describe(`RemindersRepository: ${name}`, () => {
     it("holds every Household's reminders as pending, soonest first, with all they carry", async () => {
       const repository = await makeRepository();
-      await repository.save(nextWeeks);
+      await repository.save(later);
       await repository.save(jordansAndRileys);
-      await repository.save(thisWeeks);
+      await repository.save(soonest);
 
-      expect(await repository.pending()).toEqual([jordansAndRileys, thisWeeks, nextWeeks]);
-      expect(await repository.allFor(alexAndSamsId)).toEqual([thisWeeks, nextWeeks]);
+      expect(await repository.pending()).toEqual([jordansAndRileys, soonest, later]);
+      expect(await repository.allFor(alexAndSamsId)).toEqual([soonest, later]);
     });
 
     it("replaces a Household's reminder saved again under the same key", async () => {
       const repository = await makeRepository();
-      await repository.save(thisWeeks);
+      await repository.save(soonest);
       await repository.save(jordansAndRileys);
 
       const moved = {
-        ...thisWeeks,
+        ...soonest,
         id: ReminderId.parse("4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70"),
         dueAt: new Date("2026-11-22T18:00:00.000Z"),
       };
@@ -56,42 +55,42 @@ export const describeRemindersRepository = (
 
     it("cancels a reminder by its key, again without complaint, and only in its Household", async () => {
       const repository = await makeRepository();
-      await repository.save(thisWeeks);
-      await repository.save(nextWeeks);
+      await repository.save(soonest);
+      await repository.save(later);
       await repository.save(jordansAndRileys);
 
-      await repository.cancel(alexAndSamsId, thisWeeks.key);
-      await repository.cancel(alexAndSamsId, thisWeeks.key);
+      await repository.cancel(alexAndSamsId, soonest.key);
+      await repository.cancel(alexAndSamsId, soonest.key);
 
-      expect(await repository.pending()).toEqual([jordansAndRileys, nextWeeks]);
+      expect(await repository.pending()).toEqual([jordansAndRileys, later]);
     });
 
     it("takes reminders by id, handing each one out only once", async () => {
       const repository = await makeRepository();
-      await repository.save(thisWeeks);
-      await repository.save(nextWeeks);
+      await repository.save(soonest);
+      await repository.save(later);
 
       const [first, second] = await Promise.all([
-        repository.take([thisWeeks.id]),
-        repository.take([thisWeeks.id]),
+        repository.take([soonest.id]),
+        repository.take([soonest.id]),
       ]);
 
-      expect([...(first ?? []), ...(second ?? [])]).toEqual([thisWeeks]);
-      expect(await repository.pending()).toEqual([nextWeeks]);
+      expect([...(first ?? []), ...(second ?? [])]).toEqual([soonest]);
+      expect(await repository.pending()).toEqual([later]);
     });
 
     it("takes nothing when given no ids, or ids it no longer holds", async () => {
       const repository = await makeRepository();
-      await repository.save(thisWeeks);
+      await repository.save(soonest);
 
       expect(await repository.take([])).toEqual([]);
-      expect(await repository.take([nextWeeks.id])).toEqual([]);
-      expect(await repository.pending()).toEqual([thisWeeks]);
+      expect(await repository.take([later.id])).toEqual([]);
+      expect(await repository.pending()).toEqual([soonest]);
     });
 
     it("deletes a Household's reminders, again without complaint, and no other's", async () => {
       const repository = await makeRepository();
-      await repository.save(thisWeeks);
+      await repository.save(soonest);
       await repository.save(jordansAndRileys);
 
       await repository.deleteFor(alexAndSamsId);
