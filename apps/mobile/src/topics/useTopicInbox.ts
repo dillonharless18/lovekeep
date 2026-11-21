@@ -1,7 +1,8 @@
-import type { Result, TopicId, TopicInbox, TopicView } from "@kin/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
+import { useCallback } from "react";
 import { useDeps } from "../deps";
 import { withAdded, withRemoved, withReplaced } from "../lists/core";
+import { useListResource } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
@@ -11,7 +12,6 @@ import {
   type ListTopicsError,
   type TopicCallError,
   type TopicProblem,
-  type TopicsDecision,
 } from "./core";
 
 export type TopicInboxState = {
@@ -26,104 +26,50 @@ export type TopicInboxState = {
   readonly move: (id: TopicId, direction: "up" | "down") => Promise<boolean>;
 };
 
+const topicsIn = (inbox: TopicInbox) => inbox.topics;
+
 export const useTopicInbox = (): TopicInboxState => {
   const { api } = useDeps();
-  const { state, recheck } = useSession();
+  const { state } = useSession();
   if (state.status !== "ready") throw new Error(`Topic Inbox used while ${state.status}`);
   const { sessionToken } = state;
-  const [topics, setTopics] = useState<readonly TopicView[]>();
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [problem, setProblem] = useState<TopicProblem>();
-  const [busy, setBusy] = useState(false);
 
-  // A ref, since carryOut changes with every session state and the load runs once per session.
-  const carryOutRef = useRef<(decision: TopicsDecision) => Promise<void>>(async () => {});
-
-  const settleListed = useCallback(async (listed: Result<TopicInbox, ListTopicsError>) => {
-    if (listed.ok) setTopics(listed.value.topics);
-    else await carryOutRef.current(afterTopicsLoadFailed(listed.error));
-  }, []);
-
-  const listInbox = useCallback(
-    async () => settleListed(await api.listTopics(sessionToken)),
-    [api, sessionToken, settleListed],
-  );
-
-  const carryOut = async (decision: TopicsDecision) => {
-    switch (decision.kind) {
-      case "stay":
-        setProblem(decision.problem);
-        return;
-      case "load-failed":
-        setLoadFailed(true);
-        return;
-      case "reload":
-        await listInbox();
-        return;
-      case "check-session":
-        await recheck();
-        return;
-    }
-  };
-
-  useEffect(() => {
-    carryOutRef.current = carryOut;
+  const list = useCallback(() => api.listTopics(sessionToken), [api, sessionToken]);
+  const inbox = useListResource<TopicView, TopicInbox, TopicProblem, ListTopicsError, TopicCallError>({
+    list,
+    itemsIn: topicsIn,
+    afterLoadFailed: afterTopicsLoadFailed,
+    afterCallFailed: afterTopicCallFailed,
   });
-
-  useEffect(() => {
-    api.listTopics(sessionToken).then(settleListed);
-  }, [api, sessionToken, settleListed]);
-
-  const load = useCallback(async () => {
-    setLoadFailed(false);
-    await listInbox();
-  }, [listInbox]);
-
-  const run = useCallback(
-    async <T>(
-      call: () => Promise<Result<T, TopicCallError>>,
-      apply: (value: T, topics: readonly TopicView[]) => readonly TopicView[],
-    ): Promise<boolean> => {
-      setBusy(true);
-      setProblem(undefined);
-      try {
-        const result = await call();
-        if (result.ok) setTopics((current) => apply(result.value, current ?? []));
-        else await carryOutRef.current(afterTopicCallFailed(result.error));
-        return result.ok;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [],
-  );
+  const { run, showProblem } = inbox;
+  const topics = inbox.items;
 
   const add = useCallback(
     async (text: string, isPrivate: boolean) => {
       const topic = topicFrom(text, isPrivate);
       if (!topic.ok) {
-        setProblem(topic.error);
+        showProblem(topic.error);
         return false;
       }
       return run(() => api.addTopic(sessionToken, topic.value), (added, current) =>
         withAdded(current, added),
       );
     },
-    [api, run, sessionToken],
+    [api, run, sessionToken, showProblem],
   );
 
   const edit = useCallback(
     async (id: TopicId, text: string, isPrivate: boolean) => {
       const changes = topicFrom(text, isPrivate);
       if (!changes.ok) {
-        setProblem(changes.error);
+        showProblem(changes.error);
         return false;
       }
       return run(() => api.updateTopic(sessionToken, id, changes.value), (edited, current) =>
         withReplaced(current, edited),
       );
     },
-    [api, run, sessionToken],
+    [api, run, sessionToken, showProblem],
   );
 
   const remove = useCallback(
@@ -136,10 +82,20 @@ export const useTopicInbox = (): TopicInboxState => {
     async (id: TopicId, direction: "up" | "down") => {
       const order = orderAfterMoving(topics ?? [], id, direction);
       if (!order) return false;
-      return run(() => api.reorderTopics(sessionToken, order), (inbox) => inbox.topics);
+      return run(() => api.reorderTopics(sessionToken, order), (reordered) => reordered.topics);
     },
     [api, run, sessionToken, topics],
   );
 
-  return { topics, loadFailed, problem, busy, load, add, edit, remove, move };
+  return {
+    topics,
+    loadFailed: inbox.loadFailed,
+    problem: inbox.problem,
+    busy: inbox.busy,
+    load: inbox.load,
+    add,
+    edit,
+    remove,
+    move,
+  };
 };
