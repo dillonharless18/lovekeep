@@ -5,7 +5,7 @@ import type {
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
 import type { HouseholdsRepository } from "../households/ports";
-import { signedInMemberOfStored } from "../households/stored-household";
+import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { ImportantDatesRepository } from "./ports";
 import { makeImportantDates } from "./shell";
