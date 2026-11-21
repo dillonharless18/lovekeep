@@ -1575,7 +1575,8 @@ describe("/device-tokens", () => {
   it("unregisters the longest token it registers", async () => {
     const test = await alexAndSamSignedIn();
     const longest = DeviceToken.parse(`ExponentPushToken[${"a".repeat(256)}]`);
-    await register(test, longest);
+    expect((await register(test, longest)).statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([longest]);
 
     expect((await unregister(test, longest)).statusCode).toBe(204);
     expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
