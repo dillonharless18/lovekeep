@@ -6,6 +6,7 @@ export type MeetingsRepository = {
   readonly find: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Meeting | undefined>;
   readonly add: (meeting: Meeting) => Promise<Result<void, "meeting-in-progress">>;
   readonly addConsent: (
+    householdId: HouseholdId,
     meetingId: MeetingId,
     consent: Consent,
   ) => Promise<Result<void, "consent-already-recorded">>;

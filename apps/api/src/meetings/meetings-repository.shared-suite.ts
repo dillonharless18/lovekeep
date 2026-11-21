@@ -62,8 +62,8 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
 
-      const first = await repository.addConsent(alexAndSamsMeeting.id, alexAndSamsConsent);
-      const second = await repository.addConsent(alexAndSamsMeeting.id, {
+      const first = await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+      const second = await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, {
         ...alexAndSamsConsent,
         givenAt: new Date("2026-11-20T17:03:00.000Z"),
       });
@@ -74,6 +74,16 @@ export const describeMeetingsRepository = (
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(withConsent);
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(withConsent);
       expect(await repository.allFor(alexAndSamsId)).toEqual([withConsent]);
+    });
+
+    it("doesn't store Consent on another Household's Meeting", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+
+      await expect(
+        repository.addConsent(jordanAndRileysId, alexAndSamsMeeting.id, alexAndSamsConsent),
+      ).rejects.toThrow();
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.consent).toBeUndefined();
     });
 
     it("deletes a Household's Meetings, again without complaint, and no other's", async () => {

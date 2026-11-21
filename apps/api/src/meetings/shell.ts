@@ -81,7 +81,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         now: clock.now(),
       });
       if (recording.kind === "already-recorded") return ok(toMeetingView(meeting));
-      const added = await meetingsRepository.addConsent(meeting.id, recording.consent);
+      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
       if (added.ok) return ok(toMeetingView({ ...meeting, consent: recording.consent }));
 
       return ok(toMeetingView(await consentedMeeting(household.id, meeting.id)));

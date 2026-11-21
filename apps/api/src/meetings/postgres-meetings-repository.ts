@@ -69,15 +69,22 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return row ? toMeeting(row) : undefined;
   },
 
-  addConsent: async (meetingId, consent) => {
+  addConsent: async (householdId, meetingId, consent) => {
     const updated = await db
       .updateTable("meetings")
       .set({ consent: JSON.stringify(toConsentView(consent)) })
+      .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
+      .where("status", "=", "in-progress")
       .where("consent", "is", null)
       .executeTakeFirst();
     if (updated.numUpdatedRows > 0n) return ok(undefined);
-    const stored = await db.selectFrom("meetings").select("id").where("id", "=", meetingId).executeTakeFirst();
+    const stored = await db
+      .selectFrom("meetings")
+      .select("id")
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .executeTakeFirst();
     if (!stored) throw new Error("Consent recorded for a Meeting that isn't stored");
     return err("consent-already-recorded");
   },

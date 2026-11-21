@@ -141,17 +141,22 @@ describe("recordConsentFor", () => {
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.consent?.givenAt).toEqual(consentTime);
   });
 
-  it("gives both phones the same Consent when they confirm at once", async () => {
-    const { meetings } = setUp();
-    const meetingId = await startedMeetingId(meetings, alex);
+  it("gives both API instances the first Consent stored when they confirm at once", async () => {
+    const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
+    const meetingsRepository = makeFakeMeetingsRepository();
+    const instanceAt = (time: Date) =>
+      makeMeetings({ householdsRepository, meetingsRepository, idGenerator: makeFakeIdGenerator(), clock: makeFakeClock(time) });
+    const first = instanceAt(consentTime);
+    const second = instanceAt(new Date("2026-11-20T17:03:00Z"));
+    const meetingId = await startedMeetingId(first, alex);
 
     const [one, other] = await Promise.all([
-      meetings.recordConsentFor(alex, meetingId),
-      meetings.recordConsentFor(alex, meetingId),
+      first.recordConsentFor(alex, meetingId),
+      second.recordConsentFor(alex, meetingId),
     ]);
 
-    expect(one.ok).toBe(true);
     expect(other).toEqual(one);
+    expect(one.ok && one.value.consent?.givenAt).toBe("2026-11-20T17:02:00.000Z");
   });
 
   it("refuses another Household's Meeting as not found, and leaves it without Consent", async () => {
