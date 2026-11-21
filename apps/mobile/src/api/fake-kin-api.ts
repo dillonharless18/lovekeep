@@ -28,34 +28,34 @@ type IdentityToken = string;
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
-  const schedulesByIdentityToken = new Map<string, MeetingRecurrence>();
-  const invitesHeldByIdentityToken = new Map<string, string>();
-  const meetingsInProgressByIdentityToken = new Map<string, MeetingView>();
-  const identityTokens = new Map<string, IdentityProvider>();
+  const schedulesByIdentityToken = new Map<IdentityToken, MeetingRecurrence>();
+  const invitesHeldByIdentityToken = new Map<IdentityToken, string>();
+  const meetingsInProgressByIdentityToken = new Map<IdentityToken, MeetingView>();
+  const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
   const households = new Map<IdentityToken, HouseholdView>();
   let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
   const cannotReach = (call: keyof KinApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
   const exportedAt = "2026-11-01T09:30:00.000Z";
-  const exportsBy = new Map<IdentityToken, number>();
-  const topicsBy = new Map<string, readonly TopicView[]>();
+  const exportsByIdentityToken = new Map<IdentityToken, number>();
+  const topicsByIdentityToken = new Map<IdentityToken, readonly TopicView[]>();
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
-  const inboxFor = (sessionToken: string) => {
+  const inboxFor = (sessionToken: SessionToken) => {
     const identity = sessions.get(sessionToken);
     if (!identity) return err("signed-out");
     const you = households.get(identity)?.members.find((member) => member.you);
     if (!you) return err("household-not-set-up");
-    return ok({ identity, you: you.id, topics: topicsBy.get(identity) ?? [] });
+    return ok({ identity, you: you.id, topics: topicsByIdentityToken.get(identity) ?? [] });
   };
 
   const signedInAs = (
     call: keyof KinApi,
-    sessionToken: string,
-  ): Result<string, RequestFailure> => {
+    sessionToken: SessionToken,
+  ): Result<IdentityToken, RequestFailure> => {
     if (cannotReach(call)) return err("unreachable");
     const identity = sessions.get(sessionToken);
     return identity ? ok(identity) : err("signed-out");
@@ -63,9 +63,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
   const householdOf = (
     call: keyof KinApi,
-    sessionToken: string,
+    sessionToken: SessionToken,
   ): Result<
-    { readonly identity: string; readonly household: HouseholdView },
+    { readonly identity: IdentityToken; readonly household: HouseholdView },
     RequestFailure | "household-not-set-up"
   > => {
     const identity = signedInAs(call, sessionToken);
@@ -75,7 +75,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   let troubledDelivery: "not-sent" | "over-budget" | undefined;
-  const deliveryOf = (identity: string, household: HouseholdView, recurrence: MeetingRecurrence): InviteDelivery => {
+  const deliveryOf = (identity: IdentityToken, household: HouseholdView, recurrence: MeetingRecurrence): InviteDelivery => {
     const recipients = household.members.flatMap(({ name, email }) =>
       email ? [{ address: email.toLowerCase(), name }] : [],
     );
@@ -87,7 +87,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return delivery;
   };
   const saved = (
-    identity: string,
+    identity: IdentityToken,
     household: HouseholdView,
     recurrence: MeetingRecurrence,
   ): MeetingScheduleSaved => ({
@@ -147,8 +147,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (changes.members.some(({ id }) => !memberIds.has(id))) {
         return err("member-not-in-household");
       }
-      // The API's email-owned-by-member rule needs a second linked Member,
-      // which v1 can't create, so the fake (like the HTTP adapter) leaves it out.
+      // Like the HTTP adapter, the fake leaves out the email-owned-by-member rule.
       const edit = (member: MemberView): MemberView => {
         const change = changes.members.find(({ id }) => id === member.id);
         if (!change) return member;
@@ -170,7 +169,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!signedIn.ok) return signedIn;
       const identity = signedIn.value;
       const deleted = households.delete(identity);
-      topicsBy.delete(identity);
+      topicsByIdentityToken.delete(identity);
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
       meetingsInProgressByIdentityToken.delete(identity);
@@ -187,8 +186,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!found.ok) return found;
       const { identity, household } = found.value;
       // Like the API's per-minute limit, without the minute: tests are short.
-      const exported = (exportsBy.get(identity) ?? 0) + 1;
-      exportsBy.set(identity, exported);
+      const exported = (exportsByIdentityToken.get(identity) ?? 0) + 1;
+      exportsByIdentityToken.set(identity, exported);
       if (exported > EXPORTS_PER_MINUTE) return err("rate-limited");
       return ok({
         exportedAt,
@@ -203,7 +202,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           })),
         },
         sections: {
-          topics: (topicsBy.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
+          topics: (topicsByIdentityToken.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
         },
       });
     },
@@ -221,7 +220,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity, you, topics } = inbox.value;
       if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
       const topic: TopicView = { id: TopicId.parse(nextUuid()), text, private: isPrivate, author: you };
-      topicsBy.set(identity, [...topics, topic]);
+      topicsByIdentityToken.set(identity, [...topics, topic]);
       return ok(topic);
     },
 
@@ -233,7 +232,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const topic = topics.find((each) => each.id === id);
       if (!topic) return err("topic-not-found");
       const edited = { ...topic, ...changes };
-      topicsBy.set(identity, topics.map((each) => (each.id === id ? edited : each)));
+      topicsByIdentityToken.set(identity, topics.map((each) => (each.id === id ? edited : each)));
       return ok(edited);
     },
 
@@ -243,7 +242,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!inbox.ok) return inbox;
       const { identity, topics } = inbox.value;
       if (!topics.some((topic) => topic.id === id)) return err("topic-not-found");
-      topicsBy.set(identity, topics.filter((topic) => topic.id !== id));
+      topicsByIdentityToken.set(identity, topics.filter((topic) => topic.id !== id));
       return ok(undefined);
     },
 
@@ -256,7 +255,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (reordered.length !== topics.length || order.length !== topics.length) {
         return err("order-out-of-date");
       }
-      topicsBy.set(identity, reordered);
+      topicsByIdentityToken.set(identity, reordered);
       return ok({ topics: reordered });
     },
 
@@ -305,8 +304,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
   return {
     ...api,
-    meetingInProgress: (identityToken: string) => meetingsInProgressByIdentityToken.get(identityToken),
-    registerIdentityToken: (identityToken: string, provider: IdentityProvider) => {
+    meetingInProgress: (identityToken: IdentityToken) => meetingsInProgressByIdentityToken.get(identityToken),
+    registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);
     },
     reportInvitesAs: (delivery: "not-sent" | "over-budget" | undefined) => {
