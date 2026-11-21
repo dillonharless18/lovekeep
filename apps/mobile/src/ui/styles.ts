@@ -29,4 +29,5 @@ export const ui = StyleSheet.create({
   },
   buttonLabel: { color: "#fff", fontSize: 17, fontWeight: "600" },
   link: { fontSize: 17, color: "#2a5bd7" },
+  listRow: { gap: 4, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: "#ccc" },
 });

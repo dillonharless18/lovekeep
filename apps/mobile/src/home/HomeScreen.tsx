@@ -47,6 +47,9 @@ export const HomeScreen = () => {
         )}
         <TopicInbox you={you.id} />
         <View style={styles.links}>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/agenda")}>
+            <Text style={ui.link}>{t("home.agenda")}</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push("/schedule")}>
             <Text style={ui.link}>{t("home.schedule")}</Text>
           </Pressable>

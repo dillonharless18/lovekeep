@@ -95,6 +95,7 @@ const callsThatReadA404 = [
   ],
   ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
   ["startMeeting", (api: KinApi) => api.startMeeting("any")],
+  ["getAgenda", (api: KinApi) => api.getAgenda("any")],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Kin", () => {

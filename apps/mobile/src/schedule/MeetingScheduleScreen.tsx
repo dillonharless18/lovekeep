@@ -273,7 +273,7 @@ export const MeetingScheduleScreen = () => {
           {schedule.upcoming.map((meeting) => {
             const when = formatDateTime(new Date(meeting.startsAt), { language, timeZone: schedule.timeZone });
             return (
-              <View key={meeting.occurrence} style={styles.meeting}>
+              <View key={meeting.occurrence} style={ui.listRow}>
                 <Text style={[ui.body, meeting.status === "skipped" && styles.skipped]}>{when}</Text>
                 {meeting.status !== "scheduled" && (
                   <Text style={ui.hint}>{t(`schedule.${meeting.status}`)}</Text>
@@ -341,7 +341,6 @@ const styles = StyleSheet.create({
   choiceLabel: { fontSize: 15 },
   chosenLabel: { color: "#fff" },
   secondary: { alignItems: "center", paddingVertical: 8 },
-  meeting: { gap: 4, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: "#ccc" },
   skipped: { textDecorationLine: "line-through", color: "#666" },
   actions: { flexDirection: "row", gap: 24 },
 });
