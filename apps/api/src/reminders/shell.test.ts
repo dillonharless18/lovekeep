@@ -124,12 +124,13 @@ describe("dispatchDue", () => {
   it("counts a Member with no devices apart from those it couldn't reach", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     pushNotifier.hasNoDevices(alexId);
+    pushNotifier.cannotReach(samId);
     await reminders.schedule(alexAndSam, beforeTheMeeting);
 
     clock.set(meetingAt);
     const report = await reminders.dispatchDue();
 
-    expect(report.deliveries).toEqual({ sent: 1, "no-devices": 1, "not-sent": 0 });
+    expect(report.deliveries).toEqual({ sent: 0, "no-devices": 1, "not-sent": 1 });
     expect(pushNotifier.inboxOf(alexId)).toEqual([]);
   });
 

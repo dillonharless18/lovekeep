@@ -83,7 +83,7 @@ describe("Expo push notifier", () => {
     const unavailable = async () => Promise.reject(new Error("devices store down: kin-db.internal"));
 
     expect(await notifierOver(service, [], unavailable).send(samId, meetingSoon)).toBe("not-sent");
-    expect(console.error).toHaveBeenCalledWith("Push not sent: devices-unavailable");
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: devices-unavailable"]]);
     expect(service.received).toEqual([]);
   });
 
