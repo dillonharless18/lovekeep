@@ -18,7 +18,7 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 
 // A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
 // 404; reading theirs as Kin's would end the session on a Household that remains.
-const statusesKinMustNameInTheBody: ReadonlySet<number> = new Set([404]);
+const kinMustNameTheErrorFor = (response: Response) => response.status === 404;
 
 const errorNamedIn = async (response: Response): Promise<unknown> => {
   try {
@@ -34,9 +34,10 @@ const knownErrorIn = async <E extends string>(
   errors: E | readonly E[] | undefined,
 ): Promise<E | undefined> => {
   if (errors === undefined) return undefined;
-  if (typeof errors === "string" && !statusesKinMustNameInTheBody.has(response.status)) return errors;
-  const named = await errorNamedIn(response);
   const candidates: readonly E[] = typeof errors === "string" ? [errors] : errors;
+  const [onlyCandidate] = candidates;
+  if (candidates.length === 1 && !kinMustNameTheErrorFor(response)) return onlyCandidate;
+  const named = await errorNamedIn(response);
   return candidates.find((error) => error === named);
 };
 
