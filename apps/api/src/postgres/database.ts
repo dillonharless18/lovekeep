@@ -6,6 +6,7 @@ import * as signIn from "./migrations/0002-sign-in";
 import * as households from "./migrations/202611011200-households";
 import * as meetingScheduleAndMeetings from "./migrations/202611201200-meeting-schedule-and-meetings";
 import * as topics from "./migrations/202611201206-topics";
+import * as reminders from "./migrations/202611211147-reminders";
 
 export type Database = {
   households: { id: string; language: string };
@@ -55,6 +56,15 @@ export type Database = {
     status: string;
     started_at: Date;
   };
+  reminders: {
+    id: string;
+    household_id: string;
+    key: string;
+    member_ids: JSONColumnType<string[], string, string>;
+    due_at: Date;
+    title: string;
+    body: string;
+  };
 };
 
 export const connectDatabase = (connectionString: string) =>
@@ -70,6 +80,7 @@ export const migrations: Record<string, Migration> = {
   "202611011200-households": households,
   "202611201200-meeting-schedule-and-meetings": meetingScheduleAndMeetings,
   "202611201206-topics": topics,
+  "202611211147-reminders": reminders,
 };
 
 export const makeMigrator = (
