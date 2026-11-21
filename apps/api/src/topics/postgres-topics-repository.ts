@@ -1,7 +1,7 @@
 import { err, MemberId, ok, TopicId } from "@kin/shared";
 import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import type { Topic, TopicWrite, TopicWriteOutcome } from "./core";
+import type { Topic, TopicViewer, TopicWrite, TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
 const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
@@ -22,9 +22,13 @@ const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n 
 
 // Re-checked on write: the author may make the Topic private after the edit loaded it.
 const visibleTo =
-  (viewer: MemberId) =>
+  ({ member, meetingStartedAt }: TopicViewer) =>
   (eb: ExpressionBuilder<Database, "topics">) =>
-    eb.or([eb("private", "=", false), eb("author_member_id", "=", viewer)]);
+    eb.or([
+      eb("private", "=", false),
+      eb("author_member_id", "=", member),
+      ...(meetingStartedAt === undefined ? [] : [eb("added_at", "<=", meetingStartedAt)]),
+    ]);
 
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
   topicsOf: async (householdId) => {

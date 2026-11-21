@@ -12,6 +12,7 @@ import {
 import type { Clock } from "../clock/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
+import type { MeetingsRepository } from "../meetings/ports";
 import type { Identity } from "../sessions/core";
 import {
   addTopic,
@@ -24,25 +25,27 @@ import {
   reorderTopics,
   toTopicInbox,
   topicsExport,
+  topicViewer,
 } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export type TopicsDeps = {
-  readonly households: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: TopicsRepository;
+  readonly meetingsRepository: Pick<MeetingsRepository, "inProgressFor">;
   readonly idGenerator: Pick<IdGenerator, "newTopicId">;
   readonly clock: Clock;
 };
 
 export const makeTopics = (deps: TopicsDeps) => {
   const load = async (identity: Identity) => {
-    const household = await deps.households.findByIdentity(identity);
+    const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return undefined;
-    const viewer = memberIdOf(household, identity);
-    if (!viewer) throw new Error("A Household found by identity has that identity's Member");
+    const member = memberIdOf(household, identity);
+    if (!member) throw new Error("A Household found by identity has that identity's Member");
     return {
       household,
-      viewer,
+      viewer: topicViewer(member, await deps.meetingsRepository.inProgressFor(household.id)),
       topics: await deps.topicsRepository.topicsOf(household.id),
     };
   };
@@ -52,10 +55,7 @@ export const makeTopics = (deps: TopicsDeps) => {
     deleteHouseholdData: (household) =>
       deps.topicsRepository.deleteHouseholdTopics(household.id),
     exportHouseholdData: async (household, viewer) =>
-      topicsExport(
-        await deps.topicsRepository.topicsOf(household.id),
-        memberIdOf(household, viewer),
-      ),
+      topicsExport(await deps.topicsRepository.topicsOf(household.id), memberIdOf(household, viewer)),
   };
 
   return {
@@ -76,7 +76,7 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const added = addTopic({
         topics: loaded.topics,
-        author: loaded.viewer,
+        author: loaded.viewer.member,
         id: deps.idGenerator.newTopicId(),
         now: deps.clock.now(),
         topic,

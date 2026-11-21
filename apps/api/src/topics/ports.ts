@@ -1,5 +1,12 @@
-import type { HouseholdId, MemberId, Result, TopicId } from "@kin/shared";
-import type { Topic, TopicAddition, TopicPosition, TopicWrite, TopicWriteOutcome } from "./core";
+import type { HouseholdId, Result, TopicId } from "@kin/shared";
+import type {
+  Topic,
+  TopicAddition,
+  TopicPosition,
+  TopicViewer,
+  TopicWrite,
+  TopicWriteOutcome,
+} from "./core";
 
 export type TopicsRepository = {
   readonly topicsOf: (householdId: HouseholdId) => Promise<readonly Topic[]>;
@@ -9,7 +16,7 @@ export type TopicsRepository = {
   ) => Promise<Result<void, "topic-inbox-full">>;
   readonly update: (
     householdId: HouseholdId,
-    viewer: MemberId,
+    viewer: TopicViewer,
     write: TopicWrite,
   ) => Promise<TopicWriteOutcome>;
   readonly setPositions: (
@@ -18,7 +25,7 @@ export type TopicsRepository = {
   ) => Promise<void>;
   readonly remove: (
     householdId: HouseholdId,
-    viewer: MemberId,
+    viewer: TopicViewer,
     id: TopicId,
   ) => Promise<TopicWriteOutcome>;
   readonly deleteHouseholdTopics: (householdId: HouseholdId) => Promise<void>;

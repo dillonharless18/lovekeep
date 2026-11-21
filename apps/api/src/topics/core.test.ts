@@ -11,19 +11,25 @@ import {
   toTopicInbox,
   topicsExport,
   type Topic,
+  type TopicViewer,
 } from "./core";
 
-const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
 const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
+const later = new Date("2026-11-20T10:15:00.000Z");
+
+const alex: TopicViewer = { member: alexId, meetingStartedAt: undefined };
+const sam: TopicViewer = { member: samId, meetingStartedAt: undefined };
+const alexInMeeting: TopicViewer = { ...alex, meetingStartedAt: now };
 
 const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
 
 const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
   id: topicId(n),
-  author: alex,
+  author: alexId,
   text: `Topic ${n}`,
   private: false,
   position: n,
@@ -32,8 +38,8 @@ const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
 });
 
 const weekendAway = topic(1, { text: "Plan a weekend away" });
-const daycare = topic(2, { text: "Daycare costs", author: sam });
-const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: sam, private: true });
+const daycare = topic(2, { text: "Daycare costs", author: samId });
+const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: samId, private: true });
 const alexsWorry = topic(4, { text: "Feeling stretched at work", private: true });
 
 const textsOf = (topics: readonly { readonly text: string }[]) => topics.map(({ text }) => text);
@@ -44,9 +50,9 @@ describe("toTopicInbox", () => {
 
     expect(inbox).toEqual({
       topics: [
-        { id: weekendAway.id, text: "Plan a weekend away", private: false, author: alex },
-        { id: daycare.id, text: "Daycare costs", private: false, author: sam },
-        { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alex },
+        { id: weekendAway.id, text: "Plan a weekend away", private: false, author: alexId },
+        { id: daycare.id, text: "Daycare costs", private: false, author: samId },
+        { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alexId },
       ],
     });
   });
@@ -55,6 +61,23 @@ describe("toTopicInbox", () => {
     expect(textsOf(toTopicInbox([weekendAway, samsSurprise, alexsWorry], sam).topics)).toEqual([
       "Plan a weekend away",
       "Alex's birthday surprise",
+    ]);
+  });
+
+  it("keeps hidden another Member's Private Topic added after the Meeting started", () => {
+    const addedDuring = topic(5, { text: "Next week's worry", author: samId, private: true, addedAt: later });
+    const addedAtTheStart = topic(6, { text: "Raised at the start", author: samId, private: true, addedAt: now });
+
+    expect(textsOf(toTopicInbox([addedDuring, addedAtTheStart], alexInMeeting).topics)).toEqual([
+      "Raised at the start",
+    ]);
+  });
+
+  it("shows every Member the other Members' Private Topics once a Meeting is in progress", () => {
+    expect(textsOf(toTopicInbox([weekendAway, samsSurprise, alexsWorry], alexInMeeting).topics)).toEqual([
+      "Plan a weekend away",
+      "Alex's birthday surprise",
+      "Feeling stretched at work",
     ]);
   });
 
@@ -70,7 +93,7 @@ describe("addTopic", () => {
   it("adds the Topic at the end of the inbox, by its author, at the current time, while there's room", () => {
     const added = addTopic({
       topics: [weekendAway, samsSurprise],
-      author: alex,
+      author: alexId,
       id: topicId(9),
       now,
       topic: { text: "Kids' swim lessons", private: true },
@@ -81,7 +104,7 @@ describe("addTopic", () => {
       value: {
         topic: {
           id: topicId(9),
-          author: alex,
+          author: alexId,
           text: "Kids' swim lessons",
           private: true,
           position: 4,
@@ -95,7 +118,7 @@ describe("addTopic", () => {
   it("starts an empty inbox at the first position", () => {
     const added = addTopic({
       topics: [],
-      author: sam,
+      author: samId,
       id: topicId(9),
       now,
       topic: { text: "Daycare costs", private: false },
@@ -106,11 +129,11 @@ describe("addTopic", () => {
 
   it("refuses a Topic once the inbox is full, counting other Members' Private Topics", () => {
     const full = Array.from({ length: MAX_OPEN_TOPICS }, (_, n) =>
-      topic(n + 10, { author: sam, private: true }),
+      topic(n + 10, { author: samId, private: true }),
     );
 
     expect(
-      addTopic({ topics: full, author: alex, id: topicId(9), now, topic: { text: "One more", private: false } }),
+      addTopic({ topics: full, author: alexId, id: topicId(9), now, topic: { text: "One more", private: false } }),
     ).toEqual({ ok: false, error: "topic-inbox-full" });
   });
 });
@@ -119,7 +142,7 @@ describe("afterTopicStored", () => {
   it("shows the stored Topic", () => {
     expect(afterTopicStored({ ok: true, value: undefined }, alexsWorry)).toEqual({
       ok: true,
-      value: { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alex },
+      value: { id: alexsWorry.id, text: "Feeling stretched at work", private: true, author: alexId },
     });
   });
 
@@ -180,11 +203,27 @@ describe("editTopic", () => {
   });
 });
 
+describe("editTopic during a Meeting", () => {
+  it("reaches another Member's Private Topic, but still lets only its author unmark it", () => {
+    expect(editTopic([samsSurprise], alexInMeeting, samsSurprise.id, { text: "Party on Saturday" })).toEqual({
+      ok: true,
+      value: {
+        topic: { ...samsSurprise, text: "Party on Saturday" },
+        write: { id: samsSurprise.id, text: "Party on Saturday" },
+      },
+    });
+    expect(editTopic([samsSurprise], alexInMeeting, samsSurprise.id, { private: false })).toEqual({
+      ok: false,
+      error: "not-topic-author",
+    });
+  });
+});
+
 describe("afterTopicEdited", () => {
   it("shows the edited Topic once its write matched", () => {
     expect(afterTopicEdited("matched", daycare)).toEqual({
       ok: true,
-      value: { id: daycare.id, text: "Daycare costs", private: false, author: sam },
+      value: { id: daycare.id, text: "Daycare costs", private: false, author: samId },
     });
   });
 
@@ -219,6 +258,15 @@ describe("removeTopic", () => {
   });
 });
 
+describe("removeTopic during a Meeting", () => {
+  it("removes another Member's Private Topic", () => {
+    expect(removeTopic([samsSurprise], alexInMeeting, samsSurprise.id)).toEqual({
+      ok: true,
+      value: samsSurprise.id,
+    });
+  });
+});
+
 describe("reorderTopics", () => {
   const inbox = [weekendAway, daycare, samsSurprise, alexsWorry];
 
@@ -250,6 +298,22 @@ describe("reorderTopics", () => {
     ]);
   });
 
+  it("orders the other Members' Private Topics too once a Meeting is in progress", () => {
+    const reordered = reorderTopics(inbox, alexInMeeting, [
+      samsSurprise.id,
+      alexsWorry.id,
+      weekendAway.id,
+      daycare.id,
+    ]);
+
+    expect(reordered.ok && textsOf(reordered.value.inbox)).toEqual([
+      "Alex's birthday surprise",
+      "Feeling stretched at work",
+      "Plan a weekend away",
+      "Daycare costs",
+    ]);
+  });
+
   it.each([
     ["leaves out a Topic the viewer sees", [weekendAway.id, daycare.id]],
     ["names a Topic that's gone", [weekendAway.id, daycare.id, alexsWorry.id, topicId(99)]],
@@ -260,22 +324,26 @@ describe("reorderTopics", () => {
 });
 
 describe("topicsExport", () => {
-  it("exports the Topics the viewer sees, in order, with who added each and when", () => {
-    expect(topicsExport([samsSurprise, daycare, weekendAway], alex)).toEqual([
+  it("exports the Topics the Member sees outside a Meeting, in order, with who added each and when", () => {
+    expect(topicsExport([samsSurprise, daycare, weekendAway], alexId)).toEqual([
       {
         id: weekendAway.id,
         text: "Plan a weekend away",
         private: false,
-        author: alex,
+        author: alexId,
         addedAt: "2026-11-18T19:00:00.000Z",
       },
       {
         id: daycare.id,
         text: "Daycare costs",
         private: false,
-        author: sam,
+        author: samId,
         addedAt: "2026-11-18T19:00:00.000Z",
       },
     ]);
+  });
+
+  it("exports nothing to someone who isn't a Member of the Household", () => {
+    expect(topicsExport([daycare, weekendAway], undefined)).toEqual([]);
   });
 });

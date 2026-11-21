@@ -26,7 +26,14 @@ export const jordanAndRiley: Household = {
   ],
 };
 
+const alex = { member: alexId, meetingStartedAt: undefined };
+const sam = { member: samId, meetingStartedAt: undefined };
+const jordan = { member: jordanId, meetingStartedAt: undefined };
+
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
+const alexInMeeting = { ...alex, meetingStartedAt: new Date("2026-11-20T09:30:00.000Z") };
+const alexInEarlierMeeting = { ...alex, meetingStartedAt: new Date("2026-11-18T18:00:00.000Z") };
+const alexAtTheStart = { ...alex, meetingStartedAt: addedAt };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -105,10 +112,10 @@ export const describeTopicsRepository = (
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexId, { id: weekendAway.id, text: "Weekend in Asheville" }),
+        await repository.update(alexAndSam.id, alex, { id: weekendAway.id, text: "Weekend in Asheville" }),
       ).toBe("matched");
       expect(
-        await repository.update(alexAndSam.id, samId, { id: samsSurprise.id, private: false }),
+        await repository.update(alexAndSam.id, sam, { id: samsSurprise.id, private: false }),
       ).toBe("matched");
 
       expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([
@@ -134,8 +141,8 @@ export const describeTopicsRepository = (
     it("removes a Topic, and reports removing it again as missed", async () => {
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 
-      expect(await repository.remove(alexAndSam.id, samId, weekendAway.id)).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, samId, weekendAway.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, sam, weekendAway.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, sam, weekendAway.id)).toBe("missed");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
@@ -144,10 +151,10 @@ export const describeTopicsRepository = (
       const repository = await withTopics([jordanAndRiley, jordansTopic]);
 
       expect(
-        await repository.update(alexAndSam.id, jordanId, { id: jordansTopic.id, text: "Changed" }),
+        await repository.update(alexAndSam.id, jordan, { id: jordansTopic.id, text: "Changed" }),
       ).toBe("missed");
       await repository.setPositions(alexAndSam.id, [{ id: jordansTopic.id, position: 5 }]);
-      expect(await repository.remove(alexAndSam.id, jordanId, jordansTopic.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, jordan, jordansTopic.id)).toBe("missed");
 
       expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([jordansTopic]);
     });
@@ -156,9 +163,42 @@ export const describeTopicsRepository = (
       const repository = await withTopics([alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexId, { id: samsSurprise.id, text: "Found it" }),
+        await repository.update(alexAndSam.id, alex, { id: samsSurprise.id, text: "Found it" }),
       ).toBe("missed");
-      expect(await repository.remove(alexAndSam.id, alexId, samsSurprise.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alex, samsSurprise.id)).toBe("missed");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
+    });
+
+    it("writes to and removes another Member's Private Topic added before the Meeting started", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise], [alexAndSam, weekendAway]);
+
+      expect(
+        await repository.update(alexAndSam.id, alexInMeeting, { id: samsSurprise.id, text: "Party on Saturday" }),
+      ).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexInMeeting, samsSurprise.id)).toBe("matched");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
+    });
+
+    it("writes to and removes another Member's Private Topic added at the instant the Meeting started", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+
+      expect(
+        await repository.update(alexAndSam.id, alexAtTheStart, { id: samsSurprise.id, text: "Party on Saturday" }),
+      ).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAtTheStart, samsSurprise.id)).toBe("matched");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
+    });
+
+    it("never writes to or removes another Member's Private Topic added after the Meeting started", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+
+      expect(
+        await repository.update(alexAndSam.id, alexInEarlierMeeting, { id: samsSurprise.id, text: "Found it" }),
+      ).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexInEarlierMeeting, samsSurprise.id)).toBe("missed");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
@@ -198,10 +238,10 @@ export const describeTopicsRepository = (
 
     it("reports a write to a Topic that's gone as missed", async () => {
       const repository = await withTopics([alexAndSam, weekendAway]);
-      await repository.remove(alexAndSam.id, alexId, weekendAway.id);
+      await repository.remove(alexAndSam.id, alex, weekendAway.id);
 
       expect(
-        await repository.update(alexAndSam.id, alexId, { id: weekendAway.id, text: "Back again" }),
+        await repository.update(alexAndSam.id, alex, { id: weekendAway.id, text: "Back again" }),
       ).toBe("missed");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
     });
@@ -209,7 +249,7 @@ export const describeTopicsRepository = (
     it("reports a write that names no values as matched", async () => {
       const repository = await withTopics([alexAndSam, weekendAway]);
 
-      expect(await repository.update(alexAndSam.id, alexId, { id: weekendAway.id })).toBe("matched");
+      expect(await repository.update(alexAndSam.id, alex, { id: weekendAway.id })).toBe("matched");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
     });
 

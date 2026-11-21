@@ -6,6 +6,7 @@ import type {
 } from "../households/household-data-owner.shared-suite";
 import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
 import type { TopicsRepository } from "./ports";
 import { makeTopics } from "./shell";
@@ -18,8 +19,9 @@ export const topicsOwnerSubject = (repositories: {
 }): HouseholdDataOwnerSubject => {
   const { householdsRepository, topicsRepository } = repositories;
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository,
+    meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),
   });

@@ -48,15 +48,17 @@ export const composeWithPostgres = async (config: {
     inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
     clock,
   });
+  const meetingsRepository = makePostgresMeetingsRepository(db);
   const meetings = makeMeetings({
     householdsRepository,
-    meetingsRepository: makePostgresMeetingsRepository(db),
+    meetingsRepository,
     idGenerator,
     clock,
   });
 
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
+    meetingsRepository,
     topicsRepository: makePostgresTopicsRepository(db),
     idGenerator,
     clock,

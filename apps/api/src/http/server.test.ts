@@ -67,15 +67,16 @@ const makeTestServer = (
   const householdsRepository = options.householdsRepository ?? makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
+  const meetingsRepository = makeFakeMeetingsRepository();
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository: makeFakeTopicsRepository(),
+    meetingsRepository,
     idGenerator,
     clock,
   });
   const calendars = makeFakeCalendarInviteSender();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
-  const meetingsRepository = makeFakeMeetingsRepository();
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,

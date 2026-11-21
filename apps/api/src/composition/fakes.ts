@@ -43,15 +43,17 @@ export const composeWithFakes = (): ServerDeps => {
     inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
   });
+  const meetingsRepository = makeFakeMeetingsRepository();
   const meetings = makeMeetings({
     householdsRepository,
-    meetingsRepository: makeFakeMeetingsRepository(),
+    meetingsRepository,
     idGenerator,
     clock,
   });
 
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
+    meetingsRepository,
     topicsRepository: makeFakeTopicsRepository(),
     idGenerator,
     clock,
