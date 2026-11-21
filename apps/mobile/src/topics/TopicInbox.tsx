@@ -2,27 +2,10 @@ import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { RowButton } from "../ui/RowButton";
 import { ui } from "../ui/styles";
 import { canChangePrivacy } from "./core";
 import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
-
-const RowButton = (props: {
-  readonly label: string;
-  readonly accessibilityLabel: string;
-  readonly disabled: boolean;
-  readonly onPress: () => void;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={props.accessibilityLabel}
-    accessibilityState={{ disabled: props.disabled }}
-    disabled={props.disabled}
-    onPress={props.onPress}
-    hitSlop={8}
-  >
-    <Text style={ui.link}>{props.label}</Text>
-  </Pressable>
-);
 
 const PrivateSwitch = (props: {
   readonly label: string;

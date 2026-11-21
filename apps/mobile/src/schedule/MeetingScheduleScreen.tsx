@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { Choice, Choices } from "../ui/Choice";
 import { ui } from "../ui/styles";
 import {
   afterScheduleChanged,
@@ -32,18 +33,6 @@ import {
   type SetMeetingScheduleError,
 } from "./core";
 
-const Choice = (props: { readonly label: string; readonly selected: boolean; readonly onPress: () => void }) => (
-  <Pressable
-    accessibilityRole="radio"
-    accessibilityState={{ selected: props.selected }}
-    accessibilityLabel={props.label}
-    onPress={props.onPress}
-    style={[styles.choice, props.selected && styles.chosen]}
-  >
-    <Text style={[styles.choiceLabel, props.selected && styles.chosenLabel]}>{props.label}</Text>
-  </Pressable>
-);
-
 const ScheduleForm = (props: {
   readonly language: Language;
   readonly initial: ScheduleFormValues;
@@ -58,7 +47,7 @@ const ScheduleForm = (props: {
   return (
     <View style={styles.form}>
       <Text style={ui.label}>{t("schedule.howOften")}</Text>
-      <View style={styles.choices}>
+      <Choices>
         {CADENCE_CHOICES.map((cadence) => (
           <Choice
             key={cadence}
@@ -67,12 +56,12 @@ const ScheduleForm = (props: {
             onPress={() => set({ cadence })}
           />
         ))}
-      </View>
+      </Choices>
 
       {values.cadence === "monthly" && (
         <>
           <Text style={ui.label}>{t("schedule.weekOfMonth")}</Text>
-          <View style={styles.choices}>
+          <Choices>
             {WeekOfMonth.options.map((week) => (
               <Choice
                 key={week}
@@ -81,12 +70,12 @@ const ScheduleForm = (props: {
                 onPress={() => set({ week })}
               />
             ))}
-          </View>
+          </Choices>
         </>
       )}
 
       <Text style={ui.label}>{t("schedule.weekday")}</Text>
-      <View style={styles.choices}>
+      <Choices>
         {WEEKDAYS.map((weekday) => (
           <Choice
             key={weekday}
@@ -95,7 +84,7 @@ const ScheduleForm = (props: {
             onPress={() => set({ weekday })}
           />
         ))}
-      </View>
+      </Choices>
 
       <Text style={ui.label}>{t("schedule.time")}</Text>
       <TextInput
@@ -335,11 +324,6 @@ export const MeetingScheduleScreen = () => {
 
 const styles = StyleSheet.create({
   form: { gap: 12 },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { borderWidth: 1, borderColor: "#ccc", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chosen: { backgroundColor: "#222", borderColor: "#222" },
-  choiceLabel: { fontSize: 15 },
-  chosenLabel: { color: "#fff" },
   secondary: { alignItems: "center", paddingVertical: 8 },
   skipped: { textDecorationLine: "line-through", color: "#666" },
   actions: { flexDirection: "row", gap: 24 },
