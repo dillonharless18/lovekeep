@@ -43,7 +43,16 @@ Don't write comments. Names, types, small functions and test names carry the mea
 
 Keep such a comment to that reason. The one-line justification a mock needs (see Testing) is also allowed, as are `eslint-disable` and `@ts-expect-error` directives with their reasons.
 
-Never write a comment that restates what the code does, a doc comment that repeats a name or signature, a section banner, a narration of steps, history ("used to…", "ticket 05 added…") or a TODO, which belongs in a ticket. When a comment seems needed to explain what code means, rename or extract instead.
+Never write any of these comments:
+
+- one that restates what the code does
+- a doc comment that repeats a name or signature
+- a section banner
+- a narration of steps
+- history, such as "used to…" or "ticket 05 added…"
+- a TODO, which belongs in a ticket
+
+When a comment seems needed to explain what code means, rename or extract instead.
 
 ## Testing
 
