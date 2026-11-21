@@ -51,7 +51,7 @@ export const composeWithFakes = (): ServerDeps => {
   });
 
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository: makeFakeTopicsRepository(),
     idGenerator,
     clock,

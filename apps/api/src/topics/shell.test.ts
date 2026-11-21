@@ -38,7 +38,7 @@ const now = new Date("2026-11-20T09:30:00.000Z");
 const makeTestTopics = () => {
   const topicsRepository = makeFakeTopicsRepository();
   const topics = makeTopics({
-    households: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    householdsRepository: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
     topicsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),

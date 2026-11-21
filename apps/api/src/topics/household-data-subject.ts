@@ -18,7 +18,7 @@ export const topicsOwnerSubject = (repositories: {
 }): HouseholdDataOwnerSubject => {
   const { householdsRepository, topicsRepository } = repositories;
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),

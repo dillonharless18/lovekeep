@@ -56,7 +56,7 @@ export const composeWithPostgres = async (config: {
   });
 
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository: makePostgresTopicsRepository(db),
     idGenerator,
     clock,

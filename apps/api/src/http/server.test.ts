@@ -68,7 +68,7 @@ const makeTestServer = (
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
   const topics = makeTopics({
-    households: householdsRepository,
+    householdsRepository,
     topicsRepository: makeFakeTopicsRepository(),
     idGenerator,
     clock,

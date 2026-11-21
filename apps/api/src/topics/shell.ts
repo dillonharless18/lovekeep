@@ -28,7 +28,7 @@ import {
 import type { TopicsRepository } from "./ports";
 
 export type TopicsDeps = {
-  readonly households: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: TopicsRepository;
   readonly idGenerator: Pick<IdGenerator, "newTopicId">;
   readonly clock: Clock;
@@ -36,7 +36,7 @@ export type TopicsDeps = {
 
 export const makeTopics = (deps: TopicsDeps) => {
   const load = async (identity: Identity) => {
-    const household = await deps.households.findByIdentity(identity);
+    const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return undefined;
     const viewer = memberIdOf(household, identity);
     if (!viewer) throw new Error("A Household found by identity has that identity's Member");
