@@ -26,16 +26,33 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
       { address: "alex@example.com", name: "Alex" },
       { address: "sam@example.com", name: "Sam" },
     ],
-    recentSends: [{ at: new Date("2026-11-20T17:00:00.000Z"), recipients: 2 }],
   },
 });
+
+export type MeetingSchedulesRepositorySubject = {
+  readonly repository: MeetingSchedulesRepository;
+  readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
+};
 
 // Postgres needs both Households to exist before their schedules.
 export const describeMeetingSchedulesRepository = (
   name: string,
-  makeRepository: () => Promise<MeetingSchedulesRepository>,
+  makeSubject: () => Promise<MeetingSchedulesRepositorySubject>,
 ) => {
+  const makeRepository = async () => (await makeSubject()).repository;
+
   describe(`MeetingSchedulesRepository: ${name}`, () => {
+    it("refuses to keep a schedule for a Household that's gone, and keeps none of its", async () => {
+      const { repository, deleteHousehold } = await makeSubject();
+      await repository.save(everyOtherTuesday(alexAndSamsId));
+
+      await deleteHousehold(alexAndSamsId);
+
+      expect(await repository.find(alexAndSamsId)).toBeUndefined();
+      expect(await repository.save(everyOtherTuesday(alexAndSamsId))).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.save(everyOtherTuesday(jordanAndRileysId))).toEqual({ ok: true, value: undefined });
+    });
+
     it("has no schedule for a Household that hasn't set one", async () => {
       const repository = await makeRepository();
 
@@ -66,7 +83,7 @@ export const describeMeetingSchedulesRepository = (
           },
           changes: [],
         },
-        invite: { sequence: 3, holders: [], recentSends: [] },
+        invite: { sequence: 3, holders: [] },
       };
 
       await repository.save(monthly);

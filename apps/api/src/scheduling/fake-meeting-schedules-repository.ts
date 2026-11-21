@@ -1,9 +1,10 @@
-import type { HouseholdId } from "@kin/shared";
+import { err, ok, type HouseholdId } from "@kin/shared";
 import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
 export const makeFakeMeetingSchedulesRepository = () => {
   const schedules = new Map<HouseholdId, MeetingSchedule>();
+  const householdsGone = new Set<HouseholdId>();
   let outage: Error | undefined;
   const available = () => {
     if (outage) throw outage;
@@ -16,7 +17,9 @@ export const makeFakeMeetingSchedulesRepository = () => {
     },
     save: async (schedule) => {
       available();
+      if (householdsGone.has(schedule.householdId)) return err("household-gone");
       schedules.set(schedule.householdId, schedule);
+      return ok(undefined);
     },
     deleteFor: async (householdId) => {
       available();
@@ -28,6 +31,10 @@ export const makeFakeMeetingSchedulesRepository = () => {
 
   return {
     ...repository,
+    householdDeleted: (householdId: HouseholdId) => {
+      householdsGone.add(householdId);
+      schedules.delete(householdId);
+    },
     simulateOutage: (error: Error | undefined) => {
       outage = error;
     },

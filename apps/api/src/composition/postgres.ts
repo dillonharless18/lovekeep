@@ -9,6 +9,7 @@ import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-re
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
 import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
+import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { makeScheduling } from "../scheduling/shell";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
@@ -44,6 +45,7 @@ export const composeWithPostgres = async (config: {
     householdsRepository,
     meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
     calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
+    inviteSendLedger: makePostgresInviteSendLedger(db),
     clock,
   });
   const meetings = makeMeetings({

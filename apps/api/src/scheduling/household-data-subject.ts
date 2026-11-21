@@ -6,6 +6,7 @@ import type {
 import type { HouseholdsRepository } from "../households/ports";
 import { signedInMemberOf } from "../testing/signed-in-member";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { MeetingSchedulesRepository } from "./ports";
 import { makeScheduling } from "./shell";
 
@@ -20,6 +21,7 @@ export const meetingScheduleOwnerSubject = (repositories: {
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
+    inviteSendLedger: makeFakeInviteSendLedger(),
     clock: makeFakeClock(new Date("2026-11-20T17:00:00Z")),
   });
 

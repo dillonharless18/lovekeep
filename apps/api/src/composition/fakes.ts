@@ -8,6 +8,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
@@ -42,6 +43,7 @@ export const composeWithFakes = (): ServerDeps => {
     householdsRepository,
     meetingSchedulesRepository: makeFakeMeetingSchedulesRepository(),
     calendarInviteSender: makeFakeCalendarInviteSender(),
+    inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
   });
   const meetings = makeMeetings({

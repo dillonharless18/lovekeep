@@ -1,10 +1,12 @@
-import { HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
+import { DAY_MS, HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import type { Identity } from "../sessions/core";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
+import type { CalendarInviteSender } from "./ports";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
 import { makeScheduling } from "./shell";
 
@@ -36,18 +38,28 @@ const everyOtherTuesday: MeetingScheduleSetting = {
   timeZone: "America/New_York",
 };
 
-const setUp = (households: readonly Household[] = [alexAndSam, jordanAndRiley]) => {
+const setUp = (
+  households: readonly Household[] = [alexAndSam, jordanAndRiley],
+  sendingThrough: (
+    calendars: ReturnType<typeof makeFakeCalendarInviteSender>,
+    repository: ReturnType<typeof makeFakeMeetingSchedulesRepository>,
+  ) => CalendarInviteSender = (calendars) => calendars,
+) => {
   const calendars = makeFakeCalendarInviteSender();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const householdsRepository = makeFakeHouseholdsRepository(households);
   const clock = makeFakeClock(now);
   const scheduling = makeScheduling({
-    householdsRepository: makeFakeHouseholdsRepository(households),
+    householdsRepository,
     meetingSchedulesRepository,
-    calendarInviteSender: calendars,
+    calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository),
+    inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
   });
-  return { scheduling, calendars, clock, meetingSchedulesRepository };
+  return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository };
 };
+
+const CHANGES_IN_A_COUPLES_DAILY_BUDGET = 10;
 
 const valueOf = <T>(result: { ok: true; value: T } | { ok: false; error: string }): T => {
   if (!result.ok) throw new Error(result.error);
@@ -188,8 +200,8 @@ describe("householdData", () => {
 
     await scheduling.householdData.deleteHouseholdData(alexAndSam);
 
+    await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
     expect(calendars.calendarOf("alex@example.com")).toEqual([]);
-    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
     expect(calendars.calendarOf("riley@example.com")).toHaveLength(1);
   });
 
@@ -211,27 +223,104 @@ describe("householdData", () => {
   });
 });
 
+describe("a cancel that breaks during deletion", () => {
+  // Reads a console spy: the log line is the behaviour, and no state shows it.
+  it("is logged by its error code only", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { scheduling, calendars } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    calendars.simulateBreakage(Object.assign(new Error("connect to sam@example.com failed"), { code: "ECONNRESET" }));
+
+    await scheduling.householdData.deleteHouseholdData(alexAndSam);
+
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+    expect(logged.mock.calls.flat().join(" ")).toBe("Calendar invite cancel not sent: ECONNRESET");
+    logged.mockRestore();
+  });
+});
+
 describe("the daily invite budget", () => {
   it("keeps changing the schedule but stops sending invites once the day's budget is spent", async () => {
     const { scheduling, calendars } = setUp();
     const saves = [];
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i <= CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
       saves.push(valueOf(await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, time: `${10 + i}:00` })));
     }
 
-    expect(saves.slice(0, 10).map(({ invites }) => invites)).toEqual(Array(10).fill("sent"));
-    expect(saves[10]?.invites).toBe("over-budget");
-    expect(saves[10]?.schedule.time).toBe("20:00");
+    expect(saves.slice(0, -1).map(({ invites }) => invites)).toEqual(
+      Array(CHANGES_IN_A_COUPLES_DAILY_BUDGET).fill("sent"),
+    );
+    expect(saves.at(-1)?.invites).toBe("over-budget");
+    expect(saves.at(-1)?.schedule.time).toBe("20:00");
     expect(calendars.calendarOf("sam@example.com")[0]?.recurrence.rule.time).toBe("19:00");
   });
 
   it("sends again a day later", async () => {
     const { scheduling, clock } = setUp();
-    for (let i = 0; i < 11; i++) await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    for (let i = 0; i <= CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
+      await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    }
 
-    clock.set(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+    clock.set(new Date(now.getTime() + DAY_MS));
 
     expect(valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday)).invites).toBe("sent");
+  });
+
+  it("holds for changes made at the same moment", async () => {
+    const { scheduling } = setUp();
+
+    const saves = await Promise.all(
+      Array.from({ length: CHANGES_IN_A_COUPLES_DAILY_BUDGET + 5 }, () =>
+        scheduling.setScheduleFor(alex, everyOtherTuesday),
+      ),
+    );
+
+    expect(saves.filter((saved) => saved.ok && saved.value.invites === "sent")).toHaveLength(
+      CHANGES_IN_A_COUPLES_DAILY_BUDGET,
+    );
+  });
+
+  it("isn't reset by deleting the Household and setting it up again", async () => {
+    const { scheduling, householdsRepository } = setUp();
+    for (let i = 0; i < CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
+      await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    }
+
+    await scheduling.householdData.deleteHouseholdData(alexAndSam);
+    await householdsRepository.deleteHousehold(alexAndSam.id);
+    await householdsRepository.create({ ...alexAndSam, id: HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b") });
+
+    expect(valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday)).invites).toBe("over-budget");
+  });
+
+  it("counts the cancel a deletion sends, and sends none over budget", async () => {
+    const { scheduling, calendars } = setUp();
+    for (let i = 0; i < CHANGES_IN_A_COUPLES_DAILY_BUDGET; i++) {
+      await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    }
+
+    await scheduling.householdData.deleteHouseholdData(alexAndSam);
+    await new Promise((settled) => setImmediate(settled));
+
+    expect(calendars.calendarOf("sam@example.com")).toHaveLength(1);
+  });
+});
+
+describe("a Household deleted while its schedule is changing", () => {
+  it("takes back the invite that went out, and says the Household is gone", async () => {
+    const { scheduling, calendars } = setUp(undefined, (fake, repository) => ({
+      send: async (invite) => {
+        const sent = await fake.send(invite);
+        repository.householdDeleted(alexAndSam.id);
+        return sent;
+      },
+    }));
+
+    const saved = await scheduling.setScheduleFor(alex, everyOtherTuesday);
+
+    expect(saved).toEqual({ ok: false, error: "household-not-set-up" });
+    expect(calendars.calendarOf("alex@example.com")).toEqual([]);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
   });
 });
 

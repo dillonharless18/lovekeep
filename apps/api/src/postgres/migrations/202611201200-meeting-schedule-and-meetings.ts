@@ -13,8 +13,19 @@ export const up = async (db: Kysely<unknown>) => {
     .addColumn("changes", "jsonb", (column) => column.notNull())
     .addColumn("invite_sequence", "integer", (column) => column.notNull())
     .addColumn("invite_holders", "jsonb", (column) => column.notNull())
-    .addColumn("invite_recent_sends", "jsonb", (column) => column.notNull())
     .execute();
+
+  // Not Household data: it has to outlive a deleted Household, or deleting
+  // and setting up again would reset the invite budget. It holds a hash of
+  // the identity, never the identity.
+  await db.schema
+    .createTable("invite_sends")
+    .addColumn("id", "bigserial", (column) => column.primaryKey())
+    .addColumn("identity_hash", "text", (column) => column.notNull())
+    .addColumn("at", "timestamptz", (column) => column.notNull())
+    .addColumn("recipients", "integer", (column) => column.notNull())
+    .execute();
+  await db.schema.createIndex("invite_sends_identity_at_idx").on("invite_sends").columns(["identity_hash", "at"]).execute();
 
   await db.schema
     .createTable("meetings")
@@ -41,5 +52,6 @@ export const up = async (db: Kysely<unknown>) => {
 
 export const down = async (db: Kysely<unknown>) => {
   await db.schema.dropTable("meetings").execute();
+  await db.schema.dropTable("invite_sends").execute();
   await db.schema.dropTable("meeting_schedules").execute();
 };

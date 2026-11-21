@@ -26,8 +26,8 @@ const recurrence = recurrenceOf(
 
 const requestFor = () => {
   const plan = invitesFor({ household, existing: undefined, recurrence, now });
-  if (plan.kind !== "send" || !plan.invites.request) throw new Error("no invite");
-  return plan.invites.request;
+  if (!plan.request) throw new Error("no invite");
+  return plan.request;
 };
 
 describe("inviteEmail", () => {

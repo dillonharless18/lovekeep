@@ -23,13 +23,18 @@ export type InviteSend = {
   readonly recipients: number;
 };
 
+export type InviteReservation = {
+  readonly send: InviteSend;
+  readonly since: Date;
+  readonly allows: (sendsSince: readonly InviteSend[]) => boolean;
+};
+
 export type MeetingSchedule = {
   readonly householdId: HouseholdId;
   readonly recurrence: MeetingRecurrence;
   readonly invite: {
     readonly sequence: number;
     readonly holders: readonly InviteRecipient[];
-    readonly recentSends: readonly InviteSend[];
   };
 };
 
@@ -44,17 +49,19 @@ export type CalendarInvite = {
   readonly next?: UpcomingMeeting;
 };
 
-export type ScheduleInvites = {
+export type InvitePlan = {
+  readonly sequence: number;
   readonly request?: CalendarInvite;
   readonly cancel?: CalendarInvite;
 };
 
-export type InvitePlan = { readonly kind: "send"; readonly invites: ScheduleInvites } | { readonly kind: "over-budget" };
-
-export type SendResults = {
-  readonly request?: Result<void, "not-sent">;
-  readonly cancel?: Result<void, "not-sent">;
-};
+export type InviteOutcome =
+  | { readonly kind: "over-budget" }
+  | {
+      readonly kind: "sent";
+      readonly request?: Result<void, "not-sent">;
+      readonly cancel?: Result<void, "not-sent">;
+    };
 
 export const inviteUidFor = (householdId: HouseholdId) => `meeting-schedule-${householdId}@kin`;
 
@@ -65,11 +72,6 @@ const includes = (recipients: readonly InviteRecipient[], { address }: InviteRec
 
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
   household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
-
-const nextSequence = (existing: MeetingSchedule | undefined) => (existing ? existing.invite.sequence + 1 : 0);
-
-const sendsInTheLastDay = (sends: readonly InviteSend[], now: Date) =>
-  sends.filter(({ at }) => now.getTime() - at.getTime() < DAY_MS);
 
 const inviteOf = (input: {
   readonly method: CalendarInvite["method"];
@@ -92,7 +94,17 @@ const inviteOf = (input: {
   };
 };
 
-const recipientCount = ({ request, cancel }: ScheduleInvites) =>
+export const reservationFor = (recipients: number, now: Date): InviteReservation | undefined =>
+  recipients > 0
+    ? {
+        send: { at: now, recipients },
+        since: new Date(now.getTime() - DAY_MS),
+        allows: (sendsSince) =>
+          sendsSince.reduce((total, send) => total + send.recipients, 0) + recipients <= INVITE_RECIPIENTS_PER_DAY,
+      }
+    : undefined;
+
+export const recipientCount = ({ request, cancel }: Pick<InvitePlan, "request" | "cancel">) =>
   (request?.to.length ?? 0) + (cancel?.to.length ?? 0);
 
 export const invitesFor = (input: {
@@ -104,40 +116,29 @@ export const invitesFor = (input: {
   const { household, existing, recurrence, now } = input;
   const recipients = recipientsOf(household);
   const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
-  const sequence = nextSequence(existing);
+  const sequence = existing ? existing.invite.sequence + 1 : 0;
   const inviteTo = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
     to.length > 0 ? inviteOf({ method, household, recurrence, sequence, to, now }) : undefined;
   const request = inviteTo("request", recipients);
   const cancel = inviteTo("cancel", dropped);
-  const invites: ScheduleInvites = { ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
-
-  const usedToday = sendsInTheLastDay(existing?.invite.recentSends ?? [], now).reduce(
-    (total, { recipients: count }) => total + count,
-    0,
-  );
-  return usedToday + recipientCount(invites) > INVITE_RECIPIENTS_PER_DAY
-    ? { kind: "over-budget" }
-    : { kind: "send", invites };
+  return { sequence, ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
 };
 
 const holdersAfter = (
   before: readonly InviteRecipient[],
-  invites: ScheduleInvites,
-  sent: SendResults,
+  { request }: InvitePlan,
+  outcome: InviteOutcome,
 ): readonly InviteRecipient[] => {
-  const withRequest =
-    invites.request && sent.request?.ok
-      ? [...invites.request.to, ...before.filter((holder) => !includes(invites.request?.to ?? [], holder))]
-      : before;
-  return invites.cancel && sent.cancel?.ok
-    ? withRequest.filter((holder) => !includes(invites.cancel?.to ?? [], holder))
-    : withRequest;
+  if (!request) return [];
+  return outcome.kind === "sent" && outcome.request?.ok
+    ? request.to
+    : before.filter((holder) => includes(request.to, holder));
 };
 
-const deliveryOf = (plan: InvitePlan, sent: SendResults): InviteDelivery => {
-  if (plan.kind === "over-budget") return "over-budget";
-  if (!plan.invites.request) return "no-recipients";
-  return sent.request?.ok ? "sent" : "not-sent";
+const deliveryOf = (plan: InvitePlan, outcome: InviteOutcome): InviteDelivery => {
+  if (!plan.request) return "no-recipients";
+  if (outcome.kind === "over-budget") return "over-budget";
+  return outcome.request?.ok ? "sent" : "not-sent";
 };
 
 export const afterInvitesSent = (input: {
@@ -145,25 +146,19 @@ export const afterInvitesSent = (input: {
   readonly existing: MeetingSchedule | undefined;
   readonly recurrence: MeetingRecurrence;
   readonly plan: InvitePlan;
-  readonly sent: SendResults;
-  readonly now: Date;
+  readonly outcome: InviteOutcome;
 }): { readonly schedule: MeetingSchedule; readonly delivery: InviteDelivery } => {
-  const { household, existing, recurrence, plan, sent, now } = input;
-  const before = existing?.invite.holders ?? [];
-  const recentSends = sendsInTheLastDay(existing?.invite.recentSends ?? [], now);
-  const attempted = plan.kind === "send" ? recipientCount(plan.invites) : 0;
-
+  const { household, existing, recurrence, plan, outcome } = input;
   return {
     schedule: {
       householdId: household.id,
       recurrence,
       invite: {
-        sequence: nextSequence(existing),
-        holders: plan.kind === "send" ? holdersAfter(before, plan.invites, sent) : before,
-        recentSends: attempted > 0 ? [...recentSends, { at: now, recipients: attempted }] : recentSends,
+        sequence: plan.sequence,
+        holders: holdersAfter(existing?.invite.holders ?? [], plan, outcome),
       },
     },
-    delivery: deliveryOf(plan, sent),
+    delivery: deliveryOf(plan, outcome),
   };
 };
 
@@ -183,6 +178,15 @@ export const cancellationOnDeletion = (
       })
     : undefined;
 
+export const cancellationAfterHouseholdGone = (
+  { request, sequence }: InvitePlan,
+  outcome: InviteOutcome,
+  now: Date,
+): CalendarInvite | undefined =>
+  request && outcome.kind === "sent" && outcome.request?.ok
+    ? { ...request, method: "cancel", sequence: sequence + 1, sentAt: now }
+    : undefined;
+
 export const toScheduleExport = (schedule: MeetingSchedule): JsonValue => ({
   cadence: schedule.recurrence.rule.cadence,
   time: schedule.recurrence.rule.time,
@@ -192,6 +196,5 @@ export const toScheduleExport = (schedule: MeetingSchedule): JsonValue => ({
   invite: {
     sequence: schedule.invite.sequence,
     sentTo: schedule.invite.holders.map(({ address, name }) => ({ address, name })),
-    recentSends: schedule.invite.recentSends.map(({ at, recipients }) => ({ at: at.toISOString(), recipients })),
   },
 });

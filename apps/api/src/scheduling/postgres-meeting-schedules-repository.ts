@@ -1,4 +1,4 @@
-import { ChangedOccurrence, HouseholdId, MeetingRule } from "@kin/shared";
+import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
@@ -6,21 +6,16 @@ import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
 const Holders = z.array(z.object({ address: z.string(), name: z.string() })).readonly();
-const RecentSends = z
-  .array(z.object({ at: z.iso.datetime(), recipients: z.number().int().nonnegative() }))
-  .readonly();
+
+const FOREIGN_KEY_VIOLATION = "23503";
+
+const isHouseholdGone = (error: unknown) =>
+  typeof error === "object" && error !== null && "code" in error && error.code === FOREIGN_KEY_VIOLATION;
 
 const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule => ({
   householdId: HouseholdId.parse(row.household_id),
   recurrence: { rule: MeetingRule.parse(row.rule), changes: z.array(ChangedOccurrence).parse(row.changes) },
-  invite: {
-    sequence: row.invite_sequence,
-    holders: Holders.parse(row.invite_holders),
-    recentSends: RecentSends.parse(row.invite_recent_sends).map(({ at, recipients }) => ({
-      at: new Date(at),
-      recipients,
-    })),
-  },
+  invite: { sequence: row.invite_sequence, holders: Holders.parse(row.invite_holders) },
 });
 
 const readable = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule | undefined => {
@@ -49,15 +44,18 @@ export const makePostgresMeetingSchedulesRepository = (
       changes: JSON.stringify(schedule.recurrence.changes),
       invite_sequence: schedule.invite.sequence,
       invite_holders: JSON.stringify(schedule.invite.holders),
-      invite_recent_sends: JSON.stringify(
-        schedule.invite.recentSends.map(({ at, recipients }) => ({ at: at.toISOString(), recipients })),
-      ),
     };
-    await db
-      .insertInto("meeting_schedules")
-      .values({ household_id: schedule.householdId, ...columns })
-      .onConflict((conflict) => conflict.column("household_id").doUpdateSet(columns))
-      .execute();
+    try {
+      await db
+        .insertInto("meeting_schedules")
+        .values({ household_id: schedule.householdId, ...columns })
+        .onConflict((conflict) => conflict.column("household_id").doUpdateSet(columns))
+        .execute();
+      return ok(undefined);
+    } catch (error) {
+      if (isHouseholdGone(error)) return err("household-gone");
+      throw error;
+    }
   },
 
   deleteFor: async (householdId) => {

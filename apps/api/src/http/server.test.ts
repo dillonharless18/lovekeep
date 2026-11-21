@@ -13,7 +13,7 @@ import {
   TopicView,
   type IdentityProvider,
 } from "@kin/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -22,6 +22,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
@@ -80,6 +81,7 @@ const makeTestServer = (
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: calendars,
+    inviteSendLedger: makeFakeInviteSendLedger(),
     clock,
   });
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
@@ -1138,7 +1140,7 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
     expect(deleted.statusCode).toBe(204);
     expect(await test.meetingSchedulesRepository.find(householdId)).toBeUndefined();
     expect(await test.meetingsRepository.allFor(householdId)).toEqual([]);
+    await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
     expect(calendars.calendarOf("alex@example.com")).toEqual([]);
-    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
   });
 });

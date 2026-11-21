@@ -10,6 +10,8 @@ import {
   describeMeetingSchedulesRepository,
   jordanAndRileysId,
 } from "./meeting-schedules-repository.shared-suite";
+import { describeInviteSendLedger } from "./invite-send-ledger.shared-suite";
+import { makePostgresInviteSendLedger } from "./postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "./postgres-meeting-schedules-repository";
 
 let container: StartedPostgreSqlContainer;
@@ -39,7 +41,37 @@ const withHouseholdsOnly = async () => {
 
 describeMeetingSchedulesRepository("Postgres", async () => {
   await withHouseholdsOnly();
-  return makePostgresMeetingSchedulesRepository(db);
+  return {
+    repository: makePostgresMeetingSchedulesRepository(db),
+    deleteHousehold: async (householdId) => {
+      await db.deleteFrom("households").where("id", "=", householdId).execute();
+    },
+  };
+});
+
+describeInviteSendLedger("Postgres", async () => {
+  await db.deleteFrom("invite_sends").execute();
+  return makePostgresInviteSendLedger(db);
+});
+
+// Reads the table directly: what the ledger stores can't be seen through its
+// one operation.
+it("keeps the invite ledger when the Household goes, and stores no identity in it", async () => {
+  await withHouseholdsOnly();
+  await db.deleteFrom("invite_sends").execute();
+  const alex = { provider: "apple", subject: "apple-alex" } as const;
+  const at = new Date("2026-11-20T12:00:00.000Z");
+  await makePostgresInviteSendLedger(db).reserve(alex, {
+    send: { at, recipients: 2 },
+    since: new Date("2026-11-19T12:00:00.000Z"),
+    allows: () => true,
+  });
+
+  await db.deleteFrom("households").execute();
+
+  const rows = await db.selectFrom("invite_sends").selectAll().execute();
+  expect(rows).toHaveLength(1);
+  expect(JSON.stringify(rows)).not.toContain("apple-alex");
 });
 
 describeHouseholdDataOwner(
@@ -66,7 +98,6 @@ it("deletes a schedule it can no longer read, with nothing to cancel", async () 
       changes: "[]",
       invite_sequence: 0,
       invite_holders: "[]",
-      invite_recent_sends: "[]",
     })
     .execute();
   const repository = makePostgresMeetingSchedulesRepository(db);
@@ -89,7 +120,7 @@ it("goes when its Household goes, whatever wrote it", async () => {
       },
       changes: [],
     },
-    invite: { sequence: 0, holders: [], recentSends: [] },
+    invite: { sequence: 0, holders: [] },
   });
 
   await db.deleteFrom("households").where("id", "=", alexAndSamsId).execute();

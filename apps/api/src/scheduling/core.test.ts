@@ -1,20 +1,21 @@
-import { err, HouseholdId, MemberId, ok } from "@kin/shared";
+import { DAY_MS, err, HouseholdId, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {
   afterInvitesSent,
+  cancellationAfterHouseholdGone,
   cancellationOnDeletion,
   INVITE_RECIPIENTS_PER_DAY,
   invitesFor,
+  recipientCount,
+  reservationFor,
+  type InviteOutcome,
   type InvitePlan,
   type MeetingSchedule,
-  type SendResults,
 } from "./core";
 import { recurrenceOf } from "./recurrence-for-tests";
 
 const now = new Date("2026-11-20T17:00:00Z");
-const anHourLater = new Date("2026-11-20T18:00:00Z");
-const aDayLater = new Date("2026-11-21T17:00:00Z");
 
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -31,6 +32,8 @@ const alexAndSam: Household = {
 };
 
 const [alex, sam] = alexAndSam.members;
+const alexHolds = { address: "alex@example.com", name: "Alex" };
+const samHolds = { address: "sam@example.com", name: "Sam" };
 const withoutSamsEmail: Household = { ...alexAndSam, members: [alex, { id: sam.id, name: sam.name }] };
 const withoutEmails: Household = {
   ...alexAndSam,
@@ -46,47 +49,36 @@ const recurrence = recurrenceOf(
   now,
 );
 
-const allSent = (plan: InvitePlan): SendResults =>
-  plan.kind === "send"
-    ? {
-        ...(plan.invites.request ? { request: ok(undefined) } : {}),
-        ...(plan.invites.cancel ? { cancel: ok(undefined) } : {}),
-      }
-    : {};
+const allSent = (plan: InvitePlan): InviteOutcome => ({
+  kind: "sent",
+  ...(plan.request ? { request: ok(undefined) } : {}),
+  ...(plan.cancel ? { cancel: ok(undefined) } : {}),
+});
 
 const change = (input: {
   readonly household?: Household;
   readonly existing?: MeetingSchedule;
-  readonly at?: Date;
-  readonly send?: (plan: InvitePlan) => SendResults;
+  readonly outcome?: (plan: InvitePlan) => InviteOutcome;
 }) => {
   const household = input.household ?? alexAndSam;
-  const at = input.at ?? now;
-  const plan = invitesFor({ household, existing: input.existing, recurrence, now: at });
-  const sent = (input.send ?? allSent)(plan);
-  return { plan, ...afterInvitesSent({ household, existing: input.existing, recurrence, plan, sent, now: at }) };
+  const plan = invitesFor({ household, existing: input.existing, recurrence, now });
+  const outcome = (input.outcome ?? allSent)(plan);
+  return { plan, outcome, ...afterInvitesSent({ household, existing: input.existing, recurrence, plan, outcome }) };
 };
 
 describe("invitesFor", () => {
   it("invites every Member with an email to one recurring event", () => {
-    const { plan } = change({});
-
-    expect(plan).toEqual({
-      kind: "send",
-      invites: {
-        request: {
-          method: "request",
-          uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
-          sequence: 0,
-          recurrence,
-          to: [
-            { address: "alex@example.com", name: "Alex" },
-            { address: "sam@example.com", name: "Sam" },
-          ],
-          language: "en",
-          sentAt: now,
-          next: expect.objectContaining({ date: "2026-11-24", time: "19:00" }),
-        },
+    expect(change({}).plan).toEqual({
+      sequence: 0,
+      request: {
+        method: "request",
+        uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
+        sequence: 0,
+        recurrence,
+        to: [alexHolds, samHolds],
+        language: "en",
+        sentAt: now,
+        next: expect.objectContaining({ date: "2026-11-24", time: "19:00" }),
       },
     });
   });
@@ -96,7 +88,8 @@ describe("invitesFor", () => {
 
     const second = change({ existing: first.schedule });
 
-    expect(second.plan.kind === "send" && second.plan.invites.request).toMatchObject({ sequence: 1 });
+    expect(second.plan).toMatchObject({ sequence: 1, request: { sequence: 1 } });
+    expect(second.schedule.invite.sequence).toBe(1);
   });
 
   it("cancels the event for a Member whose email is gone", () => {
@@ -104,23 +97,29 @@ describe("invitesFor", () => {
 
     const { plan } = change({ household: withoutSamsEmail, existing: first.schedule });
 
-    expect(plan.kind === "send" && plan.invites.cancel?.to).toEqual([{ address: "sam@example.com", name: "Sam" }]);
-    expect(plan.kind === "send" && plan.invites.request?.to).toEqual([{ address: "alex@example.com", name: "Alex" }]);
+    expect(plan.cancel?.to).toEqual([samHolds]);
+    expect(plan.request?.to).toEqual([alexHolds]);
+    expect(recipientCount(plan)).toBe(2);
+  });
+});
+
+describe("reservationFor", () => {
+  const anHourAgo = { at: new Date(now.getTime() - DAY_MS / 24), recipients: INVITE_RECIPIENTS_PER_DAY - 2 };
+
+  it(`allows up to ${INVITE_RECIPIENTS_PER_DAY} recipients in the day before now`, () => {
+    expect(reservationFor(2, now)?.allows([anHourAgo])).toBe(true);
+    expect(reservationFor(3, now)?.allows([anHourAgo])).toBe(false);
   });
 
-  it(`sends to at most ${INVITE_RECIPIENTS_PER_DAY} recipients a day per Household`, () => {
-    let schedule = change({}).schedule;
-    for (let sent = 2; sent < INVITE_RECIPIENTS_PER_DAY; sent += 2) {
-      schedule = change({ existing: schedule, at: anHourLater }).schedule;
-    }
+  it("counts from 24 hours back, and records the send at now", () => {
+    expect(reservationFor(2, now)).toMatchObject({
+      send: { at: now, recipients: 2 },
+      since: new Date("2026-11-19T17:00:00Z"),
+    });
+  });
 
-    const overBudget = change({ existing: schedule, at: anHourLater });
-    const tomorrow = change({ existing: schedule, at: aDayLater });
-
-    expect(overBudget.plan).toEqual({ kind: "over-budget" });
-    expect(overBudget.delivery).toBe("over-budget");
-    expect(overBudget.schedule.recurrence).toEqual(recurrence);
-    expect(tomorrow.delivery).toBe("sent");
+  it("needs no reservation when there's no one to send to", () => {
+    expect(reservationFor(0, now)).toBeUndefined();
   });
 });
 
@@ -129,54 +128,51 @@ describe("afterInvitesSent", () => {
     const { schedule, delivery } = change({});
 
     expect(delivery).toBe("sent");
-    expect(schedule.invite.holders).toEqual([
-      { address: "alex@example.com", name: "Alex" },
-      { address: "sam@example.com", name: "Sam" },
-    ]);
+    expect(schedule.invite.holders).toEqual([alexHolds, samHolds]);
   });
 
   it("adds no holder when the request didn't go out", () => {
-    const { schedule, delivery } = change({ send: () => ({ request: err("not-sent") }) });
+    const { schedule, delivery } = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
 
     expect(delivery).toBe("not-sent");
     expect(schedule.invite.holders).toEqual([]);
   });
 
-  it("keeps a dropped Member as a holder until their cancel goes out, so the next change cancels again", () => {
+  it("tries a cancel once: a dropped Member stops being a holder even when it didn't go out", () => {
     const first = change({});
+
     const cancelFailed = change({
       household: withoutSamsEmail,
       existing: first.schedule,
-      send: () => ({ request: ok(undefined), cancel: err("not-sent") }),
+      outcome: () => ({ kind: "sent", request: ok(undefined), cancel: err("not-sent") }),
     });
 
-    const retried = change({ household: withoutSamsEmail, existing: cancelFailed.schedule });
-
-    expect(cancelFailed.schedule.invite.holders).toContainEqual({ address: "sam@example.com", name: "Sam" });
-    expect(retried.plan.kind === "send" && retried.plan.invites.cancel?.to).toEqual([
-      { address: "sam@example.com", name: "Sam" },
-    ]);
-    expect(retried.schedule.invite.holders).toEqual([{ address: "alex@example.com", name: "Alex" }]);
+    expect(cancelFailed.delivery).toBe("sent");
+    expect(cancelFailed.schedule.invite.holders).toEqual([alexHolds]);
+    expect(change({ household: withoutSamsEmail, existing: cancelFailed.schedule }).plan.cancel).toBeUndefined();
   });
 
-  it("says sent when the request went out, whatever became of a cancel", () => {
+  it("saves the schedule over budget, keeping only holders who are still recipients", () => {
     const first = change({});
 
-    const { delivery } = change({
+    const overBudget = change({
       household: withoutSamsEmail,
       existing: first.schedule,
-      send: () => ({ request: ok(undefined), cancel: err("not-sent") }),
+      outcome: () => ({ kind: "over-budget" }),
     });
 
-    expect(delivery).toBe("sent");
+    expect(overBudget.delivery).toBe("over-budget");
+    expect(overBudget.schedule.recurrence).toEqual(recurrence);
+    expect(overBudget.schedule.invite.holders).toEqual([alexHolds]);
   });
 
   it("says no-recipients when no Member has an email, even while a cancel goes out", () => {
     const first = change({});
 
-    const { delivery } = change({ household: withoutEmails, existing: first.schedule });
+    const { delivery, schedule } = change({ household: withoutEmails, existing: first.schedule });
 
     expect(delivery).toBe("no-recipients");
+    expect(schedule.invite.holders).toEqual([]);
     expect(change({ household: withoutEmails }).delivery).toBe("no-recipients");
   });
 });
@@ -190,5 +186,24 @@ describe("cancellationOnDeletion", () => {
       sequence: 1,
       to: schedule.invite.holders,
     });
+  });
+});
+
+describe("cancellationAfterHouseholdGone", () => {
+  it("takes back the request that went out, with a higher sequence", () => {
+    const { plan, outcome } = change({});
+
+    expect(cancellationAfterHouseholdGone(plan, outcome, now)).toMatchObject({
+      method: "cancel",
+      sequence: 1,
+      to: [alexHolds, samHolds],
+    });
+  });
+
+  it("sends nothing when no request went out", () => {
+    const { plan } = change({});
+
+    expect(cancellationAfterHouseholdGone(plan, { kind: "over-budget" }, now)).toBeUndefined();
+    expect(cancellationAfterHouseholdGone(plan, { kind: "sent", request: err("not-sent") }, now)).toBeUndefined();
   });
 });
