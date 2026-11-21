@@ -122,9 +122,8 @@ it("goes when its Household goes, whatever wrote it", async () => {
   expect(await repository.find(alexAndSamsId)).toBeUndefined();
 });
 
-// Reads the table directly: the zone's copy in the stored rule is there only
-// for code from before the zone moved, which reads the column itself.
-it("still writes the invite's zone into the stored rule, for a rollback to code that reads it there", async () => {
+// Reads the table directly: only the raw row shows a key the adapter's parse drops.
+it("stores no time zone in the rule: the Household's applies", async () => {
   await withHouseholdsOnly();
   const repository = makePostgresMeetingSchedulesRepository(db);
   await repository.save({
@@ -142,5 +141,5 @@ it("still writes the invite's zone into the stored rule, for a rollback to code 
     .where("household_id", "=", alexAndSamsId)
     .executeTakeFirst();
 
-  expect(row?.rule).toMatchObject({ timeZone: "Europe/London" });
+  expect(row?.rule).not.toHaveProperty("timeZone");
 });

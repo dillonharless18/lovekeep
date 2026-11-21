@@ -227,6 +227,34 @@ describe("migration 202611211610-invite-time-zone", () => {
   });
 });
 
+describe("migration 202611211620-rule-without-time-zone", () => {
+  it("takes the zone out of each stored rule, leaving the rest of the rule and the invite's zone", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211610-invite-time-zone");
+    await sql`insert into households (id, language, time_zone) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en', 'Europe/London')`.execute(db);
+    const rule = {
+      cadence: { kind: "monthly", week: "last", weekday: "friday" },
+      time: "08:15",
+      timeZone: "Europe/London",
+      firstOn: "2026-11-27",
+      lastStartedOn: "2026-10-30",
+    };
+    await sql`insert into meeting_schedules
+      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date, invite_time_zone) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', ${JSON.stringify(rule)}, '[]', 1, '[]', true, 'Europe/London')`.execute(
+      db,
+    );
+
+    await migrateToLatest(db);
+
+    const { rows } = await sql<{ rule: object; invite_time_zone: string }>`
+      select rule, invite_time_zone from meeting_schedules`.execute(db);
+    const { timeZone: _moved, ...withoutZone } = rule;
+    expect(rows).toEqual([{ rule: withoutZone, invite_time_zone: "Europe/London" }]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {
