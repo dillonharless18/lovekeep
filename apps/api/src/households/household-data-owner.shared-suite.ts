@@ -8,15 +8,10 @@ export type LinkedMember = Member & { readonly identity: Identity };
 
 type SubjectBase = {
   readonly owner: HouseholdDataOwner;
-  // Has the module keep some data for the Household, through its own
-  // operations, as a Member using Kin would.
   readonly keepDataFor: (household: Household) => Promise<void>;
-  // Whether the module still keeps anything at all for the Household.
   readonly holdsDataFor: (household: Household) => Promise<boolean>;
 };
 
-// What a module's test hands the suite: its owner, wired the way its
-// composition root wires it, and a way to give it data and look for it.
 export type HouseholdDataOwnerSubject =
   | (SubjectBase & { readonly privateEntries: "none" })
   | (SubjectBase & {
@@ -24,8 +19,6 @@ export type HouseholdDataOwnerSubject =
       readonly keepPrivateDataFor: (household: Household, author: LinkedMember) => Promise<void>;
     });
 
-// Whether the module writes an export section, and if so, the section for a
-// Household it keeps nothing for, such as [] for a list.
 export type ExportSectionContract = { readonly empty: JsonValue } | "none";
 
 const alex: Identity = { provider: "apple", subject: "apple-alex" };
@@ -69,10 +62,6 @@ const keepEverythingFor = async (
   if (subject.privateEntries === "kept") await subject.keepPrivateDataFor(household, privateTo);
 };
 
-// The contract every HouseholdDataOwner keeps, described once. Each module
-// that plugs into Household deletion and export runs it against its own
-// owner, over the fake and over the real adapter (see
-// docs/software-architecture.md, section 6).
 export const describeHouseholdDataOwner = (
   name: string,
   makeSubject: () => Promise<HouseholdDataOwnerSubject>,
@@ -90,7 +79,6 @@ export const describeHouseholdDataOwner = (
       expect(await subject.holdsDataFor(jordanAndRiley)).toBe(true);
     });
 
-    // A Household's deletion is retried after a failure part-way.
     it("deletes again, and for a Household it keeps nothing for, without complaint", async () => {
       const subject = await makeSubject();
       await keepEverythingFor(subject, alexAndSam, samMember);

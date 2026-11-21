@@ -2,7 +2,6 @@ import { err, ok } from "@kin/shared";
 import type { Identity } from "./core";
 import type { IdentityVerifier } from "./ports";
 
-// Accepts only the identity tokens a test (or the all-fakes backend) registers.
 export const makeFakeIdentityVerifier = () => {
   const identities = new Map<string, Identity>();
 

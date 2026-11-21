@@ -38,7 +38,6 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
-// The columns a write names, and no others. null removes the email.
 const writtenColumns = ({ name, email }: MemberChanges) => ({
   ...(name === undefined ? {} : { name }),
   ...(email === undefined ? {} : { email }),
@@ -91,8 +90,7 @@ export const makePostgresHouseholdsRepository = (
     }
   },
 
-  // Each write touches one row, and only while that Member belongs to this
-  // Household.
+  // The household_id check keeps a write from reaching another Household's Member.
   updateMembers: async (householdId, writes) => {
     await db.transaction().execute(async (trx) => {
       for (const write of writes) {

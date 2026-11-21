@@ -6,7 +6,6 @@ export const up = async (db: Kysely<unknown>) => {
     .addColumn("language", "text", (column) => column.notNull().defaultTo("en"))
     .execute();
 
-  // Members get their own ids; rows from the walking skeleton get random ones.
   await db.schema
     .alterTable("members")
     .addColumn("id", "uuid", (column) =>
@@ -44,8 +43,6 @@ export const up = async (db: Kysely<unknown>) => {
     )
     .execute();
 
-  // A session points at an identity rather than a Member, because people sign
-  // in before their Couple exists. Only a hash of the token is stored.
   await db.schema
     .createTable("sessions")
     .addColumn("token_hash", "text", (column) => column.primaryKey())
@@ -57,7 +54,6 @@ export const up = async (db: Kysely<unknown>) => {
       column.notNull().defaultTo(sql`clock_timestamp()`),
     )
     .execute();
-  // keepNewest finds an identity's sessions, newest first, on every sign-in.
   await db.schema
     .createIndex("sessions_identity_created_idx")
     .on("sessions")

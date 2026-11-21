@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionsRepository } from "./ports";
 
-// The single description of how any SessionsRepository behaves. Runs against
-// the in-memory fake (fast suite) and the Postgres adapter (integration suite).
 export const describeSessionsRepository = (
   name: string,
   makeRepository: () => Promise<SessionsRepository>,
@@ -47,8 +45,6 @@ export const describeSessionsRepository = (
       expect(await repository.findIdentity("sam-phone")).toEqual(sam);
     });
 
-    // Deleting a Household is retried after a failure, so ending sessions
-    // again, or for an identity that has none, is fine.
     it("ends sessions again, and for an identity with none, without complaint", async () => {
       const repository = await makeRepository();
       const sam = { provider: "apple", subject: "apple-sam" } as const;

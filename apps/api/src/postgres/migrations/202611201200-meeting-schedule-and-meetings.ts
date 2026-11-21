@@ -2,8 +2,7 @@ import { sql, type Kysely } from "kysely";
 
 export const up = async (db: Kysely<unknown>) => {
   // Deletion goes through each module's repository. The cascade is a
-  // backstop for a schedule or Meeting written while the Household was being
-  // deleted.
+  // backstop for a row written while the Household was being deleted.
   await db.schema
     .createTable("meeting_schedules")
     .addColumn("household_id", "uuid", (column) =>
@@ -16,9 +15,8 @@ export const up = async (db: Kysely<unknown>) => {
     .addColumn("invite_up_to_date", "boolean", (column) => column.notNull())
     .execute();
 
-  // Not Household data: it has to outlive a deleted Household, or deleting
-  // and setting up again would reset the invite budget. It holds a hash of
-  // the identity, never the identity.
+  // No household_id: the ledger outlives a deleted Household, or deleting and
+  // setting up again would reset the invite budget.
   await db.schema
     .createTable("invite_sends")
     .addColumn("id", "bigserial", (column) => column.primaryKey())

@@ -10,14 +10,10 @@ const withWrite = (member: Member, write: MemberChanges | undefined): Member => 
   return { ...rest, name: write.name ?? member.name, ...(email === undefined ? {} : { email }) };
 };
 
-// Follows the same rules as Postgres: an identity belongs to one Member at
-// most, and an update writes only what it names within its own Household.
 export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) => {
   const households = new Map<HouseholdId, Household>(
     seed.map((household) => [household.id, household]),
   );
-  // Set by simulateDeleteOutage: deleting a Household then fails the way an
-  // unreachable database would, while reads still work.
   let deleteOutage: Error | undefined;
 
   const findByIdentity = async (identity: Identity) =>

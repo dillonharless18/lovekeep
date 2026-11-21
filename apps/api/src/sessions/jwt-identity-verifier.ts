@@ -21,10 +21,6 @@ type JwtVerifierConfig = {
   readonly keys: JWTVerifyGetKey;
 };
 
-// Verifies an identity token that a provider signs as an RS256 JWT: the
-// provider's signature, one of its issuers, one of our audiences and expiry.
-// The token's subject becomes the provider's Identity. With no audiences the
-// provider is off: every token is refused, and its keys are never fetched.
 export const makeJwtIdentityVerifier = (config: JwtVerifierConfig): IdentityVerifier =>
   config.audiences.length === 0 ? refuseEveryToken : verifyWith(config);
 
@@ -46,9 +42,6 @@ const verifyWith = (config: JwtVerifierConfig): IdentityVerifier => ({
         ? ok({ provider: config.provider, subject: payload.sub })
         : err("invalid-identity-token");
     } catch (error) {
-      // A bad token is an expected failure. Anything else, such as the
-      // provider's keys being unreachable, is an infrastructure failure and
-      // throws.
       if (tokenProblems.some((problem) => error instanceof problem)) {
         return err("invalid-identity-token");
       }

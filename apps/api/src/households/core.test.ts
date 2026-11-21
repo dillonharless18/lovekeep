@@ -138,8 +138,6 @@ describe("updateHousehold", () => {
     );
   });
 
-  // So an edit made from a stale screen can't undo a change someone else made
-  // after it loaded.
   it("writes only the values that change, leaving out those sent back as they are", () => {
     const updated = updateHousehold(alexAndSam, alexIdentity, {
       members: [
@@ -276,8 +274,6 @@ describe("householdDeletionFor", () => {
     });
   });
 
-  // An earlier deletion removed the Household but stopped before ending
-  // access, or there never was one.
   it("ends only the caller's own access when there's no Household, and says so", () => {
     expect(householdDeletionFor(undefined, alexIdentity)).toEqual({
       household: undefined,
@@ -317,7 +313,6 @@ describe("toHouseholdExport", () => {
     });
   });
 
-  // Section names come from the composition root, so a clash is a wiring bug.
   it("refuses to build an export when two modules share a section name", () => {
     expect(() =>
       toHouseholdExport({

@@ -57,7 +57,6 @@ const makeTestServer = (
     provider: "google",
     subject: "google-alex",
   });
-  // A Google account whose subject happens to equal an Apple one's.
   identityVerifier.register("lookalike-google-token", { provider: "google", subject: "apple-alex" });
 
   const sessions = makeSessions({
@@ -258,8 +257,6 @@ describe("signed-in routes", () => {
   });
 });
 
-// Sets up a Household as `headers`' user and returns its Members as the
-// API sent them.
 const setUp = async (
   server: TestServer,
   headers: { readonly authorization: string },
@@ -405,8 +402,6 @@ describe("/household", () => {
   });
 
   it("returns 403 for an edit to another linked Member's email, changing nothing", async () => {
-    // Setup links only its creator, so this Household of two linked Members
-    // is seeded.
     const alexAndJordan = {
       id: HouseholdId.parse("6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"),
       language: "en",
@@ -676,7 +671,6 @@ describe("/household", () => {
       ]);
     });
 
-    // Each export gathers every module's data, so callers get fewer of them.
     it("limits how often one person can export, leaving their other requests and other people alone", async () => {
       const { server, signIn } = makeTestServer();
       const alex = await signIn("alex-apple-token");
@@ -693,7 +687,6 @@ describe("/household", () => {
       expect(limited.json()).toEqual({ error: "rate-limited" });
       const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
       expect(loaded.statusCode).toBe(200);
-      // Both callers share an address here, so the limit is per person.
       expect((await exportAs(jordan)).statusCode).toBe(200);
     });
 

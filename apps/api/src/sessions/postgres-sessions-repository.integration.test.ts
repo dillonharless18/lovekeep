@@ -26,8 +26,6 @@ describeSessionsRepository("Postgres", async () => {
   return makePostgresSessionsRepository(db);
 });
 
-// Sessions' part in deleting a Household, over Postgres as the composition
-// root wires it.
 describeHouseholdDataOwner(
   "Sessions over Postgres",
   async () => {

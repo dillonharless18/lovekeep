@@ -4,8 +4,6 @@ import type { AddressInfo } from "node:net";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeAppleIdentityVerifier } from "./apple-identity-verifier";
 
-// Real Apple tokens can't be minted in a test, so these stand in for Apple's
-// signing key and published key set.
 type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
 let appleKey: KeyPair;
 let impostorKey: KeyPair;
@@ -21,7 +19,6 @@ beforeAll(async () => {
   });
 });
 
-// `expiresAt: null` leaves the token without an expiry.
 const appleToken = (
   overrides: {
     issuer?: string;

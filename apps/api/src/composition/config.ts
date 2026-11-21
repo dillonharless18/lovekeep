@@ -1,13 +1,10 @@
 import { z } from "zod";
 
-// What the API's entry point reads from its environment. A misconfigured
-// server refuses to start rather than run unsafely.
 export type Config = {
   readonly host: string;
   readonly port: number;
-  // The addresses (or ranges) of the proxies in front of the API, trusted to
-  // report the caller's address. Trust goes by address, never by hop count,
-  // so a caller reaching the API directly can't claim to be someone else.
+  // Trusted by address, never by hop count, so a caller reaching the API
+  // directly can't claim someone else's address.
   readonly trustedProxies?: readonly string[];
 } & (
   | { readonly adapters: "fakes" }
@@ -15,7 +12,6 @@ export type Config = {
       readonly adapters: "postgres";
       readonly databaseUrl: string;
       readonly appleAudiences: readonly string[];
-      // Kin's Google OAuth client IDs. Empty means Google sign-in is off.
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
     }
@@ -32,8 +28,6 @@ export type CalendarInvitesConfig = {
 // them would be accepted. Only for trying sign-in from Expo Go in development.
 const EXPO_GO_AUDIENCE = "host.exp.Exponent";
 
-// The shape of a Google OAuth client ID, such as
-// `123456789012-abc123.apps.googleusercontent.com`.
 const GoogleClientId = z.string().regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
 
 const Port = z.coerce.number().int().min(1).max(65535);
@@ -60,8 +54,6 @@ const trustedProxiesFrom = (list: string) => {
   return addresses;
 };
 
-// Unset leaves Google sign-in off: every Google token is refused, and the app
-// offers Apple only until a build carries a Google client.
 const googleAudiencesFrom = (list: string | undefined) => {
   if (list === undefined) return [];
   const audiences = list.split(",").map((audience) => audience.trim());

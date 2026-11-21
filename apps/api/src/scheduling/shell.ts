@@ -124,7 +124,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
         const deleted = await meetingSchedulesRepository.deleteFor(household.id);
         const decided = deleted && cancellationOnDeletion(deleted, household, clock.now());
         if (!decided) return;
-        // Deletion never waits on or fails because of an email.
+        // Not awaited: deletion never waits on or fails because of an email.
         void cancelWithinBudget(decided.sender, decided.cancel).catch((error: unknown) => {
           console.error(`Calendar invite cancel not sent: ${errorCodeOf(error)}`);
         });

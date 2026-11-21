@@ -17,8 +17,6 @@ const robin = { provider: "apple", subject: "apple-robin" } as const;
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
-// Households wired to the real Sessions module, plus a stand-in "notes" module
-// for the data-owning modules still to come. Sign in with "<name>-apple-token".
 const makeTestKin = (seed: readonly Household[] = []) => {
   const identityVerifier = makeFakeIdentityVerifier();
   for (const identity of [alex, jordan, robin]) {
@@ -36,8 +34,6 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     householdsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
-    // As composition/household-data-owners.ts orders them: the Household's
-    // data first, Sessions after the Household.
     dataOwners: { beforeHousehold: [notes], afterHousehold: [sessions.householdData] },
   });
 
@@ -59,13 +55,10 @@ const setup = {
   language: "en",
 } as const;
 
-// The fake hands out ids in this order: Household, your Member, then each
-// other Member.
 const householdId = HouseholdId.parse("00000000-0000-4000-8000-000000000001");
 const yourMemberId = MemberId.parse("00000000-0000-4000-8000-000000000002");
 const partnerMemberId = MemberId.parse("00000000-0000-4000-8000-000000000003");
 const thirdMemberId = MemberId.parse("00000000-0000-4000-8000-000000000004");
-// The next Household set up in the same test.
 const secondHouseholdId = HouseholdId.parse("00000000-0000-4000-8000-000000000004");
 
 const makeTestHouseholds = () => makeTestKin().households;
@@ -191,8 +184,6 @@ describe("deleteHouseholdFor", () => {
   });
 
   it("ends every session of every linked Member, on every device, and no one else's", async () => {
-    // Setup links only its creator, so this Household of two linked Members
-    // is seeded.
     const alexAndJordan: Household = {
       id: householdId,
       language: "en",
@@ -233,8 +224,6 @@ describe("deleteHouseholdFor", () => {
     expect(notes.holds(householdId)).toBeUndefined();
   });
 
-  // Sessions end last, so a deletion that fails before then leaves the
-  // person signed in, and the same session can ask again.
   it("keeps the session when the Household itself can't be deleted, so it can retry and finish", async () => {
     const { households, householdsRepository, sessions, notes, signIn } = makeTestKin();
     const sessionToken = await signIn(alex);
@@ -263,8 +252,6 @@ describe("deleteHouseholdFor", () => {
     });
   });
 
-  // The Household is gone by the time sessions end, so a retry can't find
-  // it. It still ends the caller's own sessions.
   it("ends every one of the caller's sessions on a retry after ending them failed", async () => {
     const { households, sessions, sessionsRepository, signIn } = makeTestKin();
     const alexsPhone = await signIn(alex);
@@ -321,15 +308,12 @@ describe("exportHouseholdFor", () => {
             { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        // Sessions keeps nothing the Household would keep, so has no section.
         sections: { notes: ["Plan a weekend away"] },
       },
     });
   });
 
   it("gives each module the Member who asked, so a section leaves out what's private to another", async () => {
-    // Setup links only its creator, so this Household of two linked Members
-    // is seeded.
     const alexAndJordan: Household = {
       id: householdId,
       language: "en",

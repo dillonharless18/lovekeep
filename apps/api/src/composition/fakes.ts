@@ -18,9 +18,6 @@ import { makeSessions } from "../sessions/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 
-// Every port faked and in memory: local app development and the end-to-end
-// smoke test need no Postgres or cloud services. Sign in with a dev identity
-// token (Apple's or Google's), then set up a Household as a new user would.
 export const composeWithFakes = (): ServerDeps => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });

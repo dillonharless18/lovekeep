@@ -26,14 +26,9 @@ export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
-  // Every other module that keeps Household data, as the composition roots
-  // list them. Deletion and export reach each one.
   readonly dataOwners: HouseholdDataOwners;
 };
 
-// Every operation works on the signed-in user's own Household, found through
-// their identity. No operation takes a Household id, so none can reach another
-// Household's data.
 export const makeHouseholds = (deps: HouseholdsDeps) => ({
   setUpHousehold: async (
     identity: Identity,
@@ -75,13 +70,6 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     return ok(toHouseholdView(updated.value.household, identity));
   },
 
-  // Deletes the Household and everything every module keeps for it, for real:
-  // the Household's data, then the Household, then its Members' sessions.
-  // Until the Household goes it can still be found, and until the sessions go
-  // the caller is still signed in. A retry after a failure part-way finishes
-  // the job: if the Household is already gone, it still ends the caller's own
-  // sessions. Other Members' sessions can't be found by then, so only the
-  // first attempt ends them (see householdDeletionFor).
   deleteHouseholdFor: async (
     identity: Identity,
   ): Promise<Result<void, HouseholdErrors["delete"]>> => {

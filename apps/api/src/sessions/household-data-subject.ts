@@ -5,13 +5,8 @@ import { makeFakeTokenGenerator } from "./fake-token-generator";
 import type { SessionsRepository } from "./ports";
 import { makeSessions } from "./shell";
 
-// Sessions keeps no export section: its rows are token hashes, not the
-// Household's to keep.
 export const sessionsExportSection: ExportSectionContract = "none";
 
-// Sessions' part in deleting a Household, over whichever repository the test
-// gives it: the Household's linked Members sign in, and once it's deleted
-// none of their sessions work.
 export const sessionsOwnerSubject = (
   sessionsRepository: SessionsRepository,
 ): HouseholdDataOwnerSubject => {

@@ -1,8 +1,5 @@
 import { sql, type Kysely } from "kysely";
 
-// Couple is renamed Household (ticket 26), which holds two or more Members.
-// Renames only, so every row stays as it was. Members already have a position,
-// which keeps a Household's Member order for any number of Members.
 export const up = async (db: Kysely<unknown>) => {
   await db.schema.alterTable("couples").renameTo("households").execute();
   await sql`alter table households rename constraint couples_pkey to households_pkey`.execute(db);
