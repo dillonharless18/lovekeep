@@ -694,7 +694,7 @@ describe("the Agenda preview", () => {
 
     expect(await screen.findByText("Your private topics appear here once your meeting starts.")).toBeOnTheScreen();
     expect(screen.queryByText("Feeling stretched at work")).not.toBeOnTheScreen();
-    expect(screen.getByText("Nothing new to talk about yet.")).toBeOnTheScreen();
+    expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
   });
 
   it("shows your Private Topics, marked private, once the Meeting is under way", async () => {
@@ -717,7 +717,7 @@ describe("the Agenda preview", () => {
     await openAgenda();
 
     expect(await screen.findByText(/No meeting is scheduled/)).toBeOnTheScreen();
-    expect(screen.getByText("Nothing new to talk about yet.")).toBeOnTheScreen();
+    expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
   });
 
   it("previews the Meeting under way once it has started", async () => {

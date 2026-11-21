@@ -145,7 +145,7 @@ export const translations = {
       unscheduled: "No meeting is scheduled. This is the agenda whenever you start one.",
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
-      noNewTopics: "Nothing new to talk about yet.",
+      noNewTopics: "No topics to show yet.",
       privateHintBefore: "Your private topics appear here once your meeting starts.",
     },
     yourData: {
