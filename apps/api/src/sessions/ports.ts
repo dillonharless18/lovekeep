@@ -20,4 +20,6 @@ export type SessionsRepository = {
   readonly findIdentity: (token: string) => Promise<Identity | undefined>;
   // Ends all but the identity's `count` most recently saved sessions.
   readonly keepNewest: (identity: Identity, count: number) => Promise<void>;
+  // Ends every session of the identity, on every device.
+  readonly endSessionsOf: (identity: Identity) => Promise<void>;
 };

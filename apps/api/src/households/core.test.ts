@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import {
   afterHouseholdCreated,
+  householdDeletionFor,
   setUpHousehold,
+  toHouseholdExport,
   toHouseholdView,
   updateHousehold,
   type Household,
@@ -230,5 +232,81 @@ describe("afterHouseholdCreated", () => {
     expect(
       afterHouseholdCreated(err("identity-already-linked"), alexAndSam, alexIdentity),
     ).toEqual({ ok: false, error: "household-already-set-up" });
+  });
+});
+
+describe("householdDeletionFor", () => {
+  const jordanIdentity: Identity = { provider: "apple", subject: "apple-jordan" };
+
+  it("deletes the Household, then ends the access of every linked Member", () => {
+    const alexAndJordan: Household = {
+      ...alexAndSam,
+      members: [
+        { id: alexId, name: "Alex", identity: alexIdentity },
+        { id: samId, name: "Sam" },
+        { id: robinId, name: "Jordan", identity: jordanIdentity },
+      ],
+    };
+
+    expect(householdDeletionFor(alexAndJordan, alexIdentity)).toEqual({
+      household: alexAndJordan,
+      endAccessOf: [alexIdentity, jordanIdentity],
+      outcome: { ok: true, value: undefined },
+    });
+  });
+
+  // An earlier deletion removed the Household but stopped before ending
+  // access, or there never was one.
+  it("ends only the caller's own access when there's no Household, and says so", () => {
+    expect(householdDeletionFor(undefined, alexIdentity)).toEqual({
+      household: undefined,
+      endAccessOf: [alexIdentity],
+      outcome: { ok: false, error: "household-not-set-up" },
+    });
+  });
+});
+
+describe("toHouseholdExport", () => {
+  const exportedAt = new Date("2026-11-01T09:30:00.000Z");
+
+  it("holds the Household, its Members in order, and each module's section under its name", () => {
+    const topics = [{ title: "Weekend away" }];
+    const schedule = { weekday: "sunday" };
+
+    expect(
+      toHouseholdExport({
+        household: alexAndSam,
+        exportedAt,
+        sections: [
+          { module: "topics", data: topics },
+          { module: "schedule", data: schedule },
+        ],
+      }),
+    ).toEqual({
+      exportedAt: "2026-11-01T09:30:00.000Z",
+      household: {
+        id: householdId,
+        language: "en",
+        members: [
+          { id: alexId, name: "Alex", linked: true },
+          { id: samId, name: "Sam", email: "sam@example.com", linked: false },
+        ],
+      },
+      sections: { topics, schedule },
+    });
+  });
+
+  // Section names come from the composition root, so a clash is a wiring bug.
+  it("refuses to build an export when two modules share a section name", () => {
+    expect(() =>
+      toHouseholdExport({
+        household: alexAndSam,
+        exportedAt,
+        sections: [
+          { module: "topics", data: [] },
+          { module: "topics", data: [] },
+        ],
+      }),
+    ).toThrow("distinct names");
   });
 });

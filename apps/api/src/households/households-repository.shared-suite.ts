@@ -142,6 +142,38 @@ export const describeHouseholdsRepository = (
       expect(loaded?.members[1]).toEqual({ id: samId, name: "Samuel", email: "samuel@example.com" });
     });
 
+    it("deletes a Household and its Members, leaving other Households alone", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+
+      await repository.deleteHousehold(alexAndSamId);
+
+      expect(await repository.findByIdentity(alex)).toBeUndefined();
+      expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
+    });
+
+    it("frees a deleted Household's identities for a new Household", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.deleteHousehold(alexAndSamId);
+      // Sam's Member id is free again too, so a new Household can reuse it.
+      const alexAndSamAgain: Household = { ...alexAndSam, id: alexAndRobinId };
+
+      expect(await repository.create(alexAndSamAgain)).toEqual({ ok: true, value: undefined });
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSamAgain);
+    });
+
+    // A deletion that failed part-way is retried, so deleting again is fine.
+    it("deletes a Household that's already gone without complaint", async () => {
+      const repository = await makeRepository();
+      await repository.create(jordanAndRiley);
+
+      await repository.deleteHousehold(alexAndSamId);
+
+      expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
+    });
+
     it("never touches another Household's Member", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);

@@ -2,6 +2,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
+import { sessionsExportSection, sessionsOwnerSubject } from "./household-data-subject";
 import { makePostgresSessionsRepository } from "./postgres-sessions-repository";
 import { describeSessionsRepository } from "./sessions-repository.shared-suite";
 
@@ -23,6 +25,17 @@ describeSessionsRepository("Postgres", async () => {
   await db.deleteFrom("sessions").execute();
   return makePostgresSessionsRepository(db);
 });
+
+// Sessions' part in deleting a Household, over Postgres as the composition
+// root wires it.
+describeHouseholdDataOwner(
+  "Sessions over Postgres",
+  async () => {
+    await db.deleteFrom("sessions").execute();
+    return sessionsOwnerSubject(makePostgresSessionsRepository(db));
+  },
+  sessionsExportSection,
+);
 
 // Reads the table directly: "never store the raw token" is a property of the
 // stored data, which the repository's own interface can't show.

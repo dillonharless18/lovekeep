@@ -46,6 +46,7 @@ const Screens = () => {
       <Stack.Protected guard={state.status === "ready"} redirectTo={redirectTo}>
         <Stack.Screen name="index" />
         <Stack.Screen name="household" />
+        <Stack.Screen name="your-data" />
       </Stack.Protected>
     </Stack>
   );

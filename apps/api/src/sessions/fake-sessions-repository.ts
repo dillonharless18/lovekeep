@@ -27,11 +27,18 @@ export const makeFakeSessionsRepository = () => {
         sessions.delete(token);
       }
     },
+    endSessionsOf: async (identity) => {
+      available();
+      for (const [token, owner] of [...sessions]) {
+        if (sameIdentity(owner, identity)) sessions.delete(token);
+      }
+    },
   };
 
   return {
     ...repository,
-    simulateOutage: (error: Error) => {
+    // undefined ends the outage.
+    simulateOutage: (error: Error | undefined) => {
       outage = error;
     },
   };

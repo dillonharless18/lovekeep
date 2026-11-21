@@ -3,8 +3,11 @@ import {
   err,
   ok,
   type HouseholdChanges,
+  type ExportedMember,
   type HouseholdErrors,
+  type HouseholdExport,
   type HouseholdId,
+  type JsonValue,
   type HouseholdSetup,
   type HouseholdView,
   type Language,
@@ -164,6 +167,71 @@ export const toHouseholdView = (household: Household, viewer: Identity): Househo
   language: household.language,
   members: household.members.map((member) => toMemberView(member, viewer)),
 });
+
+// The identities the Household's Members sign in with, in Member order.
+export const linkedIdentities = (household: Household): readonly Identity[] =>
+  household.members.flatMap(({ identity }) => (identity ? [identity] : []));
+
+// What deleting the caller's Household comes to.
+// - With a Household: delete its data and the Household, then end the access
+//   of every linked Member.
+// - Without one: an earlier deletion got as far as removing the Household but
+//   not ending access, or there never was one. Either way, end the caller's
+//   own access and report there's no Household. Other Members can't be found
+//   once the Household is gone, so their access is ended only by the first
+//   attempt.
+export type HouseholdDeletion = {
+  readonly household: Household | undefined;
+  readonly endAccessOf: readonly Identity[];
+  readonly outcome: Result<void, HouseholdErrors["delete"]>;
+};
+
+export const householdDeletionFor = (
+  household: Household | undefined,
+  caller: Identity,
+): HouseholdDeletion =>
+  household
+    ? { household, endAccessOf: linkedIdentities(household), outcome: ok(undefined) }
+    : { household: undefined, endAccessOf: [caller], outcome: err("household-not-set-up") };
+
+// One module's part of a Household's export.
+export type ExportSection = {
+  readonly module: string;
+  readonly data: JsonValue;
+};
+
+const toExportedMember = (member: Member): ExportedMember => ({
+  id: member.id,
+  name: member.name,
+  ...(member.email === undefined ? {} : { email: member.email }),
+  linked: member.identity !== undefined,
+});
+
+// Everything Kin holds for the Household, as one document: the Household and
+// its Members, then each other module's section under the module's name. The
+// identity a linked Member signs in with stays out: it means nothing outside
+// Kin and Apple.
+export const toHouseholdExport = (input: {
+  readonly household: Household;
+  readonly exportedAt: Date;
+  readonly sections: readonly ExportSection[];
+}): HouseholdExport => {
+  const { household, exportedAt, sections } = input;
+  const names = sections.map(({ module }) => module);
+  if (new Set(names).size !== names.length) {
+    throw new Error(`Export sections need distinct names: ${names.join(", ")}`);
+  }
+
+  return {
+    exportedAt: exportedAt.toISOString(),
+    household: {
+      id: household.id,
+      language: household.language,
+      members: household.members.map(toExportedMember),
+    },
+    sections: Object.fromEntries(sections.map(({ module, data }) => [module, data])),
+  };
+};
 
 // After the repository stores a new Household. A setup racing this one may have
 // linked the identity first; the creator then already has a Household.

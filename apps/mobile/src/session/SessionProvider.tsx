@@ -16,7 +16,10 @@ import {
   type ReactNode,
 } from "react";
 import { useDeps } from "../deps";
+import { exportFileFor } from "../household-data/core";
 import {
+  afterExportFailed,
+  afterHouseholdDeleted,
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
@@ -27,6 +30,7 @@ import {
   type SaveHouseholdError,
   type SessionDecision,
   type SessionState,
+  type StayProblem,
   type SignInFailure,
 } from "./core";
 
@@ -36,6 +40,11 @@ type Session = {
   readonly signInWithApple: () => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
+  // Deletes the Household and all its data; once it's gone, the phone is
+  // signed out.
+  readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
+  // Hands the Household's export to the share sheet.
+  readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
 };
 
 type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHouseholdError>>;
@@ -45,17 +54,19 @@ const SessionContext = createContext<Session | undefined>(undefined);
 // The shell around the session core: it loads through the ports, asks the
 // core what follows, and carries out that decision.
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, appleSignIn, sessionStore } = useDeps();
+  const { api, appleSignIn, sessionStore, exportSharer } = useDeps();
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
-    async function apply(decision: SessionDecision): Promise<void> {
+    async function apply(decision: SessionDecision<StayProblem>): Promise<void> {
       switch (decision.kind) {
         case "show":
           setState(decision.state);
           return;
         case "sign-out":
           await sessionStore.clear();
+          // No export of this Household's data stays on the phone.
+          await exportSharer.clearLeftovers();
           setState({ status: "signed-out" });
           return;
         case "check": {
@@ -67,7 +78,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return;
       }
     },
-    [api, sessionStore],
+    [api, exportSharer, sessionStore],
   );
 
   // The state starts as loading, so launch needs no reset; a retry does.
@@ -101,18 +112,46 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return ok(undefined);
   }, [api, appleSignIn, apply, sessionStore, state]);
 
-  const saveHousehold = useCallback(
-    async (save: Save): Promise<Result<void, "unreachable">> => {
-      if (state.status !== "needs-setup" && state.status !== "ready") {
-        throw new Error(`Household saved while ${state.status}`);
-      }
-      const decision = afterHouseholdSaved(state.sessionToken, await save(state.sessionToken));
+  // The session token, for a call only a signed-in phone can make.
+  const sessionToken = useCallback(() => {
+    if (state.status !== "needs-setup" && state.status !== "ready") {
+      throw new Error(`Signed-in call made while ${state.status}`);
+    }
+    return state.sessionToken;
+  }, [state]);
+
+  // Carries out what follows a call. Staying put hands the problem back to
+  // the screen, which tells the person.
+  const settle = useCallback(
+    async <Problem extends StayProblem>(
+      decision: SessionDecision<Problem>,
+    ): Promise<Result<void, Problem>> => {
       if (decision.kind === "stay") return err(decision.problem);
       await apply(decision);
       return ok(undefined);
     },
-    [apply, state],
+    [apply],
   );
+
+  const saveHousehold = useCallback(
+    async (save: Save): Promise<Result<void, "unreachable">> => {
+      const token = sessionToken();
+      return settle(afterHouseholdSaved(token, await save(token)));
+    },
+    [sessionToken, settle],
+  );
+
+  const deleteHousehold = useCallback(async () => {
+    const token = sessionToken();
+    return settle(afterHouseholdDeleted(await api.deleteHousehold(token)));
+  }, [api, sessionToken, settle]);
+
+  const exportHousehold = useCallback(async () => {
+    const token = sessionToken();
+    const exported = await api.exportHousehold(token);
+    if (!exported.ok) return settle(afterExportFailed(token, exported.error));
+    return exportSharer.share(exportFileFor(exported.value));
+  }, [api, exportSharer, sessionToken, settle]);
 
   const session = useMemo<Session>(
     () => ({
@@ -121,8 +160,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       signInWithApple,
       setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
+      deleteHousehold,
+      exportHousehold,
     }),
-    [api, retry, saveHousehold, signInWithApple, state],
+    [api, deleteHousehold, exportHousehold, retry, saveHousehold, signInWithApple, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

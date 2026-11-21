@@ -1,4 +1,4 @@
-import { MemberId, type HouseholdSetup } from "@kin/shared";
+import { EXPORTS_PER_MINUTE, MemberId, type HouseholdSetup } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // The single description of how any KinApi behaves. Runs against the
@@ -139,6 +139,84 @@ export const describeKinApi = (
       const loaded = await subject.api.getHousehold(sessionToken);
       expect(loaded.ok && loaded.value.members[0]?.name).toBe("Alex");
     });
+
+    it("deletes the Household and signs the session out", async () => {
+      const sessionToken = await signIn();
+      await setUpAlexAndSam(sessionToken);
+
+      expect(await subject.api.deleteHousehold(sessionToken)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(await subject.api.getHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "signed-out",
+      });
+    });
+
+    it("starts a new sign-in from scratch after deletion", async () => {
+      const sessionToken = await signIn();
+      await setUpAlexAndSam(sessionToken);
+      await subject.api.deleteHousehold(sessionToken);
+
+      expect(await subject.api.getHousehold(await signIn())).toEqual({
+        ok: false,
+        error: "household-not-set-up",
+      });
+    });
+
+    it("can't delete before setup, and signs the session out anyway", async () => {
+      const sessionToken = await signIn();
+
+      expect(await subject.api.deleteHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "household-not-set-up",
+      });
+      expect(await subject.api.getHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "signed-out",
+      });
+    });
+
+    it("exports the Household with its Members in order", async () => {
+      const sessionToken = await signIn();
+      const { alex, sam } = await setUpAlexAndSam(sessionToken);
+
+      const exported = await subject.api.exportHousehold(sessionToken);
+
+      expect(exported.ok && exported.value.household.members).toEqual([
+        { id: alex.id, name: "Alex", linked: true },
+        { id: sam.id, name: "Sam", email: "sam@example.com", linked: false },
+      ]);
+      expect(exported.ok && exported.value.exportedAt).toEqual(expect.any(String));
+    });
+
+    it("refuses exports past the per-minute limit as rate-limited", async () => {
+      const sessionToken = await signIn();
+      await setUpAlexAndSam(sessionToken);
+      for (let i = 0; i < EXPORTS_PER_MINUTE; i++) {
+        expect((await subject.api.exportHousehold(sessionToken)).ok).toBe(true);
+      }
+
+      expect(await subject.api.exportHousehold(sessionToken)).toEqual({
+        ok: false,
+        error: "rate-limited",
+      });
+    });
+
+    it("can't export before setup", async () => {
+      expect(await subject.api.exportHousehold(await signIn())).toEqual({
+        ok: false,
+        error: "household-not-set-up",
+      });
+    });
+
+    it.each(["deleteHousehold", "exportHousehold"] as const)(
+      "treats %s with a session token it never issued as signed out",
+      async (call) => {
+        expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
+      },
+    );
 
     it("can't edit before setup", async () => {
       expect(

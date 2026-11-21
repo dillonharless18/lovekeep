@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
+import type { ExportSharer } from "./household-data/ports";
 import type { SessionStore } from "./session/ports";
 import type { AppleSignIn } from "./sign-in/ports";
 
@@ -9,6 +10,7 @@ export type Deps = {
   readonly api: KinApi;
   readonly appleSignIn: AppleSignIn;
   readonly sessionStore: SessionStore;
+  readonly exportSharer: ExportSharer;
 };
 
 const DepsContext = createContext<Deps | undefined>(undefined);

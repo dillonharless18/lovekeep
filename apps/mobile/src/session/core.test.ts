@@ -1,5 +1,7 @@
 import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@kin/shared";
 import {
+  afterExportFailed,
+  afterHouseholdDeleted,
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
@@ -100,6 +102,45 @@ describe("afterHouseholdSaved", () => {
       });
     },
   );
+});
+
+describe("afterHouseholdDeleted", () => {
+  it("signs out, since the API ended this session along with the Household", () => {
+    expect(afterHouseholdDeleted(ok(undefined))).toEqual({ kind: "sign-out" });
+  });
+
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterHouseholdDeleted(err("signed-out"))).toEqual({ kind: "sign-out" });
+  });
+
+  it("stays put and reports it when Kin can't be reached", () => {
+    expect(afterHouseholdDeleted(err("unreachable"))).toEqual({
+      kind: "stay",
+      problem: "unreachable",
+    });
+  });
+
+  // An earlier attempt deleted it; the API has ended this session anyway.
+  it("signs out when there was no Household left to delete", () => {
+    expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out" });
+  });
+});
+
+describe("afterExportFailed", () => {
+  it.each(["unreachable", "rate-limited"] as const)("stays put and reports it when %s", (error) => {
+    expect(afterExportFailed("session-1", error)).toEqual({ kind: "stay", problem: error });
+  });
+
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterExportFailed("session-1", "signed-out")).toEqual({ kind: "sign-out" });
+  });
+
+  it("re-checks where the session stands when there's no Household to export", () => {
+    expect(afterExportFailed("session-1", "household-not-set-up")).toEqual({
+      kind: "check",
+      sessionToken: "session-1",
+    });
+  });
 });
 
 describe("afterSignIn", () => {

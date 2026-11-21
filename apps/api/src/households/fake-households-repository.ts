@@ -12,12 +12,13 @@ const withWrite = (member: Member, write: MemberChanges | undefined): Member => 
 
 // Follows the same rules as Postgres: an identity belongs to one Member at
 // most, and an update writes only what it names within its own Household.
-export const makeFakeHouseholdsRepository = (
-  seed: readonly Household[] = [],
-): HouseholdsRepository => {
+export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) => {
   const households = new Map<HouseholdId, Household>(
     seed.map((household) => [household.id, household]),
   );
+  // Set by simulateDeleteOutage: deleting a Household then fails the way an
+  // unreachable database would, while reads still work.
+  let deleteOutage: Error | undefined;
 
   const findByIdentity = async (identity: Identity) =>
     [...households.values()].find((household) =>
@@ -27,7 +28,7 @@ export const makeFakeHouseholdsRepository = (
   const identities = (household: Household) =>
     household.members.flatMap(({ identity }) => (identity ? [identity] : []));
 
-  return {
+  const repository: HouseholdsRepository = {
     findByIdentity,
     create: async (household) => {
       const created = identities(household);
@@ -46,6 +47,17 @@ export const makeFakeHouseholdsRepository = (
       if (!stored) return;
       const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
       households.set(householdId, { ...stored, members: membersOf(stored.members.map(write)) });
+    },
+    deleteHousehold: async (householdId) => {
+      if (deleteOutage) throw deleteOutage;
+      households.delete(householdId);
+    },
+  };
+
+  return {
+    ...repository,
+    simulateDeleteOutage: (error: Error | undefined) => {
+      deleteOutage = error;
     },
   };
 };

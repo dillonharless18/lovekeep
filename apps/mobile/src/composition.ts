@@ -2,6 +2,7 @@ import { DEV_IDENTITY_TOKEN, ok } from "@kin/shared";
 import Constants from "expo-constants";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
+import { expoExportSharer } from "./household-data/expo-export-sharer";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
 import { makeFakeAppleSignIn } from "./sign-in/fake-apple-sign-in";
@@ -24,4 +25,5 @@ export const deps: Deps = {
   api: makeHttpKinApi(apiUrl),
   appleSignIn,
   sessionStore: secureSessionStore,
+  exportSharer: expoExportSharer,
 };

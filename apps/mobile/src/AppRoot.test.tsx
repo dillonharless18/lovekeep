@@ -1,5 +1,5 @@
-import { err, ok } from "@kin/shared";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { err, EXPORTS_PER_MINUTE, HouseholdExport, ok } from "@kin/shared";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import HouseholdRoute from "./app/household";
@@ -7,7 +7,9 @@ import HomeRoute from "./app/index";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
 import SignInRoute from "./app/sign-in";
+import YourDataRoute from "./app/your-data";
 import { AppRoot, type Deps } from "./AppRoot";
+import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeAppleSignIn } from "./sign-in/fake-apple-sign-in";
@@ -16,14 +18,19 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-const renderApp = (deps: Deps) =>
+// The share sheet is faked unless a test brings its own fake to read.
+const renderApp = ({
+  exportSharer = makeFakeExportSharer(),
+  ...deps
+}: Omit<Deps, "exportSharer"> & Partial<Pick<Deps, "exportSharer">>) =>
   renderRouter({
-    _layout: () => <AppRoot deps={deps} />,
+    _layout: () => <AppRoot deps={{ ...deps, exportSharer }} />,
     onboarding: OnboardingRoute,
     "sign-in": SignInRoute,
     setup: SetupRoute,
     index: HomeRoute,
     household: HouseholdRoute,
+    "your-data": YourDataRoute,
   });
 
 const alexSignsIn = makeFakeAppleSignIn(
@@ -208,5 +215,109 @@ describe("a returning user", () => {
     expect(await screen.findByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
     const household = await api.getHousehold(sessionToken);
     expect(household.ok && household.value.members[1]?.email).toBe("samuel@example.com");
+  });
+});
+
+describe("a partner's data", () => {
+  const openYourData = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+  };
+
+  it("exports as one file handed to the share sheet", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const exportSharer = makeFakeExportSharer();
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+
+    await waitFor(() => expect(exportSharer.shared()).toHaveLength(1));
+    const [file] = exportSharer.shared();
+    expect(file?.name).toBe("kin-export-2026-11-01.json");
+    const exported = HouseholdExport.parse(JSON.parse(file?.contents ?? ""));
+    expect(exported.household.members.map(({ name }) => name)).toEqual(["Alex", "Sam"]);
+  });
+
+  it("is told when the phone can't share the export", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const exportSharer = makeFakeExportSharer();
+    exportSharer.setAvailable(false);
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+
+    expect(await screen.findByText("This phone couldn't share the file.")).toBeOnTheScreen();
+  });
+
+  it("is told to wait after exporting too often", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    for (let i = 0; i < EXPORTS_PER_MINUTE; i++) await api.exportHousehold(sessionToken);
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+
+    expect(
+      await screen.findByText("You've exported a few times just now. Please wait a minute and try again."),
+    ).toBeOnTheScreen();
+  });
+
+  it("leaves no export on the phone once deleted, even one a share left behind", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const exportSharer = makeFakeExportSharer();
+    exportSharer.cutOffShares();
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore, exportSharer });
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Export our data" }));
+    await waitFor(() => expect(exportSharer.leftovers()).toHaveLength(1));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete account" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(exportSharer.leftovers()).toEqual([]);
+  });
+
+  it("is deleted after confirming, which signs the phone out", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    expect(await screen.findByText(/can't be undone/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
+    expect(await api.getHousehold(sessionToken)).toEqual({ ok: false, error: "signed-out" });
+  });
+
+  it("is kept when the partner backs out of deleting", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("button", { name: "Delete everything" })).not.toBeOnTheScreen();
+    const household = await api.getHousehold(sessionToken);
+    expect(household.ok).toBe(true);
+  });
+
+  it("is kept, and the partner told, when deleting can't reach Kin", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, appleSignIn: alexSignsIn, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    api.setUnreachable(new Set(["deleteHousehold"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBe(sessionToken);
+    api.setUnreachable(false);
+    expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });
 });
