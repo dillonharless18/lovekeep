@@ -210,17 +210,22 @@ const isAWholePeriodAfter = (last: LocalDate, cadence: MeetingCadence) => (date:
 
 const anyDate = () => true;
 
+const lastStartedBefore = (rule: MeetingRule, today: LocalDate, now: Date): LocalDate | undefined => {
+  const underTheRule = lastMeetingStarted(rule, today, now);
+  const carried = rule.lastStartedOn;
+  return underTheRule && carried ? later(underTheRule, carried) : (underTheRule ?? carried);
+};
+
 const firstMeetingOf = (input: {
-  readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
+  readonly lastStartedOn: LocalDate | undefined;
+  readonly today: LocalDate;
   readonly now: Date;
 }): LocalDate => {
-  const { existing, setting, now } = input;
-  const today = localDateOf(now, setting.timeZone);
+  const { setting, lastStartedOn, today, now } = input;
   const startsOn = later(setting.startsOn ?? today, today);
-  const last =
-    existing && setting.startsOn === undefined ? lastMeetingStarted(existing.rule, today, now) : undefined;
-  const farEnoughOn = last ? isAWholePeriodAfter(last, setting.cadence) : anyDate;
+  const farEnoughOn =
+    lastStartedOn && setting.startsOn === undefined ? isAWholePeriodAfter(lastStartedOn, setting.cadence) : anyDate;
   for (const date of daysOnCadenceWeekday(setting.cadence, startsOn)) {
     if (farEnoughOn(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
   }
@@ -248,9 +253,17 @@ const ruleFor = (input: {
   if (existing && isAlreadySet(existing.rule, setting)) return ok(existing.rule);
   const lastDay = lastDayAllowed(setting.timeZone, now);
   if (setting.startsOn !== undefined && isAfter(setting.startsOn, lastDay)) return err("too-far-ahead");
-  const firstOn = firstMeetingOf(input);
+  const today = localDateOf(now, setting.timeZone);
+  const lastStartedOn = existing && lastStartedBefore(existing.rule, today, now);
+  const firstOn = firstMeetingOf({ setting, lastStartedOn, today, now });
   if (isAfter(firstOn, lastDay)) return err("too-far-ahead");
-  return ok({ cadence: setting.cadence, time: setting.time, timeZone: setting.timeZone, firstOn });
+  return ok({
+    cadence: setting.cadence,
+    time: setting.time,
+    timeZone: setting.timeZone,
+    firstOn,
+    ...(lastStartedOn ? { lastStartedOn } : {}),
+  });
 };
 
 export const setRecurrence = (input: {

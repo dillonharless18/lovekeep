@@ -81,6 +81,7 @@ export const MeetingRule = z.object({
   time: LocalTime,
   timeZone: TimeZone,
   firstOn: LocalDate,
+  lastStartedOn: LocalDate.optional(),
 });
 export type MeetingRule = z.infer<typeof MeetingRule>;
 

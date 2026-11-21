@@ -8,6 +8,7 @@ import {
   INVITE_RECIPIENTS_PER_DAY,
   invitesFor,
   reservationFor,
+  toScheduleExport,
   type InviteOutcome,
   type InvitePlan,
   type MeetingSchedule,
@@ -241,5 +242,18 @@ describe("cancellationAfterHouseholdGone", () => {
 
     expect(cancellationAfterHouseholdGone(plan, { kind: "over-budget" }, now)).toBeUndefined();
     expect(cancellationAfterHouseholdGone(plan, { kind: "sent", request: err("not-sent") }, now)).toBeUndefined();
+  });
+});
+
+describe("toScheduleExport", () => {
+  it("includes the last Meeting that started when the rule carries one", () => {
+    const { schedule } = change({});
+    const carrying: MeetingSchedule = {
+      ...schedule,
+      recurrence: { ...recurrence, rule: { ...recurrence.rule, lastStartedOn: "2026-11-10" } },
+    };
+
+    expect(toScheduleExport(carrying)).toMatchObject({ firstOn: "2026-11-24", lastStartedOn: "2026-11-10" });
+    expect(toScheduleExport(schedule)).not.toHaveProperty("lastStartedOn");
   });
 });

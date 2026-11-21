@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MeetingScheduleSetting } from "./meeting-schedule";
+import { MeetingRule, MeetingScheduleSetting } from "./meeting-schedule";
 
 const everyTuesday = {
   cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
@@ -38,5 +38,16 @@ describe("MeetingScheduleSetting", () => {
     ["an impossible date", { ...everyTuesday, startsOn: "2026-02-30" }],
   ])("refuses %s", (_, setting) => {
     expect(MeetingScheduleSetting.safeParse(setting).success).toBe(false);
+  });
+});
+
+describe("MeetingRule", () => {
+  const fromNovember24 = { ...everyTuesday, firstOn: "2026-11-24" };
+
+  it.each([
+    ["with the last Meeting that started", { ...fromNovember24, lastStartedOn: "2026-11-17" }],
+    ["without one", fromNovember24],
+  ])("reads a stored rule back exactly, %s", (_, rule) => {
+    expect(MeetingRule.parse(JSON.parse(JSON.stringify(rule)))).toStrictEqual(rule);
   });
 });

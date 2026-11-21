@@ -213,14 +213,15 @@ export const cancellationAfterHouseholdGone = (
     ? { ...request, method: "cancel", sequence: sequence + 1, sentAt: now }
     : undefined;
 
-export const toScheduleExport = (schedule: MeetingSchedule): JsonValue => ({
-  cadence: schedule.recurrence.rule.cadence,
-  time: schedule.recurrence.rule.time,
-  timeZone: schedule.recurrence.rule.timeZone,
-  firstOn: schedule.recurrence.rule.firstOn,
-  changes: schedule.recurrence.changes.map((change) => ({ ...change })),
+export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: MeetingSchedule): JsonValue => ({
+  cadence: rule.cadence,
+  time: rule.time,
+  timeZone: rule.timeZone,
+  firstOn: rule.firstOn,
+  ...(rule.lastStartedOn ? { lastStartedOn: rule.lastStartedOn } : {}),
+  changes: changes.map((change) => ({ ...change })),
   invite: {
-    sequence: schedule.invite.sequence,
-    sentTo: schedule.invite.holders.map(({ address, name }) => ({ address, name })),
+    sequence: invite.sequence,
+    sentTo: invite.holders.map(({ address, name }) => ({ address, name })),
   },
 });

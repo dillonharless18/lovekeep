@@ -354,6 +354,79 @@ describe("the first Meeting of a changed schedule", () => {
     }
   });
 
+  const at = (cadence: MeetingCadence, time = "19:00") => ({ cadence, time, timeZone: london });
+  const fiveMinutesAfter = (time: string) => `${time.slice(0, 3)}${String(Number(time.slice(3)) + 5).padStart(2, "0")}`;
+
+  it.each(rows)("row %i lands a time change a minute later where both changes made at once would", (_, existing, cadence, time, madeAt) => {
+    const madeOn = new Date(`${madeAt}:00Z`);
+    const aMinuteLater = new Date(madeOn.getTime() + MINUTE_MS);
+    const fiveMinutesOn = at(cadence, fiveMinutesAfter(time));
+
+    const inTwoSteps = set(fiveMinutesOn, aMinuteLater, set(at(cadence, time), madeOn, existing));
+    const atOnce = set(fiveMinutesOn, aMinuteLater, existing);
+
+    expect(inTwoSteps.rule.firstOn).toBe(atOnce.rule.firstOn);
+  });
+
+  it("stays a whole week after the last Meeting through a second change to a weekly schedule", () => {
+    const thursdays = set(at(weeks(1, "thursday")), new Date("2026-11-25T12:00:00Z"), weeklyTuesday);
+    const fiveMinutesLater = new Date("2026-11-25T12:05:00Z");
+
+    expect(thursdays.rule.firstOn).toBe("2026-12-03");
+    expect(set(at(weeks(1, "thursday"), "20:00"), fiveMinutesLater, thursdays).rule.firstOn).toBe("2026-12-03");
+    expect(set(at(weeks(1, "friday")), fiveMinutesLater, thursdays).rule.firstOn).toBe("2026-12-04");
+    expect(set(at(weeks(1, "tuesday")), fiveMinutesLater, thursdays).rule.firstOn).toBe("2026-12-01");
+  });
+
+  it("stays two weeks after the last Meeting through a second change to an every-other-week schedule", () => {
+    const thursdays = set(at(weeks(2, "thursday")), new Date("2026-11-25T12:00:00Z"), everyOtherTuesdayFromNov10);
+
+    const mondays = set(at(weeks(2, "monday")), new Date("2026-11-25T12:05:00Z"), thursdays);
+
+    expect(thursdays.rule.firstOn).toBe("2026-12-10");
+    expect(mondays.rule.firstOn).toBe("2026-12-07");
+  });
+
+  it("stays in a later month than the last Meeting through a second change to a monthly schedule", () => {
+    const secondSunday = set(at(monthly("second", "sunday")), new Date("2026-12-07T12:00:00Z"), firstSunday);
+
+    const lastFriday = set(at(monthly("last", "friday")), new Date("2026-12-07T12:05:00Z"), secondSunday);
+
+    expect(secondSunday.rule.firstOn).toBe("2027-01-10");
+    expect(lastFriday.rule.firstOn).toBe("2027-01-29");
+  });
+
+  it("stays a week after a Meeting that started today through a second change of time", () => {
+    const at2130 = set(at(weeks(1, "tuesday"), "21:30"), new Date("2026-11-24T20:30:00Z"), weeklyTuesday);
+
+    const at2145 = set(at(weeks(1, "tuesday"), "21:45"), new Date("2026-11-24T20:35:00Z"), at2130);
+
+    expect(at2130.rule.firstOn).toBe("2026-12-01");
+    expect(at2145.rule.firstOn).toBe("2026-12-01");
+  });
+
+  it("goes by the changed schedule's own Meeting once it has had one", () => {
+    const thursdays = set(at(weeks(1, "thursday")), new Date("2026-11-25T12:00:00Z"), weeklyTuesday);
+    const theDayAfterItsFirstMeeting = new Date("2026-12-04T12:00:00Z");
+
+    const mondays = set(at(weeks(1, "monday")), theDayAfterItsFirstMeeting, thursdays);
+
+    expect(mondays.rule.firstOn).toBe("2026-12-07");
+  });
+
+  it("keeps the last Meeting that started on the rule, a start date asked for or not, and no key without one", () => {
+    const theDayAfterAMeeting = new Date("2026-11-25T12:00:00Z");
+
+    const thursdays = set(at(weeks(1, "thursday")), theDayAfterAMeeting, weeklyTuesday);
+    const thursdaysFromTomorrow = set({ ...at(weeks(1, "thursday")), startsOn: "2026-11-26" }, theDayAfterAMeeting, weeklyTuesday);
+    const neverHeld = set(at(weeks(2, "monday")), new Date("2026-11-21T12:00:00Z"), everyOtherTuesdayNotHeldYet);
+
+    expect(thursdays.rule.lastStartedOn).toBe("2026-11-24");
+    expect(thursdaysFromTomorrow.rule).toMatchObject({ firstOn: "2026-11-26", lastStartedOn: "2026-11-24" });
+    expect(neverHeld.rule).not.toHaveProperty("lastStartedOn");
+    expect(weeklyTuesday.rule).not.toHaveProperty("lastStartedOn");
+  });
+
   it("keeps the first Meeting when a schedule that has had Meetings is saved again unchanged", () => {
     const theDayAfterAMeeting = new Date("2026-11-25T12:00:00Z");
 
