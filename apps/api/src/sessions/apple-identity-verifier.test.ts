@@ -21,17 +21,27 @@ beforeAll(async () => {
   });
 });
 
+// `expiresAt: null` leaves the token without an expiry.
 const appleToken = (
-  overrides: { issuer?: string; audience?: string; expiresAt?: string | number; key?: KeyPair } = {},
-) =>
-  new SignJWT({})
+  overrides: {
+    issuer?: string;
+    audience?: string;
+    expiresAt?: string | number | null;
+    key?: KeyPair;
+  } = {},
+) => {
+  const token = new SignJWT({})
     .setProtectedHeader({ alg: "RS256", kid: "apple-key" })
     .setIssuer(overrides.issuer ?? "https://appleid.apple.com")
     .setAudience(overrides.audience ?? "app.kin")
     .setSubject("001234.alex")
-    .setIssuedAt()
-    .setExpirationTime(overrides.expiresAt ?? "10m")
-    .sign((overrides.key ?? appleKey).privateKey);
+    .setIssuedAt();
+  const expiresAt = overrides.expiresAt === undefined ? "10m" : overrides.expiresAt;
+  if (expiresAt !== null) token.setExpirationTime(expiresAt);
+  return token.sign((overrides.key ?? appleKey).privateKey);
+};
+
+const refused = { ok: false, error: "invalid-identity-token" };
 
 describe("Apple identity verifier", () => {
   it("returns the Apple identity for a token Apple signed for Kin", async () => {
@@ -46,11 +56,9 @@ describe("Apple identity verifier", () => {
     ["issued by someone other than Apple", () => appleToken({ issuer: "https://evil.example" })],
     ["meant for another app", () => appleToken({ audience: "com.other.app" })],
     ["that has expired", () => appleToken({ expiresAt: Math.floor(Date.now() / 1000) - 60 })],
+    ["that never expires", () => appleToken({ expiresAt: null })],
   ])("refuses a token %s", async (_, makeToken) => {
-    expect(await verifier.verify("apple", await makeToken())).toEqual({
-      ok: false,
-      error: "invalid-identity-token",
-    });
+    expect(await verifier.verify("apple", await makeToken())).toEqual(refused);
   });
 
   it("refuses a token signed with an algorithm Apple doesn't use", async () => {
@@ -69,10 +77,7 @@ describe("Apple identity verifier", () => {
       .setExpirationTime("10m")
       .sign(ecKey.privateKey);
 
-    expect(await ecVerifier.verify("apple", token)).toEqual({
-      ok: false,
-      error: "invalid-identity-token",
-    });
+    expect(await ecVerifier.verify("apple", token)).toEqual(refused);
   });
 
   it("throws when Apple's keys can't be fetched, rather than blaming the token", async () => {
@@ -92,9 +97,6 @@ describe("Apple identity verifier", () => {
   });
 
   it("refuses something that isn't a token at all", async () => {
-    expect(await verifier.verify("apple", "not-a-jwt")).toEqual({
-      ok: false,
-      error: "invalid-identity-token",
-    });
+    expect(await verifier.verify("apple", "not-a-jwt")).toEqual(refused);
   });
 });

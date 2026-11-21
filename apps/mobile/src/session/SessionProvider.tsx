@@ -4,6 +4,7 @@ import {
   type HouseholdChanges,
   type HouseholdSetup,
   type HouseholdView,
+  type IdentityProvider,
   type Result,
 } from "@kin/shared";
 import {
@@ -37,7 +38,7 @@ import {
 type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
-  readonly signInWithApple: () => Promise<Result<void, SignInFailure>>;
+  readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   // Deletes the Household and all its data; once it's gone, the phone is
@@ -54,7 +55,7 @@ const SessionContext = createContext<Session | undefined>(undefined);
 // The shell around the session core: it loads through the ports, asks the
 // core what follows, and carries out that decision.
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, appleSignIn, sessionStore, exportSharer } = useDeps();
+  const { api, signInWith, sessionStore, exportSharer } = useDeps();
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
@@ -92,13 +93,13 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await apply(afterLaunch(await sessionStore.load(), waitingName));
   }, [apply, sessionStore, state]);
 
-  const signInWithApple = useCallback(async () => {
-    const credential = await appleSignIn.signIn();
+  const signIn = useCallback(async (provider: IdentityProvider) => {
+    const credential = await signInWith[provider].signIn();
     if (!credential.ok) return credential;
     const name = nameToSuggest(credential.value.givenName, state);
 
     const signedIn = await api.signIn({
-      provider: "apple",
+      provider,
       identityToken: credential.value.identityToken,
     });
     if (!signedIn.ok) {
@@ -110,7 +111,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await sessionStore.save(sessionToken);
     await apply(afterSignIn(sessionToken, name));
     return ok(undefined);
-  }, [api, appleSignIn, apply, sessionStore, state]);
+  }, [api, signInWith, apply, sessionStore, state]);
 
   // The session token, for a call only a signed-in phone can make.
   const sessionToken = useCallback(() => {
@@ -157,13 +158,13 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     () => ({
       state,
       retry,
-      signInWithApple,
+      signIn,
       setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
     }),
-    [api, deleteHousehold, exportHousehold, retry, saveHousehold, signInWithApple, state],
+    [api, deleteHousehold, exportHousehold, retry, saveHousehold, signIn, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

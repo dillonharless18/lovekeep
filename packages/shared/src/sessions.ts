@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-// Google joins in ticket 03.
-export const IdentityProvider = z.enum(["apple"]);
+export const IdentityProvider = z.enum(["apple", "google"]);
 export type IdentityProvider = z.infer<typeof IdentityProvider>;
 
 export const SignInRequest = z.object({
@@ -15,6 +14,10 @@ export const SignInResponse = z.object({
 });
 export type SignInResponse = z.infer<typeof SignInResponse>;
 
-// The identity token the all-fakes backend accepts, so the whole sign-in flow
-// runs locally without Apple. The app sends it only in its fake sign-in mode.
-export const DEV_IDENTITY_TOKEN = "dev-identity-token";
+// The identity tokens the all-fakes backend accepts, one per provider, so the
+// whole sign-in flow runs locally without Apple or Google. The app sends them
+// only in its fake sign-in mode.
+export const DEV_IDENTITY_TOKENS: Readonly<Record<IdentityProvider, string>> = {
+  apple: "dev-apple-identity-token",
+  google: "dev-google-identity-token",
+};

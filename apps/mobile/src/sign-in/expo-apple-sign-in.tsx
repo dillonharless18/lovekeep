@@ -1,7 +1,7 @@
 import { err, ok } from "@kin/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { StyleSheet } from "react-native";
-import type { AppleSignIn } from "./ports";
+import type { ProviderSignIn } from "./ports";
 
 const isCancellation = (error: unknown) =>
   typeof error === "object" &&
@@ -9,7 +9,7 @@ const isCancellation = (error: unknown) =>
   "code" in error &&
   error.code === "ERR_REQUEST_CANCELED";
 
-export const expoAppleSignIn: AppleSignIn = {
+export const expoAppleSignIn: ProviderSignIn = {
   isAvailable: () => AppleAuthentication.isAvailableAsync(),
 
   signIn: async () => {

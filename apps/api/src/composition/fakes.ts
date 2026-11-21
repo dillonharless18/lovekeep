@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKEN } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
@@ -11,11 +11,15 @@ import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeSessions } from "../sessions/shell";
 
 // Every port faked and in memory: local app development and the end-to-end
-// smoke test need no Postgres or cloud services. Sign in with the dev identity
-// token, then set up a Household as a new user would.
+// smoke test need no Postgres or cloud services. Sign in with a dev identity
+// token (Apple's or Google's), then set up a Household as a new user would.
 export const composeWithFakes = (): ServerDeps => {
   const identityVerifier = makeFakeIdentityVerifier();
-  identityVerifier.register(DEV_IDENTITY_TOKEN, { provider: "apple", subject: "dev-user" });
+  identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
+  identityVerifier.register(DEV_IDENTITY_TOKENS.google, {
+    provider: "google",
+    subject: "dev-google-user",
+  });
 
   const sessions = makeSessions({
     identityVerifier,

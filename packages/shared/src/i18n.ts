@@ -33,8 +33,9 @@ export const translations = {
       title: "Sign in",
       body: "Sign in so your meetings, summaries and memories are kept safe in your account.",
       withApple: "Sign in with Apple",
+      withGoogle: "Sign in with Google",
       failed: "Sign in didn't work. Please try again.",
-      unavailable: "Sign in with Apple isn't available on this device.",
+      unavailable: "Sign-in isn't available on this device.",
     },
     household: {
       setupTitle: "Set up Kin",

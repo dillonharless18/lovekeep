@@ -14,14 +14,15 @@ export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
 // Kin allows a few exports a minute.
 export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure | "rate-limited";
 
-// Why Apple's own sign-in sheet didn't produce a credential.
-export type AppleSignInError = "cancelled" | "failed";
-// Every way signing in with Apple can end without a session.
-export type SignInFailure = AppleSignInError | SignInError;
+// Why an identity provider's own sign-in sheet didn't produce a credential.
+export type ProviderSignInError = "cancelled" | "failed";
+// Every way signing in with Apple or Google can end without a session.
+export type SignInFailure = ProviderSignInError | SignInError;
 
 // Where the session stands, which decides the screens on offer. Apple shares
-// someone's name on their first sign-in only, so until setup uses it, the
-// name is kept as `suggestedName` through failed attempts and retries.
+// someone's name on their first sign-in only (Google on every one), so until
+// setup uses it, the name is kept as `suggestedName` through failed attempts
+// and retries.
 export type SessionState =
   | { readonly status: "loading" }
   | { readonly status: "unreachable"; readonly suggestedName?: string }
@@ -49,12 +50,12 @@ const withName = (suggestedName: string | undefined) =>
 export const suggestedNameOf = (state: SessionState): string | undefined =>
   "suggestedName" in state ? state.suggestedName : undefined;
 
-// The name for the setup screen: the one Apple just sent, or one kept from an
-// earlier attempt.
+// The name for the setup screen: the one the provider just sent, or one kept
+// from an earlier attempt.
 export const nameToSuggest = (
-  fromApple: string | undefined,
+  fromProvider: string | undefined,
   state: SessionState,
-): string | undefined => fromApple ?? suggestedNameOf(state);
+): string | undefined => fromProvider ?? suggestedNameOf(state);
 
 // On launch, or on a retry, which passes along any name still waiting for setup.
 export const afterLaunch = (
@@ -155,8 +156,8 @@ export const afterSignInFailed = (suggestedName: string | undefined): SessionDec
   state: { status: "signed-out", ...withName(suggestedName) },
 });
 
-// What to tell someone whose sign-in didn't complete. A cancelled Apple sheet
-// needs no message.
+// What to tell someone whose sign-in didn't complete. A cancelled sign-in
+// sheet needs no message.
 export const signInMessage = (
   error: SignInFailure,
 ): "signIn.failed" | "common.unreachable" | undefined => {

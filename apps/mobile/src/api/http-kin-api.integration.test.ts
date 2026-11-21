@@ -1,6 +1,6 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKEN } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
@@ -46,5 +46,5 @@ const startApi = async () => {
 
 describeKinApi("HTTP adapter against the API on fakes", async () => {
   const { url, stop } = await startApi();
-  return { api: makeHttpKinApi(url), identityToken: DEV_IDENTITY_TOKEN, stop };
+  return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
 });

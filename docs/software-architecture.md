@@ -9,7 +9,7 @@ A map of Kin's layers and a short tour of the code. The modules so far are House
 - **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`]
 - **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
 - **Fakes:** a `fake-*` file beside every port, and a `*.shared-suite.ts` for each repository
-- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
+- **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
 - **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`, `composition/household-data-owners.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
 - **UI:** `apps/mobile/src/` → [`AppRoot.tsx`, `session/SessionProvider.tsx`, `onboarding/`, `sign-in/SignInScreen.tsx`, `household/`, `household-data/YourDataScreen.tsx`, `home/`, `app/`]
 
@@ -27,7 +27,7 @@ Every layer imports from here, so these files define the terms the rest of the c
   - Setup takes `yourName` and one or more `otherMembers`, at most `MAX_MEMBERS` (10) in all.
   - Changes name each Member by id, so an edit can reach any Member of the Household.
 - **`HouseholdExport`** (`household-export.ts`) is the export document. Only the Household part has a fixed shape; each other module's section is any JSON under the module's name, so a new module doesn't change the schema.
-- **`SignInRequest` and `SignInResponse`** cover sign-in. `DEV_IDENTITY_TOKEN` is the identity token the all-fakes backend accepts, for local development.
+- **`SignInRequest` and `SignInResponse`** cover sign-in with Apple or Google (`IdentityProvider`). `DEV_IDENTITY_TOKENS` holds the identity token the all-fakes backend accepts from each provider, for local development.
 - **`Result`** is how expected failures such as `"household-not-set-up"` come back to the caller, as values instead of exceptions.
 
 ### 2. Core and shell
@@ -41,7 +41,7 @@ Every layer imports from here, so these files define the terms the rest of the c
   - `toHouseholdView` shapes the response.
   - Ids come in as arguments, so the core stays pure.
 - **Households shell:** `makeHouseholds(deps)` follows the load → core → save pattern. Every operation takes the signed-in identity, not a Household id, so it can only ever reach that person's own Household.
-- **Sessions:** `signIn` asks the identity verifier who the Apple token belongs to and issues a session token. `identityFor` turns a session token back into that identity.
+- **Sessions:** `signIn` asks the identity verifier who the Apple or Google token belongs to and issues a session token. `identityFor` turns a session token back into that identity.
 
 ### 3. Ports, fakes, shared suites and adapters
 
@@ -65,7 +65,10 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **Shared suites:** each repository has one description of its behaviour. It runs against the fake in the fast suite and against Postgres through Testcontainers, so the two can't drift apart.
 - **Adapters:**
   - The Postgres repositories are the only code that knows about SQL, through Kysely. Sessions store only a SHA-256 hash of the token.
-  - The Apple verifier checks Apple's RS256 signature, issuer, audience and expiry with `jose`. A token at fault is `invalid-identity-token`; failing to reach Apple's keys throws.
+  - The identity verifiers check a provider's RS256 signature, issuer, audience and expiry with `jose` (`jwt-identity-verifier.ts`). A token at fault is `invalid-identity-token`; failing to reach the provider's keys throws.
+    - Apple: issuer `https://appleid.apple.com`, audiences from `APPLE_AUDIENCES` (the app's bundle id).
+    - Google: issuer `https://accounts.google.com` or `accounts.google.com`, audiences from `GOOGLE_AUDIENCES` (Kin's Google OAuth client IDs). The identity is the token's `sub`, never its email.
+    - `makeIdentityVerifierByProvider` checks each token by the rules of the provider it claims, so one provider's token can't pass as another's.
   - `postgres/database.ts` holds the connection and the migrations. Migrations after `0002` are named by UTC time (`YYYYMMDDHHMM-slug`), and the migrator accepts one that lands after a later-named one has run, so tickets built in parallel can merge in either order.
 
 ### 4. HTTP routes and composition roots
@@ -81,12 +84,13 @@ Every layer imports from here, so these files define the terms the rest of the c
   - An unexpected failure returns `{ "error": "internal" }`; its detail goes only to the server's log.
   - Bodies are parsed with the shared schemas, so bad input gets 400 before it reaches the shell.
 - **Composition roots:** each one wires real or fake adapters into the shells.
-  - `composeWithFakes` needs no database or Apple, and accepts `DEV_IDENTITY_TOKEN`.
-  - `composeWithPostgres` connects, migrates, and verifies real Apple tokens for the audiences in `APPLE_AUDIENCES`.
+  - `composeWithFakes` needs no database, Apple or Google, and accepts `DEV_IDENTITY_TOKENS`.
+  - `composeWithPostgres` connects, migrates, and verifies real Apple and Google tokens for the audiences in `APPLE_AUDIENCES` and `GOOGLE_AUDIENCES`.
 - **`main.ts`** reads its environment through `composition/config.ts`, a pure function that refuses to start a misconfigured server:
   - `KIN_ADAPTERS` must be set (`fakes` or `postgres`), and fakes are refused in production.
   - The fakes server listens only on this computer unless `KIN_LISTEN_ON_NETWORK=1`.
   - Expo Go's shared Apple audience is refused unless `KIN_ALLOW_EXPO_GO=1`, and never in production.
+  - `GOOGLE_AUDIENCES` may list only Google OAuth client IDs. Unset, Google sign-in is off and every Google token is refused, in production as in development.
   - `npm run dev -w apps/api` runs on fakes locally; `npm run dev:phone -w apps/api` opens it to the Wi-Fi for Expo Go.
 
 ### 5. The mobile app
@@ -97,11 +101,14 @@ The app uses the same pattern, with four outside capabilities.
 
 - **Ports, each with an adapter and a fake:**
   - `KinApi`: HTTP, validated with the shared schemas
-  - `AppleSignIn`: `expo-apple-authentication`, including Apple's own button
+  - `ProviderSignIn`, one per identity provider in `deps.signInWith`, each including the provider's own button:
+    - Apple: `expo-apple-authentication`
+    - Google: `@react-native-google-signin/google-signin`, Google's native SDK. It can't run in Expo Go, so it's offered only in a development or production build for iOS with `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` set; elsewhere Google is `unavailableSignIn`. `app.config.ts` adds the library's config plugin (the reversed iOS client ID as URL scheme) only when that client ID is set.
   - `SessionStore`: `expo-secure-store`, so the token sits in the Keychain
   - `ExportSharer`: `expo-file-system` and `expo-sharing`, which hand the export to the share sheet, and `clearLeftovers`, which removes any copy an earlier share left in the cache. The fake keeps the files it was handed and the copies still on the device. The adapter is tested over in-memory stand-ins for both Expo modules (`household-data/in-memory-expo-modules.ts`).
-- **Composition:** `composition.ts` builds the real deps. `EXPO_PUBLIC_FAKE_SIGN_IN=1` swaps in a fake Apple sign-in that sends `DEV_IDENTITY_TOKEN`. `app/_layout.tsx` initialises i18n and renders `AppRoot` with those deps.
-- **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a deletion, a failed export or sign-in) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
+- **Composition:** `composition.ts` builds the real deps. `EXPO_PUBLIC_FAKE_SIGN_IN=1` swaps in fake Apple and Google sign-ins that send `DEV_IDENTITY_TOKENS`. `app/_layout.tsx` initialises i18n and renders `AppRoot` with those deps.
+- **Sign-in screen:** `sign-in/core.ts` decides which buttons to offer: the available providers with Apple first (Apple's rule that its button be no less prominent), Google never without Apple (App Store guideline 4.8), or a message when nothing can be offered. A provider whose availability check fails counts as unavailable.
+- **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a deletion, a failed export, a failed sign-in with either provider) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
 - **Household screens:** setup and editing serve a couple: you plus one partner. `household/core.ts` turns the form into a one-other-Member setup or an id-keyed edit, and `youAndPartner` fails loudly on any Household it can't show as a couple.
 - **Navigation:** `AppRoot` puts each group of screens behind a `Stack.Protected` guard: onboarding and sign-in when signed out, setup before the Household exists, home and editing after. The routes in `app/` are thin wrappers around the screens.
 - **Tests:**

@@ -5,15 +5,16 @@ import {
   MemberId,
   ok,
   type HouseholdView,
+  type IdentityProvider,
   type MemberView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
 // An in-memory stand-in for the Kin API, following the same rules: only
-// registered identity tokens sign in, and each session sees only its own
-// Household.
+// identity tokens registered for the provider they're sent as sign in, and
+// each session sees only its own Household.
 export const makeFakeKinApi = () => {
-  const identityTokens = new Set<string>();
+  const identityTokens = new Map<string, IdentityProvider>();
   const sessions = new Map<string, string>(); // session token → identity token
   const households = new Map<string, HouseholdView>(); // identity token → Household
   // true makes every call fail as unreachable; a set makes only those calls fail.
@@ -28,9 +29,9 @@ export const makeFakeKinApi = () => {
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
   const api: KinApi = {
-    signIn: async ({ identityToken }) => {
+    signIn: async ({ provider, identityToken }) => {
       if (cannotReach("signIn")) return err("unreachable");
-      if (!identityTokens.has(identityToken)) return err("invalid-identity-token");
+      if (identityTokens.get(identityToken) !== provider) return err("invalid-identity-token");
       const sessionToken = `session-token-${nextUuid()}`;
       sessions.set(sessionToken, identityToken);
       return ok({ sessionToken });
@@ -143,8 +144,10 @@ export const makeFakeKinApi = () => {
 
   return {
     ...api,
-    registerIdentityToken: (identityToken: string) => {
-      identityTokens.add(identityToken);
+    // In this fake an identity token stands for one person, so signing in
+    // again with the same token is the same account signing in again.
+    registerIdentityToken: (identityToken: string, provider: IdentityProvider) => {
+      identityTokens.set(identityToken, provider);
     },
     setUnreachable: (value: boolean | ReadonlySet<keyof KinApi>) => {
       unreachable = value;
