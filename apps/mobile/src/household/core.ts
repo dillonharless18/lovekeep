@@ -1,6 +1,7 @@
 import {
   HouseholdChanges,
   HouseholdSetup,
+  TimeZone,
   err,
   ok,
   type HouseholdView,
@@ -38,7 +39,15 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 
 const isBlank = (text: string) => text.trim() === "";
 
-export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, HouseholdFormProblem> => {
+const ZONE_WHEN_THE_PHONE_NAMES_NONE = "UTC";
+
+const householdTimeZoneFrom = (deviceTimeZone: string): TimeZone =>
+  TimeZone.safeParse(deviceTimeZone).data ?? ZONE_WHEN_THE_PHONE_NAMES_NONE;
+
+export const setupFrom = (
+  values: HouseholdFormValues,
+  deviceTimeZone: string,
+): Result<HouseholdSetup, HouseholdFormProblem> => {
   const setup = HouseholdSetup.safeParse({
     yourName: values.yourName,
     ...(isBlank(values.yourEmail) ? {} : { yourEmail: values.yourEmail }),
@@ -49,6 +58,7 @@ export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, H
       },
     ],
     language: values.language,
+    timeZone: householdTimeZoneFrom(deviceTimeZone),
   });
   return setup.success ? ok(setup.data) : err(problemWith(setup.error.issues));
 };

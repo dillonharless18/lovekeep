@@ -33,8 +33,8 @@ const withHouseholdsOnly = async () => {
   await db
     .insertInto("households")
     .values([
-      { id: alexAndSamsId, language: "en" },
-      { id: jordanAndRileysId, language: "en" },
+      { id: alexAndSamsId, language: "en", time_zone: "America/New_York" },
+      { id: jordanAndRileysId, language: "en", time_zone: "America/New_York" },
     ])
     .execute();
 };

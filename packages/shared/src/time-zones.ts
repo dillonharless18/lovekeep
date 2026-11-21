@@ -10,8 +10,8 @@ const canonicalTimeZone = (name: string): string | undefined => {
 
 // Intl accepts offsets such as "+05:30", which aren't zones: an iCalendar
 // TZID must name one. Intl.supportedValuesOf lists only region zones, and
-// leaves out UTC. An engine without it only ever parses zones the API has
-// already checked.
+// leaves out UTC. An engine without it falls back to Intl's own check, and
+// the API checks the zone again.
 const supportedTimeZones =
   typeof Intl.supportedValuesOf === "function"
     ? new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])

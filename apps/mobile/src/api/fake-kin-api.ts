@@ -140,6 +140,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const household: HouseholdView = {
         id: HouseholdId.parse(nextUuid()),
         language: setup.language,
+        timeZone: setup.timeZone,
         members: [
           {
             id: MemberId.parse(nextUuid()),
@@ -219,6 +220,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         household: {
           id: household.id,
           language: household.language,
+          timeZone: household.timeZone,
           members: household.members.map(({ id, name, email, linked }) => ({
             id,
             name,

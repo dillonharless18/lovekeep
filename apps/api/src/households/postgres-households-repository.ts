@@ -1,4 +1,4 @@
-import { HouseholdId, err, Language, MemberId, ok, type MemberChanges } from "@kin/shared";
+import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
@@ -24,7 +24,7 @@ const memberColumns = (member: Member) => ({
 });
 
 const insert = async (trx: Transaction<Database>, household: Household) => {
-  await trx.insertInto("households").values({ id: household.id, language: household.language }).execute();
+  await trx.insertInto("households").values({ id: household.id, language: household.language, time_zone: household.timeZone }).execute();
   await trx
     .insertInto("members")
     .values(
@@ -58,7 +58,7 @@ export const makePostgresHouseholdsRepository = (
     const household = await db
       .selectFrom("households")
       .innerJoin("members", "members.household_id", "households.id")
-      .select(["households.id", "households.language"])
+      .select(["households.id", "households.language", "households.time_zone"])
       .where("members.identity_provider", "=", identity.provider)
       .where("members.identity_subject", "=", identity.subject)
       .executeTakeFirst();
@@ -76,6 +76,7 @@ export const makePostgresHouseholdsRepository = (
     return {
       id: HouseholdId.parse(household.id),
       language: Language.parse(household.language),
+      timeZone: TimeZone.parse(household.time_zone),
       members: householdMembers,
     };
   },

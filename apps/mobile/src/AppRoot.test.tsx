@@ -83,7 +83,12 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
   if (!signedIn.ok) throw new Error(signedIn.error);
   const { sessionToken } = signedIn.value;
   if (options.withHousehold) {
-    await api.setUpHousehold(sessionToken, { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" });
+    await api.setUpHousehold(sessionToken, {
+      yourName: "Alex",
+      otherMembers: [{ name: "Sam" }],
+      language: "en",
+      timeZone: "America/New_York",
+    });
   }
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
@@ -92,7 +97,7 @@ describe("a new user", () => {
   it("reads onboarding, signs in with Apple, sets up the Household and lands home", async () => {
     const api = apiKnowingAlex();
     const sessionStore = makeFakeSessionStore();
-    await renderApp({ api, sessionStore });
+    await renderApp({ api, sessionStore, deviceTimeZone: () => "Europe/London" });
 
     expect(await screen.findByText(/only records after you both say it's OK/)).toBeOnTheScreen();
     expect(screen.getByText(/deleted once they've been transcribed/)).toBeOnTheScreen();
@@ -114,6 +119,7 @@ describe("a new user", () => {
     expect(sessionToken).toBeDefined();
     const household = await api.getHousehold(sessionToken ?? "");
     expect(household.ok && household.value.members[0]?.email).toBe("alex@example.com");
+    expect(household.ok && household.value.timeZone).toBe("Europe/London");
     expect(household.ok && household.value.members[1]).toMatchObject({
       name: "Sam",
       email: "sam@example.com",
@@ -425,6 +431,7 @@ describe("signing in with Google", () => {
       yourName: "Alex",
       otherMembers: [{ name: "Sam" }],
       language: "en",
+      timeZone: "America/New_York",
     });
 
     await openSignIn({ google: alexSignsInWithGoogle }, api);

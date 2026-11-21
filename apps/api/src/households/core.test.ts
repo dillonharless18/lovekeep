@@ -6,6 +6,7 @@ import {
   householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
+  todayFor,
   toHouseholdView,
   updateHousehold,
   type Household,
@@ -21,6 +22,7 @@ const robinId = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
 const alexAndSam: Household = {
   id: householdId,
   language: "en",
+  timeZone: "America/New_York",
   members: [
     { id: alexId, name: "Alex", identity: alexIdentity },
     { id: samId, name: "Sam", email: "sam@example.com" },
@@ -37,6 +39,7 @@ describe("setUpHousehold", () => {
         yourName: "Alex",
         otherMembers: [{ name: "Sam", email: "sam@example.com" }],
         language: "en",
+        timeZone: "America/New_York",
       },
     });
 
@@ -52,6 +55,7 @@ describe("setUpHousehold", () => {
         yourName: "Alex",
         otherMembers: [{ name: "Sam" }, { name: "Robin", email: "robin@example.com" }],
         language: "en",
+        timeZone: "America/New_York",
       },
     });
 
@@ -72,6 +76,7 @@ describe("setUpHousehold", () => {
         yourEmail: "alex@example.com",
         otherMembers: [{ name: "Sam" }],
         language: "en",
+        timeZone: "America/New_York",
       },
     });
 
@@ -89,7 +94,7 @@ describe("setUpHousehold", () => {
         existing: alexAndSam,
         ids: { householdId, yourMemberId: alexId, otherMemberIds: [samId] },
         identity: alexIdentity,
-        setup: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" },
+        setup: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en", timeZone: "America/New_York" },
       }),
     ).toEqual({ ok: false, error: "household-already-set-up" });
   });
@@ -224,6 +229,7 @@ describe("toHouseholdView", () => {
     const allLinked: Household = {
       id: householdId,
       language: "en",
+      timeZone: "America/New_York",
       members: [
         { id: alexId, name: "Alex", identity: alexIdentity },
         { id: samId, name: "Sam", identity: samIdentity },
@@ -236,6 +242,30 @@ describe("toHouseholdView", () => {
       { id: samId, name: "Sam", linked: true, you: true },
       { id: robinId, name: "Robin", linked: true, you: false },
     ]);
+  });
+
+  it("carries the Household's time zone", () => {
+    expect(toHouseholdView(alexAndSam, alexIdentity).timeZone).toBe("America/New_York");
+  });
+});
+
+describe("todayFor", () => {
+  const lateEveningInNewYork = new Date("2026-11-22T03:30:00.000Z");
+
+  it.each([
+    ["America/New_York", "2026-11-21"],
+    ["Europe/London", "2026-11-22"],
+    ["Pacific/Auckland", "2026-11-22"],
+    ["Pacific/Honolulu", "2026-11-21"],
+  ])("is the calendar date in the Household's zone, %s: %s", (timeZone, today) => {
+    expect(todayFor({ ...alexAndSam, timeZone }, lateEveningInNewYork)).toBe(today);
+  });
+
+  it("turns over at midnight in the Household's zone, not in UTC", () => {
+    const newYork = { ...alexAndSam, timeZone: "America/New_York" };
+
+    expect(todayFor(newYork, new Date("2026-11-22T04:59:59.999Z"))).toBe("2026-11-21");
+    expect(todayFor(newYork, new Date("2026-11-22T05:00:00.000Z"))).toBe("2026-11-22");
   });
 });
 
@@ -304,6 +334,7 @@ describe("toHouseholdExport", () => {
       household: {
         id: householdId,
         language: "en",
+        timeZone: "America/New_York",
         members: [
           { id: alexId, name: "Alex", linked: true },
           { id: samId, name: "Sam", email: "sam@example.com", linked: false },

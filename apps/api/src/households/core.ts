@@ -11,12 +11,15 @@ import {
   type HouseholdSetup,
   type HouseholdView,
   type Language,
+  type LocalDate,
   type MemberChanges,
   type MemberChangesError,
   type MemberId,
   type MemberView,
   type NewMember,
   type Result,
+  type TimeZone,
+  localDateOf,
 } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 
@@ -32,6 +35,7 @@ export type Members = readonly [Member, Member, ...Member[]];
 export type Household = {
   readonly id: HouseholdId;
   readonly language: Language;
+  readonly timeZone: TimeZone;
   readonly members: Members;
 };
 
@@ -76,6 +80,7 @@ export const setUpHousehold = (input: {
   return ok({
     id: ids.householdId,
     language: setup.language,
+    timeZone: setup.timeZone,
     members: membersOrThrow([
       withEmail({ id: ids.yourMemberId, name: setup.yourName, identity }, setup.yourEmail),
       ...setup.otherMembers.map(otherMember),
@@ -154,8 +159,11 @@ const toMemberView = (member: Member, viewer: Identity): MemberView => ({
 export const toHouseholdView = (household: Household, viewer: Identity): HouseholdView => ({
   id: household.id,
   language: household.language,
+  timeZone: household.timeZone,
   members: household.members.map((member) => toMemberView(member, viewer)),
 });
+
+export const todayFor = (household: Household, now: Date): LocalDate => localDateOf(now, household.timeZone);
 
 export const linkedIdentities = (household: Household): readonly Identity[] =>
   household.members.flatMap(({ identity }) => (identity ? [identity] : []));
@@ -204,6 +212,7 @@ export const toHouseholdExport = (input: {
     household: {
       id: household.id,
       language: household.language,
+      timeZone: household.timeZone,
       members: household.members.map(toExportedMember),
     },
     sections: Object.fromEntries(sections.map(({ module, data }) => [module, data])),

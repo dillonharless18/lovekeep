@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HouseholdId, MemberId, MIN_MEMBERS } from "./households";
 import { Language } from "./i18n";
+import { TimeZone } from "./time-zones";
 
 export const EXPORTS_PER_MINUTE = 5;
 
@@ -20,6 +21,7 @@ export const HouseholdExport = z.object({
   household: z.object({
     id: HouseholdId,
     language: Language,
+    timeZone: TimeZone,
     members: z.array(ExportedMember).min(MIN_MEMBERS).readonly(),
   }),
   sections: z.record(z.string(), JsonValue),

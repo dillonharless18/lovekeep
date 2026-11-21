@@ -15,6 +15,8 @@ const filledIn: HouseholdFormValues = {
   language: "en",
 };
 
+const phoneZone = "America/New_York";
+
 const member = (name: "Alex" | "Sam" | "Robin", you: boolean): MemberView => ({
   id: MemberId.parse(
     {
@@ -31,61 +33,77 @@ const member = (name: "Alex" | "Sam" | "Robin", you: boolean): MemberView => ({
 const householdOf = (...members: readonly MemberView[]): HouseholdView => ({
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
+  timeZone: "America/New_York",
   members,
 });
 
 describe("setupFrom", () => {
   it("builds the setup request from the form, with the partner as the other Member", () => {
-    expect(setupFrom(filledIn)).toEqual({
+    expect(setupFrom(filledIn, phoneZone)).toEqual({
       ok: true,
       value: {
         yourName: "Alex",
         otherMembers: [{ name: "Sam", email: "sam@example.com" }],
         language: "en",
+        timeZone: "America/New_York",
       },
     });
   });
 
   it("leaves the partner's email out when the field is blank", () => {
-    expect(setupFrom({ ...filledIn, partnerEmail: "  " })).toEqual({
+    expect(setupFrom({ ...filledIn, partnerEmail: "  " }, phoneZone)).toEqual({
       ok: true,
-      value: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en" },
+      value: { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en", timeZone: "America/New_York" },
     });
   });
 
   it("keeps your own email, for your calendar invite", () => {
-    expect(setupFrom({ ...filledIn, yourEmail: "alex@example.com" })).toMatchObject({
+    expect(setupFrom({ ...filledIn, yourEmail: "alex@example.com" }, phoneZone)).toMatchObject({
       ok: true,
       value: { yourName: "Alex", yourEmail: "alex@example.com" },
     });
   });
 
   it("asks for both names when one is missing", () => {
-    expect(setupFrom({ ...filledIn, partnerName: "" })).toEqual({
+    expect(setupFrom({ ...filledIn, partnerName: "" }, phoneZone)).toEqual({
       ok: false,
       error: "household.namesRequired",
     });
   });
 
   it("says when a name holds hidden characters", () => {
-    expect(setupFrom({ ...filledIn, partnerName: "Sam\u202E" })).toEqual({
+    expect(setupFrom({ ...filledIn, partnerName: "Sam\u202E" }, phoneZone)).toEqual({
       ok: false,
       error: "household.nameInvalid",
     });
   });
 
   it("says when a name is too long", () => {
-    expect(setupFrom({ ...filledIn, yourName: "A".repeat(51) })).toEqual({
+    expect(setupFrom({ ...filledIn, yourName: "A".repeat(51) }, phoneZone)).toEqual({
       ok: false,
       error: "household.nameTooLong",
     });
   });
 
   it("says when the email doesn't look right", () => {
-    expect(setupFrom({ ...filledIn, partnerEmail: "sam at example" })).toEqual({
+    expect(setupFrom({ ...filledIn, partnerEmail: "sam at example" }, phoneZone)).toEqual({
       ok: false,
       error: "household.emailInvalid",
     });
+  });
+});
+
+describe("the Household's time zone at setup", () => {
+  it("is the phone's zone, by its canonical name", () => {
+    expect(setupFrom(filledIn, "US/Pacific")).toMatchObject({ ok: true, value: { timeZone: "America/Los_Angeles" } });
+  });
+
+  it.each([
+    ["names no zone", ""],
+    ["names an offset", "+05:30"],
+    ["names a zone this phone doesn't know", "Mars/Olympus_Mons"],
+  ])("is UTC when the phone %s", (_, deviceTimeZone) => {
+    expect(setupFrom(filledIn, deviceTimeZone)).toMatchObject({ ok: true, value: { timeZone: "UTC" } });
   });
 });
 
