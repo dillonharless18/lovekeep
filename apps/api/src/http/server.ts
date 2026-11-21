@@ -1,7 +1,6 @@
 import {
   AgendaView,
   DeviceRegistration,
-  DeviceToken,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
   HouseholdExport,
@@ -105,8 +104,6 @@ const importantDateStatus: Readonly<
 };
 
 const ImportantDateParams = z.object({ id: ImportantDateId });
-
-const DeviceParams = z.object({ token: DeviceToken });
 
 export const buildServer = (
   deps: ServerDeps,
@@ -353,11 +350,11 @@ export const buildServer = (
       return reply.code(204).send();
     });
 
-    signedIn.delete("/device-tokens/:token", async (request, reply) => {
-      const params = DeviceParams.safeParse(request.params);
-      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+    signedIn.post("/device-tokens/unregister", async (request, reply) => {
+      const body = DeviceRegistration.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.devices.unregisterDeviceFor(identityOf(request), params.data.token);
+      const result = await deps.devices.unregisterDeviceFor(identityOf(request), body.data.token);
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(204).send();
     });

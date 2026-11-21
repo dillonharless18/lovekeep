@@ -9,7 +9,8 @@ import {
 import type { Clock } from "../clock/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";
-import { deviceTokensExport, memberSignedInAs } from "./core";
+import { memberIdOf } from "../households/core";
+import { deviceTokensExport } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 export type DevicesDeps = {
@@ -23,7 +24,7 @@ export const makeDevices = (deps: DevicesDeps) => {
 
   const signedInMember = async (identity: Identity) => {
     const household = await deps.households.findByIdentity(identity);
-    const memberId = household && memberSignedInAs(household, identity);
+    const memberId = household && memberIdOf(household, identity);
     return household && memberId ? { household, memberId } : undefined;
   };
 

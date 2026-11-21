@@ -1,7 +1,7 @@
 import { DeviceToken } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, samId } from "../testing/households";
-import { deviceTokensExport, memberSignedInAs } from "./core";
+import { deviceTokensExport } from "./core";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const sam = { provider: "apple", subject: "apple-sam" } as const;
@@ -9,13 +9,6 @@ const sam = { provider: "apple", subject: "apple-sam" } as const;
 const alexsPhone = DeviceToken.parse("ExponentPushToken[alexs-phone]");
 const alexsTablet = DeviceToken.parse("ExponentPushToken[alexs-tablet]");
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
-
-describe("memberSignedInAs", () => {
-  it("finds the Member linked to the identity, and no one for an unlinked identity", () => {
-    expect(memberSignedInAs(alexAndSam, alex)).toBe(alexId);
-    expect(memberSignedInAs(alexAndSam, sam)).toBeUndefined();
-  });
-});
 
 describe("deviceTokensExport", () => {
   const devices = [

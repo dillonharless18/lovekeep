@@ -1546,6 +1546,8 @@ describe("/device-tokens", () => {
   };
   const register = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
     test.server.inject({ method: "POST", url: "/device-tokens", headers: test.headers, payload: { token } });
+  const unregister = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
+    test.server.inject({ method: "POST", url: "/device-tokens/unregister", headers: test.headers, payload: { token } });
 
   it("registers the signed-in Member's device, which the export then holds", async () => {
     const test = await alexAndSamSignedIn();
@@ -1560,17 +1562,22 @@ describe("/device-tokens", () => {
     ]);
   });
 
-  it("unregisters it, with the token in the path", async () => {
+  it("unregisters it", async () => {
     const test = await alexAndSamSignedIn();
     await register(test, alexsPhone);
 
-    const unregistered = await test.server.inject({
-      method: "DELETE",
-      url: `/device-tokens/${encodeURIComponent(alexsPhone)}`,
-      headers: test.headers,
-    });
+    const unregistered = await unregister(test, alexsPhone);
 
     expect(unregistered.statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
+  });
+
+  it("unregisters the longest token it registers", async () => {
+    const test = await alexAndSamSignedIn();
+    const longest = DeviceToken.parse(`ExponentPushToken[${"a".repeat(256)}]`);
+    await register(test, longest);
+
+    expect((await unregister(test, longest)).statusCode).toBe(204);
     expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
   });
 
@@ -1578,11 +1585,7 @@ describe("/device-tokens", () => {
     const test = await alexAndSamSignedIn();
 
     const registered = await register(test, token);
-    const unregistered = await test.server.inject({
-      method: "DELETE",
-      url: `/device-tokens/${encodeURIComponent(token)}`,
-      headers: test.headers,
-    });
+    const unregistered = await unregister(test, token);
 
     expect(registered.statusCode).toBe(400);
     expect(unregistered.statusCode).toBe(400);
@@ -1604,9 +1607,10 @@ describe("/device-tokens", () => {
 
     const registered = await server.inject({ method: "POST", url: "/device-tokens", headers, payload: { token: alexsPhone } });
     const unregistered = await server.inject({
-      method: "DELETE",
-      url: `/device-tokens/${encodeURIComponent(alexsPhone)}`,
+      method: "POST",
+      url: "/device-tokens/unregister",
       headers,
+      payload: { token: alexsPhone },
     });
 
     expect(registered.statusCode).toBe(404);

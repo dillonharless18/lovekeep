@@ -1,13 +1,12 @@
 import { DeviceToken } from "@kin/shared";
 import { makeFakeClock } from "../clock/fake-clock";
-import type { Household } from "../households/core";
 import type {
   ExportSectionContract,
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
+import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import type { HouseholdsRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";
-import { signedInMemberOf } from "../testing/signed-in-member";
 import type { DeviceTokensRepository } from "./ports";
 import { makeDevices } from "./shell";
 
@@ -34,10 +33,7 @@ export const devicesOwnerSubject = (repositories: {
 
   return {
     owner: devices.householdData,
-    keepDataFor: async (household: Household) => {
-      await householdsRepository.create(household);
-      await registerPhoneOf(signedInMemberOf(household));
-    },
+    keepDataFor: async (household) => registerPhoneOf(await signedInMemberOfStored(householdsRepository, household)),
     privateEntries: "none",
     holdsDataFor: async (household) => (await deviceTokensRepository.devicesIn(household.id)).length > 0,
   };
