@@ -3,6 +3,7 @@ import {
   EXPORTS_PER_MINUTE,
   HouseholdId,
   ImportantDateId,
+  MAX_DEVICE_TOKENS_PER_MEMBER,
   MAX_IMPORTANT_DATES,
   err,
   MAX_OPEN_TOPICS,
@@ -16,6 +17,7 @@ import {
   TopicChanges,
   TopicId,
   type AgendaMeeting,
+  type DeviceToken,
   type HouseholdView,
   type ImportantDateView,
   type IdentityProvider,
@@ -48,6 +50,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const exportsByIdentityToken = new Map<IdentityToken, number>();
   const topicsByIdentityToken = new Map<IdentityToken, readonly TopicView[]>();
   const importantDatesByIdentityToken = new Map<IdentityToken, readonly ImportantDateView[]>();
+  const devicesByIdentityToken = new Map<IdentityToken, readonly DeviceToken[]>();
+  const devicesOf = (identity: IdentityToken) => devicesByIdentityToken.get(identity) ?? [];
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
@@ -196,6 +200,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const deleted = households.delete(identity);
       topicsByIdentityToken.delete(identity);
       importantDatesByIdentityToken.delete(identity);
+      devicesByIdentityToken.delete(identity);
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
       meetingsInProgressByIdentityToken.delete(identity);
@@ -231,6 +236,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         sections: {
           topics: (topicsByIdentityToken.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
           importantDates: datesOf(identity).map((date) => ({ ...date, addedAt: exportedAt })),
+          devices: devicesOf(identity).map((token) => ({ token, registeredAt: exportedAt })),
         },
       });
     },
@@ -413,10 +419,29 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       );
       return ok(undefined);
     },
+
+    registerDevice: async (sessionToken, token) => {
+      const found = householdOf("registerDevice", sessionToken);
+      if (!found.ok) return found;
+      const others = devicesOf(found.value.identity).filter((held) => held !== token);
+      devicesByIdentityToken.set(found.value.identity, [token, ...others].slice(0, MAX_DEVICE_TOKENS_PER_MEMBER));
+      return ok(undefined);
+    },
+
+    unregisterDevice: async (sessionToken, token) => {
+      const found = householdOf("unregisterDevice", sessionToken);
+      if (!found.ok) return found;
+      devicesByIdentityToken.set(
+        found.value.identity,
+        devicesOf(found.value.identity).filter((held) => held !== token),
+      );
+      return ok(undefined);
+    },
   };
 
   return {
     ...api,
+    devicesOf,
     endSession: (sessionToken: SessionToken) => {
       sessions.delete(sessionToken);
     },

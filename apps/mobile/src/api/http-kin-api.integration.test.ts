@@ -1,6 +1,6 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DeviceToken } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -78,6 +78,7 @@ const startStranger = async () => {
 };
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 
 const callsThatReadA404 = [
   ["getHousehold", (api: KinApi) => api.getHousehold("any")],
@@ -109,6 +110,8 @@ const callsThatReadA404 = [
     (api: KinApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
   ],
   ["removeImportantDate", (api: KinApi) => api.removeImportantDate("any", someImportantDateId)],
+  ["registerDevice", (api: KinApi) => api.registerDevice("any", someDeviceToken)],
+  ["unregisterDevice", (api: KinApi) => api.unregisterDevice("any", someDeviceToken)],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Kin", () => {
@@ -144,7 +147,8 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({
       ok: false,
       error: "unreachable",
-    });
+    });    expect(await api.registerDevice("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.unregisterDevice("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
   });
 
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {

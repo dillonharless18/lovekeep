@@ -99,6 +99,14 @@ export const YourDataScreen = () => {
           {t(problems[failure])}
         </Text>
       ) : null}
+      <Text accessibilityRole="header" style={ui.heading}>
+        {t("yourData.signOutTitle")}
+      </Text>
+      <Text style={ui.body}>{t("yourData.signOutBody")}</Text>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={signOut} style={ui.button}>
+        <Text style={ui.buttonLabel}>{t("yourData.signOut")}</Text>
+      </Pressable>
+
       {failure === "signed-out" ? (
         <Pressable accessibilityRole="button" onPress={signOut} style={ui.button}>
           <Text style={ui.buttonLabel}>{t("yourData.signInAgain")}</Text>

@@ -13,12 +13,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
+import { sessionToRegisterDeviceFor, type DeviceRegistration } from "../push/core";
 import {
   afterExportFailed,
   afterHouseholdDeleted,
@@ -57,8 +60,11 @@ type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHousehol
 const SessionContext = createContext<Session | undefined>(undefined);
 
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, signInWith, sessionStore, exportSharer } = useDeps();
+  const { api, signInWith, sessionStore, exportSharer, pushRegistration } = useDeps();
+  const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const deviceRegisteredWith = useRef<DeviceRegistration | undefined>(undefined);
+  const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
   const apply = useCallback(
     async function apply(decision: SessionDecision<string>): Promise<void> {
@@ -66,12 +72,16 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         case "show":
           setState(decision.state);
           return;
-        case "sign-out":
+        case "sign-out": {
+          const registered = deviceRegisteredWith.current;
+          deviceRegisteredWith.current = undefined;
+          if (registered) await api.unregisterDevice(registered.sessionToken, registered.token);
           await sessionStore.clear();
           // No export of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
           setState({ status: "signed-out" });
           return;
+        }
         case "check": {
           const loaded = await api.getHousehold(decision.sessionToken);
           await apply(afterHouseholdLoaded(decision.sessionToken, loaded, decision.suggestedName));
@@ -87,6 +97,18 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     sessionStore.load().then((storedToken) => apply(afterLaunch(storedToken)));
   }, [apply, sessionStore]);
+
+  useEffect(() => {
+    const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
+    if (!sessionToken) return;
+    deviceRegistrationTriedFor.current = sessionToken;
+    void (async () => {
+      const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
+      if (!token.ok) return;
+      const registered = await api.registerDevice(sessionToken, token.value);
+      if (registered.ok) deviceRegisteredWith.current = { sessionToken, token: token.value };
+    })();
+  }, [api, pushRegistration, state, t]);
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);

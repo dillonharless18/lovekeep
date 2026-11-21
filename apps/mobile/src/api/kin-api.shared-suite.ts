@@ -1,4 +1,5 @@
 import {
+  DeviceToken,
   EXPORTS_PER_MINUTE,
   ImportantDateId,
   MAX_IMPORTANT_DATES,
@@ -775,6 +776,38 @@ export const describeKinApi = (
         const next = await signIn();
         await setUpAlexAndSam(next);
         expect(await titlesIn(next)).toEqual([]);
+      });
+    });
+
+    describe("devices", () => {
+      const thisPhone = DeviceToken.parse("ExponentPushToken[this-phone]");
+
+      const devicesExported = async (sessionToken: string) => {
+        const exported = await subject.api.exportHousehold(sessionToken);
+        if (!exported.ok) throw new Error(`export failed: ${exported.error}`);
+        return exported.value.sections["devices"];
+      };
+
+      it("registers this phone, which the export then holds, and unregisters it", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.registerDevice(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
+        expect(await devicesExported(sessionToken)).toEqual([{ token: thisPhone, registeredAt: expect.any(String) }]);
+
+        expect(await subject.api.unregisterDevice(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
+        expect(await devicesExported(sessionToken)).toEqual([]);
+      });
+
+      it("can't register or unregister before setup, nor signed out", async () => {
+        const sessionToken = await signIn();
+        for (const [token, error] of [
+          [sessionToken, "household-not-set-up"],
+          ["made-up", "signed-out"],
+        ] as const) {
+          expect(await subject.api.registerDevice(token, thisPhone)).toEqual({ ok: false, error });
+          expect(await subject.api.unregisterDevice(token, thisPhone)).toEqual({ ok: false, error });
+        }
       });
     });
   });

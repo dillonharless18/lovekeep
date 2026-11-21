@@ -1,5 +1,6 @@
 import type {
   AgendaView,
+  DeviceToken,
   HouseholdChanges,
   HouseholdExport,
   HouseholdSetup,
@@ -27,6 +28,7 @@ import type {
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
 import type { StartMeetingError } from "../home/core";
+import type { RegisterDeviceError } from "../push/core";
 import type {
   AddImportantDateError,
   EditImportantDateError,
@@ -134,4 +136,12 @@ export type KinApi = {
     sessionToken: string,
     id: ImportantDateId,
   ) => Promise<Result<void, RemoveImportantDateError>>;
+  readonly registerDevice: (
+    sessionToken: string,
+    token: DeviceToken,
+  ) => Promise<Result<void, RegisterDeviceError>>;
+  readonly unregisterDevice: (
+    sessionToken: string,
+    token: DeviceToken,
+  ) => Promise<Result<void, RegisterDeviceError>>;
 };

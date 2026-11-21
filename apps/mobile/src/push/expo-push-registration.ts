@@ -1,0 +1,41 @@
+import { DeviceToken, err, ok } from "@kin/shared";
+import {
+  AndroidImportance,
+  getExpoPushTokenAsync,
+  getPermissionsAsync,
+  IosAuthorizationStatus,
+  requestPermissionsAsync,
+  setNotificationChannelAsync,
+  type NotificationPermissionsStatus,
+} from "expo-notifications";
+import { Platform } from "react-native";
+import type { PushRegistration } from "./ports";
+
+const REMINDERS_CHANNEL = "reminders";
+
+const allowsNotifications = (status: NotificationPermissionsStatus) =>
+  status.granted || status.ios?.status === IosAuthorizationStatus.PROVISIONAL;
+
+export const expoPushRegistration: PushRegistration = {
+  deviceToken: async (remindersChannelName) => {
+    try {
+      // Android 13 shows no permission prompt until the app has a channel, and
+      // Expo needs it before handing out a token:
+      // https://docs.expo.dev/versions/v58.0.0/sdk/notifications/
+      if (Platform.OS === "android") {
+        await setNotificationChannelAsync(REMINDERS_CHANNEL, {
+          name: remindersChannelName,
+          importance: AndroidImportance.DEFAULT,
+        });
+      }
+      const current = await getPermissionsAsync();
+      const permission =
+        allowsNotifications(current) || !current.canAskAgain ? current : await requestPermissionsAsync();
+      if (!allowsNotifications(permission)) return err("not-allowed");
+      const token = DeviceToken.safeParse((await getExpoPushTokenAsync()).data);
+      return token.success ? ok(token.data) : err("unavailable");
+    } catch {
+      return err("unavailable");
+    }
+  },
+};

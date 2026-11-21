@@ -24,6 +24,7 @@ import YourDataRoute from "./app/your-data";
 import { AppRoot, type Deps } from "./AppRoot";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
+import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -41,10 +42,11 @@ const renderApp = ({
   exportSharer = makeFakeExportSharer(),
   deviceTimeZone = () => "America/New_York",
   clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
+  pushRegistration = makeFakePushRegistration(),
   signInWith,
   ...deps
-}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock"> &
-  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone" | "clock">> & {
+}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock" | "pushRegistration"> &
+  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone" | "clock" | "pushRegistration">> & {
     readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
   }) =>
   renderRouter({
@@ -55,6 +57,7 @@ const renderApp = ({
           exportSharer,
           deviceTimeZone,
           clock,
+          pushRegistration,
           signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
@@ -386,6 +389,53 @@ describe("a partner's data", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
 
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+});
+
+describe("reminders on this phone", () => {
+  it("registers the phone with Kin once the Household is ready", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+  });
+
+  it("waits for the Household before registering", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: false });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("Your name"), "Alex");
+    await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
+    expect(api.devicesOf("alex-apple-token")).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+  });
+
+  it.each(["not-allowed", "unavailable"] as const)(
+    "carries on without reminders when push is %s",
+    async (refuse) => {
+      const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+      await renderApp({ api, sessionStore, pushRegistration: makeFakePushRegistration({ refuse }) });
+
+      expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+      expect(api.devicesOf("alex-apple-token")).toEqual([]);
+    },
+  );
+
+  it("takes the phone off Kin's reminders when signing out", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(api.devicesOf("alex-apple-token")).toEqual([]);
+    expect(await sessionStore.load()).toBeUndefined();
   });
 });
 

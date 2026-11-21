@@ -253,4 +253,17 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: ["household-not-set-up", "important-date-not-found"] },
     ),
+
+  registerDevice: (sessionToken, token) =>
+    sendExpectingNoContent(`${baseUrl}/device-tokens`, withJsonBody("POST", { token }, sessionToken), {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  unregisterDevice: (sessionToken, token) =>
+    sendExpectingNoContent(
+      `${baseUrl}/device-tokens/${encodeURIComponent(token)}`,
+      withoutBody("DELETE", sessionToken),
+      { 401: "signed-out", 404: "household-not-set-up" },
+    ),
 });
