@@ -10,7 +10,7 @@ import {
   type Result,
 } from "@kin/shared";
 
-export type ImportantDate = NewImportantDate & {
+export type ImportantDate = Readonly<NewImportantDate> & {
   readonly id: ImportantDateId;
   readonly addedAt: Date;
 };
