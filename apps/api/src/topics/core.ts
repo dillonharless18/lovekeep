@@ -43,16 +43,18 @@ export const memberIdOf = (household: Household, identity: Identity): MemberId |
 
 export type TopicViewer = {
   readonly member: MemberId;
-  readonly meetingInProgress: boolean;
+  readonly meetingStartedAt: Date | undefined;
 };
 
 export const topicViewer = (member: MemberId, inProgress: Meeting | undefined): TopicViewer => ({
   member,
-  meetingInProgress: inProgress !== undefined,
+  meetingStartedAt: inProgress?.startedAt,
 });
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
-  !topic.private || viewer.meetingInProgress || topic.author === viewer.member;
+  !topic.private ||
+  topic.author === viewer.member ||
+  (viewer.meetingStartedAt !== undefined && topic.addedAt <= viewer.meetingStartedAt);
 
 const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
   [...topics].sort(
@@ -176,8 +178,8 @@ export const reorderTopics = (
   return ok({ inbox, writes });
 };
 
-export const topicsExport = (topics: readonly Topic[], viewer: TopicViewer | undefined): ExportedTopic[] =>
-  (viewer ? visibleInOrder(topics, viewer) : []).map((topic) => ({
+export const topicsExport = (topics: readonly Topic[], member: MemberId | undefined): ExportedTopic[] =>
+  (member ? visibleInOrder(topics, topicViewer(member, undefined)) : []).map((topic) => ({
     ...toTopicView(topic),
     addedAt: topic.addedAt.toISOString(),
   }));

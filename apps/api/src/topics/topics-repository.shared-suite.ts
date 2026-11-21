@@ -26,11 +26,13 @@ export const jordanAndRiley: Household = {
   ],
 };
 
-const alex = { member: alexId, meetingInProgress: false };
-const sam = { member: samId, meetingInProgress: false };
-const jordan = { member: jordanId, meetingInProgress: false };
+const alex = { member: alexId, meetingStartedAt: undefined };
+const sam = { member: samId, meetingStartedAt: undefined };
+const jordan = { member: jordanId, meetingStartedAt: undefined };
 
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
+const alexInMeeting = { ...alex, meetingStartedAt: new Date("2026-11-20T09:30:00.000Z") };
+const alexInEarlierMeeting = { ...alex, meetingStartedAt: new Date("2026-11-18T18:00:00.000Z") };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -167,16 +169,26 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
 
-    it("writes to and removes another Member's Private Topic while a Meeting is in progress", async () => {
+    it("writes to and removes another Member's Private Topic added before the Meeting started", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise], [alexAndSam, weekendAway]);
-      const alexInMeeting = { ...alex, meetingInProgress: true };
 
       expect(
         await repository.update(alexAndSam.id, alexInMeeting, { id: samsSurprise.id, text: "Party on Saturday" }),
       ).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexInMeeting, weekendAway.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexInMeeting, samsSurprise.id)).toBe("matched");
 
-      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...samsSurprise, text: "Party on Saturday" }]);
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
+    });
+
+    it("never writes to or removes another Member's Private Topic added after the Meeting started", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+
+      expect(
+        await repository.update(alexAndSam.id, alexInEarlierMeeting, { id: samsSurprise.id, text: "Found it" }),
+      ).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexInEarlierMeeting, samsSurprise.id)).toBe("missed");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
 
     it("stores a Topic only while the inbox holds fewer than the addition allows", async () => {

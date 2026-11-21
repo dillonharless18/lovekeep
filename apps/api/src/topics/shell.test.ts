@@ -58,7 +58,7 @@ const makeTestTopics = () => {
     return listed.value.topics.map(({ text }) => text);
   };
 
-  return { topics, meetings, topicsRepository, add, textsFor };
+  return { topics, meetings, topicsRepository, clock, add, textsFor };
 };
 
 describe("Topics", () => {
@@ -97,6 +97,17 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(both);
     expect(await textsFor(sam)).toEqual(both);
     expect(await textsFor(jordan)).toEqual([]);
+  });
+
+  it("keeps hidden a Private Topic added after the Meeting started, which belongs to the next one", async () => {
+    const { meetings, clock, add, textsFor } = makeTestTopics();
+    await meetings.startUnscheduledMeetingFor(alex);
+    clock.set(new Date("2026-11-20T10:15:00.000Z"));
+
+    await add(sam, "Alex's birthday surprise", true);
+
+    expect(await textsFor(alex)).toEqual([]);
+    expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
   });
 
   it("lets the other Member edit and remove a Private Topic once a Meeting starts", async () => {
@@ -222,6 +233,17 @@ describe("Topics", () => {
       const exported = (topic: TopicView) => ({ ...topic, addedAt: now.toISOString() });
       expect(topics.householdData.module).toBe("topics");
       expect(section).toEqual([exported(weekend), exported(worry)]);
+    });
+
+    it("leaves out the other Member's Private Topics even during a Meeting, since the file outlives it", async () => {
+      const { topics, meetings, add } = makeTestTopics();
+      const weekend = await add(alex, "Plan a weekend away");
+      await add(sam, "Alex's birthday surprise", true);
+      await meetings.startUnscheduledMeetingFor(alex);
+
+      const section = await topics.householdData.exportHouseholdData?.(alexAndSam, alex);
+
+      expect(section).toEqual([{ ...weekend, addedAt: now.toISOString() }]);
     });
 
     it("deletes every Topic of the Household, Private Topics included", async () => {
