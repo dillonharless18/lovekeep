@@ -8,3 +8,5 @@ export * from "./topics";
 export * from "./meeting-schedule";
 export * from "./meeting-schedule-rules";
 export * from "./reminders";
+export * from "./important-dates";
+export * from "./important-date-rules";
