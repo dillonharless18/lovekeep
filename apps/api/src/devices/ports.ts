@@ -1,6 +1,6 @@
 import type { DeviceToken, HouseholdId, MemberId, Result } from "@kin/shared";
 import type { Household } from "../households/core";
-import type { AwaitedReceipt, RegisteredDevice } from "./core";
+import type { PushedDevice, RegisteredDevice } from "./core";
 
 export type DeviceTokensRepository = {
   readonly register: (household: Household, device: RegisteredDevice) => Promise<Result<void, "household-gone">>;
@@ -9,8 +9,5 @@ export type DeviceTokensRepository = {
   readonly tokensOf: (memberId: MemberId) => Promise<readonly DeviceToken[]>;
   readonly devicesIn: (householdId: HouseholdId) => Promise<readonly RegisteredDevice[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
-  readonly forget: (tokens: readonly DeviceToken[]) => Promise<void>;
-  readonly awaitReceipts: (receipts: readonly AwaitedReceipt[]) => Promise<void>;
-  readonly awaitingReceipts: (sentBy: Date, limit: number) => Promise<readonly AwaitedReceipt[]>;
-  readonly settleReceipts: (ticketIds: readonly string[]) => Promise<void>;
+  readonly forget: (pushed: readonly PushedDevice[]) => Promise<void>;
 };

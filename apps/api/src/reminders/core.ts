@@ -1,4 +1,15 @@
-import { err, MINUTE_MS, ok, type HouseholdId, type JsonValue, type MemberId, type ReminderId, type Result } from "@kin/shared";
+import {
+  err,
+  MINUTE_MS,
+  ok,
+  type DeviceToken,
+  type HouseholdId,
+  type JsonValue,
+  type MemberId,
+  type ReminderId,
+  type Result,
+} from "@kin/shared";
+import type { PushedDevice } from "../devices/core";
 import { isLinkedTo, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 
@@ -125,3 +136,16 @@ export const didAnything = ({ expired, deliveries }: DispatchReport) =>
 
 export const countsOf = ({ expired, deliveries }: DispatchReport) =>
   `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;
+
+export type DeviceAnswer = {
+  readonly token: DeviceToken;
+  readonly answer: "accepted" | "device-gone" | "refused";
+};
+
+export const devicesGone = (
+  push: { readonly memberId: MemberId; readonly sentAt: Date },
+  answers: readonly DeviceAnswer[],
+): readonly PushedDevice[] =>
+  answers
+    .filter(({ answer }) => answer === "device-gone")
+    .map(({ token }) => ({ token, memberId: push.memberId, sentAt: push.sentAt }));

@@ -55,7 +55,6 @@ export const makeReminders = (deps: RemindersDeps) => {
         );
         deliveries = [...deliveries, ...sent];
       }
-      if (!stopping?.aborted) await pushNotifier.checkDeliveries();
       return dispatchReportOf(expired, deliveries);
     },
 

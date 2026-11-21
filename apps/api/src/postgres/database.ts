@@ -19,7 +19,6 @@ import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
-import * as pushReceipts from "./migrations/202611211845-push-receipts";
 
 export type Database = {
   households: { id: string; language: string };
@@ -95,11 +94,6 @@ export type Database = {
     member_id: string;
     registered_at: Date;
   };
-  push_receipts: {
-    ticket_id: string;
-    token: string;
-    sent_at: Date;
-  };
 };
 
 export type DatabaseTimeLimits = {
@@ -164,7 +158,6 @@ export const migrations: Record<string, Migration> = {
   "202611211150-important-dates": importantDates,
   "202611211415-meeting-consent": meetingConsent,
   "202611211830-device-tokens": deviceTokens,
-  "202611211845-push-receipts": pushReceipts,
 };
 
 export const makeMigrator = (

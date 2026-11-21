@@ -9,9 +9,9 @@ export type RegisteredDevice = {
   readonly registeredAt: Date;
 };
 
-export type AwaitedReceipt = {
-  readonly ticketId: string;
+export type PushedDevice = {
   readonly token: DeviceToken;
+  readonly memberId: MemberId;
   readonly sentAt: Date;
 };
 

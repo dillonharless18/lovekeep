@@ -21,18 +21,18 @@ const samHolds = async (token: DeviceToken) => {
   return { deviceTokens, notifier };
 };
 
-describe.skipIf(!registeredDevice)("Expo push notifier against Expo's push service", () => {
-  it("sends a notification to a registered device, and awaits its receipt", async () => {
+describe("Expo push notifier against Expo's push service", () => {
+  it.skipIf(!registeredDevice)("sends a notification to a registered device, and keeps it", async () => {
     const { deviceTokens, notifier } = await samHolds(DeviceToken.parse(registeredDevice));
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("sent");
-    expect(await deviceTokens.awaitingReceipts(new Date(Date.now() + 60_000), 10)).toHaveLength(1);
+    expect((await deviceTokens.tokensOf(samId)).length).toBe(1);
   });
 
   it("forgets a token Expo never issued", async () => {
     const { deviceTokens, notifier } = await samHolds(DeviceToken.parse("ExponentPushToken[kin-test-never-issued]"));
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("not-sent");
-    expect(await deviceTokens.tokensOf(samId)).toEqual([]);
+    expect((await deviceTokens.tokensOf(samId)).length).toBe(0);
   });
 });
