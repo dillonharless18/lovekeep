@@ -52,12 +52,16 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
-  const inboxFor = (sessionToken: SessionToken) => {
-    const identity = sessions.get(sessionToken);
-    if (!identity) return err("signed-out");
+  const inboxOf = (identity: IdentityToken) => {
     const you = households.get(identity)?.members.find((member) => member.you);
     if (!you) return err("household-not-set-up");
     return ok({ identity, you: you.id, topics: topicsByIdentityToken.get(identity) ?? [] });
+  };
+
+  const inboxFor = (sessionToken: SessionToken) => {
+    const identity = sessions.get(sessionToken);
+    if (!identity) return err("signed-out");
+    return inboxOf(identity);
   };
 
   const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
@@ -236,11 +240,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     },
 
     addTopic: async (sessionToken, newTopic) => {
-      if (cannotReach("addTopic")) return err("unreachable");
-      const inbox = inboxFor(sessionToken);
-      if (!inbox.ok) return inbox;
+      const signedIn = signedInAs("addTopic", sessionToken);
+      if (!signedIn.ok) return signedIn;
       const parsed = NewTopic.safeParse(newTopic);
       if (!parsed.success) return err("unreachable");
+      const inbox = inboxOf(signedIn.value);
+      if (!inbox.ok) return inbox;
       const { identity, you, topics } = inbox.value;
       if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
       const topic: TopicView = { id: TopicId.parse(nextUuid()), ...parsed.data, author: you };
@@ -249,11 +254,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     },
 
     updateTopic: async (sessionToken, id, changes) => {
-      if (cannotReach("updateTopic")) return err("unreachable");
-      const inbox = inboxFor(sessionToken);
-      if (!inbox.ok) return inbox;
+      const signedIn = signedInAs("updateTopic", sessionToken);
+      if (!signedIn.ok) return signedIn;
       const parsed = TopicChanges.safeParse(changes);
       if (!parsed.success) return err("unreachable");
+      const inbox = inboxOf(signedIn.value);
+      if (!inbox.ok) return inbox;
       const { identity, topics } = inbox.value;
       const topic = topics.find((each) => each.id === id);
       if (!topic) return err("topic-not-found");

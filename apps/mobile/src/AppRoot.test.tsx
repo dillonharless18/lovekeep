@@ -760,7 +760,10 @@ describe("the Topic Inbox", () => {
 
   const deviceWithTopics = async (...texts: readonly string[]) => {
     const device = await signedInDevice({ withHousehold: true });
-    for (const text of texts) await device.api.addTopic(device.sessionToken, { text, private: false });
+    for (const text of texts) {
+      const added = await device.api.addTopic(device.sessionToken, { text, private: false });
+      if (!added.ok) throw new Error(added.error);
+    }
     return device;
   };
 

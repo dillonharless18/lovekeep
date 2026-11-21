@@ -569,6 +569,18 @@ export const describeKinApi = (
         expect(await subject.api.reorderTopics(sessionToken, [])).toEqual(notSetUp);
       });
 
+      it("refuses Topic text with hidden characters before setup as it does after", async () => {
+        const sessionToken = await signIn();
+        const refused = { ok: false, error: "unreachable" };
+
+        expect(
+          await subject.api.addTopic(sessionToken, { text: "Daycare \u202Estsoc", private: false }),
+        ).toEqual(refused);
+        expect(await subject.api.updateTopic(sessionToken, someTopicId, { text: "Daycare\u2028costs" })).toEqual(
+          refused,
+        );
+      });
+
       it("treats every Topic call with a session token it never issued as signed out", async () => {
         const signedOut = { ok: false, error: "signed-out" };
 
