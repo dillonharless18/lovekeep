@@ -138,7 +138,10 @@ describe("editImportantDate", () => {
       day: 12,
     });
 
-    expect(edited.ok && "year" in edited.value).toBe(false);
+    expect(edited).toEqual({
+      ok: true,
+      value: { id: wedding.id, kind: "anniversary", title: "Wedding", month: 6, day: 12, addedAt: now },
+    });
   });
 
   it("refuses a date the Household doesn't have", () => {
