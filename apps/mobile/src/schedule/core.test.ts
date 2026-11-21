@@ -1,9 +1,11 @@
 import { err, ok, type MeetingScheduleView } from "@kin/shared";
 import {
   afterScheduleChanged,
+  afterTimeZoneChanged,
   cadenceDescription,
   formValuesFor,
   moveFrom,
+  phoneTimeZoneOffer,
   screenAfterLoading,
   settingFrom,
   type ScheduleFormValues,
@@ -154,5 +156,27 @@ describe("afterScheduleChanged", () => {
   it("leaves a lost session or Household to the session", () => {
     expect(afterScheduleChanged(err("signed-out"))).toEqual({});
     expect(afterScheduleChanged(err("household-not-set-up"))).toEqual({});
+  });
+});
+
+describe("phoneTimeZoneOffer", () => {
+  it("offers the phone's zone, by its canonical name, when it isn't the Household's", () => {
+    expect(phoneTimeZoneOffer("America/New_York", "europe/london")).toBe("Europe/London");
+  });
+
+  it.each([
+    ["the Household's own zone", "America/New_York"],
+    ["the Household's zone by another name", "US/Eastern"],
+    ["no zone it knows", "Mars/Olympus_Mons"],
+    ["an offset", "-05:00"],
+  ])("offers nothing when the phone names %s", (_, deviceTimeZone) => {
+    expect(phoneTimeZoneOffer("America/New_York", deviceTimeZone)).toBeUndefined();
+  });
+});
+
+describe("afterTimeZoneChanged", () => {
+  it("says nothing once the zone is changed, and says Kin couldn't be reached otherwise", () => {
+    expect(afterTimeZoneChanged(ok(undefined))).toBeUndefined();
+    expect(afterTimeZoneChanged(err("unreachable"))).toEqual({ key: "common.unreachable", problem: true });
   });
 });

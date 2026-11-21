@@ -692,6 +692,30 @@ describe("the Meeting Schedule", () => {
     expect(saved.ok && saved.value.timeZone).toBe("America/New_York");
   });
 
+  it("moves the Household to the phone's time zone, keeping each Meeting's wall-clock time", async () => {
+    const { api, sessionToken, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore, deviceTimeZone: () => "Europe/London" });
+
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Use this phone's time zone, Europe/London" }));
+
+    expect(await screen.findByText("Times are in Europe/London.")).toBeOnTheScreen();
+    expect(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Use this phone's time zone/ })).toBeNull();
+    const household = await api.getHousehold(sessionToken);
+    expect(household.ok && household.value.timeZone).toBe("Europe/London");
+  });
+
+  it("offers no other zone when the phone is in the Household's", async () => {
+    const { api, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore, deviceTimeZone: () => "America/New_York" });
+
+    await openSchedule();
+
+    expect(await screen.findByText("Times are in America/New_York.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Use this phone's time zone/ })).toBeNull();
+  });
+
   it("asks to add emails when no one would get the calendar invite", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -1333,6 +1357,26 @@ describe("ImportantDates", () => {
       "Moved in",
     ]);
     expect(screen.getByText("Passed")).toBeOnTheScreen();
+  });
+
+  it("orders the list by the Household's date, not the phone's", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Sam", month: 11, day: 21 });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 11, day: 20, year: 2019 });
+    const eveningOfNovember20InNewYork = new Date("2026-11-21T03:30:00.000Z");
+    await renderApp({
+      api,
+      sessionStore,
+      deviceTimeZone: () => "Pacific/Auckland",
+      clock: makeFakeClock(eveningOfNovember20InNewYork),
+    });
+    await openImportantDates();
+
+    await screen.findByText("Wedding");
+    expect(screen.getAllByTestId("important-date-title").map((node) => node.props.children)).toEqual([
+      "Wedding",
+      "Sam",
+    ]);
   });
 
   it("goes back to adding, and says so, when the date being edited was deleted", async () => {

@@ -37,10 +37,10 @@ export type ImportantDatesState = {
 const importantDatesIn = (listed: ImportantDateList) => listed.importantDates;
 
 export const useImportantDates = (): ImportantDatesState => {
-  const { api, clock, deviceTimeZone } = useDeps();
+  const { api, clock } = useDeps();
   const { state } = useSession();
   if (state.status !== "ready") throw new Error(`ImportantDates used while ${state.status}`);
-  const { sessionToken } = state;
+  const { sessionToken, household } = state;
 
   const list = useCallback(() => api.listImportantDates(sessionToken), [api, sessionToken]);
   const dates = useListResource<
@@ -95,7 +95,7 @@ export const useImportantDates = (): ImportantDatesState => {
     [api, run, sessionToken],
   );
 
-  const today = localDateOf(clock.now(), deviceTimeZone());
+  const today = localDateOf(clock.now(), household.timeZone);
   return {
     importantDates: dates.items && inCalendarOrder(dates.items, today),
     loadFailed: dates.loadFailed,

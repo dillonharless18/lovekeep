@@ -6,6 +6,7 @@ import {
   MeetingScheduleSetting,
   OccurrenceChange,
   ok,
+  TimeZone,
   type InviteDelivery,
   type Language,
   type MeetingScheduleErrors,
@@ -150,6 +151,14 @@ export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, Change
   const key = changeProblems[result.error];
   return key ? { message: { key, problem: true } } : {};
 };
+
+export const phoneTimeZoneOffer = (householdTimeZone: TimeZone, deviceTimeZone: string): TimeZone | undefined => {
+  const phone = TimeZone.safeParse(deviceTimeZone);
+  return phone.success && phone.data !== householdTimeZone ? phone.data : undefined;
+};
+
+export const afterTimeZoneChanged = (result: Result<void, "unreachable">): ScheduleMessage | undefined =>
+  result.ok ? undefined : { key: "common.unreachable", problem: true };
 
 export const formProblem = (key: "schedule.timeInvalid" | "schedule.moveInvalid"): ScheduleMessage => ({
   key,

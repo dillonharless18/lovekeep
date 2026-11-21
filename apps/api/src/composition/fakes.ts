@@ -95,6 +95,7 @@ export const composeWithFakes = (): Composition => {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
+      timeZoneFollowers: [scheduling.timeZoneFollower],
     }),
     topics,
     scheduling,

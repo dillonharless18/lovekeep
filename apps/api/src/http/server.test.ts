@@ -120,6 +120,7 @@ const makeTestServer = (
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
+      timeZoneFollowers: [scheduling.timeZoneFollower],
     }),
     topics,
     scheduling,
@@ -1066,6 +1067,43 @@ const alexAndSamSignedIn = async () => {
   });
   return { ...test, headers, householdId: household.id };
 };
+
+describe("changing the Household's time zone", () => {
+  it("keeps the Meetings' wall-clock time in the new zone, and moves both calendars' event", async () => {
+    const { server, headers, calendars } = await alexAndSamSignedIn();
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+
+    const changed = await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers,
+      payload: { members: [], timeZone: "Europe/London" },
+    });
+    const schedule = MeetingScheduleView.parse(
+      (await server.inject({ method: "GET", url: "/meeting-schedule", headers })).json(),
+    );
+
+    expect(changed.statusCode).toBe(200);
+    expect(HouseholdView.parse(changed.json()).timeZone).toBe("Europe/London");
+    expect(schedule.upcoming[0]).toMatchObject({ date: "2026-11-03", time: "19:00", startsAt: "2026-11-03T19:00:00.000Z" });
+    expect(calendars.calendarOf("sam@example.com")).toEqual([
+      expect.objectContaining({ sequence: 1, timeZone: "Europe/London" }),
+    ]);
+  });
+
+  it("returns 400 for a zone that isn't an IANA zone", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers,
+      payload: { members: [], timeZone: "+01:00" },
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+});
 
 describe("/meeting-schedule", () => {
   it("sets the schedule, puts it in both Members' calendars, and returns it", async () => {

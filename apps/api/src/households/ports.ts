@@ -1,4 +1,4 @@
-import type { HouseholdId, JsonValue, MemberChanges, Result } from "@kin/shared";
+import type { HouseholdId, JsonValue, MemberChanges, Result, TimeZone } from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 
@@ -9,7 +9,13 @@ export type HouseholdsRepository = {
     householdId: HouseholdId,
     writes: readonly MemberChanges[],
   ) => Promise<void>;
+  readonly setTimeZone: (householdId: HouseholdId, timeZone: TimeZone) => Promise<void>;
   readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
+};
+
+export type HouseholdTimeZoneFollower = {
+  readonly module: string;
+  readonly followTimeZone: (household: Household, changedBy: Identity) => Promise<void>;
 };
 
 export type HouseholdDataOwner = {

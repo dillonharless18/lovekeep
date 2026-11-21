@@ -188,7 +188,11 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           ...(email ? { email } : {}),
         };
       };
-      const updated: HouseholdView = { ...household, members: household.members.map(edit) };
+      const updated: HouseholdView = {
+        ...household,
+        timeZone: changes.timeZone ?? household.timeZone,
+        members: household.members.map(edit),
+      };
       households.set(identity, updated);
       return ok(updated);
     },

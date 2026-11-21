@@ -462,6 +462,21 @@ export const describeKinApi = (
       });
     });
 
+    it("changes the Household's time zone, and holds the schedule in it", async () => {
+      const sessionToken = await signIn();
+      await setUpAlexAndSam(sessionToken);
+      await subject.api.setMeetingSchedule(sessionToken, {
+        cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+        time: "19:00",
+      });
+
+      const updated = await subject.api.updateHousehold(sessionToken, { members: [], timeZone: "Europe/London" });
+
+      expect(updated.ok && updated.value.timeZone).toBe("Europe/London");
+      const schedule = await subject.api.getMeetingSchedule(sessionToken);
+      expect(schedule.ok && schedule.value).toMatchObject({ timeZone: "Europe/London", time: "19:00" });
+    });
+
     it("can't edit before setup", async () => {
       expect(
         await subject.api.updateHousehold(await signIn(), {

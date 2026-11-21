@@ -20,13 +20,14 @@ import {
   updateHousehold,
   type ExportSection,
 } from "./core";
-import type { HouseholdDataOwners, HouseholdsRepository } from "./ports";
+import type { HouseholdDataOwners, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
 
 export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
   readonly dataOwners: HouseholdDataOwners;
+  readonly timeZoneFollowers: readonly HouseholdTimeZoneFollower[];
 };
 
 export const makeHouseholds = (deps: HouseholdsDeps) => ({
@@ -66,7 +67,14 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
 
     const updated = updateHousehold(household, identity, changes);
     if (!updated.ok) return updated;
-    await deps.householdsRepository.updateMembers(household.id, updated.value.writes);
+    const { writes, timeZoneWrite, timeZoneSet } = updated.value;
+    await deps.householdsRepository.updateMembers(household.id, writes);
+    if (timeZoneWrite) await deps.householdsRepository.setTimeZone(household.id, timeZoneWrite);
+    if (timeZoneSet) {
+      for (const follower of deps.timeZoneFollowers) {
+        await follower.followTimeZone(updated.value.household, identity);
+      }
+    }
     return ok(toHouseholdView(updated.value.household, identity));
   },
 

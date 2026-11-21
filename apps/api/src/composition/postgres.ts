@@ -102,6 +102,7 @@ export const composeWithPostgres = async (config: {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
+      timeZoneFollowers: [scheduling.timeZoneFollower],
     }),
     topics,
     scheduling,

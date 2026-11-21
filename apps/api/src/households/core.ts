@@ -117,6 +117,8 @@ const differingValuesOf = (member: Member, { name, email }: MemberChanges): Memb
 export type HouseholdUpdate = {
   readonly household: Household;
   readonly writes: readonly MemberChanges[];
+  readonly timeZoneWrite?: TimeZone;
+  readonly timeZoneSet: boolean;
 };
 
 export const updateHousehold = (
@@ -137,14 +139,18 @@ export const updateHousehold = (
 
   const writes = changed.flatMap(({ member, change }) => differingValuesOf(member, change) ?? []);
   const writeTo = new Map(writes.map((write) => [write.id, write]));
+  const timeZone = changes.timeZone ?? household.timeZone;
   return ok({
     household: {
       ...household,
+      timeZone,
       members: membersOrThrow(
         household.members.map((member) => applyChanges(member, writeTo.get(member.id))),
       ),
     },
     writes,
+    ...(timeZone === household.timeZone ? {} : { timeZoneWrite: timeZone }),
+    timeZoneSet: changes.timeZone !== undefined,
   });
 };
 

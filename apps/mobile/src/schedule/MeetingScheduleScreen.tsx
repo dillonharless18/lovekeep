@@ -12,16 +12,19 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 import { ui } from "../ui/styles";
 import {
   afterScheduleChanged,
+  afterTimeZoneChanged,
   cadenceDescription,
   CADENCE_CHOICES,
   formProblem,
   formValuesFor,
   moveFrom,
+  phoneTimeZoneOffer,
   screenAfterLoading,
   settingFrom,
   type ChangeOccurrenceError,
@@ -156,8 +159,9 @@ const MoveForm = (props: {
 
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
-  const { call } = useSession();
-  const { language } = useHousehold();
+  const { call, updateHousehold } = useSession();
+  const { language, timeZone } = useHousehold();
+  const { deviceTimeZone } = useDeps();
   const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<string | undefined>();
@@ -207,6 +211,20 @@ export const MeetingScheduleScreen = () => {
     return change(() => call((api, token) => api.setMeetingSchedule(token, setting.value)));
   };
 
+  const phoneTimeZone = phoneTimeZoneOffer(timeZone, deviceTimeZone());
+
+  const switchToPhoneTimeZone = async (phone: string) => {
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const changed = await updateHousehold({ members: [], timeZone: phone });
+      setMessage(afterTimeZoneChanged(changed));
+      if (changed.ok) await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const changeOne = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
     change(() => call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange)));
 
@@ -249,6 +267,11 @@ export const MeetingScheduleScreen = () => {
         <>
           <Text style={ui.heading}>{cadenceDescription(schedule, language, t)}</Text>
           <Text style={ui.hint}>{t("schedule.timeZone", { timeZone: schedule.timeZone })}</Text>
+          {phoneTimeZone && (
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchToPhoneTimeZone(phoneTimeZone)}>
+              <Text style={ui.link}>{t("schedule.usePhoneTimeZone", { timeZone: phoneTimeZone })}</Text>
+            </Pressable>
+          )}
           <Pressable accessibilityRole="button" onPress={() => setEditing(true)}>
             <Text style={ui.link}>{t("schedule.change")}</Text>
           </Pressable>

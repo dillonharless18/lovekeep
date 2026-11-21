@@ -122,6 +122,7 @@ describe("updateHousehold", () => {
           { id: alexId, name: "Alexandra" },
           { id: samId, name: "Samuel", email: "samuel@example.com" },
         ],
+        timeZoneSet: false,
       }),
     );
   });
@@ -139,6 +140,7 @@ describe("updateHousehold", () => {
           ],
         },
         writes: [{ id: samId, email: null }],
+        timeZoneSet: false,
       }),
     );
   });
@@ -211,6 +213,7 @@ describe("updateHousehold, when the partner is linked too", () => {
         ],
       },
       writes: [{ id: samId, email: "samuel@example.com" }],
+      timeZoneSet: false,
     });
   });
 
@@ -220,6 +223,32 @@ describe("updateHousehold, when the partner is linked too", () => {
     });
 
     expect(updated.ok && updated.value.writes).toEqual([{ id: samId, name: "Samuel" }]);
+  });
+});
+
+describe("updateHousehold's time zone", () => {
+  it("changes the Household's zone, writing it", () => {
+    expect(updateHousehold(alexAndSam, alexIdentity, { members: [], timeZone: "Europe/London" })).toEqual(
+      ok({
+        household: { ...alexAndSam, timeZone: "Europe/London" },
+        writes: [],
+        timeZoneWrite: "Europe/London",
+        timeZoneSet: true,
+      }),
+    );
+  });
+
+  it("writes nothing for the zone the Household already has, but still has it followed", () => {
+    const updated = updateHousehold(alexAndSam, alexIdentity, { members: [], timeZone: "America/New_York" });
+
+    expect(updated.ok && updated.value).toEqual({ household: alexAndSam, writes: [], timeZoneSet: true });
+  });
+
+  it("leaves the zone alone when the edit doesn't name one", () => {
+    const updated = updateHousehold(alexAndSam, alexIdentity, { members: [{ id: samId, name: "Samuel" }] });
+
+    expect(updated.ok && updated.value).toMatchObject({ household: { timeZone: "America/New_York" }, timeZoneSet: false });
+    expect(updated.ok && updated.value).not.toHaveProperty("timeZoneWrite");
   });
 });
 

@@ -314,6 +314,58 @@ describe("a Household in Tokyo whose calendars hold the invite in New York", () 
   });
 });
 
+describe("timeZoneFollower", () => {
+  const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+
+  const movedToLondon = async () => {
+    const test = setUp();
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    await test.scheduling.changeOccurrenceFor(alex, "2026-12-08", { kind: "move", date: "2026-12-09", time: "08:30" });
+    await test.householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+    await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    return test;
+  };
+
+  it("keeps every Meeting at its wall-clock time in the Household's new zone", async () => {
+    const { scheduling } = await movedToLondon();
+
+    const schedule = valueOf(await scheduling.getScheduleFor(alex));
+
+    expect(schedule.timeZone).toBe("Europe/London");
+    expect(schedule.upcoming.slice(0, 2)).toEqual([
+      expect.objectContaining({ date: "2026-11-24", time: "19:00", startsAt: "2026-11-24T19:00:00.000Z" }),
+      expect.objectContaining({ date: "2026-12-09", time: "08:30", startsAt: "2026-12-09T08:30:00.000Z" }),
+    ]);
+  });
+
+  it("moves the event in every calendar to the new zone, as an update to the same event", async () => {
+    const { calendars } = await movedToLondon();
+
+    for (const address of ["alex@example.com", "sam@example.com"]) {
+      expect(calendars.calendarOf(address)).toEqual([
+        expect.objectContaining({ sequence: 2, timeZone: "Europe/London" }),
+      ]);
+    }
+  });
+
+  it("sends nothing when the calendars already hold the Household's zone", async () => {
+    const { scheduling, calendars } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+
+    await scheduling.timeZoneFollower.followTimeZone(alexAndSam, alex);
+
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ sequence: 0 })]);
+  });
+
+  it("does nothing for a Household with no schedule", async () => {
+    const { scheduling, meetingSchedulesRepository } = setUp();
+
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+
+    expect(await meetingSchedulesRepository.find(alexAndSam.id)).toBeUndefined();
+  });
+});
+
 describe("householdData", () => {
   it("takes the Meetings off every calendar holding the invite when the Household is deleted", async () => {
     const { scheduling, calendars } = setUp();
