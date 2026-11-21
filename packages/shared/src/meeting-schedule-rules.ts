@@ -190,21 +190,25 @@ const DAYS_FROM_MONDAY_TO_1970 = 3;
 
 const mondayWeekOf = (date: LocalDate) => Math.floor((daysOf(date) + DAYS_FROM_MONDAY_TO_1970) / 7);
 
-const onTheSameWeeks = (anchor: LocalDate, interval: number) => (date: LocalDate) => {
-  const weeks = mondayWeekOf(date) - mondayWeekOf(anchor);
-  return ((weeks % interval) + interval) % interval === 0;
+const monthOf = (date: LocalDate) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+
+const DAYS_SEARCHED_FOR_THE_LAST_MEETING = 42;
+
+const lastMeetingStarted = (rule: MeetingRule, today: LocalDate, now: Date): LocalDate | undefined => {
+  for (let daysBack = 0; daysBack <= DAYS_SEARCHED_FOR_THE_LAST_MEETING; daysBack++) {
+    const date = addDays(today, -daysBack);
+    if (isOccurrence(rule, date) && instantOf(date, rule.time, rule.timeZone) <= now) return date;
+  }
+  return undefined;
 };
 
-const anyWeek = () => true;
-
-const weeksKeptFrom = (existing: MeetingRecurrence | undefined, setting: MeetingScheduleSetting) => {
-  if (!existing || setting.startsOn !== undefined) return anyWeek;
-  const before = existing.rule.cadence;
-  const after = setting.cadence;
-  if (before.kind !== "every-n-weeks" || after.kind !== "every-n-weeks") return anyWeek;
-  if (before.interval !== after.interval) return anyWeek;
-  return onTheSameWeeks(existing.rule.firstOn, after.interval);
+const isAWholePeriodAfter = (last: LocalDate, cadence: MeetingCadence) => (date: LocalDate) => {
+  if (cadence.kind === "monthly") return monthOf(date) > monthOf(last);
+  const weeks = mondayWeekOf(date) - mondayWeekOf(last);
+  return weeks >= cadence.interval && weeks % cadence.interval === 0;
 };
+
+const anyDate = () => true;
 
 const firstMeetingOf = (input: {
   readonly existing: MeetingRecurrence | undefined;
@@ -214,9 +218,11 @@ const firstMeetingOf = (input: {
   const { existing, setting, now } = input;
   const today = localDateOf(now, setting.timeZone);
   const startsOn = later(setting.startsOn ?? today, today);
-  const onKeptWeeks = weeksKeptFrom(existing, setting);
+  const last =
+    existing && setting.startsOn === undefined ? lastMeetingStarted(existing.rule, today, now) : undefined;
+  const farEnoughOn = last ? isAWholePeriodAfter(last, setting.cadence) : anyDate;
   for (const date of daysOnCadenceWeekday(setting.cadence, startsOn)) {
-    if (onKeptWeeks(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
+    if (farEnoughOn(date) && instantOf(date, setting.time, setting.timeZone) > now) return date;
   }
   return ranOut();
 };

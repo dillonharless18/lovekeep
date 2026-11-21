@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MeetingScheduleSetting } from "./meeting-schedule";
+import type { MeetingCadence, MeetingScheduleSetting, Weekday, WeekOfMonth } from "./meeting-schedule";
 import {
   changeOccurrence,
   instantOf,
@@ -113,7 +113,7 @@ describe("setRecurrence and upcomingMeetings", () => {
       existing,
     );
 
-    expect(thursdays.rule.firstOn).toBe("2026-11-26");
+    expect(thursdays.rule.firstOn).toBe("2026-12-10");
   });
 
   it("starts on the next Monday when a weekly Tuesday moves to Monday midweek", () => {
@@ -288,5 +288,54 @@ describe("changeOccurrence", () => {
     const later = changed(skipped, "2026-12-22", { kind: "skip" }, new Date("2026-12-01T12:00:00Z"));
 
     expect(later.changes.map(({ occurrence }) => occurrence)).toEqual(["2026-12-22"]);
+  });
+});
+
+describe("the first Meeting of a changed schedule", () => {
+  const london = "Europe/London";
+  const beforeAnyMeeting = new Date("2026-10-20T12:00:00Z");
+  const weeks = (interval: number, weekday: Weekday) => ({ kind: "every-n-weeks", interval, weekday }) as const;
+  const monthly = (week: WeekOfMonth, weekday: Weekday) => ({ kind: "monthly", week, weekday }) as const;
+  const startingOn = (cadence: MeetingCadence, startsOn: string, at = beforeAnyMeeting) =>
+    set({ cadence, time: "19:00", timeZone: london, startsOn }, at);
+
+  const weeklyTuesday = startingOn(weeks(1, "tuesday"), "2026-11-10");
+  const everyOtherTuesdayFromNov10 = startingOn(weeks(2, "tuesday"), "2026-11-10");
+  const firstSunday = startingOn(monthly("first", "sunday"), "2026-11-01");
+  const everyOtherTuesdayNotHeldYet = startingOn(weeks(2, "tuesday"), "2026-11-24", new Date("2026-11-20T12:00:00Z"));
+
+  it.each([
+    [1, weeklyTuesday, weeks(1, "thursday"), "19:00", "2026-11-25T12:00", "2026-12-03"],
+    [2, weeklyTuesday, weeks(1, "monday"), "19:00", "2026-11-25T12:00", "2026-11-30"],
+    [3, weeklyTuesday, weeks(1, "thursday"), "19:00", "2026-11-24T12:00", "2026-11-26"],
+    [4, weeklyTuesday, weeks(1, "thursday"), "19:00", "2026-11-24T20:30", "2026-12-03"],
+    [5, weeklyTuesday, weeks(1, "monday"), "19:00", "2026-11-24T12:00", "2026-11-30"],
+    [6, weeklyTuesday, weeks(1, "tuesday"), "21:30", "2026-11-24T12:00", "2026-11-24"],
+    [7, weeklyTuesday, weeks(1, "tuesday"), "21:30", "2026-11-24T20:30", "2026-12-01"],
+    [8, weeklyTuesday, weeks(1, "tuesday"), "18:00", "2026-11-24T18:30", "2026-12-01"],
+    [9, everyOtherTuesdayFromNov10, weeks(2, "thursday"), "19:00", "2026-11-25T12:00", "2026-12-10"],
+    [10, everyOtherTuesdayFromNov10, weeks(2, "monday"), "19:00", "2026-11-25T12:00", "2026-12-07"],
+    [11, everyOtherTuesdayFromNov10, weeks(2, "thursday"), "19:00", "2026-12-02T12:00", "2026-12-10"],
+    [12, everyOtherTuesdayFromNov10, weeks(2, "thursday"), "19:00", "2026-11-24T12:00", "2026-11-26"],
+    [13, everyOtherTuesdayFromNov10, weeks(2, "tuesday"), "20:00", "2026-11-24T12:00", "2026-11-24"],
+    [14, everyOtherTuesdayFromNov10, weeks(2, "tuesday"), "21:30", "2026-11-24T20:30", "2026-12-08"],
+    [15, everyOtherTuesdayFromNov10, weeks(2, "tuesday"), "18:00", "2026-11-24T18:30", "2026-12-08"],
+    [16, everyOtherTuesdayFromNov10, weeks(3, "tuesday"), "19:00", "2026-11-25T12:00", "2026-12-15"],
+    [17, everyOtherTuesdayFromNov10, weeks(1, "thursday"), "19:00", "2026-11-25T12:00", "2026-12-03"],
+    [18, weeklyTuesday, weeks(2, "tuesday"), "19:00", "2026-11-25T12:00", "2026-12-08"],
+    [19, everyOtherTuesdayFromNov10, weeks(3, "tuesday"), "18:00", "2026-12-08T23:30", "2026-12-29"],
+    [20, firstSunday, monthly("second", "sunday"), "19:00", "2026-12-07T12:00", "2027-01-10"],
+    [21, firstSunday, monthly("last", "friday"), "19:00", "2026-12-07T12:00", "2027-01-29"],
+    [22, firstSunday, monthly("second", "sunday"), "19:00", "2026-12-05T12:00", "2026-12-13"],
+    [23, firstSunday, monthly("first", "sunday"), "21:00", "2026-12-06T12:00", "2026-12-06"],
+    [24, firstSunday, monthly("first", "sunday"), "21:00", "2026-12-06T20:30", "2027-01-03"],
+    [25, everyOtherTuesdayFromNov10, monthly("first", "wednesday"), "19:00", "2026-11-25T12:00", "2026-12-02"],
+    [26, firstSunday, weeks(1, "tuesday"), "19:00", "2026-12-07T12:00", "2026-12-08"],
+    [27, everyOtherTuesdayNotHeldYet, weeks(2, "monday"), "19:00", "2026-11-21T12:00", "2026-11-23"],
+  ] as const)("row %i comes a whole new period after the last Meeting that started", (_, existing, cadence, time, madeAt, expected) => {
+    const changedSchedule = set({ cadence, time, timeZone: london }, new Date(`${madeAt}:00Z`), existing);
+
+    expect(changedSchedule.rule.firstOn).toBe(expected);
+    expect(changedSchedule.rule.time).toBe(time);
   });
 });
