@@ -134,6 +134,17 @@ describe("migration 202611211600-household-time-zone", () => {
     );
     expect((await households.findByIdentity({ provider: "apple", subject: "apple-jordan" }))?.timeZone).toBe("UTC");
   });
+
+  it("refuses a Household without a zone, and going down takes the zone away again", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211600-household-time-zone");
+    const withoutAZone = sql`insert into households (id, language) values ('1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', 'en')`;
+
+    await expect(withoutAZone.execute(db)).rejects.toThrow('null value in column "time_zone"');
+
+    await migrateTo(db, "202611211150-important-dates");
+    await expect(withoutAZone.execute(db)).resolves.toBeDefined();
+  });
 });
 
 describe("the migrator", () => {

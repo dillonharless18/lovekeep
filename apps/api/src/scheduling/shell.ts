@@ -28,6 +28,7 @@ import {
   type InviteOutcome,
   type InvitePlan,
   type MeetingSchedule,
+  zoneForSetting,
 } from "./core";
 import type { CalendarInviteSender, InviteSendLedger, MeetingSchedulesRepository } from "./ports";
 
@@ -99,7 +100,11 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
       const existing = await meetingSchedulesRepository.find(household.id);
-      const recurrence = setRecurrence({ existing: existing?.recurrence, setting, now: clock.now() });
+      const recurrence = setRecurrence({
+        existing: existing?.recurrence,
+        setting: { ...setting, timeZone: zoneForSetting(existing, household) },
+        now: clock.now(),
+      });
       if (!recurrence.ok) return recurrence;
       return keep(identity, household, existing, recurrence.value);
     },

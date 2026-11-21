@@ -23,6 +23,7 @@ export type HouseholdFormProblem =
   | "household.nameTooLong"
   | "household.nameInvalid"
   | "household.emailInvalid"
+  | "household.timeZoneUnknown"
   | "common.unreachable";
 
 export type YouAndPartner = { readonly you: MemberView; readonly partner: MemberView };
@@ -39,15 +40,12 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 
 const isBlank = (text: string) => text.trim() === "";
 
-const ZONE_WHEN_THE_PHONE_NAMES_NONE = "UTC";
-
-const householdTimeZoneFrom = (deviceTimeZone: string): TimeZone =>
-  TimeZone.safeParse(deviceTimeZone).data ?? ZONE_WHEN_THE_PHONE_NAMES_NONE;
-
 export const setupFrom = (
   values: HouseholdFormValues,
   deviceTimeZone: string,
 ): Result<HouseholdSetup, HouseholdFormProblem> => {
+  const timeZone = TimeZone.safeParse(deviceTimeZone);
+  if (!timeZone.success) return err("household.timeZoneUnknown");
   const setup = HouseholdSetup.safeParse({
     yourName: values.yourName,
     ...(isBlank(values.yourEmail) ? {} : { yourEmail: values.yourEmail }),
@@ -58,7 +56,7 @@ export const setupFrom = (
       },
     ],
     language: values.language,
-    timeZone: householdTimeZoneFrom(deviceTimeZone),
+    timeZone: timeZone.data,
   });
   return setup.success ? ok(setup.data) : err(problemWith(setup.error.issues));
 };

@@ -94,17 +94,16 @@ describe("setupFrom", () => {
 });
 
 describe("the Household's time zone at setup", () => {
-  it("is the phone's zone, by its canonical name", () => {
-    expect(setupFrom(filledIn, "US/Pacific")).toMatchObject({ ok: true, value: { timeZone: "America/Los_Angeles" } });
+  it("is the phone's zone, in Kin's spelling", () => {
+    expect(setupFrom(filledIn, "Asia/Saigon")).toMatchObject({ ok: true, value: { timeZone: "Asia/Ho_Chi_Minh" } });
   });
 
-  it.each([
-    ["names no zone", ""],
-    ["names an offset", "+05:30"],
-    ["names a zone this phone doesn't know", "Mars/Olympus_Mons"],
-  ])("is UTC when the phone %s", (_, deviceTimeZone) => {
-    expect(setupFrom(filledIn, deviceTimeZone)).toMatchObject({ ok: true, value: { timeZone: "UTC" } });
-  });
+  it.each(["", "+05:30", "Mars/Olympus_Mons", "SGT"])(
+    "asks the person to fix the phone's time zone when it names %j",
+    (deviceTimeZone) => {
+      expect(setupFrom(filledIn, deviceTimeZone)).toEqual({ ok: false, error: "household.timeZoneUnknown" });
+    },
+  );
 });
 
 describe("changesFrom", () => {

@@ -519,7 +519,7 @@ describe("the Meeting Schedule", () => {
     return device;
   };
 
-  it("is set to every other Tuesday evening, in the phone's time zone, and lists the Meetings", async () => {
+  it("is set to every other Tuesday evening, in the Household's time zone, not the phone's, and lists the Meetings", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore, deviceTimeZone: () => "America/Chicago" });
 
@@ -533,7 +533,7 @@ describe("the Meeting Schedule", () => {
     expect(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM")).toBeOnTheScreen();
     expect(screen.getByText("Tuesday, November 17, 2026 at 7:00 PM")).toBeOnTheScreen();
     const saved = await api.getMeetingSchedule(sessionToken);
-    expect(saved.ok && saved.value.timeZone).toBe("America/Chicago");
+    expect(saved.ok && saved.value.timeZone).toBe("America/New_York");
   });
 
   it("asks to add emails when no one would get the calendar invite", async () => {

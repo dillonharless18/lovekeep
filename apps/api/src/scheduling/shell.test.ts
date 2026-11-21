@@ -13,6 +13,7 @@ import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { CalendarInviteSender } from "./ports";
 import { recipientsOf, type CalendarInvite } from "./core";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
+import { recurrenceOf } from "./recurrence-for-tests";
 import { makeScheduling } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -103,6 +104,31 @@ describe("setScheduleFor", () => {
       { date: "2026-12-08", time: "19:00" },
     ]);
     expect(valueOf(await scheduling.getScheduleFor(alex))).toEqual(saved.schedule);
+  });
+
+  it("holds a new schedule in the Household's zone, whatever zone the setting names", async () => {
+    const { scheduling } = setUp([{ ...alexAndSam, timeZone: "Europe/London" }]);
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+
+    expect(saved.schedule.timeZone).toBe("Europe/London");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-24T19:00:00.000Z");
+  });
+
+  it("keeps a changed schedule in its own zone, whatever zone the setting names", async () => {
+    const { scheduling, meetingSchedulesRepository } = setUp([{ ...alexAndSam, timeZone: "Europe/London" }]);
+    await meetingSchedulesRepository.save({
+      householdId: alexAndSam.id,
+      recurrence: recurrenceOf(everyOtherTuesday, now),
+      invite: { sequence: 0, holders: [], upToDate: false },
+    });
+
+    const saved = valueOf(
+      await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, time: "20:00", timeZone: "Asia/Tokyo" }),
+    );
+
+    expect(saved.schedule.timeZone).toBe("America/New_York");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-25T01:00:00.000Z");
   });
 
   it("puts the recurring Meeting in both Members' calendars", async () => {

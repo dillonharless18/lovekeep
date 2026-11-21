@@ -4,8 +4,10 @@ import { afterAll, beforeAll } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { storeHouseholds } from "../testing/postgres-households";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
-import { alexAndSamsId, describeMeetingsRepository, jordanAndRileysId } from "./meetings-repository.shared-suite";
+import { describeMeetingsRepository } from "./meetings-repository.shared-suite";
 import { makePostgresMeetingsRepository } from "./postgres-meetings-repository";
 
 let container: StartedPostgreSqlContainer;
@@ -23,14 +25,7 @@ afterAll(async () => {
 });
 
 describeMeetingsRepository("Postgres", async () => {
-  await db.deleteFrom("households").execute();
-  await db
-    .insertInto("households")
-    .values([
-      { id: alexAndSamsId, language: "en", time_zone: "America/New_York" },
-      { id: jordanAndRileysId, language: "en", time_zone: "America/New_York" },
-    ])
-    .execute();
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   return makePostgresMeetingsRepository(db);
 });
 

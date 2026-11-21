@@ -7,6 +7,7 @@ import {
   type Language,
   type MeetingRecurrence,
   type Result,
+  type TimeZone,
   type UpcomingMeeting,
 } from "@kin/shared";
 import { isDeepStrictEqual } from "node:util";
@@ -66,6 +67,9 @@ export type InviteOutcome =
       readonly request?: Result<void, "not-sent">;
       readonly cancel?: Result<void, "not-sent">;
     };
+
+export const zoneForSetting = (existing: MeetingSchedule | undefined, household: Household): TimeZone =>
+  existing?.recurrence.rule.timeZone ?? household.timeZone;
 
 export const inviteUidFor = (householdId: HouseholdId) => `meeting-schedule-${householdId}@kin`;
 

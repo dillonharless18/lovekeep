@@ -1,32 +1,23 @@
 import { z } from "zod";
+import { TIME_ZONE_ALIASES, TIME_ZONE_NAMES } from "./time-zone-names";
 
-const canonicalTimeZone = (name: string): string | undefined => {
-  try {
-    return new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
-  } catch {
-    return undefined;
-  }
-};
+const byLowerCase = (pairs: readonly (readonly [string, string])[]) =>
+  new Map(pairs.map(([name, spelling]) => [name.toLowerCase(), spelling]));
 
-// Intl accepts offsets such as "+05:30", which aren't zones: an iCalendar
-// TZID must name one. Intl.supportedValuesOf lists only region zones, and
-// leaves out UTC. An engine without it falls back to Intl's own check, and
-// the API checks the zone again.
-const supportedTimeZones =
-  typeof Intl.supportedValuesOf === "function"
-    ? new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])
-    : undefined;
+const listed = byLowerCase(TIME_ZONE_NAMES.map((name) => [name, name]));
+const aliased = byLowerCase(Object.entries(TIME_ZONE_ALIASES));
 
 export const TimeZone = z
   .string()
   .min(1)
   .max(64)
   .transform((name, context) => {
-    const canonical = canonicalTimeZone(name);
-    if (canonical === undefined || (supportedTimeZones && !supportedTimeZones.has(canonical))) {
-      context.addIssue({ code: "custom", message: "an IANA time zone" });
+    const key = name.toLowerCase();
+    const spelling = listed.get(key) ?? aliased.get(key);
+    if (spelling === undefined) {
+      context.addIssue({ code: "custom", message: "a time zone Kin knows" });
       return z.NEVER;
     }
-    return canonical;
+    return spelling;
   });
 export type TimeZone = z.infer<typeof TimeZone>;

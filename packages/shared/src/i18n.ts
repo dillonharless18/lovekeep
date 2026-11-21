@@ -53,6 +53,8 @@ export const translations = {
       nameTooLong: "Names can be at most {{max}} characters.",
       nameInvalid: "One of the names has hidden characters. Retype it and try again.",
       emailInvalid: "That email address doesn't look right.",
+      timeZoneUnknown:
+        "Kin can't tell which time zone your phone is set to. Check Settings › General › Date & Time, then try again.",
     },
     home: {
       welcome: "Welcome, {{you}} & {{partner}}",

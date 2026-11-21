@@ -105,8 +105,8 @@ describe("HouseholdSetup", () => {
   });
 
   it("keeps the Household's time zone by its canonical name", () => {
-    expect(HouseholdSetup.parse({ ...setup([{ name: "Sam" }]), timeZone: "US/Eastern" }).timeZone).toBe(
-      "America/New_York",
+    expect(HouseholdSetup.parse({ ...setup([{ name: "Sam" }]), timeZone: "Asia/Saigon" }).timeZone).toBe(
+      "Asia/Ho_Chi_Minh",
     );
   });
 

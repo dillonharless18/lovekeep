@@ -355,6 +355,21 @@ describe("/household", () => {
   });
 
   it.each([
+    "America/Argentina/Buenos_Aires",
+    "Asia/Ho_Chi_Minh",
+    "America/Indiana/Indianapolis",
+    "America/Kentucky/Louisville",
+  ])("keeps the zone %s as the phone spelled it", async (timeZone) => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    await server.inject({ method: "POST", url: "/household", headers, payload: { ...alexAndSam, timeZone } });
+    const loaded = await server.inject({ method: "GET", url: "/household", headers });
+
+    expect(HouseholdView.parse(loaded.json()).timeZone).toBe(timeZone);
+  });
+
+  it.each([
     ["no time zone", undefined],
     ["an offset for a time zone", "-05:00"],
   ])("returns 400 for a setup with %s", async (_, timeZone) => {

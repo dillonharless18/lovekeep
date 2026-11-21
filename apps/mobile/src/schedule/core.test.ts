@@ -62,9 +62,13 @@ describe("settingFrom", () => {
 });
 
 describe("timeZoneForSetting", () => {
-  it("keeps a changed schedule in its own time zone, and puts a new one in the phone's", () => {
-    expect(timeZoneForSetting(weeklyTuesdays, "Europe/London")).toBe("America/New_York");
+  it("puts a new schedule in the Household's zone", () => {
     expect(timeZoneForSetting(undefined, "Europe/London")).toBe("Europe/London");
+  });
+
+
+  it("keeps a changed schedule in its own zone", () => {
+    expect(timeZoneForSetting(weeklyTuesdays, "Europe/London")).toBe("America/New_York");
   });
 });
 

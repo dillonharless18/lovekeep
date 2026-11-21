@@ -304,7 +304,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("setMeetingSchedule", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      const recurrence = setRecurrence({ existing: schedulesByIdentityToken.get(identity), setting, now: now() });
+      const existing = schedulesByIdentityToken.get(identity);
+      const timeZone = existing?.rule.timeZone ?? household.timeZone;
+      const recurrence = setRecurrence({ existing, setting: { ...setting, timeZone }, now: now() });
       if (!recurrence.ok) return recurrence;
       schedulesByIdentityToken.set(identity, recurrence.value);
       return ok(saved(identity, household, recurrence.value));

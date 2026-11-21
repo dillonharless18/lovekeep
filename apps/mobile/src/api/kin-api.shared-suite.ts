@@ -99,6 +99,15 @@ export const describeKinApi = (
       expect(await subject.api.getHousehold(sessionToken)).toEqual(created);
     });
 
+    it("keeps the Household's zone in the spelling the phone sent", async () => {
+      const sessionToken = await signIn();
+
+      await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, timeZone: "Asia/Ho_Chi_Minh" });
+
+      const loaded = await subject.api.getHousehold(sessionToken);
+      expect(loaded.ok && loaded.value.timeZone).toBe("Asia/Ho_Chi_Minh");
+    });
+
     it("sets up a Household of three, keeping the Members' order", async () => {
       const sessionToken = await signIn();
 
