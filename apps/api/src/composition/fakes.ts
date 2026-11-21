@@ -5,6 +5,12 @@ import { makeHouseholds } from "../households/shell";
 import { householdDataOwners } from "./household-data-owners";
 import type { ServerDeps } from "../http/server";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeMeetings } from "../meetings/shell";
+import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
+import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
+import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
@@ -30,14 +36,28 @@ export const composeWithFakes = (): ServerDeps => {
     tokenGenerator: makeCryptoTokenGenerator(),
     sessionsRepository: makeFakeSessionsRepository(),
   });
-
   const householdsRepository = makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
+  const clock = systemClock;
+  const scheduling = makeScheduling({
+    householdsRepository,
+    meetingSchedulesRepository: makeFakeMeetingSchedulesRepository(),
+    calendarInviteSender: makeFakeCalendarInviteSender(),
+    inviteSendLedger: makeFakeInviteSendLedger(),
+    clock,
+  });
+  const meetings = makeMeetings({
+    householdsRepository,
+    meetingsRepository: makeFakeMeetingsRepository(),
+    idGenerator,
+    clock,
+  });
+
   const topics = makeTopics({
     households: householdsRepository,
     topicsRepository: makeFakeTopicsRepository(),
     idGenerator,
-    clock: systemClock,
+    clock,
   });
 
   return {
@@ -45,10 +65,11 @@ export const composeWithFakes = (): ServerDeps => {
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
-      // The real time: export documents carry it.
-      clock: systemClock,
-      dataOwners: householdDataOwners({ sessions, topics }),
+      clock,
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
     }),
     topics,
+    scheduling,
+    meetings,
   };
 };

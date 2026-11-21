@@ -11,7 +11,13 @@ export const SetupScreen = () => {
       title="household.setupTitle"
       submitLabel="household.continue"
       showLanguage
-      initial={{ yourName: suggestedName ?? "", partnerName: "", partnerEmail: "", language: "en" }}
+      initial={{
+        yourName: suggestedName ?? "",
+        yourEmail: "",
+        partnerName: "",
+        partnerEmail: "",
+        language: "en",
+      }}
       submit={async (values) => {
         const setup = setupFrom(values);
         if (!setup.ok) return setup.error;

@@ -1,6 +1,9 @@
 import {
   HouseholdExport,
   HouseholdView,
+  MeetingScheduleSaved,
+  MeetingScheduleView,
+  MeetingView,
   err,
   ok,
   SignInResponse,
@@ -158,5 +161,38 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
       409: "order-out-of-date",
+    }),
+
+  getMeetingSchedule: (sessionToken) =>
+    request(`${baseUrl}/meeting-schedule`, withSession(sessionToken), MeetingScheduleView, {
+      401: "signed-out",
+      404: ["household-not-set-up", "no-meeting-schedule"],
+    }),
+
+  setMeetingSchedule: (sessionToken, setting) =>
+    request(
+      `${baseUrl}/meeting-schedule`,
+      withJsonBody("PUT", setting, sessionToken),
+      MeetingScheduleSaved,
+      { 401: "signed-out", 404: "household-not-set-up", 422: "too-far-ahead" },
+    ),
+
+  changeOccurrence: (sessionToken, occurrence, change) =>
+    request(
+      `${baseUrl}/meeting-schedule/occurrences/${encodeURIComponent(occurrence)}`,
+      withJsonBody("PUT", change, sessionToken),
+      MeetingScheduleSaved,
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "no-meeting-schedule"],
+        422: ["not-an-occurrence", "occurrence-over", "move-to-past", "too-far-ahead", "too-many-changes"],
+      },
+    ),
+
+  // The API refuses a JSON content-type with an empty body.
+  startMeeting: (sessionToken) =>
+    request(`${baseUrl}/meetings`, { ...withSession(sessionToken), method: "POST" }, MeetingView, {
+      401: "signed-out",
+      404: "household-not-set-up",
     }),
 });

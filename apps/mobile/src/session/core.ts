@@ -128,6 +128,20 @@ export const afterExportFailed = (
   }
 };
 
+export const afterSignedInCallFailed = <E extends string>(
+  sessionToken: string,
+  error: E,
+): SessionDecision | { readonly kind: "stay"; readonly problem: E } => {
+  switch (error) {
+    case "signed-out":
+      return { kind: "sign-out" };
+    case "household-not-set-up":
+      return { kind: "check", sessionToken };
+    default:
+      return { kind: "stay", problem: error };
+  }
+};
+
 // After asking Kin to delete the Household. Whether this request deleted it
 // or an earlier one did (household-not-set-up), the API has ended this
 // session too, so the phone signs out and starts again at onboarding.

@@ -1,15 +1,29 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { youAndPartner } from "../household/core";
-import { useHousehold } from "../session/SessionProvider";
+import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
 import { ui } from "../ui/styles";
+import { afterMeetingStarted, type MeetingStartShown } from "./core";
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
+  const { call } = useSession();
   const { you, partner } = youAndPartner(useHousehold());
+  const [starting, setStarting] = useState(false);
+  const [start, setStart] = useState<MeetingStartShown | undefined>();
+
+  const startMeeting = async () => {
+    setStarting(true);
+    try {
+      setStart(afterMeetingStarted(await call((api, token) => api.startMeeting(token))));
+    } finally {
+      setStarting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -17,8 +31,25 @@ export const HomeScreen = () => {
         <Text style={styles.title}>
           {t("home.welcome", { you: you.name, partner: partner.name })}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={starting}
+          onPress={startMeeting}
+          style={ui.button}
+        >
+          <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
+        </Pressable>
+        {start === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
+        {start === "unreachable" && (
+          <Text accessibilityRole="alert" style={ui.error}>
+            {t("common.unreachable")}
+          </Text>
+        )}
         <TopicInbox you={you.id} />
         <View style={styles.links}>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/schedule")}>
+            <Text style={ui.link}>{t("home.schedule")}</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push("/household")}>
             <Text style={ui.link}>{t("home.editHousehold")}</Text>
           </Pressable>

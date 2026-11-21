@@ -8,8 +8,11 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Identity**: who someone is as an identity provider (Apple or Google) vouches for it: the provider plus a stable subject. The same subject from two providers is two different Identities. A Member linked to an Identity is a linked Member.
 - **Session**: a sign-in on one device, held as a session token. A Session belongs to an Identity, not to a Member, so it exists before the Household is set up.
 - **Recording Member**: the Member whose phone records a given Meeting.
-- **Meeting**: one weekly session. Its states: scheduled → in progress → uploaded → processing → summarized (or failed).
-- **Meeting Schedule**: the Household's recurring weekly slot, from which Meetings are generated.
+- **Meeting**: one session of the Household, held on the Meeting Schedule or started unscheduled. Its states: scheduled → in progress → uploaded → processing → summarized (or failed). "Weekly" and "next week" in copy and specs mean "the next Meeting", whatever the schedule.
+- **Meeting Schedule**: the Household's recurring slot, from which Meetings are generated. It repeats every N weeks (1 to 4) on a weekday, or monthly on the first, second, third, fourth or last weekday, at a local time in the Meeting Schedule's own time zone (an IANA zone; it moves to the Household when another module needs one). Meetings keep that local time across daylight-saving changes. A single Meeting can be skipped or moved without changing the recurrence.
+- **Occurrence**: a date the Meeting Schedule's recurrence puts a Meeting on. It names that Meeting when it's skipped or moved, even after a move to another day.
+- **Calendar invite**: the one recurring event each Member with an email gets in their own calendar. Every change to the Meeting Schedule updates it, and deleting the Household cancels it.
+- **Invite budget**: at most 20 Calendar invite recipients, requests and cancels alike, per signed-in person in any rolling 24 hours. It isn't Household data, so deleting the Household doesn't reset it.
 - **Topic**: something a Member wants to discuss. It lives in the **Topic Inbox** until a Meeting takes it up.
 - **Private Topic**: a Topic that only its author can see until the Meeting starts.
 - **Agenda**: what is presented at the start of a Meeting: new Topics, Carryover Topics, Resurfaced Memories, open ActionItems and upcoming ImportantDates.

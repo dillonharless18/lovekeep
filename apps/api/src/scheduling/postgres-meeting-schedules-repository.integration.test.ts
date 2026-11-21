@@ -1,0 +1,132 @@
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import type { Kysely } from "kysely";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { meetingScheduleExportSection, meetingScheduleOwnerSubject } from "./household-data-subject";
+import {
+  alexAndSamsId,
+  describeMeetingSchedulesRepository,
+  jordanAndRileysId,
+} from "./meeting-schedules-repository.shared-suite";
+import { describeInviteSendLedger } from "./invite-send-ledger.shared-suite";
+import { makePostgresInviteSendLedger } from "./postgres-invite-send-ledger";
+import { makePostgresMeetingSchedulesRepository } from "./postgres-meeting-schedules-repository";
+
+let container: StartedPostgreSqlContainer;
+let db: Kysely<Database>;
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:17-alpine").start();
+  db = connectDatabase(container.getConnectionUri());
+  await migrateToLatest(db);
+});
+
+afterAll(async () => {
+  await db?.destroy();
+  await container?.stop();
+});
+
+const withHouseholdsOnly = async () => {
+  await db.deleteFrom("households").execute();
+  await db
+    .insertInto("households")
+    .values([
+      { id: alexAndSamsId, language: "en" },
+      { id: jordanAndRileysId, language: "en" },
+    ])
+    .execute();
+};
+
+describeMeetingSchedulesRepository("Postgres", async () => {
+  await withHouseholdsOnly();
+  return {
+    repository: makePostgresMeetingSchedulesRepository(db),
+    deleteHousehold: async (householdId) => {
+      await db.deleteFrom("households").where("id", "=", householdId).execute();
+    },
+  };
+});
+
+const ledgerKey = "an-invite-ledger-key-for-tests-only";
+
+describeInviteSendLedger("Postgres", async () => {
+  await db.deleteFrom("invite_sends").execute();
+  return makePostgresInviteSendLedger(db, ledgerKey);
+});
+
+// Reads the table directly: what the ledger stores can't be seen through its
+// one operation.
+it("keeps the invite ledger when the Household goes, and stores no identity in it", async () => {
+  await withHouseholdsOnly();
+  await db.deleteFrom("invite_sends").execute();
+  const alex = { provider: "apple", subject: "apple-alex" } as const;
+  const at = new Date("2026-11-20T12:00:00.000Z");
+  await makePostgresInviteSendLedger(db, ledgerKey).reserve(alex, {
+    send: { at, recipients: 2 },
+    since: new Date("2026-11-19T12:00:00.000Z"),
+    allows: () => true,
+  });
+
+  await db.deleteFrom("households").execute();
+
+  const rows = await db.selectFrom("invite_sends").selectAll().execute();
+  expect(rows).toHaveLength(1);
+  expect(JSON.stringify(rows)).not.toContain("apple-alex");
+});
+
+describeHouseholdDataOwner(
+  "Meeting Schedule over Postgres",
+  async () => {
+    await db.deleteFrom("households").execute();
+    return meetingScheduleOwnerSubject({
+      meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
+      householdsRepository: makePostgresHouseholdsRepository(db),
+    });
+  },
+  meetingScheduleExportSection,
+);
+
+// Writes the table directly: a row the adapter can't read can only be made
+// outside it, and deleting a Household must still work.
+it("deletes a schedule it can no longer read, with nothing to cancel", async () => {
+  await withHouseholdsOnly();
+  await db
+    .insertInto("meeting_schedules")
+    .values({
+      household_id: alexAndSamsId,
+      rule: JSON.stringify({ firstOn: "+010000-01-04" }),
+      changes: "[]",
+      invite_sequence: 0,
+      invite_holders: "[]",
+      invite_up_to_date: false,
+    })
+    .execute();
+  const repository = makePostgresMeetingSchedulesRepository(db);
+
+  expect(await repository.deleteFor(alexAndSamsId)).toBeUndefined();
+  expect(await db.selectFrom("meeting_schedules").selectAll().execute()).toEqual([]);
+});
+
+it("goes when its Household goes, whatever wrote it", async () => {
+  await withHouseholdsOnly();
+  const repository = makePostgresMeetingSchedulesRepository(db);
+  await repository.save({
+    householdId: alexAndSamsId,
+    recurrence: {
+      rule: {
+        cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+        time: "19:00",
+        timeZone: "America/New_York",
+        firstOn: "2026-11-24",
+      },
+      changes: [],
+    },
+    invite: { sequence: 0, holders: [], upToDate: false },
+  });
+
+  await db.deleteFrom("households").where("id", "=", alexAndSamsId).execute();
+
+  expect(await repository.find(alexAndSamsId)).toBeUndefined();
+});

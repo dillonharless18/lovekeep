@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config";
 
+const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
+const kinSender = "meetings@kin.app";
+const ledgerKey = "0123456789abcdef0123456789abcdef";
+const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
+
 const postgres = {
   KIN_ADAPTERS: "postgres",
   DATABASE_URL: "postgres://localhost/kin",
   APPLE_AUDIENCES: "app.kin",
+  AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
+  KIN_INVITE_SENDER_ADDRESS: kinSender,
+  KIN_INVITE_LEDGER_KEY: ledgerKey,
 };
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
@@ -67,6 +75,7 @@ describe("readConfig", () => {
       databaseUrl: "postgres://localhost/kin",
       appleAudiences: ["app.kin"],
       googleAudiences: [],
+      calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
     });
   });
 
@@ -97,8 +106,58 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES"])("requires %s for Postgres", (name) => {
-    expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
+  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS", "KIN_INVITE_LEDGER_KEY"])(
+    "requires %s for Postgres",
+    (name) => {
+      expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
+    },
+  );
+
+  describe("calendar invites", () => {
+    it.each([
+      ["no access key", "endpoint=https://kin-dev.communication.azure.com/"],
+      ["no endpoint", "accesskey=c2VjcmV0LWtleQ=="],
+      ["an endpoint without TLS", "endpoint=http://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ=="],
+      ["an endpoint that isn't a URL", "endpoint=kin-dev;accesskey=c2VjcmV0LWtleQ=="],
+    ])("refuses a connection string with %s, without repeating the secret", (_, value) => {
+      const read = () => readConfig({ ...postgres, AZURE_COMMUNICATION_CONNECTION_STRING: value });
+
+      expect(read).toThrow(/AZURE_COMMUNICATION_CONNECTION_STRING/);
+      expect(read).not.toThrow(/c2VjcmV0LWtleQ/);
+    });
+
+    it("accepts the key names in any case, as the portal and docs spell them differently", () => {
+      const portal = "endpoint=https://kin-dev.communication.azure.com/;accessKey=c2VjcmV0LWtleQ==";
+
+      expect(readConfig({ ...postgres, AZURE_COMMUNICATION_CONNECTION_STRING: portal })).toMatchObject({
+        calendarInvites: { connectionString: portal },
+      });
+    });
+
+    it("refuses an invite ledger key shorter than 32 bytes, without repeating it", () => {
+      const read = () => readConfig({ ...postgres, KIN_INVITE_LEDGER_KEY: "0123456789abcdef0123456789abcde" });
+
+      expect(read).toThrow(/KIN_INVITE_LEDGER_KEY/);
+      expect(read).not.toThrow(/0123456789abcdef/);
+    });
+
+    it("refuses a sender that isn't an email address", () => {
+      expect(() => readConfig({ ...postgres, KIN_INVITE_SENDER_ADDRESS: "DoNotReply" })).toThrow(
+        /KIN_INVITE_SENDER_ADDRESS/,
+      );
+    });
+
+    it("refuses Azure's managed test domain in production", () => {
+      expect(() =>
+        readConfig({ ...postgres, NODE_ENV: "production", KIN_INVITE_SENDER_ADDRESS: azureTestSender }),
+      ).toThrow(/azurecomm\.net/);
+      expect(readConfig({ ...postgres, KIN_INVITE_SENDER_ADDRESS: azureTestSender })).toMatchObject({
+        calendarInvites: { senderAddress: azureTestSender },
+      });
+      expect(
+        readConfig({ ...postgres, NODE_ENV: "production", KIN_INVITE_SENDER_ADDRESS: "meetings@kin.app" }),
+      ).toMatchObject({ calendarInvites: { senderAddress: "meetings@kin.app" } });
+    });
   });
 
   it("refuses Expo Go's shared audience unless the dev flag allows it", () => {

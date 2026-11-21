@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, TopicId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, TopicId } from "@kin/shared";
 import type { IdGenerator } from "./ports";
 
 // Predictable ids from one shared sequence: ...0001, ...0002, and so on.
@@ -11,5 +11,6 @@ export const makeFakeIdGenerator = (): IdGenerator => {
     newHouseholdId: () => HouseholdId.parse(next()),
     newMemberId: () => MemberId.parse(next()),
     newTopicId: () => TopicId.parse(next()),
+    newMeetingId: () => MeetingId.parse(next()),
   };
 };

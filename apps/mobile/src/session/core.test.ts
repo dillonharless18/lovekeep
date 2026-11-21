@@ -1,6 +1,7 @@
 import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@kin/shared";
 import {
   afterExportFailed,
+  afterSignedInCallFailed,
   afterHouseholdDeleted,
   afterHouseholdLoaded,
   afterHouseholdSaved,
@@ -141,6 +142,26 @@ describe("afterExportFailed", () => {
       sessionToken: "session-1",
     });
   });
+});
+
+describe("afterSignedInCallFailed", () => {
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterSignedInCallFailed("session-1", "signed-out")).toEqual({ kind: "sign-out" });
+  });
+
+  it("checks again when the Household is gone, since the screen is out of date", () => {
+    expect(afterSignedInCallFailed("session-1", "household-not-set-up")).toEqual({
+      kind: "check",
+      sessionToken: "session-1",
+    });
+  });
+
+  it.each(["unreachable", "no-meeting-schedule", "move-to-past"])(
+    "leaves %s to the screen that asked",
+    (error) => {
+      expect(afterSignedInCallFailed("session-1", error)).toEqual({ kind: "stay", problem: error });
+    },
+  );
 });
 
 describe("afterSignIn", () => {

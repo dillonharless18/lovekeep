@@ -15,6 +15,7 @@ export const EditHouseholdScreen = () => {
       showLanguage={false}
       initial={{
         yourName: you.name,
+        yourEmail: you.email ?? "",
         partnerName: partner.name,
         partnerEmail: partner.email ?? "",
         language: household.language,

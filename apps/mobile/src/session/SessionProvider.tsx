@@ -16,6 +16,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
 import {
@@ -24,6 +25,7 @@ import {
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
+  afterSignedInCallFailed,
   afterSignIn,
   afterSignInFailed,
   nameToSuggest,
@@ -47,6 +49,9 @@ type Session = {
   readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
   // Hands the Household's export to the share sheet.
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
+  readonly call: <T, E extends string>(
+    request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
+  ) => Promise<Result<T, E>>;
 };
 
 type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHouseholdError>>;
@@ -160,6 +165,21 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return exportSharer.share(exportFileFor(exported.value));
   }, [api, exportSharer, sessionToken, settle]);
 
+  const call = useCallback(
+    async <T, E extends string>(
+      request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
+    ): Promise<Result<T, E>> => {
+      const token = sessionToken();
+      const result = await request(api, token);
+      if (!result.ok) {
+        const decision = afterSignedInCallFailed(token, result.error);
+        if (decision.kind !== "stay") await apply(decision);
+      }
+      return result;
+    },
+    [api, apply, sessionToken],
+  );
+
   const session = useMemo<Session>(
     () => ({
       state,
@@ -170,8 +190,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
+      call,
     }),
-    [api, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

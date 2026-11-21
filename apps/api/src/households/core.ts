@@ -87,7 +87,7 @@ export const setUpHousehold = (input: {
     language: setup.language,
     // The setup schema guarantees at least one other Member.
     members: membersOf([
-      { id: ids.yourMemberId, name: setup.yourName, identity },
+      withEmail({ id: ids.yourMemberId, name: setup.yourName, identity }, setup.yourEmail),
       ...setup.otherMembers.map(otherMember),
     ]),
   });

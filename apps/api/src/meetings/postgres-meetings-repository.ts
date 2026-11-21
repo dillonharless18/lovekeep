@@ -1,0 +1,69 @@
+import { err, HouseholdId, MeetingId, ok } from "@kin/shared";
+import type { Kysely, Selectable } from "kysely";
+import type { Database } from "../postgres/database";
+import type { Meeting } from "./core";
+import type { MeetingsRepository } from "./ports";
+
+const UNIQUE_VIOLATION = "23505";
+
+const isAnotherInProgress = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === UNIQUE_VIOLATION &&
+  "constraint" in error &&
+  error.constraint === "meetings_one_in_progress_key";
+
+const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
+  if (row.status !== "in-progress") throw new Error(`Unknown Meeting status: ${row.status}`);
+  return {
+    id: MeetingId.parse(row.id),
+    householdId: HouseholdId.parse(row.household_id),
+    status: row.status,
+    startedAt: row.started_at,
+  };
+};
+
+export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRepository => ({
+  inProgressFor: async (householdId) => {
+    const row = await db
+      .selectFrom("meetings")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .where("status", "=", "in-progress")
+      .executeTakeFirst();
+    return row ? toMeeting(row) : undefined;
+  },
+
+  add: async (meeting) => {
+    try {
+      await db
+        .insertInto("meetings")
+        .values({
+          id: meeting.id,
+          household_id: meeting.householdId,
+          status: meeting.status,
+          started_at: meeting.startedAt,
+        })
+        .execute();
+      return ok(undefined);
+    } catch (error) {
+      if (isAnotherInProgress(error)) return err("meeting-in-progress");
+      throw error;
+    }
+  },
+
+  allFor: async (householdId) =>
+    (
+      await db
+        .selectFrom("meetings")
+        .selectAll()
+        .where("household_id", "=", householdId)
+        .orderBy("started_at")
+        .execute()
+    ).map(toMeeting),
+
+  deleteFor: async (householdId) => {
+    await db.deleteFrom("meetings").where("household_id", "=", householdId).execute();
+  },
+});

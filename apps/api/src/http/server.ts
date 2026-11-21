@@ -4,6 +4,12 @@ import {
   HouseholdExport,
   HouseholdSetup,
   HouseholdView,
+  LocalDate,
+  MeetingScheduleSaved,
+  MeetingScheduleSetting,
+  MeetingScheduleView,
+  MeetingView,
+  OccurrenceChange,
   SignInRequest,
   NewTopic,
   SignInResponse,
@@ -14,11 +20,14 @@ import {
   TopicView,
   type HouseholdErrors,
   type TopicErrors,
+  type MeetingScheduleErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Households } from "../households/shell";
+import type { Meetings } from "../meetings/shell";
+import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
 import type { Topics } from "../topics/shell";
@@ -27,6 +36,8 @@ export type ServerDeps = {
   readonly sessions: Sessions;
   readonly households: Households;
   readonly topics: Topics;
+  readonly scheduling: Scheduling;
+  readonly meetings: Meetings;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -52,6 +63,23 @@ const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
 };
 
 const TopicParams = z.object({ id: TopicId });
+
+const setScheduleStatus: Readonly<Record<MeetingScheduleErrors["set"], number>> = {
+  "household-not-set-up": 404,
+  "too-far-ahead": 422,
+};
+
+const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccurrence"], number>> = {
+  "household-not-set-up": 404,
+  "no-meeting-schedule": 404,
+  "not-an-occurrence": 422,
+  "occurrence-over": 422,
+  "move-to-past": 422,
+  "too-far-ahead": 422,
+  "too-many-changes": 422,
+};
+
+const OccurrenceParams = z.object({ occurrence: LocalDate });
 
 export const buildServer = (
   deps: ServerDeps,
@@ -202,6 +230,43 @@ export const buildServer = (
       const result = await deps.topics.removeTopicFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
       return reply.code(204).send();
+    });
+
+    signedIn.get("/meeting-schedule", async (request, reply) => {
+      const result = await deps.scheduling.getScheduleFor(identityOf(request));
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return MeetingScheduleView.parse(result.value);
+    });
+
+    signedIn.put("/meeting-schedule", async (request, reply) => {
+      const body = MeetingScheduleSetting.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.scheduling.setScheduleFor(identityOf(request), body.data);
+      if (!result.ok) return reply.code(setScheduleStatus[result.error]).send({ error: result.error });
+      return MeetingScheduleSaved.parse(result.value);
+    });
+
+    signedIn.put("/meeting-schedule/occurrences/:occurrence", async (request, reply) => {
+      const params = OccurrenceParams.safeParse(request.params);
+      const body = OccurrenceChange.safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.scheduling.changeOccurrenceFor(
+        identityOf(request),
+        params.data.occurrence,
+        body.data,
+      );
+      if (!result.ok) {
+        return reply.code(changeOccurrenceStatus[result.error]).send({ error: result.error });
+      }
+      return MeetingScheduleSaved.parse(result.value);
+    });
+
+    signedIn.post("/meetings", async (request, reply) => {
+      const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
 
     // Each export reads everything every module keeps, so it gets a tighter

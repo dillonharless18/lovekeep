@@ -13,6 +13,7 @@ export type Deps = {
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;
+  readonly deviceTimeZone: () => string;
 };
 
 const DepsContext = createContext<Deps | undefined>(undefined);

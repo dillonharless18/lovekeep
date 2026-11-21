@@ -2,6 +2,7 @@ import { DEV_IDENTITY_TOKENS, ok } from "@kin/shared";
 import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
@@ -47,4 +48,6 @@ export const deps: Deps = {
   signInWith,
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
+  deviceTimeZone: () =>
+    getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
 };

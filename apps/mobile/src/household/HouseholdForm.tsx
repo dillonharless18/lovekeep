@@ -20,7 +20,7 @@ export const HouseholdForm = (props: {
   const [problem, setProblem] = useState<HouseholdFormProblem>();
   const [saving, setSaving] = useState(false);
 
-  const field = (name: "yourName" | "partnerName" | "partnerEmail", email = false) => (
+  const field = (name: "yourName" | "yourEmail" | "partnerName" | "partnerEmail", email = false) => (
     <View style={{ gap: 6 }}>
       <Text style={ui.label}>{t(`household.${name}`)}</Text>
       <TextInput
@@ -46,6 +46,8 @@ export const HouseholdForm = (props: {
       <ScrollView contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
         <Text style={ui.title}>{t(props.title)}</Text>
         {field("yourName")}
+        {field("yourEmail", true)}
+        <Text style={ui.hint}>{t("household.yourEmailHint")}</Text>
         {field("partnerName")}
         {field("partnerEmail", true)}
         <Text style={ui.hint}>{t("household.partnerEmailHint")}</Text>

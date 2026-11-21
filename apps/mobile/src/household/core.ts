@@ -11,6 +11,7 @@ import {
 
 export type HouseholdFormValues = {
   readonly yourName: string;
+  readonly yourEmail: string;
   readonly partnerName: string;
   readonly partnerEmail: string;
   readonly language: Language;
@@ -38,10 +39,10 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 const isBlank = (text: string) => text.trim() === "";
 
 // The form serves you and a partner, the one other Member.
-// A blank email field at setup means the partner has no email.
 export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, HouseholdFormProblem> => {
   const setup = HouseholdSetup.safeParse({
     yourName: values.yourName,
+    ...(isBlank(values.yourEmail) ? {} : { yourEmail: values.yourEmail }),
     otherMembers: [
       {
         name: values.partnerName,
@@ -53,15 +54,18 @@ export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, H
   return setup.success ? ok(setup.data) : err(problemWith(setup.error.issues));
 };
 
-// The edit names each Member by id. An emptied email field removes the
-// partner's email.
 export const changesFrom = (
   values: HouseholdFormValues,
   { you, partner }: YouAndPartner,
 ): Result<HouseholdChanges, HouseholdFormProblem> => {
+  const yourEmail = isBlank(values.yourEmail)
+    ? you.email === undefined
+      ? {}
+      : { email: null }
+    : { email: values.yourEmail };
   const changes = HouseholdChanges.safeParse({
     members: [
-      { id: you.id, name: values.yourName },
+      { id: you.id, name: values.yourName, ...yourEmail },
       {
         id: partner.id,
         name: values.partnerName,
