@@ -15,6 +15,17 @@ export const makeFakeMeetingsRepository = () => {
       meetings = [...meetings, meeting];
       return ok(undefined);
     },
+    find: async (householdId, meetingId) =>
+      meetings.find((meeting) => meeting.householdId === householdId && meeting.id === meetingId),
+    addConsent: async (householdId, meetingId, consent) => {
+      const meeting = meetings.find(
+        (candidate) => candidate.householdId === householdId && candidate.id === meetingId,
+      );
+      if (!meeting) throw new Error("Consent recorded for a Meeting that isn't stored");
+      if (meeting.consent) return err("consent-already-recorded");
+      meetings = meetings.map((candidate) => (candidate === meeting ? { ...meeting, consent } : candidate));
+      return ok(undefined);
+    },
     allFor: async (householdId) =>
       meetings
         .filter((meeting) => meeting.householdId === householdId)

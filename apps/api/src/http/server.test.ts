@@ -675,7 +675,7 @@ describe("/household", () => {
 
       expect(response.statusCode).toBe(200);
       expect(HouseholdExport.parse(response.json())).toEqual({
-        exportedAt: "2026-11-01T09:30:00.000Z",
+        exportedAt: now.toISOString(),
         household: {
           id: expect.any(String),
           language: "en",
@@ -1178,7 +1178,8 @@ describe("POST /meetings", () => {
     expect(MeetingView.parse(started.json())).toEqual({
       id: expect.any(String),
       status: "in-progress",
-      startedAt: "2026-11-01T09:30:00.000Z",
+      startedAt: now.toISOString(),
+      consent: null,
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -1191,6 +1192,64 @@ describe("POST /meetings", () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+});
+
+describe("PUT /meetings/:id/consent", () => {
+  const startedMeeting = async (server: TestServer, headers: { readonly authorization: string }) =>
+    MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+
+  it("stores Consent on the Meeting, naming both Members, with the caller recording", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const [alex, sam] = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers })).json()).members;
+    const meeting = await startedMeeting(server, headers);
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
+
+    expect(response.statusCode).toBe(200);
+    expect(MeetingView.parse(response.json()).consent).toEqual({
+      givenAt: now.toISOString(),
+      recordingMemberId: alex?.id,
+      members: [
+        { id: alex?.id, name: "Alex" },
+        { id: sam?.id, name: "Sam" },
+      ],
+    });
+  });
+
+  it("returns 404 meeting-not-found for another Household's Meeting, and leaves it without Consent", async () => {
+    const { server, headers, signIn } = await alexAndSamSignedIn();
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, jordan, jordanAndRiley);
+    const jordansMeeting = await startedMeeting(server, jordan);
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${jordansMeeting.id}/consent`, headers });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "meeting-not-found" });
+    expect((await startedMeeting(server, jordan)).consent).toBeNull();
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "PUT",
+      url: "/meetings/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/consent",
+      headers: await signIn("alex-apple-token"),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it("returns 400 for an id that isn't a Meeting's", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "PUT", url: "/meetings/this-one/consent", headers });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
   });
 });
 
@@ -1225,10 +1284,11 @@ describe("GET /agenda", () => {
 });
 
 describe("the Meeting Schedule and Meetings in deletion and export", () => {
-  it("exports the schedule and Meetings", async () => {
+  it("exports the schedule and Meetings, with their Consent", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
-    await server.inject({ method: "POST", url: "/meetings", headers });
+    const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+    await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
 
     const exported = HouseholdExport.parse(
       (await server.inject({ method: "GET", url: "/household/export", headers })).json(),
@@ -1241,7 +1301,16 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
       firstOn: "2026-11-03",
     });
     expect(exported.sections.meetings).toEqual([
-      { id: expect.any(String), status: "in-progress", startedAt: "2026-11-01T09:30:00.000Z" },
+      {
+        id: meeting.id,
+        status: "in-progress",
+        startedAt: now.toISOString(),
+        consent: {
+          givenAt: now.toISOString(),
+          recordingMemberId: exported.household.members[0]?.id,
+          members: exported.household.members.map(({ id, name }) => ({ id, name })),
+        },
+      },
     ]);
   });
 

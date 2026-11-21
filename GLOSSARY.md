@@ -17,7 +17,7 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Private Topic**: a Topic that only its author can see until the Meeting starts.
 - **Agenda**: what is presented at the start of a Meeting: new Topics, Carryover Topics, Resurfaced Memories, open ActionItems and upcoming ImportantDates.
 - **Carryover**: an unresolved Topic or unfinished ActionItem rolling forward onto the next Agenda.
-- **Consent**: the explicit "we're both OK recording this" confirmation, stored on the Meeting.
+- **Consent**: the explicit "we're both OK recording this" confirmation, stored on the Meeting. Every Member confirms on the Recording Member's phone, so the record states what that phone reported: the Members' names, the Recording Member and when it was given.
 - **Transcript**: the speaker-labelled text of a Meeting's recording.
 - **Speaker Mapping**: the link between the transcript's speaker labels (Speaker 1, Speaker 2) and Members.
 - **Summary**: the structured outcome of a Meeting: Decisions, ActionItems, Memories, detected dates and the Topics covered.

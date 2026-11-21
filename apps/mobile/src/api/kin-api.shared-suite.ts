@@ -350,14 +350,14 @@ export const describeKinApi = (
         ).toEqual({ ok: false, error: "not-an-occurrence" });
       });
 
-      it("starts a Meeting now, and joins it when asked again", async () => {
+      it("starts a Meeting now without Consent, and joins it when asked again", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
 
         const started = await subject.api.startMeeting(sessionToken);
         const again = await subject.api.startMeeting(sessionToken);
 
-        expect(started.ok && started.value.status).toBe("in-progress");
+        expect(started.ok && started.value).toMatchObject({ status: "in-progress", consent: null });
         expect(again).toEqual(started);
       });
 

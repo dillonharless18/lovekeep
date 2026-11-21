@@ -1,6 +1,4 @@
-import { isLinkedTo, type Household } from "../households/core";
 import type { Meeting } from "../meetings/core";
-import type { Identity } from "../sessions/core";
 import {
   err,
   MAX_OPEN_TOPICS,
@@ -37,15 +35,6 @@ export type TopicPosition = {
 };
 
 export type TopicWriteOutcome = "matched" | "missed";
-
-export const memberIdOf = (household: Household, identity: Identity): MemberId | undefined =>
-  household.members.find((member) => isLinkedTo(member, identity))?.id;
-
-export const linkedMemberOf = (household: Household, identity: Identity): MemberId => {
-  const member = memberIdOf(household, identity);
-  if (!member) throw new Error("A Household found by identity has that identity's Member");
-  return member;
-};
 
 export type TopicViewer = {
   readonly member: MemberId;

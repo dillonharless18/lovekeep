@@ -1,6 +1,6 @@
-import { HouseholdId, MeetingId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Meeting } from "./core";
+import type { Consent, Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 // Postgres needs both Households to exist before their Meetings.
@@ -16,6 +16,15 @@ const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeti
 
 const alexAndSamsMeeting = meeting("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", alexAndSamsId, "2026-11-20T17:00:00.000Z");
 const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", jordanAndRileysId, "2026-11-20T16:00:00.000Z");
+
+const alexAndSamsConsent: Consent = {
+  givenAt: new Date("2026-11-20T17:02:00.000Z"),
+  recordingMemberId: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  members: [
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" },
+    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
+  ],
+};
 
 export const describeMeetingsRepository = (
   name: string,
@@ -39,6 +48,42 @@ export const describeMeetingsRepository = (
       expect(await repository.add(second)).toEqual({ ok: false, error: "meeting-in-progress" });
       expect(await repository.allFor(alexAndSamsId)).toEqual([alexAndSamsMeeting]);
       expect(await repository.add(jordanAndRileysMeeting)).toEqual({ ok: true, value: undefined });
+    });
+
+    it("finds a Meeting by id only within its own Household", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(alexAndSamsMeeting);
+      expect(await repository.find(jordanAndRileysId, alexAndSamsMeeting.id)).toBeUndefined();
+    });
+
+    it("stores Consent on the Meeting, once", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+
+      const first = await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+      const second = await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, {
+        ...alexAndSamsConsent,
+        givenAt: new Date("2026-11-20T17:03:00.000Z"),
+      });
+
+      expect(first).toEqual({ ok: true, value: undefined });
+      expect(second).toEqual({ ok: false, error: "consent-already-recorded" });
+      const withConsent = { ...alexAndSamsMeeting, consent: alexAndSamsConsent };
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(withConsent);
+      expect(await repository.inProgressFor(alexAndSamsId)).toEqual(withConsent);
+      expect(await repository.allFor(alexAndSamsId)).toEqual([withConsent]);
+    });
+
+    it("doesn't store Consent on another Household's Meeting", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+
+      await expect(
+        repository.addConsent(jordanAndRileysId, alexAndSamsMeeting.id, alexAndSamsConsent),
+      ).rejects.toThrow();
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.consent).toBeUndefined();
     });
 
     it("deletes a Household's Meetings, again without complaint, and no other's", async () => {
