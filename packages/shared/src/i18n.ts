@@ -146,7 +146,8 @@ export const translations = {
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
       noNewTopics: "Nothing new to talk about yet.",
-      privateHint: "Topics your partner made private appear here once your meeting starts.",
+      privateHintBefore: "Topics your partner made private appear here once your meeting starts.",
+      privateHintDuring: "Topics your partner makes private from now on wait for your next meeting.",
     },
     yourData: {
       title: "Your data",

@@ -6,7 +6,7 @@ import { ui } from "../ui/styles";
 import {
   agendaMeetingLine,
   newTopicsIn,
-  privateTopicsMayBeHidden,
+  privateTopicsHint,
   screenAfterLoading,
   type AgendaScreen as AgendaScreenState,
 } from "./core";
@@ -68,7 +68,7 @@ export const AgendaScreen = () => {
           {topic.private && <Text style={ui.hint}>{t("topics.private")}</Text>}
         </View>
       ))}
-      {privateTopicsMayBeHidden(agenda) && <Text style={ui.hint}>{t("agenda.privateHint")}</Text>}
+      <Text style={ui.hint}>{t(privateTopicsHint(agenda))}</Text>
     </ScrollView>
   );
 };

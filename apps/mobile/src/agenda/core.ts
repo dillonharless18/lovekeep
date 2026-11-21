@@ -48,7 +48,8 @@ export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): A
   }
 };
 
-export const privateTopicsMayBeHidden = (agenda: AgendaView): boolean => agenda.meeting.kind !== "in-progress";
+export const privateTopicsHint = (agenda: AgendaView): "agenda.privateHintBefore" | "agenda.privateHintDuring" =>
+  agenda.meeting.kind === "in-progress" ? "agenda.privateHintDuring" : "agenda.privateHintBefore";
 
 export const newTopicsIn = (agenda: AgendaView): readonly TopicView[] =>
   agenda.sections.flatMap((section) => (section.kind === "new-topics" ? section.topics : []));

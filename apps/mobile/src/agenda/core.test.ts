@@ -1,5 +1,5 @@
 import { err, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
-import { agendaMeetingLine, newTopicsIn, privateTopicsMayBeHidden, screenAfterLoading } from "./core";
+import { agendaMeetingLine, newTopicsIn, privateTopicsHint, screenAfterLoading } from "./core";
 
 const weekendAway = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -49,14 +49,14 @@ describe("newTopicsIn", () => {
   });
 });
 
-describe("privateTopicsMayBeHidden", () => {
-  it("is so until the Meeting is in progress", () => {
+describe("privateTopicsHint", () => {
+  it("says Private Topics appear at the start, and once it's under way that later ones wait", () => {
     const inProgress: AgendaView = {
       ...sundayEvening,
       meeting: { kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" },
     };
 
-    expect(privateTopicsMayBeHidden(sundayEvening)).toBe(true);
-    expect(privateTopicsMayBeHidden(inProgress)).toBe(false);
+    expect(privateTopicsHint(sundayEvening)).toBe("agenda.privateHintBefore");
+    expect(privateTopicsHint(inProgress)).toBe("agenda.privateHintDuring");
   });
 });

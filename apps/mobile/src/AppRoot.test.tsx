@@ -705,6 +705,7 @@ describe("the Agenda preview", () => {
 
     expect(await screen.findByText("Your meeting is under way.")).toBeOnTheScreen();
     expect(screen.queryByText(/appear here once your meeting starts/)).not.toBeOnTheScreen();
+    expect(screen.getByText(/from now on wait for your next meeting/)).toBeOnTheScreen();
   });
 
   it("offers a retry when Kin can't be reached", async () => {
