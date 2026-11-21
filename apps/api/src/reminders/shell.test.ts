@@ -1,0 +1,160 @@
+import { HouseholdId, MemberId } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
+import type { Household } from "../households/core";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import type { ReminderRequest } from "./core";
+import { makeFakePushNotifier } from "./fake-push-notifier";
+import { makeFakeRemindersRepository } from "./fake-reminders-repository";
+import { makeReminders } from "./shell";
+
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+
+const alexAndSam: Household = {
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members: [
+    { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
+    { id: samId, name: "Sam" },
+  ],
+};
+
+const scheduledAt = new Date("2026-11-21T12:00:00.000Z");
+const meetingAt = new Date("2026-11-21T18:00:00.000Z");
+const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+
+const beforeTheMeeting: ReminderRequest = {
+  key: "meeting-soon:2026-11-21",
+  for: { kind: "household" },
+  dueAt: new Date("2026-11-21T17:00:00.000Z"),
+  notification: meetingSoon,
+};
+
+const setUp = () => {
+  const clock = makeFakeClock(scheduledAt);
+  const pushNotifier = makeFakePushNotifier();
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({
+    remindersRepository,
+    pushNotifier,
+    idGenerator: makeFakeIdGenerator(),
+    clock,
+  });
+  return { reminders, clock, pushNotifier, remindersRepository };
+};
+
+describe("dispatchDue", () => {
+  it("delivers a Household's reminder to every Member once its time comes, and only once", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(beforeTheMeeting.dueAt);
+    const report = await reminders.dispatchDue();
+    await reminders.dispatchDue();
+
+    expect(report).toEqual({ expired: 0, deliveries: { sent: 2, "no-devices": 0, "not-sent": 0 } });
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("sends nothing before a reminder is due, and keeps it", async () => {
+    const { reminders, clock, pushNotifier, remindersRepository } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(new Date(beforeTheMeeting.dueAt.getTime() - 1));
+    await reminders.dispatchDue();
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+    expect(await remindersRepository.allFor(alexAndSam.id)).toHaveLength(1);
+  });
+
+  it("delivers a reminder for one Member to that Member alone", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await reminders.schedule(alexAndSam, { ...beforeTheMeeting, for: { kind: "member", memberId: samId } });
+
+    clock.set(meetingAt);
+    await reminders.dispatchDue();
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+  });
+
+  it("drops a reminder more than six hours late without sending it", async () => {
+    const { reminders, clock, pushNotifier, remindersRepository } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(new Date("2026-11-21T23:00:00.001Z"));
+    const report = await reminders.dispatchDue();
+
+    expect(report.expired).toBe(1);
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+
+  it("still reaches the other Members when one can't be reached", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    pushNotifier.cannotReach(alexId);
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(meetingAt);
+    const report = await reminders.dispatchDue();
+
+    expect(report.deliveries).toEqual({ sent: 1, "no-devices": 0, "not-sent": 1 });
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("sends a reminder once when two dispatches run at the same time", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    clock.set(meetingAt);
+    await Promise.all([reminders.dispatchDue(), reminders.dispatchDue()]);
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+});
+
+describe("schedule", () => {
+  it("moves a reminder scheduled again under the same key", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+    const nextDay = new Date("2026-11-22T17:00:00.000Z");
+    await reminders.schedule(alexAndSam, { ...beforeTheMeeting, dueAt: nextDay });
+
+    clock.set(beforeTheMeeting.dueAt);
+    await reminders.dispatchDue();
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    clock.set(nextDay);
+    await reminders.dispatchDue();
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("refuses a Member from outside the Household, and keeps nothing", async () => {
+    const { reminders, remindersRepository } = setUp();
+    const jordanId = MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
+
+    const scheduled = await reminders.schedule(alexAndSam, {
+      ...beforeTheMeeting,
+      for: { kind: "member", memberId: jordanId },
+    });
+
+    expect(scheduled).toEqual({ ok: false, error: "member-not-in-household" });
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});
+
+describe("cancel", () => {
+  it("stops a reminder from being sent", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    await reminders.cancel(alexAndSam, beforeTheMeeting.key);
+    clock.set(meetingAt);
+    await reminders.dispatchDue();
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+  });
+});

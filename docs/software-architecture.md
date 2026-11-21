@@ -1,13 +1,13 @@
 # Software architecture
 
-A map of Kin's layers and a short tour of the code. The modules so far are Households, Sessions (sign-in), Topics (the Topic Inbox), Scheduling (the Meeting Schedule and its calendar invites) and Meetings. The rules behind the layers are in `CLAUDE.md`.
+A map of Kin's layers and a short tour of the code. The modules so far are Households, Sessions (sign-in), Topics (the Topic Inbox), Scheduling (the Meeting Schedule and its calendar invites), Meetings and Reminders. The rules behind the layers are in `CLAUDE.md`.
 
 ## Map
 
-- **Shared types and rules:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `meeting-schedule.ts`, `meeting-schedule-rules.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
-- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`, `scheduling/core.ts`, `scheduling/icalendar.ts`, `scheduling/invite-email.ts`, `meetings/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`, `schedule/core.ts`, `home/core.ts`]
-- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`, `scheduling/shell.ts`, `meetings/shell.ts`]
-- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `scheduling/ports.ts`, `meetings/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
+- **Shared types and rules:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `meeting-schedule.ts`, `meeting-schedule-rules.ts`, `reminders.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
+- **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`, `scheduling/core.ts`, `scheduling/icalendar.ts`, `scheduling/invite-email.ts`, `meetings/core.ts`, `reminders/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`, `schedule/core.ts`, `home/core.ts`]
+- **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`, `scheduling/shell.ts`, `meetings/shell.ts`, `reminders/shell.ts`]
+- **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `scheduling/ports.ts`, `meetings/ports.ts`, `reminders/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
 - **Fakes:** a `fake-*` file beside every port, and a `*.shared-suite.ts` for each repository
 - **Adapters:** `apps/api/src/` → [`households/postgres-households-repository.ts`, `sessions/postgres-sessions-repository.ts`, `topics/postgres-topics-repository.ts`, `scheduling/postgres-meeting-schedules-repository.ts`, `scheduling/azure-calendar-invite-sender.ts`, `meetings/postgres-meetings-repository.ts`, `sessions/apple-identity-verifier.ts`, `sessions/google-identity-verifier.ts`, `sessions/jwt-identity-verifier.ts`, `sessions/identity-verifier-by-provider.ts`, `sessions/crypto-token-generator.ts`, `ids/crypto-id-generator.ts`, `clock/system-clock.ts`, `postgres/`], plus `apps/mobile/src/` → [`api/http-kin-api.ts`, `sign-in/expo-apple-sign-in.tsx`, `sign-in/native-google-sign-in.tsx`, `sign-in/unavailable-sign-in.tsx`, `session/secure-session-store.ts`, `household-data/expo-export-sharer.ts`]
 - **Entry points and composition roots:** `apps/api/src/` → [`http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`, `composition/household-data-owners.ts`], plus `apps/mobile/src/` → [`composition.ts`, `app/_layout.tsx`]
@@ -70,6 +70,21 @@ Every layer imports from here, so these files define the terms the rest of the c
 - **Scheduling shell:** `makeScheduling(deps)`: `getScheduleFor`, `setScheduleFor`, `changeOccurrenceFor`. Each change plans the invites, reserves their recipients in the invite ledger, sends, then saves the schedule and reports the delivery. Over budget it sends nothing and still saves. If the save finds the Household gone (`household-gone`), it sends the cancel the core decides and answers `household-not-set-up`. Changes to single Meetings that the new rule still holds carry over.
 - **Meetings:** `makeMeetings(deps).startUnscheduledMeetingFor` starts a Meeting in progress now, or joins the one already in progress, so two phones starting at once share one (a unique index in Postgres; the fake checks and adds in one step). After a write conflict the shell loads again and asks the core again, so the join is always the core's decision.
 - Both modules find the Household through `HouseholdsRepository.findByIdentity` only, so neither can reach another Household.
+
+### 2b. Reminders
+
+`apps/api/src/reminders/`
+
+Reminders owns every time-based notification, and is the only module that sends through the Push notifier. Other modules schedule through it; it follows whatever instants they give, so it assumes no cadence.
+
+- **Core:**
+  - `reminderFor` turns a request (a caller-chosen `key`, for the Household or one Member, a `dueAt` and the notification's `title` and `body`) into a `Reminder`. A Household reminder goes to every Member; one for a Member outside the Household is `member-not-in-household`. The caller writes the text from the catalog in the Household's language, and Reminders stores it as written.
+  - `remindersDue(reminders, now)` decides what a dispatch does: a reminder whose `dueAt` has come is sent, unless it is more than six hours late, when it expires instead, so a dispatcher that was down doesn't send old reminders out of their time.
+- **Shell:** `makeReminders(deps)`: `schedule(household, request)` (scheduling the same key again replaces the reminder), `cancel(household, key)`, and `dispatchDue()`, which loads the pending reminders, asks the core, takes the due ones from the repository and sends each to each of its Members. Tests move the fake Clock and call `dispatchDue` directly.
+- **Ports:**
+  - `RemindersRepository` (`save`, `cancel`, `pending`, `take`, `allFor`, `deleteFor`), with a shared suite. `take` removes and hands out each reminder only once, so two dispatches at once send it once; a reminder is sent at most once, never retried.
+  - `PushNotifier`: `send(memberId, notification)` answers `sent`, `no-devices` or `not-sent`. The fake keeps an inbox per Member and can be told it cannot reach one.
+- **Household data:** the `reminders` section lists each reminder's key, Members, time and text, soonest first. Reminders keep nothing private to one Member (`privateEntries: "none"`): no reminder may carry Private Topic content.
 
 ### 3. Ports, fakes, shared suites and adapters
 
