@@ -280,6 +280,14 @@ export const describeKinApi = (
         expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({ ok: true, value: saved.schedule });
       });
 
+      it("sends no invite when the same schedule is set again, and leaves the schedule as it was", async () => {
+        const { sessionToken, saved } = await withSchedule();
+
+        const again = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
+
+        expect(again).toEqual({ ok: true, value: { schedule: saved.schedule, invites: "unchanged" } });
+      });
+
       it("refuses a first Meeting more than a year ahead", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);

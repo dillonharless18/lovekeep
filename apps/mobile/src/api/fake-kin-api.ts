@@ -12,6 +12,7 @@ import {
   TopicId,
   type HouseholdView,
   type IdentityProvider,
+  type InviteDelivery,
   type MeetingRecurrence,
   type MeetingScheduleSaved,
   type MeetingView,
@@ -28,6 +29,7 @@ import type { KinApi } from "./ports";
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const schedulesByIdentityToken = new Map<string, MeetingRecurrence>();
+  const invitesHeldByIdentityToken = new Map<string, string>();
   const meetingsInProgressByIdentityToken = new Map<string, MeetingView>();
   const identityTokens = new Map<string, IdentityProvider>();
   const sessions = new Map<string, string>(); // session token → identity token
@@ -75,13 +77,25 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   let troubledDelivery: "not-sent" | "over-budget" | undefined;
-  const saved = (household: HouseholdView, recurrence: MeetingRecurrence): MeetingScheduleSaved => {
-    const hasRecipients = household.members.some(({ email }) => email);
-    return {
-      schedule: toMeetingScheduleView(recurrence, now()),
-      invites: hasRecipients ? (troubledDelivery ?? "sent") : "no-recipients",
-    };
+  const deliveryOf = (identity: string, household: HouseholdView, recurrence: MeetingRecurrence): InviteDelivery => {
+    const recipients = household.members.flatMap(({ name, email }) =>
+      email ? [{ address: email.toLowerCase(), name }] : [],
+    );
+    const invite = JSON.stringify({ recurrence, recipients });
+    if (invitesHeldByIdentityToken.get(identity) === invite) return "unchanged";
+    const delivery = recipients.length === 0 ? "no-recipients" : (troubledDelivery ?? "sent");
+    if (delivery === "sent") invitesHeldByIdentityToken.set(identity, invite);
+    else invitesHeldByIdentityToken.delete(identity);
+    return delivery;
   };
+  const saved = (
+    identity: string,
+    household: HouseholdView,
+    recurrence: MeetingRecurrence,
+  ): MeetingScheduleSaved => ({
+    schedule: toMeetingScheduleView(recurrence, now()),
+    invites: deliveryOf(identity, household, recurrence),
+  });
 
   const api: KinApi = {
     signIn: async ({ provider, identityToken }) => {
@@ -162,6 +176,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const deleted = households.delete(identity);
       topicsBy.delete(identity);
       schedulesByIdentityToken.delete(identity);
+      invitesHeldByIdentityToken.delete(identity);
       meetingsInProgressByIdentityToken.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
       // their sessions ends every Member's. Like the API, it ends them even
@@ -264,7 +279,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const recurrence = setRecurrence({ existing: schedulesByIdentityToken.get(identity), setting, now: now() });
       if (!recurrence.ok) return recurrence;
       schedulesByIdentityToken.set(identity, recurrence.value);
-      return ok(saved(household, recurrence.value));
+      return ok(saved(identity, household, recurrence.value));
     },
 
     changeOccurrence: async (sessionToken, occurrence, change) => {
@@ -276,7 +291,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const changed = changeOccurrence(existing, occurrence, change, now());
       if (!changed.ok) return changed;
       schedulesByIdentityToken.set(identity, changed.value);
-      return ok(saved(household, changed.value));
+      return ok(saved(identity, household, changed.value));
     },
 
     startMeeting: async (sessionToken) => {
