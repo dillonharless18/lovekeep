@@ -334,6 +334,27 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok(meeting);
     },
 
+    recordConsent: async (sessionToken, meetingId) => {
+      const found = householdOf("recordConsent", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const meeting = meetingsInProgressByIdentityToken.get(identity);
+      if (meeting?.id !== meetingId) return err("meeting-not-found");
+      if (meeting.consent) return ok(meeting);
+      const you = household.members.find((member) => member.you);
+      if (!you) throw new Error("A Household set up by an identity has that identity's Member");
+      const consented: MeetingView = {
+        ...meeting,
+        consent: {
+          givenAt: now().toISOString(),
+          recordingMemberId: you.id,
+          members: household.members.map(({ id, name }) => ({ id, name })),
+        },
+      };
+      meetingsInProgressByIdentityToken.set(identity, consented);
+      return ok(consented);
+    },
+
     getAgenda: async (sessionToken) => {
       const found = householdOf("getAgenda", sessionToken);
       if (!found.ok) return found;

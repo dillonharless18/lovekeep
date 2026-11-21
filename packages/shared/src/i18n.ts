@@ -151,6 +151,14 @@ export const translations = {
       noNewTopics: "No topics to show yet.",
       privateHintBefore: "Your private topics appear here once your meeting starts.",
     },
+    consent: {
+      title: "Are you both OK recording?",
+      intro: "Kin records a meeting only when everyone in it agrees. Each of you, confirm for yourself.",
+      memberAgrees: "{{name}} is OK recording this meeting",
+      confirm: "We're OK recording",
+      recorded: "Consent recorded. Recording happens on {{name}}'s phone.",
+      meetingNotFound: "This meeting can't be found. Start it again from home.",
+    },
     importantDates: {
       title: "Important dates",
       intro: "Birthdays, anniversaries and other days you want to plan for.",

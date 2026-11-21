@@ -19,7 +19,11 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      setStart(afterMeetingStarted(await call((api, token) => api.startMeeting(token))));
+      const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
+      setStart(shown);
+      if (shown?.kind === "needs-consent") {
+        router.push({ pathname: "/consent", params: { meeting: shown.meetingId } });
+      }
     } finally {
       setStarting(false);
     }
@@ -39,8 +43,8 @@ export const HomeScreen = () => {
         >
           <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
         </Pressable>
-        {start === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
-        {start === "unreachable" && (
+        {start?.kind === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
+        {start?.kind === "unreachable" && (
           <Text accessibilityRole="alert" style={ui.error}>
             {t("common.unreachable")}
           </Text>

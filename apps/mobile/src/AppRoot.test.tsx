@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
+import ConsentRoute from "./app/consent";
 import { makeFakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
@@ -64,6 +65,7 @@ const renderApp = ({
     household: HouseholdRoute,
     schedule: ScheduleRoute,
     agenda: AgendaRoute,
+    consent: ConsentRoute,
     "your-data": YourDataRoute,
     "important-dates": ImportantDatesRoute,
   });
@@ -653,14 +655,82 @@ describe("the Meeting Schedule", () => {
 });
 
 describe("an unscheduled Meeting", () => {
-  it("starts from home, with no schedule needed", async () => {
+  it("starts from home, with no schedule needed, and asks for Consent", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
 
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
+    expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ status: "in-progress", consent: null });
+  });
+
+  it("says the Meeting has started when its Consent is already recorded", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await api.recordConsent(sessionToken, started.value.id);
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
+
     expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
-    expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ status: "in-progress" });
+  });
+});
+
+describe("Consent", () => {
+  const startFromHome = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
+    await screen.findByText("Are you both OK recording?");
+  };
+  const confirmBoth = async () => {
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Alex is OK recording this meeting" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
+  };
+
+  it("names both Members and is recorded only once each of them confirms", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    const recordConsent = screen.getByRole("button", { name: "We're OK recording" });
+
+    expect(recordConsent).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Alex is OK recording this meeting" }));
+    expect(recordConsent).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
+    await fireEvent.press(recordConsent);
+
+    expect(await screen.findByText("Consent recorded. Recording happens on Alex's phone.")).toBeOnTheScreen();
+    const household = await api.getHousehold(sessionToken);
+    const alex = household.ok ? household.value.members.find((member) => member.you) : undefined;
+    expect(api.meetingInProgress("alex-apple-token")?.consent).toMatchObject({ recordingMemberId: alex?.id });
+  });
+
+  it("can be taken back before it's recorded", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    await confirmBoth();
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
+
+    expect(screen.getByRole("button", { name: "We're OK recording" })).toBeDisabled();
+  });
+
+  it("stays unrecorded when Kin can't be reached, and is recorded on a retry", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    await confirmBoth();
+    api.setUnreachable(new Set(["recordConsent"]));
+
+    await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(api.meetingInProgress("alex-apple-token")?.consent).toBeNull();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+    expect(await screen.findByText("Consent recorded. Recording happens on Alex's phone.")).toBeOnTheScreen();
   });
 });
 

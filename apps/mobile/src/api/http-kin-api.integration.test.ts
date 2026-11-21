@@ -6,7 +6,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, someImportantDateId, someTopicId } from "./kin-api.shared-suite";
+import { describeKinApi, someImportantDateId, someMeetingId, someTopicId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -101,6 +101,7 @@ const callsThatReadA404 = [
   ],
   ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
   ["startMeeting", (api: KinApi) => api.startMeeting("any")],
+  ["recordConsent", (api: KinApi) => api.recordConsent("any", someMeetingId)],
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
   ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
   ["addImportantDate", (api: KinApi) => api.addImportantDate("any", momsBirthday)],

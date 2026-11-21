@@ -1,0 +1,37 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ui } from "./styles";
+
+export const Checkbox = (props: {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onPress: () => void;
+}) => (
+  <Pressable
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked: props.checked }}
+    accessibilityLabel={props.label}
+    onPress={props.onPress}
+    style={styles.row}
+  >
+    <View style={[styles.box, props.checked && styles.checked]}>
+      {props.checked && <Text style={styles.tick}>✓</Text>}
+    </View>
+    <Text style={[ui.body, styles.label]}>{props.label}</Text>
+  </Pressable>
+);
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
+  box: {
+    width: 24,
+    height: 24,
+    borderWidth: 2,
+    borderColor: "#222",
+    borderRadius: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checked: { backgroundColor: "#222" },
+  tick: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  label: { flex: 1 },
+});
