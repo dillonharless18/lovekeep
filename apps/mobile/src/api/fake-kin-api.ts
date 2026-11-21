@@ -147,7 +147,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (changes.members.some(({ id }) => !memberIds.has(id))) {
         return err("member-not-in-household");
       }
-      // Like the HTTP adapter, the fake leaves out the email-owned-by-member rule.
+      // The API's email-owned-by-member rule needs a second linked Member, which
+      // v1 can't create, so the fake leaves it out.
       const edit = (member: MemberView): MemberView => {
         const change = changes.members.find(({ id }) => id === member.id);
         if (!change) return member;
