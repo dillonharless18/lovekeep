@@ -466,6 +466,9 @@ describe("signing in with Google", () => {
 
     expect(await screen.findByText("Sign in didn't work. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
+  });
+});
+
 describe("the Meeting Schedule", () => {
   // The fake API's clock: Sunday, November 1, 2026, 4:30 AM in New York.
   const openSchedule = async () => {
