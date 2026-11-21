@@ -2,11 +2,15 @@ import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {
+  batchesOf,
+  countsOf,
   deliveriesFor,
+  didAnything,
   dispatchReportOf,
   REMINDER_LATENESS_LIMIT_MS,
   reminderFor,
   remindersDue,
+  remindersIncluding,
   toRemindersExport,
   type Reminder,
 } from "./core";
@@ -108,6 +112,29 @@ describe("deliveriesFor", () => {
   });
 });
 
+describe("didAnything", () => {
+  it("is true once a dispatch expired or delivered anything", () => {
+    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 0, "not-sent": 0 } })).toBe(false);
+    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 1, "not-sent": 0 } })).toBe(true);
+  });
+});
+
+describe("countsOf", () => {
+  it("names each count of a dispatch report, and nothing else", () => {
+    expect(countsOf({ expired: 1, deliveries: { sent: 2, "no-devices": 3, "not-sent": 4 } })).toBe(
+      "expired 1, sent 2, no-devices 3, not-sent 4",
+    );
+  });
+});
+
+describe("batchesOf", () => {
+  it("splits items into batches of a size, the last one holding the rest", () => {
+    expect(batchesOf([], 2)).toEqual([]);
+    expect(batchesOf([1, 2, 3, 4], 2)).toEqual([[1, 2], [3, 4]]);
+    expect(batchesOf([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+  });
+});
+
 describe("dispatchReportOf", () => {
   it("counts the reminders expired and each kind of delivery", () => {
     const tooLate = reminderDueAt(new Date("2026-11-20T18:00:00.000Z"));
@@ -116,6 +143,20 @@ describe("dispatchReportOf", () => {
       expired: 1,
       deliveries: { sent: 2, "no-devices": 1, "not-sent": 1 },
     });
+  });
+});
+
+describe("remindersIncluding", () => {
+  it("keeps the reminders that include the viewer's Member, and leaves out another Member's own", () => {
+    const forSam = { ...reminderDueAt(now, "sam"), memberIds: [samId] };
+    const forAlex = { ...reminderDueAt(now, "alex"), memberIds: [alexId] };
+    const alex = { provider: "apple", subject: "apple-alex" } as const;
+
+    expect(remindersIncluding([reminderDueAt(now), forSam, forAlex], alexAndSam, alex)).toEqual([
+      reminderDueAt(now),
+      forAlex,
+    ]);
+    expect(remindersIncluding([forAlex], alexAndSam, { provider: "apple", subject: "apple-jordan" })).toEqual([]);
   });
 });
 

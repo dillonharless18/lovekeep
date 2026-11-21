@@ -4,17 +4,21 @@ import type { Household } from "../households/core";
 import type { HouseholdDataOwner } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import {
+  batchesOf,
   deliveriesFor,
   dispatchReportOf,
   reminderFor,
   remindersDue,
+  remindersIncluding,
   toRemindersExport,
   type DispatchReport,
+  type PushDelivery,
   type ReminderRequest,
 } from "./core";
 import type { PushNotifier, RemindersRepository } from "./ports";
 
 export const DUE_REMINDERS_PER_DISPATCH = 1_000;
+export const REMINDERS_AT_ONCE = 5;
 
 export type RemindersDeps = {
   readonly remindersRepository: RemindersRepository;
@@ -38,22 +42,27 @@ export const makeReminders = (deps: RemindersDeps) => {
 
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 
-    dispatchDue: async (): Promise<DispatchReport> => {
+    dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
       const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);
       const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
-      const taken = await remindersRepository.take(dispatch.send.map((reminder) => reminder.id));
-      const deliveries = await Promise.all(
-        deliveriesFor(taken).map(({ memberId, notification }) => pushNotifier.send(memberId, notification)),
-      );
+      let deliveries: readonly PushDelivery[] = [];
+      for (const batch of batchesOf(dispatch.send, REMINDERS_AT_ONCE)) {
+        if (stopping?.aborted) break;
+        const taken = await remindersRepository.take(batch.map((reminder) => reminder.id));
+        const sent = await Promise.all(
+          deliveriesFor(taken).map(({ memberId, notification }) => pushNotifier.send(memberId, notification)),
+        );
+        deliveries = [...deliveries, ...sent];
+      }
       return dispatchReportOf(expired, deliveries);
     },
 
     householdData: {
       module: "reminders",
       deleteHouseholdData: (household) => remindersRepository.deleteFor(household.id),
-      exportHouseholdData: async (household) =>
-        toRemindersExport(await remindersRepository.allFor(household.id)),
+      exportHouseholdData: async (household, viewer) =>
+        toRemindersExport(remindersIncluding(await remindersRepository.allFor(household.id), household, viewer)),
     } satisfies HouseholdDataOwner,
   };
 };

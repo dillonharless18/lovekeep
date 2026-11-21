@@ -1,5 +1,6 @@
 import { err, MINUTE_MS, ok, type HouseholdId, type JsonValue, type MemberId, type ReminderId, type Result } from "@kin/shared";
-import type { Household } from "../households/core";
+import { isLinkedTo, type Household } from "../households/core";
+import type { Identity } from "../sessions/core";
 
 export type PushNotification = {
   readonly title: string;
@@ -83,8 +84,20 @@ export const deliveriesFor = (reminders: readonly Reminder[]): readonly PushDeli
     reminder.memberIds.map((memberId) => ({ memberId, notification: reminder.notification })),
   );
 
+export const batchesOf = <T>(items: readonly T[], size: number): readonly (readonly T[])[] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
 export const soonestFirst = (reminders: readonly Reminder[]): readonly Reminder[] =>
   reminders.toSorted((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
+
+export const remindersIncluding = (
+  reminders: readonly Reminder[],
+  household: Household,
+  viewer: Identity,
+): readonly Reminder[] => {
+  const member = household.members.find((each) => isLinkedTo(each, viewer));
+  return reminders.filter((reminder) => member !== undefined && reminder.memberIds.includes(member.id));
+};
 
 export const toRemindersExport = (reminders: readonly Reminder[]): JsonValue =>
   soonestFirst(reminders).map((reminder) => ({
@@ -106,3 +119,9 @@ export const dispatchReportOf = (
     "not-sent": deliveries.filter((delivery) => delivery === "not-sent").length,
   },
 });
+
+export const didAnything = ({ expired, deliveries }: DispatchReport) =>
+  expired + deliveries.sent + deliveries["no-devices"] + deliveries["not-sent"] > 0;
+
+export const countsOf = ({ expired, deliveries }: DispatchReport) =>
+  `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;

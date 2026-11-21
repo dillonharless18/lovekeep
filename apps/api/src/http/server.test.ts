@@ -21,6 +21,9 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
@@ -85,13 +88,15 @@ const makeTestServer = (
     clock,
   });
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({ remindersRepository, pushNotifier: makeFakePushNotifier(), idGenerator, clock });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders }),
     }),
     topics,
     scheduling,
@@ -107,7 +112,16 @@ const makeTestServer = (
     return { authorization: `Bearer ${SignInResponse.parse(response.json()).sessionToken}` };
   };
 
-  return { server, signIn, calendars, meetingSchedulesRepository, meetingsRepository };
+  return {
+    server,
+    signIn,
+    calendars,
+    meetingSchedulesRepository,
+    meetingsRepository,
+    householdsRepository,
+    reminders,
+    remindersRepository,
+  };
 };
 
 type TestServer = ReturnType<typeof makeTestServer>["server"];
@@ -649,7 +663,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { topics: [], meetingSchedule: null, meetings: [] },
+        sections: { reminders: [], topics: [], meetingSchedule: null, meetings: [] },
       });
     });
 
@@ -1136,5 +1150,50 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
     expect(await test.meetingsRepository.allFor(householdId)).toEqual([]);
     await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
     expect(calendars.calendarOf("alex@example.com")).toEqual([]);
+  });
+});
+
+describe("reminders in deletion and export", () => {
+  const scheduleMeetingReminder = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+    const household = await test.householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    if (!household) throw new Error("Alex's Household wasn't set up");
+    const scheduled = await test.reminders.schedule(household, {
+      key: "meeting-soon:2026-11-03",
+      for: { kind: "household" },
+      dueAt: new Date("2026-11-03T23:00:00.000Z"),
+      notification: { title: "Kin", body: "Your meeting starts in an hour." },
+    });
+    expect(scheduled).toEqual({ ok: true, value: undefined });
+    return household;
+  };
+
+  it("exports the Household's reminders", async () => {
+    const test = await alexAndSamSignedIn();
+    const household = await scheduleMeetingReminder(test);
+
+    const exported = HouseholdExport.parse(
+      (await test.server.inject({ method: "GET", url: "/household/export", headers: test.headers })).json(),
+    );
+
+    expect(exported.sections.reminders).toEqual([
+      {
+        key: "meeting-soon:2026-11-03",
+        memberIds: household.members.map((member) => member.id),
+        dueAt: "2026-11-03T23:00:00.000Z",
+        title: "Kin",
+        body: "Your meeting starts in an hour.",
+      },
+    ]);
+  });
+
+  it("deletes them with the Household", async () => {
+    const test = await alexAndSamSignedIn();
+    await scheduleMeetingReminder(test);
+    expect(await test.remindersRepository.allFor(test.householdId)).toHaveLength(1);
+
+    const deleted = await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(await test.remindersRepository.allFor(test.householdId)).toEqual([]);
   });
 });

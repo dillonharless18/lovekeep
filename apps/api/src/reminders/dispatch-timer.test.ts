@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "./dispatch-timer";
+import { makeFakePushNotifier } from "./fake-push-notifier";
+import { makeFakeRemindersRepository } from "./fake-reminders-repository";
+import { alexAndSam } from "./reminders-repository.shared-suite";
+import { makeReminders, REMINDERS_AT_ONCE } from "./shell";
+
+const [, { id: samId }] = alexAndSam.members;
+const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+const dueAt = new Date("2026-11-21T17:00:00.000Z");
+
+const setUp = async (clockAt = new Date("2026-11-21T16:59:30.000Z")) => {
+  const clock = makeFakeClock(clockAt);
+  const pushNotifier = makeFakePushNotifier();
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator: makeFakeIdGenerator(), clock });
+  await reminders.schedule(alexAndSam, { key: "meeting-soon", for: { kind: "household" }, dueAt, notification: meetingSoon });
+  return { reminders, clock, pushNotifier, remindersRepository };
+};
+
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+};
+
+// Spies: the log is where the timer reports each dispatch, and it stays out of the test output.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("startDispatchingReminders", () => {
+  it("dispatches the due reminders every interval, and logs only the report's counts", async () => {
+    const { reminders, clock, pushNotifier } = await setUp();
+    const stop = startDispatchingReminders(reminders);
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+    expect(console.log).not.toHaveBeenCalled();
+
+    clock.set(dueAt);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(console.log).toHaveBeenCalledWith("Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0");
+    await stop();
+  });
+
+  it("dispatches nothing once stopped", async () => {
+    const { reminders, clock, pushNotifier } = await setUp();
+    const stop = startDispatchingReminders(reminders);
+
+    await stop();
+    clock.set(dueAt);
+    await vi.advanceTimersByTimeAsync(2 * DISPATCH_INTERVAL_MS);
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+  });
+
+  it("carries on after a dispatch fails, logging only the error's name", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    const failure = Promise.reject(new TypeError("connection to Postgres lost: kin-db.internal"));
+    failure.catch(() => {});
+    remindersRepository.nextPendingWaitsFor(failure);
+    const stop = startDispatchingReminders(reminders);
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    expect(console.error).toHaveBeenCalledWith("Reminder dispatch failed: TypeError");
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    await stop();
+  });
+
+  it("starts no dispatch while one is still running", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    const slow = gate();
+    remindersRepository.nextPendingWaitsFor(slow.opened);
+    const stop = startDispatchingReminders(reminders);
+
+    await vi.advanceTimersByTimeAsync(2 * DISPATCH_INTERVAL_MS);
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    slow.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    await stop();
+  });
+
+  it("stops after the batch under way has delivered, and leaves the rest", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
+    for (let i = 0; i < REMINDERS_AT_ONCE; i++) {
+      await reminders.schedule(alexAndSam, { key: `reminder-${i}`, for: { kind: "household" }, dueAt, notification: meetingSoon });
+    }
+    const release = pushNotifier.holdSends();
+    const stop = startDispatchingReminders(reminders);
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    let stopped = false;
+    const stopping = stop().then(() => {
+      stopped = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    release();
+    await stopping;
+    expect(pushNotifier.inboxOf(samId)).toHaveLength(REMINDERS_AT_ONCE);
+    expect(await remindersRepository.allFor(alexAndSam.id)).toHaveLength(1);
+  });
+});

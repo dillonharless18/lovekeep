@@ -1,6 +1,6 @@
 import type { MemberId } from "@kin/shared";
 import { z } from "zod";
-import type { PushDelivery, PushNotification } from "./core";
+import { batchesOf, type PushDelivery, type PushNotification } from "./core";
 import type { PushNotifier } from "./ports";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -33,9 +33,6 @@ const notSent = (code: string): PushDelivery => {
   return "not-sent";
 };
 
-const inChunks = <T>(items: readonly T[], size: number): readonly (readonly T[])[] =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
-
 export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifier => {
   const fetchFrom = config.fetch ?? fetch;
   const timeoutMs = config.timeoutMs ?? SEND_TIMEOUT_MS;
@@ -64,7 +61,7 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
 
   const deliver = async (devices: readonly string[], notification: PushNotification): Promise<PushDelivery> => {
     const tickets = (
-      await Promise.all(inChunks(devices, MESSAGES_PER_REQUEST).map((chunk) => ticketsFor(chunk, notification)))
+      await Promise.all(batchesOf(devices, MESSAGES_PER_REQUEST).map((chunk) => ticketsFor(chunk, notification)))
     ).flatMap(({ data }) => data);
     if (tickets.some((ticket) => ticket.status === "ok")) return "sent";
     const [refusal] = tickets.flatMap((ticket) => (ticket.status === "error" ? [ticket.details?.error] : []));
