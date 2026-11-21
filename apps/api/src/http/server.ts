@@ -12,6 +12,7 @@ import {
   MeetingScheduleSaved,
   MeetingScheduleSetting,
   MeetingScheduleView,
+  MeetingId,
   MeetingView,
   OccurrenceChange,
   SignInRequest,
@@ -88,6 +89,8 @@ const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccur
 };
 
 const OccurrenceParams = z.object({ occurrence: LocalDate });
+
+const MeetingParams = z.object({ id: MeetingId });
 
 const importantDateStatus: Readonly<
   Record<ImportantDateErrors[keyof ImportantDateErrors], number>
@@ -283,6 +286,15 @@ export const buildServer = (
       const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
+    });
+
+    signedIn.put("/meetings/:id/consent", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return MeetingView.parse(result.value);
     });
 
     signedIn.get("/important-dates", async (request, reply) => {

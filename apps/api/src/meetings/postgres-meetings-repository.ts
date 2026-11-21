@@ -1,7 +1,7 @@
-import { err, HouseholdId, MeetingId, ok } from "@kin/shared";
+import { ConsentView, err, HouseholdId, MeetingId, ok } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import type { Meeting } from "./core";
+import { toConsentView, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
@@ -14,14 +14,20 @@ const isAnotherInProgress = (error: unknown) =>
   "constraint" in error &&
   error.constraint === "meetings_one_in_progress_key";
 
+const toConsent = (stored: object): Consent => {
+  const view = ConsentView.parse(stored);
+  return { ...view, givenAt: new Date(view.givenAt) };
+};
+
 const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
   if (row.status !== "in-progress") throw new Error(`Unknown Meeting status: ${row.status}`);
-  return {
+  const meeting: Meeting = {
     id: MeetingId.parse(row.id),
     householdId: HouseholdId.parse(row.household_id),
     status: row.status,
     startedAt: row.started_at,
   };
+  return row.consent ? { ...meeting, consent: toConsent(row.consent) } : meeting;
 };
 
 export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRepository => ({
@@ -51,6 +57,29 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       if (isAnotherInProgress(error)) return err("meeting-in-progress");
       throw error;
     }
+  },
+
+  find: async (householdId, meetingId) => {
+    const row = await db
+      .selectFrom("meetings")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .executeTakeFirst();
+    return row ? toMeeting(row) : undefined;
+  },
+
+  addConsent: async (meetingId, consent) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ consent: JSON.stringify(toConsentView(consent)) })
+      .where("id", "=", meetingId)
+      .where("consent", "is", null)
+      .executeTakeFirst();
+    if (updated.numUpdatedRows > 0n) return ok(undefined);
+    const stored = await db.selectFrom("meetings").select("id").where("id", "=", meetingId).executeTakeFirst();
+    if (!stored) throw new Error("Consent recorded for a Meeting that isn't stored");
+    return err("consent-already-recorded");
   },
 
   allFor: async (householdId) =>

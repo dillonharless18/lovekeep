@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MemberId } from "./households";
 
 export const WEEKDAYS = [
   "sunday",
@@ -141,13 +142,22 @@ export type MeetingScheduleErrors = {
 export const MeetingId = z.uuid().brand<"MeetingId">();
 export type MeetingId = z.infer<typeof MeetingId>;
 
+export const ConsentView = z.object({
+  givenAt: z.iso.datetime(),
+  recordingMemberId: MemberId,
+  members: z.array(z.object({ id: MemberId, name: z.string() })),
+});
+export type ConsentView = z.infer<typeof ConsentView>;
+
 export const MeetingView = z.object({
   id: MeetingId,
   status: z.enum(["in-progress"]),
   startedAt: z.iso.datetime(),
+  consent: ConsentView.nullable(),
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
 export type MeetingErrors = {
   readonly start: "household-not-set-up";
+  readonly recordConsent: "household-not-set-up" | "meeting-not-found";
 };

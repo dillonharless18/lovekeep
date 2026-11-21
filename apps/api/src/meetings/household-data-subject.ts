@@ -28,8 +28,11 @@ export const meetingsOwnerSubject = (repositories: {
     privateEntries: "none",
     keepDataFor: async (household) => {
       await householdsRepository.create(household);
-      const started = await meetings.startUnscheduledMeetingFor(signedInMemberOf(household));
+      const signedIn = signedInMemberOf(household);
+      const started = await meetings.startUnscheduledMeetingFor(signedIn);
       if (!started.ok) throw new Error(started.error);
+      const consented = await meetings.recordConsentFor(signedIn, started.value.meeting.id);
+      if (!consented.ok) throw new Error(consented.error);
     },
     holdsDataFor: async (household) => (await meetingsRepository.allFor(household.id)).length > 0,
   };

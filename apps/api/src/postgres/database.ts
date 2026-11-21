@@ -8,6 +8,7 @@ import * as meetingScheduleAndMeetings from "./migrations/202611201200-meeting-s
 import * as topics from "./migrations/202611201206-topics";
 import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
+import * as meetingConsent from "./migrations/202611211415-meeting-consent";
 
 export type Database = {
   households: { id: string; language: string };
@@ -66,6 +67,7 @@ export type Database = {
     household_id: string;
     status: string;
     started_at: Date;
+    consent: JSONColumnType<object, string, string> | null;
   };
   reminders: {
     id: string;
@@ -93,6 +95,7 @@ export const migrations: Record<string, Migration> = {
   "202611201206-topics": topics,
   "202611211147-reminders": reminders,
   "202611211150-important-dates": importantDates,
+  "202611211415-meeting-consent": meetingConsent,
 };
 
 export const makeMigrator = (
