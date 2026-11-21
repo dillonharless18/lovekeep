@@ -1,4 +1,5 @@
 import {
+  AgendaView,
   EXPORTS_PER_MINUTE,
   HouseholdExport,
   HouseholdId,
@@ -14,6 +15,7 @@ import {
   type IdentityProvider,
 } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
+import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -71,9 +73,10 @@ const makeTestServer = (
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
   const meetingsRepository = makeFakeMeetingsRepository();
+  const topicsRepository = makeFakeTopicsRepository();
   const topics = makeTopics({
     householdsRepository,
-    topicsRepository: makeFakeTopicsRepository(),
+    topicsRepository,
     meetingsRepository,
     idGenerator,
     clock,
@@ -101,6 +104,7 @@ const makeTestServer = (
     topics,
     scheduling,
     meetings,
+    agenda: makeAgenda({ householdsRepository, topicsRepository, meetingsRepository, meetingSchedulesRepository, clock }),
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -1110,6 +1114,36 @@ describe("POST /meetings", () => {
     const { server, signIn } = makeTestServer();
 
     const response = await server.inject({ method: "POST", url: "/meetings", headers: await signIn("alex-apple-token") });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+});
+
+describe("GET /agenda", () => {
+  it("previews the next Meeting with the inbox's Topics", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+    await server.inject({ method: "POST", url: "/topics", headers, payload: { text: "Plan a weekend away", private: false } });
+
+    const response = await server.inject({ method: "GET", url: "/agenda", headers });
+
+    expect(response.statusCode).toBe(200);
+    const agenda = AgendaView.parse(response.json());
+    expect(agenda.meeting).toEqual({
+      kind: "scheduled",
+      startsAt: "2026-11-04T00:00:00.000Z",
+      timeZone: "America/New_York",
+    });
+    expect(agenda.sections).toEqual([
+      { kind: "new-topics", topics: [expect.objectContaining({ text: "Plan a weekend away" })] },
+    ]);
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({ method: "GET", url: "/agenda", headers: await signIn("alex-apple-token") });
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({ error: "household-not-set-up" });

@@ -1,3 +1,4 @@
+import { makeAgenda } from "../agenda/shell";
 import { systemClock } from "../clock/system-clock";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
@@ -47,9 +48,10 @@ export const composeWithPostgres = async (config: {
   const householdsRepository = makePostgresHouseholdsRepository(db);
   const idGenerator = makeCryptoIdGenerator();
   const clock = systemClock;
+  const meetingSchedulesRepository = makePostgresMeetingSchedulesRepository(db);
   const scheduling = makeScheduling({
     householdsRepository,
-    meetingSchedulesRepository: makePostgresMeetingSchedulesRepository(db),
+    meetingSchedulesRepository,
     calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
     inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
     clock,
@@ -62,10 +64,11 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
+  const topicsRepository = makePostgresTopicsRepository(db);
   const topics = makeTopics({
     householdsRepository,
     meetingsRepository,
-    topicsRepository: makePostgresTopicsRepository(db),
+    topicsRepository,
     idGenerator,
     clock,
   });
@@ -91,5 +94,12 @@ export const composeWithPostgres = async (config: {
     scheduling,
     meetings,
     reminders,
+    agenda: makeAgenda({
+      householdsRepository,
+      topicsRepository,
+      meetingsRepository,
+      meetingSchedulesRepository,
+      clock,
+    }),
   };
 };

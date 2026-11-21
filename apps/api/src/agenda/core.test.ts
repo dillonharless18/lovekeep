@@ -1,0 +1,160 @@
+import { HouseholdId, MeetingId, MemberId, TopicId } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import type { Meeting } from "../meetings/core";
+import { recurrenceOf } from "../scheduling/recurrence-for-tests";
+import type { Topic } from "../topics/core";
+import { buildAgenda } from "./core";
+
+const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+
+const fridayMorning = new Date("2026-11-20T09:30:00.000Z");
+const addedAt = new Date("2026-11-18T19:00:00.000Z");
+
+const topic = (n: number, fields: Partial<Topic>): Topic => ({
+  id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
+  author: alex,
+  text: `Topic ${n}`,
+  private: false,
+  position: n,
+  addedAt,
+  ...fields,
+});
+
+const weekendAway = topic(1, { text: "Plan a weekend away" });
+const daycare = topic(2, { text: "Daycare costs", author: sam });
+const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: sam, private: true });
+const alexsWorry = topic(4, { text: "Feeling stretched at work", private: true });
+const inbox = [daycare, samsSurprise, alexsWorry, weekendAway];
+
+const sundayEvenings = recurrenceOf(
+  {
+    cadence: { kind: "every-n-weeks", interval: 1, weekday: "sunday" },
+    time: "19:00",
+    timeZone: "America/New_York",
+    startsOn: "2026-11-22",
+  },
+  fridayMorning,
+);
+
+const inProgress: Meeting = {
+  id: MeetingId.parse("7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"),
+  householdId,
+  status: "in-progress",
+  startedAt: new Date("2026-11-20T09:00:00.000Z"),
+};
+
+const newTopicTexts = (agenda: ReturnType<typeof buildAgenda>) =>
+  agenda.sections.flatMap((section) =>
+    section.kind === "new-topics" ? section.topics.map(({ text }) => text) : [],
+  );
+
+describe("buildAgenda", () => {
+  it("previews the next scheduled Meeting with the inbox's Topics, in order, as new Topics", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [daycare, weekendAway],
+      inProgress: undefined,
+      recurrence: sundayEvenings,
+      now: fridayMorning,
+    });
+
+    expect(agenda).toEqual({
+      meeting: { kind: "scheduled", startsAt: "2026-11-23T00:00:00.000Z", timeZone: "America/New_York" },
+      sections: [
+        {
+          kind: "new-topics",
+          topics: [
+            { id: weekendAway.id, text: "Plan a weekend away", private: false, author: alex },
+            { id: daycare.id, text: "Daycare costs", private: false, author: sam },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("leaves out the other Member's Private Topics before the Meeting starts, without a trace", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: inbox,
+      inProgress: undefined,
+      recurrence: sundayEvenings,
+      now: fridayMorning,
+    });
+
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Feeling stretched at work"]);
+    expect(JSON.stringify(agenda)).not.toContain(samsSurprise.id);
+  });
+
+  it("leaves off the other Member's Private Topic added after the Meeting started", () => {
+    const addedDuring = topic(5, {
+      text: "Next week's worry",
+      author: sam,
+      private: true,
+      addedAt: new Date("2026-11-20T09:15:00.000Z"),
+    });
+
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [weekendAway, addedDuring],
+      inProgress,
+      recurrence: sundayEvenings,
+      now: fridayMorning,
+    });
+
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("shows every Member's Private Topics added before the Meeting started once it's in progress", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: inbox,
+      inProgress,
+      recurrence: sundayEvenings,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toEqual({ kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" });
+    expect(newTopicTexts(agenda)).toEqual([
+      "Plan a weekend away",
+      "Daycare costs",
+      "Alex's birthday surprise",
+      "Feeling stretched at work",
+    ]);
+  });
+
+  it("previews an unscheduled next Meeting without a Meeting Schedule", () => {
+    const agenda = buildAgenda({
+      member: sam,
+      topics: inbox,
+      inProgress: undefined,
+      recurrence: undefined,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toEqual({ kind: "unscheduled" });
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Alex's birthday surprise"]);
+  });
+
+  it("previews the Meeting after a skipped one", () => {
+    const skipped = {
+      ...sundayEvenings,
+      changes: [{ kind: "skipped" as const, occurrence: "2026-11-22" }],
+    };
+
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [],
+      inProgress: undefined,
+      recurrence: skipped,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toEqual({
+      kind: "scheduled",
+      startsAt: "2026-11-30T00:00:00.000Z",
+      timeZone: "America/New_York",
+    });
+  });
+});

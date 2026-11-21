@@ -1,4 +1,5 @@
 import {
+  AgendaView,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
   HouseholdExport,
@@ -25,6 +26,7 @@ import {
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
+import type { Agenda } from "../agenda/shell";
 import type { Households } from "../households/shell";
 import type { Meetings } from "../meetings/shell";
 import type { Scheduling } from "../scheduling/shell";
@@ -38,6 +40,7 @@ export type ServerDeps = {
   readonly topics: Topics;
   readonly scheduling: Scheduling;
   readonly meetings: Meetings;
+  readonly agenda: Agenda;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -220,6 +223,12 @@ export const buildServer = (
       const result = await deps.topics.removeTopicFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });
       return reply.code(204).send();
+    });
+
+    signedIn.get("/agenda", async (request, reply) => {
+      const result = await deps.agenda.previewAgendaFor(identityOf(request));
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return AgendaView.parse(result.value);
     });
 
     signedIn.get("/meeting-schedule", async (request, reply) => {
