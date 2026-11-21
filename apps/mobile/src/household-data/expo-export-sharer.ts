@@ -4,8 +4,6 @@ import * as Sharing from "expo-sharing";
 import { isExportFileName } from "./core";
 import type { ExportSharer } from "./ports";
 
-// Deletes a file if it's still there, quietly: a copy that can't be removed
-// now is removed by the next clearLeftovers.
 const removeQuietly = (file: File) => {
   try {
     if (file.exists) file.delete();
@@ -14,17 +12,14 @@ const removeQuietly = (file: File) => {
   }
 };
 
-// Exports an earlier share didn't get to delete, if the app was killed
-// mid-share, say. Nothing else in the cache is touched.
 const clearLeftovers = () => {
   for (const entry of Paths.cache.list()) {
     if (entry instanceof File && isExportFileName(entry.name)) removeQuietly(entry);
   }
 };
 
-// Writes the file to the app's cache, opens the iOS share sheet on it, then
-// deletes it once the sheet closes: the export holds everything about the
-// Household, so no copy stays behind unless the person saves one.
+// The export holds everything about the Household, so no copy stays behind
+// unless the person saves one.
 export const expoExportSharer: ExportSharer = {
   share: async ({ name, contents }) => {
     if (!(await Sharing.isAvailableAsync())) return err("share-failed");

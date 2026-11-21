@@ -17,17 +17,14 @@ export type HouseholdFormValues = {
   readonly language: Language;
 };
 
-// Catalog keys for what the form tells the person when it can't save.
 export type HouseholdFormProblem =
   | "household.namesRequired"
   | "household.nameTooLong"
   | "household.emailInvalid"
   | "common.unreachable";
 
-// A Household of two partners, as the signed-in viewer sees it.
 export type YouAndPartner = { readonly you: MemberView; readonly partner: MemberView };
 
-// The parts of a validation issue the form needs.
 type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
 
 const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
@@ -38,7 +35,6 @@ const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
 
 const isBlank = (text: string) => text.trim() === "";
 
-// The form serves you and a partner, the one other Member.
 export const setupFrom = (values: HouseholdFormValues): Result<HouseholdSetup, HouseholdFormProblem> => {
   const setup = HouseholdSetup.safeParse({
     yourName: values.yourName,
@@ -76,9 +72,6 @@ export const changesFrom = (
   return changes.success ? ok(changes.data) : err(problemWith(changes.error.issues));
 };
 
-// The Household as these screens show it: you and your partner. A Household
-// of anything other than you plus one other Member means the API sent
-// something these screens can't make sense of, so they fail loudly.
 export const youAndPartner = (household: HouseholdView): YouAndPartner => {
   const [you, ...others] = household.members.filter((member) => member.you);
   if (!you || others.length > 0) throw new Error("Exactly one Member must be you");

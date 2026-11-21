@@ -8,9 +8,6 @@ import { ui } from "./ui/styles";
 
 export type { Deps };
 
-// Which screens exist depends on where the session stands. A screen that
-// isn't available sends people to where they belong: onboarding when signed
-// out, setup before the Household exists, home after.
 const redirectFor = {
   "signed-out": "/onboarding",
   "needs-setup": "/setup",

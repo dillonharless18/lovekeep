@@ -1,7 +1,6 @@
 import { StyleSheet } from "react-native";
 
 export const colors = {
-  // Errors, and actions that can't be undone, such as deleting everything.
   destructive: "#b00020",
 } as const;
 

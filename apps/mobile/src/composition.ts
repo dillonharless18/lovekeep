@@ -19,10 +19,8 @@ const apiUrl =
   process.env.EXPO_PUBLIC_API_URL ??
   `http://${devServerHost ?? "localhost"}:3000`;
 
-// Google sign-in is offered only where it can work: a development or
-// production build for iOS (the beta's platform) with Kin's Google iOS client
-// configured. Expo Go lacks the native module, and requiring the adapter
-// there would throw, so it's required only past these checks.
+// Expo Go lacks Google's native module, and requiring the adapter there
+// would throw, so it's required only past these checks.
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const nativeGoogleSignIn = (): ProviderSignIn => {
   if (!googleIosClientId || Platform.OS !== "ios" || isRunningInExpoGo()) {
@@ -33,8 +31,6 @@ const nativeGoogleSignIn = (): ProviderSignIn => {
   return makeNativeGoogleSignIn({ iosClientId: googleIosClientId });
 };
 
-// EXPO_PUBLIC_FAKE_SIGN_IN=1 skips Apple and Google and signs in with the
-// tokens the all-fakes backend accepts, for simulators and local development.
 const signInWith: Deps["signInWith"] =
   process.env.EXPO_PUBLIC_FAKE_SIGN_IN === "1"
     ? {

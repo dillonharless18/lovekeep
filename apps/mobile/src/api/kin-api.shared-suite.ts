@@ -8,12 +8,8 @@ import {
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
-// The single description of how any KinApi behaves. Runs against the
-// in-memory fake (fast suite) and against the HTTP adapter talking to the real
-// API on fakes (integration suite), so the fake can't drift from the API.
 export type KinApiSubject = {
   readonly api: KinApi;
-  // An identity token this API accepts from each provider.
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
 };
@@ -118,7 +114,6 @@ export const describeKinApi = (
       });
     });
 
-    // Sets up Alex and Sam's Household, returning its Members.
     const setUpAlexAndSam = async (sessionToken: string) => {
       const created = await subject.api.setUpHousehold(sessionToken, alexAndSam);
       if (!created.ok) throw new Error(`setup failed: ${created.error}`);

@@ -32,8 +32,6 @@ const alexSignsIn = makeFakeSignIn("apple", {
 });
 const googleUnavailable = makeFakeSignIn("google", { available: false });
 
-// Unless a test says otherwise, Alex signs in with Apple, Google isn't on
-// offer, and the share sheet is faked (a test can bring its own fake to read).
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
   deviceTimeZone = () => "America/New_York",
@@ -69,7 +67,6 @@ const apiKnowingAlex = () => {
   return api;
 };
 
-// A returning user's device: signed in, and optionally with a Household.
 const signedInDevice = async (options: { withHousehold: boolean }) => {
   const api = apiKnowingAlex();
   const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
@@ -93,7 +90,6 @@ describe("a new user", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
 
-    // Apple shared the name on this first sign-in, so it's filled in.
     expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText("Your email (optional)"), "alex@example.com");
     await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");

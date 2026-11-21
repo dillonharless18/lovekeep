@@ -30,8 +30,6 @@ const knownErrorIn = async <E extends string>(
   }
 };
 
-// Sends a request. Any network failure becomes "unreachable"; a known error
-// status becomes its error, and any other failure status "unreachable".
 const send = async <E extends string>(
   url: string,
   init: RequestInit,
@@ -47,8 +45,6 @@ const send = async <E extends string>(
   }
 };
 
-// Sends a request and parses a successful body with the shared schema. A body
-// that isn't JSON, or doesn't match, becomes "unreachable".
 const request = async <T, E extends string>(
   url: string,
   init: RequestInit,
@@ -78,6 +74,12 @@ const withSession = (sessionToken: string): RequestInit => ({
   headers: { authorization: `Bearer ${sessionToken}` },
 });
 
+// No content-type: the API refuses a JSON content-type with an empty body.
+const withoutBody = (method: string, sessionToken: string): RequestInit => ({
+  ...withSession(sessionToken),
+  method,
+});
+
 export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   signIn: (signInRequest) =>
     request(`${baseUrl}/sessions`, withJsonBody("POST", signInRequest), SignInResponse, {
@@ -101,15 +103,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
       422: "member-not-in-household",
-      // 403 email-owned-by-member needs a second linked Member, which arrives
-      // with v2's partner invite, along with a shared-suite case for it.
     }),
 
-  // 204 with no body. No content-type either: the API refuses an empty JSON body.
   deleteHousehold: async (sessionToken) => {
     const sent = await send(
       `${baseUrl}/household`,
-      { ...withSession(sessionToken), method: "DELETE" },
+      withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: "household-not-set-up" },
     );
     return sent.ok ? ok(undefined) : sent;
@@ -146,11 +145,10 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  // 204 with no body, so no content-type either.
   removeTopic: async (sessionToken, id) => {
     const sent = await send(
       `${baseUrl}/topics/${encodeURIComponent(id)}`,
-      { ...withSession(sessionToken), method: "DELETE" },
+      withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: ["household-not-set-up", "topic-not-found"] },
     );
     return sent.ok ? ok(undefined) : sent;
@@ -189,9 +187,8 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  // The API refuses a JSON content-type with an empty body.
   startMeeting: (sessionToken) =>
-    request(`${baseUrl}/meetings`, { ...withSession(sessionToken), method: "POST" }, MeetingView, {
+    request(`${baseUrl}/meetings`, withoutBody("POST", sessionToken), MeetingView, {
       401: "signed-out",
       404: "household-not-set-up",
     }),

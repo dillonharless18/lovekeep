@@ -56,8 +56,6 @@ export type KinApi = {
     sessionToken: string,
     changes: HouseholdChanges,
   ) => Promise<Result<HouseholdView, UpdateHouseholdError>>;
-  // Deletes the Household and all its data for real, and ends every session
-  // of its Members, this one included.
   readonly deleteHousehold: (
     sessionToken: string,
   ) => Promise<Result<void, DeleteHouseholdError>>;

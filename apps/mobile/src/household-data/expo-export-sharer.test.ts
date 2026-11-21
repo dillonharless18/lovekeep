@@ -1,10 +1,8 @@
 import { expoExportSharer } from "./expo-export-sharer";
 import type * as InMemoryExpoModules from "./in-memory-expo-modules";
 
-// Module mocks, justified: expo-file-system and expo-sharing are native and
-// can't run under Jest. Both are replaced by in-memory stand-ins that keep
-// state, and the tests assert on that state (what the cache holds, what was
-// shared), not on calls. Jest hoists these above the imports.
+// Module mocks: expo-file-system and expo-sharing are native and can't run
+// under Jest. The stand-ins keep state, and the tests assert on that state.
 jest.mock("expo-file-system", () => jest.requireActual("./in-memory-expo-modules").fileSystem);
 jest.mock("expo-sharing", () => jest.requireActual("./in-memory-expo-modules").sharing);
 

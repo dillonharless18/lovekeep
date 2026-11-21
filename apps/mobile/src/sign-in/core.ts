@@ -4,13 +4,9 @@ import type { IdentityProvider } from "@kin/shared";
 // prominent than other sign-in buttons.
 const DISPLAY_ORDER: readonly IdentityProvider[] = ["apple", "google"];
 
-// Which sign-in buttons the screen shows, in order.
 export type SignInOffer =
-  // Still asking the device which providers it can use.
   | { readonly kind: "checking" }
   | { readonly kind: "offer"; readonly providers: readonly IdentityProvider[] }
-  // Nothing can be offered: Apple isn't available, and Google is never
-  // offered without it.
   | { readonly kind: "none" };
 
 export const providersToOffer = (

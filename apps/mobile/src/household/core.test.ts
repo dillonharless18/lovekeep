@@ -145,8 +145,6 @@ describe("youAndPartner", () => {
     expect(youAndPartner(householdOf(alex, sam))).toEqual({ you: sam, partner: alex });
   });
 
-  // These screens serve a Household of you and a partner. Any other Household means
-  // the API sent something unexpected, so they fail loudly.
   it.each([
     ["neither Member is marked you", householdOf(member("Alex", false), member("Sam", false))],
     ["both Members are marked you", householdOf(member("Alex", true), member("Sam", true))],
