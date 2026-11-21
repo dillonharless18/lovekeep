@@ -2,8 +2,7 @@ import { Platform } from "react-native";
 import { expoPushRegistration } from "./expo-push-registration";
 import type * as StandInNotifications from "./stand-in-notifications";
 
-// A module mock: expo-notifications is native and can't run under Jest. The
-// stand-in keeps state, and the tests assert on that state.
+// A module mock: expo-notifications is native and can't run under Jest; the stand-in keeps state the tests assert on.
 jest.mock("expo-notifications", () => jest.requireActual("./stand-in-notifications").notifications);
 
 const { standIn } = jest.requireActual<typeof StandInNotifications>("./stand-in-notifications");
@@ -53,6 +52,24 @@ describe("expoPushRegistration", () => {
     standIn.issuesToken(issued);
 
     expect(await expoPushRegistration.deviceToken("Reminders")).toEqual({ ok: false, error: "unavailable" });
+  });
+
+  it.each([
+    ["granted", { ok: true, value: "ExponentPushToken[this-phone]" }],
+    ["undetermined", { ok: false, error: "not-allowed" }],
+    ["denied", { ok: false, error: "not-allowed" }],
+  ] as const)("hands over the token only if allowed, without asking, when permission is %s", async (answer, expected) => {
+    standIn.alreadyAnswered(answer);
+
+    expect(await expoPushRegistration.tokenWithoutAsking()).toEqual(expected);
+    expect(standIn.prompts()).toBe(0);
+  });
+
+  it("is unavailable without asking when Expo can't issue one", async () => {
+    standIn.alreadyAnswered("granted");
+    standIn.issuesToken(new Error("offline"));
+
+    expect(await expoPushRegistration.tokenWithoutAsking()).toEqual({ ok: false, error: "unavailable" });
   });
 
   it("sets up the reminders channel, under its translated name, before asking on Android", async () => {

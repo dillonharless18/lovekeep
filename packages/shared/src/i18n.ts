@@ -217,7 +217,8 @@ export const translations = {
       signInAgain: "Sign in again",
       cancel: "Cancel",
       signOutTitle: "Sign out",
-      signOutBody: "Sign this phone out of Kin. It stops getting reminders until you sign in again.",
+      signOutBody: "Sign this phone out of Kin. Your reminders stop coming to it.",
+      signOutRateLimited: "Kin is getting a lot from this phone just now. Please wait a minute and try again.",
       signOut: "Sign out",
     },
     notifications: {

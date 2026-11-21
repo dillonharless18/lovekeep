@@ -36,7 +36,10 @@ const nativeGoogleSignIn = (): ProviderSignIn => {
 // only past this check:
 // https://docs.expo.dev/versions/v58.0.0/sdk/notifications/
 const pushRegistration = (): PushRegistration => {
-  if (Platform.OS === "android" && isRunningInExpoGo()) return { deviceToken: async () => err("unavailable") };
+  if (Platform.OS === "android" && isRunningInExpoGo()) {
+    const unavailable = async () => err("unavailable");
+    return { deviceToken: unavailable, tokenWithoutAsking: unavailable };
+  }
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only where push works
   const { expoPushRegistration } = require("./push/expo-push-registration") as typeof import("./push/expo-push-registration");
   return expoPushRegistration;

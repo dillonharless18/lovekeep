@@ -1,6 +1,7 @@
 import {
   err,
   ok,
+  type DeviceToken,
   type HouseholdChanges,
   type HouseholdSetup,
   type HouseholdView,
@@ -21,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
-import { sessionToRegisterDeviceFor, type DeviceRegistration } from "../push/core";
+import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
 import {
   afterDeviceTokenUnregistered,
   afterExportFailed,
@@ -50,7 +51,7 @@ type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: () => Promise<Result<void, "unreachable">>;
+  readonly signOut: () => Promise<Result<void, StayProblem>>;
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -65,7 +66,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const { api, signInWith, sessionStore, exportSharer, pushRegistration } = useDeps();
   const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
-  const deviceRegisteredWith = useRef<DeviceRegistration | undefined>(undefined);
+  const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
+  const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
   const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
   const apply = useCallback(
@@ -74,14 +76,12 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         case "show":
           setState(decision.state);
           return;
-        case "sign-out": {
-          deviceRegisteredWith.current = undefined;
+        case "sign-out":
           await sessionStore.clear();
           // No export of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
           setState({ status: "signed-out" });
           return;
-        }
         case "check": {
           const loaded = await api.getHousehold(decision.sessionToken);
           await apply(afterHouseholdLoaded(decision.sessionToken, loaded, decision.suggestedName));
@@ -102,11 +102,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
     if (!sessionToken) return;
     deviceRegistrationTriedFor.current = sessionToken;
-    void (async () => {
+    deviceRegistration.current = (async () => {
       const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
       if (!token.ok) return;
-      const registered = await api.registerDeviceToken(sessionToken, token.value);
-      if (registered.ok) deviceRegisteredWith.current = { sessionToken, token: token.value };
+      keptDeviceToken.current = token.value;
+      await api.registerDeviceToken(sessionToken, token.value);
     })();
   }, [api, pushRegistration, state, t]);
 
@@ -170,12 +170,12 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const signInAgain = useCallback(() => apply({ kind: "sign-out" }), [apply]);
 
   const signOut = useCallback(async () => {
-    const registered = deviceRegisteredWith.current;
-    if (!registered) return settle<"unreachable">({ kind: "sign-out" });
-    return settle(
-      afterDeviceTokenUnregistered(await api.unregisterDeviceToken(registered.sessionToken, registered.token)),
-    );
-  }, [api, settle]);
+    const token = sessionToken();
+    await deviceRegistration.current;
+    const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
+    if (plan.kind === "sign-out") return settle<StayProblem>(plan);
+    return settle(afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
+  }, [api, pushRegistration, sessionToken, settle]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();

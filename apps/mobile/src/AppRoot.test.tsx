@@ -425,15 +425,34 @@ describe("reminders on this phone", () => {
     },
   );
 
-  it("takes the phone off Kin's reminders when signing out", async () => {
-    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
-    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+  const heldRegistration = () => {
+    let issue = () => {};
+    const issued = new Promise<void>((resolve) => {
+      issue = resolve;
+    });
+    return { issue, pushRegistration: makeFakePushRegistration({ issued }) };
+  };
 
+  const signOutFromYourData = async () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+  };
 
+  const signOutWhileRegistering = async (issue: () => void) => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    const signingOut = fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+    issue();
+    await signingOut;
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  };
+
+  it("waits for a registration in flight, then takes the phone off Kin's reminders when signing out", async () => {
+    const { issue, pushRegistration } = heldRegistration();
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore, pushRegistration });
+
+    await signOutWhileRegistering(issue);
+
     expect(api.devicesOf("alex-apple-token")).toEqual([]);
     expect(await sessionStore.load()).toBeUndefined();
   });
@@ -444,8 +463,7 @@ describe("reminders on this phone", () => {
     await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
     api.setUnreachable(new Set(["unregisterDeviceToken"]));
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+    await signOutFromYourData();
 
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
@@ -457,8 +475,7 @@ describe("reminders on this phone", () => {
     await renderApp({ api, sessionStore, pushRegistration: makeFakePushRegistration({ refuse: "not-allowed" }) });
     api.setUnreachable(new Set(["registerDeviceToken", "unregisterDeviceToken"]));
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+    await signOutFromYourData();
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
@@ -473,10 +490,55 @@ describe("reminders on this phone", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     api.endSession(sessionToken);
     await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    api.setUnreachable(new Set(["unregisterDeviceToken"]));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
+  });
+
+  it("makes no unregister call after deleting the account", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
+    api.setUnreachable(new Set(["unregisterDeviceToken"]));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
+  });
+
+  it("gives the phone's reminders to the next person who signs in, after a sign-out during registration", async () => {
+    const { issue, pushRegistration } = heldRegistration();
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    api.registerIdentityToken("sam-google-token", "google");
+    const samSignsIn = makeFakeSignIn("google", { outcomes: [ok({ identityToken: "sam-google-token", givenName: "Sam" })] });
+    await renderApp({ api, sessionStore, pushRegistration, signInWith: { google: samSignsIn } });
+
+    await signOutWhileRegistering(issue);
+    await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Google" }));
+    await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Alex");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+    await waitFor(() => expect(api.devicesOf("sam-google-token")).toEqual([FAKE_DEVICE_TOKEN]));
+    expect(api.devicesOf("alex-apple-token")).toEqual([]);
+  });
+
+  it("takes the phone off even when Kin's answer to registering it was lost", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.registerDeviceToken(sessionToken, FAKE_DEVICE_TOKEN);
+    api.setUnreachable(new Set(["registerDeviceToken"]));
+    await renderApp({ api, sessionStore });
+
+    await signOutFromYourData();
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(api.devicesOf("alex-apple-token")).toEqual([]);
   });
 });
 

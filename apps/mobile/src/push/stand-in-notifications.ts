@@ -11,7 +11,6 @@ const statusOf = (answer: Answer) => ({
   status: answer,
   granted: answer === "granted",
   canAskAgain,
-  expires: "never",
 });
 
 export const notifications = {

@@ -423,6 +423,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     registerDeviceToken: async (sessionToken, token) => {
       const found = householdOf("registerDeviceToken", sessionToken);
       if (!found.ok) return found;
+      for (const [identity, held] of devicesByIdentityToken) {
+        devicesByIdentityToken.set(identity, held.filter((each) => each !== token));
+      }
       const others = devicesOf(found.value.identity).filter((held) => held !== token);
       devicesByIdentityToken.set(found.value.identity, [token, ...others].slice(0, MAX_DEVICE_TOKENS_PER_MEMBER));
       return ok(undefined);

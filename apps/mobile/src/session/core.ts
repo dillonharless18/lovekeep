@@ -9,7 +9,7 @@ export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
 export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure | "rate-limited";
 export type RegisterDeviceTokenError = DeviceErrors["register"] | RequestFailure;
-export type UnregisterDeviceTokenError = DeviceErrors["unregister"] | RequestFailure;
+export type UnregisterDeviceTokenError = DeviceErrors["unregister"] | RequestFailure | "rate-limited";
 
 export type ProviderSignInError = "cancelled" | "failed";
 export type SignInFailure = ProviderSignInError | SignInError;
@@ -136,14 +136,15 @@ export const afterHouseholdDeleted = (
 
 export const afterDeviceTokenUnregistered = (
   unregistered: Result<void, UnregisterDeviceTokenError>,
-): SessionDecision<"unreachable"> => {
+): SessionDecision<StayProblem> => {
   if (unregistered.ok) return { kind: "sign-out" };
   switch (unregistered.error) {
     case "household-not-set-up":
     case "signed-out":
       return { kind: "sign-out" };
     case "unreachable":
-      return { kind: "stay", problem: "unreachable" };
+    case "rate-limited":
+      return { kind: "stay", problem: unregistered.error };
   }
 };
 

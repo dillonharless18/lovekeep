@@ -21,7 +21,9 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 
 // A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
 // 404; reading theirs as Kin's would end the session on a Household that remains.
-const kinMustNameTheErrorFor = (response: Response) => response.status === 404;
+const KIN_NAMES_ITS_404 = [404];
+
+const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
 
 const errorNamedIn = async (response: Response): Promise<unknown> => {
   try {
@@ -35,24 +37,26 @@ const errorNamedIn = async (response: Response): Promise<unknown> => {
 const knownErrorIn = async <E extends string>(
   response: Response,
   errors: E | readonly E[] | undefined,
+  statusesKinMustName: readonly number[],
 ): Promise<E | undefined> => {
   if (errors === undefined) return undefined;
   const candidates: readonly E[] = typeof errors === "string" ? [errors] : errors;
   const [onlyCandidate] = candidates;
-  if (candidates.length === 1 && !kinMustNameTheErrorFor(response)) return onlyCandidate;
+  if (candidates.length === 1 && !statusesKinMustName.includes(response.status)) return onlyCandidate;
   const named = await errorNamedIn(response);
-  return candidates.find((error) => error === named);
+  return candidates.find((error) => kinNameFor(error) === named);
 };
 
 const send = async <E extends string>(
   url: string,
   init: RequestInit,
   errorsByStatus: ErrorsByStatus<E>,
+  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
 ): Promise<Result<Response, E | "unreachable">> => {
   try {
     const response = await fetch(url, init);
     if (response.ok) return ok(response);
-    const knownError = await knownErrorIn(response, errorsByStatus[response.status]);
+    const knownError = await knownErrorIn(response, errorsByStatus[response.status], statusesKinMustName);
     return err(knownError ?? "unreachable");
   } catch {
     return err("unreachable");
@@ -79,8 +83,9 @@ const sendExpectingNoContent = async <E extends string>(
   url: string,
   init: RequestInit,
   errorsByStatus: ErrorsByStatus<E>,
+  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
 ): Promise<Result<void, E | "unreachable">> => {
-  const sent = await send(url, init, errorsByStatus);
+  const sent = await send(url, init, errorsByStatus, statusesKinMustName);
   if (!sent.ok) return sent;
   return sent.value.status === 204 ? ok(undefined) : err("unreachable");
 };
@@ -261,8 +266,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   unregisterDeviceToken: (sessionToken, token) =>
-    sendExpectingNoContent(`${baseUrl}/device-tokens/unregister`, withJsonBody("POST", { token }, sessionToken), {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    sendExpectingNoContent(
+      `${baseUrl}/device-tokens/unregister`,
+      withJsonBody("POST", { token }, sessionToken),
+      { 401: "signed-out", 404: "household-not-set-up", 429: "rate-limited" },
+      // Signing out on a stranger's 401 would leave this phone getting the person's reminders.
+      [401, 404],
+    ),
 });

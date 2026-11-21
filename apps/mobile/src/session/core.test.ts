@@ -116,8 +116,8 @@ describe("afterDeviceTokenUnregistered", () => {
     expect(afterDeviceTokenUnregistered(unregistered)).toEqual({ kind: "sign-out" });
   });
 
-  it("stays signed in when Kin can't be reached, so the phone can try again", () => {
-    expect(afterDeviceTokenUnregistered(err("unreachable"))).toEqual({ kind: "stay", problem: "unreachable" });
+  it.each(["unreachable", "rate-limited"] as const)("stays signed in when Kin is %s, so the phone can try again", (error) => {
+    expect(afterDeviceTokenUnregistered(err(error))).toEqual({ kind: "stay", problem: error });
   });
 });
 

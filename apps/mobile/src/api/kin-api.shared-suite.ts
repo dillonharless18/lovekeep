@@ -799,6 +799,26 @@ export const describeKinApi = (
         expect(await devicesExported(sessionToken)).toEqual([]);
       });
 
+      it("moves this phone to whoever registers it last", async () => {
+        const apple = await signIn("apple");
+        await setUpAlexAndSam(apple);
+        const google = await signIn("google");
+        await subject.api.setUpHousehold(google, { yourName: "Jo", otherMembers: [{ name: "Kai" }], language: "en", timeZone: "America/New_York" });
+
+        await subject.api.registerDeviceToken(apple, thisPhone);
+        await subject.api.registerDeviceToken(google, thisPhone);
+
+        expect(await devicesExported(apple)).toEqual([]);
+        expect(await devicesExported(google)).toEqual([{ token: thisPhone, registeredAt: expect.any(String) }]);
+      });
+
+      it("answers done when unregistering a token this Member doesn't hold", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.unregisterDeviceToken(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
+      });
+
       it("can't register or unregister before setup, nor signed out", async () => {
         const sessionToken = await signIn();
         for (const [token, error] of [

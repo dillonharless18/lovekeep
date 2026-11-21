@@ -152,6 +152,23 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
   });
 
+  it.each([
+    ["an empty body", { status: 401, contentType: "text/plain", body: "" }],
+    ["a portal's page", { status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }],
+    ["the app's name for it", { status: 401, contentType: "application/json", body: '{"error":"signed-out"}' }],
+  ])("treats a 401 with %s as unreachable when unregistering", async (_, answer) => {
+    expect(await stranger.apiAnswering(answer).unregisterDeviceToken("any", someDeviceToken)).toEqual({
+      ok: false,
+      error: "unreachable",
+    });
+  });
+
+  it("reads a 429 on unregistering as rate-limited", async () => {
+    const api = stranger.apiAnswering({ status: 429, contentType: "application/json", body: '{"error":"rate-limited"}' });
+
+    expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "rate-limited" });
+  });
+
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
     const api = stranger.apiAnswering({
       status: 409,
