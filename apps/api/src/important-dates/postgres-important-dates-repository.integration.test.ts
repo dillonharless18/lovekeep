@@ -65,6 +65,7 @@ it("goes with its Household when the Household is deleted", async () => {
     },
     householdHoldsAtMost: 1,
   });
+  expect(await repository.importantDatesOf(alexAndSam.id)).toHaveLength(1);
 
   await makePostgresHouseholdsRepository(db).deleteHousehold(alexAndSam.id);
 
