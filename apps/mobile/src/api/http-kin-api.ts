@@ -16,18 +16,28 @@ import type { KinApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
+// A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
+// 404; reading theirs as Kin's would end the session on a Household that remains.
+const statusesKinMustNameInTheBody: ReadonlySet<number> = new Set([404]);
+
+const errorNamedIn = async (response: Response): Promise<unknown> => {
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const knownErrorIn = async <E extends string>(
   response: Response,
   errors: E | readonly E[] | undefined,
 ): Promise<E | undefined> => {
-  if (errors === undefined || typeof errors === "string") return errors;
-  try {
-    const body: unknown = await response.json();
-    const named = typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
-    return errors.find((error) => error === named);
-  } catch {
-    return undefined;
-  }
+  if (errors === undefined) return undefined;
+  if (typeof errors === "string" && !statusesKinMustNameInTheBody.has(response.status)) return errors;
+  const named = await errorNamedIn(response);
+  const candidates: readonly E[] = typeof errors === "string" ? [errors] : errors;
+  return candidates.find((error) => error === named);
 };
 
 const send = async <E extends string>(
@@ -67,7 +77,8 @@ const sendExpectingNoContent = async <E extends string>(
   errorsByStatus: ErrorsByStatus<E>,
 ): Promise<Result<void, E | "unreachable">> => {
   const sent = await send(url, init, errorsByStatus);
-  return sent.ok ? ok(undefined) : sent;
+  if (!sent.ok) return sent;
+  return sent.value.status === 204 ? ok(undefined) : err("unreachable");
 };
 
 const withJsonBody = (method: string, body: unknown, sessionToken?: string): RequestInit => ({

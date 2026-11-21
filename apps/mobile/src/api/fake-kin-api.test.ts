@@ -5,5 +5,12 @@ describeKinApi("in-memory fake", async () => {
   const api = makeFakeKinApi();
   api.registerIdentityToken("alex-apple-token", "apple");
   api.registerIdentityToken("alex-google-token", "google");
-  return { api, identityTokens: { apple: "alex-apple-token", google: "alex-google-token" } };
+  return {
+    api,
+    identityTokens: { apple: "alex-apple-token", google: "alex-google-token" },
+    answeredByAStranger: () => {
+      api.setUnreachable(true);
+      return api;
+    },
+  };
 });

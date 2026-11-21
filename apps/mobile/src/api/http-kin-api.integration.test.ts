@@ -2,10 +2,11 @@
 /// <reference types="node" />
 import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { spawn } from "node:child_process";
+import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi } from "./kin-api.shared-suite";
+import { describeKinApi, type StrangerAnswer } from "./kin-api.shared-suite";
 
 jest.setTimeout(30_000);
 
@@ -43,7 +44,35 @@ const startApi = async () => {
   };
 };
 
+const startStranger = async () => {
+  let answer: StrangerAnswer = { status: 404, contentType: "text/plain", body: "" };
+  const server = createHttpServer((_, response) => {
+    response.writeHead(answer.status, { "content-type": answer.contentType });
+    response.end(answer.body);
+  });
+  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    answerWith: (next: StrangerAnswer) => {
+      answer = next;
+    },
+    stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
+  };
+};
+
 describeKinApi("HTTP adapter against the API on fakes", async () => {
-  const { url, stop } = await startApi();
-  return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
+  const kin = await startApi();
+  const stranger = await startStranger();
+  return {
+    api: makeHttpKinApi(kin.url),
+    identityTokens: DEV_IDENTITY_TOKENS,
+    answeredByAStranger: (answer) => {
+      stranger.answerWith(answer);
+      return makeHttpKinApi(stranger.url);
+    },
+    stop: async () => {
+      await Promise.all([kin.stop(), stranger.stop()]);
+    },
+  };
 });
