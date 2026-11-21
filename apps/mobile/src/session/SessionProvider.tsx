@@ -44,8 +44,9 @@ type Session = {
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
-  readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
+  readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
+  readonly signOut: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E>>;
@@ -60,7 +61,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const apply = useCallback(
-    async function apply(decision: SessionDecision<StayProblem>): Promise<void> {
+    async function apply(decision: SessionDecision<string>): Promise<void> {
       switch (decision.kind) {
         case "show":
           setState(decision.state);
@@ -121,7 +122,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [state]);
 
   const settle = useCallback(
-    async <Problem extends StayProblem>(
+    async <Problem extends string>(
       decision: SessionDecision<Problem>,
     ): Promise<Result<void, Problem>> => {
       if (decision.kind === "stay") return err(decision.problem);
@@ -143,6 +144,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     async () => apply({ kind: "check", sessionToken: sessionToken() }),
     [apply, sessionToken],
   );
+
+  const signOut = useCallback(() => apply({ kind: "sign-out" }), [apply]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
@@ -181,9 +184,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
+      signOut,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signOut, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

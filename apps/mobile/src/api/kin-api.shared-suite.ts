@@ -20,7 +20,7 @@ const alexAndSam: HouseholdSetup = {
   language: "en",
 };
 
-const someTopicId = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 export const describeKinApi = (
   name: string,
@@ -258,6 +258,25 @@ export const describeKinApi = (
         });
         await setUpAlexAndSam(sessionToken);
         expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({
+          ok: false,
+          error: "no-meeting-schedule",
+        });
+      });
+
+      it("can't set the schedule, change a Meeting or start one before setup", async () => {
+        const sessionToken = await signIn();
+        const notSetUp = { ok: false, error: "household-not-set-up" };
+
+        expect(await subject.api.setMeetingSchedule(sessionToken, everyTuesday)).toEqual(notSetUp);
+        expect(await subject.api.changeOccurrence(sessionToken, "2026-11-03", { kind: "skip" })).toEqual(notSetUp);
+        expect(await subject.api.startMeeting(sessionToken)).toEqual(notSetUp);
+      });
+
+      it("can't change a Meeting before a schedule is set", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.changeOccurrence(sessionToken, "2026-11-03", { kind: "skip" })).toEqual({
           ok: false,
           error: "no-meeting-schedule",
         });

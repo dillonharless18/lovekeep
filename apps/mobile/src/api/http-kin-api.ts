@@ -16,18 +16,29 @@ import type { KinApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
+// A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
+// 404; reading theirs as Kin's would end the session on a Household that remains.
+const kinMustNameTheErrorFor = (response: Response) => response.status === 404;
+
+const errorNamedIn = async (response: Response): Promise<unknown> => {
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const knownErrorIn = async <E extends string>(
   response: Response,
   errors: E | readonly E[] | undefined,
 ): Promise<E | undefined> => {
-  if (errors === undefined || typeof errors === "string") return errors;
-  try {
-    const body: unknown = await response.json();
-    const named = typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
-    return errors.find((error) => error === named);
-  } catch {
-    return undefined;
-  }
+  if (errors === undefined) return undefined;
+  const candidates: readonly E[] = typeof errors === "string" ? [errors] : errors;
+  const [onlyCandidate] = candidates;
+  if (candidates.length === 1 && !kinMustNameTheErrorFor(response)) return onlyCandidate;
+  const named = await errorNamedIn(response);
+  return candidates.find((error) => error === named);
 };
 
 const send = async <E extends string>(
@@ -59,6 +70,16 @@ const request = async <T, E extends string>(
   } catch {
     return err("unreachable");
   }
+};
+
+const sendExpectingNoContent = async <E extends string>(
+  url: string,
+  init: RequestInit,
+  errorsByStatus: ErrorsByStatus<E>,
+): Promise<Result<void, E | "unreachable">> => {
+  const sent = await send(url, init, errorsByStatus);
+  if (!sent.ok) return sent;
+  return sent.value.status === 204 ? ok(undefined) : err("unreachable");
 };
 
 const withJsonBody = (method: string, body: unknown, sessionToken?: string): RequestInit => ({
@@ -105,14 +126,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       422: "member-not-in-household",
     }),
 
-  deleteHousehold: async (sessionToken) => {
-    const sent = await send(
-      `${baseUrl}/household`,
-      withoutBody("DELETE", sessionToken),
-      { 401: "signed-out", 404: "household-not-set-up" },
-    );
-    return sent.ok ? ok(undefined) : sent;
-  },
+  deleteHousehold: (sessionToken) =>
+    sendExpectingNoContent(`${baseUrl}/household`, withoutBody("DELETE", sessionToken), {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
 
   exportHousehold: (sessionToken) =>
     request(`${baseUrl}/household/export`, withSession(sessionToken), HouseholdExport, {
@@ -145,14 +163,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  removeTopic: async (sessionToken, id) => {
-    const sent = await send(
+  removeTopic: (sessionToken, id) =>
+    sendExpectingNoContent(
       `${baseUrl}/topics/${encodeURIComponent(id)}`,
       withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: ["household-not-set-up", "topic-not-found"] },
-    );
-    return sent.ok ? ok(undefined) : sent;
-  },
+    ),
 
   reorderTopics: (sessionToken, order) =>
     request(`${baseUrl}/topics/order`, withJsonBody("PUT", { order }, sessionToken), TopicInbox, {

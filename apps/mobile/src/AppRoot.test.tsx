@@ -350,6 +350,27 @@ describe("a partner's data", () => {
     api.setUnreachable(false);
     expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });
+
+  it("is kept, and the partner can sign in again, when Kin doesn't accept the session while deleting", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    api.endSession(sessionToken);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(await screen.findByText(/couldn't delete anything\. Sign in again/)).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBe(sessionToken);
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await sessionStore.load()).toBeUndefined();
+    await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
 });
 
 describe("signing in with Google", () => {

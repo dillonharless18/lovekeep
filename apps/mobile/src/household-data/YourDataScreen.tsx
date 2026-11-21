@@ -5,31 +5,28 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../session/SessionProvider";
 import { colors, ui } from "../ui/styles";
 
-type Failure = "unreachable" | "rate-limited" | "share-failed";
+type Failure = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
 
 const problems = {
   unreachable: "common.unreachable",
+  "signed-out": "yourData.signInAgainToDelete",
   "rate-limited": "yourData.exportRateLimited",
   "share-failed": "yourData.shareFailed",
 } as const satisfies Readonly<Record<Failure, string>>;
 
-type Problem = (typeof problems)[Failure];
-
-const problemFor = (error: Failure): Problem => problems[error];
-
 export const YourDataScreen = () => {
   const { t } = useTranslation();
-  const { exportHousehold, deleteHousehold } = useSession();
+  const { exportHousehold, deleteHousehold, signOut } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
 
   const run = async (call: () => Promise<Result<void, Failure>>) => {
     setBusy(true);
-    setProblem(undefined);
+    setFailure(undefined);
     try {
       const result = await call();
-      if (!result.ok) setProblem(problemFor(result.error));
+      if (!result.ok) setFailure(result.error);
     } finally {
       setBusy(false);
     }
@@ -79,7 +76,7 @@ export const YourDataScreen = () => {
             disabled={busy}
             onPress={() => {
               setConfirming(false);
-              setProblem(undefined);
+              setFailure(undefined);
             }}
             style={styles.cancel}
           >
@@ -97,10 +94,15 @@ export const YourDataScreen = () => {
         </Pressable>
       )}
 
-      {problem ? (
+      {failure ? (
         <Text accessibilityRole="alert" style={ui.error}>
-          {t(problem)}
+          {t(problems[failure])}
         </Text>
+      ) : null}
+      {failure === "signed-out" ? (
+        <Pressable accessibilityRole="button" onPress={signOut} style={ui.button}>
+          <Text style={ui.buttonLabel}>{t("yourData.signInAgain")}</Text>
+        </Pressable>
       ) : null}
     </ScrollView>
   );

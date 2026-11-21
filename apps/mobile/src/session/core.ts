@@ -24,7 +24,7 @@ export type SessionState =
 
 export type StayProblem = "unreachable" | "rate-limited";
 
-export type SessionDecision<Problem extends StayProblem = "unreachable"> =
+export type SessionDecision<Problem extends string = "unreachable"> =
   | { readonly kind: "show"; readonly state: SessionState }
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
   | { readonly kind: "sign-out" }
@@ -108,7 +108,7 @@ export const afterExportFailed = (
 export const afterSignedInCallFailed = <E extends string>(
   sessionToken: string,
   error: E,
-): SessionDecision | { readonly kind: "stay"; readonly problem: E } => {
+): SessionDecision<E> => {
   switch (error) {
     case "signed-out":
       return { kind: "sign-out" };
@@ -119,12 +119,14 @@ export const afterSignedInCallFailed = <E extends string>(
   }
 };
 
-export const afterHouseholdDeleted = (deleted: Result<void, DeleteHouseholdError>): SessionDecision => {
+export const afterHouseholdDeleted = (
+  deleted: Result<void, DeleteHouseholdError>,
+): SessionDecision<"unreachable" | "signed-out"> => {
   if (deleted.ok) return { kind: "sign-out" };
   switch (deleted.error) {
     case "unreachable":
-      return { kind: "stay", problem: "unreachable" };
     case "signed-out":
+      return { kind: "stay", problem: deleted.error };
     case "household-not-set-up":
       return { kind: "sign-out" };
   }
