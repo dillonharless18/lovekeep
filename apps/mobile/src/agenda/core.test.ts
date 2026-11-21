@@ -1,5 +1,5 @@
 import { err, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
-import { agendaMeetingLine, newTopicsIn, privateTopicsHint, screenAfterLoading } from "./core";
+import { agendaMeetingLine, privateTopicsHint, screenAfterLoading, topicsToPreview } from "./core";
 
 const weekendAway = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -43,20 +43,39 @@ describe("agendaMeetingLine", () => {
   });
 });
 
-describe("newTopicsIn", () => {
-  it("finds the new Topics section", () => {
-    expect(newTopicsIn(sundayEvening)).toEqual([weekendAway]);
+const yourWorry = {
+  ...weekendAway,
+  id: TopicId.parse("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"),
+  text: "Feeling stretched at work",
+  private: true,
+};
+
+const withBothTopics = (meeting: AgendaView["meeting"]): AgendaView => ({
+  meeting,
+  sections: [{ kind: "new-topics", topics: [weekendAway, yourWorry] }],
+});
+
+const scheduled = withBothTopics(sundayEvening.meeting);
+const unscheduled = withBothTopics({ kind: "unscheduled" });
+const inProgress = withBothTopics({ kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" });
+
+describe("topicsToPreview", () => {
+  it.each([
+    ["scheduled", scheduled],
+    ["unscheduled", unscheduled],
+  ])("leaves your own Private Topic out of the preview of a %s Meeting", (_, agenda) => {
+    expect(topicsToPreview(agenda)).toEqual([weekendAway]);
+  });
+
+  it("shows your Private Topic, still marked private, once the Meeting is in progress", () => {
+    expect(topicsToPreview(inProgress)).toEqual([weekendAway, yourWorry]);
   });
 });
 
 describe("privateTopicsHint", () => {
-  it("says Private Topics appear at the start, and once it's under way that later ones wait", () => {
-    const inProgress: AgendaView = {
-      ...sundayEvening,
-      meeting: { kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" },
-    };
-
-    expect(privateTopicsHint(sundayEvening)).toBe("agenda.privateHintBefore");
-    expect(privateTopicsHint(inProgress)).toBe("agenda.privateHintDuring");
+  it("says Private Topics appear once the Meeting starts, and nothing once it has", () => {
+    expect(privateTopicsHint(scheduled)).toBe("agenda.privateHintBefore");
+    expect(privateTopicsHint(unscheduled)).toBe("agenda.privateHintBefore");
+    expect(privateTopicsHint(inProgress)).toBeUndefined();
   });
 });

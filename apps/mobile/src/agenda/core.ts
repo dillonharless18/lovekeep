@@ -48,8 +48,12 @@ export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): A
   }
 };
 
-export const privateTopicsHint = (agenda: AgendaView): "agenda.privateHintBefore" | "agenda.privateHintDuring" =>
-  agenda.meeting.kind === "in-progress" ? "agenda.privateHintDuring" : "agenda.privateHintBefore";
+const meetingInProgress = (agenda: AgendaView) => agenda.meeting.kind === "in-progress";
 
-export const newTopicsIn = (agenda: AgendaView): readonly TopicView[] =>
-  agenda.sections.flatMap((section) => (section.kind === "new-topics" ? section.topics : []));
+export const topicsToPreview = (agenda: AgendaView): readonly TopicView[] =>
+  agenda.sections
+    .flatMap((section) => (section.kind === "new-topics" ? section.topics : []))
+    .filter((topic) => !topic.private || meetingInProgress(agenda));
+
+export const privateTopicsHint = (agenda: AgendaView): "agenda.privateHintBefore" | undefined =>
+  meetingInProgress(agenda) ? undefined : "agenda.privateHintBefore";

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 import {
   agendaMeetingLine,
-  newTopicsIn,
   privateTopicsHint,
   screenAfterLoading,
+  topicsToPreview,
   type AgendaScreen as AgendaScreenState,
 } from "./core";
 
@@ -49,7 +49,8 @@ export const AgendaScreen = () => {
 
   const { agenda } = loaded;
   const meetingLine = agendaMeetingLine(agenda.meeting, language);
-  const newTopics = newTopicsIn(agenda);
+  const newTopics = topicsToPreview(agenda);
+  const hint = privateTopicsHint(agenda);
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
@@ -63,16 +64,12 @@ export const AgendaScreen = () => {
       </Text>
       {newTopics.length === 0 && <Text style={ui.hint}>{t("agenda.noNewTopics")}</Text>}
       {newTopics.map((topic) => (
-        <View key={topic.id} style={styles.topic}>
+        <View key={topic.id} style={ui.listRow}>
           <Text style={ui.body}>{topic.text}</Text>
           {topic.private && <Text style={ui.hint}>{t("topics.private")}</Text>}
         </View>
       ))}
-      <Text style={ui.hint}>{t(privateTopicsHint(agenda))}</Text>
+      {hint && <Text style={ui.hint}>{t(hint)}</Text>}
     </ScrollView>
   );
 };
-
-const styles = StyleSheet.create({
-  topic: { gap: 4, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: "#ccc" },
-});

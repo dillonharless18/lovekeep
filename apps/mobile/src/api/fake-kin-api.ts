@@ -317,10 +317,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("getAgenda", sessionToken);
       if (!found.ok) return found;
       const { identity } = found.value;
+      const topicsTheCallerAdded = topicsByIdentityToken.get(identity) ?? [];
       return ok({
         meeting: agendaMeetingFor(identity),
-        // v1's fake Households have one linked Member, who sees every Topic they added.
-        sections: [{ kind: "new-topics", topics: topicsByIdentityToken.get(identity) ?? [] }],
+        sections: [{ kind: "new-topics", topics: topicsTheCallerAdded }],
       });
     },
   };

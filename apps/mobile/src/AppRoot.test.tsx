@@ -672,7 +672,6 @@ describe("the Agenda preview", () => {
       timeZone: "America/New_York",
     });
     await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
-    await api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
     await renderApp({ api, sessionStore });
 
     await openAgenda();
@@ -681,9 +680,34 @@ describe("the Agenda preview", () => {
       await screen.findByText("Your next meeting is Tuesday, November 3, 2026 at 7:00 PM."),
     ).toBeOnTheScreen();
     expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
-    expect(screen.getByText("Feeling stretched at work")).toBeOnTheScreen();
+  });
+
+  it("leaves a Private Topic added in the inbox off the preview until the Meeting starts", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Feeling stretched at work");
+    await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText("Feeling stretched at work");
+
+    await openAgenda();
+
+    expect(await screen.findByText("Your private topics appear here once your meeting starts.")).toBeOnTheScreen();
+    expect(screen.queryByText("Feeling stretched at work")).not.toBeOnTheScreen();
+    expect(screen.getByText("Nothing new to talk about yet.")).toBeOnTheScreen();
+  });
+
+  it("shows your Private Topics, marked private, once the Meeting is under way", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
+    await api.startMeeting(sessionToken);
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByText("Feeling stretched at work")).toBeOnTheScreen();
     expect(screen.getByText("Private")).toBeOnTheScreen();
-    expect(screen.getByText(/appear here once your meeting starts/)).toBeOnTheScreen();
+    expect(screen.queryByText(/appear here once your meeting starts/)).not.toBeOnTheScreen();
   });
 
   it("says when no Meeting is scheduled, or nothing is new yet", async () => {
@@ -704,8 +728,6 @@ describe("the Agenda preview", () => {
     await openAgenda();
 
     expect(await screen.findByText("Your meeting is under way.")).toBeOnTheScreen();
-    expect(screen.queryByText(/appear here once your meeting starts/)).not.toBeOnTheScreen();
-    expect(screen.getByText(/from now on wait for your next meeting/)).toBeOnTheScreen();
   });
 
   it("offers a retry when Kin can't be reached", async () => {
