@@ -160,6 +160,22 @@ describe("a save that changes nothing the calendars hold", () => {
     expect(change({ existing: neverSent.schedule }).plan.request?.sequence).toBe(1);
   });
 
+  it("sends again when two Members share one holder's name and address in place of another holder", () => {
+    const first = change({});
+    const bothAlex: Household = {
+      ...alexAndSam,
+      members: [alex, { ...sam, name: "Alex", email: "ALEX@example.com" }],
+    };
+
+    const shared = change({ household: bothAlex, existing: first.schedule });
+    const again = change({ household: bothAlex, existing: shared.schedule });
+
+    expect(shared.plan.request?.to).toEqual([alexHolds, { address: "ALEX@example.com", name: "Alex" }]);
+    expect(shared.plan.cancel?.to).toEqual([samHolds]);
+    expect(shared.delivery).toBe("sent");
+    expect(again.delivery).toBe("unchanged");
+  });
+
   it.each([
     ["wasn't sent", (): InviteOutcome => ({ kind: "sent", request: err("not-sent") })],
     ["was over budget", (): InviteOutcome => ({ kind: "over-budget" })],

@@ -115,11 +115,10 @@ export const reservationFor = (
   };
 };
 
+const heldAs = ({ address, name }: InviteRecipient) => JSON.stringify([address.toLowerCase(), name]);
+
 const holdsTheSame = (holders: readonly InviteRecipient[], recipients: readonly InviteRecipient[]) =>
-  holders.length === recipients.length &&
-  recipients.every((recipient) =>
-    holders.some((holder) => sameAddress(holder.address, recipient.address) && holder.name === recipient.name),
-  );
+  isDeepStrictEqual(holders.map(heldAs).sort(), recipients.map(heldAs).sort());
 
 export const invitesFor = (input: {
   readonly household: Household;
