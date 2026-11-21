@@ -1,0 +1,124 @@
+import {
+  EARLIEST_IMPORTANT_DATE_YEAR,
+  err,
+  LATEST_IMPORTANT_DATE_YEAR,
+  MAX_IMPORTANT_DATE_TITLE_LENGTH,
+  NewImportantDate,
+  nextOccurrence,
+  ok,
+  type ImportantDateErrors,
+  type ImportantDateKind,
+  type ImportantDateView,
+  type LocalDate,
+  type Result,
+} from "@kin/shared";
+import type { RequestFailure } from "../session/core";
+
+export type ListImportantDatesError = ImportantDateErrors["list"] | RequestFailure;
+export type AddImportantDateError = ImportantDateErrors["add"] | RequestFailure;
+export type EditImportantDateError = ImportantDateErrors["edit"] | RequestFailure;
+export type RemoveImportantDateError = ImportantDateErrors["remove"] | RequestFailure;
+export type ImportantDateCallError =
+  | ListImportantDatesError
+  | AddImportantDateError
+  | EditImportantDateError
+  | RemoveImportantDateError;
+
+export type ImportantDateFormProblem =
+  | "importantDates.titleRequired"
+  | "importantDates.titleTooLong"
+  | "importantDates.dayInvalid"
+  | "importantDates.yearRequired"
+  | "importantDates.yearInvalid";
+
+export type ImportantDateProblem =
+  | ImportantDateFormProblem
+  | "importantDates.tooMany"
+  | "common.unreachable";
+
+export type ImportantDateForm = {
+  readonly kind: ImportantDateKind;
+  readonly title: string;
+  readonly month: number | undefined;
+  readonly day: string;
+  readonly year: string;
+};
+
+const wholeNumberIn = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);
+
+const isPlausibleYear = (year: number | undefined): year is number =>
+  year !== undefined && year >= EARLIEST_IMPORTANT_DATE_YEAR && year <= LATEST_IMPORTANT_DATE_YEAR;
+
+export const importantDateFrom = (
+  form: ImportantDateForm,
+): Result<NewImportantDate, ImportantDateFormProblem> => {
+  const title = form.title.trim();
+  if (title.length === 0) return err("importantDates.titleRequired");
+  if (title.length > MAX_IMPORTANT_DATE_TITLE_LENGTH) return err("importantDates.titleTooLong");
+
+  const yearText = form.year.trim();
+  if (yearText.length === 0 && form.kind === "custom") return err("importantDates.yearRequired");
+  const year = yearText.length === 0 ? undefined : wholeNumberIn(yearText);
+  if (yearText.length > 0 && !isPlausibleYear(year)) return err("importantDates.yearInvalid");
+
+  const parsed = NewImportantDate.safeParse({
+    kind: form.kind,
+    title,
+    month: form.month,
+    day: wholeNumberIn(form.day.trim()),
+    ...(year === undefined ? {} : { year }),
+  });
+  return parsed.success ? ok(parsed.data) : err("importantDates.dayInvalid");
+};
+
+export type DatedImportantDate = {
+  readonly importantDate: ImportantDateView;
+  readonly nextOn: LocalDate | undefined;
+};
+
+export const inCalendarOrder = (
+  importantDates: readonly ImportantDateView[],
+  today: LocalDate,
+): readonly DatedImportantDate[] => {
+  const dated = importantDates.map((importantDate) => ({
+    importantDate,
+    nextOn: nextOccurrence(importantDate, today),
+  }));
+  const upcoming = dated.filter(({ nextOn }) => nextOn !== undefined);
+  const passed = dated.filter(({ nextOn }) => nextOn === undefined);
+  return [...upcoming.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? "")), ...passed];
+};
+
+export type ImportantDatesDecision =
+  | { readonly kind: "stay"; readonly problem: "common.unreachable" | "importantDates.tooMany" }
+  | { readonly kind: "load-failed" }
+  | { readonly kind: "reload" }
+  | { readonly kind: "check-session" };
+
+export const afterImportantDatesLoadFailed = (
+  error: ListImportantDatesError,
+): ImportantDatesDecision => {
+  switch (error) {
+    case "unreachable":
+      return { kind: "load-failed" };
+    case "signed-out":
+    case "household-not-set-up":
+      return { kind: "check-session" };
+  }
+};
+
+export const afterImportantDateCallFailed = (
+  error: ImportantDateCallError,
+): ImportantDatesDecision => {
+  switch (error) {
+    case "unreachable":
+      return { kind: "stay", problem: "common.unreachable" };
+    case "too-many-important-dates":
+      return { kind: "stay", problem: "importantDates.tooMany" };
+    case "important-date-not-found":
+      return { kind: "reload" };
+    case "signed-out":
+    case "household-not-set-up":
+      return { kind: "check-session" };
+  }
+};

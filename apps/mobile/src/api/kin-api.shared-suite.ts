@@ -1,5 +1,6 @@
 import {
   EXPORTS_PER_MINUTE,
+  ImportantDateId,
   MAX_OPEN_TOPICS,
   MemberId,
   TopicId,
@@ -21,6 +22,10 @@ const alexAndSam: HouseholdSetup = {
 };
 
 export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+
+const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 } as const;
 
 export const describeKinApi = (
   name: string,
@@ -572,6 +577,91 @@ export const describeKinApi = (
         await setUpAlexAndSam(next);
 
         expect(await textsIn(next)).toEqual([]);
+      });
+    });
+
+    describe("ImportantDates", () => {
+      const readyForImportantDates = async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        return sessionToken;
+      };
+
+      const add = async (sessionToken: string, date: typeof momsBirthday | typeof wedding) => {
+        const added = await subject.api.addImportantDate(sessionToken, date);
+        if (!added.ok) throw new Error(`add failed: ${added.error}`);
+        return added.value;
+      };
+
+      const titlesIn = async (sessionToken: string) => {
+        const listed = await subject.api.listImportantDates(sessionToken);
+        if (!listed.ok) throw new Error(`list failed: ${listed.error}`);
+        return listed.value.importantDates.map(({ title }) => title);
+      };
+
+      it("adds, edits and deletes dates", async () => {
+        const sessionToken = await readyForImportantDates();
+        expect(await titlesIn(sessionToken)).toEqual([]);
+
+        const mom = await add(sessionToken, momsBirthday);
+        const anniversary = await add(sessionToken, wedding);
+        expect(mom).toEqual({ id: expect.any(String), ...momsBirthday });
+
+        expect(
+          await subject.api.updateImportantDate(sessionToken, anniversary.id, {
+            ...wedding,
+            title: "Our wedding",
+          }),
+        ).toEqual({ ok: true, value: { ...anniversary, title: "Our wedding" } });
+        expect(await subject.api.removeImportantDate(sessionToken, mom.id)).toEqual({
+          ok: true,
+          value: undefined,
+        });
+        expect(await titlesIn(sessionToken)).toEqual(["Our wedding"]);
+      });
+
+      it("treats a date it doesn't hold as not found", async () => {
+        const sessionToken = await readyForImportantDates();
+        const mom = await add(sessionToken, momsBirthday);
+        await subject.api.removeImportantDate(sessionToken, mom.id);
+        const notFound = { ok: false, error: "important-date-not-found" };
+
+        expect(await subject.api.updateImportantDate(sessionToken, mom.id, momsBirthday)).toEqual(
+          notFound,
+        );
+        expect(await subject.api.removeImportantDate(sessionToken, mom.id)).toEqual(notFound);
+      });
+
+      it("can't use ImportantDates before setup, nor signed out", async () => {
+        const sessionToken = await signIn();
+
+        for (const [token, error] of [
+          [sessionToken, "household-not-set-up"],
+          ["made-up", "signed-out"],
+        ] as const) {
+          const refused = { ok: false, error };
+          expect(await subject.api.listImportantDates(token)).toEqual(refused);
+          expect(await subject.api.addImportantDate(token, momsBirthday)).toEqual(refused);
+          expect(
+            await subject.api.updateImportantDate(token, someImportantDateId, momsBirthday),
+          ).toEqual(refused);
+          expect(await subject.api.removeImportantDate(token, someImportantDateId)).toEqual(refused);
+        }
+      });
+
+      it("exports the dates, and deletes them with the Household", async () => {
+        const sessionToken = await readyForImportantDates();
+        const mom = await add(sessionToken, momsBirthday);
+
+        const exported = await subject.api.exportHousehold(sessionToken);
+        expect(exported.ok && exported.value.sections["importantDates"]).toEqual([
+          { ...mom, addedAt: expect.any(String) },
+        ]);
+
+        await subject.api.deleteHousehold(sessionToken);
+        const next = await signIn();
+        await setUpAlexAndSam(next);
+        expect(await titlesIn(next)).toEqual([]);
       });
     });
   });

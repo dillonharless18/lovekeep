@@ -2,6 +2,8 @@ import {
   changeOccurrence,
   EXPORTS_PER_MINUTE,
   HouseholdId,
+  ImportantDateId,
+  MAX_IMPORTANT_DATES,
   err,
   MAX_OPEN_TOPICS,
   MeetingId,
@@ -13,6 +15,7 @@ import {
   TopicId,
   type AgendaMeeting,
   type HouseholdView,
+  type ImportantDateView,
   type IdentityProvider,
   type InviteDelivery,
   type MeetingRecurrence,
@@ -42,6 +45,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const exportedAt = "2026-11-01T09:30:00.000Z";
   const exportsByIdentityToken = new Map<IdentityToken, number>();
   const topicsByIdentityToken = new Map<IdentityToken, readonly TopicView[]>();
+  const importantDatesByIdentityToken = new Map<IdentityToken, readonly ImportantDateView[]>();
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
@@ -53,6 +57,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     if (!you) return err("household-not-set-up");
     return ok({ identity, you: you.id, topics: topicsByIdentityToken.get(identity) ?? [] });
   };
+
+  const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
 
   const signedInAs = (
     call: keyof KinApi,
@@ -182,6 +188,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const identity = signedIn.value;
       const deleted = households.delete(identity);
       topicsByIdentityToken.delete(identity);
+      importantDatesByIdentityToken.delete(identity);
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
       meetingsInProgressByIdentityToken.delete(identity);
@@ -215,6 +222,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         },
         sections: {
           topics: (topicsByIdentityToken.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
+          importantDates: datesOf(identity).map((date) => ({ ...date, addedAt: exportedAt })),
         },
       });
     },
@@ -322,6 +330,46 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         meeting: agendaMeetingFor(identity),
         sections: [{ kind: "new-topics", topics: topicsTheCallerAdded }],
       });
+    },
+
+    listImportantDates: async (sessionToken) => {
+      const found = householdOf("listImportantDates", sessionToken);
+      return found.ok ? ok({ importantDates: datesOf(found.value.identity) }) : found;
+    },
+
+    addImportantDate: async (sessionToken, importantDate) => {
+      const found = householdOf("addImportantDate", sessionToken);
+      if (!found.ok) return found;
+      const dates = datesOf(found.value.identity);
+      if (dates.length >= MAX_IMPORTANT_DATES) return err("too-many-important-dates");
+      const added: ImportantDateView = { ...importantDate, id: ImportantDateId.parse(nextUuid()) };
+      importantDatesByIdentityToken.set(found.value.identity, [...dates, added]);
+      return ok(added);
+    },
+
+    updateImportantDate: async (sessionToken, id, replacement) => {
+      const found = householdOf("updateImportantDate", sessionToken);
+      if (!found.ok) return found;
+      const dates = datesOf(found.value.identity);
+      if (!dates.some((date) => date.id === id)) return err("important-date-not-found");
+      const replaced: ImportantDateView = { ...replacement, id };
+      importantDatesByIdentityToken.set(
+        found.value.identity,
+        dates.map((date) => (date.id === id ? replaced : date)),
+      );
+      return ok(replaced);
+    },
+
+    removeImportantDate: async (sessionToken, id) => {
+      const found = householdOf("removeImportantDate", sessionToken);
+      if (!found.ok) return found;
+      const dates = datesOf(found.value.identity);
+      if (!dates.some((date) => date.id === id)) return err("important-date-not-found");
+      importantDatesByIdentityToken.set(
+        found.value.identity,
+        dates.filter((date) => date.id !== id),
+      );
+      return ok(undefined);
     },
   };
 

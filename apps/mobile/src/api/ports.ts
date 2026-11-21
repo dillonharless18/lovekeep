@@ -4,6 +4,10 @@ import type {
   HouseholdExport,
   HouseholdSetup,
   HouseholdView,
+  ImportantDateId,
+  ImportantDateList,
+  ImportantDateView,
+  NewImportantDate,
   NewTopic,
   LocalDate,
   MeetingScheduleSaved,
@@ -21,6 +25,12 @@ import type {
 } from "@kin/shared";
 import type { LoadAgendaError } from "../agenda/core";
 import type { StartMeetingError } from "../home/core";
+import type {
+  AddImportantDateError,
+  EditImportantDateError,
+  ListImportantDatesError,
+  RemoveImportantDateError,
+} from "../important-dates/core";
 import type {
   ChangeOccurrenceError,
   LoadMeetingScheduleError,
@@ -102,4 +112,20 @@ export type KinApi = {
   readonly getAgenda: (
     sessionToken: string,
   ) => Promise<Result<AgendaView, LoadAgendaError>>;
+  readonly listImportantDates: (
+    sessionToken: string,
+  ) => Promise<Result<ImportantDateList, ListImportantDatesError>>;
+  readonly addImportantDate: (
+    sessionToken: string,
+    importantDate: NewImportantDate,
+  ) => Promise<Result<ImportantDateView, AddImportantDateError>>;
+  readonly updateImportantDate: (
+    sessionToken: string,
+    id: ImportantDateId,
+    replacement: NewImportantDate,
+  ) => Promise<Result<ImportantDateView, EditImportantDateError>>;
+  readonly removeImportantDate: (
+    sessionToken: string,
+    id: ImportantDateId,
+  ) => Promise<Result<void, RemoveImportantDateError>>;
 };

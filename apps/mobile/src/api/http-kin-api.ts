@@ -2,6 +2,8 @@ import {
   AgendaView,
   HouseholdExport,
   HouseholdView,
+  ImportantDateList,
+  ImportantDateView,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
@@ -215,4 +217,32 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       401: "signed-out",
       404: "household-not-set-up",
     }),
+  listImportantDates: (sessionToken) =>
+    request(`${baseUrl}/important-dates`, withSession(sessionToken), ImportantDateList, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  addImportantDate: (sessionToken, importantDate) =>
+    request(
+      `${baseUrl}/important-dates`,
+      withJsonBody("POST", importantDate, sessionToken),
+      ImportantDateView,
+      { 401: "signed-out", 404: "household-not-set-up", 409: "too-many-important-dates" },
+    ),
+
+  updateImportantDate: (sessionToken, id, replacement) =>
+    request(
+      `${baseUrl}/important-dates/${encodeURIComponent(id)}`,
+      withJsonBody("PUT", replacement, sessionToken),
+      ImportantDateView,
+      { 401: "signed-out", 404: ["household-not-set-up", "important-date-not-found"] },
+    ),
+
+  removeImportantDate: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/important-dates/${encodeURIComponent(id)}`,
+      withoutBody("DELETE", sessionToken),
+      { 401: "signed-out", 404: ["household-not-set-up", "important-date-not-found"] },
+    ),
 });

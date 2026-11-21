@@ -6,7 +6,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, someTopicId } from "./kin-api.shared-suite";
+import { describeKinApi, someImportantDateId, someTopicId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -73,6 +73,8 @@ const startStranger = async () => {
   };
 };
 
+const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+
 const callsThatReadA404 = [
   ["getHousehold", (api: KinApi) => api.getHousehold("any")],
   ["updateHousehold", (api: KinApi) => api.updateHousehold("any", { members: [] })],
@@ -96,6 +98,13 @@ const callsThatReadA404 = [
   ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
   ["startMeeting", (api: KinApi) => api.startMeeting("any")],
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
+  ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
+  ["addImportantDate", (api: KinApi) => api.addImportantDate("any", momsBirthday)],
+  [
+    "updateImportantDate",
+    (api: KinApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
+  ],
+  ["removeImportantDate", (api: KinApi) => api.removeImportantDate("any", someImportantDateId)],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Kin", () => {
@@ -128,5 +137,9 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
     expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({
+      ok: false,
+      error: "unreachable",
+    });
   });
 });
