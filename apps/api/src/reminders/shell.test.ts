@@ -6,7 +6,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
-import { makeReminders } from "./shell";
+import { DUE_REMINDERS_PER_DISPATCH, makeReminders, type Reminders } from "./shell";
 
 const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
@@ -44,7 +44,24 @@ const setUp = () => {
   return { reminders, clock, pushNotifier, remindersRepository };
 };
 
+const scheduleMany = async (reminders: Reminders, count: number) => {
+  for (let i = 0; i < count; i++) await reminders.schedule(alexAndSam, { ...beforeTheMeeting, key: `reminder-${i}` });
+};
+
 describe("dispatchDue", () => {
+  it("dispatches at most DUE_REMINDERS_PER_DISPATCH reminders at once, and the rest next time", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    await scheduleMany(reminders, DUE_REMINDERS_PER_DISPATCH + 1);
+
+    clock.set(meetingAt);
+    const first = await reminders.dispatchDue();
+    const second = await reminders.dispatchDue();
+
+    expect(first.deliveries.sent).toBe(2 * DUE_REMINDERS_PER_DISPATCH);
+    expect(second.deliveries.sent).toBe(2);
+    expect(pushNotifier.inboxOf(samId)).toHaveLength(DUE_REMINDERS_PER_DISPATCH + 1);
+  });
+
   it("delivers a Household's reminder to every Member once its time comes, and only once", async () => {
     const { reminders, clock, pushNotifier } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);
@@ -144,6 +161,16 @@ describe("schedule", () => {
     });
 
     expect(scheduled).toEqual({ ok: false, error: "member-not-in-household" });
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});
+
+describe("schedule for a Household that's gone", () => {
+  it("refuses, and keeps nothing", async () => {
+    const { reminders, remindersRepository } = setUp();
+    remindersRepository.householdDeleted(alexAndSam.id);
+
+    expect(await reminders.schedule(alexAndSam, beforeTheMeeting)).toEqual({ ok: false, error: "household-gone" });
     expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
   });
 });

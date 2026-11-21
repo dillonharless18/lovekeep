@@ -1,4 +1,4 @@
-import { ok, type Result } from "@kin/shared";
+import type { Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner } from "../households/ports";
@@ -14,6 +14,8 @@ import {
 } from "./core";
 import type { PushNotifier, RemindersRepository } from "./ports";
 
+export const DUE_REMINDERS_PER_DISPATCH = 1_000;
+
 export type RemindersDeps = {
   readonly remindersRepository: RemindersRepository;
   readonly pushNotifier: PushNotifier;
@@ -28,17 +30,17 @@ export const makeReminders = (deps: RemindersDeps) => {
     schedule: async (
       household: Household,
       request: ReminderRequest,
-    ): Promise<Result<void, "member-not-in-household">> => {
+    ): Promise<Result<void, "member-not-in-household" | "household-gone">> => {
       const reminder = reminderFor({ household, id: idGenerator.newReminderId(), request });
       if (!reminder.ok) return reminder;
-      await remindersRepository.save(reminder.value);
-      return ok(undefined);
+      return remindersRepository.save(reminder.value);
     },
 
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 
     dispatchDue: async (): Promise<DispatchReport> => {
-      const dispatch = remindersDue(await remindersRepository.pending(), clock.now());
+      const now = clock.now();
+      const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);
       const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
       const taken = await remindersRepository.take(dispatch.send.map((reminder) => reminder.id));
       const deliveries = await Promise.all(

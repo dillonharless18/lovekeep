@@ -83,16 +83,17 @@ export const deliveriesFor = (reminders: readonly Reminder[]): readonly PushDeli
     reminder.memberIds.map((memberId) => ({ memberId, notification: reminder.notification })),
   );
 
+export const soonestFirst = (reminders: readonly Reminder[]): readonly Reminder[] =>
+  reminders.toSorted((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
+
 export const toRemindersExport = (reminders: readonly Reminder[]): JsonValue =>
-  reminders
-    .toSorted((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
-    .map((reminder) => ({
-      key: reminder.key,
-      memberIds: [...reminder.memberIds],
-      dueAt: reminder.dueAt.toISOString(),
-      title: reminder.notification.title,
-      body: reminder.notification.body,
-    }));
+  soonestFirst(reminders).map((reminder) => ({
+    key: reminder.key,
+    memberIds: [...reminder.memberIds],
+    dueAt: reminder.dueAt.toISOString(),
+    title: reminder.notification.title,
+    body: reminder.notification.body,
+  }));
 
 export const dispatchReportOf = (
   expired: readonly Reminder[],
