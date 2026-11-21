@@ -1,12 +1,13 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, TopicId } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, type StrangerAnswer } from "./kin-api.shared-suite";
+import { describeKinApi } from "./kin-api.shared-suite";
+import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
 
@@ -44,6 +45,17 @@ const startApi = async () => {
   };
 };
 
+describeKinApi("HTTP adapter against the API on fakes", async () => {
+  const { url, stop } = await startApi();
+  return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
+});
+
+type StrangerAnswer = {
+  readonly status: number;
+  readonly contentType: string;
+  readonly body: string;
+};
+
 const startStranger = async () => {
   let answer: StrangerAnswer = { status: 404, contentType: "text/plain", body: "" };
   const server = createHttpServer((_, response) => {
@@ -53,26 +65,69 @@ const startStranger = async () => {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
   const { port } = server.address() as AddressInfo;
   return {
-    url: `http://127.0.0.1:${port}`,
-    answerWith: (next: StrangerAnswer) => {
+    apiAnswering: (next: StrangerAnswer) => {
       answer = next;
+      return makeHttpKinApi(`http://127.0.0.1:${port}`);
     },
     stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
   };
 };
 
-describeKinApi("HTTP adapter against the API on fakes", async () => {
-  const kin = await startApi();
-  const stranger = await startStranger();
-  return {
-    api: makeHttpKinApi(kin.url),
-    identityTokens: DEV_IDENTITY_TOKENS,
-    answeredByAStranger: (answer) => {
-      stranger.answerWith(answer);
-      return makeHttpKinApi(stranger.url);
-    },
-    stop: async () => {
-      await Promise.all([kin.stop(), stranger.stop()]);
-    },
-  };
+const someTopicId = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+
+const callsThatReadA404 = [
+  ["getHousehold", (api: KinApi) => api.getHousehold("any")],
+  ["updateHousehold", (api: KinApi) => api.updateHousehold("any", { members: [] })],
+  ["deleteHousehold", (api: KinApi) => api.deleteHousehold("any")],
+  ["exportHousehold", (api: KinApi) => api.exportHousehold("any")],
+  ["listTopics", (api: KinApi) => api.listTopics("any")],
+  ["addTopic", (api: KinApi) => api.addTopic("any", { text: "Daycare", private: false })],
+  ["updateTopic", (api: KinApi) => api.updateTopic("any", someTopicId, { text: "Daycare" })],
+  ["removeTopic", (api: KinApi) => api.removeTopic("any", someTopicId)],
+  ["reorderTopics", (api: KinApi) => api.reorderTopics("any", [])],
+  ["getMeetingSchedule", (api: KinApi) => api.getMeetingSchedule("any")],
+  [
+    "setMeetingSchedule",
+    (api: KinApi) =>
+      api.setMeetingSchedule("any", {
+        cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+        time: "19:00",
+        timeZone: "America/New_York",
+      }),
+  ],
+  ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
+  ["startMeeting", (api: KinApi) => api.startMeeting("any")],
+] as const;
+
+describe("HTTP adapter answered by a server that isn't Kin", () => {
+  let stranger: Awaited<ReturnType<typeof startStranger>>;
+  beforeAll(async () => {
+    stranger = await startStranger();
+  });
+  afterAll(async () => {
+    await stranger.stop();
+  });
+
+  it.each([
+    ["an empty body", { status: 404, contentType: "text/plain", body: "" }],
+    ["a gateway's page", { status: 404, contentType: "text/html", body: "<h1>Not Found</h1>" }],
+    ["an error Kin doesn't send", { status: 404, contentType: "application/json", body: '{"error":"not-found"}' }],
+  ])("treats a 404 with %s as unreachable on every call", async (_, answer) => {
+    const api = stranger.apiAnswering(answer);
+
+    for (const [name, call] of callsThatReadA404) {
+      expect([name, await call(api)]).toEqual([name, { ok: false, error: "unreachable" }]);
+    }
+  });
+
+  it("treats a 2xx other than 204 as unreachable when deleting", async () => {
+    const api = stranger.apiAnswering({
+      status: 200,
+      contentType: "text/html",
+      body: "<h1>Sign in to the Wi-Fi</h1>",
+    });
+
+    expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
+  });
 });

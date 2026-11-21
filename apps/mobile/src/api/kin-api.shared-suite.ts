@@ -8,16 +8,9 @@ import {
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
-export type StrangerAnswer = {
-  readonly status: number;
-  readonly contentType: string;
-  readonly body: string;
-};
-
 export type KinApiSubject = {
   readonly api: KinApi;
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
-  readonly answeredByAStranger: (answer: StrangerAnswer) => KinApi;
   readonly stop?: () => Promise<void>;
 };
 
@@ -240,55 +233,6 @@ export const describeKinApi = (
         expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
       },
     );
-
-    describe("an answer that doesn't come from Kin", () => {
-      const callsThatReadA404 = [
-        ["getHousehold", (api: KinApi) => api.getHousehold("any")],
-        ["updateHousehold", (api: KinApi) => api.updateHousehold("any", { members: [] })],
-        ["deleteHousehold", (api: KinApi) => api.deleteHousehold("any")],
-        ["exportHousehold", (api: KinApi) => api.exportHousehold("any")],
-        ["listTopics", (api: KinApi) => api.listTopics("any")],
-        ["addTopic", (api: KinApi) => api.addTopic("any", { text: "Daycare", private: false })],
-        ["updateTopic", (api: KinApi) => api.updateTopic("any", someTopicId, { text: "Daycare" })],
-        ["removeTopic", (api: KinApi) => api.removeTopic("any", someTopicId)],
-        ["reorderTopics", (api: KinApi) => api.reorderTopics("any", [])],
-        ["getMeetingSchedule", (api: KinApi) => api.getMeetingSchedule("any")],
-        [
-          "setMeetingSchedule",
-          (api: KinApi) =>
-            api.setMeetingSchedule("any", {
-              cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
-              time: "19:00",
-              timeZone: "America/New_York",
-            }),
-        ],
-        ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
-        ["startMeeting", (api: KinApi) => api.startMeeting("any")],
-      ] as const;
-
-      it.each([
-        ["an empty body", { status: 404, contentType: "text/plain", body: "" }],
-        ["a gateway's page", { status: 404, contentType: "text/html", body: "<h1>Not Found</h1>" }],
-        ["an error Kin doesn't send", { status: 404, contentType: "application/json", body: '{"error":"not-found"}' }],
-      ])("treats a 404 with %s as unreachable on every call", async (_, answer) => {
-        const api = subject.answeredByAStranger(answer);
-
-        for (const [name, call] of callsThatReadA404) {
-          expect([name, await call(api)]).toEqual([name, { ok: false, error: "unreachable" }]);
-        }
-      });
-
-      it("treats a 2xx other than 204 as unreachable when deleting", async () => {
-        const api = subject.answeredByAStranger({
-          status: 200,
-          contentType: "text/html",
-          body: "<h1>Sign in to the Wi-Fi</h1>",
-        });
-
-        expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
-        expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
-      });
-    });
 
     describe("the Meeting Schedule", () => {
       const everyTuesday = {
