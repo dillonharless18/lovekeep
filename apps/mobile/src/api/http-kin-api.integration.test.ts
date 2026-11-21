@@ -51,7 +51,7 @@ describeKinApi(
     const { url, stop } = await startApi();
     return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
   },
-  { limitsRequestsPerMinute: true },
+  { requestsPerMinute: 120 },
 );
 
 type StrangerAnswer = {
@@ -144,6 +144,19 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({
       ok: false,
       error: "unreachable",
+    });
+  });
+
+  it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
+    const api = stranger.apiAnswering({
+      status: 409,
+      contentType: "application/json",
+      body: '{"error":"too-many-important-dates"}',
+    });
+
+    expect(await api.addImportantDate("any", momsBirthday)).toEqual({
+      ok: false,
+      error: "too-many-important-dates",
     });
   });
 });

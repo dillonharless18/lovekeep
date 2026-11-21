@@ -86,10 +86,10 @@ describe("inCalendarOrder", () => {
   });
 
   it("keeps dates on the same day in the order they were added", () => {
-    const dad: ImportantDateView = { ...mom, id: importantDateId(6), title: "Dad" };
+    const sam: ImportantDateView = { ...mom, id: importantDateId(6), title: "Sam" };
 
-    expect(inCalendarOrder([dad, mom], "2026-11-21").map(({ importantDate }) => importantDate.title)).toEqual([
-      "Dad",
+    expect(inCalendarOrder([sam, mom], "2026-11-21").map(({ importantDate }) => importantDate.title)).toEqual([
+      "Sam",
       "Mom",
     ]);
   });
