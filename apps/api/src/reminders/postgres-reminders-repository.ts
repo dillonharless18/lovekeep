@@ -2,6 +2,7 @@ import { err, HouseholdId, MemberId, ok, ReminderId } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
+import { isForeignKeyViolation } from "../postgres/errors";
 import { soonestFirst, type Reminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
@@ -15,11 +16,6 @@ const toReminder = (row: Selectable<Database["reminders"]>): Reminder => ({
   dueAt: row.due_at,
   notification: { title: row.title, body: row.body },
 });
-
-const FOREIGN_KEY_VIOLATION = "23503";
-
-const isHouseholdGone = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === FOREIGN_KEY_VIOLATION;
 
 export const makePostgresRemindersRepository = (db: Kysely<Database>): RemindersRepository => ({
   save: async (reminder) => {
@@ -48,7 +44,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
         .execute();
       return ok(undefined);
     } catch (error) {
-      if (isHouseholdGone(error)) return err("household-gone");
+      if (isForeignKeyViolation(error)) return err("household-gone");
       throw error;
     }
   },

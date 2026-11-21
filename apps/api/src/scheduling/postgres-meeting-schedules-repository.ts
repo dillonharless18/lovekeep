@@ -2,15 +2,11 @@ import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok } from "@kin/share
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
+import { isForeignKeyViolation } from "../postgres/errors";
 import type { MeetingSchedule } from "./core";
 import type { MeetingSchedulesRepository } from "./ports";
 
 const Holders = z.array(z.object({ address: z.string(), name: z.string() })).readonly();
-
-const FOREIGN_KEY_VIOLATION = "23503";
-
-const isHouseholdGone = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === FOREIGN_KEY_VIOLATION;
 
 const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule => ({
   householdId: HouseholdId.parse(row.household_id),
@@ -58,7 +54,7 @@ export const makePostgresMeetingSchedulesRepository = (
         .execute();
       return ok(undefined);
     } catch (error) {
-      if (isHouseholdGone(error)) return err("household-gone");
+      if (isForeignKeyViolation(error)) return err("household-gone");
       throw error;
     }
   },
