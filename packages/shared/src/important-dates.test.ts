@@ -43,6 +43,8 @@ describe("ImportantDateTitle", () => {
     ["a right-to-left override", "Mom\u202E"],
     ["only zero-width characters", "\u200B\u200C\u200D"],
     ["an embedded line separator", "Mom\u2028Dad"],
+    ["only Hangul fillers", "\u115F\u1160\u3164\uFFA0"],
+    ["only a blank Braille pattern", "\u2800"],
   ])("refuses %s", (_, title) => {
     expect(ImportantDateTitle.safeParse(title).success).toBe(false);
   });
