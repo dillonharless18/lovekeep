@@ -1,15 +1,13 @@
 import type { Result, TopicId, TopicInbox, TopicView } from "@kin/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDeps } from "../deps";
+import { withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
   orderAfterMoving,
   topicFrom,
-  withTopicAdded,
-  withTopicEdited,
-  withTopicRemoved,
   type ListTopicsError,
   type TopicCallError,
   type TopicProblem,
@@ -108,7 +106,7 @@ export const useTopicInbox = (): TopicInboxState => {
         return false;
       }
       return run(() => api.addTopic(sessionToken, topic.value), (added, current) =>
-        withTopicAdded(current, added),
+        withAdded(current, added),
       );
     },
     [api, run, sessionToken],
@@ -122,7 +120,7 @@ export const useTopicInbox = (): TopicInboxState => {
         return false;
       }
       return run(() => api.updateTopic(sessionToken, id, changes.value), (edited, current) =>
-        withTopicEdited(current, edited),
+        withReplaced(current, edited),
       );
     },
     [api, run, sessionToken],
@@ -130,7 +128,7 @@ export const useTopicInbox = (): TopicInboxState => {
 
   const remove = useCallback(
     (id: TopicId) =>
-      run(() => api.removeTopic(sessionToken, id), (_, current) => withTopicRemoved(current, id)),
+      run(() => api.removeTopic(sessionToken, id), (_, current) => withRemoved(current, id)),
     [api, run, sessionToken],
   );
 

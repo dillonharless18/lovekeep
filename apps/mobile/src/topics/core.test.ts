@@ -5,8 +5,6 @@ import {
   canChangePrivacy,
   topicFrom,
   orderAfterMoving,
-  withTopicEdited,
-  withTopicRemoved,
 } from "./core";
 
 const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -56,18 +54,6 @@ describe("orderAfterMoving", () => {
   it("can't move the first Topic up or the last one down", () => {
     expect(orderAfterMoving(inbox, weekend.id, "up")).toBeUndefined();
     expect(orderAfterMoving(inbox, swimming.id, "down")).toBeUndefined();
-  });
-});
-
-describe("the inbox after a change", () => {
-  it("replaces an edited Topic where it stands", () => {
-    const edited = { ...daycare, text: "Daycare costs next year", private: true };
-
-    expect(withTopicEdited(inbox, edited)).toEqual([weekend, edited, swimming]);
-  });
-
-  it("drops a removed Topic", () => {
-    expect(withTopicRemoved(inbox, daycare.id)).toEqual([weekend, swimming]);
   });
 });
 
