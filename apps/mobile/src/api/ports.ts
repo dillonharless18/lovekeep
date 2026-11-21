@@ -18,11 +18,11 @@ import type {
   TopicInbox,
   TopicView,
 } from "@kin/shared";
+import type { StartMeetingError } from "../home/core";
 import type {
   ChangeOccurrenceError,
   LoadMeetingScheduleError,
   SetMeetingScheduleError,
-  StartMeetingError,
 } from "../schedule/core";
 
 import type {
@@ -87,19 +87,15 @@ export type KinApi = {
   readonly getMeetingSchedule: (
     sessionToken: string,
   ) => Promise<Result<MeetingScheduleView, LoadMeetingScheduleError>>;
-  // Sets or changes the recurrence; the Members' calendar invite follows.
   readonly setMeetingSchedule: (
     sessionToken: string,
     setting: MeetingScheduleSetting,
   ) => Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError>>;
-  // Skips or moves the Meeting the recurrence puts on `occurrence`, or puts
-  // it back.
   readonly changeOccurrence: (
     sessionToken: string,
     occurrence: LocalDate,
     change: OccurrenceChange,
   ) => Promise<Result<MeetingScheduleSaved, ChangeOccurrenceError>>;
-  // Starts a Meeting now, or joins the one already in progress.
   readonly startMeeting: (
     sessionToken: string,
   ) => Promise<Result<MeetingView, StartMeetingError>>;

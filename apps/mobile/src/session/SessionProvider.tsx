@@ -49,9 +49,6 @@ type Session = {
   readonly deleteHousehold: () => Promise<Result<void, "unreachable">>;
   // Hands the Household's export to the share sheet.
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  // Any other call a signed-in screen makes, such as one to the Meeting
-  // Schedule. Losing the session or the Household is handled here; every
-  // result, failures included, goes back to the screen.
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E>>;

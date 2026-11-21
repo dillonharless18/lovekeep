@@ -128,10 +128,6 @@ export const afterExportFailed = (
   }
 };
 
-// After a call a signed-in screen made, such as one to the Meeting Schedule,
-// failed. Losing the session signs the phone out, and a Household that's gone
-// means the screen is out of date: check again. Anything else stays with the
-// screen that asked, to tell the person.
 export const afterSignedInCallFailed = <E extends string>(
   sessionToken: string,
   error: E,

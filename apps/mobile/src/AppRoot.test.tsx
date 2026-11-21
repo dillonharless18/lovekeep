@@ -33,8 +33,7 @@ const alexSignsIn = makeFakeSignIn("apple", {
 const googleUnavailable = makeFakeSignIn("google", { available: false });
 
 // Unless a test says otherwise, Alex signs in with Apple, Google isn't on
-// offer, the share sheet is faked (a test can bring its own fake to read),
-// and the phone is in New York.
+// offer, and the share sheet is faked (a test can bring its own fake to read).
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
   deviceTimeZone = () => "America/New_York",
@@ -470,7 +469,6 @@ describe("signing in with Google", () => {
 });
 
 describe("the Meeting Schedule", () => {
-  // The fake API's clock: Sunday, November 1, 2026, 4:30 AM in New York.
   const openSchedule = async () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Meeting schedule" }));
   };
@@ -560,7 +558,7 @@ describe("the Meeting Schedule", () => {
 
     await openSchedule();
     await fireEvent.press(
-      await screen.findByRole("button", { name: "Skip Tuesday, November 17, 2026 at 7:00 PM" }),
+      await screen.findByRole("button", { name: "Skip the meeting on Tuesday, November 17, 2026 at 7:00 PM" }),
     );
 
     expect(await screen.findByText("Skipped")).toBeOnTheScreen();
@@ -568,7 +566,7 @@ describe("the Meeting Schedule", () => {
     expect(skipped.ok && skipped.value.upcoming[1]?.status).toBe("skipped");
     expect(skipped.ok && skipped.value.cadence).toEqual(everyOtherTuesday.cadence);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Put back Tuesday, November 17, 2026 at 7:00 PM" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Put back the meeting on Tuesday, November 17, 2026 at 7:00 PM" }));
 
     await waitFor(() => expect(screen.queryByText("Skipped")).not.toBeOnTheScreen());
   });
@@ -578,7 +576,7 @@ describe("the Meeting Schedule", () => {
     await renderApp({ api, sessionStore });
 
     await openSchedule();
-    await fireEvent.press(await screen.findByRole("button", { name: "Move Tuesday, November 3, 2026 at 7:00 PM" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
     await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-11-04");
     await fireEvent.changeText(screen.getByLabelText("New time (24-hour, like 19:30)"), "18:00");
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
@@ -592,7 +590,7 @@ describe("the Meeting Schedule", () => {
     await renderApp({ api, sessionStore });
 
     await openSchedule();
-    await fireEvent.press(await screen.findByRole("button", { name: "Move Tuesday, November 3, 2026 at 7:00 PM" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
     await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-10-30");
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
 

@@ -8,8 +8,8 @@ import {
   ok,
   type InviteDelivery,
   type Language,
-  type MeetingErrors,
   type MeetingScheduleErrors,
+  type MeetingScheduleSaved,
   type MeetingScheduleView,
   type Result,
   type TimeZone,
@@ -18,39 +18,46 @@ import {
 } from "@kin/shared";
 import type { RequestFailure } from "../session/core";
 
-// Why each Meeting Schedule call to the Kin API failed.
 export type LoadMeetingScheduleError = MeetingScheduleErrors["get"] | RequestFailure;
 export type SetMeetingScheduleError = MeetingScheduleErrors["set"] | RequestFailure;
 export type ChangeOccurrenceError = MeetingScheduleErrors["changeOccurrence"] | RequestFailure;
-export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
-// The schedule form: how often (every 1–4 weeks, or monthly), the week of the
-// month for monthly, the weekday and the time as typed.
-export type Repeat = "1" | "2" | "3" | "4" | "monthly";
-export const REPEATS: readonly Repeat[] = ["1", "2", "3", "4", "monthly"];
+export const CADENCE_CHOICES = ["weekly", "every-2-weeks", "every-3-weeks", "every-4-weeks", "monthly"] as const;
+export type CadenceChoice = (typeof CADENCE_CHOICES)[number];
+
+const WEEKS_BETWEEN: Readonly<Record<Exclude<CadenceChoice, "monthly">, number>> = {
+  weekly: 1,
+  "every-2-weeks": 2,
+  "every-3-weeks": 3,
+  "every-4-weeks": 4,
+};
+
+const choiceForWeeks = (interval: number): CadenceChoice =>
+  CADENCE_CHOICES.find((choice) => choice !== "monthly" && WEEKS_BETWEEN[choice] === interval) ?? "weekly";
 
 export type ScheduleFormValues = {
-  readonly repeat: Repeat;
+  readonly cadence: CadenceChoice;
   readonly week: WeekOfMonth;
   readonly weekday: Weekday;
   readonly time: string;
 };
 
-// The form as it opens: the schedule being changed, or a weekly evening.
 export const formValuesFor = (schedule: MeetingScheduleView | undefined): ScheduleFormValues => {
-  if (!schedule) return { repeat: "1", week: "first", weekday: "sunday", time: "19:00" };
+  if (!schedule) return { cadence: "weekly", week: "first", weekday: "sunday", time: "19:00" };
   const { cadence, time } = schedule;
   return cadence.kind === "monthly"
-    ? { repeat: "monthly", week: cadence.week, weekday: cadence.weekday, time }
-    : { repeat: String(cadence.interval) as Repeat, week: "first", weekday: cadence.weekday, time };
+    ? { cadence: "monthly", week: cadence.week, weekday: cadence.weekday, time }
+    : { cadence: choiceForWeeks(cadence.interval), week: "first", weekday: cadence.weekday, time };
 };
 
-// "7:05" and "07:05" both mean 07:05.
 const typedTime = (text: string): LocalTime | undefined => {
   const trimmed = text.trim();
   const parsed = LocalTime.safeParse(/^\d:\d{2}$/.test(trimmed) ? `0${trimmed}` : trimmed);
   return parsed.success ? parsed.data : undefined;
 };
+
+export const timeZoneForSetting = (schedule: MeetingScheduleView | undefined, deviceTimeZone: TimeZone) =>
+  schedule?.timeZone ?? deviceTimeZone;
 
 export const settingFrom = (
   values: ScheduleFormValues,
@@ -60,13 +67,12 @@ export const settingFrom = (
   if (!time) return err("schedule.timeInvalid");
   const setting = MeetingScheduleSetting.safeParse({
     cadence:
-      values.repeat === "monthly"
+      values.cadence === "monthly"
         ? { kind: "monthly", week: values.week, weekday: values.weekday }
-        : { kind: "every-n-weeks", interval: Number(values.repeat), weekday: values.weekday },
+        : { kind: "every-n-weeks", interval: WEEKS_BETWEEN[values.cadence], weekday: values.weekday },
     time,
     timeZone,
   });
-  // The form offers only valid choices, so anything else is a bug.
   if (!setting.success) throw new Error(`The schedule form built an invalid setting: ${setting.error.message}`);
   return ok(setting.data);
 };
@@ -78,8 +84,6 @@ export const moveFrom = (date: string, time: string): Result<OccurrenceChange, "
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-// The recurrence in words, such as "Every 2 weeks on Tuesday at 7:00 PM".
-// Weekday and time come from Intl, in the reader's language.
 export const cadenceDescription = (schedule: MeetingScheduleView, language: Language, t: Translate): string => {
   const { cadence } = schedule;
   const weekday = formatWeekday(cadence.weekday, language);
@@ -92,27 +96,70 @@ export const cadenceDescription = (schedule: MeetingScheduleView, language: Lang
     : t("schedule.everyNWeeks", { count: cadence.interval, weekday, time });
 };
 
-export const inviteNotice = (delivery: InviteDelivery) =>
-  (
-    {
-      sent: "schedule.invitesSent",
-      "not-sent": "schedule.invitesNotSent",
-      "no-recipients": "schedule.noRecipients",
-    } as const
-  )[delivery];
+export type ScheduleScreen =
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "loaded"; readonly schedule: MeetingScheduleView | undefined };
 
-// What to tell someone whose change to one Meeting didn't go through. Losing
-// the session or the Household is the session's to handle.
-export const occurrenceProblem = (
-  error: Exclude<ChangeOccurrenceError, "signed-out" | "household-not-set-up">,
-) =>
-  (
-    {
-      "no-meeting-schedule": "schedule.notAnOccurrence",
-      "not-an-occurrence": "schedule.notAnOccurrence",
-      "occurrence-over": "schedule.occurrenceOver",
-      "move-to-past": "schedule.moveToPast",
-      "too-many-changes": "schedule.tooManyChanges",
-      unreachable: "common.unreachable",
-    } as const
-  )[error];
+export const screenAfterLoading = (
+  result: Result<MeetingScheduleView, LoadMeetingScheduleError>,
+): ScheduleScreen | undefined => {
+  if (result.ok) return { kind: "loaded", schedule: result.value };
+  switch (result.error) {
+    case "no-meeting-schedule":
+      return { kind: "loaded", schedule: undefined };
+    case "unreachable":
+      return { kind: "unreachable" };
+    case "signed-out":
+    case "household-not-set-up":
+      return undefined;
+  }
+};
+
+const inviteNotices = {
+  sent: { key: "schedule.invitesSent", problem: false },
+  "not-sent": { key: "schedule.invitesNotSent", problem: true },
+  "no-recipients": { key: "schedule.noRecipients", problem: false },
+  "over-budget": { key: "schedule.invitesOverBudget", problem: true },
+} as const satisfies Readonly<Record<InviteDelivery, { key: string; problem: boolean }>>;
+
+const changeProblems = {
+  "no-meeting-schedule": "schedule.notAnOccurrence",
+  "not-an-occurrence": "schedule.notAnOccurrence",
+  "occurrence-over": "schedule.occurrenceOver",
+  "move-to-past": "schedule.moveToPast",
+  "too-far-ahead": "schedule.tooFarAhead",
+  "too-many-changes": "schedule.tooManyChanges",
+  unreachable: "common.unreachable",
+} as const;
+
+type ChangeProblem = keyof typeof changeProblems;
+
+export type ScheduleMessage = {
+  readonly key:
+    | (typeof inviteNotices)[InviteDelivery]["key"]
+    | (typeof changeProblems)[ChangeProblem]
+    | "schedule.timeInvalid"
+    | "schedule.moveInvalid";
+  readonly problem: boolean;
+};
+
+export type AfterScheduleChange = {
+  readonly schedule?: MeetingScheduleView;
+  readonly message?: ScheduleMessage;
+};
+
+const isChangeProblem = (error: string): error is ChangeProblem => error in changeProblems;
+
+export const afterScheduleChanged = (
+  result: Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>,
+): AfterScheduleChange => {
+  if (result.ok) return { schedule: result.value.schedule, message: inviteNotices[result.value.invites] };
+  return isChangeProblem(result.error)
+    ? { message: { key: changeProblems[result.error], problem: true } }
+    : {};
+};
+
+export const formProblem = (key: "schedule.timeInvalid" | "schedule.moveInvalid"): ScheduleMessage => ({
+  key,
+  problem: true,
+});

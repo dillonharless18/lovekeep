@@ -240,8 +240,8 @@ export const describeKinApi = (
     );
 
     describe("the Meeting Schedule", () => {
-      // Every Tuesday at 19:00 New York time. These cases hold whatever the
-      // day: the HTTP adapter's API runs on the real clock.
+      // The HTTP adapter's API runs on the real clock, so these cases hold
+      // whatever the day.
       const everyTuesday = {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
@@ -280,6 +280,15 @@ export const describeKinApi = (
           expect(new Date(`${meeting.date}T12:00:00Z`).getUTCDay()).toBe(2);
         }
         expect(await subject.api.getMeetingSchedule(sessionToken)).toEqual({ ok: true, value: saved.schedule });
+      });
+
+      it("refuses a first Meeting more than a year ahead", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        expect(
+          await subject.api.setMeetingSchedule(sessionToken, { ...everyTuesday, startsOn: "9999-12-28" }),
+        ).toEqual({ ok: false, error: "too-far-ahead" });
       });
 
       it("says no invite went out when no Member has an email", async () => {

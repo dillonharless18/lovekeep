@@ -65,31 +65,6 @@ const request = async <T, E extends string>(
   }
 };
 
-// Sends a request to a route that names its failures in the body
-// ({ "error": "no-meeting-schedule" }), several of them per status. A body
-// error it doesn't know, like any other failure, becomes "unreachable".
-const requestNamingErrors = async <T, E extends string>(
-  url: string,
-  init: RequestInit,
-  schema: z.ZodType<T>,
-  known: readonly E[],
-): Promise<Result<T, E | "signed-out" | "unreachable">> => {
-  try {
-    const response = await fetch(url, init);
-    if (response.status === 401) return err("signed-out");
-    const body: unknown = await response.json();
-    if (response.ok) {
-      const parsed = schema.safeParse(body);
-      return parsed.success ? ok(parsed.data) : err("unreachable");
-    }
-    const error = typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
-    const knownError = known.find((candidate) => candidate === error);
-    return knownError ? err(knownError) : err("unreachable");
-  } catch {
-    return err("unreachable");
-  }
-};
-
 const withJsonBody = (method: string, body: unknown, sessionToken?: string): RequestInit => ({
   method,
   headers: {
@@ -189,40 +164,35 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   getMeetingSchedule: (sessionToken) =>
-    requestNamingErrors(`${baseUrl}/meeting-schedule`, withSession(sessionToken), MeetingScheduleView, [
-      "household-not-set-up",
-      "no-meeting-schedule",
-    ]),
+    request(`${baseUrl}/meeting-schedule`, withSession(sessionToken), MeetingScheduleView, {
+      401: "signed-out",
+      404: ["household-not-set-up", "no-meeting-schedule"],
+    }),
 
   setMeetingSchedule: (sessionToken, setting) =>
-    requestNamingErrors(
+    request(
       `${baseUrl}/meeting-schedule`,
       withJsonBody("PUT", setting, sessionToken),
       MeetingScheduleSaved,
-      ["household-not-set-up"],
+      { 401: "signed-out", 404: "household-not-set-up", 422: "too-far-ahead" },
     ),
 
   changeOccurrence: (sessionToken, occurrence, change) =>
-    requestNamingErrors(
+    request(
       `${baseUrl}/meeting-schedule/occurrences/${encodeURIComponent(occurrence)}`,
       withJsonBody("PUT", change, sessionToken),
       MeetingScheduleSaved,
-      [
-        "household-not-set-up",
-        "no-meeting-schedule",
-        "not-an-occurrence",
-        "occurrence-over",
-        "move-to-past",
-        "too-many-changes",
-      ],
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "no-meeting-schedule"],
+        422: ["not-an-occurrence", "occurrence-over", "move-to-past", "too-far-ahead", "too-many-changes"],
+      },
     ),
 
-  // No body, so no content-type: the API refuses an empty JSON body.
+  // The API refuses a JSON content-type with an empty body.
   startMeeting: (sessionToken) =>
-    requestNamingErrors(
-      `${baseUrl}/meetings`,
-      { ...withSession(sessionToken), method: "POST" },
-      MeetingView,
-      ["household-not-set-up"],
-    ),
+    request(`${baseUrl}/meetings`, { ...withSession(sessionToken), method: "POST" }, MeetingView, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
 });

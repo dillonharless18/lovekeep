@@ -6,7 +6,6 @@ import {
   type Language,
   type MeetingScheduleSaved,
   type OccurrenceChange,
-  type MeetingScheduleView,
   type Result,
   type UpcomingMeeting,
 } from "@kin/shared";
@@ -17,25 +16,21 @@ import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 import {
+  afterScheduleChanged,
   cadenceDescription,
+  CADENCE_CHOICES,
+  formProblem,
   formValuesFor,
-  inviteNotice,
   moveFrom,
-  occurrenceProblem,
-  REPEATS,
+  screenAfterLoading,
   settingFrom,
+  timeZoneForSetting,
   type ChangeOccurrenceError,
-  type LoadMeetingScheduleError,
   type ScheduleFormValues,
+  type ScheduleMessage,
+  type ScheduleScreen,
+  type SetMeetingScheduleError,
 } from "./core";
-
-type Loaded =
-  | { readonly kind: "loading" }
-  | { readonly kind: "unreachable" }
-  | { readonly kind: "loaded"; readonly schedule: MeetingScheduleView | undefined };
-
-// A message under the schedule: how the invites went, or what went wrong.
-type Message = { readonly key: string; readonly problem: boolean };
 
 const Choice = (props: { readonly label: string; readonly selected: boolean; readonly onPress: () => void }) => (
   <Pressable
@@ -62,19 +57,19 @@ const ScheduleForm = (props: {
 
   return (
     <View style={styles.form}>
-      <Text style={ui.label}>{t("schedule.repeat")}</Text>
+      <Text style={ui.label}>{t("schedule.howOften")}</Text>
       <View style={styles.choices}>
-        {REPEATS.map((repeat) => (
+        {CADENCE_CHOICES.map((cadence) => (
           <Choice
-            key={repeat}
-            label={t(`schedule.repeats.${repeat}`)}
-            selected={values.repeat === repeat}
-            onPress={() => set({ repeat })}
+            key={cadence}
+            label={t(`schedule.cadences.${cadence}`)}
+            selected={values.cadence === cadence}
+            onPress={() => set({ cadence })}
           />
         ))}
       </View>
 
-      {values.repeat === "monthly" && (
+      {values.cadence === "monthly" && (
         <>
           <Text style={ui.label}>{t("schedule.weekOfMonth")}</Text>
           <View style={styles.choices}>
@@ -172,53 +167,44 @@ const MoveForm = (props: {
   );
 };
 
-// The Household's Meeting Schedule: set it or change it, and skip, move or
-// put back single Meetings. Every change updates the calendar invite.
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const { language } = useHousehold();
   const { deviceTimeZone } = useDeps();
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<Message | undefined>();
-
-  // Losing the session or the Household is the session's to handle.
-  const show = (result: Result<MeetingScheduleView, LoadMeetingScheduleError>) => {
-    if (result.ok) setLoaded({ kind: "loaded", schedule: result.value });
-    else if (result.error === "no-meeting-schedule") setLoaded({ kind: "loaded", schedule: undefined });
-    else if (result.error === "unreachable") setLoaded({ kind: "unreachable" });
-  };
+  const [message, setMessage] = useState<ScheduleMessage | undefined>();
 
   const fetchSchedule = useCallback(() => call((api, token) => api.getMeetingSchedule(token)), [call]);
 
   useEffect(() => {
-    fetchSchedule().then(show);
+    fetchSchedule().then((result) => {
+      const screen = screenAfterLoading(result);
+      if (screen) setLoaded(screen);
+    });
   }, [fetchSchedule]);
 
-  const load = async () => show(await fetchSchedule());
+  const load = async () => {
+    const screen = screenAfterLoading(await fetchSchedule());
+    if (screen) setLoaded(screen);
+  };
 
-  // Runs a change and shows how it went.
-  const change = async <E extends string>(
-    request: () => Promise<Result<MeetingScheduleSaved, E>>,
-    problemFor: (error: E) => string | undefined,
+  const change = async (
+    request: () => Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>,
   ) => {
     setBusy(true);
     setMessage(undefined);
     try {
-      const result = await request();
-      if (result.ok) {
-        setLoaded({ kind: "loaded", schedule: result.value.schedule });
+      const after = afterScheduleChanged(await request());
+      if (after.schedule) {
+        setLoaded({ kind: "loaded", schedule: after.schedule });
         setEditing(false);
         setMoving(undefined);
-        const notice = inviteNotice(result.value.invites);
-        setMessage({ key: notice, problem: result.value.invites === "not-sent" });
-        return;
       }
-      const problem = problemFor(result.error);
-      if (problem) setMessage({ key: problem, problem: true });
+      setMessage(after.message);
     } finally {
       setBusy(false);
     }
@@ -227,30 +213,21 @@ export const MeetingScheduleScreen = () => {
   const schedule = loaded.kind === "loaded" ? loaded.schedule : undefined;
 
   const save = (values: ScheduleFormValues) => {
-    // A changed schedule stays in its time zone; a new one takes the phone's.
-    const setting = settingFrom(values, schedule?.timeZone ?? deviceTimeZone());
+    const setting = settingFrom(values, timeZoneForSetting(schedule, deviceTimeZone()));
     if (!setting.ok) {
-      setMessage({ key: setting.error, problem: true });
+      setMessage(formProblem(setting.error));
       return;
     }
-    return change(
-      () => call((api, token) => api.setMeetingSchedule(token, setting.value)),
-      (error) => (error === "unreachable" ? "common.unreachable" : undefined),
-    );
+    return change(() => call((api, token) => api.setMeetingSchedule(token, setting.value)));
   };
 
   const changeOne = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
-    change(
-      () => call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange)),
-      // The session has already handled a lost session or Household.
-      (error: ChangeOccurrenceError) =>
-        error === "signed-out" || error === "household-not-set-up" ? undefined : occurrenceProblem(error),
-    );
+    change(() => call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange)));
 
   const moveOne = (meeting: UpcomingMeeting, date: string, time: string) => {
     const move = moveFrom(date, time);
     if (!move.ok) {
-      setMessage({ key: move.error, problem: true });
+      setMessage(formProblem(move.error));
       return;
     }
     return changeOne(meeting, move.value);
@@ -314,7 +291,7 @@ export const MeetingScheduleScreen = () => {
                       <>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`${t("schedule.skip")} ${when}`}
+                          accessibilityLabel={t("schedule.skipLabel", { when })}
                           disabled={busy}
                           onPress={() => changeOne(meeting, { kind: "skip" })}
                         >
@@ -322,7 +299,7 @@ export const MeetingScheduleScreen = () => {
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`${t("schedule.move")} ${when}`}
+                          accessibilityLabel={t("schedule.moveLabel", { when })}
                           disabled={busy}
                           onPress={() => setMoving(meeting.occurrence)}
                         >
@@ -332,7 +309,7 @@ export const MeetingScheduleScreen = () => {
                     ) : (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`${t("schedule.putBack")} ${when}`}
+                        accessibilityLabel={t("schedule.putBackLabel", { when })}
                         disabled={busy}
                         onPress={() => changeOne(meeting, { kind: "as-scheduled" })}
                       >

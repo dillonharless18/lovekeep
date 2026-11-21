@@ -1,16 +1,17 @@
-import type { MeetingScheduleView } from "@kin/shared";
+import { err, ok, type MeetingScheduleView } from "@kin/shared";
 import {
+  afterScheduleChanged,
   cadenceDescription,
   formValuesFor,
-  inviteNotice,
   moveFrom,
-  occurrenceProblem,
+  screenAfterLoading,
   settingFrom,
+  timeZoneForSetting,
   type ScheduleFormValues,
 } from "./core";
 
 const everyOtherTuesday: ScheduleFormValues = {
-  repeat: "2",
+  cadence: "every-2-weeks",
   week: "first",
   weekday: "tuesday",
   time: "19:00",
@@ -23,6 +24,8 @@ const schedule = (cadence: MeetingScheduleView["cadence"]): MeetingScheduleView 
   firstOn: "2026-11-24",
   upcoming: [],
 });
+
+const weeklyTuesdays = schedule({ kind: "every-n-weeks", interval: 1, weekday: "tuesday" });
 
 describe("settingFrom", () => {
   it("repeats every N weeks on the weekday, at the time, in the given time zone", () => {
@@ -37,7 +40,7 @@ describe("settingFrom", () => {
   });
 
   it("repeats monthly on the chosen week's weekday", () => {
-    expect(settingFrom({ ...everyOtherTuesday, repeat: "monthly", week: "last" }, "Europe/London")).toMatchObject({
+    expect(settingFrom({ ...everyOtherTuesday, cadence: "monthly", week: "last" }, "Europe/London")).toMatchObject({
       ok: true,
       value: { cadence: { kind: "monthly", week: "last", weekday: "tuesday" } },
     });
@@ -58,18 +61,29 @@ describe("settingFrom", () => {
   });
 });
 
+describe("timeZoneForSetting", () => {
+  it("keeps a changed schedule in its own time zone, and puts a new one in the phone's", () => {
+    expect(timeZoneForSetting(weeklyTuesdays, "Europe/London")).toBe("America/New_York");
+    expect(timeZoneForSetting(undefined, "Europe/London")).toBe("Europe/London");
+  });
+});
+
 describe("formValuesFor", () => {
   it("fills the form from the schedule being changed", () => {
     expect(formValuesFor(schedule({ kind: "monthly", week: "third", weekday: "sunday" }))).toEqual({
-      repeat: "monthly",
+      cadence: "monthly",
       week: "third",
       weekday: "sunday",
       time: "19:00",
     });
+    expect(formValuesFor(schedule({ kind: "every-n-weeks", interval: 3, weekday: "friday" }))).toMatchObject({
+      cadence: "every-3-weeks",
+      weekday: "friday",
+    });
   });
 
   it("starts a new schedule at a weekly evening", () => {
-    expect(formValuesFor(undefined)).toEqual({ repeat: "1", week: "first", weekday: "sunday", time: "19:00" });
+    expect(formValuesFor(undefined)).toEqual({ cadence: "weekly", week: "first", weekday: "sunday", time: "19:00" });
   });
 });
 
@@ -108,16 +122,43 @@ describe("moveFrom", () => {
   });
 });
 
-describe("inviteNotice and occurrenceProblem", () => {
-  it("says whether the calendar invites went out", () => {
-    expect(inviteNotice("sent")).toBe("schedule.invitesSent");
-    expect(inviteNotice("not-sent")).toBe("schedule.invitesNotSent");
-    expect(inviteNotice("no-recipients")).toBe("schedule.noRecipients");
+describe("screenAfterLoading", () => {
+  it("shows the schedule, or the form when there's none yet", () => {
+    expect(screenAfterLoading(ok(weeklyTuesdays))).toEqual({ kind: "loaded", schedule: weeklyTuesdays });
+    expect(screenAfterLoading(err("no-meeting-schedule"))).toEqual({ kind: "loaded", schedule: undefined });
   });
 
-  it("explains why one meeting couldn't change", () => {
-    expect(occurrenceProblem("occurrence-over")).toBe("schedule.occurrenceOver");
-    expect(occurrenceProblem("move-to-past")).toBe("schedule.moveToPast");
-    expect(occurrenceProblem("unreachable")).toBe("common.unreachable");
+  it("offers a retry when Kin can't be reached, and leaves a lost session to the session", () => {
+    expect(screenAfterLoading(err("unreachable"))).toEqual({ kind: "unreachable" });
+    expect(screenAfterLoading(err("signed-out"))).toBeUndefined();
+    expect(screenAfterLoading(err("household-not-set-up"))).toBeUndefined();
+  });
+});
+
+describe("afterScheduleChanged", () => {
+  it.each([
+    ["sent", "schedule.invitesSent", false],
+    ["not-sent", "schedule.invitesNotSent", true],
+    ["no-recipients", "schedule.noRecipients", false],
+    ["over-budget", "schedule.invitesOverBudget", true],
+  ] as const)("shows the saved schedule and says the invites were %s", (invites, key, problem) => {
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }))).toEqual({
+      schedule: weeklyTuesdays,
+      message: { key, problem },
+    });
+  });
+
+  it.each([
+    ["occurrence-over", "schedule.occurrenceOver"],
+    ["move-to-past", "schedule.moveToPast"],
+    ["too-far-ahead", "schedule.tooFarAhead"],
+    ["unreachable", "common.unreachable"],
+  ] as const)("explains %s, keeping the schedule shown", (error, key) => {
+    expect(afterScheduleChanged(err(error))).toEqual({ message: { key, problem: true } });
+  });
+
+  it("leaves a lost session or Household to the session", () => {
+    expect(afterScheduleChanged(err("signed-out"))).toEqual({});
+    expect(afterScheduleChanged(err("household-not-set-up"))).toEqual({});
   });
 });

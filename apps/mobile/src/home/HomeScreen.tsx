@@ -7,21 +7,22 @@ import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
 import { ui } from "../ui/styles";
-
-type StartState = "idle" | "starting" | "started" | "unreachable";
+import { afterMeetingStarted, type MeetingStartShown } from "./core";
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const { you, partner } = youAndPartner(useHousehold());
-  const [start, setStart] = useState<StartState>("idle");
+  const [starting, setStarting] = useState(false);
+  const [start, setStart] = useState<MeetingStartShown | undefined>();
 
-  // Starts a Meeting now, with or without a schedule. Recording it arrives
-  // with ticket 09.
   const startMeeting = async () => {
-    setStart("starting");
-    const started = await call((api, token) => api.startMeeting(token));
-    setStart(started.ok ? "started" : "unreachable");
+    setStarting(true);
+    try {
+      setStart(afterMeetingStarted(await call((api, token) => api.startMeeting(token))));
+    } finally {
+      setStarting(false);
+    }
   };
 
   return (
@@ -32,7 +33,7 @@ export const HomeScreen = () => {
         </Text>
         <Pressable
           accessibilityRole="button"
-          disabled={start === "starting"}
+          disabled={starting}
           onPress={startMeeting}
           style={ui.button}
         >

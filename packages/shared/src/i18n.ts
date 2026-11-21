@@ -67,12 +67,12 @@ export const translations = {
       title: "Meeting schedule",
       intro:
         "Pick when you'll meet. You'll both get a calendar invite, and it keeps up with every change.",
-      repeat: "How often",
-      repeats: {
-        "1": "Every week",
-        "2": "Every 2 weeks",
-        "3": "Every 3 weeks",
-        "4": "Every 4 weeks",
+      howOften: "How often",
+      cadences: {
+        weekly: "Every week",
+        "every-2-weeks": "Every 2 weeks",
+        "every-3-weeks": "Every 3 weeks",
+        "every-4-weeks": "Every 4 weeks",
         monthly: "Once a month",
       },
       weekOfMonth: "Which week of the month",
@@ -94,6 +94,9 @@ export const translations = {
       skip: "Skip",
       move: "Move",
       putBack: "Put back",
+      skipLabel: "Skip the meeting on {{when}}",
+      moveLabel: "Move the meeting on {{when}}",
+      putBackLabel: "Put back the meeting on {{when}}",
       moveDate: "New date (like 2026-12-24)",
       moveTime: "New time (24-hour, like 19:30)",
       saveMove: "Move meeting",
@@ -102,6 +105,9 @@ export const translations = {
       invitesNotSent:
         "Saved, but the calendar invites couldn't be sent. They'll go out with your next change.",
       noRecipients: "Add your emails under Edit names to get calendar invites.",
+      invitesOverBudget:
+        "Saved. You've changed the schedule a lot today, so the calendar invites will catch up with your next change tomorrow.",
+      tooFarAhead: "Pick a date within the next year.",
       occurrenceOver: "That meeting is already over.",
       moveToPast: "Pick a time that hasn't passed yet.",
       tooManyChanges: "That's a lot of changed meetings. Put some back first.",
@@ -150,7 +156,6 @@ export const translations = {
       confirmDelete: "Delete everything",
       cancel: "Cancel",
     },
-    // Sent by email, with the calendar invite attached.
     calendarInvite: {
       title: "Kin meeting",
       description: "Your Kin meeting. Open Kin to see what's on the agenda.",
