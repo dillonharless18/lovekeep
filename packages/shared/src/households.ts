@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Language } from "./i18n";
+import { visibleText } from "./visible-text";
 
 export const HouseholdId = z.uuid().brand<"HouseholdId">();
 export type HouseholdId = z.infer<typeof HouseholdId>;
@@ -8,19 +9,7 @@ export const MemberId = z.uuid().brand<"MemberId">();
 export type MemberId = z.infer<typeof MemberId>;
 
 export const MAX_NAME_LENGTH = 50;
-// Names reach email headers, calendar invites and other people's screens, so
-// control, format and line-separator characters are refused. The zero-width
-// joiner stays, because emoji such as family emoji are built with it.
-const HIDDEN_CHARACTERS = /(?!\u200D)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{S}\p{P}]/u;
-
-export const MemberName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_NAME_LENGTH)
-  .refine((name) => !HIDDEN_CHARACTERS.test(name), "no control or format characters")
-  .refine((name) => VISIBLE_CHARACTER.test(name), "at least one visible character");
+export const MemberName = visibleText(MAX_NAME_LENGTH);
 
 export const Email = z.string().trim().pipe(z.email().max(254));
 const EmailOrNullToRemove = Email.nullable();

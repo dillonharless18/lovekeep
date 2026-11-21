@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_IMPORTANT_DATE_TITLE_LENGTH, NewImportantDate } from "./important-dates";
+import { ImportantDateTitle, MAX_IMPORTANT_DATE_TITLE_LENGTH, NewImportantDate } from "./important-dates";
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
 
@@ -35,5 +35,21 @@ describe("NewImportantDate", () => {
     ["an unknown kind", { ...momsBirthday, kind: "holiday" }],
   ])("refuses %s", (_, input) => {
     expect(NewImportantDate.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("ImportantDateTitle", () => {
+  it.each([
+    ["a right-to-left override", "Mom\u202E"],
+    ["only zero-width characters", "\u200B\u200C\u200D"],
+    ["an embedded line separator", "Mom\u2028Dad"],
+  ])("refuses %s", (_, title) => {
+    expect(ImportantDateTitle.safeParse(title).success).toBe(false);
+  });
+
+  it("keeps a family emoji built with zero-width joiners", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+
+    expect(ImportantDateTitle.parse(family)).toBe(family);
   });
 });

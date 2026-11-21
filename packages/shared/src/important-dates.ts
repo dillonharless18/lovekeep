@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visibleText } from "./visible-text";
 
 export const ImportantDateId = z.uuid().brand<"ImportantDateId">();
 export type ImportantDateId = z.infer<typeof ImportantDateId>;
@@ -16,7 +17,7 @@ const isRealDay = ({ month, day, year }: { month: number; day: number; year?: nu
   day <= (DAYS_IN_MONTH[month - 1] ?? 0) &&
   !(month === 2 && day === 29 && year !== undefined && !isLeapYear(year));
 
-const Title = z.string().trim().min(1).max(MAX_IMPORTANT_DATE_TITLE_LENGTH);
+export const ImportantDateTitle = visibleText(MAX_IMPORTANT_DATE_TITLE_LENGTH);
 const Month = z.number().int().min(1).max(12);
 const Day = z.number().int().min(1).max(31);
 const Year = z.number().int().min(EARLIEST_IMPORTANT_DATE_YEAR).max(LATEST_IMPORTANT_DATE_YEAR);
@@ -25,7 +26,7 @@ export const YEARLY_KINDS = ["birthday", "anniversary"] as const;
 
 const yearly = {
   kind: z.enum(YEARLY_KINDS),
-  title: Title,
+  title: ImportantDateTitle,
   month: Month,
   day: Day,
   year: Year.exactOptional(),
@@ -33,7 +34,7 @@ const yearly = {
 
 const once = {
   kind: z.literal("custom"),
-  title: Title,
+  title: ImportantDateTitle,
   month: Month,
   day: Day,
   year: Year,

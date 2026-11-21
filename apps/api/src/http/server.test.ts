@@ -4,8 +4,10 @@ import {
   HouseholdExport,
   HouseholdId,
   HouseholdView,
+  ImportantDateId,
   ImportantDateList,
   ImportantDateView,
+  MAX_IMPORTANT_DATES,
   MAX_OPEN_TOPICS,
   MeetingScheduleSaved,
   MeetingScheduleView,
@@ -97,9 +99,10 @@ const makeTestServer = (
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
   const remindersRepository = makeFakeRemindersRepository();
   const reminders = makeReminders({ remindersRepository, pushNotifier: makeFakePushNotifier(), idGenerator, clock });
+  const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
-    importantDatesRepository: makeFakeImportantDatesRepository(),
+    importantDatesRepository,
     idGenerator,
     clock,
   });
@@ -136,6 +139,7 @@ const makeTestServer = (
     householdsRepository,
     reminders,
     remindersRepository,
+    importantDatesRepository,
   };
 };
 
@@ -1322,20 +1326,41 @@ describe("/important-dates", () => {
   });
 
   it("exports the Household's dates and deletes them with the Household", async () => {
-    const { server, signIn } = makeTestServer();
-    const before = await signIn("alex-apple-token");
-    await setUp(server, before);
-    const mom = await addImportantDate(server, before, momsBirthday);
+    const { server, headers, householdId, importantDatesRepository } = await alexAndSamSignedIn();
+    const mom = await addImportantDate(server, headers, momsBirthday);
 
-    const exported = await server.inject({ method: "GET", url: "/household/export", headers: before });
+    const exported = await server.inject({ method: "GET", url: "/household/export", headers });
     expect(HouseholdExport.parse(exported.json()).sections["importantDates"]).toEqual([
       { ...mom, addedAt: now.toISOString() },
     ]);
 
-    await server.inject({ method: "DELETE", url: "/household", headers: before });
-    const headers = await signIn("alex-apple-token");
-    await setUp(server, headers);
-    expect(await titlesOf(server, headers)).toEqual([]);
+    const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
+    expect(deleted.statusCode).toBe(204);
+    expect(await importantDatesRepository.importantDatesOf(householdId)).toEqual([]);
+  });
+
+  it("returns 409 once the Household keeps as many dates as Kin allows", async () => {
+    const { server, headers, householdId, importantDatesRepository } = await alexAndSamSignedIn();
+    for (let i = 0; i < MAX_IMPORTANT_DATES; i++) {
+      await importantDatesRepository.add(householdId, {
+        importantDate: {
+          ...momsBirthday,
+          id: ImportantDateId.parse(`00000000-0000-4000-9000-${String(i).padStart(12, "0")}`),
+          addedAt: now,
+        },
+        householdHoldsAtMost: MAX_IMPORTANT_DATES,
+      });
+    }
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/important-dates",
+      headers,
+      payload: wedding,
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "too-many-important-dates" });
   });
 
   it.each([
@@ -1360,6 +1385,7 @@ describe("/important-dates", () => {
   it.each([
     ["POST", "/important-dates", { ...momsBirthday, day: 31, month: 4 }],
     ["POST", "/important-dates", { kind: "custom", title: "Moved in", month: 1, day: 9 }],
+    ["POST", "/important-dates", { ...momsBirthday, title: "Mom\u202E" }],
     ["PUT", "/important-dates/not-an-id", momsBirthday],
     ["PUT", "/important-dates/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { title: "Mom" }],
     ["DELETE", "/important-dates/not-an-id", undefined],
