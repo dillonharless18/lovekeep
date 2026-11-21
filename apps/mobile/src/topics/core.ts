@@ -24,16 +24,14 @@ export type TopicCallError =
   | RemoveTopicError
   | ReorderTopicsError;
 
-export type TopicProblem =
-  | "topics.textRequired"
-  | "topics.textTooLong"
-  | "topics.inboxFull"
-  | "common.unreachable";
+export type TopicTextProblem = "topics.textRequired" | "topics.textTooLong";
+
+export type TopicProblem = TopicTextProblem | "topics.inboxFull" | "common.unreachable";
 
 export const topicFrom = (
   text: string,
   isPrivate: boolean,
-): Result<NewTopic, "topics.textRequired" | "topics.textTooLong"> => {
+): Result<NewTopic, TopicTextProblem> => {
   const parsed = NewTopic.safeParse({ text, private: isPrivate });
   if (parsed.success) return ok(parsed.data);
   return err(parsed.error.issues.some(({ code }) => code === "too_big") ? "topics.textTooLong" : "topics.textRequired");
