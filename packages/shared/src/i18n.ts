@@ -93,7 +93,6 @@ export const translations = {
       monthly: "The {{week}} {{weekday}} of every month at {{time}}",
       ordinals: { first: "first", second: "second", third: "third", fourth: "fourth", last: "last" },
       timeZone: "Times are in {{timeZone}}.",
-      usePhoneTimeZone: "Use this phone's time zone, {{timeZone}}",
       upcoming: "Coming up",
       skipped: "Skipped",
       moved: "Moved",

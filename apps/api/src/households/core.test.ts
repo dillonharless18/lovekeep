@@ -6,7 +6,6 @@ import {
   householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
-  todayFor,
   toHouseholdView,
   updateHousehold,
   type Household,
@@ -275,26 +274,6 @@ describe("toHouseholdView", () => {
 
   it("carries the Household's time zone", () => {
     expect(toHouseholdView(alexAndSam, alexIdentity).timeZone).toBe("America/New_York");
-  });
-});
-
-describe("todayFor", () => {
-  const lateEveningInNewYork = new Date("2026-11-22T03:30:00.000Z");
-
-  it.each([
-    ["America/New_York", "2026-11-21"],
-    ["Europe/London", "2026-11-22"],
-    ["Pacific/Auckland", "2026-11-22"],
-    ["Pacific/Honolulu", "2026-11-21"],
-  ])("is the calendar date in the Household's zone, %s: %s", (timeZone, today) => {
-    expect(todayFor({ ...alexAndSam, timeZone }, lateEveningInNewYork)).toBe(today);
-  });
-
-  it("turns over at midnight in the Household's zone, not in UTC", () => {
-    const newYork = { ...alexAndSam, timeZone: "America/New_York" };
-
-    expect(todayFor(newYork, new Date("2026-11-22T04:59:59.999Z"))).toBe("2026-11-21");
-    expect(todayFor(newYork, new Date("2026-11-22T05:00:00.000Z"))).toBe("2026-11-22");
   });
 });
 

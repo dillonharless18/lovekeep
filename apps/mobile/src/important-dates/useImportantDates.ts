@@ -1,5 +1,5 @@
 import {
-  localDateOf,
+  todayFor,
   type ImportantDateId,
   type ImportantDateList,
   type ImportantDateView,
@@ -95,7 +95,7 @@ export const useImportantDates = (): ImportantDatesState => {
     [api, run, sessionToken],
   );
 
-  const today = localDateOf(clock.now(), household.timeZone);
+  const today = todayFor(household, clock.now());
   return {
     importantDates: dates.items && inCalendarOrder(dates.items, today),
     loadFailed: dates.loadFailed,

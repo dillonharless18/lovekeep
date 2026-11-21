@@ -357,6 +357,21 @@ describe("timeZoneFollower", () => {
     expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ sequence: 0 })]);
   });
 
+  it("counts the re-sent invite against the day's budget, and sends it on the next save once there's room", async () => {
+    const { scheduling, calendars, clock, householdsRepository } = setUp();
+    await spendTheDaysBudget(scheduling);
+    await householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+
+    expect(calendars.calendarOf("sam@example.com")).toEqual([
+      expect.objectContaining({ timeZone: "America/New_York" }),
+    ]);
+    clock.set(new Date(now.getTime() + DAY_MS));
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "Europe/London" })]);
+  });
+
   it("does nothing for a Household with no schedule", async () => {
     const { scheduling, meetingSchedulesRepository } = setUp();
 
