@@ -29,7 +29,7 @@ export const describeDeviceTokensRepository = (
     ...devices: readonly (RegisteredDevice & { readonly household: Household })[]
   ) => {
     for (const { household, ...device } of devices) {
-      const result = await repository.register(household.id, device);
+      const result = await repository.register(household, device);
       if (!result.ok) throw new Error(result.error);
     }
     return repository;
@@ -63,6 +63,21 @@ export const describeDeviceTokensRepository = (
       expect(await repository.tokensOf(alexId)).toEqual([alexsTablet, alexsPhone]);
       expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
       expect(await repository.tokensOf(jordanId)).toEqual([jordansPhone]);
+    });
+
+    it("registers a Member's token again as one device, with its new time", async () => {
+      const repository = await registered(await makeRepository(), alexsPhoneAt(1), alexsPhoneAt(4));
+
+      expect(await repository.devicesIn(alexAndSam.id)).toEqual([
+        { token: alexsPhone, memberId: alexId, registeredAt: registeredAt(4) },
+      ]);
+    });
+
+    it("refuses to register a device for someone outside the Household", async () => {
+      const repository = await makeRepository();
+
+      await expect(repository.register(alexAndSam, { token: jordansPhone, memberId: jordanId, registeredAt: registeredAt(1) })).rejects.toThrow();
+      expect(await repository.tokensOf(jordanId)).toEqual([]);
     });
 
     it("holds no tokens for a Member who registered none", async () => {
@@ -132,7 +147,7 @@ export const describeDeviceTokensRepository = (
       await subject.deleteHousehold(alexAndSam);
       const { household, ...device } = samsPhoneAt(3);
 
-      expect(await subject.repository.register(household.id, device)).toEqual({ ok: false, error: "household-gone" });
+      expect(await subject.repository.register(household, device)).toEqual({ ok: false, error: "household-gone" });
       expect(await subject.repository.devicesIn(alexAndSam.id)).toEqual([]);
       expect(await subject.repository.tokensOf(jordanId)).toEqual([jordansPhone]);
     });

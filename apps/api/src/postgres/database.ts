@@ -93,6 +93,7 @@ export type DatabaseTimeLimits = {
   readonly answerMs: number;
 };
 
+// Startup migrations run on this pool too: one that can run past statementMs (a backfill, or a wait on locks) needs its own connection.
 export const DATABASE_TIME_LIMITS: DatabaseTimeLimits = {
   connectMs: 5_000,
   statementMs: 10_000,

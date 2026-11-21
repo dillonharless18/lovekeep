@@ -20,10 +20,13 @@ export const makeFakeDeviceTokensRepository = () => {
     newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
 
   const repository: DeviceTokensRepository = {
-    register: async (householdId, device) => {
-      if (householdsGone.has(householdId)) return err("household-gone");
+    register: async (household, device) => {
+      if (!household.members.some((member) => member.id === device.memberId)) {
+        throw new Error("A device registers only for a Member of its Household");
+      }
+      if (householdsGone.has(household.id)) return err("household-gone");
       without((held) => held.token === device.token);
-      devices = [...devices, { ...device, householdId }];
+      devices = [...devices, { ...device, householdId: household.id }];
       return ok(undefined);
     },
     keepNewest: async (memberId, count) => {

@@ -1,11 +1,10 @@
-import { DeviceToken, HouseholdId, MemberId } from "@kin/shared";
+import { DeviceToken } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import type { DeviceTokensRepository } from "../devices/ports";
+import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
-const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
@@ -43,7 +42,7 @@ type DeviceLookup = Pick<DeviceTokensRepository, "tokensOf">;
 const samHolds = async (newestLast: readonly DeviceToken[]): Promise<DeviceLookup> => {
   const deviceTokens = makeFakeDeviceTokensRepository();
   for (const [minute, token] of newestLast.entries()) {
-    await deviceTokens.register(householdId, { token, memberId: samId, registeredAt: new Date(Date.UTC(2026, 10, 21, 12, minute)) });
+    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: new Date(Date.UTC(2026, 10, 21, 12, minute)) });
   }
   return deviceTokens;
 };

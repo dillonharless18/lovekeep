@@ -12,10 +12,13 @@ const toDevice = (row: Selectable<Database["device_tokens"]>): RegisteredDevice 
 });
 
 export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): DeviceTokensRepository => ({
-  register: async (householdId, device) => {
+  register: async (household, device) => {
+    if (!household.members.some((member) => member.id === device.memberId)) {
+      throw new Error("A device registers only for a Member of its Household");
+    }
     const row = {
       token: device.token,
-      household_id: householdId,
+      household_id: household.id,
       member_id: device.memberId,
       registered_at: device.registeredAt,
     };
