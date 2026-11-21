@@ -135,7 +135,6 @@ export const afterSignIn = (
   suggestedName: string | undefined,
 ): SessionDecision => ({ kind: "check", sessionToken, ...withName(suggestedName) });
 
-// Keeps the name for the next attempt, since Apple won't send it again.
 export const afterSignInFailed = (suggestedName: string | undefined): SessionDecision => ({
   kind: "show",
   state: { status: "signed-out", ...withName(suggestedName) },
