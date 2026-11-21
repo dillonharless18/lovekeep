@@ -84,6 +84,8 @@ describe("HouseholdSetup", () => {
     ["a line separator", "Sam\u2028BCC: everyone"],
     ["a paragraph separator", "Sam\u2029BCC: everyone"],
     ["nothing visible", "\u200D\u200D"],
+    ["only Hangul fillers", "\u115F\u1160\u3164\uFFA0"],
+    ["only a blank Braille pattern", "\u2800"],
   ])("refuses a name with %s", (_, name) => {
     expect(HouseholdSetup.safeParse(setup([{ name }])).success).toBe(false);
   });

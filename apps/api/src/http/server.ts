@@ -5,6 +5,9 @@ import {
   HouseholdExport,
   HouseholdSetup,
   HouseholdView,
+  ImportantDateId,
+  ImportantDateList,
+  ImportantDateView,
   LocalDate,
   MeetingScheduleSaved,
   MeetingScheduleSetting,
@@ -14,12 +17,14 @@ import {
   SignInRequest,
   NewTopic,
   SignInResponse,
+  NewImportantDate,
   TopicChanges,
   TopicId,
   TopicInbox,
   TopicOrder,
   TopicView,
   type HouseholdErrors,
+  type ImportantDateErrors,
   type TopicErrors,
   type MeetingScheduleErrors,
 } from "@kin/shared";
@@ -28,6 +33,7 @@ import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
 import type { Households } from "../households/shell";
+import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
@@ -41,6 +47,7 @@ export type ServerDeps = {
   readonly scheduling: Scheduling;
   readonly meetings: Meetings;
   readonly agenda: Agenda;
+  readonly importantDates: ImportantDates;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -81,6 +88,16 @@ const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccur
 };
 
 const OccurrenceParams = z.object({ occurrence: LocalDate });
+
+const importantDateStatus: Readonly<
+  Record<ImportantDateErrors[keyof ImportantDateErrors], number>
+> = {
+  "household-not-set-up": 404,
+  "important-date-not-found": 404,
+  "too-many-important-dates": 409,
+};
+
+const ImportantDateParams = z.object({ id: ImportantDateId });
 
 export const buildServer = (
   deps: ServerDeps,
@@ -266,6 +283,47 @@ export const buildServer = (
       const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
+    });
+
+    signedIn.get("/important-dates", async (request, reply) => {
+      const result = await deps.importantDates.listImportantDatesFor(identityOf(request));
+      if (!result.ok) return reply.code(importantDateStatus[result.error]).send({ error: result.error });
+      return ImportantDateList.parse(result.value);
+    });
+
+    signedIn.post("/important-dates", async (request, reply) => {
+      const body = NewImportantDate.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.importantDates.addImportantDateFor(identityOf(request), body.data);
+      if (!result.ok) return reply.code(importantDateStatus[result.error]).send({ error: result.error });
+      return reply.code(201).send(ImportantDateView.parse(result.value));
+    });
+
+    signedIn.put("/important-dates/:id", async (request, reply) => {
+      const params = ImportantDateParams.safeParse(request.params);
+      const body = NewImportantDate.safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.importantDates.editImportantDateFor(
+        identityOf(request),
+        params.data.id,
+        body.data,
+      );
+      if (!result.ok) return reply.code(importantDateStatus[result.error]).send({ error: result.error });
+      return ImportantDateView.parse(result.value);
+    });
+
+    signedIn.delete("/important-dates/:id", async (request, reply) => {
+      const params = ImportantDateParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.importantDates.removeImportantDateFor(
+        identityOf(request),
+        params.data.id,
+      );
+      if (!result.ok) return reply.code(importantDateStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
     });
 
     // Keyed by identity, which the session check has set by now, so people
