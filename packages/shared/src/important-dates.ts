@@ -39,18 +39,19 @@ const once = {
   year: Year,
 };
 
+const YearlyImportantDate = z.object(yearly);
+const OnceImportantDate = z.object(once);
+
 export const NewImportantDate = z
-  .discriminatedUnion("kind", [z.object(yearly), z.object(once)])
+  .discriminatedUnion("kind", [YearlyImportantDate, OnceImportantDate])
   .refine(isRealDay, { message: "A day that exists in that month" });
 export type NewImportantDate = z.infer<typeof NewImportantDate>;
 
 export type ImportantDateKind = NewImportantDate["kind"];
 
-type DayOfYear = { readonly month: number; readonly day: number };
-
 export type ImportantDateOn =
-  | (DayOfYear & { readonly kind: (typeof YEARLY_KINDS)[number]; readonly year?: number | undefined })
-  | (DayOfYear & { readonly kind: "custom"; readonly year: number });
+  | Readonly<Omit<z.infer<typeof YearlyImportantDate>, "title">>
+  | Readonly<Omit<z.infer<typeof OnceImportantDate>, "title">>;
 
 export const ImportantDateView = z.discriminatedUnion("kind", [
   z.object({ id: ImportantDateId, ...yearly }),
