@@ -61,6 +61,15 @@ const request = async <T, E extends string>(
   }
 };
 
+const sendExpectingNoContent = async <E extends string>(
+  url: string,
+  init: RequestInit,
+  errorsByStatus: ErrorsByStatus<E>,
+): Promise<Result<void, E | "unreachable">> => {
+  const sent = await send(url, init, errorsByStatus);
+  return sent.ok ? ok(undefined) : sent;
+};
+
 const withJsonBody = (method: string, body: unknown, sessionToken?: string): RequestInit => ({
   method,
   headers: {
@@ -105,14 +114,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       422: "member-not-in-household",
     }),
 
-  deleteHousehold: async (sessionToken) => {
-    const sent = await send(
-      `${baseUrl}/household`,
-      withoutBody("DELETE", sessionToken),
-      { 401: "signed-out", 404: "household-not-set-up" },
-    );
-    return sent.ok ? ok(undefined) : sent;
-  },
+  deleteHousehold: (sessionToken) =>
+    sendExpectingNoContent(`${baseUrl}/household`, withoutBody("DELETE", sessionToken), {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
 
   exportHousehold: (sessionToken) =>
     request(`${baseUrl}/household/export`, withSession(sessionToken), HouseholdExport, {
@@ -145,14 +151,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       },
     ),
 
-  removeTopic: async (sessionToken, id) => {
-    const sent = await send(
+  removeTopic: (sessionToken, id) =>
+    sendExpectingNoContent(
       `${baseUrl}/topics/${encodeURIComponent(id)}`,
       withoutBody("DELETE", sessionToken),
       { 401: "signed-out", 404: ["household-not-set-up", "topic-not-found"] },
-    );
-    return sent.ok ? ok(undefined) : sent;
-  },
+    ),
 
   reorderTopics: (sessionToken, order) =>
     request(`${baseUrl}/topics/order`, withJsonBody("PUT", { order }, sessionToken), TopicInbox, {
