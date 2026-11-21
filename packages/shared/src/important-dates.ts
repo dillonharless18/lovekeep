@@ -12,7 +12,7 @@ export const isLeapYear = (year: number) => year % 4 === 0 && (year % 100 !== 0 
 
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
-const isRealDay = ({ month, day, year }: { month: number; day: number; year?: number | undefined }) =>
+const isRealDay = ({ month, day, year }: { month: number; day: number; year?: number }) =>
   day <= (DAYS_IN_MONTH[month - 1] ?? 0) &&
   !(month === 2 && day === 29 && year !== undefined && !isLeapYear(year));
 
@@ -28,7 +28,7 @@ const yearly = {
   title: Title,
   month: Month,
   day: Day,
-  year: Year.optional(),
+  year: Year.exactOptional(),
 };
 
 const once = {

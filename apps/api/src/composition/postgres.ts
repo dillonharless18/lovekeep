@@ -6,6 +6,8 @@ import type { Composition } from "./composition";
 import type { CalendarInvitesConfig } from "./config";
 import { householdDataOwners } from "./household-data-owners";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
+import { makePostgresImportantDatesRepository } from "../important-dates/postgres-important-dates-repository";
+import { makeImportantDates } from "../important-dates/shell";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
@@ -82,13 +84,20 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
+  const importantDates = makeImportantDates({
+    households: householdsRepository,
+    importantDatesRepository: makePostgresImportantDatesRepository(db),
+    idGenerator,
+    clock,
+  });
+
   return {
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates }),
     }),
     topics,
     scheduling,
@@ -101,5 +110,6 @@ export const composeWithPostgres = async (config: {
       meetingSchedulesRepository,
       clock,
     }),
+    importantDates,
   };
 };

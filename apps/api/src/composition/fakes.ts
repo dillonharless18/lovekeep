@@ -6,6 +6,8 @@ import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
 import { householdDataOwners } from "./household-data-owners";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
+import { makeImportantDates } from "../important-dates/shell";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
@@ -71,13 +73,20 @@ export const composeWithFakes = (): Composition => {
     clock,
   });
 
+  const importantDates = makeImportantDates({
+    households: householdsRepository,
+    importantDatesRepository: makeFakeImportantDatesRepository(),
+    idGenerator,
+    clock,
+  });
+
   return {
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates }),
     }),
     topics,
     scheduling,
@@ -90,5 +99,6 @@ export const composeWithFakes = (): Composition => {
       meetingSchedulesRepository,
       clock,
     }),
+    importantDates,
   };
 };

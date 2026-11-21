@@ -3,8 +3,10 @@ import { ImportantDateId } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Household } from "../households/core";
+import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { importantDatesExportSection, importantDatesOwnerSubject } from "./household-data-subject";
 import {
   alexAndSam,
   describeImportantDatesRepository,
@@ -71,3 +73,15 @@ it("goes with its Household when the Household is deleted", async () => {
 
   expect(await repository.importantDatesOf(alexAndSam.id)).toEqual([]);
 });
+
+describeHouseholdDataOwner(
+  "ImportantDates over Postgres",
+  async () => {
+    await db.deleteFrom("households").execute();
+    return importantDatesOwnerSubject({
+      householdsRepository: makePostgresHouseholdsRepository(db),
+      importantDatesRepository: makePostgresImportantDatesRepository(db),
+    });
+  },
+  importantDatesExportSection,
+);
