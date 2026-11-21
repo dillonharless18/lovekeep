@@ -4,6 +4,8 @@ import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeMeetings } from "../meetings/shell";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
 import { makeTopics } from "./shell";
 
@@ -36,13 +38,13 @@ const jordanAndRiley: Household = {
 const now = new Date("2026-11-20T09:30:00.000Z");
 
 const makeTestTopics = () => {
+  const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const topicsRepository = makeFakeTopicsRepository();
-  const topics = makeTopics({
-    householdsRepository: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
-    topicsRepository,
-    idGenerator: makeFakeIdGenerator(),
-    clock: makeFakeClock(now),
-  });
+  const meetingsRepository = makeFakeMeetingsRepository();
+  const idGenerator = makeFakeIdGenerator();
+  const clock = makeFakeClock(now);
+  const topics = makeTopics({ householdsRepository, topicsRepository, meetingsRepository, idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
 
   const add = async (identity: typeof alex | typeof sam | typeof jordan, text: string, isPrivate = false) => {
     const added = await topics.addTopicFor(identity, { text, private: isPrivate });
@@ -56,7 +58,7 @@ const makeTestTopics = () => {
     return listed.value.topics.map(({ text }) => text);
   };
 
-  return { topics, topicsRepository, add, textsFor };
+  return { topics, meetings, topicsRepository, add, textsFor };
 };
 
 describe("Topics", () => {
@@ -82,6 +84,33 @@ describe("Topics", () => {
 
     expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
     expect(await textsFor(alex)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("shows every Member's Private Topics to both Members once a Meeting starts", async () => {
+    const { meetings, add, textsFor } = makeTestTopics();
+    await add(alex, "Feeling stretched at work", true);
+    await add(sam, "Alex's birthday surprise", true);
+
+    await meetings.startUnscheduledMeetingFor(sam);
+
+    const both = ["Feeling stretched at work", "Alex's birthday surprise"];
+    expect(await textsFor(alex)).toEqual(both);
+    expect(await textsFor(sam)).toEqual(both);
+    expect(await textsFor(jordan)).toEqual([]);
+  });
+
+  it("lets the other Member edit and remove a Private Topic once a Meeting starts", async () => {
+    const { topics, meetings, add, textsFor } = makeTestTopics();
+    const surprise = await add(sam, "Alex's birthday surprise", true);
+    const worry = await add(sam, "Feeling stretched at work", true);
+    await meetings.startUnscheduledMeetingFor(alex);
+
+    const edited = await topics.editTopicFor(alex, surprise.id, { text: "Party on Saturday" });
+    const removed = await topics.removeTopicFor(alex, worry.id);
+
+    expect(edited).toEqual({ ok: true, value: { ...surprise, text: "Party on Saturday" } });
+    expect(removed).toEqual({ ok: true, value: undefined });
+    expect(await textsFor(sam)).toEqual(["Party on Saturday"]);
   });
 
   it("edits a Topic, and lets only its author mark it private", async () => {

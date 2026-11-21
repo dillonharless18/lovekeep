@@ -1,4 +1,5 @@
 import { isLinkedTo, type Household } from "../households/core";
+import type { Meeting } from "../meetings/core";
 import type { Identity } from "../sessions/core";
 import {
   err,
@@ -40,10 +41,18 @@ export type TopicWriteOutcome = "matched" | "missed";
 export const memberIdOf = (household: Household, identity: Identity): MemberId | undefined =>
   household.members.find((member) => isLinkedTo(member, identity))?.id;
 
-type Viewer = MemberId | undefined;
+export type TopicViewer = {
+  readonly member: MemberId;
+  readonly meetingInProgress: boolean;
+};
 
-export const isVisibleTo = (topic: Topic, viewer: Viewer) =>
-  !topic.private || (viewer !== undefined && topic.author === viewer);
+export const topicViewer = (member: MemberId, inProgress: Meeting | undefined): TopicViewer => ({
+  member,
+  meetingInProgress: inProgress !== undefined,
+});
+
+export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
+  !topic.private || viewer.meetingInProgress || topic.author === viewer.member;
 
 const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
   [...topics].sort(
@@ -53,10 +62,10 @@ const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
       a.id.localeCompare(b.id),
   );
 
-const visibleInOrder = (topics: readonly Topic[], viewer: Viewer): readonly Topic[] =>
+const visibleInOrder = (topics: readonly Topic[], viewer: TopicViewer): readonly Topic[] =>
   inOrder(topics).filter((topic) => isVisibleTo(topic, viewer));
 
-const findVisible = (topics: readonly Topic[], viewer: MemberId, id: TopicId) =>
+const findVisible = (topics: readonly Topic[], viewer: TopicViewer, id: TopicId) =>
   topics.find((topic) => topic.id === id && isVisibleTo(topic, viewer));
 
 export const toTopicView = (topic: Topic): TopicView => ({
@@ -66,7 +75,7 @@ export const toTopicView = (topic: Topic): TopicView => ({
   author: topic.author,
 });
 
-export const toTopicInbox = (topics: readonly Topic[], viewer: Viewer): TopicInbox => ({
+export const toTopicInbox = (topics: readonly Topic[], viewer: TopicViewer): TopicInbox => ({
   topics: visibleInOrder(topics, viewer).map(toTopicView),
 });
 
@@ -105,14 +114,14 @@ export type TopicEdit = {
 
 export const editTopic = (
   topics: readonly Topic[],
-  viewer: MemberId,
+  viewer: TopicViewer,
   id: TopicId,
   changes: TopicChanges,
 ): Result<TopicEdit, Exclude<TopicErrors["edit"], "household-not-set-up">> => {
   const topic = findVisible(topics, viewer, id);
   if (!topic) return err("topic-not-found");
   const newPrivate = changes.private === topic.private ? undefined : changes.private;
-  if (newPrivate !== undefined && topic.author !== viewer) return err("not-topic-author");
+  if (newPrivate !== undefined && topic.author !== viewer.member) return err("not-topic-author");
 
   const changed = {
     ...(changes.text !== undefined && changes.text !== topic.text ? { text: changes.text } : {}),
@@ -129,7 +138,7 @@ export const afterTopicEdited = (
 
 export const removeTopic = (
   topics: readonly Topic[],
-  viewer: MemberId,
+  viewer: TopicViewer,
   id: TopicId,
 ): Result<TopicId, "topic-not-found"> =>
   findVisible(topics, viewer, id) ? ok(id) : err("topic-not-found");
@@ -144,7 +153,7 @@ export type TopicReorder = {
 
 export const reorderTopics = (
   topics: readonly Topic[],
-  viewer: MemberId,
+  viewer: TopicViewer,
   order: readonly TopicId[],
 ): Result<TopicReorder, "order-out-of-date"> => {
   const visible = visibleInOrder(topics, viewer);
@@ -167,8 +176,8 @@ export const reorderTopics = (
   return ok({ inbox, writes });
 };
 
-export const topicsExport = (topics: readonly Topic[], viewer: Viewer): ExportedTopic[] =>
-  visibleInOrder(topics, viewer).map((topic) => ({
+export const topicsExport = (topics: readonly Topic[], viewer: TopicViewer | undefined): ExportedTopic[] =>
+  (viewer ? visibleInOrder(topics, viewer) : []).map((topic) => ({
     ...toTopicView(topic),
     addedAt: topic.addedAt.toISOString(),
   }));
