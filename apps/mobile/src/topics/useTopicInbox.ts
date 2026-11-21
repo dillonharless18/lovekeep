@@ -8,6 +8,7 @@ import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
   orderAfterMoving,
+  topicChangesFrom,
   topicFrom,
   type ListTopicsError,
   type TopicCallError,
@@ -21,7 +22,7 @@ export type TopicInboxState = {
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly add: (text: string, isPrivate: boolean) => Promise<boolean>;
-  readonly edit: (id: TopicId, text: string, isPrivate: boolean) => Promise<boolean>;
+  readonly edit: (topic: TopicView, text: string, isPrivate: boolean) => Promise<boolean>;
   readonly remove: (id: TopicId) => Promise<boolean>;
   readonly move: (id: TopicId, direction: "up" | "down") => Promise<boolean>;
 };
@@ -59,13 +60,13 @@ export const useTopicInbox = (): TopicInboxState => {
   );
 
   const edit = useCallback(
-    async (id: TopicId, text: string, isPrivate: boolean) => {
-      const changes = topicFrom(text, isPrivate);
+    async (topic: TopicView, text: string, isPrivate: boolean) => {
+      const changes = topicChangesFrom(topic, text, isPrivate);
       if (!changes.ok) {
         showProblem(changes.error);
         return false;
       }
-      return run(() => api.updateTopic(sessionToken, id, changes.value), (edited, current) =>
+      return run(() => api.updateTopic(sessionToken, topic.id, changes.value), (edited, current) =>
         withReplaced(current, edited),
       );
     },

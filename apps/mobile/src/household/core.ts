@@ -20,6 +20,7 @@ export type HouseholdFormValues = {
 export type HouseholdFormProblem =
   | "household.namesRequired"
   | "household.nameTooLong"
+  | "household.nameInvalid"
   | "household.emailInvalid"
   | "common.unreachable";
 
@@ -30,6 +31,8 @@ type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
 const problemWith = (issues: readonly Issue[]): HouseholdFormProblem => {
   if (issues.some((issue) => issue.path.at(-1) === "email")) return "household.emailInvalid";
   if (issues.some((issue) => issue.code === "too_big")) return "household.nameTooLong";
+  if (issues.some((issue) => issue.code === "too_small")) return "household.namesRequired";
+  if (issues.some((issue) => issue.code === "custom")) return "household.nameInvalid";
   return "household.namesRequired";
 };
 

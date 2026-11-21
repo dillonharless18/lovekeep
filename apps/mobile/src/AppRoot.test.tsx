@@ -841,6 +841,30 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs", private: true }]);
   });
 
+  it("is told when a Topic holds hidden characters", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare \u202Estsoc");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Use only letters, numbers, symbols and emoji in a topic.")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("marks private a Topic kept from before hidden characters were refused, leaving its text alone", async () => {
+    const spoofed = "Daycare \u202Estsoc";
+    const { api, sessionToken, sessionStore } = await deviceWithTopics(spoofed);
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: `Edit “${spoofed}”` }));
+    await fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Private")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: spoofed, private: true }]);
+  });
+
   it("leaves a Topic as it was when editing is cancelled", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare");
     await renderApp({ api, sessionStore });

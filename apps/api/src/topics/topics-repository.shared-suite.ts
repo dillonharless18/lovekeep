@@ -87,6 +87,16 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([jordansTopic]);
     });
 
+    it("keeps text that Topic text is no longer allowed to hold, through reads, edits and removal", async () => {
+      const spoofed = { ...weekendAway, text: "Daycare \u202Estsoc" };
+      const repository = await withTopics([alexAndSam, spoofed]);
+
+      expect(await repository.update(alexAndSam.id, alex, { id: spoofed.id, private: true })).toBe("matched");
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...spoofed, private: true }]);
+      expect(await repository.remove(alexAndSam.id, alex, spoofed.id)).toBe("matched");
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
+    });
+
     it("writes only the values named, reporting each write as matched", async () => {
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 

@@ -51,6 +51,7 @@ export const translations = {
       save: "Save",
       namesRequired: "Please enter both names.",
       nameTooLong: "Names can be at most {{max}} characters.",
+      nameInvalid: "Use only letters, numbers and symbols in the names.",
       emailInvalid: "That email address doesn't look right.",
     },
     home: {
@@ -138,6 +139,7 @@ export const translations = {
       cancel: "Cancel",
       textRequired: "Type something to talk about first.",
       textTooLong: "A topic can be at most {{max}} characters.",
+      textInvalid: "Use only letters, numbers, symbols and emoji in a topic.",
       inboxFull: "Your list is full. Remove a topic you've talked about to add another.",
     },
     agenda: {

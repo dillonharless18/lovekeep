@@ -18,8 +18,16 @@ describe("NewTopic", () => {
     ["blank text", { text: "   ", private: false }],
     ["text past the limit", { text: "a".repeat(MAX_TOPIC_LENGTH + 1), private: false }],
     ["no private flag", { text: "Daycare costs" }],
+    ["a bidi override", { text: "Daycare \u202Estsoc", private: false }],
+    ["an embedded line separator", { text: "Daycare\u2028costs", private: false }],
+    ["only zero-width characters", { text: "\u200B\u200D", private: false }],
   ])("refuses %s", (_, input) => {
     expect(NewTopic.safeParse(input).success).toBe(false);
+  });
+
+  it("accepts emoji built with the zero-width joiner", () => {
+    const familyTrip = "Family trip \u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(NewTopic.safeParse({ text: familyTrip, private: false }).success).toBe(true);
   });
 
   it("accepts text right at the limit", () => {
@@ -33,6 +41,10 @@ describe("TopicChanges", () => {
   it("accepts a change to the text or the private flag alone", () => {
     expect(TopicChanges.parse({ text: " Daycare " })).toEqual({ text: "Daycare" });
     expect(TopicChanges.parse({ private: true })).toEqual({ private: true });
+  });
+
+  it("holds new text to the same rule as a new Topic", () => {
+    expect(TopicChanges.safeParse({ text: "Daycare \u202Estsoc" }).success).toBe(false);
   });
 
   it("refuses a change that changes nothing", () => {

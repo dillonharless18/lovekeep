@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { MemberId } from "./households";
+import { visibleText } from "./visible-text";
 
 export const TopicId = z.uuid().brand<"TopicId">();
 export type TopicId = z.infer<typeof TopicId>;
 
 export const MAX_TOPIC_LENGTH = 280;
-export const TopicText = z.string().trim().min(1).max(MAX_TOPIC_LENGTH);
+export const TopicText = visibleText(MAX_TOPIC_LENGTH);
 
 export const MAX_OPEN_TOPICS = 100;
 

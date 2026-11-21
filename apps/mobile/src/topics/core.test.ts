@@ -5,6 +5,7 @@ import {
   canChangePrivacy,
   topicFrom,
   orderAfterMoving,
+  topicChangesFrom,
 } from "./core";
 
 const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -33,8 +34,37 @@ describe("topicFrom", () => {
   it.each([
     ["nothing typed", "   ", "topics.textRequired"],
     ["too much typed", "a".repeat(MAX_TOPIC_LENGTH + 1), "topics.textTooLong"],
+    ["only zero-width characters", "\u200B\u200B", "topics.textInvalid"],
+    ["a bidi override", "Daycare \u202Estsoc", "topics.textInvalid"],
   ] as const)("refuses %s", (_, text, problem) => {
     expect(topicFrom(text, false)).toEqual({ ok: false, error: problem });
+  });
+});
+
+describe("topicChangesFrom", () => {
+  const spoofed = topic(4, "Daycare \u202Estsoc");
+
+  it("sends the text only when it was changed", () => {
+    expect(topicChangesFrom(weekend, " Plan a weekend away ", true)).toEqual({
+      ok: true,
+      value: { private: true },
+    });
+    expect(topicChangesFrom(weekend, "Weekend in Asheville", false)).toEqual({
+      ok: true,
+      value: { text: "Weekend in Asheville", private: false },
+    });
+  });
+
+  it("lets a Topic kept from before hidden characters were refused change only its privacy", () => {
+    expect(topicChangesFrom(spoofed, spoofed.text, true)).toEqual({ ok: true, value: { private: true } });
+  });
+
+  it("holds changed text to the rule for new Topics", () => {
+    expect(topicChangesFrom(weekend, "Daycare \u202Estsoc", false)).toEqual({
+      ok: false,
+      error: "topics.textInvalid",
+    });
+    expect(topicChangesFrom(weekend, "  ", false)).toEqual({ ok: false, error: "topics.textRequired" });
   });
 });
 
