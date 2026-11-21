@@ -11,12 +11,14 @@ import { makeTopics } from "../topics/shell";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { CalendarInviteSender } from "./ports";
+import { recipientsOf, type CalendarInvite } from "./core";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
 import { makeScheduling } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
 const alex: Identity = { provider: "apple", subject: "apple-alex" };
 const jordan: Identity = { provider: "apple", subject: "apple-jordan" };
+const sam: Identity = { provider: "apple", subject: "apple-sam" };
 
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -157,12 +159,18 @@ describe("setScheduleFor", () => {
   });
 
   it("never puts a Private Topic in any Member's calendar", async () => {
-    const sam: Identity = { provider: "apple", subject: "apple-sam" };
     const withSamLinked: Household = {
       ...alexAndSam,
       members: [alexsMember, { ...samsMember, identity: sam }],
     };
-    const { scheduling, calendars, householdsRepository, clock } = setUp([withSamLinked]);
+    const sent: CalendarInvite[] = [];
+    const { scheduling, householdsRepository, clock } = setUp([withSamLinked], (calendars) => ({
+      send: async (invite) => {
+        // The fake calendar keeps only uid, sequence and recurrence, so the whole outgoing invite is captured here.
+        sent.push(invite);
+        return calendars.send(invite);
+      },
+    }));
     const topics = makeTopics({
       householdsRepository,
       topicsRepository: makeFakeTopicsRepository(),
@@ -175,11 +183,8 @@ describe("setScheduleFor", () => {
     await scheduling.setScheduleFor(sam, everyOtherTuesday);
 
     expect(added.ok).toBe(true);
-    for (const { email } of withSamLinked.members) {
-      const calendar = calendars.calendarOf(email ?? "");
-      expect(calendar).toHaveLength(1);
-      expect(JSON.stringify(calendar)).not.toContain("birthday surprise");
-    }
+    expect(sent).toEqual([expect.objectContaining({ method: "request", to: recipientsOf(withSamLinked) })]);
+    expect(JSON.stringify(sent)).not.toContain("birthday surprise");
   });
 });
 
