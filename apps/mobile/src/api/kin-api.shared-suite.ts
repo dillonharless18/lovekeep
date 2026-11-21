@@ -263,6 +263,25 @@ export const describeKinApi = (
         });
       });
 
+      it("can't set the schedule, change a Meeting or start one before setup", async () => {
+        const sessionToken = await signIn();
+        const notSetUp = { ok: false, error: "household-not-set-up" };
+
+        expect(await subject.api.setMeetingSchedule(sessionToken, everyTuesday)).toEqual(notSetUp);
+        expect(await subject.api.changeOccurrence(sessionToken, "2026-11-03", { kind: "skip" })).toEqual(notSetUp);
+        expect(await subject.api.startMeeting(sessionToken)).toEqual(notSetUp);
+      });
+
+      it("can't change a Meeting before a schedule is set", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.changeOccurrence(sessionToken, "2026-11-03", { kind: "skip" })).toEqual({
+          ok: false,
+          error: "no-meeting-schedule",
+        });
+      });
+
       it("sets the schedule, lists Tuesdays at 19:00, and sends the invite to Sam's email", async () => {
         const { sessionToken, saved } = await withSchedule();
 
