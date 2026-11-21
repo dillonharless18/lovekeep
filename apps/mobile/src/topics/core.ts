@@ -8,6 +8,7 @@ import {
   type TopicId,
   type TopicView,
 } from "@kin/shared";
+import type { ListDecision } from "../lists/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListTopicsError = TopicErrors["list"] | RequestFailure;
@@ -57,11 +58,7 @@ export const orderAfterMoving = (
   });
 };
 
-export type TopicsDecision =
-  | { readonly kind: "stay"; readonly problem: "common.unreachable" | "topics.inboxFull" }
-  | { readonly kind: "load-failed" }
-  | { readonly kind: "reload" }
-  | { readonly kind: "check-session" };
+export type TopicsDecision = ListDecision<"common.unreachable" | "topics.inboxFull">;
 
 export const afterTopicsLoadFailed = (error: ListTopicsError): TopicsDecision => {
   switch (error) {

@@ -1,3 +1,9 @@
+export type ListDecision<Problem extends string> =
+  | { readonly kind: "stay"; readonly problem: Problem }
+  | { readonly kind: "load-failed" }
+  | { readonly kind: "reload" }
+  | { readonly kind: "check-session" };
+
 type Listed = { readonly id: string };
 
 export const withAdded = <T extends Listed>(items: readonly T[], added: T): readonly T[] => [

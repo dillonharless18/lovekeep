@@ -13,6 +13,7 @@ import {
   type LocalDate,
   type Result,
 } from "@kin/shared";
+import type { ListDecision } from "../lists/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListImportantDatesError = ImportantDateErrors["list"] | RequestFailure;
@@ -92,11 +93,7 @@ export const inCalendarOrder = (
   return [...upcoming.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? "")), ...passed];
 };
 
-export type ImportantDatesDecision =
-  | { readonly kind: "stay"; readonly problem: "common.unreachable" | "importantDates.tooMany" }
-  | { readonly kind: "load-failed" }
-  | { readonly kind: "reload" }
-  | { readonly kind: "check-session" };
+export type ImportantDatesDecision = ListDecision<"common.unreachable" | "importantDates.tooMany">;
 
 export const afterImportantDatesLoadFailed = (
   error: ListImportantDatesError,
