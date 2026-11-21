@@ -227,17 +227,41 @@ const firstMeetingOf = (input: {
   return ranOut();
 };
 
+const sameCadence = (a: MeetingCadence, b: MeetingCadence) =>
+  a.weekday === b.weekday &&
+  (a.kind === "monthly"
+    ? b.kind === "monthly" && a.week === b.week
+    : b.kind === "every-n-weeks" && a.interval === b.interval);
+
+const isAlreadySet = (rule: MeetingRule, setting: MeetingScheduleSetting) =>
+  setting.startsOn === undefined &&
+  sameCadence(rule.cadence, setting.cadence) &&
+  rule.time === setting.time &&
+  rule.timeZone === setting.timeZone;
+
+const ruleFor = (input: {
+  readonly existing: MeetingRecurrence | undefined;
+  readonly setting: MeetingScheduleSetting;
+  readonly now: Date;
+}): Result<MeetingRule, "too-far-ahead"> => {
+  const { setting, existing, now } = input;
+  if (existing && isAlreadySet(existing.rule, setting)) return ok(existing.rule);
+  const lastDay = lastDayAllowed(setting.timeZone, now);
+  if (setting.startsOn !== undefined && isAfter(setting.startsOn, lastDay)) return err("too-far-ahead");
+  const firstOn = firstMeetingOf(input);
+  if (isAfter(firstOn, lastDay)) return err("too-far-ahead");
+  return ok({ cadence: setting.cadence, time: setting.time, timeZone: setting.timeZone, firstOn });
+};
+
 export const setRecurrence = (input: {
   readonly existing: MeetingRecurrence | undefined;
   readonly setting: MeetingScheduleSetting;
   readonly now: Date;
 }): Result<MeetingRecurrence, "too-far-ahead"> => {
-  const { setting, existing, now } = input;
-  const lastDay = lastDayAllowed(setting.timeZone, now);
-  if (setting.startsOn !== undefined && isAfter(setting.startsOn, lastDay)) return err("too-far-ahead");
-  const firstOn = firstMeetingOf(input);
-  if (isAfter(firstOn, lastDay)) return err("too-far-ahead");
-  const rule: MeetingRule = { cadence: setting.cadence, time: setting.time, timeZone: setting.timeZone, firstOn };
+  const { existing, now } = input;
+  const decided = ruleFor(input);
+  if (!decided.ok) return decided;
+  const rule = decided.value;
   const changes = (existing?.changes ?? [])
     .filter(({ occurrence }) => isOccurrence(rule, occurrence))
     .filter(stillMatters(rule, now));

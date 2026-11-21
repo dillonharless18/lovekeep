@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DAY_MS, MINUTE_MS } from "./dates";
 import type { MeetingCadence, MeetingScheduleSetting, Weekday, WeekOfMonth } from "./meeting-schedule";
 import {
   changeOccurrence,
@@ -304,7 +305,7 @@ describe("the first Meeting of a changed schedule", () => {
   const firstSunday = startingOn(monthly("first", "sunday"), "2026-11-01");
   const everyOtherTuesdayNotHeldYet = startingOn(weeks(2, "tuesday"), "2026-11-24", new Date("2026-11-20T12:00:00Z"));
 
-  it.each([
+  const rows = [
     [1, weeklyTuesday, weeks(1, "thursday"), "19:00", "2026-11-25T12:00", "2026-12-03"],
     [2, weeklyTuesday, weeks(1, "monday"), "19:00", "2026-11-25T12:00", "2026-11-30"],
     [3, weeklyTuesday, weeks(1, "thursday"), "19:00", "2026-11-24T12:00", "2026-11-26"],
@@ -332,10 +333,40 @@ describe("the first Meeting of a changed schedule", () => {
     [25, everyOtherTuesdayFromNov10, monthly("first", "wednesday"), "19:00", "2026-11-25T12:00", "2026-12-02"],
     [26, firstSunday, weeks(1, "tuesday"), "19:00", "2026-12-07T12:00", "2026-12-08"],
     [27, everyOtherTuesdayNotHeldYet, weeks(2, "monday"), "19:00", "2026-11-21T12:00", "2026-11-23"],
-  ] as const)("row %i comes a whole new period after the last Meeting that started", (_, existing, cadence, time, madeAt, expected) => {
+  ] as const;
+
+  it.each(rows)("row %i comes a whole new period after the last Meeting that started", (_, existing, cadence, time, madeAt, expected) => {
     const changedSchedule = set({ cadence, time, timeZone: london }, new Date(`${madeAt}:00Z`), existing);
 
     expect(changedSchedule.rule.firstOn).toBe(expected);
     expect(changedSchedule.rule.time).toBe(time);
+  });
+
+  it.each(rows)("row %i keeps its rule when the same setting is saved again", (_, existing, cadence, time, madeAt) => {
+    const setting = { cadence, time, timeZone: london };
+    const madeOn = new Date(`${madeAt}:00Z`);
+    const changedSchedule = set(setting, madeOn, existing);
+
+    for (const later of [0, MINUTE_MS, 3 * DAY_MS]) {
+      const savedAgain = set(setting, new Date(madeOn.getTime() + later), changedSchedule);
+
+      expect(savedAgain.rule).toStrictEqual(changedSchedule.rule);
+    }
+  });
+
+  it("keeps the first Meeting when a schedule that has had Meetings is saved again unchanged", () => {
+    const theDayAfterAMeeting = new Date("2026-11-25T12:00:00Z");
+
+    const savedAgain = set({ cadence: weeks(1, "tuesday"), time: "19:00", timeZone: london }, theDayAfterAMeeting, weeklyTuesday);
+
+    expect(savedAgain.rule.firstOn).toBe("2026-11-10");
+  });
+
+  it("keeps a first Meeting that was asked for when the schedule is saved again without one", () => {
+    const fromDecember8 = startingOn(weeks(2, "tuesday"), "2026-12-08", new Date("2026-11-20T12:00:00Z"));
+
+    const savedAgain = set({ cadence: weeks(2, "tuesday"), time: "19:00", timeZone: london }, new Date("2026-11-21T12:00:00Z"), fromDecember8);
+
+    expect(savedAgain.rule.firstOn).toBe("2026-12-08");
   });
 });
