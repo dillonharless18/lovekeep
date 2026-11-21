@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, TopicId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, ReminderId, TopicId } from "@kin/shared";
 import type { IdGenerator } from "./ports";
 
 export const makeFakeIdGenerator = (): IdGenerator => {
@@ -11,5 +11,6 @@ export const makeFakeIdGenerator = (): IdGenerator => {
     newMemberId: () => MemberId.parse(next()),
     newTopicId: () => TopicId.parse(next()),
     newMeetingId: () => MeetingId.parse(next()),
+    newReminderId: () => ReminderId.parse(next()),
   };
 };

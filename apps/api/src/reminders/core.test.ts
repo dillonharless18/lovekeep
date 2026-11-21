@@ -1,0 +1,143 @@
+import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import type { Household } from "../households/core";
+import {
+  deliveriesFor,
+  dispatchReportOf,
+  REMINDER_LATENESS_LIMIT_MS,
+  reminderFor,
+  remindersDue,
+  toRemindersExport,
+  type Reminder,
+} from "./core";
+
+const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const jordanId = MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
+
+const alexAndSam: Household = {
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members: [
+    { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
+    { id: samId, name: "Sam" },
+  ],
+};
+
+const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+const reminderId = ReminderId.parse("00000000-0000-4000-8000-000000000001");
+const now = new Date("2026-11-21T18:00:00.000Z");
+
+const reminderDueAt = (dueAt: Date, key = "meeting-soon:2026-11-21"): Reminder => ({
+  id: reminderId,
+  householdId: alexAndSam.id,
+  key,
+  memberIds: [alexId, samId],
+  dueAt,
+  notification: meetingSoon,
+});
+
+describe("reminderFor", () => {
+  it("sends a reminder for the Household to every Member, in order", () => {
+    const scheduled = reminderFor({
+      household: alexAndSam,
+      id: reminderId,
+      request: {
+        key: "meeting-soon:2026-11-21",
+        for: { kind: "household" },
+        dueAt: now,
+        notification: meetingSoon,
+      },
+    });
+
+    expect(scheduled).toEqual({ ok: true, value: reminderDueAt(now) });
+  });
+
+  it("sends a reminder for one Member to that Member alone", () => {
+    const scheduled = reminderFor({
+      household: alexAndSam,
+      id: reminderId,
+      request: { key: "action-item", for: { kind: "member", memberId: samId }, dueAt: now, notification: meetingSoon },
+    });
+
+    expect(scheduled.ok && scheduled.value.memberIds).toEqual([samId]);
+  });
+
+  it("refuses a Member from another Household", () => {
+    const scheduled = reminderFor({
+      household: alexAndSam,
+      id: reminderId,
+      request: { key: "action-item", for: { kind: "member", memberId: jordanId }, dueAt: now, notification: meetingSoon },
+    });
+
+    expect(scheduled).toEqual({ ok: false, error: "member-not-in-household" });
+  });
+});
+
+describe("remindersDue", () => {
+  it("sends a reminder whose time has come, and keeps one still ahead", () => {
+    const due = reminderDueAt(now, "due");
+    const ahead = reminderDueAt(new Date(now.getTime() + 1), "ahead");
+
+    expect(remindersDue([due, ahead], now)).toEqual({ send: [due], expire: [] });
+  });
+
+  it("still sends a reminder up to the lateness limit late", () => {
+    const late = reminderDueAt(new Date(now.getTime() - REMINDER_LATENESS_LIMIT_MS));
+
+    expect(remindersDue([late], now)).toEqual({ send: [late], expire: [] });
+  });
+
+  it("expires a reminder later than the limit rather than send it out of its time", () => {
+    const tooLate = reminderDueAt(new Date(now.getTime() - REMINDER_LATENESS_LIMIT_MS - 1));
+
+    expect(remindersDue([tooLate], now)).toEqual({ send: [], expire: [tooLate] });
+  });
+});
+
+describe("deliveriesFor", () => {
+  it("delivers each reminder's notification to each of its Members", () => {
+    const forSam = { ...reminderDueAt(now, "sam"), memberIds: [samId] };
+    const other = { title: "Kin", body: "Sam's birthday is in two weeks." };
+
+    expect(deliveriesFor([reminderDueAt(now), { ...forSam, notification: other }])).toEqual([
+      { memberId: alexId, notification: meetingSoon },
+      { memberId: samId, notification: meetingSoon },
+      { memberId: samId, notification: other },
+    ]);
+  });
+});
+
+describe("dispatchReportOf", () => {
+  it("counts the reminders expired and each kind of delivery", () => {
+    const tooLate = reminderDueAt(new Date("2026-11-20T18:00:00.000Z"));
+
+    expect(dispatchReportOf([tooLate], ["sent", "not-sent", "sent", "no-devices"])).toEqual({
+      expired: 1,
+      deliveries: { sent: 2, "no-devices": 1, "not-sent": 1 },
+    });
+  });
+});
+
+describe("toRemindersExport", () => {
+  it("lists each reminder with its Members, time and text, soonest first", () => {
+    const later = reminderDueAt(new Date("2026-11-28T18:00:00.000Z"), "meeting-soon:2026-11-28");
+
+    expect(toRemindersExport([later, reminderDueAt(now)])).toEqual([
+      {
+        key: "meeting-soon:2026-11-21",
+        memberIds: [alexId, samId],
+        dueAt: "2026-11-21T18:00:00.000Z",
+        title: "Kin",
+        body: "Your meeting starts in an hour.",
+      },
+      {
+        key: "meeting-soon:2026-11-28",
+        memberIds: [alexId, samId],
+        dueAt: "2026-11-28T18:00:00.000Z",
+        title: "Kin",
+        body: "Your meeting starts in an hour.",
+      },
+    ]);
+  });
+});

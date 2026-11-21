@@ -4,8 +4,8 @@ import pg from "pg";
 import * as initialSchema from "./migrations/0001-couples";
 import * as signIn from "./migrations/0002-sign-in";
 import * as households from "./migrations/202611011200-households";
-import * as topics from "./migrations/202611201206-topics";
 import * as meetingScheduleAndMeetings from "./migrations/202611201200-meeting-schedule-and-meetings";
+import * as topics from "./migrations/202611201206-topics";
 
 export type Database = {
   households: { id: string; language: string };
@@ -68,8 +68,8 @@ export const migrations: Record<string, Migration> = {
   "0001-couples": initialSchema,
   "0002-sign-in": signIn,
   "202611011200-households": households,
-  "202611201206-topics": topics,
   "202611201200-meeting-schedule-and-meetings": meetingScheduleAndMeetings,
+  "202611201206-topics": topics,
 };
 
 export const makeMigrator = (
