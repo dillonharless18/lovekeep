@@ -1,6 +1,6 @@
-import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
+import { ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Household } from "../households/core";
+import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   batchesOf,
   countsOf,
@@ -14,19 +14,6 @@ import {
   toRemindersExport,
   type Reminder,
 } from "./core";
-
-const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
-const jordanId = MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
-
-const alexAndSam: Household = {
-  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  language: "en",
-  members: [
-    { id: alexId, name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
-    { id: samId, name: "Sam" },
-  ],
-};
 
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const reminderId = ReminderId.parse("00000000-0000-4000-8000-000000000001");
