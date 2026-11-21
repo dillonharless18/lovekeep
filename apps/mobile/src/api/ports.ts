@@ -10,6 +10,7 @@ import type {
   NewImportantDate,
   NewTopic,
   LocalDate,
+  MeetingId,
   MeetingScheduleSaved,
   MeetingScheduleSetting,
   MeetingScheduleView,
@@ -24,6 +25,7 @@ import type {
   TopicView,
 } from "@kin/shared";
 import type { LoadAgendaError } from "../agenda/core";
+import type { RecordConsentError } from "../consent/core";
 import type { StartMeetingError } from "../home/core";
 import type {
   AddImportantDateError,
@@ -109,6 +111,10 @@ export type KinApi = {
   readonly startMeeting: (
     sessionToken: string,
   ) => Promise<Result<MeetingView, StartMeetingError>>;
+  readonly recordConsent: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<MeetingView, RecordConsentError>>;
   readonly getAgenda: (
     sessionToken: string,
   ) => Promise<Result<AgendaView, LoadAgendaError>>;

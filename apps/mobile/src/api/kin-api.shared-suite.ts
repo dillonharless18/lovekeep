@@ -3,6 +3,7 @@ import {
   ImportantDateId,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_TOPICS,
+  MeetingId,
   MemberId,
   TopicId,
   type HouseholdSetup,
@@ -24,6 +25,7 @@ const alexAndSam: HouseholdSetup = {
 
 export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 } as const;
@@ -277,6 +279,7 @@ export const describeKinApi = (
         expect(await subject.api.setMeetingSchedule(sessionToken, everyTuesday)).toEqual(notSetUp);
         expect(await subject.api.changeOccurrence(sessionToken, "2026-11-03", { kind: "skip" })).toEqual(notSetUp);
         expect(await subject.api.startMeeting(sessionToken)).toEqual(notSetUp);
+        expect(await subject.api.recordConsent(sessionToken, someMeetingId)).toEqual(notSetUp);
       });
 
       it("can't change a Meeting before a schedule is set", async () => {
@@ -361,6 +364,40 @@ export const describeKinApi = (
         expect(again).toEqual(started);
       });
 
+      it("records Consent on the Meeting, naming both Members, with you recording", async () => {
+        const sessionToken = await signIn();
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+
+        const recorded = await subject.api.recordConsent(sessionToken, started.value.id);
+
+        expect(recorded.ok && recorded.value).toMatchObject({
+          id: started.value.id,
+          consent: {
+            givenAt: expect.any(String),
+            recordingMemberId: alex.id,
+            members: [
+              { id: alex.id, name: "Alex" },
+              { id: sam.id, name: "Sam" },
+            ],
+          },
+        });
+        expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual(recorded);
+        expect(await subject.api.startMeeting(sessionToken)).toEqual(recorded);
+      });
+
+      it("can't record Consent for a Meeting the Household doesn't hold", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        await subject.api.startMeeting(sessionToken);
+
+        expect(await subject.api.recordConsent(sessionToken, someMeetingId)).toEqual({
+          ok: false,
+          error: "meeting-not-found",
+        });
+      });
+
       it("previews the next Meeting's Agenda with the inbox's Topics as new Topics", async () => {
         const { sessionToken, saved } = await withSchedule();
         const added = await subject.api.addTopic(sessionToken, { text: "Plan a weekend away", private: true });
@@ -399,6 +436,10 @@ export const describeKinApi = (
           expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
         },
       );
+
+      it("treats recordConsent with a session token it never issued as signed out", async () => {
+        expect(await subject.api.recordConsent("made-up", someMeetingId)).toEqual({ ok: false, error: "signed-out" });
+      });
     });
 
     it("can't edit before setup", async () => {

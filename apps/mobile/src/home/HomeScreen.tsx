@@ -1,3 +1,4 @@
+import type { MeetingId } from "@kin/shared";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,9 @@ import { TopicInbox } from "../topics/TopicInbox";
 import { ui } from "../ui/styles";
 import { afterMeetingStarted, type MeetingStartShown } from "./core";
 
+const openConsent = (meetingId: MeetingId) =>
+  router.push({ pathname: "/consent", params: { meeting: meetingId } });
+
 export const HomeScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
@@ -19,7 +23,9 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      setStart(afterMeetingStarted(await call((api, token) => api.startMeeting(token))));
+      const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
+      setStart(shown);
+      if (shown?.kind === "needs-consent") openConsent(shown.meetingId);
     } finally {
       setStarting(false);
     }
@@ -39,8 +45,16 @@ export const HomeScreen = () => {
         >
           <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
         </Pressable>
-        {start === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
-        {start === "unreachable" && (
+        {start?.kind === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
+        {start?.kind === "needs-consent" && (
+          <>
+            <Text style={ui.body}>{t("home.consentNeeded")}</Text>
+            <Pressable accessibilityRole="button" onPress={() => openConsent(start.meetingId)}>
+              <Text style={ui.link}>{t("home.giveConsent")}</Text>
+            </Pressable>
+          </>
+        )}
+        {start?.kind === "unreachable" && (
           <Text accessibilityRole="alert" style={ui.error}>
             {t("common.unreachable")}
           </Text>

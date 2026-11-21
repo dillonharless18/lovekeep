@@ -63,6 +63,8 @@ export const translations = {
       importantDates: "Important dates",
       startMeeting: "Start a meeting now",
       meetingStarted: "Your meeting has started.",
+      consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
+      giveConsent: "Agree to recording",
     },
     schedule: {
       title: "Meeting schedule",
@@ -150,6 +152,15 @@ export const translations = {
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
       privateHintBefore: "Your private topics appear here once your meeting starts.",
+    },
+    consent: {
+      title: "Are you both OK recording?",
+      intro: "Kin records a meeting only when everyone in it agrees. Each of you, confirm for yourself.",
+      memberAgrees: "{{name}} is OK recording this meeting",
+      confirm: "We're OK recording",
+      recorded: "Consent recorded. Recording happens on {{name}}'s phone.",
+      meetingNotFound: "This meeting can't be found. Start it again from home.",
+      backHome: "Back to home",
     },
     importantDates: {
       title: "Important dates",
