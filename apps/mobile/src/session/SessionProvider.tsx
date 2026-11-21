@@ -46,6 +46,7 @@ type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
+  readonly signOut: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E>>;
@@ -144,6 +145,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [apply, sessionToken],
   );
 
+  const signOut = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
     return settle(afterHouseholdDeleted(await api.deleteHousehold(token)));
@@ -181,9 +184,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
+      signOut,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signOut, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
