@@ -1,74 +1,109 @@
 import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { Household } from "../households/core";
 import type { Reminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
-export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
-export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+export const alexAndSam: Household = {
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  members: [
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", identity: { provider: "apple", subject: "apple-alex" } },
+    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
+  ],
+};
 
-const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+export const jordanAndRiley: Household = {
+  id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
+  language: "en",
+  members: [
+    { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Jordan", identity: { provider: "apple", subject: "apple-jordan" } },
+    { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" },
+  ],
+};
 
-const reminder = (id: string, householdId: HouseholdId, key: string, dueAt: string): Reminder => ({
+export type RemindersRepositorySubject = {
+  readonly repository: RemindersRepository;
+  readonly deleteHousehold: (household: Household) => Promise<void>;
+};
+
+const reminder = (id: string, household: Household, key: string, dueAt: string): Reminder => ({
   id: ReminderId.parse(id),
-  householdId,
+  householdId: household.id,
   key,
-  memberIds: [alexId, samId],
+  memberIds: household.members.map((member) => member.id),
   dueAt: new Date(dueAt),
   notification: { title: "Kin", body: `Reminder ${key}` },
 });
 
-const soonest = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSamsId, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");
-const later = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSamsId, "meeting:2026-11-28", "2026-11-28T18:00:00.000Z");
-const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordanAndRileysId, "meeting:2026-11-21", "2026-11-21T17:00:00.000Z");
+const soonest = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSam, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");
+const later = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSam, "meeting:2026-11-28", "2026-11-28T18:00:00.000Z");
+const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordanAndRiley, "meeting:2026-11-21", "2026-11-21T17:00:00.000Z");
+
+const whenAllAreDue = new Date("2026-12-31T00:00:00.000Z");
+const unlimited = 1_000;
 
 export const describeRemindersRepository = (
   name: string,
-  makeRepository: () => Promise<RemindersRepository>,
+  makeSubject: (households: readonly Household[]) => Promise<RemindersRepositorySubject>,
 ) => {
-  describe(`RemindersRepository: ${name}`, () => {
-    it("holds every Household's reminders as pending, soonest first, with all they carry", async () => {
-      const repository = await makeRepository();
-      await repository.save(later);
-      await repository.save(jordansAndRileys);
-      await repository.save(soonest);
+  const makeRepository = async () => (await makeSubject([alexAndSam, jordanAndRiley])).repository;
+  const saved = async (repository: RemindersRepository, ...reminders: readonly Reminder[]) => {
+    for (const each of reminders) {
+      const result = await repository.save(each);
+      if (!result.ok) throw new Error(result.error);
+    }
+    return repository;
+  };
 
-      expect(await repository.pending()).toEqual([jordansAndRileys, soonest, later]);
-      expect(await repository.allFor(alexAndSamsId)).toEqual([soonest, later]);
+  describe(`RemindersRepository: ${name}`, () => {
+    it("holds the reminders due by a time across Households, soonest first, with all they carry", async () => {
+      const repository = await saved(await makeRepository(), later, jordansAndRileys, soonest);
+
+      expect(await repository.pending(soonest.dueAt, unlimited)).toEqual([jordansAndRileys, soonest]);
+      expect(await repository.allFor(alexAndSam.id)).toEqual([soonest, later]);
+    });
+
+    it("holds at most the number of due reminders asked for, soonest first", async () => {
+      const repository = await saved(await makeRepository(), later, jordansAndRileys, soonest);
+
+      expect(await repository.pending(whenAllAreDue, 2)).toEqual([jordansAndRileys, soonest]);
     });
 
     it("replaces a Household's reminder saved again under the same key", async () => {
-      const repository = await makeRepository();
-      await repository.save(soonest);
-      await repository.save(jordansAndRileys);
+      const repository = await saved(await makeRepository(), soonest, jordansAndRileys);
 
       const moved = {
         ...soonest,
         id: ReminderId.parse("4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70"),
         dueAt: new Date("2026-11-22T18:00:00.000Z"),
       };
-      await repository.save(moved);
+      await saved(repository, moved);
 
-      expect(await repository.allFor(alexAndSamsId)).toEqual([moved]);
-      expect(await repository.allFor(jordanAndRileysId)).toEqual([jordansAndRileys]);
+      expect(await repository.allFor(alexAndSam.id)).toEqual([moved]);
+      expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordansAndRileys]);
+    });
+
+    it("refuses to keep a reminder for a Household that's gone", async () => {
+      const { repository, deleteHousehold } = await makeSubject([alexAndSam, jordanAndRiley]);
+      await deleteHousehold(alexAndSam);
+
+      expect(await repository.save(soonest)).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.save(jordansAndRileys)).toEqual({ ok: true, value: undefined });
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
     });
 
     it("cancels a reminder by its key, again without complaint, and only in its Household", async () => {
-      const repository = await makeRepository();
-      await repository.save(soonest);
-      await repository.save(later);
-      await repository.save(jordansAndRileys);
+      const repository = await saved(await makeRepository(), soonest, later, jordansAndRileys);
 
-      await repository.cancel(alexAndSamsId, soonest.key);
-      await repository.cancel(alexAndSamsId, soonest.key);
+      await repository.cancel(alexAndSam.id, soonest.key);
+      await repository.cancel(alexAndSam.id, soonest.key);
 
-      expect(await repository.pending()).toEqual([jordansAndRileys, later]);
+      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([jordansAndRileys, later]);
     });
 
     it("takes reminders by id, handing each one out only once", async () => {
-      const repository = await makeRepository();
-      await repository.save(soonest);
-      await repository.save(later);
+      const repository = await saved(await makeRepository(), soonest, later);
 
       const [first, second] = await Promise.all([
         repository.take([soonest.id]),
@@ -76,28 +111,25 @@ export const describeRemindersRepository = (
       ]);
 
       expect([...(first ?? []), ...(second ?? [])]).toEqual([soonest]);
-      expect(await repository.pending()).toEqual([later]);
+      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([later]);
     });
 
     it("takes nothing when given no ids, or ids it no longer holds", async () => {
-      const repository = await makeRepository();
-      await repository.save(soonest);
+      const repository = await saved(await makeRepository(), soonest);
 
       expect(await repository.take([])).toEqual([]);
       expect(await repository.take([later.id])).toEqual([]);
-      expect(await repository.pending()).toEqual([soonest]);
+      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([soonest]);
     });
 
     it("deletes a Household's reminders, again without complaint, and no other's", async () => {
-      const repository = await makeRepository();
-      await repository.save(soonest);
-      await repository.save(jordansAndRileys);
+      const repository = await saved(await makeRepository(), soonest, jordansAndRileys);
 
-      await repository.deleteFor(alexAndSamsId);
-      await repository.deleteFor(alexAndSamsId);
+      await repository.deleteFor(alexAndSam.id);
+      await repository.deleteFor(alexAndSam.id);
 
-      expect(await repository.allFor(alexAndSamsId)).toEqual([]);
-      expect(await repository.pending()).toEqual([jordansAndRileys]);
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
+      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([jordansAndRileys]);
     });
   });
 };

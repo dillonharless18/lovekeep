@@ -148,6 +148,16 @@ describe("schedule", () => {
   });
 });
 
+describe("schedule for a Household that's gone", () => {
+  it("refuses, and keeps nothing", async () => {
+    const { reminders, remindersRepository } = setUp();
+    remindersRepository.householdDeleted(alexAndSam.id);
+
+    expect(await reminders.schedule(alexAndSam, beforeTheMeeting)).toEqual({ ok: false, error: "household-gone" });
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});
+
 describe("cancel", () => {
   it("stops a reminder from being sent", async () => {
     const { reminders, clock, pushNotifier } = setUp();

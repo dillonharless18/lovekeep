@@ -1,8 +1,8 @@
-import { HouseholdId, MemberId, ReminderId } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok, ReminderId } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
-import type { Reminder } from "./core";
+import { soonestFirst, type Reminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
 const MemberIds = z.array(MemberId).readonly();
@@ -16,8 +16,10 @@ const toReminder = (row: Selectable<Database["reminders"]>): Reminder => ({
   notification: { title: row.title, body: row.body },
 });
 
-const soonestFirst = (reminders: readonly Reminder[]) =>
-  reminders.toSorted((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
+const FOREIGN_KEY_VIOLATION = "23503";
+
+const isHouseholdGone = (error: unknown) =>
+  typeof error === "object" && error !== null && "code" in error && error.code === FOREIGN_KEY_VIOLATION;
 
 export const makePostgresRemindersRepository = (db: Kysely<Database>): RemindersRepository => ({
   save: async (reminder) => {
@@ -30,27 +32,41 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       title: reminder.notification.title,
       body: reminder.notification.body,
     };
-    await db
-      .insertInto("reminders")
-      .values(row)
-      .onConflict((conflict) =>
-        conflict.columns(["household_id", "key"]).doUpdateSet({
-          id: row.id,
-          member_ids: row.member_ids,
-          due_at: row.due_at,
-          title: row.title,
-          body: row.body,
-        }),
-      )
-      .execute();
+    try {
+      await db
+        .insertInto("reminders")
+        .values(row)
+        .onConflict((conflict) =>
+          conflict.columns(["household_id", "key"]).doUpdateSet({
+            id: row.id,
+            member_ids: row.member_ids,
+            due_at: row.due_at,
+            title: row.title,
+            body: row.body,
+          }),
+        )
+        .execute();
+      return ok(undefined);
+    } catch (error) {
+      if (isHouseholdGone(error)) return err("household-gone");
+      throw error;
+    }
   },
 
   cancel: async (householdId, key) => {
     await db.deleteFrom("reminders").where("household_id", "=", householdId).where("key", "=", key).execute();
   },
 
-  pending: async () =>
-    (await db.selectFrom("reminders").selectAll().orderBy("due_at").execute()).map(toReminder),
+  pending: async (dueBy, limit) =>
+    (
+      await db
+        .selectFrom("reminders")
+        .selectAll()
+        .where("due_at", "<=", dueBy)
+        .orderBy("due_at")
+        .limit(limit)
+        .execute()
+    ).map(toReminder),
 
   take: async (ids) => {
     if (ids.length === 0) return [];
