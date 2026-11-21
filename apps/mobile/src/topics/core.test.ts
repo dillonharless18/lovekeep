@@ -85,10 +85,8 @@ describe("afterTopicCallFailed", () => {
   it.each([
     ["unreachable", { kind: "stay", problem: "common.unreachable" }],
     ["topic-inbox-full", { kind: "stay", problem: "topics.inboxFull" }],
-    // Someone changed the inbox since this screen loaded it.
     ["topic-not-found", { kind: "reload" }],
     ["order-out-of-date", { kind: "reload" }],
-    // The session or the Household is gone: the session decides where to go.
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("after %s", (error, decision) => {

@@ -17,22 +17,17 @@ import {
 } from "./core";
 
 export type TopicInboxState = {
-  // Undefined until the inbox has loaded.
   readonly topics: readonly TopicView[] | undefined;
-  // Loading the inbox couldn't reach Kin; `load` tries again.
   readonly loadFailed: boolean;
   readonly problem: TopicProblem | undefined;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
-  // Each answers whether it was done, so the screen can clear or close a field.
   readonly add: (text: string, isPrivate: boolean) => Promise<boolean>;
   readonly edit: (id: TopicId, text: string, isPrivate: boolean) => Promise<boolean>;
   readonly remove: (id: TopicId) => Promise<boolean>;
   readonly move: (id: TopicId, direction: "up" | "down") => Promise<boolean>;
 };
 
-// The shell around the Topics core: it calls the API, asks the core what
-// follows a failure, and carries that out.
 export const useTopicInbox = (): TopicInboxState => {
   const { api } = useDeps();
   const { state, recheck } = useSession();
@@ -43,8 +38,7 @@ export const useTopicInbox = (): TopicInboxState => {
   const [problem, setProblem] = useState<TopicProblem>();
   const [busy, setBusy] = useState(false);
 
-  // The latest carryOut, for the load that runs once per session: carryOut
-  // changes with every session state, through recheck.
+  // A ref, since carryOut changes with every session state and the load runs once per session.
   const carryOutRef = useRef<(decision: TopicsDecision) => Promise<void>>(async () => {});
 
   const settleListed = useCallback(async (listed: Result<TopicInbox, ListTopicsError>) => {
@@ -57,7 +51,6 @@ export const useTopicInbox = (): TopicInboxState => {
     [api, sessionToken, settleListed],
   );
 
-  // Carries out what the core decided after a failed call.
   const carryOut = async (decision: TopicsDecision) => {
     switch (decision.kind) {
       case "stay":
@@ -88,8 +81,6 @@ export const useTopicInbox = (): TopicInboxState => {
     await listInbox();
   }, [listInbox]);
 
-  // Runs one call, then applies its result to the inbox, or carries out what
-  // follows its failure.
   const run = useCallback(
     async <T>(
       call: () => Promise<Result<T, TopicCallError>>,
@@ -123,7 +114,6 @@ export const useTopicInbox = (): TopicInboxState => {
     [api, run, sessionToken],
   );
 
-  // Sends both values; the API writes only what differs.
   const edit = useCallback(
     async (id: TopicId, text: string, isPrivate: boolean) => {
       const changes = topicFrom(text, isPrivate);

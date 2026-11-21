@@ -52,11 +52,9 @@ export type KinApi = {
   readonly exportHousehold: (
     sessionToken: string,
   ) => Promise<Result<HouseholdExport, ExportHouseholdError>>;
-  // The Topic Inbox as the signed-in Member sees it, in order.
   readonly listTopics: (
     sessionToken: string,
   ) => Promise<Result<TopicInbox, ListTopicsError>>;
-  // Adds a Topic by the signed-in Member to the end of the inbox.
   readonly addTopic: (
     sessionToken: string,
     topic: NewTopic,
@@ -70,7 +68,6 @@ export type KinApi = {
     sessionToken: string,
     id: TopicId,
   ) => Promise<Result<void, RemoveTopicError>>;
-  // The order names every Topic the inbox showed, in the order wanted.
   readonly reorderTopics: (
     sessionToken: string,
     order: readonly TopicId[],

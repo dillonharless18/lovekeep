@@ -6,7 +6,6 @@ import { ui } from "../ui/styles";
 import { canChangePrivacy } from "./core";
 import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
 
-// A small text button, labelled for screen readers with the Topic it acts on.
 const RowButton = (props: {
   readonly label: string;
   readonly accessibilityLabel: string;
@@ -36,7 +35,6 @@ const PrivateSwitch = (props: {
   </View>
 );
 
-// Typing a Topic and pressing Add is all it takes.
 const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
   const { t } = useTranslation();
   const [text, setText] = useState("");
@@ -167,8 +165,6 @@ const TopicRow = (props: {
   );
 };
 
-// The Topic Inbox on the home screen: quick-add at the top, then the Topics
-// in the Household's order.
 export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
   const { t } = useTranslation();
   const inbox = useTopicInbox();

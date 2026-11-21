@@ -43,8 +43,6 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
   "email-owned-by-member": 403,
 };
 
-// A Topic the caller can't see, whether gone, another Household's or another
-// Member's Private Topic, is simply not found.
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
   "household-not-set-up": 404,
   "topic-not-found": 404,
@@ -161,7 +159,6 @@ export const buildServer = (
       return reply.code(204).send();
     });
 
-    // The Topic Inbox of the caller's Household, as the Member they are.
     signedIn.get("/topics", async (request, reply) => {
       const result = await deps.topics.listTopicsFor(identityOf(request));
       if (!result.ok) return reply.code(topicStatus[result.error]).send({ error: result.error });

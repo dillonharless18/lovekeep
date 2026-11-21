@@ -463,17 +463,14 @@ describe("signing in with Google", () => {
 });
 
 describe("the Topic Inbox", () => {
-  // The Topics on the home screen, top to bottom.
   const topicsOnScreen = () => screen.queryAllByTestId("topic-text").map((node) => node.props.children);
 
-  // The Topics as Kin holds them, in order.
   const topicsKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
     const listed = await api.listTopics(sessionToken);
     if (!listed.ok) throw new Error(listed.error);
     return listed.value.topics;
   };
 
-  // A returning user's device whose inbox already holds these Topics.
   const deviceWithTopics = async (...texts: readonly string[]) => {
     const device = await signedInDevice({ withHousehold: true });
     for (const text of texts) await device.api.addTopic(device.sessionToken, { text, private: false });
@@ -601,7 +598,6 @@ describe("the Topic Inbox", () => {
       "Plan a weekend away",
       "Daycare costs",
     ]);
-    // The ends can't move further.
     expect(screen.queryByRole("button", { name: "Move “Swim lessons” up" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Move “Daycare costs” down" })).not.toBeOnTheScreen();
   });
@@ -621,7 +617,6 @@ describe("the Topic Inbox", () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare costs");
     await renderApp({ api, sessionStore });
     await screen.findByText("Daycare costs");
-    // Another phone deleted the account, which ends this session.
     await api.deleteHousehold(sessionToken);
 
     await fireEvent.changeText(screen.getByLabelText("New topic"), "Plan a weekend away");

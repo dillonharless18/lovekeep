@@ -38,8 +38,6 @@ import {
 type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
-  // Asks Kin again where this session stands, after a call found it signed
-  // out or the Household gone, and goes where that leads.
   readonly recheck: () => Promise<void>;
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;

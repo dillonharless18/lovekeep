@@ -4,8 +4,6 @@ import type { Identity } from "../sessions/core";
 import type { Household, Member } from "./core";
 import type { HouseholdDataOwner } from "./ports";
 
-// A Member signed in on their own device: only they can keep something
-// private to themselves.
 export type LinkedMember = Member & { readonly identity: Identity };
 
 type SubjectBase = {
@@ -13,22 +11,16 @@ type SubjectBase = {
   // Has the module keep some data for the Household, through its own
   // operations, as a Member using Kin would.
   readonly keepDataFor: (household: Household) => Promise<void>;
-  // Whether the module still keeps anything at all for the Household,
-  // private entries included.
+  // Whether the module still keeps anything at all for the Household.
   readonly holdsDataFor: (household: Household) => Promise<boolean>;
 };
 
 // What a module's test hands the suite: its owner, wired the way its
 // composition root wires it, and a way to give it data and look for it.
-// Every owner says whether it keeps entries private to one Member, such as
-// Private Topics; one that does is checked for keeping them out of other
-// Members' exports, and for deleting them with the rest.
 export type HouseholdDataOwnerSubject =
   | (SubjectBase & { readonly privateEntries: "none" })
   | (SubjectBase & {
       readonly privateEntries: "kept";
-      // Has the module keep something only `author` can see, through its own
-      // operations.
       readonly keepPrivateDataFor: (household: Household, author: LinkedMember) => Promise<void>;
     });
 
@@ -44,7 +36,6 @@ const alexMember: LinkedMember = {
   name: "Alex",
   identity: alex,
 };
-// Linked too, as with v2's partner invite, so each has their own view.
 const samMember: LinkedMember = {
   id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
   name: "Sam",
@@ -69,8 +60,6 @@ const jordanAndRiley: Household = {
   members: [jordanMember, { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" }],
 };
 
-// Has the subject keep data for the Household, plus, for an owner that keeps
-// private entries, something private to `privateTo`.
 const keepEverythingFor = async (
   subject: HouseholdDataOwnerSubject,
   household: Household,
@@ -120,7 +109,6 @@ export const describeHouseholdDataOwner = (
         expect(owner.exportHouseholdData).toBeUndefined();
       });
     } else {
-      // The section as a linked Member who asks sees it: Alex, unless named.
       const exportFor = async (
         owner: HouseholdDataOwner,
         household: Household,
@@ -140,7 +128,6 @@ export const describeHouseholdDataOwner = (
 
       it("exports an empty section for a Household once it's deleted", async () => {
         const subject = await makeSubject();
-        // Alex's own private entries would be in Alex's export, if any were left.
         await keepEverythingFor(subject, alexAndSam, alexMember);
 
         await subject.owner.deleteHouseholdData(alexAndSam);
@@ -148,9 +135,6 @@ export const describeHouseholdDataOwner = (
         expect(await exportFor(subject.owner, alexAndSam)).toEqual(exportSection.empty);
       });
 
-      // A Member's export holds what they may see: their own private
-      // entries, never another Member's. An owner that keeps none has
-      // nothing to check, and the case is reported as skipped.
       it("leaves out entries private to another Member", async (context) => {
         const subject = await makeSubject();
         if (subject.privateEntries === "none") return context.skip();

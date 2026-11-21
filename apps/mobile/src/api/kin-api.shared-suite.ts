@@ -24,7 +24,6 @@ const alexAndSam: HouseholdSetup = {
   language: "en",
 };
 
-// A well-formed id of no Topic.
 const someTopicId = TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 export const describeKinApi = (
@@ -249,8 +248,6 @@ export const describeKinApi = (
     });
 
     describe("Topics", () => {
-      // Signs in and sets up Alex and Sam's Household, returning the session
-      // and Alex, the Member who adds Topics.
       const readyForTopics = async () => {
         const sessionToken = await signIn();
         const { alex } = await setUpAlexAndSam(sessionToken);
@@ -369,7 +366,6 @@ export const describeKinApi = (
         });
       });
 
-      // The API answers both with 404, so this checks the client tells them apart.
       it("can't use the Topic Inbox before setup", async () => {
         const sessionToken = await signIn();
         const notSetUp = { ok: false, error: "household-not-set-up" };

@@ -11,12 +11,8 @@ import {
 import type { z } from "zod";
 import type { KinApi } from "./ports";
 
-// The errors a failure status stands for. Where one status stands for several,
-// such as 404 for both a missing Household and a missing Topic, the body's
-// `error` names which.
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
-// The error a failed response names, only if it's one of those expected.
 const knownErrorIn = async <E extends string>(
   response: Response,
   errors: E | readonly E[] | undefined,
@@ -144,8 +140,6 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       {
         401: "signed-out",
         404: ["household-not-set-up", "topic-not-found"],
-        // 403 not-topic-author needs another linked Member's Topic, which
-        // arrives with v2's partner invite.
       },
     ),
 

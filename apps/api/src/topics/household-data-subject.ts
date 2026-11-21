@@ -10,12 +10,8 @@ import type { Identity } from "../sessions/core";
 import type { TopicsRepository } from "./ports";
 import { makeTopics } from "./shell";
 
-// Topics exports a list.
 export const topicsExportSection: ExportSectionContract = { empty: [] };
 
-// Topics' part in deleting and exporting a Household, over whichever
-// repositories the test gives it: the Household is stored, and its Members add
-// Topics through the module's own operations.
 export const topicsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
   readonly topicsRepository: TopicsRepository;
@@ -28,7 +24,6 @@ export const topicsOwnerSubject = (repositories: {
     clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),
   });
 
-  // Stores the Household the first time one of its Members adds a Topic.
   const stored = async (household: Household): Promise<Identity> => {
     const identity = household.members.find((member) => member.identity)?.identity;
     if (!identity) throw new Error("A Household needs a linked Member to add Topics");
@@ -49,7 +44,6 @@ export const topicsOwnerSubject = (repositories: {
     keepDataFor: async (household) => {
       await add(await stored(household), "Plan a weekend away", false);
     },
-    // A Private Topic is private to its author.
     privateEntries: "kept",
     keepPrivateDataFor: async (household, author) => {
       await stored(household);

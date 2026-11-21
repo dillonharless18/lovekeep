@@ -27,15 +27,11 @@ export const makeFakeKinApi = () => {
   // The time every export is stamped with.
   const exportedAt = "2026-11-01T09:30:00.000Z";
   const exportsBy = new Map<string, number>(); // identity token → exports
-  // identity token → the Topic Inbox, in order. v1's fake Households have one
-  // linked Member, the caller, who sees every Topic, Private ones included.
   const topicsBy = new Map<string, readonly TopicView[]>();
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
-  // The caller's Topic Inbox, and the Member they are, once their Household
-  // is set up.
   const inboxFor = (sessionToken: string) => {
     const identity = sessions.get(sessionToken);
     if (!identity) return err("signed-out");
@@ -130,8 +126,6 @@ export const makeFakeKinApi = () => {
       return deleted ? ok(undefined) : err("household-not-set-up");
     },
 
-    // Like the real API, with a section for each module that keeps Household
-    // data: so far, Topics.
     exportHousehold: async (sessionToken) => {
       if (cannotReach("exportHousehold")) return err("unreachable");
       const identity = sessions.get(sessionToken);
@@ -155,7 +149,6 @@ export const makeFakeKinApi = () => {
           })),
         },
         sections: {
-          // Every Topic was added at the moment the fake stamps exports with.
           topics: (topicsBy.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
         },
       });

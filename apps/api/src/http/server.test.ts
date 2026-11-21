@@ -690,7 +690,6 @@ describe("/household", () => {
   });
 });
 
-// Adds a Topic as `headers`' user and returns it as the API sent it.
 const addTopic = async (
   server: TestServer,
   headers: { readonly authorization: string },
