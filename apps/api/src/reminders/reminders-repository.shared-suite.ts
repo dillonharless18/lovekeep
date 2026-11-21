@@ -41,7 +41,7 @@ const later = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSam, "meet
 const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordanAndRiley, "meeting:2026-11-21", "2026-11-21T17:00:00.000Z");
 
 const whenAllAreDue = new Date("2026-12-31T00:00:00.000Z");
-const unlimited = 1_000;
+const moreThanTheSuiteHolds = 1_000;
 
 export const describeRemindersRepository = (
   name: string,
@@ -60,7 +60,7 @@ export const describeRemindersRepository = (
     it("holds the reminders due by a time across Households, soonest first, with all they carry", async () => {
       const repository = await saved(await makeRepository(), later, jordansAndRileys, soonest);
 
-      expect(await repository.pending(soonest.dueAt, unlimited)).toEqual([jordansAndRileys, soonest]);
+      expect(await repository.pending(soonest.dueAt, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, soonest]);
       expect(await repository.allFor(alexAndSam.id)).toEqual([soonest, later]);
     });
 
@@ -99,7 +99,7 @@ export const describeRemindersRepository = (
       await repository.cancel(alexAndSam.id, soonest.key);
       await repository.cancel(alexAndSam.id, soonest.key);
 
-      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([jordansAndRileys, later]);
+      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, later]);
     });
 
     it("takes reminders by id, handing each one out only once", async () => {
@@ -111,7 +111,7 @@ export const describeRemindersRepository = (
       ]);
 
       expect([...(first ?? []), ...(second ?? [])]).toEqual([soonest]);
-      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([later]);
+      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([later]);
     });
 
     it("takes nothing when given no ids, or ids it no longer holds", async () => {
@@ -119,7 +119,7 @@ export const describeRemindersRepository = (
 
       expect(await repository.take([])).toEqual([]);
       expect(await repository.take([later.id])).toEqual([]);
-      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([soonest]);
+      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([soonest]);
     });
 
     it("deletes a Household's reminders, again without complaint, and no other's", async () => {
@@ -129,7 +129,7 @@ export const describeRemindersRepository = (
       await repository.deleteFor(alexAndSam.id);
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([]);
-      expect(await repository.pending(whenAllAreDue, unlimited)).toEqual([jordansAndRileys]);
+      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys]);
     });
   });
 };
