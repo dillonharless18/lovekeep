@@ -313,7 +313,7 @@ describe("Expo push notifier", () => {
       await sendToSam();
 
       clock.set(receiptsReady);
-      await notifier.checkDeliveries();
+      await notifier.checkDeliveries(new AbortController().signal);
 
       expect(await awaited()).toHaveLength(2);
       expect(console.error).toHaveBeenCalledWith(`Push receipts not checked: ${code}`);
