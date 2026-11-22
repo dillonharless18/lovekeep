@@ -191,6 +191,17 @@ describe("Expo push notifier", () => {
     expect(console.error).toHaveBeenCalledWith("Push not sent: DeviceNotRegistered");
   });
 
+  it("is not sent, and forgets no Device, when Expo refused every device for another reason than not registered", async () => {
+    const rateExceeded = { status: "error", message: `"${samsPhone}" is over its rate`, details: { error: "MessageRateExceeded" } };
+    const { deviceTokens, sendToSam } = await setUp({
+      replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? rateExceeded : { status: "error", message: "failed" })) },
+    });
+
+    expect(await sendToSam()).toBe("not-sent");
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: MessageRateExceeded"]]);
+    expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone, samsTablet]);
+  });
+
   it.each([
     ...failures,
     ["a ticket for each message it didn't send", () => Response.json({ data: [] }), "unreadable-response"],
