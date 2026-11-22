@@ -194,6 +194,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         members: household.members.map(edit),
       };
       households.set(identity, updated);
+      const recurrence = schedulesByIdentityToken.get(identity);
+      if (changes.timeZone !== undefined && recurrence) deliveryOf(identity, updated, recurrence);
       return ok(updated);
     },
 
