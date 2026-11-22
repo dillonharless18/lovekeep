@@ -256,20 +256,28 @@ describe("migration 202611211620-rule-without-time-zone", () => {
     ]);
   });
 
-  it("going down puts back the zone the Meetings run in, even after a zone change that never went out", async () => {
+  it("going down puts each Household's own zone back in its rule, over the old zone left by a change that never went out", async () => {
     const db = await freshDatabase();
     await migrateTo(db, "202611211620-rule-without-time-zone");
-    const household = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
-    await sql`insert into households (id, language, time_zone) values (${household}, 'en', 'Europe/London')`.execute(db);
+    const inLondon = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const movedToTokyo = "4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a";
+    await sql`insert into households (id, language, time_zone) values
+      (${inLondon}, 'en', 'Europe/London'), (${movedToTokyo}, 'en', 'Asia/Tokyo')`.execute(db);
     const rule = { cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" }, time: "19:00", firstOn: "2026-11-24" };
+    const holdingTheOldZone = { ...rule, timeZone: "America/New_York" };
     await sql`insert into meeting_schedules
       (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date, invite_time_zone) values
-      (${household}, ${JSON.stringify(rule)}, '[]', 1, '[]', false, 'America/New_York')`.execute(db);
+      (${inLondon}, ${JSON.stringify(rule)}, '[]', 1, '[]', true, 'Europe/London'),
+      (${movedToTokyo}, ${JSON.stringify(holdingTheOldZone)}, '[]', 1, '[]', false, 'America/New_York')`.execute(db);
 
     await migrateTo(db, "202611211610-invite-time-zone");
 
-    const { rows } = await sql<{ rule: object }>`select rule from meeting_schedules`.execute(db);
-    expect(rows).toEqual([{ rule: { ...rule, timeZone: "Europe/London" } }]);
+    const { rows } = await sql<{ household_id: string; rule: object }>`
+      select household_id, rule from meeting_schedules order by household_id`.execute(db);
+    expect(rows).toEqual([
+      { household_id: inLondon, rule: { ...rule, timeZone: "Europe/London" } },
+      { household_id: movedToTokyo, rule: { ...rule, timeZone: "Asia/Tokyo" } },
+    ]);
   });
 });
 
