@@ -123,3 +123,52 @@ describe("the migrator", () => {
     expect(await tableExists(db, "earlier_sibling")).toBe(true);
   });
 });
+
+describe("the database's time limits", () => {
+  const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
+    const db = connectDatabase(container.getConnectionUri(), { connectMs: 5_000, ...limits });
+    opened.push(db);
+    return db;
+  };
+
+  it("cancels a statement that runs past its limit", async () => {
+    const db = connectWith({ statementMs: 100, answerMs: 5_000 });
+
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toMatchObject({ code: "57014" });
+  });
+
+  it("stops waiting for an answer the database doesn't send in time", async () => {
+    const db = connectWith({ statementMs: 5_000, answerMs: 100 });
+
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+  });
+
+  it("answers the next statement after one it stopped waiting for", async () => {
+    const db = connectWith({ statementMs: 5_000, answerMs: 100 });
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+
+    const { rows } = await sql<{ answer: number }>`select 1 as answer`.execute(db);
+
+    expect(rows).toEqual([{ answer: 1 }]);
+  });
+
+  it("keeps a later write out of a transaction it stopped waiting for", async () => {
+    const observer = connectWith({ statementMs: 5_000, answerMs: 5_000 });
+    await sql`create table answer_limit_writes (wrote text)`.execute(observer);
+    const db = connectWith({ statementMs: 5_000, answerMs: 200 });
+    const sleepPastTheRollbackToo = sql`select pg_sleep(1)`;
+    await expect(
+      db.transaction().execute(async (trx) => {
+        await sql`insert into answer_limit_writes values ('inside the transaction')`.execute(trx);
+        await sleepPastTheRollbackToo.execute(trx);
+      }),
+    ).rejects.toThrow(/timeout/i);
+    const transactionHasWoken = sleepPastTheRollbackToo.execute(observer);
+    await transactionHasWoken;
+
+    await sql`insert into answer_limit_writes values ('after the transaction')`.execute(db);
+
+    const { rows } = await sql<{ wrote: string }>`select wrote from answer_limit_writes`.execute(observer);
+    expect(rows).toEqual([{ wrote: "after the transaction" }]);
+  });
+});

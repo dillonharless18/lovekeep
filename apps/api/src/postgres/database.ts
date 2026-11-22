@@ -1,4 +1,13 @@
-import { Kysely, PostgresDialect, type Generated, type JSONColumnType } from "kysely";
+import {
+  Kysely,
+  PostgresDialect,
+  type Generated,
+  type JSONColumnType,
+  type PostgresCursor,
+  type PostgresPool,
+  type PostgresPoolClient,
+  type PostgresQueryResult,
+} from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
 import pg from "pg";
 import * as initialSchema from "./migrations/0001-couples";
@@ -9,6 +18,7 @@ import * as topics from "./migrations/202611201206-topics";
 import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
+import * as deviceTokens from "./migrations/202611211830-device-tokens";
 
 export type Database = {
   households: { id: string; language: string };
@@ -78,12 +88,63 @@ export type Database = {
     title: string;
     body: string;
   };
+  device_tokens: {
+    token: string;
+    household_id: string;
+    member_id: string;
+    registered_at: Date;
+  };
 };
 
-export const connectDatabase = (connectionString: string) =>
+export type DatabaseTimeLimits = {
+  readonly connectMs: number;
+  readonly statementMs: number;
+  readonly answerMs: number;
+};
+
+// Startup migrations run on this pool too: one that can run past statementMs (a backfill, or a wait on locks) needs its own connection.
+export const DATABASE_TIME_LIMITS: DatabaseTimeLimits = {
+  connectMs: 5_000,
+  statementMs: 10_000,
+  answerMs: 12_000,
+};
+
+// pg gives the error of a statement that ran past query_timeout no code, only this message.
+const hitAnswerLimit = (error: unknown) => error instanceof Error && error.message === "Query read timeout";
+
+// pg leaves a statement that ran past query_timeout running on its connection, and pg-pool
+// would hand that connection to the next caller. Releasing it with `true` closes it instead.
+const closingWhatStoppedAnswering = (pool: pg.Pool): PostgresPool => ({
+  options: pool.options,
+  end: () => pool.end(),
+  connect: async () => {
+    const client = await pool.connect();
+    const typedForKysely: PostgresPoolClient = client;
+    let stoppedAnswering = false;
+    function query<Row>(sql: string, parameters: readonly unknown[]): Promise<PostgresQueryResult<Row>>;
+    function query<Row>(cursor: PostgresCursor<Row>): PostgresCursor<Row>;
+    function query<Row>(statement: string | PostgresCursor<Row>, parameters: readonly unknown[] = []) {
+      if (typeof statement !== "string") return typedForKysely.query(statement);
+      return typedForKysely.query<Row>(statement, parameters).catch((error: unknown) => {
+        stoppedAnswering ||= hitAnswerLimit(error);
+        throw error;
+      });
+    }
+    return { query, release: () => client.release(stoppedAnswering) };
+  },
+});
+
+export const connectDatabase = (connectionString: string, limits: DatabaseTimeLimits = DATABASE_TIME_LIMITS) =>
   new Kysely<Database>({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString }),
+      pool: closingWhatStoppedAnswering(
+        new pg.Pool({
+          connectionString,
+          connectionTimeoutMillis: limits.connectMs,
+          statement_timeout: limits.statementMs,
+          query_timeout: limits.answerMs,
+        }),
+      ),
     }),
   });
 
@@ -96,6 +157,7 @@ export const migrations: Record<string, Migration> = {
   "202611211147-reminders": reminders,
   "202611211150-important-dates": importantDates,
   "202611211415-meeting-consent": meetingConsent,
+  "202611211830-device-tokens": deviceTokens,
 };
 
 export const makeMigrator = (

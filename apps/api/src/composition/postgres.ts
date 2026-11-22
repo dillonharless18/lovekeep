@@ -1,5 +1,6 @@
 import { makeAgenda } from "../agenda/shell";
 import { systemClock } from "../clock/system-clock";
+import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -26,8 +27,6 @@ import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-re
 import { makeSessions } from "../sessions/shell";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makeTopics } from "../topics/shell";
-
-const noRegisteredDevices = async (): Promise<readonly string[]> => [];
 
 export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
@@ -77,7 +76,7 @@ export const composeWithPostgres = async (config: {
   const reminders = makeReminders({
     remindersRepository: makePostgresRemindersRepository(db),
     pushNotifier: makeExpoPushNotifier({
-      devicesOf: noRegisteredDevices,
+      deviceTokens: makePostgresDeviceTokensRepository(db),
       ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
     }),
     idGenerator,

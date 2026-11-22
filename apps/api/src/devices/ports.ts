@@ -1,0 +1,12 @@
+import type { DeviceToken, HouseholdId, MemberId, Result } from "@kin/shared";
+import type { Household } from "../households/core";
+import type { RegisteredDevice } from "./core";
+
+export type DeviceTokensRepository = {
+  readonly register: (household: Household, device: RegisteredDevice) => Promise<Result<void, "household-gone">>;
+  readonly keepNewest: (memberId: MemberId, count: number) => Promise<void>;
+  readonly unregister: (memberId: MemberId, token: DeviceToken) => Promise<void>;
+  readonly tokensOf: (memberId: MemberId) => Promise<readonly DeviceToken[]>;
+  readonly devicesIn: (householdId: HouseholdId) => Promise<readonly RegisteredDevice[]>;
+  readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
+};
