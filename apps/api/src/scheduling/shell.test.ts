@@ -365,6 +365,8 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
     const saved = valueOf(await scheduling.setScheduleFor(alex, fridays));
 
     expect(saved.schedule.firstOn).toBe("2026-11-27");
+    expect(saved.schedule.timeZone).toBe("Asia/Tokyo");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-27T10:00:00.000Z");
   });
 
   it("refuses to move a Meeting to a time already past in the Household's new zone", async () => {
