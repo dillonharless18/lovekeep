@@ -72,6 +72,7 @@ export const HouseholdChanges = z.object({
     .refine((members) => new Set(members.map(({ id }) => id)).size === members.length, {
       message: "Each Member is changed at most once",
     }),
+  timeZone: TimeZone.optional(),
 });
 export type HouseholdChanges = z.infer<typeof HouseholdChanges>;
 

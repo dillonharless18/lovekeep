@@ -11,7 +11,6 @@ import {
   type HouseholdSetup,
   type HouseholdView,
   type Language,
-  type LocalDate,
   type MemberChanges,
   type MemberChangesError,
   type MemberId,
@@ -19,7 +18,6 @@ import {
   type NewMember,
   type Result,
   type TimeZone,
-  localDateOf,
 } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 
@@ -117,6 +115,8 @@ const differingValuesOf = (member: Member, { name, email }: MemberChanges): Memb
 export type HouseholdUpdate = {
   readonly household: Household;
   readonly writes: readonly MemberChanges[];
+  readonly timeZoneWrite?: TimeZone;
+  readonly timeZoneSet: boolean;
 };
 
 export const updateHousehold = (
@@ -137,14 +137,18 @@ export const updateHousehold = (
 
   const writes = changed.flatMap(({ member, change }) => differingValuesOf(member, change) ?? []);
   const writeTo = new Map(writes.map((write) => [write.id, write]));
+  const timeZone = changes.timeZone ?? household.timeZone;
   return ok({
     household: {
       ...household,
+      timeZone,
       members: membersOrThrow(
         household.members.map((member) => applyChanges(member, writeTo.get(member.id))),
       ),
     },
     writes,
+    ...(timeZone === household.timeZone ? {} : { timeZoneWrite: timeZone }),
+    timeZoneSet: changes.timeZone !== undefined,
   });
 };
 
@@ -162,8 +166,6 @@ export const toHouseholdView = (household: Household, viewer: Identity): Househo
   timeZone: household.timeZone,
   members: household.members.map((member) => toMemberView(member, viewer)),
 });
-
-export const todayFor = (household: Household, now: Date): LocalDate => localDateOf(now, household.timeZone);
 
 export const linkedIdentities = (household: Household): readonly Identity[] =>
   household.members.flatMap(({ identity }) => (identity ? [identity] : []));

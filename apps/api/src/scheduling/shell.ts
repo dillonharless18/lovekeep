@@ -15,7 +15,7 @@ import {
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
-import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
+import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
 import type { Identity } from "../sessions/core";
 import {
   afterInvitesSent,
@@ -124,6 +124,15 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       if (!changed.ok) return changed;
       return keep(identity, household, existing, changed.value);
     },
+
+    timeZoneFollower: {
+      module: "meetingSchedule",
+      followTimeZone: async (household, changedBy) => {
+        const existing = await meetingSchedulesRepository.find(household.id);
+        if (!existing) return;
+        await keep(changedBy, household, existing, existing.recurrence);
+      },
+    } satisfies HouseholdTimeZoneFollower,
 
     householdData: {
       module: "meetingSchedule",

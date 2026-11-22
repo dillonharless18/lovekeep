@@ -44,6 +44,10 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
       households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(write)) });
     },
+    setTimeZone: async (householdId, timeZone) => {
+      const stored = households.get(householdId);
+      if (stored) households.set(householdId, { ...stored, timeZone });
+    },
     deleteHousehold: async (householdId) => {
       if (deleteOutage) throw deleteOutage;
       households.delete(householdId);

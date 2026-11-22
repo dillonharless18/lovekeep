@@ -7,6 +7,7 @@ import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
 import type { CalendarInvitesConfig } from "./config";
 import { householdDataOwners } from "./household-data-owners";
+import { householdTimeZoneFollowers } from "./household-time-zone-followers";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresImportantDatesRepository } from "../important-dates/postgres-important-dates-repository";
 import { makeImportantDates } from "../important-dates/shell";
@@ -102,6 +103,7 @@ export const composeWithPostgres = async (config: {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
+      timeZoneFollowers: householdTimeZoneFollowers({ scheduling }),
     }),
     topics,
     scheduling,

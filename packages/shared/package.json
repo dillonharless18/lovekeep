@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "generate:time-zones": "node scripts/generate-time-zone-names.mjs > src/time-zone-names.ts",
+    "generate:time-zones": "node scripts/generate-time-zone-names.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },

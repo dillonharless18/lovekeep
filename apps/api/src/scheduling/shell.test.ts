@@ -1,8 +1,10 @@
 import { DAY_MS, HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
+import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
@@ -311,6 +313,176 @@ describe("a Household in Tokyo whose calendars hold the invite in New York", () 
     const moved = await scheduling.changeOccurrenceFor(alex, "2026-11-24", toFridayAfternoon);
 
     expect(moved).toEqual({ ok: false, error: "move-to-past" });
+  });
+});
+
+describe("a Household moved to Tokyo while its invite couldn't go out", () => {
+  const movedToTokyoWhileInvitesCantGoOut = async () => {
+    const test = setUp();
+    const households = makeHouseholds({
+      householdsRepository: test.householdsRepository,
+      idGenerator: makeFakeIdGenerator(),
+      clock: test.clock,
+      dataOwners: { beforeHousehold: [], afterHousehold: [] },
+      timeZoneFollowers: [test.scheduling.timeZoneFollower],
+    });
+    const agenda = makeAgenda({
+      householdsRepository: test.householdsRepository,
+      topicsRepository: makeFakeTopicsRepository(),
+      meetingsRepository: makeFakeMeetingsRepository(),
+      meetingSchedulesRepository: test.meetingSchedulesRepository,
+      clock: test.clock,
+    });
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    test.calendars.simulateOutage(true);
+    valueOf(await households.updateHouseholdFor(alex, { members: [], timeZone: "Asia/Tokyo" }));
+    const stored = await test.meetingSchedulesRepository.find(alexAndSam.id);
+    if (stored?.invite.timeZone !== "America/New_York") throw new Error("The invite went out in Tokyo");
+    return { ...test, agenda };
+  };
+
+  it("lists the Meetings at the Household's new local time", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
+
+    const schedule = valueOf(await scheduling.getScheduleFor(alex));
+
+    expect(schedule.timeZone).toBe("Asia/Tokyo");
+    expect(schedule.upcoming[0]?.startsAt).toBe("2026-11-24T10:00:00.000Z");
+  });
+
+  it("previews the next Meeting in the Household's new zone", async () => {
+    const { agenda } = await movedToTokyoWhileInvitesCantGoOut();
+
+    const previewed = valueOf(await agenda.previewAgendaFor(alex));
+
+    expect(previewed.meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
+  });
+
+  it("starts a new recurring slot from the Household's new today, which is already Saturday", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
+    const fridays = { cadence: { kind: "every-n-weeks", interval: 1, weekday: "friday" }, time: "19:00" } as const;
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, fridays));
+
+    expect(saved.schedule.firstOn).toBe("2026-11-27");
+    expect(saved.schedule.timeZone).toBe("Asia/Tokyo");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-27T10:00:00.000Z");
+  });
+
+  it("refuses to move a Meeting to a time already past in the Household's new zone", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
+    const toFridayAfternoon = { kind: "move", date: "2026-11-20", time: "13:00" } as const;
+
+    const moved = await scheduling.changeOccurrenceFor(alex, "2026-11-24", toFridayAfternoon);
+
+    expect(moved).toEqual({ ok: false, error: "move-to-past" });
+  });
+});
+
+describe("timeZoneFollower", () => {
+  const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+
+  const movedToLondon = async () => {
+    const test = setUp();
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    await test.scheduling.changeOccurrenceFor(alex, "2026-12-08", { kind: "move", date: "2026-12-09", time: "08:30" });
+    await test.householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+    await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    return test;
+  };
+
+  it("keeps every Meeting at its wall-clock time in the Household's new zone", async () => {
+    const { scheduling } = await movedToLondon();
+
+    const schedule = valueOf(await scheduling.getScheduleFor(alex));
+
+    expect(schedule.timeZone).toBe("Europe/London");
+    expect(schedule.upcoming.slice(0, 2)).toEqual([
+      expect.objectContaining({ date: "2026-11-24", time: "19:00", startsAt: "2026-11-24T19:00:00.000Z" }),
+      expect.objectContaining({ date: "2026-12-09", time: "08:30", startsAt: "2026-12-09T08:30:00.000Z" }),
+    ]);
+  });
+
+  it("moves the event in every calendar to the new zone, as an update to the same event", async () => {
+    const { calendars } = await movedToLondon();
+
+    for (const address of ["alex@example.com", "sam@example.com"]) {
+      expect(calendars.calendarOf(address)).toEqual([
+        expect.objectContaining({ sequence: 2, timeZone: "Europe/London" }),
+      ]);
+    }
+  });
+
+  it("sends nothing when the calendars already hold the Household's zone", async () => {
+    const { scheduling, calendars } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+
+    await scheduling.timeZoneFollower.followTimeZone(alexAndSam, alex);
+
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ sequence: 0 })]);
+  });
+
+  it("counts the re-sent invite against the day's budget, and sends it on the next save once there's room", async () => {
+    const { scheduling, calendars, clock, householdsRepository } = setUp();
+    await spendTheDaysBudget(scheduling);
+    await householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+
+    expect(calendars.calendarOf("sam@example.com")).toEqual([
+      expect.objectContaining({ timeZone: "America/New_York" }),
+    ]);
+    clock.set(new Date(now.getTime() + DAY_MS));
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "Europe/London" })]);
+  });
+
+  const changedWhileInvitesCantGoOut = async () => {
+    const sent: CalendarInvite[] = [];
+    // Records what went out: a cancel leaves nothing in the calendars to read its zone from.
+    const test = setUp(undefined, (calendars) => ({
+      send: (invite) => {
+        sent.push(invite);
+        return calendars.send(invite);
+      },
+    }));
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    await test.householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+    test.calendars.simulateOutage(true);
+    for (let attempt = 0; attempt < CHANGES_IN_A_COUPLES_DAILY_BUDGET; attempt++) {
+      await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    }
+    test.calendars.simulateOutage(false);
+    await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    test.clock.set(new Date(now.getTime() + DAY_MS));
+    return { ...test, sent };
+  };
+
+  it("cancels in the zone the calendars hold when the Household goes after a zone change that never went out", async () => {
+    const { scheduling, calendars, sent } = await changedWhileInvitesCantGoOut();
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "America/New_York" })]);
+
+    await scheduling.householdData.deleteHouseholdData(inLondon);
+
+    await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
+    expect(sent.at(-1)).toMatchObject({ method: "cancel", timeZone: "America/New_York" });
+  });
+
+  it("sends the new zone with the next save that goes out, after a zone change that never went out", async () => {
+    const { scheduling, calendars } = await changedWhileInvitesCantGoOut();
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+
+    expect(saved.invites).toBe("sent");
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "Europe/London" })]);
+  });
+
+  it("does nothing for a Household with no schedule", async () => {
+    const { scheduling, meetingSchedulesRepository } = setUp();
+
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+
+    expect(await meetingSchedulesRepository.find(alexAndSam.id)).toBeUndefined();
   });
 });
 

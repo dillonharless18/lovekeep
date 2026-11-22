@@ -9,6 +9,7 @@ import { makeSessions } from "../sessions/shell";
 import type { Household } from "./core";
 import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
+import { makeFakeTimeZoneFollower } from "./fake-time-zone-follower";
 import { makeHouseholds } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
@@ -29,12 +30,14 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     sessionsRepository,
   });
   const notes = makeFakeHouseholdDataOwner("notes");
+  const calendar = makeFakeTimeZoneFollower("calendar");
   const householdsRepository = makeFakeHouseholdsRepository(seed);
   const households = makeHouseholds({
     householdsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
     dataOwners: { beforeHousehold: [notes], afterHousehold: [sessions.householdData] },
+    timeZoneFollowers: [calendar],
   });
 
   const signIn = async (identity: { readonly subject: string }) => {
@@ -46,7 +49,7 @@ const makeTestKin = (seed: readonly Household[] = []) => {
     return signedIn.value.sessionToken;
   };
 
-  return { households, householdsRepository, sessions, sessionsRepository, notes, signIn };
+  return { households, householdsRepository, sessions, sessionsRepository, notes, calendar, signIn };
 };
 
 const setup = {
@@ -157,6 +160,39 @@ describe("updateHouseholdFor", () => {
         members: [{ id: yourMemberId, name: "Alexandra" }],
       }),
     ).toEqual({ ok: false, error: "household-not-set-up" });
+  });
+
+  it("changes the Household's time zone, and has every module that follows it follow", async () => {
+    const { households, calendar } = makeTestKin();
+    await households.setUpHousehold(alex, setup);
+
+    const updated = await households.updateHouseholdFor(alex, { members: [], timeZone: "Europe/London" });
+
+    expect(updated.ok && updated.value.timeZone).toBe("Europe/London");
+    const loaded = await households.getHouseholdFor(alex);
+    expect(loaded.ok && loaded.value.timeZone).toBe("Europe/London");
+    expect(calendar.zoneFollowedFor(householdId)).toBe("Europe/London");
+  });
+
+  it("has the modules follow again when the same zone is set after following failed", async () => {
+    const { households, calendar } = makeTestKin();
+    await households.setUpHousehold(alex, setup);
+    calendar.simulateOutage(new Error("calendar down"));
+    await expect(households.updateHouseholdFor(alex, { members: [], timeZone: "Europe/London" })).rejects.toThrow();
+    calendar.simulateOutage(undefined);
+
+    await households.updateHouseholdFor(alex, { members: [], timeZone: "Europe/London" });
+
+    expect(calendar.zoneFollowedFor(householdId)).toBe("Europe/London");
+  });
+
+  it("leaves the modules alone when an edit doesn't set the zone", async () => {
+    const { households, calendar } = makeTestKin();
+    await households.setUpHousehold(alex, setup);
+
+    await households.updateHouseholdFor(alex, { members: [{ id: partnerMemberId, name: "Samuel" }] });
+
+    expect(calendar.zoneFollowedFor(householdId)).toBeUndefined();
   });
 });
 

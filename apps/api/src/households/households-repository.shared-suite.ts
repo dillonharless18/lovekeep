@@ -60,6 +60,17 @@ export const describeHouseholdsRepository = (
       expect((await repository.findByIdentity(jordan))?.timeZone).toBe("Europe/London");
     });
 
+    it("changes one Household's time zone, leaving the rest of it and other Households alone", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+
+      await repository.setTimeZone(alexAndSam.id, "Asia/Tokyo");
+
+      expect(await repository.findByIdentity(alex)).toEqual({ ...alexAndSam, timeZone: "Asia/Tokyo" });
+      expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
+    });
+
     it("finds nothing for an identity no Member has", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);

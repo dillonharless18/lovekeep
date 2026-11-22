@@ -6,7 +6,6 @@ import {
   householdDeletionFor,
   setUpHousehold,
   toHouseholdExport,
-  todayFor,
   toHouseholdView,
   updateHousehold,
   type Household,
@@ -122,6 +121,7 @@ describe("updateHousehold", () => {
           { id: alexId, name: "Alexandra" },
           { id: samId, name: "Samuel", email: "samuel@example.com" },
         ],
+        timeZoneSet: false,
       }),
     );
   });
@@ -139,6 +139,7 @@ describe("updateHousehold", () => {
           ],
         },
         writes: [{ id: samId, email: null }],
+        timeZoneSet: false,
       }),
     );
   });
@@ -211,6 +212,7 @@ describe("updateHousehold, when the partner is linked too", () => {
         ],
       },
       writes: [{ id: samId, email: "samuel@example.com" }],
+      timeZoneSet: false,
     });
   });
 
@@ -220,6 +222,32 @@ describe("updateHousehold, when the partner is linked too", () => {
     });
 
     expect(updated.ok && updated.value.writes).toEqual([{ id: samId, name: "Samuel" }]);
+  });
+});
+
+describe("updateHousehold's time zone", () => {
+  it("changes the Household's zone, writing it", () => {
+    expect(updateHousehold(alexAndSam, alexIdentity, { members: [], timeZone: "Europe/London" })).toEqual(
+      ok({
+        household: { ...alexAndSam, timeZone: "Europe/London" },
+        writes: [],
+        timeZoneWrite: "Europe/London",
+        timeZoneSet: true,
+      }),
+    );
+  });
+
+  it("writes nothing for the zone the Household already has, but still has it followed", () => {
+    const updated = updateHousehold(alexAndSam, alexIdentity, { members: [], timeZone: "America/New_York" });
+
+    expect(updated.ok && updated.value).toEqual({ household: alexAndSam, writes: [], timeZoneSet: true });
+  });
+
+  it("leaves the zone alone when the edit doesn't name one", () => {
+    const updated = updateHousehold(alexAndSam, alexIdentity, { members: [{ id: samId, name: "Samuel" }] });
+
+    expect(updated.ok && updated.value).toMatchObject({ household: { timeZone: "America/New_York" }, timeZoneSet: false });
+    expect(updated.ok && updated.value).not.toHaveProperty("timeZoneWrite");
   });
 });
 
@@ -246,26 +274,6 @@ describe("toHouseholdView", () => {
 
   it("carries the Household's time zone", () => {
     expect(toHouseholdView(alexAndSam, alexIdentity).timeZone).toBe("America/New_York");
-  });
-});
-
-describe("todayFor", () => {
-  const lateEveningInNewYork = new Date("2026-11-22T03:30:00.000Z");
-
-  it.each([
-    ["America/New_York", "2026-11-21"],
-    ["Europe/London", "2026-11-22"],
-    ["Pacific/Auckland", "2026-11-22"],
-    ["Pacific/Honolulu", "2026-11-21"],
-  ])("is the calendar date in the Household's zone, %s: %s", (timeZone, today) => {
-    expect(todayFor({ ...alexAndSam, timeZone }, lateEveningInNewYork)).toBe(today);
-  });
-
-  it("turns over at midnight in the Household's zone, not in UTC", () => {
-    const newYork = { ...alexAndSam, timeZone: "America/New_York" };
-
-    expect(todayFor(newYork, new Date("2026-11-22T04:59:59.999Z"))).toBe("2026-11-21");
-    expect(todayFor(newYork, new Date("2026-11-22T05:00:00.000Z"))).toBe("2026-11-22");
   });
 });
 

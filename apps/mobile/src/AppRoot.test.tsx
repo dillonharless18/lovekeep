@@ -1335,6 +1335,26 @@ describe("ImportantDates", () => {
     expect(screen.getByText("Passed")).toBeOnTheScreen();
   });
 
+  it("orders the list by the Household's date, not the phone's", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Sam", month: 11, day: 21 });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 11, day: 20, year: 2019 });
+    const eveningOfNovember20InNewYork = new Date("2026-11-21T03:30:00.000Z");
+    await renderApp({
+      api,
+      sessionStore,
+      deviceTimeZone: () => "Pacific/Auckland",
+      clock: makeFakeClock(eveningOfNovember20InNewYork),
+    });
+    await openImportantDates();
+
+    await screen.findByText("Wedding");
+    expect(screen.getAllByTestId("important-date-title").map((node) => node.props.children)).toEqual([
+      "Wedding",
+      "Sam",
+    ]);
+  });
+
   it("goes back to adding, and says so, when the date being edited was deleted", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
     await renderApp({ api, sessionStore });

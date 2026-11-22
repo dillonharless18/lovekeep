@@ -107,6 +107,10 @@ export const makePostgresHouseholdsRepository = (
     });
   },
 
+  setTimeZone: async (householdId, timeZone) => {
+    await db.updateTable("households").set({ time_zone: timeZone }).where("id", "=", householdId).execute();
+  },
+
   // Its Members go with it: members.household_id cascades on delete.
   deleteHousehold: async (householdId) => {
     await db.deleteFrom("households").where("id", "=", householdId).execute();

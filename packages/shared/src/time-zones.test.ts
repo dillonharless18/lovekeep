@@ -34,6 +34,8 @@ describe("TimeZone", () => {
     ["Asia/Kathmandu", "Asia/Katmandu"],
     ["America/Nuuk", "America/Godthab"],
     ["America/Montreal", "America/Toronto"],
+    ["GMT", "UTC"],
+    ["Etc/UTC", "UTC"],
   ])("reads %s as the listed spelling, %s", (timeZone, spelling) => {
     expect(TimeZone.parse(timeZone)).toBe(spelling);
   });
