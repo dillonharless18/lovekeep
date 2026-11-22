@@ -158,8 +158,10 @@ describe("toICalendar", () => {
 
   it("refuses to write a zone that isn't one Kin lists, so nothing unescaped reaches TZID", () => {
     const smuggled = inviteFor(recurrenceOf(everyOtherTuesday), { timeZone: "Europe/London\r\nATTACH:http://x" });
+    const knownOnlyToIntl = inviteFor(recurrenceOf(everyOtherTuesday), { timeZone: "US/Eastern" });
 
     expect(() => toICalendar(smuggled, { organizer })).toThrow();
+    expect(() => toICalendar(knownOnlyToIntl, { organizer })).toThrow();
   });
 
   it("cancels the whole series", () => {
