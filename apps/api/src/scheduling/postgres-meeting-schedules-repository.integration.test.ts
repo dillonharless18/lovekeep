@@ -123,7 +123,7 @@ it("goes when its Household goes, whatever wrote it", async () => {
 });
 
 // Reads the table directly: only the raw row shows a key the adapter's parse drops.
-it("stores no time zone in the rule: the Household's applies", async () => {
+it("stores the rule without a time zone", async () => {
   await withHouseholdsOnly();
   const repository = makePostgresMeetingSchedulesRepository(db);
   await repository.save({
