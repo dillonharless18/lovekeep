@@ -54,19 +54,14 @@ describe("expoPushRegistration", () => {
     expect(await expoPushRegistration.deviceToken("Reminders")).toEqual({ ok: false, error: "unavailable" });
   });
 
-  it.each([
-    ["granted", { ok: true, value: "ExponentPushToken[this-phone]" }],
-    ["undetermined", { ok: false, error: "not-allowed" }],
-    ["denied", { ok: false, error: "not-allowed" }],
-  ] as const)("hands over the token only if allowed, without asking, when permission is %s", async (answer, expected) => {
+  it.each(["granted", "undetermined", "denied"] as const)("hands over the token without asking, whatever the permission (%s)", async (answer) => {
     standIn.alreadyAnswered(answer);
 
-    expect(await expoPushRegistration.tokenWithoutAsking()).toEqual(expected);
+    expect(await expoPushRegistration.tokenWithoutAsking()).toEqual({ ok: true, value: "ExponentPushToken[this-phone]" });
     expect(standIn.prompts()).toBe(0);
   });
 
   it("is unavailable without asking when Expo can't issue one", async () => {
-    standIn.alreadyAnswered("granted");
     standIn.issuesToken(new Error("offline"));
 
     expect(await expoPushRegistration.tokenWithoutAsking()).toEqual({ ok: false, error: "unavailable" });

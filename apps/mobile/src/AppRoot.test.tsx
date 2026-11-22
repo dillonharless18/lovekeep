@@ -470,9 +470,10 @@ describe("reminders on this phone", () => {
     expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
   });
 
-  it("signs out without asking Kin when the phone never registered", async () => {
+  it("signs out without asking Kin when the phone has no token", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore, pushRegistration: makeFakePushRegistration({ refuse: "not-allowed" }) });
+    const pushRegistration = makeFakePushRegistration({ refuse: "unavailable", unavailableAtSignOut: true });
+    await renderApp({ api, sessionStore, pushRegistration });
     api.setUnreachable(new Set(["registerDeviceToken", "unregisterDeviceToken"]));
 
     await signOutFromYourData();
@@ -529,11 +530,14 @@ describe("reminders on this phone", () => {
     expect(api.devicesOf("alex-apple-token")).toEqual([]);
   });
 
-  it("takes the phone off even when Kin's answer to registering it was lost", async () => {
+  it.each([
+    ["Kin's answer to registering it was lost", { unavailableAtSignOut: true }],
+    ["notifications were turned off after it registered", { refuse: "not-allowed" }],
+  ] as const)("takes the phone off even when %s", async (_, push) => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await api.registerDeviceToken(sessionToken, FAKE_DEVICE_TOKEN);
     api.setUnreachable(new Set(["registerDeviceToken"]));
-    await renderApp({ api, sessionStore });
+    await renderApp({ api, sessionStore, pushRegistration: makeFakePushRegistration(push) });
 
     await signOutFromYourData();
 

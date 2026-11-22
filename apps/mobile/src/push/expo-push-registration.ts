@@ -17,10 +17,7 @@ const REMINDERS_CHANNEL = "reminders";
 const allowsNotifications = (status: NotificationPermissionsStatus) =>
   status.granted || status.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 
-const tokenIfAllowed = async (
-  permission: NotificationPermissionsStatus,
-): Promise<Result<DeviceToken, PushRegistrationFailure>> => {
-  if (!allowsNotifications(permission)) return err("not-allowed");
+const expoPushToken = async (): Promise<Result<DeviceToken, PushRegistrationFailure>> => {
   const token = DeviceToken.safeParse((await getExpoPushTokenAsync()).data);
   return token.success ? ok(token.data) : err("unavailable");
 };
@@ -40,15 +37,16 @@ export const expoPushRegistration: PushRegistration = {
       const current = await getPermissionsAsync();
       const permission =
         allowsNotifications(current) || !current.canAskAgain ? current : await requestPermissionsAsync();
-      return await tokenIfAllowed(permission);
+      return allowsNotifications(permission) ? await expoPushToken() : err("not-allowed");
     } catch {
       return err("unavailable");
     }
   },
 
+  // Whatever the permission, so sign-out still unregisters a phone whose notifications were turned off; it never prompts.
   tokenWithoutAsking: async () => {
     try {
-      return await tokenIfAllowed(await getPermissionsAsync());
+      return await expoPushToken();
     } catch {
       return err("unavailable");
     }
