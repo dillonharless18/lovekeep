@@ -207,11 +207,12 @@ export const describeDeviceTokensRepository = (
         expect(await repository.awaitingReceipts(registeredAt(30), 1)).toEqual([alexsPhoneReceipt]);
       });
 
-      it("awaits a receipt once, however often it's recorded", async () => {
+      it("awaits a receipt once, however often it's recorded, and still once its Device registers again", async () => {
         const repository = await registered(await makeRepository(), alexsPhoneAt(1));
 
         await repository.awaitReceipts([alexsPhoneReceipt, alexsPhoneReceipt]);
         await repository.awaitReceipts([alexsPhoneReceipt]);
+        await registered(repository, alexsPhoneAt(15));
 
         expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([alexsPhoneReceipt]);
       });

@@ -281,17 +281,17 @@ describe("Expo push notifier", () => {
       expect(console.error).not.toHaveBeenCalled();
     });
 
-    it("logs each receipt error code once a check, never the token or Expo's message", async () => {
-      const failed = { status: "error", message: `${samsPhone} failed`, details: { error: "InvalidCredentials" } };
+    it("logs each asked receipt's error code once a check, never the token, Expo's message or a code that isn't a name", async () => {
+      const failed = (error: string) => ({ status: "error", message: `${samsPhone} failed`, details: { error } });
       const { clock, notifier, sendToSam } = await setUp({
-        replies: { receipts: (ids) => Response.json({ data: Object.fromEntries(ids.map((id) => [id, failed])) }) },
+        replies: { receipts: ([phone = "", tablet = ""]) => Response.json({ data: { [phone]: failed("InvalidCredentials"), [tablet]: failed(`${samsPhone}\nForged`), unasked: failed("Unasked") } }) },
       });
       await sendToSam();
 
       clock.set(receiptsReady);
       await notifier.checkDeliveries();
 
-      expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt errors: InvalidCredentials"]]);
+      expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt errors: InvalidCredentials, failed"]]);
     });
 
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {

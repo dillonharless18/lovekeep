@@ -34,7 +34,7 @@ export const makeFakeDeviceTokensRepository = () => {
         throw new Error("A device registers only for a Member of its Household");
       }
       if (householdsGone.has(household.id)) return err("household-gone");
-      without((held) => held.token === device.token);
+      devices = devices.filter((held) => held.token !== device.token);
       devices = [...devices, { ...device, householdId: household.id }];
       return ok(undefined);
     },

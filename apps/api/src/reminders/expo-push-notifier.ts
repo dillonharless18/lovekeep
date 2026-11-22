@@ -40,7 +40,7 @@ export type ExpoPushNotifierConfig = {
   readonly lookupTimeoutMs?: number;
 };
 
-const ExpoError = z.object({ status: z.literal("error"), details: z.object({ error: z.string().optional() }).optional() });
+const ExpoError = z.object({ status: z.literal("error"), details: z.object({ error: z.string().regex(/^[A-Za-z]{1,64}$/).optional().catch(undefined) }).optional() });
 type ExpoError = z.infer<typeof ExpoError>;
 
 const PushTickets = z.object({
@@ -170,7 +170,7 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
     if (ask.length === 0) return;
     if (stopping?.aborted) throw new Stopped();
     const { data } = await askExpo(EXPO_RECEIPTS_URL, { ids: ask.map(({ receiptId }) => receiptId) }, PushReceipts, stopping);
-    const errors = receiptErrorsOf(Object.values(data));
+    const errors = receiptErrorsOf(ask.flatMap(({ receiptId }) => data[receiptId] ?? []));
     if (errors.length > 0) console.error(`Push receipt errors: ${errors.join(", ")}`);
     const answers = new Map(Object.entries(data).map(([id, receipt]) => [id, receiptAnswerTo(receipt)]));
     const { forget, settle } = receiptsAnswered(ask, answers);
