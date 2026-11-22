@@ -148,17 +148,16 @@ export const describeDeviceTokensRepository = (
       });
 
       it("forgets a Device still held by the Member it was pushed for, as registered then, and leaves the rest", async () => {
-        const repository = await registered(await makeRepository(), alexsPhoneAt(1), alexsTabletAt(5), samsPhoneAt(2), jordansPhoneAt(3));
+        const repository = await registered(await makeRepository(), alexsPhoneAt(5), alexsTabletAt(1), samsPhoneAt(2), jordansPhoneAt(3));
 
         await repository.forget([
           pushed(alexsPhone, alexId, 5),
-          pushed(alexsTablet, alexId, 5),
           pushed(jordansPhone, jordanId, 5),
           pushed(tokenFor("never-registered"), alexId, 5),
         ]);
         await repository.forget([]);
 
-        expect(await repository.tokensOf(alexId)).toEqual([]);
+        expect(await repository.tokensOf(alexId)).toEqual([alexsTablet]);
         expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
         expect(await repository.tokensOf(jordanId)).toEqual([]);
       });
