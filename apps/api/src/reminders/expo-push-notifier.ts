@@ -65,6 +65,10 @@ const receiptAnswerTo = (receipt: PushReceipt): ReceiptAnswer => {
   return isDeviceNotRegistered(receipt) ? "device-gone" : "failed";
 };
 
+const receiptErrorsOf = (receipts: readonly PushReceipt[]) => [
+  ...new Set(receipts.flatMap((receipt) => (receipt.status === "error" && !isDeviceNotRegistered(receipt) ? [receipt.details?.error ?? "failed"] : []))),
+];
+
 class NotSent extends Error {}
 class Stopped extends Error {}
 
@@ -166,6 +170,8 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
     if (ask.length === 0) return;
     if (stopping?.aborted) throw new Stopped();
     const { data } = await askExpo(EXPO_RECEIPTS_URL, { ids: ask.map(({ receiptId }) => receiptId) }, PushReceipts, stopping);
+    const errors = receiptErrorsOf(Object.values(data));
+    if (errors.length > 0) console.error(`Push receipt errors: ${errors.join(", ")}`);
     const answers = new Map(Object.entries(data).map(([id, receipt]) => [id, receiptAnswerTo(receipt)]));
     const { forget, settle } = receiptsAnswered(ask, answers);
     await step(() => deviceTokens.forget(forget));

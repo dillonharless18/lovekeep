@@ -26,7 +26,8 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
       inboxes = new Map([...inboxes, [memberId, [...(inboxes.get(memberId) ?? []), notification]]]);
       return "sent";
     },
-    checkDeliveries: async () => {
+    checkDeliveries: async (stopping) => {
+      if (stopping?.aborted) return;
       if (checksFail) throw new Error("delivery check failed");
       const readyBy = clock.now().getTime() - PUSH_RECEIPTS_READY_AFTER_MS;
       const gone = [...unconfirmed].filter(([, sentAt]) => sentAt.getTime() <= readyBy).map(([memberId]) => memberId);

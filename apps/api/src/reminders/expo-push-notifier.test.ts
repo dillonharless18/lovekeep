@@ -76,6 +76,7 @@ const setUp = async (
     readonly replies?: Replies;
     readonly devices?: readonly DeviceToken[];
     readonly breakDeviceStore?: Partial<DeviceTokensRepository>;
+    readonly timeoutMs?: number;
   } = {},
 ) => {
   const service = makeStandInExpoService(options.replies);
@@ -86,7 +87,7 @@ const setUp = async (
     clock,
     accessToken: "expo-access-token",
     fetch: service.fetch,
-    timeoutMs: 50,
+    timeoutMs: options.timeoutMs ?? 50,
     lookupTimeoutMs: 50,
   });
   const awaited = () => deviceTokens.awaitingReceipts(receiptsDiscarded, 10_000);
@@ -277,6 +278,20 @@ describe("Expo push notifier", () => {
       expect(request?.body).toEqual({ ids: [receiptIdFor(samsPhone), receiptIdFor(samsTablet)] });
       expect(await deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
       expect(await awaited()).toEqual([]);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("logs each receipt error code once a check, never the token or Expo's message", async () => {
+      const failed = { status: "error", message: `${samsPhone} failed`, details: { error: "InvalidCredentials" } };
+      const { clock, notifier, sendToSam } = await setUp({
+        replies: { receipts: (ids) => Response.json({ data: Object.fromEntries(ids.map((id) => [id, failed])) }) },
+      });
+      await sendToSam();
+
+      clock.set(receiptsReady);
+      await notifier.checkDeliveries();
+
+      expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt errors: InvalidCredentials"]]);
     });
 
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
@@ -342,6 +357,7 @@ describe("Expo push notifier", () => {
     it("ends the check quietly when stopped during the receipts request, and keeps the receipts awaited", async () => {
       const stopping = new AbortController();
       const { clock, notifier, awaited, sendToSam } = await setUp({
+        timeoutMs: 60_000,
         replies: {
           receipts: () => {
             stopping.abort();

@@ -237,7 +237,7 @@ export const describeDeviceTokensRepository = (
         expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([]);
       });
 
-      it("stops awaiting receipts for a Device that's gone, however it went", async () => {
+      it("stops awaiting receipts for a Device that's gone, or for a Member whose Household is gone, however it went", async () => {
         const subject = await makeSubject([alexAndSam, jordanAndRiley]);
         const repository = await registered(subject.repository, alexsPhoneAt(1), alexsTabletAt(2), samsPhoneAt(3), jordansPhoneAt(4));
         const jordansReceipt = receipt("receipt-jordan", jordansPhone, jordanId, 10);
@@ -247,6 +247,7 @@ export const describeDeviceTokensRepository = (
           receipt("receipt-sam", samsPhone, samId, 10),
           jordansReceipt,
         ]);
+        await registered(repository, { ...jordansPhoneAt(5), token: samsPhone });
 
         await repository.unregister(alexId, alexsPhone);
         await repository.forget([{ token: alexsTablet, memberId: alexId, sentAt: registeredAt(10) }]);

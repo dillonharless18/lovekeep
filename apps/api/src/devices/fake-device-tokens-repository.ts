@@ -3,6 +3,7 @@ import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDev
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
+type HeldReceipt = AwaitedReceipt & { readonly householdId: HouseholdId };
 
 const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevice => ({
   token,
@@ -10,9 +11,11 @@ const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevi
   registeredAt,
 });
 
+const receiptOf = ({ receiptId, token, memberId, sentAt }: HeldReceipt): AwaitedReceipt => ({ receiptId, token, memberId, sentAt });
+
 export const makeFakeDeviceTokensRepository = () => {
   let devices: readonly HeldDevice[] = [];
-  let receipts: readonly AwaitedReceipt[] = [];
+  let receipts: readonly HeldReceipt[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   const without = (isGone: (held: HeldDevice) => boolean) => {
     devices = devices.filter((held) => !isGone(held));
@@ -54,14 +57,16 @@ export const makeFakeDeviceTokensRepository = () => {
     awaitReceipts: async (awaited) => {
       for (const receipt of awaited) {
         const isNew = !receipts.some((each) => each.receiptId === receipt.receiptId);
-        if (isNew && devices.some(heldAsPushed(receipt))) receipts = [...receipts, receipt];
+        const held = devices.find(heldAsPushed(receipt));
+        if (isNew && held) receipts = [...receipts, { ...receipt, householdId: held.householdId }];
       }
     },
     awaitingReceipts: async (sentBy, limit) =>
       receipts
         .filter((receipt) => receipt.sentAt.getTime() <= sentBy.getTime())
         .toSorted((a, b) => a.sentAt.getTime() - b.sentAt.getTime())
-        .slice(0, limit),
+        .slice(0, limit)
+        .map(receiptOf),
     settleReceipts: async (receiptIds) => {
       receipts = receipts.filter((receipt) => !receiptIds.includes(receipt.receiptId));
     },
@@ -70,6 +75,7 @@ export const makeFakeDeviceTokensRepository = () => {
   return {
     ...repository,
     householdDeleted: (householdId: HouseholdId) => {
+      receipts = receipts.filter((receipt) => receipt.householdId !== householdId);
       householdsGone = new Set([...householdsGone, householdId]);
       without((held) => held.householdId === householdId);
     },
