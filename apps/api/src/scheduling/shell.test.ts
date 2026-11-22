@@ -275,6 +275,45 @@ describe("changeOccurrenceFor", () => {
   });
 });
 
+describe("a Household in Tokyo whose calendars hold the invite in New York", () => {
+  const setUpInTokyo = async () => {
+    const { scheduling, meetingSchedulesRepository } = setUp([{ ...alexAndSam, timeZone: "Asia/Tokyo" }]);
+    await meetingSchedulesRepository.save({
+      householdId: alexAndSam.id,
+      recurrence: { rule: { cadence: everyOtherTuesday.cadence, time: "19:00", firstOn: "2026-11-24" }, changes: [] },
+      invite: { sequence: 4, holders: recipientsOf(alexAndSam), upToDate: true, timeZone: "America/New_York" },
+    });
+    return scheduling;
+  };
+
+  it("lists the Meetings at the Household's local time", async () => {
+    const scheduling = await setUpInTokyo();
+
+    const schedule = valueOf(await scheduling.getScheduleFor(alex));
+
+    expect(schedule.timeZone).toBe("Asia/Tokyo");
+    expect(schedule.upcoming[0]?.startsAt).toBe("2026-11-24T10:00:00.000Z");
+  });
+
+  it("starts a new recurring slot from the Household's today, which is already Saturday", async () => {
+    const scheduling = await setUpInTokyo();
+    const fridays = { cadence: { kind: "every-n-weeks", interval: 1, weekday: "friday" }, time: "19:00" } as const;
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, fridays));
+
+    expect(saved.schedule.firstOn).toBe("2026-11-27");
+  });
+
+  it("refuses to move a Meeting to a time already past in the Household's zone", async () => {
+    const scheduling = await setUpInTokyo();
+    const toFridayAfternoon = { kind: "move", date: "2026-11-20", time: "13:00" } as const;
+
+    const moved = await scheduling.changeOccurrenceFor(alex, "2026-11-24", toFridayAfternoon);
+
+    expect(moved).toEqual({ ok: false, error: "move-to-past" });
+  });
+});
+
 describe("householdData", () => {
   it("takes the Meetings off every calendar holding the invite when the Household is deleted", async () => {
     const { scheduling, calendars } = setUp();
