@@ -30,6 +30,10 @@ describe("TimeZone", () => {
     ["Asia/Kolkata", "Asia/Calcutta"],
     ["asia/ho_chi_minh", "Asia/Ho_Chi_Minh"],
     ["america/new_york", "America/New_York"],
+    ["Europe/Kyiv", "Europe/Kiev"],
+    ["Asia/Kathmandu", "Asia/Katmandu"],
+    ["America/Nuuk", "America/Godthab"],
+    ["America/Montreal", "America/Toronto"],
   ])("reads %s as the listed spelling, %s", (timeZone, spelling) => {
     expect(TimeZone.parse(timeZone)).toBe(spelling);
   });
@@ -50,6 +54,37 @@ describe("TimeZone", () => {
     const zones = [...TIME_ZONE_NAMES, ...Object.values(TIME_ZONE_ALIASES)];
 
     expect(zones.filter((zone) => !formatsIn(zone))).toEqual([]);
+  });
+
+  it("lists one name for each zone Node tells apart", () => {
+    const zones = new Set(
+      TIME_ZONE_NAMES.map((name) => new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone),
+    );
+
+    expect(zones.size).toBe(TIME_ZONE_NAMES.length);
+  });
+
+  it("reads every zone Node lists as itself, apart from the spellings Apple lacks", () => {
+    expect(Intl.supportedValuesOf("timeZone").filter((zone) => TimeZone.parse(zone) !== zone)).toEqual([
+      "Africa/Asmera",
+      "America/Buenos_Aires",
+      "America/Catamarca",
+      "America/Coral_Harbour",
+      "America/Cordoba",
+      "America/Indianapolis",
+      "America/Jujuy",
+      "America/Louisville",
+      "America/Mendoza",
+      "Asia/Saigon",
+      "Atlantic/Faeroe",
+    ]);
+  });
+
+  it("leads each alias to a listed name", () => {
+    const listed = new Set(TIME_ZONE_NAMES);
+
+    expect(Object.values(TIME_ZONE_ALIASES).filter((target) => !listed.has(target))).toEqual([]);
+    expect(Object.keys(TIME_ZONE_ALIASES).filter((alias) => listed.has(alias))).toEqual([]);
   });
 
   it("reads every zone Node's Intl lists", () => {

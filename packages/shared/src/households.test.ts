@@ -104,7 +104,7 @@ describe("HouseholdSetup", () => {
     ).toEqual(setup([{ name: "Sam", email: "sam@example.com" }, { name: "Robin" }]));
   });
 
-  it("keeps the Household's time zone by its canonical name", () => {
+  it("keeps the Household's time zone in the listed spelling", () => {
     expect(HouseholdSetup.parse({ ...setup([{ name: "Sam" }]), timeZone: "Asia/Saigon" }).timeZone).toBe(
       "Asia/Ho_Chi_Minh",
     );

@@ -269,6 +269,15 @@ export const describeKinApi = (
         return { sessionToken, saved: saved.value };
       };
 
+      it("holds a new schedule in the Household's zone, whatever zone the setting names", async () => {
+        const sessionToken = await signIn();
+        await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, timeZone: "Europe/London" });
+
+        const saved = await subject.api.setMeetingSchedule(sessionToken, { ...everyTuesday, timeZone: "Asia/Tokyo" });
+
+        expect(saved.ok && saved.value.schedule.timeZone).toBe("Europe/London");
+      });
+
       it("has none until one is set, and none before setup", async () => {
         const sessionToken = await signIn();
 

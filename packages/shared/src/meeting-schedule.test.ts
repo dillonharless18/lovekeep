@@ -23,8 +23,8 @@ describe("MeetingScheduleSetting", () => {
     ["america/new_york", "America/New_York"],
     ["Asia/Saigon", "Asia/Ho_Chi_Minh"],
     ["UTC", "UTC"],
-  ])("stores the zone %s by its canonical name, %s", (timeZone, canonical) => {
-    expect(MeetingScheduleSetting.parse({ ...everyTuesday, timeZone }).timeZone).toBe(canonical);
+  ])("stores the zone %s in the listed spelling, %s", (timeZone, spelling) => {
+    expect(MeetingScheduleSetting.parse({ ...everyTuesday, timeZone }).timeZone).toBe(spelling);
   });
 
   it.each([

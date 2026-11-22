@@ -66,7 +66,6 @@ describe("timeZoneForSetting", () => {
     expect(timeZoneForSetting(undefined, "Europe/London")).toBe("Europe/London");
   });
 
-
   it("keeps a changed schedule in its own zone", () => {
     expect(timeZoneForSetting(weeklyTuesdays, "Europe/London")).toBe("America/New_York");
   });
