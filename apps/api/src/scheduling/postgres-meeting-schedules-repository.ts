@@ -41,7 +41,7 @@ export const makePostgresMeetingSchedulesRepository = (
 
   save: async (schedule) => {
     const columns = {
-      rule: JSON.stringify({ ...schedule.recurrence.rule, timeZone: schedule.invite.timeZone }),
+      rule: JSON.stringify(schedule.recurrence.rule),
       changes: JSON.stringify(schedule.recurrence.changes),
       invite_sequence: schedule.invite.sequence,
       invite_holders: JSON.stringify(schedule.invite.holders),

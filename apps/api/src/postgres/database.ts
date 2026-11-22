@@ -20,6 +20,7 @@ import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
 import * as householdTimeZone from "./migrations/202611211600-household-time-zone";
 import * as inviteTimeZone from "./migrations/202611211610-invite-time-zone";
+import * as ruleWithoutTimeZone from "./migrations/202611211620-rule-without-time-zone";
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
 import * as pushReceipts from "./migrations/202611211845-push-receipts";
 
@@ -169,6 +170,7 @@ export const migrations: Record<string, Migration> = {
   "202611211415-meeting-consent": meetingConsent,
   "202611211600-household-time-zone": householdTimeZone,
   "202611211610-invite-time-zone": inviteTimeZone,
+  "202611211620-rule-without-time-zone": ruleWithoutTimeZone,
   "202611211830-device-tokens": deviceTokens,
   "202611211845-push-receipts": pushReceipts,
 };
