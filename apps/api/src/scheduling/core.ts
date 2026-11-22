@@ -188,7 +188,7 @@ export const afterInvitesSent = (input: {
         sequence: plan.sequence,
         holders: holdersAfter(existing?.invite.holders ?? [], plan, outcome),
         upToDate: delivery === "sent" || delivery === "unchanged",
-        timeZone: household.timeZone,
+        timeZone: delivery === "sent" || !existing ? household.timeZone : existing.invite.timeZone,
       },
     },
     delivery,

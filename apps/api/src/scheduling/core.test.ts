@@ -215,6 +215,18 @@ describe("afterInvitesSent", () => {
     expect(schedule.invite.holders).toEqual([alexHolds, samHolds]);
   });
 
+  it("keeps the zone the calendars hold until a request in the new zone goes out", () => {
+    const first = change({});
+    const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+    const failed = (outcome: InviteOutcome) =>
+      change({ household: inLondon, existing: first.schedule, outcome: () => outcome }).schedule;
+
+    expect(failed({ kind: "sent", request: err("not-sent") }).invite.timeZone).toBe("America/New_York");
+    expect(failed({ kind: "over-budget" }).invite.timeZone).toBe("America/New_York");
+    expect(cancellationOnDeletion(failed({ kind: "over-budget" }), inLondon, now)?.cancel.timeZone).toBe("America/New_York");
+    expect(change({ household: inLondon, existing: first.schedule }).schedule.invite.timeZone).toBe("Europe/London");
+  });
+
   it("adds no holder when the request didn't go out", () => {
     const { schedule, delivery } = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
 

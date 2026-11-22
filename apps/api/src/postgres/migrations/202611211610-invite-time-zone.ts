@@ -10,13 +10,7 @@ export const up = async (db: Kysely<unknown>) => {
       and households.time_zone is distinct from ms.rule ->> 'timeZone'
   `.execute(db);
   await db.schema.alterTable("meeting_schedules").addColumn("invite_time_zone", "text").execute();
-  await sql`
-    update meeting_schedules
-    set invite_time_zone = coalesce(
-      rule ->> 'timeZone',
-      (select time_zone from households where households.id = meeting_schedules.household_id)
-    )
-  `.execute(db);
+  await sql`update meeting_schedules set invite_time_zone = rule ->> 'timeZone'`.execute(db);
   await db.schema
     .alterTable("meeting_schedules")
     .alterColumn("invite_time_zone", (column) => column.setNotNull())
