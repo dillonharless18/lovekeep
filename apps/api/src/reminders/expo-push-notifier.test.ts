@@ -283,7 +283,7 @@ describe("Expo push notifier", () => {
 
     it("logs each asked receipt's error code once a check, never the token, Expo's message or a code that isn't a name", async () => {
       const failed = (error: string) => ({ status: "error", message: `${samsPhone} failed`, details: { error } });
-      const { clock, notifier, sendToSam } = await setUp({
+      const { clock, deviceTokens, notifier, sendToSam } = await setUp({
         replies: { receipts: ([phone = "", tablet = ""]) => Response.json({ data: { [phone]: failed("InvalidCredentials"), [tablet]: failed(`${samsPhone}\nForged`), unasked: failed("Unasked") } }) },
       });
       await sendToSam();
@@ -292,6 +292,7 @@ describe("Expo push notifier", () => {
       await notifier.checkDeliveries();
 
       expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt errors: InvalidCredentials, failed"]]);
+      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone, samsTablet]);
     });
 
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
