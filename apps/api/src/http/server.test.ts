@@ -1,5 +1,6 @@
 import {
   AgendaView,
+  DeviceToken,
   EXPORTS_PER_MINUTE,
   HouseholdExport,
   HouseholdId,
@@ -23,6 +24,8 @@ import { describe, expect, it, vi } from "vitest";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
+import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
+import { makeDevices } from "../devices/shell";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -107,19 +110,22 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const deviceTokensRepository = makeFakeDeviceTokensRepository();
+  const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
     }),
     topics,
     scheduling,
     meetings,
     agenda: makeAgenda({ householdsRepository, topicsRepository, meetingsRepository, meetingSchedulesRepository, clock }),
     importantDates,
+    devices,
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -142,6 +148,7 @@ const makeTestServer = (
     remindersRepository,
     importantDatesRepository,
     topicsRepository,
+    deviceTokensRepository,
   };
 };
 
@@ -684,7 +691,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { reminders: [], topics: [], meetingSchedule: null, meetings: [], importantDates: [] },
+        sections: { reminders: [], topics: [], meetingSchedule: null, meetings: [], importantDates: [], devices: [] },
       });
     });
 
@@ -1526,5 +1533,90 @@ describe("/important-dates", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+describe("/device-tokens", () => {
+  const alexsPhone = DeviceToken.parse("ExponentPushToken[alexs-phone]");
+  const alexId = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+    const household = await test.householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    const [alex] = household?.members ?? [];
+    if (!alex) throw new Error("Alex's Household wasn't set up");
+    return alex.id;
+  };
+  const register = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
+    test.server.inject({ method: "POST", url: "/device-tokens", headers: test.headers, payload: { token } });
+  const unregister = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
+    test.server.inject({ method: "POST", url: "/device-tokens/unregister", headers: test.headers, payload: { token } });
+
+  it("registers the signed-in Member's device, which the export then holds", async () => {
+    const test = await alexAndSamSignedIn();
+
+    const registered = await register(test, alexsPhone);
+
+    expect(registered.statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([alexsPhone]);
+    const exported = await test.server.inject({ method: "GET", url: "/household/export", headers: test.headers });
+    expect(HouseholdExport.parse(exported.json()).sections["devices"]).toEqual([
+      { token: alexsPhone, registeredAt: now.toISOString() },
+    ]);
+  });
+
+  it("unregisters it", async () => {
+    const test = await alexAndSamSignedIn();
+    await register(test, alexsPhone);
+
+    const unregistered = await unregister(test, alexsPhone);
+
+    expect(unregistered.statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
+  });
+
+  it("unregisters the longest token it registers", async () => {
+    const test = await alexAndSamSignedIn();
+    const longest = DeviceToken.parse(`ExponentPushToken[${"a".repeat(256)}]`);
+    expect((await register(test, longest)).statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([longest]);
+
+    expect((await unregister(test, longest)).statusCode).toBe(204);
+    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
+  });
+
+  it.each(["fcm-device-token", "ExponentPushToken[has space]"])("refuses a token of %j, which Expo doesn't issue", async (token) => {
+    const test = await alexAndSamSignedIn();
+
+    const registered = await register(test, token);
+    const unregistered = await unregister(test, token);
+
+    expect(registered.statusCode).toBe(400);
+    expect(unregistered.statusCode).toBe(400);
+  });
+
+  it("deletes the devices with the Household", async () => {
+    const test = await alexAndSamSignedIn();
+    await register(test, alexsPhone);
+    const memberId = await alexId(test);
+
+    await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
+
+    expect(await test.deviceTokensRepository.tokensOf(memberId)).toEqual([]);
+  });
+
+  it("registers nothing before the Household is set up", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    const registered = await server.inject({ method: "POST", url: "/device-tokens", headers, payload: { token: alexsPhone } });
+    const unregistered = await server.inject({
+      method: "POST",
+      url: "/device-tokens/unregister",
+      headers,
+      payload: { token: alexsPhone },
+    });
+
+    expect(registered.statusCode).toBe(404);
+    expect(registered.json()).toEqual({ error: "household-not-set-up" });
+    expect(unregistered.statusCode).toBe(404);
+    expect(unregistered.json()).toEqual({ error: "household-not-set-up" });
   });
 });

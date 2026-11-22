@@ -1,6 +1,7 @@
 import { makeAgenda } from "../agenda/shell";
 import { systemClock } from "../clock/system-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
+import { makeDevices } from "../devices/shell";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -73,10 +74,11 @@ export const composeWithPostgres = async (config: {
     idGenerator,
     clock,
   });
+  const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
   const reminders = makeReminders({
     remindersRepository: makePostgresRemindersRepository(db),
     pushNotifier: makeExpoPushNotifier({
-      deviceTokens: makePostgresDeviceTokensRepository(db),
+      deviceTokens: deviceTokensRepository,
       ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
     }),
     idGenerator,
@@ -90,13 +92,15 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
+  const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
+
   return {
     sessions,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates }),
+      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
     }),
     topics,
     scheduling,
@@ -110,5 +114,6 @@ export const composeWithPostgres = async (config: {
       clock,
     }),
     importantDates,
+    devices,
   };
 };
