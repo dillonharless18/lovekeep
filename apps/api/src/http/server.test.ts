@@ -1107,6 +1107,28 @@ describe("changing the Household's time zone", () => {
     ]);
   });
 
+  it("changes a Member's name and email and the zone in one edit, and sends the new address the event in the new zone", async () => {
+    const { server, headers, calendars } = await alexAndSamSignedIn();
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+    const household = () => server.inject({ method: "GET", url: "/household", headers });
+    const sam = HouseholdView.parse((await household()).json()).members.find((member) => !member.you);
+
+    await server.inject({
+      method: "PATCH",
+      url: "/household",
+      headers,
+      payload: { members: [{ id: sam?.id, name: "Samuel", email: "samuel@example.com" }], timeZone: "Europe/London" },
+    });
+
+    const stored = HouseholdView.parse((await household()).json());
+    expect(stored.timeZone).toBe("Europe/London");
+    expect(stored.members.find((member) => !member.you)).toMatchObject({ name: "Samuel", email: "samuel@example.com" });
+    expect(calendars.calendarOf("samuel@example.com")).toEqual([
+      expect.objectContaining({ sequence: 1, timeZone: "Europe/London" }),
+    ]);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
+  });
+
   it("returns 400 for a zone that isn't an IANA zone", async () => {
     const { server, headers } = await alexAndSamSignedIn();
 
