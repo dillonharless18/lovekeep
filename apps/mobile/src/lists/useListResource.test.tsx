@@ -5,6 +5,7 @@ import { makeFakeKinApi } from "../api/fake-kin-api";
 import { makeFakeClock } from "../clock/fake-clock";
 import { DepsProvider } from "../deps";
 import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
+import { makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeSessionStore } from "../session/fake-session-store";
 import { SessionProvider } from "../session/SessionProvider";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
@@ -20,6 +21,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
       },
       sessionStore: makeFakeSessionStore(),
       exportSharer: makeFakeExportSharer(),
+      pushRegistration: makeFakePushRegistration(),
       deviceTimeZone: () => "UTC",
       clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
     }}

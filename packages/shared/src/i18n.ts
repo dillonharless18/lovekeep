@@ -216,6 +216,13 @@ export const translations = {
         "This phone is no longer signed in, so it couldn't delete anything. Sign in again to check your data and delete it.",
       signInAgain: "Sign in again",
       cancel: "Cancel",
+      signOutTitle: "Sign out",
+      signOutBody: "Sign this phone out of Kin. Your reminders stop coming to it.",
+      signOutRateLimited: "Kin is getting a lot from this phone just now. Please wait a minute and try again.",
+      signOut: "Sign out",
+    },
+    notifications: {
+      remindersChannel: "Reminders",
     },
     calendarInvite: {
       title: "Kin meeting",

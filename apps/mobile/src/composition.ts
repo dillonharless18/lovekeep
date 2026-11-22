@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, ok } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, err, ok } from "@kin/shared";
 import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -6,6 +6,7 @@ import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
+import type { PushRegistration } from "./push/ports";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -31,6 +32,19 @@ const nativeGoogleSignIn = (): ProviderSignIn => {
   return makeNativeGoogleSignIn({ iosClientId: googleIosClientId });
 };
 
+// Expo Go dropped remote push on Android in SDK 53, so the adapter is required
+// only past this check:
+// https://docs.expo.dev/versions/v58.0.0/sdk/notifications/
+const pushRegistration = (): PushRegistration => {
+  if (Platform.OS === "android" && isRunningInExpoGo()) {
+    const unavailable = async () => err("unavailable");
+    return { deviceToken: unavailable, tokenWithoutAsking: unavailable };
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only where push works
+  const { expoPushRegistration } = require("./push/expo-push-registration") as typeof import("./push/expo-push-registration");
+  return expoPushRegistration;
+};
+
 const signInWith: Deps["signInWith"] =
   process.env.EXPO_PUBLIC_FAKE_SIGN_IN === "1"
     ? {
@@ -44,6 +58,7 @@ export const deps: Deps = {
   signInWith,
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
+  pushRegistration: pushRegistration(),
   deviceTimeZone: () =>
     getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   clock: { now: () => new Date() },

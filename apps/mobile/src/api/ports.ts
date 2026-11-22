@@ -1,5 +1,6 @@
 import type {
   AgendaView,
+  DeviceToken,
   HouseholdChanges,
   HouseholdExport,
   HouseholdSetup,
@@ -43,8 +44,10 @@ import type {
   DeleteHouseholdError,
   ExportHouseholdError,
   LoadHouseholdError,
+  RegisterDeviceTokenError,
   SetUpHouseholdError,
   SignInError,
+  UnregisterDeviceTokenError,
   UpdateHouseholdError,
 } from "../session/core";
 import type {
@@ -134,4 +137,12 @@ export type KinApi = {
     sessionToken: string,
     id: ImportantDateId,
   ) => Promise<Result<void, RemoveImportantDateError>>;
+  readonly registerDeviceToken: (
+    sessionToken: string,
+    token: DeviceToken,
+  ) => Promise<Result<void, RegisterDeviceTokenError>>;
+  readonly unregisterDeviceToken: (
+    sessionToken: string,
+    token: DeviceToken,
+  ) => Promise<Result<void, UnregisterDeviceTokenError>>;
 };

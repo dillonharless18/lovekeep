@@ -1,6 +1,7 @@
 import {
   err,
   ok,
+  type DeviceToken,
   type HouseholdChanges,
   type HouseholdSetup,
   type HouseholdView,
@@ -13,13 +14,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
+import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
 import {
+  afterDeviceTokenUnregistered,
   afterExportFailed,
   afterHouseholdDeleted,
   afterHouseholdLoaded,
@@ -46,7 +51,8 @@ type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: () => Promise<void>;
+  readonly signOut: () => Promise<Result<void, StayProblem>>;
+  readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E>>;
@@ -57,8 +63,12 @@ type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHousehol
 const SessionContext = createContext<Session | undefined>(undefined);
 
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, signInWith, sessionStore, exportSharer } = useDeps();
+  const { api, signInWith, sessionStore, exportSharer, pushRegistration } = useDeps();
+  const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
+  const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
+  const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
   const apply = useCallback(
     async function apply(decision: SessionDecision<string>): Promise<void> {
@@ -87,6 +97,18 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     sessionStore.load().then((storedToken) => apply(afterLaunch(storedToken)));
   }, [apply, sessionStore]);
+
+  useEffect(() => {
+    const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
+    if (!sessionToken) return;
+    deviceRegistrationTriedFor.current = sessionToken;
+    deviceRegistration.current = (async () => {
+      const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
+      if (!token.ok) return;
+      keptDeviceToken.current = token.value;
+      await api.registerDeviceToken(sessionToken, token.value);
+    })();
+  }, [api, pushRegistration, state, t]);
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);
@@ -145,7 +167,15 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [apply, sessionToken],
   );
 
-  const signOut = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+  const signInAgain = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+
+  const signOut = useCallback(async () => {
+    const token = sessionToken();
+    await deviceRegistration.current;
+    const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
+    if (plan.kind === "sign-out") return settle<StayProblem>(plan);
+    return settle(afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
+  }, [api, pushRegistration, sessionToken, settle]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
@@ -185,9 +215,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       deleteHousehold,
       exportHousehold,
       signOut,
+      signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signOut, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

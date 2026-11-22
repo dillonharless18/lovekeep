@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
 import type { Clock } from "./clock/ports";
 import type { ExportSharer } from "./household-data/ports";
+import type { PushRegistration } from "./push/ports";
 import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
 
@@ -11,6 +12,7 @@ export type Deps = {
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;
+  readonly pushRegistration: PushRegistration;
   readonly deviceTimeZone: () => string;
   readonly clock: Clock;
 };

@@ -1,4 +1,4 @@
-import type { HouseholdErrors, HouseholdView, Result } from "@kin/shared";
+import type { DeviceErrors, HouseholdErrors, HouseholdView, Result } from "@kin/shared";
 
 export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";
@@ -8,6 +8,8 @@ export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
 export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure | "rate-limited";
+export type RegisterDeviceTokenError = DeviceErrors["register"] | RequestFailure;
+export type UnregisterDeviceTokenError = DeviceErrors["unregister"] | RequestFailure | "rate-limited";
 
 export type ProviderSignInError = "cancelled" | "failed";
 export type SignInFailure = ProviderSignInError | SignInError;
@@ -129,6 +131,20 @@ export const afterHouseholdDeleted = (
       return { kind: "stay", problem: deleted.error };
     case "household-not-set-up":
       return { kind: "sign-out" };
+  }
+};
+
+export const afterDeviceTokenUnregistered = (
+  unregistered: Result<void, UnregisterDeviceTokenError>,
+): SessionDecision<StayProblem> => {
+  if (unregistered.ok) return { kind: "sign-out" };
+  switch (unregistered.error) {
+    case "household-not-set-up":
+    case "signed-out":
+      return { kind: "sign-out" };
+    case "unreachable":
+    case "rate-limited":
+      return { kind: "stay", problem: unregistered.error };
   }
 };
 

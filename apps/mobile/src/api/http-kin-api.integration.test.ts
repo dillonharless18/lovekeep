@@ -1,6 +1,6 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DeviceToken } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -78,6 +78,7 @@ const startStranger = async () => {
 };
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 
 const callsThatReadA404 = [
   ["getHousehold", (api: KinApi) => api.getHousehold("any")],
@@ -109,6 +110,8 @@ const callsThatReadA404 = [
     (api: KinApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
   ],
   ["removeImportantDate", (api: KinApi) => api.removeImportantDate("any", someImportantDateId)],
+  ["registerDeviceToken", (api: KinApi) => api.registerDeviceToken("any", someDeviceToken)],
+  ["unregisterDeviceToken", (api: KinApi) => api.unregisterDeviceToken("any", someDeviceToken)],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Kin", () => {
@@ -145,6 +148,25 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
       ok: false,
       error: "unreachable",
     });
+    expect(await api.registerDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "unreachable" });
+  });
+
+  it.each([
+    ["an empty body", { status: 401, contentType: "text/plain", body: "" }],
+    ["a portal's page", { status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }],
+    ["the app's name for it", { status: 401, contentType: "application/json", body: '{"error":"signed-out"}' }],
+  ])("treats a 401 with %s as unreachable when unregistering", async (_, answer) => {
+    expect(await stranger.apiAnswering(answer).unregisterDeviceToken("any", someDeviceToken)).toEqual({
+      ok: false,
+      error: "unreachable",
+    });
+  });
+
+  it("reads a 429 on unregistering as rate-limited", async () => {
+    const api = stranger.apiAnswering({ status: 429, contentType: "application/json", body: '{"error":"rate-limited"}' });
+
+    expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "rate-limited" });
   });
 
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
