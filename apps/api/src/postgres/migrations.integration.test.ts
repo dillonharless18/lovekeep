@@ -255,6 +255,22 @@ describe("migration 202611211620-rule-without-time-zone", () => {
       { household_id: withoutOne, rule, invite_time_zone: "Asia/Tokyo" },
     ]);
   });
+
+  it("going down puts back the zone the Meetings run in, even after a zone change that never went out", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211620-rule-without-time-zone");
+    const household = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    await sql`insert into households (id, language, time_zone) values (${household}, 'en', 'Europe/London')`.execute(db);
+    const rule = { cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" }, time: "19:00", firstOn: "2026-11-24" };
+    await sql`insert into meeting_schedules
+      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date, invite_time_zone) values
+      (${household}, ${JSON.stringify(rule)}, '[]', 1, '[]', false, 'America/New_York')`.execute(db);
+
+    await migrateTo(db, "202611211610-invite-time-zone");
+
+    const { rows } = await sql<{ rule: object }>`select rule from meeting_schedules`.execute(db);
+    expect(rows).toEqual([{ rule: { ...rule, timeZone: "Europe/London" } }]);
+  });
 });
 
 describe("the migrator", () => {
