@@ -28,7 +28,6 @@ import {
   type InviteOutcome,
   type InvitePlan,
   type MeetingSchedule,
-  zoneForSetting,
 } from "./core";
 import type { CalendarInviteSender, InviteSendLedger, MeetingSchedulesRepository } from "./ports";
 
@@ -75,7 +74,9 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     const outcome = await reserveThenSend(sender, plan, now);
     const { schedule, delivery } = afterInvitesSent({ household, existing, recurrence, plan, outcome });
     const saved = await meetingSchedulesRepository.save(schedule);
-    if (saved.ok) return ok({ schedule: toMeetingScheduleView(recurrence, now), invites: delivery });
+    if (saved.ok) {
+      return ok({ schedule: toMeetingScheduleView(recurrence, household.timeZone, now), invites: delivery });
+    }
 
     const cancel = cancellationAfterHouseholdGone(plan, outcome, clock.now());
     if (cancel) await cancelWithinBudget(sender, cancel);
@@ -90,7 +91,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       if (!household) return err("household-not-set-up");
       const schedule = await meetingSchedulesRepository.find(household.id);
       if (!schedule) return err("no-meeting-schedule");
-      return ok(toMeetingScheduleView(schedule.recurrence, clock.now()));
+      return ok(toMeetingScheduleView(schedule.recurrence, household.timeZone, clock.now()));
     },
 
     setScheduleFor: async (
@@ -102,7 +103,8 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       const existing = await meetingSchedulesRepository.find(household.id);
       const recurrence = setRecurrence({
         existing: existing?.recurrence,
-        setting: { ...setting, timeZone: zoneForSetting(existing, household) },
+        setting,
+        timeZone: household.timeZone,
         now: clock.now(),
       });
       if (!recurrence.ok) return recurrence;
@@ -118,7 +120,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       if (!household) return err("household-not-set-up");
       const existing = await meetingSchedulesRepository.find(household.id);
       if (!existing) return err("no-meeting-schedule");
-      const changed = changeOccurrence(existing.recurrence, occurrence, change, clock.now());
+      const changed = changeOccurrence(existing.recurrence, household.timeZone, occurrence, change, clock.now());
       if (!changed.ok) return changed;
       return keep(identity, household, existing, changed.value);
     },

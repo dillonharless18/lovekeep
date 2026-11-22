@@ -510,7 +510,6 @@ describe("the Meeting Schedule", () => {
   const everyOtherTuesday = {
     cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
     time: "19:00",
-    timeZone: "America/New_York",
   } as const;
 
   const withSchedule = async () => {
@@ -519,7 +518,7 @@ describe("the Meeting Schedule", () => {
     return device;
   };
 
-  it("is set to every other Tuesday evening, in the Household's time zone, not the phone's, and lists the Meetings", async () => {
+  it("is set to every other Tuesday evening, in the Household's time zone, and lists the Meetings", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore, deviceTimeZone: () => "America/Chicago" });
 
@@ -790,7 +789,6 @@ describe("the Agenda preview", () => {
     await api.setMeetingSchedule(sessionToken, {
       cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
       time: "19:00",
-      timeZone: "America/New_York",
     });
     await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
     await renderApp({ api, sessionStore });

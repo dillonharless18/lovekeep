@@ -12,7 +12,6 @@ import {
   type MeetingScheduleSaved,
   type MeetingScheduleView,
   type Result,
-  type TimeZone,
   type Weekday,
   type WeekOfMonth,
 } from "@kin/shared";
@@ -56,13 +55,7 @@ const typedTime = (text: string): LocalTime | undefined => {
   return parsed.success ? parsed.data : undefined;
 };
 
-export const timeZoneForSetting = (schedule: MeetingScheduleView | undefined, householdTimeZone: TimeZone) =>
-  schedule?.timeZone ?? householdTimeZone;
-
-export const settingFrom = (
-  values: ScheduleFormValues,
-  timeZone: TimeZone,
-): Result<MeetingScheduleSetting, "schedule.timeInvalid"> => {
+export const settingFrom = (values: ScheduleFormValues): Result<MeetingScheduleSetting, "schedule.timeInvalid"> => {
   const time = typedTime(values.time);
   if (!time) return err("schedule.timeInvalid");
   const setting = MeetingScheduleSetting.safeParse({
@@ -71,7 +64,6 @@ export const settingFrom = (
         ? { kind: "monthly", week: values.week, weekday: values.weekday }
         : { kind: "every-n-weeks", interval: WEEKS_BETWEEN[values.cadence], weekday: values.weekday },
     time,
-    timeZone,
   });
   if (!setting.success) throw new Error(`The schedule form built an invalid setting: ${setting.error.message}`);
   return ok(setting.data);

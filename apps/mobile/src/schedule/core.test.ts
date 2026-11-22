@@ -6,7 +6,6 @@ import {
   moveFrom,
   screenAfterLoading,
   settingFrom,
-  timeZoneForSetting,
   type ScheduleFormValues,
 } from "./core";
 
@@ -28,46 +27,35 @@ const schedule = (cadence: MeetingScheduleView["cadence"]): MeetingScheduleView 
 const weeklyTuesdays = schedule({ kind: "every-n-weeks", interval: 1, weekday: "tuesday" });
 
 describe("settingFrom", () => {
-  it("repeats every N weeks on the weekday, at the time, in the given time zone", () => {
-    expect(settingFrom(everyOtherTuesday, "America/New_York")).toEqual({
+  it("repeats every N weeks on the weekday, at the time, leaving the zone to the Household", () => {
+    expect(settingFrom(everyOtherTuesday)).toEqual({
       ok: true,
       value: {
         cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
         time: "19:00",
-        timeZone: "America/New_York",
       },
     });
   });
 
   it("repeats monthly on the chosen week's weekday", () => {
-    expect(settingFrom({ ...everyOtherTuesday, cadence: "monthly", week: "last" }, "Europe/London")).toMatchObject({
+    expect(settingFrom({ ...everyOtherTuesday, cadence: "monthly", week: "last" })).toMatchObject({
       ok: true,
       value: { cadence: { kind: "monthly", week: "last", weekday: "tuesday" } },
     });
   });
 
   it("takes a time typed without a leading zero", () => {
-    expect(settingFrom({ ...everyOtherTuesday, time: " 7:05 " }, "Europe/London")).toMatchObject({
+    expect(settingFrom({ ...everyOtherTuesday, time: " 7:05 " })).toMatchObject({
       ok: true,
       value: { time: "07:05" },
     });
   });
 
   it.each(["7pm", "25:00", ""])("asks again for a time of %j", (time) => {
-    expect(settingFrom({ ...everyOtherTuesday, time }, "Europe/London")).toEqual({
+    expect(settingFrom({ ...everyOtherTuesday, time })).toEqual({
       ok: false,
       error: "schedule.timeInvalid",
     });
-  });
-});
-
-describe("timeZoneForSetting", () => {
-  it("puts a new schedule in the Household's zone", () => {
-    expect(timeZoneForSetting(undefined, "Europe/London")).toBe("Europe/London");
-  });
-
-  it("keeps a changed schedule in its own zone", () => {
-    expect(timeZoneForSetting(weeklyTuesdays, "Europe/London")).toBe("America/New_York");
   });
 });
 

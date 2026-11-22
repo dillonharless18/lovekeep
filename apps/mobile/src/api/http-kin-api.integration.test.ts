@@ -96,7 +96,6 @@ const callsThatReadA404 = [
       api.setMeetingSchedule("any", {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
-        timeZone: "America/New_York",
       }),
   ],
   ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],

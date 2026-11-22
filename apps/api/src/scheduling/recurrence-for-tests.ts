@@ -1,7 +1,9 @@
-import { setRecurrence, type MeetingRecurrence, type MeetingScheduleSetting } from "@kin/shared";
+import { setRecurrence, type MeetingRecurrence, type MeetingScheduleSetting, type TimeZone } from "@kin/shared";
 
-export const recurrenceOf = (setting: MeetingScheduleSetting, now: Date): MeetingRecurrence => {
-  const result = setRecurrence({ existing: undefined, setting, now });
+export type SettingInZone = MeetingScheduleSetting & { readonly timeZone: TimeZone };
+
+export const recurrenceOf = ({ timeZone, ...setting }: SettingInZone, now: Date): MeetingRecurrence => {
+  const result = setRecurrence({ existing: undefined, setting, timeZone, now });
   if (!result.ok) throw new Error(result.error);
   return result.value;
 };

@@ -24,7 +24,6 @@ import {
   moveFrom,
   screenAfterLoading,
   settingFrom,
-  timeZoneForSetting,
   type ChangeOccurrenceError,
   type ScheduleFormValues,
   type ScheduleMessage,
@@ -158,7 +157,7 @@ const MoveForm = (props: {
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
-  const { language, timeZone } = useHousehold();
+  const { language } = useHousehold();
   const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<string | undefined>();
@@ -200,7 +199,7 @@ export const MeetingScheduleScreen = () => {
   const schedule = loaded.kind === "loaded" ? loaded.schedule : undefined;
 
   const save = (values: ScheduleFormValues) => {
-    const setting = settingFrom(values, timeZoneForSetting(schedule, timeZone));
+    const setting = settingFrom(values);
     if (!setting.ok) {
       setMessage(formProblem(setting.error));
       return;

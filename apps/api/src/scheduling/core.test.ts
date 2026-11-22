@@ -50,7 +50,7 @@ const recurrence = recurrenceOf(
   now,
 );
 
-const anHourLater = recurrenceOf({ ...recurrence.rule, time: "20:00" }, now);
+const anHourLater = recurrenceOf({ ...recurrence.rule, time: "20:00", timeZone: "America/New_York" }, now);
 
 const allSent = (plan: InvitePlan): InviteOutcome => ({
   kind: "sent",
@@ -84,6 +84,7 @@ describe("invitesFor", () => {
         uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
         sequence: 0,
         recurrence,
+        timeZone: "America/New_York",
         to: [alexHolds, samHolds],
         language: "en",
         sentAt: now,
@@ -161,6 +162,20 @@ describe("a save that changes nothing the calendars hold", () => {
     expect(change({ existing: neverSent.schedule }).plan.request?.sequence).toBe(1);
   });
 
+  it("sends again, in the Household's zone, when the invite went out in another zone", () => {
+    const first = change({});
+    const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+
+    const again = change({ household: inLondon, existing: first.schedule });
+
+    expect(again.plan.request).toMatchObject({
+      sequence: 1,
+      timeZone: "Europe/London",
+      next: { date: "2026-11-24", time: "19:00", startsAt: "2026-11-24T19:00:00.000Z" },
+    });
+    expect(again.schedule.invite.timeZone).toBe("Europe/London");
+  });
+
   it("sends again when two Members share one holder's name and address in place of another holder", () => {
     const first = change({});
     const bothAlex: Household = {
@@ -198,6 +213,18 @@ describe("afterInvitesSent", () => {
 
     expect(delivery).toBe("sent");
     expect(schedule.invite.holders).toEqual([alexHolds, samHolds]);
+  });
+
+  it("keeps the zone the calendars hold until a request in the new zone goes out", () => {
+    const first = change({});
+    const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+    const failed = (outcome: InviteOutcome) =>
+      change({ household: inLondon, existing: first.schedule, outcome: () => outcome }).schedule;
+
+    expect(failed({ kind: "sent", request: err("not-sent") }).invite.timeZone).toBe("America/New_York");
+    expect(failed({ kind: "over-budget" }).invite.timeZone).toBe("America/New_York");
+    expect(cancellationOnDeletion(failed({ kind: "over-budget" }), inLondon, now)?.cancel.timeZone).toBe("America/New_York");
+    expect(change({ household: inLondon, existing: first.schedule }).schedule.invite.timeZone).toBe("Europe/London");
   });
 
   it("adds no holder when the request didn't go out", () => {
@@ -257,6 +284,14 @@ describe("cancellationOnDeletion", () => {
     });
   });
 
+  it("cancels in the zone the calendars hold the event in", () => {
+    const { schedule } = change({});
+
+    expect(cancellationOnDeletion(schedule, { ...alexAndSam, timeZone: "Europe/London" }, now)?.cancel.timeZone).toBe(
+      "America/New_York",
+    );
+  });
+
   it("sends nothing with no one holding it, or no linked Member to count it against", () => {
     const { schedule } = change({});
     const noOneLinked: Household = { ...alexAndSam, members: [{ id: alex.id, name: alex.name }, sam] };
@@ -301,7 +336,9 @@ describe("toScheduleExport", () => {
     const sent = change({});
     const notSent = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
 
-    expect(toScheduleExport(sent.schedule)).toMatchObject({ invite: { sequence: 0, upToDate: true } });
+    expect(toScheduleExport(sent.schedule)).toMatchObject({
+      invite: { sequence: 0, upToDate: true, timeZone: "America/New_York" },
+    });
     expect(toScheduleExport(notSent.schedule)).toMatchObject({ invite: { sequence: 0, upToDate: false } });
   });
 });

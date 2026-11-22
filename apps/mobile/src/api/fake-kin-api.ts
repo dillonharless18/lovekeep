@@ -93,7 +93,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     const recipients = household.members.flatMap(({ name, email }) =>
       email ? [{ address: email.toLowerCase(), name }] : [],
     );
-    const invite = JSON.stringify({ recurrence, recipients });
+    const invite = JSON.stringify({ recurrence, timeZone: household.timeZone, recipients });
     if (invitesHeldByIdentityToken.get(identity) === invite) return "unchanged";
     const delivery = recipients.length === 0 ? "no-recipients" : (troubledDelivery ?? "sent");
     if (delivery === "sent") invitesHeldByIdentityToken.set(identity, invite);
@@ -105,17 +105,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     household: HouseholdView,
     recurrence: MeetingRecurrence,
   ): MeetingScheduleSaved => ({
-    schedule: toMeetingScheduleView(recurrence, now()),
+    schedule: toMeetingScheduleView(recurrence, household.timeZone, now()),
     invites: deliveryOf(identity, household, recurrence),
   });
 
-  const agendaMeetingFor = (identity: IdentityToken): AgendaMeeting => {
+  const agendaMeetingFor = (identity: IdentityToken, { timeZone }: HouseholdView): AgendaMeeting => {
     const inProgress = meetingsInProgressByIdentityToken.get(identity);
     if (inProgress) return { kind: "in-progress", startedAt: inProgress.startedAt };
     const recurrence = schedulesByIdentityToken.get(identity);
-    const next = recurrence && nextMeeting(recurrence, now());
+    const next = recurrence && nextMeeting(recurrence, timeZone, now());
     if (!recurrence || !next) return { kind: "unscheduled" };
-    return { kind: "scheduled", startsAt: next.startsAt, timeZone: recurrence.rule.timeZone };
+    return { kind: "scheduled", startsAt: next.startsAt, timeZone };
   };
 
   const api: KinApi = {
@@ -296,17 +296,21 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     getMeetingSchedule: async (sessionToken) => {
       const found = householdOf("getMeetingSchedule", sessionToken);
       if (!found.ok) return found;
-      const recurrence = schedulesByIdentityToken.get(found.value.identity);
-      return recurrence ? ok(toMeetingScheduleView(recurrence, now())) : err("no-meeting-schedule");
+      const { identity, household } = found.value;
+      const recurrence = schedulesByIdentityToken.get(identity);
+      return recurrence ? ok(toMeetingScheduleView(recurrence, household.timeZone, now())) : err("no-meeting-schedule");
     },
 
     setMeetingSchedule: async (sessionToken, setting) => {
       const found = householdOf("setMeetingSchedule", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      const existing = schedulesByIdentityToken.get(identity);
-      const timeZone = existing?.rule.timeZone ?? household.timeZone;
-      const recurrence = setRecurrence({ existing, setting: { ...setting, timeZone }, now: now() });
+      const recurrence = setRecurrence({
+        existing: schedulesByIdentityToken.get(identity),
+        setting,
+        timeZone: household.timeZone,
+        now: now(),
+      });
       if (!recurrence.ok) return recurrence;
       schedulesByIdentityToken.set(identity, recurrence.value);
       return ok(saved(identity, household, recurrence.value));
@@ -318,7 +322,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity, household } = found.value;
       const existing = schedulesByIdentityToken.get(identity);
       if (!existing) return err("no-meeting-schedule");
-      const changed = changeOccurrence(existing, occurrence, change, now());
+      const changed = changeOccurrence(existing, household.timeZone, occurrence, change, now());
       if (!changed.ok) return changed;
       schedulesByIdentityToken.set(identity, changed.value);
       return ok(saved(identity, household, changed.value));
@@ -362,10 +366,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     getAgenda: async (sessionToken) => {
       const found = householdOf("getAgenda", sessionToken);
       if (!found.ok) return found;
-      const { identity } = found.value;
+      const { identity, household } = found.value;
       const topicsTheCallerAdded = topicsByIdentityToken.get(identity) ?? [];
       return ok({
-        meeting: agendaMeetingFor(identity),
+        meeting: agendaMeetingFor(identity, household),
         sections: [{ kind: "new-topics", topics: topicsTheCallerAdded }],
       });
     },

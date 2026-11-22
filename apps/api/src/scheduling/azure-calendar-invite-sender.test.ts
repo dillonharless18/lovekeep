@@ -26,6 +26,7 @@ const invite: CalendarInvite = {
     },
     now,
   ),
+  timeZone: "America/New_York",
   to: [
     { address: "alex@example.com", name: "Alex" },
     { address: "sam@example.com", name: "Sam" },

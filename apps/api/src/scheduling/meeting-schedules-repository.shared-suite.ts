@@ -13,7 +13,6 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
     rule: {
       cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
       time: "19:00",
-      timeZone: "America/New_York",
       firstOn: "2026-11-24",
       lastStartedOn: "2026-11-10",
     },
@@ -29,6 +28,7 @@ const everyOtherTuesday = (householdId: HouseholdId): MeetingSchedule => ({
       { address: "sam@example.com", name: "Sam" },
     ],
     upToDate: true,
+    timeZone: "America/New_York",
   },
 });
 
@@ -80,12 +80,11 @@ export const describeMeetingSchedulesRepository = (
           rule: {
             cadence: { kind: "monthly", week: "last", weekday: "friday" },
             time: "08:15",
-            timeZone: "Europe/London",
             firstOn: "2026-11-27",
           },
           changes: [],
         },
-        invite: { sequence: 3, holders: [], upToDate: false },
+        invite: { sequence: 3, holders: [], upToDate: false, timeZone: "Europe/London" },
       };
 
       await repository.save(monthly);
