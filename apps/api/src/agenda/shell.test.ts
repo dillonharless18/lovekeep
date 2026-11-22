@@ -31,8 +31,8 @@ const alexAndSam: Household = {
 
 const fridayMorning = new Date("2026-11-20T09:30:00.000Z");
 
-const setUp = () => {
-  const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
+const setUp = (household = alexAndSam) => {
+  const householdsRepository = makeFakeHouseholdsRepository([household]);
   const topicsRepository = makeFakeTopicsRepository();
   const meetingsRepository = makeFakeMeetingsRepository();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
@@ -67,7 +67,7 @@ const setUp = () => {
     return previewed.value;
   };
 
-  return { agenda, meetings, scheduling, add, previewFor };
+  return { agenda, meetings, scheduling, meetingSchedulesRepository, add, previewFor };
 };
 
 const newTopicTexts = (agenda: AgendaView) =>
@@ -93,6 +93,22 @@ describe("previewAgendaFor", () => {
       timeZone: "America/New_York",
     });
     expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("previews the next Meeting in the Household's zone, not the one the calendars hold the invite in", async () => {
+    const { meetingSchedulesRepository, previewFor } = setUp({ ...alexAndSam, timeZone: "Asia/Tokyo" });
+    await meetingSchedulesRepository.save({
+      householdId: alexAndSam.id,
+      recurrence: {
+        rule: { cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" }, time: "19:00", firstOn: "2026-11-24" },
+        changes: [],
+      },
+      invite: { sequence: 0, holders: [], upToDate: true, timeZone: "America/New_York" },
+    });
+
+    const { meeting } = await previewFor(alex);
+
+    expect(meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
   });
 
   it("hides each Member's Private Topics from the other until the Meeting starts", async () => {
