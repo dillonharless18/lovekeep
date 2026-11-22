@@ -98,6 +98,10 @@ describe("the Household's time zone at setup", () => {
     expect(setupFrom(filledIn, "Asia/Saigon")).toMatchObject({ ok: true, value: { timeZone: "Asia/Ho_Chi_Minh" } });
   });
 
+  it.each(["GMT", "Etc/UTC"])("is UTC for a phone set to UTC, which names it %s", (deviceTimeZone) => {
+    expect(setupFrom(filledIn, deviceTimeZone)).toMatchObject({ ok: true, value: { timeZone: "UTC" } });
+  });
+
   it.each(["", "+05:30", "Mars/Olympus_Mons", "SGT"])(
     "asks the person to fix the phone's time zone when it names %j",
     (deviceTimeZone) => {

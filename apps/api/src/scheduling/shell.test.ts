@@ -1,8 +1,10 @@
 import { DAY_MS, HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
+import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
@@ -306,6 +308,67 @@ describe("a Household in Tokyo whose calendars hold the invite in New York", () 
 
   it("refuses to move a Meeting to a time already past in the Household's zone", async () => {
     const scheduling = await setUpInTokyo();
+    const toFridayAfternoon = { kind: "move", date: "2026-11-20", time: "13:00" } as const;
+
+    const moved = await scheduling.changeOccurrenceFor(alex, "2026-11-24", toFridayAfternoon);
+
+    expect(moved).toEqual({ ok: false, error: "move-to-past" });
+  });
+});
+
+describe("a Household moved to Tokyo while its invite couldn't go out", () => {
+  const movedToTokyoWhileInvitesCantGoOut = async () => {
+    const test = setUp();
+    const households = makeHouseholds({
+      householdsRepository: test.householdsRepository,
+      idGenerator: makeFakeIdGenerator(),
+      clock: test.clock,
+      dataOwners: { beforeHousehold: [], afterHousehold: [] },
+      timeZoneFollowers: [test.scheduling.timeZoneFollower],
+    });
+    const agenda = makeAgenda({
+      householdsRepository: test.householdsRepository,
+      topicsRepository: makeFakeTopicsRepository(),
+      meetingsRepository: makeFakeMeetingsRepository(),
+      meetingSchedulesRepository: test.meetingSchedulesRepository,
+      clock: test.clock,
+    });
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    test.calendars.simulateOutage(true);
+    valueOf(await households.updateHouseholdFor(alex, { members: [], timeZone: "Asia/Tokyo" }));
+    const stored = await test.meetingSchedulesRepository.find(alexAndSam.id);
+    if (stored?.invite.timeZone !== "America/New_York") throw new Error("The invite went out in Tokyo");
+    return { ...test, agenda };
+  };
+
+  it("lists the Meetings at the Household's new local time", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
+
+    const schedule = valueOf(await scheduling.getScheduleFor(alex));
+
+    expect(schedule.timeZone).toBe("Asia/Tokyo");
+    expect(schedule.upcoming[0]?.startsAt).toBe("2026-11-24T10:00:00.000Z");
+  });
+
+  it("previews the next Meeting in the Household's new zone", async () => {
+    const { agenda } = await movedToTokyoWhileInvitesCantGoOut();
+
+    const previewed = valueOf(await agenda.previewAgendaFor(alex));
+
+    expect(previewed.meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
+  });
+
+  it("starts a new recurring slot from the Household's new today, which is already Saturday", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
+    const fridays = { cadence: { kind: "every-n-weeks", interval: 1, weekday: "friday" }, time: "19:00" } as const;
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, fridays));
+
+    expect(saved.schedule.firstOn).toBe("2026-11-27");
+  });
+
+  it("refuses to move a Meeting to a time already past in the Household's new zone", async () => {
+    const { scheduling } = await movedToTokyoWhileInvitesCantGoOut();
     const toFridayAfternoon = { kind: "move", date: "2026-11-20", time: "13:00" } as const;
 
     const moved = await scheduling.changeOccurrenceFor(alex, "2026-11-24", toFridayAfternoon);
