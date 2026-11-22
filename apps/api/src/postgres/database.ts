@@ -18,10 +18,11 @@ import * as topics from "./migrations/202611201206-topics";
 import * as reminders from "./migrations/202611211147-reminders";
 import * as importantDates from "./migrations/202611211150-important-dates";
 import * as meetingConsent from "./migrations/202611211415-meeting-consent";
+import * as householdTimeZone from "./migrations/202611211600-household-time-zone";
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
 
 export type Database = {
-  households: { id: string; language: string };
+  households: { id: string; language: string; time_zone: string };
   members: {
     id: string;
     household_id: string;
@@ -157,6 +158,7 @@ export const migrations: Record<string, Migration> = {
   "202611211147-reminders": reminders,
   "202611211150-important-dates": importantDates,
   "202611211415-meeting-consent": meetingConsent,
+  "202611211600-household-time-zone": householdTimeZone,
   "202611211830-device-tokens": deviceTokens,
 };
 

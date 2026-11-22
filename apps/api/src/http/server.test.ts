@@ -54,6 +54,7 @@ const alexAndSam = {
   yourName: "Alex",
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
+  timeZone: "America/New_York",
 };
 
 const makeTestServer = (
@@ -309,7 +310,12 @@ const setUp = async (
   return HouseholdView.parse(created.json()).members;
 };
 
-const jordanAndRiley = { yourName: "Jordan", otherMembers: [{ name: "Riley" }], language: "en" };
+const jordanAndRiley = {
+  yourName: "Jordan",
+  otherMembers: [{ name: "Riley" }],
+  language: "en",
+  timeZone: "America/New_York",
+};
 
 describe("/household", () => {
   it("returns 404 household-not-set-up before setup", async () => {
@@ -344,7 +350,39 @@ describe("/household", () => {
       { name: "Alex", linked: true },
       { name: "Sam", email: "sam@example.com", linked: false },
     ]);
+    expect(household.timeZone).toBe("America/New_York");
     expect(created.json()).toEqual(loaded.json());
+  });
+
+  it.each([
+    "America/Argentina/Buenos_Aires",
+    "Asia/Ho_Chi_Minh",
+    "America/Indiana/Indianapolis",
+    "America/Kentucky/Louisville",
+  ])("keeps the zone %s as the phone spelled it", async (timeZone) => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    await server.inject({ method: "POST", url: "/household", headers, payload: { ...alexAndSam, timeZone } });
+    const loaded = await server.inject({ method: "GET", url: "/household", headers });
+
+    expect(HouseholdView.parse(loaded.json()).timeZone).toBe(timeZone);
+  });
+
+  it.each([
+    ["no time zone", undefined],
+    ["an offset for a time zone", "-05:00"],
+  ])("returns 400 for a setup with %s", async (_, timeZone) => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/household",
+      headers: await signIn("alex-apple-token"),
+      payload: { ...alexAndSam, timeZone },
+    });
+
+    expect(response.statusCode).toBe(400);
   });
 
   it("sets up a Household of three, with its Members in order", async () => {
@@ -448,6 +486,7 @@ describe("/household", () => {
     const alexAndJordan = {
       id: HouseholdId.parse("6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b"),
       language: "en",
+      timeZone: "America/New_York",
       members: [
         {
           id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -686,6 +725,7 @@ describe("/household", () => {
         household: {
           id: expect.any(String),
           language: "en",
+          timeZone: "America/New_York",
           members: [
             { id: you?.id, name: "Alex", linked: true },
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },

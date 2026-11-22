@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Language } from "./i18n";
+import { TimeZone } from "./time-zones";
 import { visibleText } from "./visible-text";
 
 export const HouseholdId = z.uuid().brand<"HouseholdId">();
@@ -30,6 +31,7 @@ export const MAX_MEMBERS = 10;
 export const HouseholdView = z.object({
   id: HouseholdId,
   language: Language,
+  timeZone: TimeZone,
   members: z
     .array(MemberView)
     .min(MIN_MEMBERS)
@@ -51,6 +53,7 @@ export const HouseholdSetup = z.object({
   yourEmail: Email.optional(),
   otherMembers: z.array(NewMember).min(MIN_MEMBERS - 1).max(MAX_MEMBERS - 1).readonly(),
   language: Language,
+  timeZone: TimeZone,
 });
 export type HouseholdSetup = z.infer<typeof HouseholdSetup>;
 

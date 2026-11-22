@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MemberId } from "./households";
+import { TimeZone } from "./time-zones";
 
 export const WEEKDAYS = [
   "sunday",
@@ -18,37 +19,6 @@ export type LocalDate = z.infer<typeof LocalDate>;
 
 export const LocalTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24-hour");
 export type LocalTime = z.infer<typeof LocalTime>;
-
-const canonicalTimeZone = (name: string): string | undefined => {
-  try {
-    return new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
-  } catch {
-    return undefined;
-  }
-};
-
-// Intl accepts offsets such as "+05:30", which aren't zones: an iCalendar
-// TZID must name one. Intl.supportedValuesOf lists only region zones, and
-// leaves out UTC. An engine without it only ever parses zones the API has
-// already checked.
-const supportedTimeZones =
-  typeof Intl.supportedValuesOf === "function"
-    ? new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])
-    : undefined;
-
-export const TimeZone = z
-  .string()
-  .min(1)
-  .max(64)
-  .transform((name, context) => {
-    const canonical = canonicalTimeZone(name);
-    if (canonical === undefined || (supportedTimeZones && !supportedTimeZones.has(canonical))) {
-      context.addIssue({ code: "custom", message: "an IANA time zone" });
-      return z.NEVER;
-    }
-    return canonical;
-  });
-export type TimeZone = z.infer<typeof TimeZone>;
 
 export const MAX_WEEKS_BETWEEN_MEETINGS = 4;
 

@@ -1,9 +1,11 @@
+import { useDeps } from "../deps";
 import { useSession } from "../session/SessionProvider";
 import { HouseholdForm } from "./HouseholdForm";
 import { setupFrom } from "./core";
 
 export const SetupScreen = () => {
   const { state, setUpHousehold } = useSession();
+  const { deviceTimeZone } = useDeps();
   const suggestedName = state.status === "needs-setup" ? state.suggestedName : undefined;
 
   return (
@@ -19,7 +21,7 @@ export const SetupScreen = () => {
         language: "en",
       }}
       submit={async (values) => {
-        const setup = setupFrom(values);
+        const setup = setupFrom(values, deviceTimeZone());
         if (!setup.ok) return setup.error;
 
         const saved = await setUpHousehold(setup.value);

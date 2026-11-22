@@ -4,12 +4,10 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { storeHouseholds } from "../testing/postgres-households";
 import { meetingScheduleExportSection, meetingScheduleOwnerSubject } from "./household-data-subject";
-import {
-  alexAndSamsId,
-  describeMeetingSchedulesRepository,
-  jordanAndRileysId,
-} from "./meeting-schedules-repository.shared-suite";
+import { alexAndSamsId, describeMeetingSchedulesRepository } from "./meeting-schedules-repository.shared-suite";
 import { describeInviteSendLedger } from "./invite-send-ledger.shared-suite";
 import { makePostgresInviteSendLedger } from "./postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "./postgres-meeting-schedules-repository";
@@ -29,14 +27,7 @@ afterAll(async () => {
 });
 
 const withHouseholdsOnly = async () => {
-  await db.deleteFrom("households").execute();
-  await db
-    .insertInto("households")
-    .values([
-      { id: alexAndSamsId, language: "en" },
-      { id: jordanAndRileysId, language: "en" },
-    ])
-    .execute();
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
 };
 
 describeMeetingSchedulesRepository("Postgres", async () => {

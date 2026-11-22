@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TimeZone } from "./meeting-schedule";
+import { TimeZone } from "./time-zones";
 import { TopicView } from "./topics";
 
 export const AgendaMeeting = z.discriminatedUnion("kind", [

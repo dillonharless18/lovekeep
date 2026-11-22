@@ -56,8 +56,8 @@ const typedTime = (text: string): LocalTime | undefined => {
   return parsed.success ? parsed.data : undefined;
 };
 
-export const timeZoneForSetting = (schedule: MeetingScheduleView | undefined, deviceTimeZone: TimeZone) =>
-  schedule?.timeZone ?? deviceTimeZone;
+export const timeZoneForSetting = (schedule: MeetingScheduleView | undefined, householdTimeZone: TimeZone) =>
+  schedule?.timeZone ?? householdTimeZone;
 
 export const settingFrom = (
   values: ScheduleFormValues,

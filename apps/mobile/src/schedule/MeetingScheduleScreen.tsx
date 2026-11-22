@@ -12,7 +12,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 import { ui } from "../ui/styles";
@@ -159,8 +158,7 @@ const MoveForm = (props: {
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
-  const { language } = useHousehold();
-  const { deviceTimeZone } = useDeps();
+  const { language, timeZone } = useHousehold();
   const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<string | undefined>();
@@ -202,7 +200,7 @@ export const MeetingScheduleScreen = () => {
   const schedule = loaded.kind === "loaded" ? loaded.schedule : undefined;
 
   const save = (values: ScheduleFormValues) => {
-    const setting = settingFrom(values, timeZoneForSetting(schedule, deviceTimeZone()));
+    const setting = settingFrom(values, timeZoneForSetting(schedule, timeZone));
     if (!setting.ok) {
       setMessage(formProblem(setting.error));
       return;

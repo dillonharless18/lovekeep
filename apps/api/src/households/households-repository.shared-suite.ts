@@ -27,6 +27,7 @@ export const describeHouseholdsRepository = (
     const alexAndSam: Household = {
       id: alexAndSamId,
       language: "en",
+      timeZone: "America/New_York",
       members: [
         { id: alexId, name: "Alex", identity: alex },
         { id: samId, name: "Sam", email: "sam@example.com" },
@@ -36,6 +37,7 @@ export const describeHouseholdsRepository = (
     const jordanAndRiley: Household = {
       id: jordanAndRileyId,
       language: "en",
+      timeZone: "Europe/London",
       members: [
         { id: jordanId, name: "Jordan", identity: jordan },
         { id: rileyId, name: "Riley" },
@@ -47,6 +49,15 @@ export const describeHouseholdsRepository = (
       expect(await repository.create(alexAndSam)).toEqual({ ok: true, value: undefined });
 
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+    });
+
+    it("keeps each Household's own time zone", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+
+      expect((await repository.findByIdentity(alex))?.timeZone).toBe("America/New_York");
+      expect((await repository.findByIdentity(jordan))?.timeZone).toBe("Europe/London");
     });
 
     it("finds nothing for an identity no Member has", async () => {
@@ -64,6 +75,7 @@ export const describeHouseholdsRepository = (
       const alexAndRobin: Household = {
         id: alexAndRobinId,
         language: "en",
+        timeZone: "America/New_York",
         members: [
           { id: secondAlexId, name: "Alex", identity: googleIdentityWithAlexsAppleSubject },
           { id: robinId, name: "Robin" },
@@ -81,6 +93,7 @@ export const describeHouseholdsRepository = (
       const alexAndRobin: Household = {
         id: alexAndRobinId,
         language: "en",
+        timeZone: "America/New_York",
         members: [
           { id: secondAlexId, name: "Alex", identity: alex },
           { id: robinId, name: "Robin" },

@@ -140,6 +140,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const household: HouseholdView = {
         id: HouseholdId.parse(nextUuid()),
         language: setup.language,
+        timeZone: setup.timeZone,
         members: [
           {
             id: MemberId.parse(nextUuid()),
@@ -219,6 +220,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         household: {
           id: household.id,
           language: household.language,
+          timeZone: household.timeZone,
           members: household.members.map(({ id, name, email, linked }) => ({
             id,
             name,
@@ -302,7 +304,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("setMeetingSchedule", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      const recurrence = setRecurrence({ existing: schedulesByIdentityToken.get(identity), setting, now: now() });
+      const existing = schedulesByIdentityToken.get(identity);
+      const timeZone = existing?.rule.timeZone ?? household.timeZone;
+      const recurrence = setRecurrence({ existing, setting: { ...setting, timeZone }, now: now() });
       if (!recurrence.ok) return recurrence;
       schedulesByIdentityToken.set(identity, recurrence.value);
       return ok(saved(identity, household, recurrence.value));

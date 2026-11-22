@@ -36,6 +36,7 @@ const member = (index: number, you = false) => ({
 const householdOf = (members: readonly ReturnType<typeof member>[]) => ({
   id: "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f",
   language: "en",
+  timeZone: "America/New_York",
   members,
 });
 
@@ -74,6 +75,7 @@ describe("HouseholdSetup", () => {
     yourName: "Alex",
     otherMembers,
     language: "en",
+    timeZone: "America/New_York",
   });
 
   it.each([
@@ -100,6 +102,20 @@ describe("HouseholdSetup", () => {
     expect(
       HouseholdSetup.parse(setup([{ name: "Sam", email: "sam@example.com" }, { name: "Robin" }])),
     ).toEqual(setup([{ name: "Sam", email: "sam@example.com" }, { name: "Robin" }]));
+  });
+
+  it("keeps the Household's time zone in the listed spelling", () => {
+    expect(HouseholdSetup.parse({ ...setup([{ name: "Sam" }]), timeZone: "Asia/Saigon" }).timeZone).toBe(
+      "Asia/Ho_Chi_Minh",
+    );
+  });
+
+  it.each([
+    ["no time zone", undefined],
+    ["an unknown time zone", "Mars/Olympus_Mons"],
+    ["an offset rather than a zone", "+05:30"],
+  ])("refuses a setup with %s", (_, timeZone) => {
+    expect(HouseholdSetup.safeParse({ ...setup([{ name: "Sam" }]), timeZone }).success).toBe(false);
   });
 
   it("refuses a setup with no other Member", () => {

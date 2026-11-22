@@ -38,6 +38,7 @@ const samMember: LinkedMember = {
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
+  timeZone: "America/New_York",
   members: [alexMember, samMember],
 };
 
@@ -50,6 +51,7 @@ const jordanMember: LinkedMember = {
 const jordanAndRiley: Household = {
   id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
   language: "en",
+  timeZone: "America/New_York",
   members: [jordanMember, { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" }],
 };
 

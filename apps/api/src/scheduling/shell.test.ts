@@ -13,6 +13,7 @@ import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { CalendarInviteSender } from "./ports";
 import { recipientsOf, type CalendarInvite } from "./core";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
+import { recurrenceOf } from "./recurrence-for-tests";
 import { makeScheduling } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -23,6 +24,7 @@ const sam: Identity = { provider: "apple", subject: "apple-sam" };
 const alexAndSam: Household = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
   language: "en",
+  timeZone: "America/New_York",
   members: [
     { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", email: "alex@example.com", identity: alex },
     { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", email: "sam@example.com" },
@@ -32,6 +34,7 @@ const alexAndSam: Household = {
 const jordanAndRiley: Household = {
   id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
   language: "en",
+  timeZone: "America/New_York",
   members: [
     { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Jordan", identity: jordan },
     { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley", email: "riley@example.com" },
@@ -101,6 +104,31 @@ describe("setScheduleFor", () => {
       { date: "2026-12-08", time: "19:00" },
     ]);
     expect(valueOf(await scheduling.getScheduleFor(alex))).toEqual(saved.schedule);
+  });
+
+  it("holds a new schedule in the Household's zone, whatever zone the setting names", async () => {
+    const { scheduling } = setUp([{ ...alexAndSam, timeZone: "Europe/London" }]);
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+
+    expect(saved.schedule.timeZone).toBe("Europe/London");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-24T19:00:00.000Z");
+  });
+
+  it("keeps a changed schedule in its own zone, whatever zone the setting names", async () => {
+    const { scheduling, meetingSchedulesRepository } = setUp([{ ...alexAndSam, timeZone: "Europe/London" }]);
+    await meetingSchedulesRepository.save({
+      householdId: alexAndSam.id,
+      recurrence: recurrenceOf(everyOtherTuesday, now),
+      invite: { sequence: 0, holders: [], upToDate: false },
+    });
+
+    const saved = valueOf(
+      await scheduling.setScheduleFor(alex, { ...everyOtherTuesday, time: "20:00", timeZone: "Asia/Tokyo" }),
+    );
+
+    expect(saved.schedule.timeZone).toBe("America/New_York");
+    expect(saved.schedule.upcoming[0]?.startsAt).toBe("2026-11-25T01:00:00.000Z");
   });
 
   it("puts the recurring Meeting in both Members' calendars", async () => {

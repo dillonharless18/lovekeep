@@ -53,6 +53,7 @@ const setup = {
   yourName: "Alex",
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
+  timeZone: "America/New_York",
 } as const;
 
 const householdId = HouseholdId.parse("00000000-0000-4000-8000-000000000001");
@@ -69,6 +70,7 @@ describe("setUpHousehold", () => {
     const alexAndSam = {
       id: householdId,
       language: "en",
+      timeZone: "America/New_York",
       members: [
         { id: yourMemberId, name: "Alex", linked: true, you: true },
         { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false, you: false },
@@ -162,6 +164,7 @@ const jordanAndRiley = {
   yourName: "Jordan",
   otherMembers: [{ name: "Riley" }],
   language: "en",
+  timeZone: "America/New_York",
 } as const;
 
 describe("deleteHouseholdFor", () => {
@@ -187,6 +190,7 @@ describe("deleteHouseholdFor", () => {
     const alexAndJordan: Household = {
       id: householdId,
       language: "en",
+      timeZone: "America/New_York",
       members: [
         { id: yourMemberId, name: "Alex", identity: alex },
         { id: partnerMemberId, name: "Jordan", identity: jordan },
@@ -303,6 +307,7 @@ describe("exportHouseholdFor", () => {
         household: {
           id: householdId,
           language: "en",
+          timeZone: "America/New_York",
           members: [
             { id: yourMemberId, name: "Alex", linked: true },
             { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false },
@@ -317,6 +322,7 @@ describe("exportHouseholdFor", () => {
     const alexAndJordan: Household = {
       id: householdId,
       language: "en",
+      timeZone: "America/New_York",
       members: [
         { id: yourMemberId, name: "Alex", identity: alex },
         { id: partnerMemberId, name: "Jordan", identity: jordan },

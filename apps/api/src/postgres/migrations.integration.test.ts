@@ -86,6 +86,7 @@ describe("migration 202611011200-households", () => {
     ).toEqual({
       id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
       language: "en",
+      timeZone: "UTC",
       members: [
         {
           id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -100,6 +101,49 @@ describe("migration 202611011200-households", () => {
       ],
     });
     expect(await tableExists(db, "couples")).toBe(false);
+  });
+});
+
+describe("migration 202611211600-household-time-zone", () => {
+  it("gives each Household its Meeting Schedule's zone, and UTC to one with no schedule", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211150-important-dates");
+    await sql`insert into households (id, language) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en'),
+      ('4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a', 'en')`.execute(db);
+    await sql`insert into members (id, household_id, position, name, identity_provider, identity_subject) values
+      ('5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 0, 'Alex', 'apple', 'apple-alex'),
+      ('6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 1, 'Sam', null, null),
+      ('8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a', '4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a', 0, 'Jordan', 'apple', 'apple-jordan'),
+      ('9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b', '4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a', 1, 'Riley', null, null)`.execute(db);
+    const rule = {
+      cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+      time: "19:00",
+      timeZone: "Europe/London",
+      firstOn: "2026-11-24",
+    };
+    await sql`insert into meeting_schedules
+      (household_id, rule, changes, invite_sequence, invite_holders, invite_up_to_date) values
+      ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', ${JSON.stringify(rule)}, '[]', 0, '[]', true)`.execute(db);
+
+    await migrateToLatest(db);
+
+    const households = makePostgresHouseholdsRepository(db);
+    expect((await households.findByIdentity({ provider: "apple", subject: "apple-alex" }))?.timeZone).toBe(
+      "Europe/London",
+    );
+    expect((await households.findByIdentity({ provider: "apple", subject: "apple-jordan" }))?.timeZone).toBe("UTC");
+  });
+
+  it("refuses a Household without a zone, and going down takes the zone away again", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202611211600-household-time-zone");
+    const withoutAZone = sql`insert into households (id, language) values ('1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', 'en')`;
+
+    await expect(withoutAZone.execute(db)).rejects.toThrow('null value in column "time_zone"');
+
+    await migrateTo(db, "202611211150-important-dates");
+    await expect(withoutAZone.execute(db)).resolves.toBeDefined();
   });
 });
 

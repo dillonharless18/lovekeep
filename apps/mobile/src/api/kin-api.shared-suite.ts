@@ -21,6 +21,7 @@ const alexAndSam: HouseholdSetup = {
   yourName: "Alex",
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
+  timeZone: "America/New_York",
 };
 
 export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
@@ -94,7 +95,17 @@ export const describeKinApi = (
         { name: "Alex", linked: true, you: true },
         { name: "Sam", email: "sam@example.com", linked: false, you: false },
       ]);
+      expect(created.ok && created.value.timeZone).toBe("America/New_York");
       expect(await subject.api.getHousehold(sessionToken)).toEqual(created);
+    });
+
+    it("keeps the Household's zone in the spelling the phone sent", async () => {
+      const sessionToken = await signIn();
+
+      await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, timeZone: "Asia/Ho_Chi_Minh" });
+
+      const loaded = await subject.api.getHousehold(sessionToken);
+      expect(loaded.ok && loaded.value.timeZone).toBe("Asia/Ho_Chi_Minh");
     });
 
     it("sets up a Household of three, keeping the Members' order", async () => {
@@ -257,6 +268,15 @@ export const describeKinApi = (
         if (!saved.ok) throw new Error(`setting the schedule failed: ${saved.error}`);
         return { sessionToken, saved: saved.value };
       };
+
+      it("holds a new schedule in the Household's zone, whatever zone the setting names", async () => {
+        const sessionToken = await signIn();
+        await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, timeZone: "Europe/London" });
+
+        const saved = await subject.api.setMeetingSchedule(sessionToken, { ...everyTuesday, timeZone: "Asia/Tokyo" });
+
+        expect(saved.ok && saved.value.schedule.timeZone).toBe("Europe/London");
+      });
 
       it("has none until one is set, and none before setup", async () => {
         const sessionToken = await signIn();

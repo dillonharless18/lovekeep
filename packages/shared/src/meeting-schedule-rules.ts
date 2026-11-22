@@ -10,11 +10,11 @@ import {
   type MeetingScheduleView,
   type OccurrenceChange,
   type OccurrenceChangeError,
-  type TimeZone,
   type UpcomingMeeting,
   type Weekday,
 } from "./meeting-schedule";
 import { err, ok, type Result } from "./result";
+import type { TimeZone } from "./time-zones";
 
 export const MEETING_LENGTH_MINUTES = 60;
 export const UPCOMING_MEETINGS = 8;
