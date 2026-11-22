@@ -323,7 +323,7 @@ describe("Expo push notifier", () => {
       const { service, clock, deviceTokens, notifier, awaited } = await setUp({
         replies: { receipts: () => new Response("Service unavailable", { status: 503 }) },
       });
-      const fresh = { receiptId: "receipt-fresh", token: samsPhone, memberId: samId, sentAt: new Date(receiptsDiscarded.getTime() - 20 * MINUTE_MS) };
+      const fresh = { receiptId: "receipt-fresh", token: samsPhone, memberId: samId, sentAt: new Date(sentAt.getTime() + 1) };
       await deviceTokens.awaitReceipts([{ receiptId: "receipt-expired", token: samsPhone, memberId: samId, sentAt }, fresh]);
 
       clock.set(receiptsDiscarded);
