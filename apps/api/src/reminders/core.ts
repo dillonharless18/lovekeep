@@ -9,7 +9,7 @@ import {
   type ReminderId,
   type Result,
 } from "@kin/shared";
-import type { PushedDevice } from "../devices/core";
+import type { AwaitedReceipt, PushedDevice } from "../devices/core";
 import { isLinkedTo, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 
@@ -137,15 +137,47 @@ export const didAnything = ({ expired, deliveries }: DispatchReport) =>
 export const countsOf = ({ expired, deliveries }: DispatchReport) =>
   `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;
 
-export type DeviceAnswer = {
-  readonly token: DeviceToken;
-  readonly answer: "accepted" | "device-gone" | "refused";
-};
+// Expo has a push receipt ready about 15 minutes after the send, and keeps it
+// for 24 hours: https://docs.expo.dev/push-notifications/sending-notifications/
+export const PUSH_RECEIPTS_READY_AFTER_MS = 15 * MINUTE_MS;
+export const PUSH_RECEIPTS_KEPT_FOR_MS = 24 * 60 * MINUTE_MS;
 
-export const devicesGone = (
-  push: { readonly memberId: MemberId; readonly sentAt: Date },
+export type DeviceAnswer =
+  | { readonly token: DeviceToken; readonly answer: "accepted"; readonly receiptId: string }
+  | { readonly token: DeviceToken; readonly answer: "device-gone" | "refused" };
+
+export type ReceiptAnswer = "delivered" | "device-gone" | "failed";
+
+type Push = { readonly memberId: MemberId; readonly sentAt: Date };
+
+export const afterPush = (
+  push: Push,
   answers: readonly DeviceAnswer[],
-): readonly PushedDevice[] =>
-  answers
+): { readonly forget: readonly PushedDevice[]; readonly awaitReceipts: readonly AwaitedReceipt[] } => ({
+  forget: answers
     .filter(({ answer }) => answer === "device-gone")
-    .map(({ token }) => ({ token, memberId: push.memberId, sentAt: push.sentAt }));
+    .map(({ token }) => ({ token, memberId: push.memberId, sentAt: push.sentAt })),
+  awaitReceipts: answers.flatMap((each) =>
+    each.answer === "accepted"
+      ? [{ receiptId: each.receiptId, token: each.token, memberId: push.memberId, sentAt: push.sentAt }]
+      : [],
+  ),
+});
+
+export const receiptsToCheck = (
+  awaited: readonly AwaitedReceipt[],
+  discardedBy: Date,
+): { readonly expired: readonly string[]; readonly ask: readonly AwaitedReceipt[] } => ({
+  expired: awaited.filter(({ sentAt }) => sentAt.getTime() < discardedBy.getTime()).map(({ receiptId }) => receiptId),
+  ask: awaited.filter(({ sentAt }) => sentAt.getTime() >= discardedBy.getTime()),
+});
+
+export const receiptsAnswered = (
+  asked: readonly AwaitedReceipt[],
+  answers: ReadonlyMap<string, ReceiptAnswer>,
+): { readonly forget: readonly PushedDevice[]; readonly settle: readonly string[] } => ({
+  forget: asked
+    .filter(({ receiptId }) => answers.get(receiptId) === "device-gone")
+    .map(({ token, memberId, sentAt }) => ({ token, memberId, sentAt })),
+  settle: asked.filter(({ receiptId }) => answers.has(receiptId)).map(({ receiptId }) => receiptId),
+});

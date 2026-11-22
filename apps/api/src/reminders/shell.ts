@@ -58,6 +58,8 @@ export const makeReminders = (deps: RemindersDeps) => {
       return dispatchReportOf(expired, deliveries);
     },
 
+    checkDeliveries: (stopping?: AbortSignal) => pushNotifier.checkDeliveries(stopping),
+
     householdData: {
       module: "reminders",
       deleteHouseholdData: (household) => remindersRepository.deleteFor(household.id),

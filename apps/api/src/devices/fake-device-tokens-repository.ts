@@ -1,8 +1,9 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
-import { newestFirst, type PushedDevice, type RegisteredDevice } from "./core";
+import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
+type HeldReceipt = AwaitedReceipt & { readonly householdId: HouseholdId };
 
 const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevice => ({
   token,
@@ -10,12 +11,20 @@ const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevi
   registeredAt,
 });
 
+const receiptOf = ({ receiptId, token, memberId, sentAt }: HeldReceipt): AwaitedReceipt => ({ receiptId, token, memberId, sentAt });
+
 export const makeFakeDeviceTokensRepository = () => {
   let devices: readonly HeldDevice[] = [];
+  let receipts: readonly HeldReceipt[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   const without = (isGone: (held: HeldDevice) => boolean) => {
     devices = devices.filter((held) => !isGone(held));
+    receipts = receipts.filter((receipt) => devices.some((held) => held.token === receipt.token));
   };
+  const heldAsPushed = (pushed: PushedDevice) => (held: HeldDevice) =>
+    pushed.token === held.token &&
+    pushed.memberId === held.memberId &&
+    held.registeredAt.getTime() <= pushed.sentAt.getTime();
   const devicesOf = (memberId: HeldDevice["memberId"]) =>
     newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
 
@@ -25,7 +34,7 @@ export const makeFakeDeviceTokensRepository = () => {
         throw new Error("A device registers only for a Member of its Household");
       }
       if (householdsGone.has(household.id)) return err("household-gone");
-      without((held) => held.token === device.token);
+      devices = devices.filter((held) => held.token !== device.token);
       devices = [...devices, { ...device, householdId: household.id }];
       return ok(undefined);
     },
@@ -43,17 +52,30 @@ export const makeFakeDeviceTokensRepository = () => {
       without((held) => held.householdId === householdId);
     },
     forget: async (pushed) => {
-      const isGone = (held: HeldDevice) => (gone: PushedDevice) =>
-        gone.token === held.token &&
-        gone.memberId === held.memberId &&
-        held.registeredAt.getTime() <= gone.sentAt.getTime();
-      without((held) => pushed.some(isGone(held)));
+      without((held) => pushed.some((gone) => heldAsPushed(gone)(held)));
+    },
+    awaitReceipts: async (awaited) => {
+      for (const receipt of awaited) {
+        const isNew = !receipts.some((each) => each.receiptId === receipt.receiptId);
+        const held = devices.find(heldAsPushed(receipt));
+        if (isNew && held) receipts = [...receipts, { ...receipt, householdId: held.householdId }];
+      }
+    },
+    awaitingReceipts: async (sentBy, limit) =>
+      receipts
+        .filter((receipt) => receipt.sentAt.getTime() <= sentBy.getTime())
+        .toSorted((a, b) => a.sentAt.getTime() - b.sentAt.getTime())
+        .slice(0, limit)
+        .map(receiptOf),
+    settleReceipts: async (receiptIds) => {
+      receipts = receipts.filter((receipt) => !receiptIds.includes(receipt.receiptId));
     },
   };
 
   return {
     ...repository,
     householdDeleted: (householdId: HouseholdId) => {
+      receipts = receipts.filter((receipt) => receipt.householdId !== householdId);
       householdsGone = new Set([...householdsGone, householdId]);
       without((held) => held.householdId === householdId);
     },

@@ -15,6 +15,12 @@ export const startDispatchingReminders = (reminders: Reminders) => {
     } catch (error) {
       console.error(`Reminder dispatch failed: ${nameOf(error)}`);
     }
+    if (stopping.signal.aborted) return;
+    try {
+      await reminders.checkDeliveries(stopping.signal);
+    } catch (error) {
+      console.error(`Push receipt check failed: ${nameOf(error)}`);
+    }
   };
   const timer = setInterval(() => {
     if (inFlight) return;

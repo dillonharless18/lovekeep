@@ -1,5 +1,6 @@
 import { DeviceToken } from "@kin/shared";
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { alexAndSam, samId } from "../testing/households";
@@ -10,9 +11,9 @@ const accessToken = process.env.EXPO_ACCESS_TOKEN;
 
 const fromKinsTests = { title: "Kin", body: "A test notification from Kin's push notifier tests." };
 
-const samHolds = async (token: DeviceToken) => {
+const samHolds = async (token: DeviceToken, registeredAt = systemClock.now()) => {
   const deviceTokens = makeFakeDeviceTokensRepository();
-  await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: systemClock.now() });
+  await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt });
   const notifier = makeExpoPushNotifier({
     deviceTokens,
     clock: systemClock,
@@ -27,6 +28,7 @@ describe("Expo push notifier against Expo's push service", () => {
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("sent");
     expect((await deviceTokens.tokensOf(samId)).length).toBe(1);
+    expect((await deviceTokens.awaitingReceipts(new Date(Date.now() + 60_000), 10)).length).toBe(1);
   });
 
   it("forgets a token Expo never issued", async () => {
@@ -34,5 +36,19 @@ describe("Expo push notifier against Expo's push service", () => {
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("not-sent");
     expect((await deviceTokens.tokensOf(samId)).length).toBe(0);
+  });
+
+  it("asks Expo for a receipt it never issued, and keeps awaiting it", async () => {
+    const neverIssued = DeviceToken.parse("ExponentPushToken[kin-test-never-issued]");
+    const sentAt = new Date(Date.now() - 16 * 60_000);
+    const { deviceTokens, notifier } = await samHolds(neverIssued, new Date(sentAt.getTime() - 60_000));
+    await deviceTokens.awaitReceipts([{ receiptId: randomUUID(), token: neverIssued, memberId: samId, sentAt }]);
+    // A spy: the log is the only place a failed receipt check shows.
+    const errors = vi.spyOn(console, "error");
+
+    await notifier.checkDeliveries();
+
+    expect((await deviceTokens.awaitingReceipts(new Date(), 10)).length).toBe(1);
+    expect(errors).not.toHaveBeenCalled();
   });
 });
