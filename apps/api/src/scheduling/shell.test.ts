@@ -372,6 +372,46 @@ describe("timeZoneFollower", () => {
     expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "Europe/London" })]);
   });
 
+  const changedWhileInvitesCantGoOut = async () => {
+    const sent: CalendarInvite[] = [];
+    // Records what went out: a cancel leaves nothing in the calendars to read its zone from.
+    const test = setUp(undefined, (calendars) => ({
+      send: (invite) => {
+        sent.push(invite);
+        return calendars.send(invite);
+      },
+    }));
+    await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
+    await test.householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
+    test.calendars.simulateOutage(true);
+    for (let attempt = 0; attempt < CHANGES_IN_A_COUPLES_DAILY_BUDGET; attempt++) {
+      await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    }
+    test.calendars.simulateOutage(false);
+    await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    test.clock.set(new Date(now.getTime() + DAY_MS));
+    return { ...test, sent };
+  };
+
+  it("cancels in the zone the calendars hold when the Household goes after a zone change that never went out", async () => {
+    const { scheduling, calendars, sent } = await changedWhileInvitesCantGoOut();
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "America/New_York" })]);
+
+    await scheduling.householdData.deleteHouseholdData(inLondon);
+
+    await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
+    expect(sent.at(-1)).toMatchObject({ method: "cancel", timeZone: "America/New_York" });
+  });
+
+  it("sends the new zone with the next save that goes out, after a zone change that never went out", async () => {
+    const { scheduling, calendars } = await changedWhileInvitesCantGoOut();
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, everyOtherTuesday));
+
+    expect(saved.invites).toBe("sent");
+    expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "Europe/London" })]);
+  });
+
   it("does nothing for a Household with no schedule", async () => {
     const { scheduling, meetingSchedulesRepository } = setUp();
 

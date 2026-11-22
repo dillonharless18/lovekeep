@@ -1,7 +1,5 @@
 import { z } from "zod";
 import { Language } from "./i18n";
-import type { LocalDate } from "./meeting-schedule";
-import { localDateOf } from "./meeting-schedule-rules";
 import { TimeZone } from "./time-zones";
 import { visibleText } from "./visible-text";
 
@@ -94,6 +92,3 @@ export type HouseholdErrors = {
   readonly delete: "household-not-set-up";
   readonly export: "household-not-set-up";
 };
-
-export const todayFor = (household: { readonly timeZone: TimeZone }, now: Date): LocalDate =>
-  localDateOf(now, household.timeZone);

@@ -1091,6 +1091,22 @@ describe("changing the Household's time zone", () => {
     ]);
   });
 
+  it("treats another spelling of the Household's zone as no change: keeps its spelling and sends no invite", async () => {
+    const { server, headers, calendars } = await alexAndSamSignedIn();
+    const setZone = (timeZone: string) =>
+      server.inject({ method: "PATCH", url: "/household", headers, payload: { members: [], timeZone } });
+    await setZone("Europe/Kiev");
+    await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
+
+    const respelled = await setZone("Europe/Kyiv");
+
+    expect(respelled.statusCode).toBe(200);
+    expect(HouseholdView.parse(respelled.json()).timeZone).toBe("Europe/Kiev");
+    expect(calendars.calendarOf("sam@example.com")).toEqual([
+      expect.objectContaining({ sequence: 0, timeZone: "Europe/Kiev" }),
+    ]);
+  });
+
   it("returns 400 for a zone that isn't an IANA zone", async () => {
     const { server, headers } = await alexAndSamSignedIn();
 

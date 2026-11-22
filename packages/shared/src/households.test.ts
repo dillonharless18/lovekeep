@@ -5,8 +5,8 @@ import {
   HouseholdSetup,
   HouseholdView,
   MAX_MEMBERS,
-  todayFor,
 } from "./households";
+import { todayFor } from "./household-today";
 
 describe("changesEmail", () => {
   it.each([
