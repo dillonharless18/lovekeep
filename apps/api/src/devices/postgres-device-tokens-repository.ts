@@ -1,5 +1,5 @@
 import { DeviceToken, err, MemberId, ok } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import { sql, type Kysely, type Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
 import type { RegisteredDevice } from "./core";
@@ -82,5 +82,19 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
 
   deleteFor: async (householdId) => {
     await db.deleteFrom("device_tokens").where("household_id", "=", householdId).execute();
+  },
+
+  forget: async (pushed) => {
+    if (pushed.length === 0) return;
+    const tokens = pushed.map(({ token }) => token);
+    const memberIds = pushed.map(({ memberId }) => memberId);
+    const sentAts = pushed.map(({ sentAt }) => sentAt);
+    await sql`
+      delete from device_tokens
+      using unnest(${tokens}::text[], ${memberIds}::uuid[], ${sentAts}::timestamptz[]) as gone(token, member_id, sent_at)
+      where device_tokens.token = gone.token
+        and device_tokens.member_id = gone.member_id
+        and device_tokens.registered_at <= gone.sent_at
+    `.execute(db);
   },
 });

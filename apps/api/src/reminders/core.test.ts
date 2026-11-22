@@ -1,10 +1,11 @@
-import { ReminderId } from "@kin/shared";
+import { DeviceToken, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   batchesOf,
   countsOf,
   deliveriesFor,
+  devicesGone,
   didAnything,
   dispatchReportOf,
   REMINDER_LATENESS_LIMIT_MS,
@@ -167,5 +168,26 @@ describe("toRemindersExport", () => {
         body: "Your meeting starts in an hour.",
       },
     ]);
+  });
+});
+
+describe("devicesGone", () => {
+  const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
+  const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
+  const samsWatch = DeviceToken.parse("ExponentPushToken[sams-watch]");
+  const sentAt = new Date("2026-11-21T17:00:00.000Z");
+
+  it("names the Devices the push service says are gone, for the Member pushed to, as of the send", () => {
+    expect(
+      devicesGone({ memberId: samId, sentAt }, [
+        { token: samsPhone, answer: "device-gone" },
+        { token: samsTablet, answer: "accepted" },
+        { token: samsWatch, answer: "refused" },
+      ]),
+    ).toEqual([{ token: samsPhone, memberId: samId, sentAt }]);
+  });
+
+  it("names none when every Device took the push", () => {
+    expect(devicesGone({ memberId: samId, sentAt }, [{ token: samsPhone, answer: "accepted" }])).toEqual([]);
   });
 });

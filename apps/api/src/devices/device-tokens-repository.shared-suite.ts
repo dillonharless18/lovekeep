@@ -1,4 +1,4 @@
-import { DeviceToken } from "@kin/shared";
+import { DeviceToken, type MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
@@ -138,6 +138,48 @@ export const describeDeviceTokensRepository = (
       expect(await repository.devicesIn(alexAndSam.id)).toEqual([]);
       expect(await repository.tokensOf(alexId)).toEqual([]);
       expect(await repository.tokensOf(jordanId)).toEqual([jordansPhone]);
+    });
+
+    describe("forgetting a Device a push found gone", () => {
+      const pushed = (token: DeviceToken, memberId: MemberId, minute: number) => ({
+        token,
+        memberId,
+        sentAt: registeredAt(minute),
+      });
+
+      it("forgets a Device still held by the Member it was pushed for, as registered then, and leaves the rest", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(5), alexsTabletAt(1), samsPhoneAt(2), jordansPhoneAt(3));
+
+        await repository.forget([
+          pushed(alexsPhone, alexId, 5),
+          pushed(jordansPhone, jordanId, 5),
+          pushed(tokenFor("never-registered"), alexId, 5),
+        ]);
+        await repository.forget([]);
+
+        expect(await repository.tokensOf(alexId)).toEqual([alexsTablet]);
+        expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
+        expect(await repository.tokensOf(jordanId)).toEqual([]);
+      });
+
+      it("keeps a Device registered again since the push", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1), alexsPhoneAt(10));
+
+        await repository.forget([pushed(alexsPhone, alexId, 5)]);
+
+        expect(await repository.tokensOf(alexId)).toEqual([alexsPhone]);
+      });
+
+      it("keeps a Device that moved to another Member since the push", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(1), {
+          ...jordansPhoneAt(3),
+          token: alexsPhone,
+        });
+
+        await repository.forget([pushed(alexsPhone, alexId, 5)]);
+
+        expect(await repository.tokensOf(jordanId)).toEqual([alexsPhone]);
+      });
     });
 
     it("holds nothing for a Household once it's gone, and registers nothing more for it", async () => {

@@ -79,6 +79,7 @@ export const composeWithPostgres = async (config: {
     remindersRepository: makePostgresRemindersRepository(db),
     pushNotifier: makeExpoPushNotifier({
       deviceTokens: deviceTokensRepository,
+      clock,
       ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
     }),
     idGenerator,

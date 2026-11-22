@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
-import { newestFirst, type RegisteredDevice } from "./core";
+import { newestFirst, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
@@ -41,6 +41,13 @@ export const makeFakeDeviceTokensRepository = () => {
       newestFirst(devices.filter((held) => held.householdId === householdId).map(deviceOf)),
     deleteFor: async (householdId) => {
       without((held) => held.householdId === householdId);
+    },
+    forget: async (pushed) => {
+      const isGone = (held: HeldDevice) => (gone: PushedDevice) =>
+        gone.token === held.token &&
+        gone.memberId === held.memberId &&
+        held.registeredAt.getTime() <= gone.sentAt.getTime();
+      without((held) => pushed.some(isGone(held)));
     },
   };
 
