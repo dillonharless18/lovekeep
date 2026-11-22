@@ -183,12 +183,7 @@ export const describeDeviceTokensRepository = (
     });
 
     describe("push receipts", () => {
-      const receipt = (receiptId: string, token: DeviceToken, memberId: MemberId, minute: number) => ({
-        receiptId,
-        token,
-        memberId,
-        sentAt: registeredAt(minute),
-      });
+      const receipt = (receiptId: string, token: DeviceToken, memberId: MemberId, minute: number) => ({ receiptId, token, memberId, sentAt: registeredAt(minute) });
       const alexsPhoneReceipt = receipt("receipt-alex", alexsPhone, alexId, 10);
       const samsPhoneReceipt = receipt("receipt-sam", samsPhone, samId, 20);
 
