@@ -7,6 +7,7 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
 import { householdDataOwners } from "./household-data-owners";
+import { householdTimeZoneFollowers } from "./household-time-zone-followers";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeImportantDates } from "../important-dates/shell";
@@ -95,7 +96,7 @@ export const composeWithFakes = (): Composition => {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
-      timeZoneFollowers: [scheduling.timeZoneFollower],
+      timeZoneFollowers: householdTimeZoneFollowers({ scheduling }),
     }),
     topics,
     scheduling,

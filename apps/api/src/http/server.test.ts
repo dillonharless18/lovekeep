@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
+import { householdTimeZoneFollowers } from "../composition/household-time-zone-followers";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -120,7 +121,7 @@ const makeTestServer = (
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
-      timeZoneFollowers: [scheduling.timeZoneFollower],
+      timeZoneFollowers: householdTimeZoneFollowers({ scheduling }),
     }),
     topics,
     scheduling,
