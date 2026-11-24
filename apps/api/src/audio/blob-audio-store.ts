@@ -15,8 +15,22 @@ const VERSION_CHANGED = 412;
 
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
+const serviceFrom = (config: BlobAudioStoreConfig) => {
+  const unusable = new Error(
+    "The audio storage connection string doesn't give an https account-key client (the value isn't shown: it holds a secret)",
+  );
+  let service: BlobServiceClient;
+  try {
+    service = BlobServiceClient.fromConnectionString(config.connectionString);
+  } catch {
+    throw unusable;
+  }
+  if (!config.emulator && new URL(service.url).protocol !== "https:") throw unusable;
+  return service;
+};
+
 export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): AudioStore => {
-  const service = BlobServiceClient.fromConnectionString(config.connectionString);
+  const service = serviceFrom(config);
   const containerOf = (householdId: MeetingAudio["householdId"]) =>
     service.getContainerClient(containerNameOf(config.containerPrefix, householdId));
   const blobOf = (audio: MeetingAudio) => containerOf(audio.householdId).getBlockBlobClient(audio.meetingId);

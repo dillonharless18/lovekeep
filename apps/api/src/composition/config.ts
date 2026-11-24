@@ -106,13 +106,19 @@ const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig =
   const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
   if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
   const parts = connectionStringParts(connectionString);
+  const keys = connectionString
+    .split(";")
+    .flatMap((part) => (part.includes("=") ? [part.slice(0, part.indexOf("=")).trim().toLowerCase()] : []));
   const blobEndpoint = parts.get("blobendpoint");
   const usesHttp =
-    parts.get("defaultendpointsprotocol")?.toLowerCase() === "http" ||
+    parts.has("usedevelopmentstorage") ||
+    parts.get("defaultendpointsprotocol")?.toLowerCase() !== "https" ||
     (blobEndpoint !== undefined && !blobEndpoint.toLowerCase().startsWith("https:"));
-  if (!parts.get("accountname") || !parts.get("accountkey") || (usesHttp && !emulator)) {
+  const wellFormed =
+    new Set(keys).size === keys.length && parts.has("defaultendpointsprotocol") && !!parts.get("accountname");
+  if (!wellFormed || !parts.get("accountkey") || (usesHttp && !emulator)) {
     throw new Error(
-      `${name} must name the account and its key, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
+      `${name} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
   return { connectionString, containerPrefix: AUDIO_CONTAINER_PREFIX, ...(emulator ? { emulator: true } : {}) };
