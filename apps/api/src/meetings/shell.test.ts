@@ -5,12 +5,11 @@ import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
-const alex: Identity = { provider: "apple", subject: "apple-alex" };
 
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -73,8 +72,6 @@ describe("startUnscheduledMeetingFor", () => {
     expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
   });
 });
-
-const jordan: Identity = { provider: "apple", subject: "apple-jordan" };
 
 const [alexMember, samMember] = alexAndSam.members;
 const consentTime = new Date("2026-11-20T17:02:00Z");
