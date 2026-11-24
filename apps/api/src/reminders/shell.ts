@@ -55,6 +55,9 @@ export const makeReminders = (deps: RemindersDeps) => {
 
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 
+    cancelStartingWith: (household: Household, keyPrefix: string) =>
+      remindersRepository.cancelStartingWith(household.id, keyPrefix),
+
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
       const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);

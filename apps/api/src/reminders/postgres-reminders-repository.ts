@@ -1,5 +1,5 @@
 import { err, HouseholdId, MemberId, ok, ReminderId } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import { sql, type Kysely, type Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
@@ -51,6 +51,14 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
 
   cancel: async (householdId, key) => {
     await db.deleteFrom("reminders").where("household_id", "=", householdId).where("key", "=", key).execute();
+  },
+
+  cancelStartingWith: async (householdId, keyPrefix) => {
+    await db
+      .deleteFrom("reminders")
+      .where("household_id", "=", householdId)
+      .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+      .execute();
   },
 
   pending: async (dueBy, limit) =>
