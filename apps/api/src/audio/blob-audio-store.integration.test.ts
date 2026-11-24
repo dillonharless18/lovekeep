@@ -58,8 +58,8 @@ describe("an upload slot from the Blob audio store", () => {
     expect(signed.searchParams.get("sr")).toBe("b");
     expect(signed.searchParams.get("sp")).toBe("cw");
     expect(await upload(slot, audio)).toBe("stored");
-    expect((await fetch(slot.url)).ok).toBe(false);
-    expect((await fetch(slot.url, { method: "DELETE" })).ok).toBe(false);
+    expect((await fetch(slot.url)).status).toBe(403);
+    expect((await fetch(slot.url, { method: "DELETE" })).status).toBe(403);
     expect(await upload({ ...slot, url: otherMeetingsUrl.toString() }, audio)).toBe("refused");
     expect(await store.get(firstMeeting)).toEqual(audio);
     expect(await store.inspect(secondMeeting)).toBeUndefined();
