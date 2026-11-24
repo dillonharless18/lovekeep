@@ -3,13 +3,18 @@ import type { Consent, Meeting } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
+  readonly latestFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
   readonly find: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Meeting | undefined>;
   readonly add: (meeting: Meeting) => Promise<Result<void, "meeting-in-progress">>;
   readonly addConsent: (
     householdId: HouseholdId,
     meetingId: MeetingId,
     consent: Consent,
-  ) => Promise<Result<void, "consent-already-recorded">>;
+  ) => Promise<Result<void, "consent-already-recorded" | "meeting-not-in-progress">>;
+  readonly markUploaded: (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+  ) => Promise<Result<void, "meeting-not-in-progress">>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

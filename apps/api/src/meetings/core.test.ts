@@ -28,6 +28,25 @@ describe("recordConsent", () => {
       recordConsent({ meeting: { ...meeting, consent: given }, members: [alex, sam], recordingMemberId: sam.id, now }),
     ).toEqual({ kind: "already-recorded", consent: given });
   });
+
+  it("gives no Consent for a Meeting that's no longer in progress", () => {
+    expect(
+      recordConsent({ meeting: { ...meeting, status: "uploaded" }, members: [alex, sam], recordingMemberId: sam.id, now }),
+    ).toEqual({ kind: "not-in-progress" });
+  });
+
+  it("keeps the Consent of a Meeting that's no longer in progress", () => {
+    const given: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recordingMemberId: alex.id, members: [alex, sam] };
+
+    expect(
+      recordConsent({
+        meeting: { ...meeting, status: "uploaded", consent: given },
+        members: [alex, sam],
+        recordingMemberId: sam.id,
+        now,
+      }),
+    ).toEqual({ kind: "already-recorded", consent: given });
+  });
 });
 
 describe("toMeetingView", () => {

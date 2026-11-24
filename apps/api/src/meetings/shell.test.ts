@@ -139,6 +139,15 @@ describe("recordConsentFor", () => {
     expect(one.ok && one.value.consent?.givenAt).toBe("2026-11-20T17:02:00.000Z");
   });
 
+  it("refuses Consent for a Meeting that's no longer in progress, and leaves it without one", async () => {
+    const { meetings, meetingsRepository } = setUp();
+    const meetingId = await startedMeetingId(meetings, alex);
+    await meetingsRepository.markUploaded(alexAndSam.id, meetingId);
+
+    expect(await meetings.recordConsentFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.consent).toBeUndefined();
+  });
+
   it("refuses another Household's Meeting as not found, and leaves it without Consent", async () => {
     const { meetings, meetingsRepository } = setUp([alexAndSam, jordanAndRiley]);
     const jordansMeetingId = await startedMeetingId(meetings, jordan);

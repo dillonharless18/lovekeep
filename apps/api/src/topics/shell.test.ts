@@ -51,7 +51,7 @@ const makeTestTopics = () => {
     return listed.value.topics.map(({ text }) => text);
   };
 
-  return { topics, meetings, topicsRepository, clock, add, textsFor };
+  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor };
 };
 
 describe("Topics", () => {
@@ -101,6 +101,20 @@ describe("Topics", () => {
 
     expect(await textsFor(alex)).toEqual([]);
     expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("keeps a Private Topic revealed once its Meeting is over, and the next one hidden", async () => {
+    const { meetings, meetingsRepository, clock, add, textsFor } = makeTestTopics();
+    await add(sam, "Alex's birthday surprise", true);
+    const started = await meetings.startUnscheduledMeetingFor(sam);
+    if (!started.ok) throw new Error(started.error);
+    await meetingsRepository.markUploaded(alexAndSam.id, started.value.meeting.id);
+    clock.set(afterTheStart);
+
+    await add(sam, "Anniversary trip", true);
+
+    expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
+    expect(await textsFor(sam)).toEqual(["Alex's birthday surprise", "Anniversary trip"]);
   });
 
   it("lets the other Member edit and remove a Private Topic once a Meeting starts", async () => {

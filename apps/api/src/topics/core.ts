@@ -41,9 +41,9 @@ export type TopicViewer = {
   readonly meetingStartedAt: Date | undefined;
 };
 
-export const topicViewer = (member: MemberId, inProgress: Meeting | undefined): TopicViewer => ({
+export const topicViewer = (member: MemberId, latestMeeting: Meeting | undefined): TopicViewer => ({
   member,
-  meetingStartedAt: inProgress?.startedAt,
+  meetingStartedAt: latestMeeting?.startedAt,
 });
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>

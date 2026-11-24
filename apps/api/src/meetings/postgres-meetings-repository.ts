@@ -1,4 +1,4 @@
-import { ConsentView, err, HouseholdId, MeetingId, ok } from "@kin/shared";
+import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { toConsentView, type Consent, type Meeting } from "./core";
@@ -20,11 +20,12 @@ const toConsent = (stored: object): Consent => {
 };
 
 const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
-  if (row.status !== "in-progress") throw new Error(`Unknown Meeting status: ${row.status}`);
+  const status = MeetingStatus.safeParse(row.status);
+  if (!status.success) throw new Error(`Unknown Meeting status: ${row.status}`);
   const meeting: Meeting = {
     id: MeetingId.parse(row.id),
     householdId: HouseholdId.parse(row.household_id),
-    status: row.status,
+    status: status.data,
     startedAt: row.started_at,
   };
   return row.consent ? { ...meeting, consent: toConsent(row.consent) } : meeting;
@@ -37,6 +38,17 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .selectAll()
       .where("household_id", "=", householdId)
       .where("status", "=", "in-progress")
+      .executeTakeFirst();
+    return row ? toMeeting(row) : undefined;
+  },
+
+  latestFor: async (householdId) => {
+    const row = await db
+      .selectFrom("meetings")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .orderBy("started_at", "desc")
+      .limit(1)
       .executeTakeFirst();
     return row ? toMeeting(row) : undefined;
   },
@@ -81,12 +93,31 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     if (updated.numUpdatedRows > 0n) return ok(undefined);
     const stored = await db
       .selectFrom("meetings")
-      .select("id")
+      .select(["consent"])
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .executeTakeFirst();
     if (!stored) throw new Error("Consent recorded for a Meeting that isn't stored");
-    return err("consent-already-recorded");
+    return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
+  },
+
+  markUploaded: async (householdId, meetingId) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: "uploaded" })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where("status", "=", "in-progress")
+      .executeTakeFirst();
+    if (updated.numUpdatedRows > 0n) return ok(undefined);
+    const stored = await db
+      .selectFrom("meetings")
+      .select("id")
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .executeTakeFirst();
+    if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
+    return err("meeting-not-in-progress");
   },
 
   allFor: async (householdId) =>
