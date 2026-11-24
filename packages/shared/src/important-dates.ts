@@ -35,7 +35,7 @@ const yearly = {
   month: Month,
   day: Day,
   year: Year.exactOptional(),
-  leadTimeDays: LeadTimeDays.default(DEFAULT_LEAD_TIME_DAYS),
+  leadTimeDays: LeadTimeDays,
 };
 
 const once = {
@@ -44,7 +44,7 @@ const once = {
   month: Month,
   day: Day,
   year: Year,
-  leadTimeDays: LeadTimeDays.default(DEFAULT_LEAD_TIME_DAYS),
+  leadTimeDays: LeadTimeDays,
 };
 
 const YearlyImportantDate = z.object(yearly);
@@ -54,6 +54,15 @@ export const NewImportantDate = z
   .discriminatedUnion("kind", [YearlyImportantDate, OnceImportantDate])
   .refine(isRealDay, { message: "A day that exists in that month" });
 export type NewImportantDate = z.infer<typeof NewImportantDate>;
+
+const leadTimeOrDefault = { leadTimeDays: LeadTimeDays.default(DEFAULT_LEAD_TIME_DAYS) };
+
+export const ImportantDateToAdd = z
+  .discriminatedUnion("kind", [
+    YearlyImportantDate.extend(leadTimeOrDefault),
+    OnceImportantDate.extend(leadTimeOrDefault),
+  ])
+  .refine(isRealDay, { message: "A day that exists in that month" });
 
 export type ImportantDateKind = NewImportantDate["kind"];
 

@@ -8,6 +8,7 @@ import {
   HouseholdView,
   ImportantDateId,
   ImportantDateList,
+  ImportantDateToAdd,
   ImportantDateView,
   LocalDate,
   MeetingScheduleSaved,
@@ -307,7 +308,7 @@ export const buildServer = (
     });
 
     signedIn.post("/important-dates", async (request, reply) => {
-      const body = NewImportantDate.safeParse(request.body);
+      const body = ImportantDateToAdd.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.importantDates.addImportantDateFor(identityOf(request), body.data);

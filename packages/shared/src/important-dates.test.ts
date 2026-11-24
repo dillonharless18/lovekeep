@@ -3,6 +3,8 @@ import {
   DEFAULT_LEAD_TIME_DAYS,
   ImportantDateTitle,
   LEAD_TIMES_IN_DAYS,
+  ImportantDateToAdd,
+  ImportantDateView,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
   NewImportantDate,
 } from "./important-dates";
@@ -48,8 +50,17 @@ describe("NewImportantDate", () => {
   it.each([
     ["a birthday", { kind: "birthday", title: "Mom", month: 3, day: 3 }],
     ["a custom date", { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2027 }],
-  ] as const)("gives %s without a lead time two weeks", (_, input) => {
-    expect(NewImportantDate.parse(input).leadTimeDays).toBe(DEFAULT_LEAD_TIME_DAYS);
+  ] as const)("gives %s added without a lead time two weeks", (_, input) => {
+    expect(ImportantDateToAdd.parse(input).leadTimeDays).toBe(DEFAULT_LEAD_TIME_DAYS);
+  });
+
+  it("needs the lead time of a replacement, and of a date it reads back", () => {
+    const withoutLeadTime = { kind: "birthday", title: "Mom", month: 3, day: 3 };
+
+    expect(NewImportantDate.safeParse(withoutLeadTime).success).toBe(false);
+    expect(
+      ImportantDateView.safeParse({ ...withoutLeadTime, id: "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9" }).success,
+    ).toBe(false);
   });
 
   it("accepts the latest year Kin keeps", () => {

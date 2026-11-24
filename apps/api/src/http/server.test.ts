@@ -1560,6 +1560,16 @@ describe("/important-dates", () => {
     expect(await titlesOf(server, headers)).toEqual(["Our wedding"]);
   });
 
+  it("gives a date added without a lead time two weeks", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    await setUp(server, headers);
+
+    const added = await addImportantDate(server, headers, { kind: "birthday", title: "Mom", month: 3, day: 3 });
+
+    expect(added.leadTimeDays).toBe(14);
+  });
+
   it("never edits or deletes another Household's date", async () => {
     const { server, signIn } = makeTestServer();
     const alex = await signIn("alex-apple-token");
@@ -1649,6 +1659,7 @@ describe("/important-dates", () => {
     ["POST", "/important-dates", { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14 }],
     ["POST", "/important-dates", { ...momsBirthday, title: "Mom\u202E" }],
     ["POST", "/important-dates", { ...momsBirthday, leadTimeDays: 10 }],
+    ["PUT", "/important-dates/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { kind: "birthday", title: "Mom", month: 3, day: 3 }],
     ["PUT", "/important-dates/not-an-id", momsBirthday],
     ["PUT", "/important-dates/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { title: "Mom" }],
     ["DELETE", "/important-dates/not-an-id", undefined],
