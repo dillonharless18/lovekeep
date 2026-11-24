@@ -4,6 +4,9 @@ import type { Identity } from "../sessions/core";
 import {
   afterHouseholdStoredOrRaced,
   householdDeletionFor,
+  isMemberOf,
+  linkedMemberOf,
+  memberIdOf,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -362,5 +365,37 @@ describe("toHouseholdExport", () => {
         ],
       }),
     ).toThrow("distinct names");
+  });
+});
+
+describe("memberIdOf", () => {
+  it("finds the Member the signed-in identity is linked to", () => {
+    expect(memberIdOf(alexAndSam, alexIdentity)).toBe(alexId);
+  });
+
+  it("finds no Member for an identity no Member is linked to", () => {
+    expect(memberIdOf(alexAndSam, samIdentity)).toBeUndefined();
+  });
+});
+
+describe("linkedMemberOf", () => {
+  it("finds the Member the signed-in identity is linked to", () => {
+    expect(linkedMemberOf(alexAndSam, alexIdentity)).toBe(alexId);
+  });
+
+  it("treats a Household without the identity's Member as a bug", () => {
+    expect(() => linkedMemberOf(alexAndSam, samIdentity)).toThrow();
+  });
+});
+
+describe("isMemberOf", () => {
+  it("holds for a Member of the Household", () => {
+    expect(isMemberOf(alexAndSam, samId)).toBe(true);
+  });
+
+  it("doesn't hold for another Household's Member", () => {
+    const robinOfAnotherHousehold = robinId;
+
+    expect(isMemberOf(alexAndSam, robinOfAnotherHousehold)).toBe(false);
   });
 });

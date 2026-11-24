@@ -92,6 +92,9 @@ export const isLinkedTo = (member: Member, identity: Identity) =>
 export const memberIdOf = (household: Household, identity: Identity): MemberId | undefined =>
   household.members.find((member) => isLinkedTo(member, identity))?.id;
 
+export const isMemberOf = (household: Household, memberId: MemberId): boolean =>
+  household.members.some((member) => member.id === memberId);
+
 export const linkedMemberOf = (household: Household, identity: Identity): MemberId => {
   const member = memberIdOf(household, identity);
   if (!member) throw new Error("A Household found by identity has that identity's Member");

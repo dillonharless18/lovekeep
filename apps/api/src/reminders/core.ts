@@ -10,7 +10,7 @@ import {
   type Result,
 } from "@kin/shared";
 import type { AwaitedReceipt, PushedDevice } from "../devices/core";
-import { isLinkedTo, type Household } from "../households/core";
+import { memberIdOf, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 
 export type PushNotification = {
@@ -106,8 +106,8 @@ export const remindersIncluding = (
   household: Household,
   viewer: Identity,
 ): readonly Reminder[] => {
-  const member = household.members.find((each) => isLinkedTo(each, viewer));
-  return reminders.filter((reminder) => member !== undefined && reminder.memberIds.includes(member.id));
+  const memberId = memberIdOf(household, viewer);
+  return reminders.filter((reminder) => memberId !== undefined && reminder.memberIds.includes(memberId));
 };
 
 export const toRemindersExport = (reminders: readonly Reminder[]): JsonValue =>
