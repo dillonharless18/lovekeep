@@ -20,6 +20,7 @@ import {
   afterImportantDateReplaced,
   afterImportantDateStored,
   editImportantDate,
+  IMPORTANT_DATE_REMINDER_KEYS,
   importantDateReminderKeyPrefix,
   importantDateReminders,
   keepsScheduling,
@@ -72,13 +73,9 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
 
   const followTimeZone = async (household: Household) => {
     const importantDates = await repository.importantDatesOf(household.id);
-    for (const importantDate of importantDates) {
-      const keyPrefix = importantDateReminderKeyPrefix(importantDate.id);
-      const pending = await deps.reminders.pendingStartingWith(household, keyPrefix);
-      const moved = remindersFollowingZone({ importantDate, pending, household, now: deps.clock.now() });
-      for (const request of moved) {
-        if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
-      }
+    const pending = await deps.reminders.pendingStartingWith(household, IMPORTANT_DATE_REMINDER_KEYS);
+    for (const request of remindersFollowingZone({ importantDates, pending, household, now: deps.clock.now() })) {
+      if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
     }
     await redoRemindersOfDatesChanged(household, importantDates);
   };

@@ -359,7 +359,7 @@ describe("remindersFollowingZone", () => {
   const pendingIn = (household: typeof alexAndSam, at: Date) =>
     importantDateReminders(momsBirthday, household, at).schedule.map(({ key, dueAt }) => ({ key, dueAt }));
   const following = (pending: ReturnType<typeof pendingIn>, household: typeof alexAndSam, at: Date) =>
-    remindersFollowingZone({ importantDate: momsBirthday, pending, household, now: at });
+    remindersFollowingZone({ importantDates: [momsBirthday], pending, household, now: at });
 
   it("moves each pending reminder to 9:00 in the Household's zone", () => {
     const moved = following(pendingIn(alexAndSam, now), { ...alexAndSam, timeZone: "Europe/Berlin" }, now);
@@ -390,6 +390,30 @@ describe("remindersFollowingZone", () => {
     const [dayOf] = following(pendingIn(auckland, beforeNineOnTheDayInAuckland), honolulu, beforeNineOnTheDayInAuckland);
 
     expect(dayOf && [dayOf.key, dayOf.dueAt.toISOString()]).toEqual([momsKey("2027-03-03", "day-of"), "2027-03-03T19:00:00.000Z"]);
+  });
+
+  it("finds a pending reminder whose day is already yesterday after a move east", () => {
+    const eightInTheMorningOnTheDayInHonolulu = new Date("2027-03-03T18:00:00.000Z");
+
+    const [dayOf] = following(pendingIn(honolulu, eightInTheMorningOnTheDayInHonolulu), auckland, eightInTheMorningOnTheDayInHonolulu);
+
+    expect(dayOf && [dayOf.key, dayOf.dueAt.toISOString()]).toEqual([
+      momsKey("2027-03-03", "day-of"),
+      eightInTheMorningOnTheDayInHonolulu.toISOString(),
+    ]);
+  });
+
+  it("moves each date's pending reminders, and only its own", () => {
+    const pending = [...pendingIn(alexAndSam, now), ...importantDateReminders(wedding, alexAndSam, now).schedule];
+
+    const moved = remindersFollowingZone({
+      importantDates: [momsBirthday, wedding],
+      pending,
+      household: { ...alexAndSam, timeZone: "Europe/Berlin" },
+      now,
+    });
+
+    expect(moved.map(({ key }) => key)).toEqual(pending.map(({ key }) => key));
   });
 
   it("makes a pending reminder due now when a move east puts its time in the past", () => {
