@@ -147,12 +147,16 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     remindBeforeNextMeetings: async () => {
       const holdingOne = await reminders.householdsHolding(PRE_MEETING_REMINDER_KEY);
       const toRemind = withoutPreMeetingReminder(await meetingSchedulesRepository.recurrences(), holdingOne);
-      for (const { householdId, recurrence } of toRemind) {
+      for (const { householdId } of toRemind) {
         try {
           const household = await householdsRepository.findById(householdId);
-          const reminded = household
-            ? await remindBeforeNextMeeting(household, recurrence, clock.now())
-            : err("household-gone");
+          if (!household) {
+            console.log(`Pre-meeting reminder not scheduled: household ${householdId} not found or not set up`);
+            continue;
+          }
+          const schedule = await meetingSchedulesRepository.find(householdId);
+          if (!schedule) continue;
+          const reminded = await remindBeforeNextMeeting(household, schedule.recurrence, clock.now());
           if (!reminded.ok) console.log(`Pre-meeting reminder not scheduled: household ${householdId} is gone`);
         } catch (error) {
           console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${nameOf(error)}`);

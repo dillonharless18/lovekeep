@@ -295,6 +295,29 @@ describe("remindBeforeNextMeetings", () => {
     logged.mockRestore();
   });
 
+  it("plans from the schedule as it is when it gets to the Household, not as the pass first read it", async () => {
+    let beforeThePlan: (() => Promise<unknown>) | undefined;
+    const { scheduling, pushNotifier, dispatchAt } = setUp(undefined, (households) => ({
+      ...households,
+      findById: async (householdId) => {
+        const write = beforeThePlan;
+        beforeThePlan = undefined;
+        await write?.();
+        return households.findById(householdId);
+      },
+    }));
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await dispatchAt("2026-11-24T23:30:00Z");
+    beforeThePlan = () => scheduling.changeOccurrenceFor(alex, "2026-12-01", { kind: "skip" });
+
+    await scheduling.remindBeforeNextMeetings();
+    await dispatchAt("2026-12-01T23:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+
+    await dispatchAt("2026-12-08T23:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon, meetingSoon]);
+  });
+
   it("passes over a schedule whose Household is gone", async () => {
     const { scheduling, householdsRepository, remindersRepository } = setUp();
     await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
@@ -306,7 +329,9 @@ describe("remindBeforeNextMeetings", () => {
     await scheduling.remindBeforeNextMeetings();
 
     expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
-    expect(logged.mock.calls).toEqual([[`Pre-meeting reminder not scheduled: household ${alexAndSam.id} is gone`]]);
+    expect(logged.mock.calls).toEqual([
+      [`Pre-meeting reminder not scheduled: household ${alexAndSam.id} not found or not set up`],
+    ]);
     logged.mockRestore();
   });
 });
@@ -351,10 +376,10 @@ describe("the dispatch timer as main.ts wires it", () => {
     const test = setUp();
     await test.scheduling.setScheduleFor(alex, tuesdaysAtSeven);
     await test.scheduling.setScheduleFor(jordan, tuesdaysAtSeven);
-    const twoHoursLate = "2026-11-25T01:30:00Z";
+    const fifteenMinutesLateAndBeforeTheMeeting = "2026-11-24T23:45:00Z";
 
     const stop = startTimer(test);
-    await roundAt(test.clock, twoHoursLate);
+    await roundAt(test.clock, fifteenMinutesLateAndBeforeTheMeeting);
 
     expect(test.pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
     expect(test.pushNotifier.inboxOf(jordanId)).toEqual([meetingSoon]);
