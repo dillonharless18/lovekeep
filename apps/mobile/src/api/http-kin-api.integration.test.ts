@@ -49,7 +49,7 @@ describeKinApi(
   "HTTP adapter against the API on fakes",
   async () => {
     const { url, stop } = await startApi();
-    return { api: makeHttpKinApi(url), identityTokens: DEV_IDENTITY_TOKENS, stop };
+    return { api: makeHttpKinApi(url), now: () => new Date(), identityTokens: DEV_IDENTITY_TOKENS, stop };
   },
   { requestsPerMinute: 120 },
 );

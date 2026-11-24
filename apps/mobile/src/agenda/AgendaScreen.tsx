@@ -1,3 +1,4 @@
+import { UPCOMING_IMPORTANT_DATES_DAYS } from "@kin/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -77,7 +78,7 @@ export const AgendaScreen = () => {
       <Text accessibilityRole="header" style={ui.heading}>
         {t("agenda.importantDates")}
       </Text>
-      {comingUp.length === 0 && <Text style={ui.hint}>{t("agenda.noImportantDates")}</Text>}
+      {comingUp.length === 0 && <Text style={ui.hint}>{t("agenda.noImportantDates", { days: UPCOMING_IMPORTANT_DATES_DAYS })}</Text>}
       {comingUp.map((upcoming) => (
         <View key={upcoming.importantDate.id} style={ui.listRow}>
           <Text style={ui.body}>{upcoming.importantDate.title}</Text>

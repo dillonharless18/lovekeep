@@ -1010,7 +1010,7 @@ describe("the Agenda preview", () => {
 
     expect(await screen.findByText(/No meeting is scheduled/)).toBeOnTheScreen();
     expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
-    expect(screen.getByText("No important dates in the next four weeks.")).toBeOnTheScreen();
+    expect(screen.getByText("No important dates in the next 28 days.")).toBeOnTheScreen();
   });
 
   it("brings up the important dates coming up soon", async () => {

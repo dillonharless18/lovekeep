@@ -26,6 +26,24 @@ export const AgendaView = z.object({
 });
 export type AgendaView = z.infer<typeof AgendaView>;
 
+const isOneOf = (kinds: readonly unknown[]) => (value: unknown) =>
+  typeof value === "object" && value !== null && "kind" in value && kinds.includes(value.kind);
+
+const isKnownSection = isOneOf(AgendaSection.options.map((option) => option.shape.kind.value));
+const isKnownMeeting = isOneOf(AgendaMeeting.options.map((option) => option.shape.kind.value));
+
+export const AgendaViewWithLaterSections = z.object({
+  meeting: z
+    .unknown()
+    .transform((meeting) => (isKnownMeeting(meeting) ? meeting : { kind: "unscheduled" }))
+    .pipe(AgendaMeeting),
+  sections: z
+    .array(z.unknown())
+    .transform((sections) => sections.filter(isKnownSection))
+    .pipe(z.array(AgendaSection))
+    .readonly(),
+});
+
 export type AgendaErrors = {
   readonly preview: "household-not-set-up";
 };

@@ -1,4 +1,5 @@
 import {
+  addDays,
   DeviceToken,
   EXPORTS_PER_MINUTE,
   ImportantDateId,
@@ -6,6 +7,7 @@ import {
   MAX_OPEN_TOPICS,
   MeetingId,
   MemberId,
+  todayFor,
   TopicId,
   type HouseholdSetup,
   type IdentityProvider,
@@ -14,6 +16,7 @@ import type { KinApi } from "./ports";
 
 export type KinApiSubject = {
   readonly api: KinApi;
+  readonly now: () => Date;
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
@@ -448,6 +451,21 @@ export const describeKinApi = (
               { kind: "important-dates", importantDates: [] },
             ],
           },
+        });
+      });
+
+      it("brings up an ImportantDate falling in the next few weeks, on the day it falls", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const on = addDays(todayFor(alexAndSam, subject.now()), 3);
+        const [, month, day] = on.split("-").map(Number);
+        const added = await subject.api.addImportantDate(sessionToken, { ...momsBirthday, month: month ?? 1, day: day ?? 1 });
+
+        const agenda = await subject.api.getAgenda(sessionToken);
+
+        expect(agenda.ok && agenda.value.sections).toContainEqual({
+          kind: "important-dates",
+          importantDates: [{ importantDate: added.ok && added.value, on }],
         });
       });
 

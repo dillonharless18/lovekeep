@@ -100,6 +100,14 @@ Reminders owns every time-based notification, and is the only module that sends 
 - **Shell:** an add or an edit stores the date, cancels its prefix, schedules its reminders, then re-reads the dates: it cancels the prefix of one that's gone and replaces the reminders of one changed since from what is stored, so a remove or an edit racing it leaves no stray reminders. A remove deletes everything under the prefix (`deleteStartingWith`, sent keys too, as deletion is real deletion), deletes the row and deletes under the prefix again: a failed delete never leaves a date that still sends reminders.
 - **Following the zone:** the follower reads every ImportantDate reminder still pending in one `pendingStartingWith(household, "important-date:")`, and `remindersFollowingZone` groups them by date and moves each one to 09:00 in the Household's current zone, or to now if that time has passed. A reminder no longer pending was sent or skipped, so it is never scheduled again, and one already at its time is left alone. Afterwards `remindersToRedo` compares the dates it followed with what is stored: a date gone has its prefix cancelled, and one changed meanwhile has its reminders replaced from the stored version.
 
+### 2d. Agenda
+
+- **Core** (`agenda/core.ts`): `buildAgenda` returns the next Meeting (in progress, scheduled in the Household's zone, or unscheduled) and the Agenda's sections, in order:
+  - `new-topics`: the Topic Inbox as the asking Member sees it, so another Member's Private Topic stays out until the Meeting starts.
+  - `important-dates`: each ImportantDate whose next occurrence falls within `UPCOMING_IMPORTANT_DATES_DAYS` of the Household's today (28 days, the longest lead time), soonest first, with the day it falls on (`upcomingImportantDates` in `@kin/shared`, which the fake KinApi uses too).
+- **Shell:** `previewAgendaFor(identity)` loads the Household, its Topics, its ImportantDates (`ImportantDatesRepository.importantDatesOf`), the Meeting in progress and the Meeting Schedule, then calls the core. It writes nothing.
+- **The app** reads the Agenda with `AgendaViewWithLaterSections`, which drops a section of a kind it doesn't know and reads a Meeting of a kind it doesn't know as unscheduled, so later kinds don't break an older build; a known section or Meeting that is malformed is still an error. The server keeps answering with the strict `AgendaView`.
+
 ### 3. Ports, fakes, shared suites and adapters
 
 `apps/api/src/households/`, `sessions/`, `ids/` and `clock/`
