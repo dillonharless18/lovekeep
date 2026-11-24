@@ -244,3 +244,6 @@ export type Language = keyof typeof translations;
 export const Language = z.enum(
   Object.keys(translations) as [Language, ...Language[]],
 );
+
+export const fillTemplate = (template: string, values: Readonly<Record<string, string>>) =>
+  template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
