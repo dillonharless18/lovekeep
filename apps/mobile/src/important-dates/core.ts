@@ -116,6 +116,18 @@ export const whenItFalls = (
     : t("importantDates.yearlySince", { kind, day, year: importantDate.year });
 };
 
+export type ImportantDateStatus = { readonly kind: "passed" | "reminded"; readonly text: string };
+
+export const statusOf = ({ importantDate, nextOn }: DatedImportantDate, t: Translate): ImportantDateStatus =>
+  nextOn === undefined
+    ? { kind: "passed", text: t("importantDates.passed") }
+    : {
+        kind: "reminded",
+        text: t("importantDates.reminders", {
+          leadTime: t(`importantDates.leadTimes.${importantDate.leadTimeDays}`),
+        }),
+      };
+
 export type ImportantDatesDecision = ListDecision<
   "common.unreachable" | "importantDates.tooMany" | "importantDates.gone"
 >;

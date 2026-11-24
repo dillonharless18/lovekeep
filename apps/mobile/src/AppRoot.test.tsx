@@ -1279,6 +1279,7 @@ describe("ImportantDates", () => {
 
     expect(await screen.findByText("Mom")).toBeOnTheScreen();
     expect(screen.getByText("Birthday · March 3, every year")).toBeOnTheScreen();
+    expect(screen.getByText("Reminders 2 weeks before and on the day")).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
   });
 

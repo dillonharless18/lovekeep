@@ -179,6 +179,7 @@ export const translations = {
       year: "Year",
       yearHint: "Optional for birthdays and anniversaries",
       leadTime: "Remind us",
+      leadTimeHint: "You'll both get a reminder then, and another on the day.",
       leadTimes: {
         "1": "1 day before",
         "3": "3 days before",
@@ -186,6 +187,7 @@ export const translations = {
         "14": "2 weeks before",
         "28": "4 weeks before",
       } satisfies Record<`${LeadTimeDays}`, string>,
+      reminders: "Reminders {{leadTime}} and on the day",
       add: "Add date",
       save: "Save",
       cancel: "Cancel",
