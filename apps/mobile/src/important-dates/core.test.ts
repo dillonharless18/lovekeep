@@ -200,14 +200,21 @@ describe("statusOf", () => {
   const mom: ImportantDateView = { id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 7 };
 
   it("names the reminders of a date still to come, with its lead time", () => {
-    expect(statusOf({ importantDate: mom, nextOn: "2027-03-03" }, t)).toEqual({
+    expect(statusOf({ importantDate: mom, nextOn: "2027-03-03" }, "2027-02-24", t)).toEqual({
       kind: "reminded",
       text: 'importantDates.reminders{"leadTime":"importantDates.leadTimes.7"}',
     });
   });
 
+  it("names only the day-of reminder once the lead-time one has passed", () => {
+    expect(statusOf({ importantDate: mom, nextOn: "2027-03-03" }, "2027-02-25", t)).toEqual({
+      kind: "reminded",
+      text: "importantDates.remindersDayOfOnly",
+    });
+  });
+
   it("marks a date that has passed, with no reminders to name", () => {
-    expect(statusOf({ importantDate: mom, nextOn: undefined }, t)).toEqual({
+    expect(statusOf({ importantDate: mom, nextOn: undefined }, "2027-02-24", t)).toEqual({
       kind: "passed",
       text: "importantDates.passed",
     });

@@ -72,7 +72,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     if (timeZoneWrite) await deps.householdsRepository.setTimeZone(household.id, timeZoneWrite);
     if (timeZoneSet) {
       for (const follower of deps.timeZoneFollowers) {
-        await follower.followTimeZone(updated.value.household, identity, household.timeZone);
+        await follower.followTimeZone(updated.value.household, identity);
       }
     }
     return ok(toHouseholdView(updated.value.household, identity));

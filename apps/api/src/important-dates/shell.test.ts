@@ -190,7 +190,6 @@ describe("ImportantDates", () => {
   });
 });
 
-
 describe("ImportantDate reminders", () => {
   it("reminds every Member its lead time before the date, and again on the day", async () => {
     const { add, dispatchAt, pushNotifier } = makeTestImportantDates();
@@ -255,39 +254,6 @@ describe("ImportantDate reminders", () => {
     await importantDates.addImportantDateFor(alex, momsBirthday);
 
     expect((await pendingRemindersOf(alexAndSam)).filter(({ body }) => body.startsWith("Birthday"))).toEqual([]);
-  });
-
-  it("keeps reminding at 9:00 wherever the Household moves", async () => {
-    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
-    await add(alex, momsBirthday);
-
-    await importantDates.timeZoneFollower.followTimeZone(
-      { ...alexAndSam, timeZone: "Europe/Berlin" },
-      alex,
-      alexAndSam.timeZone,
-    );
-
-    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
-      "2027-02-17T08:00:00.000Z",
-      "2027-03-03T08:00:00.000Z",
-      "2028-02-18T08:00:00.000Z",
-      "2028-03-03T08:00:00.000Z",
-    ]);
-  });
-
-  it("doesn't send the day-of reminder again after a move west", async () => {
-    const { importantDates, add, dispatchAt, pushNotifier } = makeTestImportantDates();
-    await add(alex, momsBirthday);
-    await dispatchAt(onMomsBirthday);
-
-    await importantDates.timeZoneFollower.followTimeZone(
-      { ...alexAndSam, timeZone: "Pacific/Honolulu" },
-      alex,
-      alexAndSam.timeZone,
-    );
-    await dispatchAt(new Date("2027-03-03T19:00:00.000Z"));
-
-    expect(pushNotifier.inboxOf(alexId)).toEqual([momsBirthdayToday]);
   });
 
   it("leaves no reminders for a date removed while an edit was scheduling them", async () => {

@@ -1,4 +1,5 @@
 import {
+  addDays,
   EARLIEST_IMPORTANT_DATE_YEAR,
   err,
   formatDayOfYear,
@@ -118,15 +119,20 @@ export const whenItFalls = (
 
 export type ImportantDateStatus = { readonly kind: "passed" | "reminded"; readonly text: string };
 
-export const statusOf = ({ importantDate, nextOn }: DatedImportantDate, t: Translate): ImportantDateStatus =>
-  nextOn === undefined
-    ? { kind: "passed", text: t("importantDates.passed") }
-    : {
-        kind: "reminded",
-        text: t("importantDates.reminders", {
-          leadTime: t(`importantDates.leadTimes.${importantDate.leadTimeDays}`),
-        }),
-      };
+export const statusOf = (
+  { importantDate, nextOn }: DatedImportantDate,
+  today: LocalDate,
+  t: Translate,
+): ImportantDateStatus => {
+  if (nextOn === undefined) return { kind: "passed", text: t("importantDates.passed") };
+  if (addDays(nextOn, -importantDate.leadTimeDays) < today) {
+    return { kind: "reminded", text: t("importantDates.remindersDayOfOnly") };
+  }
+  return {
+    kind: "reminded",
+    text: t("importantDates.reminders", { leadTime: t(`importantDates.leadTimes.${importantDate.leadTimeDays}`) }),
+  };
+};
 
 export type ImportantDatesDecision = ListDecision<
   "common.unreachable" | "importantDates.tooMany" | "importantDates.gone"

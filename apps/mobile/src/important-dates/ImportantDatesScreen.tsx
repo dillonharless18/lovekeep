@@ -9,6 +9,7 @@ import {
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
+  type LocalDate,
 } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,7 +67,7 @@ const DateForm = (props: {
         {KINDS.map((kind) => (
           <Choice
             key={kind}
-            label={t(`importantDates.kinds.${kind}`)}
+            label={t(`importantDates.kindChoices.${kind}`)}
             selected={form.kind === kind}
             onPress={() => set({ kind })}
           />
@@ -148,6 +149,7 @@ const DateForm = (props: {
 
 const DateRow = (props: {
   readonly dated: DatedImportantDate;
+  readonly today: LocalDate;
   readonly language: Language;
   readonly busy: boolean;
   readonly onEdit: () => void;
@@ -156,7 +158,7 @@ const DateRow = (props: {
   const { importantDate } = props.dated;
   const { t } = useTranslation();
   const named = { title: importantDate.title };
-  const status = statusOf(props.dated, t);
+  const status = statusOf(props.dated, props.today, t);
 
   return (
     <View style={styles.row}>
@@ -251,6 +253,7 @@ export const ImportantDatesScreen = () => {
           <DateRow
             key={dated.importantDate.id}
             dated={dated}
+            today={state.today}
             language={language}
             busy={state.busy}
             onEdit={() => editOrAdd(dated.importantDate.id)}

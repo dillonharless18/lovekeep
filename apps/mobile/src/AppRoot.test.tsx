@@ -1322,7 +1322,7 @@ describe("ImportantDates", () => {
     await fireEvent.changeText(screen.getByLabelText(/^Year/), "2099");
     await fireEvent.press(screen.getByRole("button", { name: "Add date" }));
 
-    expect(await screen.findByText("Other date · January 9, 2099")).toBeOnTheScreen();
+    expect(await screen.findByText("Important date · January 9, 2099")).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual(["Moving day"]);
   });
 

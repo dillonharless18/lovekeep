@@ -7,7 +7,6 @@ import {
   afterImportantDateReplaced,
   afterImportantDateStored,
   editImportantDate,
-  importantDateRemindersAfterMove,
   keepsScheduling,
   remindersOfDatesGone,
   importantDateReminders,
@@ -236,7 +235,6 @@ describe("importantDatesExport", () => {
   });
 });
 
-
 const momsKey = (on: string, moment: "lead-time" | "day-of") => `important-date:${momsBirthday.id}:${on}:${moment}`;
 
 const dueTimesOf = (reminders: ImportantDateReminders) => reminders.schedule.map(({ dueAt }) => dueAt.toISOString());
@@ -325,9 +323,9 @@ describe("importantDateReminders", () => {
   });
 
   it.each([
-    [1, "Anniversary tomorrow, on Saturday, June 12."],
+    [1, "Anniversary in 1 day, on Saturday, June 12."],
     [3, "Anniversary in 3 days, on Saturday, June 12."],
-    [7, "Anniversary next week, on Saturday, June 12."],
+    [7, "Anniversary in 1 week, on Saturday, June 12."],
     [28, "Anniversary in 4 weeks, on Saturday, June 12."],
   ] as const)("words a %i-day lead time for the Household's language", (leadTimeDays, body) => {
     const [leadTime] = importantDateReminders({ ...wedding, leadTimeDays }, alexAndSam, now).schedule;
@@ -339,52 +337,6 @@ describe("importantDateReminders", () => {
     const [, dayOf] = importantDateReminders(movingDay, alexAndSam, now).schedule;
 
     expect(dayOf?.notification).toEqual({ title: "Moving day", body: "Important date today." });
-  });
-});
-
-describe("importantDateRemindersAfterMove", () => {
-  const auckland = { ...alexAndSam, timeZone: "Pacific/Auckland" };
-  const honolulu = { ...alexAndSam, timeZone: "Pacific/Honolulu" };
-  const afterMoving = (
-    from: typeof alexAndSam,
-    to: typeof alexAndSam,
-    at: Date,
-  ): readonly ImportantDateReminders[] =>
-    importantDateRemindersAfterMove({ importantDates: [momsBirthday], household: to, previousTimeZone: from.timeZone, now: at });
-
-  it("reschedules each date at 9:00 in the new zone, replacing what it had", () => {
-    const [moved] = afterMoving(alexAndSam, { ...alexAndSam, timeZone: "Europe/Berlin" }, now);
-
-    expect(moved?.cancelStartingWith).toBe(importantDateReminders(momsBirthday, alexAndSam, now).cancelStartingWith);
-    expect(moved && dueTimesOf(moved)).toEqual([
-      "2027-02-17T08:00:00.000Z",
-      "2027-03-03T08:00:00.000Z",
-      "2028-02-18T08:00:00.000Z",
-      "2028-03-03T08:00:00.000Z",
-    ]);
-  });
-
-  it("reschedules nothing when the zone stays the same", () => {
-    expect(afterMoving(alexAndSam, alexAndSam, now)).toEqual([]);
-  });
-
-  it("doesn't send the day-of reminder again when a move west makes it the day before", () => {
-    const tenInTheMorningOnTheDayInAuckland = new Date("2027-03-02T21:00:00.000Z");
-
-    const [moved] = afterMoving(auckland, honolulu, tenInTheMorningOnTheDayInAuckland);
-
-    expect(moved?.schedule.map(({ key }) => key)).toEqual([momsKey("2028-03-03", "lead-time"), momsKey("2028-03-03", "day-of")]);
-  });
-
-  it("sends at once a day-of reminder a move east skipped past before it went out", () => {
-    const eightInTheEveningBeforeInHonolulu = new Date("2027-03-03T06:00:00.000Z");
-
-    const [moved] = afterMoving(honolulu, auckland, eightInTheEveningBeforeInHonolulu);
-
-    expect(moved?.schedule.map(({ key, dueAt }) => [key, dueAt.toISOString()])[0]).toEqual([
-      momsKey("2027-03-03", "day-of"),
-      eightInTheEveningBeforeInHonolulu.toISOString(),
-    ]);
   });
 });
 
