@@ -78,7 +78,7 @@ describe("readConfig", () => {
       appleAudiences: ["app.kin"],
       googleAudiences: [],
       calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
-      audioStorage: { connectionString: storageConnectionString, containerName: "meeting-audio" },
+      audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
     });
   });
 

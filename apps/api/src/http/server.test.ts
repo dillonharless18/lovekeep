@@ -23,7 +23,8 @@ import {
 } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
-import { recording } from "../testing/recording";
+import { MAX_AUDIO_BYTES } from "../meetings/core";
+import { recording, recordingVersion } from "../testing/recording";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
@@ -1360,7 +1361,7 @@ describe("PUT /meetings/:id/consent", () => {
   it("returns 409 meeting-not-in-progress for a Meeting that's over, and leaves it without Consent", async () => {
     const { server, headers, householdId, meetingsRepository } = await alexAndSamSignedIn();
     const meeting = await startedMeeting(server, headers);
-    await meetingsRepository.markUploaded(householdId, meeting.id);
+    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion);
 
     const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
 
@@ -1525,13 +1526,27 @@ describe("PUT /meetings/:id/upload", () => {
     expect(response.json()).toEqual({ error: "audio-not-uploaded" });
   });
 
+  it("returns 422 audio-too-large for audio over the cap", async () => {
+    const { server, headers, audioStore } = await alexAndSamSignedIn();
+    const meeting = await consentedMeeting(server, headers);
+    const slot = UploadSlotView.parse(
+      (await server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers })).json(),
+    );
+    audioStore.receiveOfSize(slot, MAX_AUDIO_BYTES + 1);
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({ error: "audio-too-large" });
+  });
+
   it("deletes the audio with the Household", async () => {
     const test = await alexAndSamSignedIn();
     const meeting = await uploaded(test);
 
     await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
 
-    expect(await test.audioStore.has({ householdId: test.householdId, meetingId: meeting.id })).toBe(false);
+    expect(await test.audioStore.inspect({ householdId: test.householdId, meetingId: meeting.id })).toBeUndefined();
   });
 });
 

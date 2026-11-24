@@ -58,28 +58,39 @@ describe("recordConsent", () => {
 
 const alexsConsent: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recordingMemberId: alex.id, members: [alex, sam] };
 const consented: Meeting = { ...meeting, consent: alexsConsent };
+const storedRecording = { sizeBytes: 28_800_000, version: '"0x8DD0C0FFEE00001"' };
 
 describe("decideUploadSlot", () => {
   it("issues the Recording Member a slot that lasts fifteen minutes", () => {
-    expect(decideUploadSlot({ meeting: consented, member: alex.id, now })).toEqual({
+    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsStartedInADay: 1, now })).toEqual({
       kind: "issue",
       expiresAt: new Date("2026-11-20T17:20:00Z"),
     });
   });
 
   it("refuses a slot without Consent", () => {
-    expect(decideUploadSlot({ meeting, member: alex.id, now })).toEqual({ kind: "refused", reason: "consent-missing" });
+    expect(decideUploadSlot({ meeting, member: alex.id, meetingsStartedInADay: 1, now })).toEqual({ kind: "refused", reason: "consent-missing" });
   });
 
   it("refuses a slot to any Member but the Recording Member", () => {
-    expect(decideUploadSlot({ meeting: consented, member: sam.id, now })).toEqual({
+    expect(decideUploadSlot({ meeting: consented, member: sam.id, meetingsStartedInADay: 1, now })).toEqual({
       kind: "refused",
       reason: "not-recording-member",
     });
   });
 
+  it("refuses a slot once the Household has started more than five Meetings in a day", () => {
+    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsStartedInADay: 5, now })).toMatchObject({
+      kind: "issue",
+    });
+    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsStartedInADay: 6, now })).toEqual({
+      kind: "refused",
+      reason: "too-many-meetings-today",
+    });
+  });
+
   it("refuses a slot for a Meeting that's already uploaded", () => {
-    expect(decideUploadSlot({ meeting: { ...consented, status: "uploaded" }, member: alex.id, now })).toEqual({
+    expect(decideUploadSlot({ meeting: { ...consented, status: "uploaded" }, member: alex.id, meetingsStartedInADay: 1, now })).toEqual({
       kind: "refused",
       reason: "meeting-not-in-progress",
     });
@@ -88,14 +99,22 @@ describe("decideUploadSlot", () => {
 
 describe("decideUploadConfirmation", () => {
   it("marks the Meeting uploaded once its audio is stored", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, audioStored: true })).toEqual({
+    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
       kind: "mark-uploaded",
-      uploaded: { ...consented, status: "uploaded" },
+      uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
     });
   });
 
+  it("discards audio longer than three hours at 128 kbps, with a quarter for headroom", () => {
+    const decide = (sizeBytes: number) =>
+      decideUploadConfirmation({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes } });
+
+    expect(decide(216_000_000)).toMatchObject({ kind: "mark-uploaded" });
+    expect(decide(216_000_001)).toEqual({ kind: "discard-too-large" });
+  });
+
   it("refuses while the audio isn't stored", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, audioStored: false })).toEqual({
+    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: undefined })).toEqual({
       kind: "refused",
       reason: "audio-not-uploaded",
     });
@@ -103,19 +122,19 @@ describe("decideUploadConfirmation", () => {
 
   it("answers a Meeting already uploaded as it is", () => {
     expect(
-      decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, audioStored: true }),
+      decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
     ).toEqual({ kind: "already-uploaded" });
   });
 
   it("refuses without Consent, even with audio stored", () => {
-    expect(decideUploadConfirmation({ meeting, member: alex.id, audioStored: true })).toEqual({
+    expect(decideUploadConfirmation({ meeting, member: alex.id, stored: storedRecording })).toEqual({
       kind: "refused",
       reason: "consent-missing",
     });
   });
 
   it("refuses any Member but the Recording Member", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: sam.id, audioStored: true })).toEqual({
+    expect(decideUploadConfirmation({ meeting: consented, member: sam.id, stored: storedRecording })).toEqual({
       kind: "refused",
       reason: "not-recording-member",
     });

@@ -1,23 +1,25 @@
 import { BlobSASPermissions, BlobServiceClient, RestError, SASProtocol } from "@azure/storage-blob";
 import type { Clock } from "../clock/ports";
-import { blobNameOf, householdPrefixOf, outlivesCeiling } from "./meeting-audio";
+import { containerNameOf, outlivesCeiling } from "./meeting-audio";
 import type { AudioStore, MeetingAudio } from "./ports";
 
 export type BlobAudioStoreConfig = {
   // Holds the storage account's key, which signs every upload slot: never logged or repeated in an error.
   readonly connectionString: string;
-  readonly containerName: string;
+  readonly containerPrefix: string;
   readonly emulator?: true;
 };
 
 const NOT_FOUND = 404;
+const VERSION_CHANGED = 412;
 
-export const makeBlobAudioStore = async (config: BlobAudioStoreConfig, clock: Clock): Promise<AudioStore> => {
-  const container = BlobServiceClient.fromConnectionString(config.connectionString).getContainerClient(
-    config.containerName,
-  );
-  await container.createIfNotExists();
-  const blobOf = (audio: MeetingAudio) => container.getBlockBlobClient(blobNameOf(audio));
+const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
+
+export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): AudioStore => {
+  const service = BlobServiceClient.fromConnectionString(config.connectionString);
+  const containerOf = (householdId: MeetingAudio["householdId"]) =>
+    service.getContainerClient(containerNameOf(config.containerPrefix, householdId));
+  const blobOf = (audio: MeetingAudio) => containerOf(audio.householdId).getBlockBlobClient(audio.meetingId);
   // A slot signs a write credential into the URL, so it travels over TLS
   // unless the composition root names the local emulator, which serves http.
   const protocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
@@ -25,6 +27,7 @@ export const makeBlobAudioStore = async (config: BlobAudioStoreConfig, clock: Cl
   return {
     uploadSlotFor: async (audio, expiresAt) => {
       if (outlivesCeiling(expiresAt, clock.now())) throw new Error("An upload slot can't outlast the ceiling");
+      await containerOf(audio.householdId).createIfNotExists();
       const url = await blobOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),
         expiresOn: expiresAt,
@@ -33,25 +36,39 @@ export const makeBlobAudioStore = async (config: BlobAudioStoreConfig, clock: Cl
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
 
-    has: (audio) => blobOf(audio).exists(),
-
-    get: async (audio) => {
+    inspect: async (audio) => {
       try {
-        return new Uint8Array(await blobOf(audio).downloadToBuffer());
+        const properties = await blobOf(audio).getProperties();
+        if (properties.contentLength === undefined || properties.etag === undefined) {
+          throw new Error("Blob Storage answered without a size or an ETag");
+        }
+        return { sizeBytes: properties.contentLength, version: properties.etag };
       } catch (error) {
-        if (error instanceof RestError && error.statusCode === NOT_FOUND) return undefined;
+        if (isAnswered(error, NOT_FOUND)) return undefined;
+        throw error;
+      }
+    },
+
+    get: async (audio, version) => {
+      try {
+        const conditions = version === undefined ? {} : { conditions: { ifMatch: version } };
+        return new Uint8Array(await blobOf(audio).downloadToBuffer(0, undefined, conditions));
+      } catch (error) {
+        if (isAnswered(error, NOT_FOUND) || isAnswered(error, VERSION_CHANGED)) return undefined;
         throw error;
       }
     },
 
     delete: async (audio) => {
-      await blobOf(audio).deleteIfExists({ deleteSnapshots: "include" });
+      try {
+        await blobOf(audio).deleteIfExists({ deleteSnapshots: "include" });
+      } catch (error) {
+        if (!isAnswered(error, NOT_FOUND)) throw error;
+      }
     },
 
     deleteFor: async (householdId) => {
-      for await (const blob of container.listBlobsFlat({ prefix: householdPrefixOf(householdId) })) {
-        await container.getBlobClient(blob.name).deleteIfExists({ deleteSnapshots: "include" });
-      }
+      await containerOf(householdId).deleteIfExists();
     },
   };
 };

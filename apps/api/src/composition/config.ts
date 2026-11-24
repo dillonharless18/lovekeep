@@ -95,7 +95,7 @@ const connectionStringFrom = (env: Env) => {
   return value;
 };
 
-const AUDIO_CONTAINER = "meeting-audio";
+const AUDIO_CONTAINER_PREFIX = "meeting-audio";
 
 // The account key signs every upload slot, so the endpoint must be https
 // unless KIN_AUDIO_STORAGE_EMULATOR=1 names Azurite, which serves http and
@@ -115,7 +115,7 @@ const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig =
       `${name} must name the account and its key, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
-  return { connectionString, containerName: AUDIO_CONTAINER, ...(emulator ? { emulator: true } : {}) };
+  return { connectionString, containerPrefix: AUDIO_CONTAINER_PREFIX, ...(emulator ? { emulator: true } : {}) };
 };
 
 const MIN_LEDGER_KEY_BYTES = 32;

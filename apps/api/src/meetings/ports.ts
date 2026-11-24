@@ -14,7 +14,9 @@ export type MeetingsRepository = {
   readonly markUploaded: (
     householdId: HouseholdId,
     meetingId: MeetingId,
+    audioVersion: string,
   ) => Promise<Result<void, "meeting-not-in-progress">>;
+  readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

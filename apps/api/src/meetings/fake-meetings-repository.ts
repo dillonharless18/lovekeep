@@ -34,13 +34,15 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, { ...meeting, consent });
       return ok(undefined);
     },
-    markUploaded: async (householdId, meetingId) => {
+    markUploaded: async (householdId, meetingId, audioVersion) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
       if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
-      replace(meeting, { ...meeting, status: "uploaded" });
+      replace(meeting, { ...meeting, status: "uploaded", audioVersion });
       return ok(undefined);
     },
+    countStartedSince: async (householdId, since) =>
+      allFor(householdId).filter((meeting) => meeting.startedAt >= since).length,
     allFor: async (householdId) => allFor(householdId),
     deleteFor: async (householdId) => {
       meetings = meetings.filter((meeting) => meeting.householdId !== householdId);

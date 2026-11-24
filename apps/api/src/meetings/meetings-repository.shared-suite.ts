@@ -19,6 +19,8 @@ const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", j
 
 const laterMeeting = meeting("7d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a", alexAndSamsId, "2026-11-27T17:00:00.000Z");
 
+const audioVersion = '"0x8DD0C0FFEE00001"';
+
 const alexAndSamsConsent: Consent = {
   givenAt: new Date("2026-11-20T17:02:00.000Z"),
   recordingMemberId: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -93,12 +95,12 @@ export const describeMeetingsRepository = (
       await repository.add(alexAndSamsMeeting);
       await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
 
-      const first = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
-      const second = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
+      const first = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      const second = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
 
       expect(first).toEqual({ ok: true, value: undefined });
       expect(second).toEqual({ ok: false, error: "meeting-not-in-progress" });
-      const uploaded = { ...alexAndSamsMeeting, status: "uploaded", consent: alexAndSamsConsent };
+      const uploaded = { ...alexAndSamsMeeting, status: "uploaded", consent: alexAndSamsConsent, audioVersion };
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(uploaded);
       expect(await repository.inProgressFor(alexAndSamsId)).toBeUndefined();
       expect(await repository.add(laterMeeting)).toEqual({ ok: true, value: undefined });
@@ -108,14 +110,14 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
 
-      await expect(repository.markUploaded(jordanAndRileysId, alexAndSamsMeeting.id)).rejects.toThrow();
+      await expect(repository.markUploaded(jordanAndRileysId, alexAndSamsMeeting.id, audioVersion)).rejects.toThrow();
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
     });
 
     it("stores no Consent on a Meeting that's no longer in progress", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
 
       expect(await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent)).toEqual({
         ok: false,
@@ -131,10 +133,22 @@ export const describeMeetingsRepository = (
       await repository.add(jordanAndRileysMeeting);
 
       expect(await repository.latestFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
-      expect(await repository.latestFor(alexAndSamsId)).toEqual({ ...alexAndSamsMeeting, status: "uploaded" });
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      expect(await repository.latestFor(alexAndSamsId)).toEqual({ ...alexAndSamsMeeting, status: "uploaded", audioVersion });
       await repository.add(laterMeeting);
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
+    });
+
+    it("counts the Household's Meetings started since a time, and only its own", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      await repository.add(laterMeeting);
+      await repository.add(jordanAndRileysMeeting);
+
+      expect(await repository.countStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);
+      expect(await repository.countStartedSince(alexAndSamsId, laterMeeting.startedAt)).toBe(1);
+      expect(await repository.countStartedSince(alexAndSamsId, new Date("2026-11-28T00:00:00.000Z"))).toBe(0);
     });
 
     it("deletes a Household's Meetings, again without complaint, and no other's", async () => {

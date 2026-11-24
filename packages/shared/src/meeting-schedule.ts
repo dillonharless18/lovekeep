@@ -142,6 +142,10 @@ export type RecordingMemberError = "consent-missing" | "not-recording-member";
 export type MeetingErrors = {
   readonly start: "household-not-set-up";
   readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
-  readonly requestUploadSlot: MeetingLookupError | RecordingMemberError | "meeting-not-in-progress";
-  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded";
+  readonly requestUploadSlot:
+    | MeetingLookupError
+    | RecordingMemberError
+    | "meeting-not-in-progress"
+    | "too-many-meetings-today";
+  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
 };

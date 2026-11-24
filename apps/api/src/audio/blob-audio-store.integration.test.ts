@@ -20,9 +20,9 @@ afterAll(async () => {
   await azurite?.stop();
 });
 
-const nextContainer = () => {
+const nextPrefix = () => {
   containersMade += 1;
-  return `meeting-audio-${containersMade}`;
+  return `audio${containersMade}`;
 };
 
 const upload = async (slot: UploadSlot, audio: Uint8Array) => {
@@ -31,8 +31,8 @@ const upload = async (slot: UploadSlot, audio: Uint8Array) => {
 };
 
 describeAudioStore("Azure Blob Storage on Azurite", async () => ({
-  store: await makeBlobAudioStore(
-    { connectionString: azurite.getConnectionString(), containerName: nextContainer(), emulator: true },
+  store: makeBlobAudioStore(
+    { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
     systemClock,
   ),
   now: systemClock.now,
@@ -41,8 +41,8 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
 
 describe("Blob audio store not told it's talking to the emulator", () => {
   it("signs slots for https only, so Azurite's http endpoint refuses the upload", async () => {
-    const store = await makeBlobAudioStore(
-      { connectionString: azurite.getConnectionString(), containerName: nextContainer() },
+    const store = makeBlobAudioStore(
+      { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix() },
       systemClock,
     );
     const audio = {
@@ -54,6 +54,6 @@ describe("Blob audio store not told it's talking to the emulator", () => {
 
     expect(new URL(slot.url).searchParams.get("spr")).toBe("https");
     expect(await upload(slot, new Uint8Array([1, 2, 3]))).toBe("refused");
-    expect(await store.has(audio)).toBe(false);
+    expect(await store.inspect(audio)).toBeUndefined();
   });
 });

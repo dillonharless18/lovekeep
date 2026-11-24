@@ -1,6 +1,7 @@
 import { HouseholdId, MemberId, TopicId, type TopicView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { recordingVersion } from "../testing/recording";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -109,7 +110,7 @@ describe("Topics", () => {
     await add(sam, "Alex's birthday surprise", true);
     const started = await meetings.startUnscheduledMeetingFor(sam);
     if (!started.ok) throw new Error(started.error);
-    await meetingsRepository.markUploaded(alexAndSam.id, started.value.meeting.id);
+    await meetingsRepository.markUploaded(alexAndSam.id, started.value.meeting.id, recordingVersion);
     clock.set(afterTheStart);
 
     await add(sam, "Anniversary trip", true);

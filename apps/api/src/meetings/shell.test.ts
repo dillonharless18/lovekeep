@@ -2,13 +2,14 @@ import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
-import { recording } from "../testing/recording";
+import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
+import { MAX_AUDIO_BYTES } from "./core";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -152,7 +153,7 @@ describe("recordConsentFor", () => {
   it("refuses Consent for a Meeting that's no longer in progress, and leaves it without one", async () => {
     const { meetings, meetingsRepository } = setUp();
     const meetingId = await startedMeetingId(meetings, alex);
-    await meetingsRepository.markUploaded(alexAndSam.id, meetingId);
+    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion);
 
     expect(await meetings.recordConsentFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.consent).toBeUndefined();
@@ -223,6 +224,21 @@ describe("requestUploadSlotFor", () => {
     expect(await meetings.requestUploadSlotFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
   });
 
+  it("refuses a slot once the Household has started more than five Meetings in a day", async () => {
+    const { meetings, audioStore, clock } = setUp();
+    for (const minutes of [0, 30, 60, 90, 120]) {
+      clock.set(new Date(now.getTime() + minutes * 60_000));
+      const meetingId = await consentedMeetingId(meetings, alex);
+      await uploadAudio(meetings, audioStore, meetingId);
+      await meetings.confirmUploadFor(alex, meetingId);
+    }
+    const sixth = await consentedMeetingId(meetings, alex);
+
+    expect(await meetings.requestUploadSlotFor(alex, sixth)).toEqual({ ok: false, error: "too-many-meetings-today" });
+    clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
+    expect((await meetings.requestUploadSlotFor(alex, sixth)).ok).toBe(true);
+  });
+
   it("refuses a slot once the Meeting is uploaded", async () => {
     const { meetings, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
@@ -250,6 +266,33 @@ describe("confirmUploadFor", () => {
     expect(confirmed).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "uploaded" }) });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
     expect(await meetingsRepository.inProgressFor(alexAndSam.id)).toBeUndefined();
+  });
+
+  it("keeps the confirmed audio's version, so a later upload through an earlier slot can't pass for it", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const earlier = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!earlier.ok) throw new Error(earlier.error);
+    await uploadAudio(meetings, audioStore, meetingId);
+    await meetings.confirmUploadFor(alex, meetingId);
+    const audio = { householdId: alexAndSam.id, meetingId };
+    const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
+
+    expect(confirmedVersion).toBe((await audioStore.inspect(audio))?.version);
+    audioStore.receive(earlier.value, new Uint8Array([0x00]));
+    expect(await audioStore.get(audio, confirmedVersion)).toBeUndefined();
+  });
+
+  it("refuses audio over the cap, and takes it out of the Audio store", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-too-large" });
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
   });
 
   it("answers the same when the upload is confirmed again", async () => {
