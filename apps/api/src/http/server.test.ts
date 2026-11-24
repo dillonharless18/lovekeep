@@ -25,6 +25,8 @@ import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { MAX_AUDIO_BYTES } from "../meetings/core";
 import { recording, recordingVersion } from "../testing/recording";
+import type { Household } from "../households/core";
+import { alexAndSam as alexAndSamFixture, jordanMember } from "../testing/households";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
@@ -1514,6 +1516,38 @@ describe("PUT /meetings/:id/upload", () => {
     expect(slot.statusCode).toBe(409);
     expect(slot.json()).toEqual({ error: "meeting-not-in-progress" });
     expect(next.statusCode).toBe(201);
+  });
+
+  it("returns 409 consent-missing for a Meeting without Consent", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "consent-missing" });
+  });
+
+  it("returns 403 not-recording-member to another linked Member, for the slot and the confirm", async () => {
+    const [alexMember] = alexAndSamFixture.members;
+    const alexAndJordan: Household = { ...alexAndSamFixture, members: [alexMember, jordanMember] };
+    const test = makeTestServer({ householdsRepository: makeFakeHouseholdsRepository([alexAndJordan]) });
+    const alex = await test.signIn("alex-apple-token");
+    const jordan = await test.signIn("jordan-apple-token");
+    const meeting = await consentedMeeting(test.server, alex);
+    const slot = UploadSlotView.parse(
+      (await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: alex })).json(),
+    );
+    test.audioStore.receive(slot, recording);
+
+    const jordansSlot = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: jordan });
+    const jordansConfirm = await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: jordan });
+
+    expect(jordansSlot.statusCode).toBe(403);
+    expect(jordansSlot.json()).toEqual({ error: "not-recording-member" });
+    expect(jordansConfirm.statusCode).toBe(403);
+    expect(jordansConfirm.json()).toEqual({ error: "not-recording-member" });
+    expect((await test.meetingsRepository.find(alexAndJordan.id, meeting.id))?.status).toBe("in-progress");
   });
 
   it("returns 409 audio-not-uploaded before the audio reaches the Audio store", async () => {
