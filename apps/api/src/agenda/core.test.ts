@@ -56,7 +56,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [daycare, weekendAway],
-      inProgress: undefined,
+      latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -80,7 +80,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
-      inProgress: undefined,
+      latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -101,7 +101,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [weekendAway, addedDuring],
-      inProgress,
+      latestMeeting: inProgress,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -114,7 +114,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
-      inProgress,
+      latestMeeting: inProgress,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -129,11 +129,29 @@ describe("buildAgenda", () => {
     ]);
   });
 
+  it("previews the next scheduled Meeting once the last is over, still showing the Private Topics it revealed", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: inbox,
+      latestMeeting: { ...inProgress, status: "uploaded" },
+      recurrence: sundayEvenings,
+      timeZone: newYork,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toEqual({
+      kind: "scheduled",
+      startsAt: "2026-11-23T00:00:00.000Z",
+      timeZone: "America/New_York",
+    });
+    expect(newTopicTexts(agenda)).toContain("Alex's birthday surprise");
+  });
+
   it("previews an unscheduled next Meeting without a Meeting Schedule", () => {
     const agenda = buildAgenda({
       member: sam,
       topics: inbox,
-      inProgress: undefined,
+      latestMeeting: undefined,
       recurrence: undefined,
       timeZone: newYork,
       now: fridayMorning,
@@ -147,7 +165,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [],
-      inProgress: undefined,
+      latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: "Europe/London",
       now: fridayMorning,
@@ -169,7 +187,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [],
-      inProgress: undefined,
+      latestMeeting: undefined,
       recurrence: skipped,
       timeZone: newYork,
       now: fridayMorning,

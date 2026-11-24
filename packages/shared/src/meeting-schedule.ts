@@ -117,9 +117,12 @@ export const ConsentView = z.object({
 });
 export type ConsentView = z.infer<typeof ConsentView>;
 
+export const MeetingStatus = z.enum(["in-progress", "uploaded"]);
+export type MeetingStatus = z.infer<typeof MeetingStatus>;
+
 export const MeetingView = z.object({
   id: MeetingId,
-  status: z.enum(["in-progress"]),
+  status: MeetingStatus,
   startedAt: z.iso.datetime(),
   consent: ConsentView.nullable(),
 });
@@ -127,5 +130,5 @@ export type MeetingView = z.infer<typeof MeetingView>;
 
 export type MeetingErrors = {
   readonly start: "household-not-set-up";
-  readonly recordConsent: "household-not-set-up" | "meeting-not-found";
+  readonly recordConsent: "household-not-set-up" | "meeting-not-found" | "meeting-not-in-progress";
 };

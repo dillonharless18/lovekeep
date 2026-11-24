@@ -9,6 +9,7 @@ import {
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
+  type ConsentRecording,
   type Meeting,
   type MeetingStart,
 } from "./core";
@@ -31,6 +32,14 @@ const startedAs = ({ kind, meeting }: MeetingStart): StartedMeeting => ({
   joined: kind === "join",
 });
 
+const consentAnswer = (
+  meeting: Meeting,
+  recording: ConsentRecording,
+): Result<MeetingView, MeetingErrors["recordConsent"]> =>
+  recording.kind === "not-in-progress"
+    ? err("meeting-not-in-progress")
+    : ok(toMeetingView({ ...meeting, consent: recording.consent }));
+
 export const makeMeetings = (deps: MeetingsDeps) => {
   const { householdsRepository, meetingsRepository, idGenerator, clock } = deps;
 
@@ -42,9 +51,9 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       now: clock.now(),
     });
 
-  const consentedMeeting = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
+  const storedMeeting = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
     const meeting = await meetingsRepository.find(householdId, meetingId);
-    if (!meeting?.consent) throw new Error("Consent was recorded, then wasn't");
+    if (!meeting) throw new Error("A Meeting was stored, then wasn't");
     return meeting;
   };
 
@@ -74,17 +83,19 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const meeting = await meetingsRepository.find(household.id, meetingId);
       if (!meeting) return err("meeting-not-found");
 
-      const recording = recordConsent({
-        meeting,
-        members: household.members,
-        recordingMemberId: linkedMemberOf(household, identity),
-        now: clock.now(),
-      });
-      if (recording.kind === "already-recorded") return ok(toMeetingView(meeting));
-      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
-      if (added.ok) return ok(toMeetingView({ ...meeting, consent: recording.consent }));
+      const recordingMemberId = linkedMemberOf(household, identity);
+      const decideConsent = (current: Meeting) =>
+        recordConsent({ meeting: current, members: household.members, recordingMemberId, now: clock.now() });
 
-      return ok(toMeetingView(await consentedMeeting(household.id, meeting.id)));
+      const recording = decideConsent(meeting);
+      if (recording.kind !== "record") return consentAnswer(meeting, recording);
+      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
+      if (added.ok) return consentAnswer(meeting, recording);
+
+      const reloaded = await storedMeeting(household.id, meeting.id);
+      const afterConflict = decideConsent(reloaded);
+      if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
+      return consentAnswer(reloaded, afterConflict);
     },
 
     householdData: {

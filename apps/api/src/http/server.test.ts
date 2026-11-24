@@ -1351,6 +1351,18 @@ describe("PUT /meetings/:id/consent", () => {
     });
   });
 
+  it("returns 409 meeting-not-in-progress for a Meeting that's over, and leaves it without Consent", async () => {
+    const { server, headers, householdId, meetingsRepository } = await alexAndSamSignedIn();
+    const meeting = await startedMeeting(server, headers);
+    await meetingsRepository.markUploaded(householdId, meeting.id);
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "meeting-not-in-progress" });
+    expect((await meetingsRepository.find(householdId, meeting.id))?.consent).toBeUndefined();
+  });
+
   it("returns 404 meeting-not-found for another Household's Meeting, and leaves it without Consent", async () => {
     const { server, headers, signIn } = await alexAndSamSignedIn();
     const jordan = await signIn("jordan-apple-token");

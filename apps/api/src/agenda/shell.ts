@@ -11,7 +11,7 @@ import { buildAgenda } from "./core";
 export type AgendaDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: Pick<TopicsRepository, "topicsOf">;
-  readonly meetingsRepository: Pick<MeetingsRepository, "inProgressFor">;
+  readonly meetingsRepository: Pick<MeetingsRepository, "latestFor">;
   readonly meetingSchedulesRepository: Pick<MeetingSchedulesRepository, "find">;
   readonly clock: Clock;
 };
@@ -21,16 +21,16 @@ export const makeAgenda = (deps: AgendaDeps) => ({
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const member = linkedMemberOf(household, identity);
-    const [topics, inProgress, schedule] = await Promise.all([
+    const [topics, latestMeeting, schedule] = await Promise.all([
       deps.topicsRepository.topicsOf(household.id),
-      deps.meetingsRepository.inProgressFor(household.id),
+      deps.meetingsRepository.latestFor(household.id),
       deps.meetingSchedulesRepository.find(household.id),
     ]);
     return ok(
       buildAgenda({
         member,
         topics,
-        inProgress,
+        latestMeeting,
         recurrence: schedule?.recurrence,
         timeZone: household.timeZone,
         now: deps.clock.now(),

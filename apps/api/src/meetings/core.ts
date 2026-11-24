@@ -1,4 +1,12 @@
-import type { ConsentView, HouseholdId, JsonValue, MeetingId, MeetingView, MemberId } from "@kin/shared";
+import type {
+  ConsentView,
+  HouseholdId,
+  JsonValue,
+  MeetingId,
+  MeetingStatus,
+  MeetingView,
+  MemberId,
+} from "@kin/shared";
 
 export type ConsentingMember = {
   readonly id: MemberId;
@@ -14,7 +22,7 @@ export type Consent = {
 export type Meeting = {
   readonly id: MeetingId;
   readonly householdId: HouseholdId;
-  readonly status: "in-progress";
+  readonly status: MeetingStatus;
   readonly startedAt: Date;
   readonly consent?: Consent;
 };
@@ -38,24 +46,26 @@ export const startUnscheduledMeeting = (input: {
 
 export type ConsentRecording =
   | { readonly kind: "record"; readonly consent: Consent }
-  | { readonly kind: "already-recorded"; readonly consent: Consent };
+  | { readonly kind: "already-recorded"; readonly consent: Consent }
+  | { readonly kind: "not-in-progress" };
 
 export const recordConsent = (input: {
   readonly meeting: Meeting;
   readonly members: readonly ConsentingMember[];
   readonly recordingMemberId: MemberId;
   readonly now: Date;
-}): ConsentRecording =>
-  input.meeting.consent
-    ? { kind: "already-recorded", consent: input.meeting.consent }
-    : {
-        kind: "record",
-        consent: {
-          givenAt: input.now,
-          recordingMemberId: input.recordingMemberId,
-          members: input.members.map(({ id, name }) => ({ id, name })),
-        },
-      };
+}): ConsentRecording => {
+  if (input.meeting.consent) return { kind: "already-recorded", consent: input.meeting.consent };
+  if (input.meeting.status !== "in-progress") return { kind: "not-in-progress" };
+  return {
+    kind: "record",
+    consent: {
+      givenAt: input.now,
+      recordingMemberId: input.recordingMemberId,
+      members: input.members.map(({ id, name }) => ({ id, name })),
+    },
+  };
+};
 
 export const toConsentView = (consent: Consent): ConsentView => ({
   givenAt: consent.givenAt.toISOString(),

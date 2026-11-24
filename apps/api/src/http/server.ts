@@ -29,6 +29,7 @@ import {
   type HouseholdErrors,
   type ImportantDateErrors,
   type TopicErrors,
+  type MeetingErrors,
   type MeetingScheduleErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
@@ -95,6 +96,12 @@ const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccur
 const OccurrenceParams = z.object({ occurrence: LocalDate });
 
 const MeetingParams = z.object({ id: MeetingId });
+
+const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "meeting-not-in-progress": 409,
+};
 
 const importantDateStatus: Readonly<
   Record<ImportantDateErrors[keyof ImportantDateErrors], number>
@@ -297,7 +304,7 @@ export const buildServer = (
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id);
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(recordConsentStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 
