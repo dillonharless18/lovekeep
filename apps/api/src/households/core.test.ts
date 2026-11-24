@@ -12,6 +12,7 @@ import {
 } from "./core";
 
 const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
+const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
 
 const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -180,7 +181,6 @@ describe("updateHousehold", () => {
 });
 
 describe("updateHousehold, when the partner is linked too", () => {
-  const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
   const bothLinked: Household = {
     ...alexAndSam,
     members: [
@@ -253,7 +253,6 @@ describe("updateHousehold's time zone", () => {
 
 describe("toHouseholdView", () => {
   it("marks the Member the viewer is linked to as you, wherever they sit", () => {
-    const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
     const allLinked: Household = {
       id: householdId,
       language: "en",
