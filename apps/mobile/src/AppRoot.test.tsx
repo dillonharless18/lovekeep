@@ -1010,6 +1010,20 @@ describe("the Agenda preview", () => {
 
     expect(await screen.findByText(/No meeting is scheduled/)).toBeOnTheScreen();
     expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
+    expect(screen.getByText("No important dates in the next four weeks.")).toBeOnTheScreen();
+  });
+
+  it("brings up the important dates coming up soon", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 11, day: 20, leadTimeDays: 14, year: 2019 });
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByText("Wedding")).toBeOnTheScreen();
+    expect(screen.getByText("Anniversary · Friday, November 20")).toBeOnTheScreen();
+    expect(screen.queryByText("Mom")).not.toBeOnTheScreen();
   });
 
   it("previews the Meeting under way once it has started", async () => {

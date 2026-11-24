@@ -1,11 +1,14 @@
 import {
   nextMeeting,
+  todayFor,
+  upcomingImportantDates,
   type AgendaMeeting,
   type AgendaView,
   type MeetingRecurrence,
   type MemberId,
   type TimeZone,
 } from "@kin/shared";
+import { toImportantDateView, type ImportantDate } from "../important-dates/core";
 import type { Meeting } from "../meetings/core";
 import { toTopicInbox, topicViewer, type Topic } from "../topics/core";
 
@@ -26,16 +29,23 @@ const agendaMeeting = (
 export const buildAgenda = (input: {
   readonly member: MemberId;
   readonly topics: readonly Topic[];
+  readonly importantDates: readonly ImportantDate[];
   readonly latestMeeting: Meeting | undefined;
   readonly recurrence: MeetingRecurrence | undefined;
   readonly timeZone: TimeZone;
   readonly now: Date;
 }): AgendaView => {
-  const { member, topics, latestMeeting, recurrence, timeZone, now } = input;
+  const { member, topics, importantDates, latestMeeting, recurrence, timeZone, now } = input;
   return {
     meeting: agendaMeeting(latestMeeting, recurrence, timeZone, now),
     sections: [
       { kind: "new-topics", topics: toTopicInbox(topics, topicViewer(member, latestMeeting)).topics },
+      {
+        kind: "important-dates",
+        importantDates: upcomingImportantDates(importantDates, todayFor({ timeZone }, now)).map(
+          ({ importantDate, on }) => ({ importantDate: toImportantDateView(importantDate), on }),
+        ),
+      },
     ],
   };
 };

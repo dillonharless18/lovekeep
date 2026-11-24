@@ -443,7 +443,10 @@ export const describeKinApi = (
           ok: true,
           value: {
             meeting: { kind: "scheduled", startsAt: saved.schedule.upcoming[0]?.startsAt, timeZone: "America/New_York" },
-            sections: [{ kind: "new-topics", topics: [added.ok && added.value] }],
+            sections: [
+              { kind: "new-topics", topics: [added.ok && added.value] },
+              { kind: "important-dates", importantDates: [] },
+            ],
           },
         });
       });

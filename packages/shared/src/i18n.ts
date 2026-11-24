@@ -155,6 +155,9 @@ export const translations = {
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
       privateHintBefore: "Your private topics appear here once your meeting starts.",
+      importantDates: "Coming up",
+      noImportantDates: "No important dates in the next four weeks.",
+      importantDateOn: "{{kind}} · {{day}}",
     },
     consent: {
       title: "Are you both OK recording?",

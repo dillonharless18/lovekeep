@@ -5,9 +5,11 @@ import { useHousehold, useSession } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 import {
   agendaMeetingLine,
+  importantDatesComingUp,
   privateTopicsHint,
   screenAfterLoading,
   topicsToPreview,
+  whenItComesUp,
   type AgendaScreen as AgendaScreenState,
 } from "./core";
 
@@ -51,6 +53,7 @@ export const AgendaScreen = () => {
   const meetingLine = agendaMeetingLine(agenda.meeting, language);
   const newTopics = topicsToPreview(agenda);
   const hint = privateTopicsHint(agenda);
+  const comingUp = importantDatesComingUp(agenda);
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
@@ -70,6 +73,17 @@ export const AgendaScreen = () => {
         </View>
       ))}
       {hint && <Text style={ui.hint}>{t(hint)}</Text>}
+
+      <Text accessibilityRole="header" style={ui.heading}>
+        {t("agenda.importantDates")}
+      </Text>
+      {comingUp.length === 0 && <Text style={ui.hint}>{t("agenda.noImportantDates")}</Text>}
+      {comingUp.map((upcoming) => (
+        <View key={upcoming.importantDate.id} style={ui.listRow}>
+          <Text style={ui.body}>{upcoming.importantDate.title}</Text>
+          <Text style={ui.hint}>{whenItComesUp(upcoming, language, t)}</Text>
+        </View>
+      ))}
     </ScrollView>
   );
 };

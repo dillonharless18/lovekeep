@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ImportantDateView } from "./important-dates";
+import { LocalDate } from "./meeting-schedule";
 import { TimeZone } from "./time-zones";
 import { TopicView } from "./topics";
 
@@ -9,8 +11,12 @@ export const AgendaMeeting = z.discriminatedUnion("kind", [
 ]);
 export type AgendaMeeting = z.infer<typeof AgendaMeeting>;
 
+export const UpcomingImportantDate = z.object({ importantDate: ImportantDateView, on: LocalDate });
+export type UpcomingImportantDate = z.infer<typeof UpcomingImportantDate>;
+
 export const AgendaSection = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("new-topics"), topics: z.array(TopicView).readonly() }),
+  z.object({ kind: z.literal("important-dates"), importantDates: z.array(UpcomingImportantDate).readonly() }),
 ]);
 export type AgendaSection = z.infer<typeof AgendaSection>;
 

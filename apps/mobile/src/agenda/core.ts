@@ -1,11 +1,13 @@
 import {
   formatDateTime,
+  formatWeekdayAndDay,
   type AgendaErrors,
   type AgendaMeeting,
   type AgendaView,
   type Language,
   type Result,
   type TopicView,
+  type UpcomingImportantDate,
 } from "@kin/shared";
 import type { RequestFailure } from "../session/core";
 
@@ -57,3 +59,14 @@ export const topicsToPreview = (agenda: AgendaView): readonly TopicView[] =>
 
 export const privateTopicsHint = (agenda: AgendaView): "agenda.privateHintBefore" | undefined =>
   meetingInProgress(agenda) ? undefined : "agenda.privateHintBefore";
+
+export const importantDatesComingUp = (agenda: AgendaView): readonly UpcomingImportantDate[] =>
+  agenda.sections.flatMap((section) => (section.kind === "important-dates" ? section.importantDates : []));
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+export const whenItComesUp = ({ importantDate, on }: UpcomingImportantDate, language: Language, t: Translate) =>
+  t("agenda.importantDateOn", {
+    kind: t(`importantDates.kinds.${importantDate.kind}`),
+    day: formatWeekdayAndDay(on, language),
+  });
