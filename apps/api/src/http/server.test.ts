@@ -1453,6 +1453,65 @@ const consentedMeeting = async (server: TestServer, headers: { readonly authoriz
   return meeting;
 };
 
+const uploadedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  const meeting = await consentedMeeting(test.server, test.headers);
+  const slot = UploadSlotView.parse(
+    (await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: test.headers })).json(),
+  );
+  test.audioStore.receive(slot, recording);
+  return meeting;
+};
+
+describe("GET /meetings/:id", () => {
+  it("tells the Meeting's status, uploaded once the upload is confirmed", async () => {
+    const test = await alexAndSamSignedIn();
+    const { server, headers } = test;
+    const meeting = await uploadedMeeting(test);
+    const before = await server.inject({ method: "GET", url: `/meetings/${meeting.id}`, headers });
+    await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
+
+    const after = await server.inject({ method: "GET", url: `/meetings/${meeting.id}`, headers });
+
+    expect(before.statusCode).toBe(200);
+    expect(MeetingView.parse(before.json())).toMatchObject({ id: meeting.id, status: "in-progress" });
+    expect(MeetingView.parse(after.json())).toMatchObject({ id: meeting.id, status: "uploaded" });
+  });
+
+  it("returns 404 meeting-not-found for another Household's Meeting", async () => {
+    const { server, headers, signIn } = await alexAndSamSignedIn();
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, jordan, jordanAndRiley);
+    const jordansMeeting = await consentedMeeting(server, jordan);
+
+    const response = await server.inject({ method: "GET", url: `/meetings/${jordansMeeting.id}`, headers });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "meeting-not-found" });
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/meetings/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      headers: await signIn("alex-apple-token"),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it("returns 400 for an id that isn't a Meeting's", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "GET", url: "/meetings/this-one", headers });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
 describe("POST /meetings/:id/upload-slot", () => {
   it("hands out a fifteen-minute slot through which the audio reaches the Audio store", async () => {
     const { server, headers, householdId, audioStore } = await alexAndSamSignedIn();
@@ -1489,6 +1548,21 @@ describe("POST /meetings/:id/upload-slot", () => {
     expect(response.json()).toEqual({ error: "meeting-not-found" });
   });
 
+  it("returns 429 too-many-meetings-today once the Household has started more than five Meetings in a day", async () => {
+    const test = await alexAndSamSignedIn();
+    const { server, headers } = test;
+    for (let started = 0; started < 5; started += 1) {
+      const meeting = await uploadedMeeting(test);
+      await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
+    }
+    const sixth = await consentedMeeting(server, headers);
+
+    const response = await server.inject({ method: "POST", url: `/meetings/${sixth.id}/upload-slot`, headers });
+
+    expect(response.statusCode).toBe(429);
+    expect(response.json()).toEqual({ error: "too-many-meetings-today" });
+  });
+
   it("returns 400 for an id that isn't a Meeting's", async () => {
     const { server, headers } = await alexAndSamSignedIn();
 
@@ -1500,19 +1574,11 @@ describe("POST /meetings/:id/upload-slot", () => {
 });
 
 describe("PUT /meetings/:id/upload", () => {
-  const uploaded = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
-    const meeting = await consentedMeeting(test.server, test.headers);
-    const slot = UploadSlotView.parse(
-      (await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: test.headers })).json(),
-    );
-    test.audioStore.receive(slot, recording);
-    return meeting;
-  };
 
   it("marks the Meeting uploaded, refuses it another slot, and lets the next Meeting start", async () => {
     const test = await alexAndSamSignedIn();
     const { server, headers } = test;
-    const meeting = await uploaded(test);
+    const meeting = await uploadedMeeting(test);
 
     const confirmed = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
     const again = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
@@ -1585,7 +1651,7 @@ describe("PUT /meetings/:id/upload", () => {
 
   it("deletes the audio with the Household", async () => {
     const test = await alexAndSamSignedIn();
-    const meeting = await uploaded(test);
+    const meeting = await uploadedMeeting(test);
 
     await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
 

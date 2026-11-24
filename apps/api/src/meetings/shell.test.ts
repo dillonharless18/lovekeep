@@ -341,3 +341,35 @@ describe("confirmUploadFor", () => {
     expect(await meetings.confirmUploadFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
   });
 });
+
+describe("meetingFor", () => {
+  it("tells the Meeting's status, in progress until its upload is confirmed", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const before = await meetings.meetingFor(alex, meetingId);
+    await uploadAudio(meetings, audioStore, meetingId);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(before).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "in-progress" }) });
+    expect(await meetings.meetingFor(alex, meetingId)).toEqual({
+      ok: true,
+      value: expect.objectContaining({ id: meetingId, status: "uploaded" }),
+    });
+  });
+
+  it("refuses another Household's Meeting as not found", async () => {
+    const { meetings } = setUp([alexAndSam, jordanAndRiley]);
+    const jordansMeetingId = await startedMeetingId(meetings, jordan);
+
+    expect(await meetings.meetingFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+  });
+
+  it("refuses before the Household is set up", async () => {
+    const { meetings } = setUp([]);
+
+    expect(await meetings.meetingFor(alex, MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"))).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+  });
+});

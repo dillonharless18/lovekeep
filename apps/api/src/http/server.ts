@@ -318,6 +318,15 @@ export const buildServer = (
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
 
+    signedIn.get("/meetings/:id", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.meetingFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return MeetingView.parse(result.value);
+    });
+
     signedIn.put("/meetings/:id/consent", async (request, reply) => {
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });

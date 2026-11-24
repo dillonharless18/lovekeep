@@ -148,6 +148,7 @@ export type RecordingMemberError = "consent-missing" | "not-recording-member";
 
 export type MeetingErrors = {
   readonly start: "household-not-set-up";
+  readonly get: MeetingLookupError;
   readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
   readonly requestUploadSlot:
     | MeetingLookupError

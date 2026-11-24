@@ -119,7 +119,7 @@ export const decideUploadConfirmation = (input: {
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.status !== "in-progress") return { kind: "already-uploaded" };
-  if (!stored) return { kind: "refused", reason: "audio-not-uploaded" };
+  if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   return {
     kind: "mark-uploaded",
