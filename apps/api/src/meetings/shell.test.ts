@@ -295,6 +295,20 @@ describe("confirmUploadFor", () => {
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
   });
 
+  it("answers both of two confirms at once with the uploaded Meeting", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    const [one, other] = await Promise.all([
+      meetings.confirmUploadFor(alex, meetingId),
+      meetings.confirmUploadFor(alex, meetingId),
+    ]);
+
+    expect(one).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "uploaded" }) });
+    expect(other).toEqual(one);
+  });
+
   it("answers the same when the upload is confirmed again", async () => {
     const { meetings, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
