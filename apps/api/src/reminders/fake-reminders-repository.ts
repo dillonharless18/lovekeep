@@ -31,6 +31,11 @@ export const makeFakeRemindersRepository = () => {
     cancelStartingWith: async (householdId, keyPrefix) => {
       without((held) => held.householdId === householdId && held.key.startsWith(keyPrefix));
     },
+    deleteStartingWith: async (householdId, keyPrefix) => {
+      const isUnder = (held: Reminder) => held.householdId === householdId && held.key.startsWith(keyPrefix);
+      without(isUnder);
+      sent = sent.filter((each) => !isUnder(each));
+    },
     pendingStartingWith: async (householdId, keyPrefix) =>
       soonestFirst(reminders.filter((held) => held.householdId === householdId && held.key.startsWith(keyPrefix))),
     pending: async (dueBy, limit) => {
@@ -62,6 +67,10 @@ export const makeFakeRemindersRepository = () => {
     nextPendingWaitsFor: (gate: Promise<unknown>) => {
       nextPendingGate = gate;
     },
+    keysHeldStartingWith: (householdId: HouseholdId, keyPrefix: string): readonly string[] =>
+      [...reminders, ...sent]
+        .filter((held) => held.householdId === householdId && held.key.startsWith(keyPrefix))
+        .map((held) => held.key),
     nextSaveWaitsFor: (gate: Promise<unknown>) => {
       nextSaveGate = gate;
     },

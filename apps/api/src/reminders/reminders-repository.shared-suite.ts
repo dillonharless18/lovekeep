@@ -155,6 +155,26 @@ export const describeRemindersRepository = (
         expect(await repository.take([once.id, later.id])).toEqual([]);
       });
 
+      it("is left alone by cancelling its key, and left out of pending reminders and the Households holding it", async () => {
+        const repository = await sentOnce();
+
+        await repository.cancel(alexAndSam.id, once.key);
+        await saved(repository, once);
+
+        expect(await repository.pendingStartingWith(alexAndSam.id, "meeting:")).toEqual([]);
+        expect(await repository.householdsHolding(once.key)).toEqual(new Set());
+      });
+
+      it("goes with every reminder under its prefix when they are deleted, and nothing else does", async () => {
+        const repository = await sentOnce();
+        await saved(repository, later, jordansAndRileys);
+
+        await repository.deleteStartingWith(alexAndSam.id, "meeting:");
+        await saved(repository, once);
+
+        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, once]);
+      });
+
       it("can be saved again once forgotten, or once its Household's reminders are deleted", async () => {
         const forgotten = await sentOnce();
         await forgotten.forgetSent(new Date(sendsOnceUntil.getTime() - 1));

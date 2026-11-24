@@ -58,6 +58,9 @@ export const makeReminders = (deps: RemindersDeps) => {
     cancelStartingWith: (household: Household, keyPrefix: string) =>
       remindersRepository.cancelStartingWith(household.id, keyPrefix),
 
+    deleteStartingWith: (household: Household, keyPrefix: string) =>
+      remindersRepository.deleteStartingWith(household.id, keyPrefix),
+
     pendingStartingWith: (household: Household, keyPrefix: string) =>
       remindersRepository.pendingStartingWith(household.id, keyPrefix),
 

@@ -96,6 +96,7 @@ export const householdReminderFor = (input: {
   memberIds: input.household.members.map((member) => member.id),
   dueAt: input.request.dueAt,
   notification: input.request.notification,
+  ...(input.request.sendsOnceUntil ? { sendsOnceUntil: input.request.sendsOnceUntil } : {}),
 });
 
 export const remindersDue = (reminders: readonly Reminder[], now: Date): ReminderDispatch => {

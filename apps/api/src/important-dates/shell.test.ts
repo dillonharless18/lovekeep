@@ -15,6 +15,7 @@ import {
   samId,
 } from "../testing/households";
 import { makeFakeImportantDatesRepository } from "./fake-important-dates-repository";
+import { importantDateReminderKeyPrefix } from "./core";
 import { makeImportantDates } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
@@ -378,6 +379,16 @@ describe("ImportantDate reminders", () => {
 
       expect(pushNotifier.inboxOf(alexId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(1);
     });
+  });
+
+  it("leaves nothing under a removed date's prefix, not even a reminder already sent", async () => {
+    const { importantDates, add, dispatchAt, remindersRepository } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await dispatchAt(twoWeeksBeforeMomsBirthday);
+
+    await importantDates.removeImportantDateFor(sam, mom.id);
+
+    expect(remindersRepository.keysHeldStartingWith(alexAndSam.id, importantDateReminderKeyPrefix(mom.id))).toEqual([]);
   });
 
   it("leaves no reminders for a date removed while an edit was scheduling them", async () => {

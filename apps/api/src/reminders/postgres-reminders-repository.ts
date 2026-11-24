@@ -73,6 +73,14 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       .execute();
   },
 
+  deleteStartingWith: async (householdId, keyPrefix) => {
+    await db
+      .deleteFrom("reminders")
+      .where("household_id", "=", householdId)
+      .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+      .execute();
+  },
+
   pendingStartingWith: async (householdId, keyPrefix) =>
     (
       await db

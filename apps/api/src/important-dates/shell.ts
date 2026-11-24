@@ -37,7 +37,7 @@ import type { ImportantDatesRepository } from "./ports";
 export type ImportantDatesDeps = {
   readonly households: Pick<HouseholdsRepository, "findByIdentity">;
   readonly importantDatesRepository: ImportantDatesRepository;
-  readonly reminders: Pick<Reminders, "schedule" | "cancelStartingWith" | "pendingStartingWith">;
+  readonly reminders: Pick<Reminders, "schedule" | "cancelStartingWith" | "deleteStartingWith" | "pendingStartingWith">;
   readonly idGenerator: Pick<IdGenerator, "newImportantDateId">;
   readonly clock: Clock;
 };
@@ -142,9 +142,9 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
       const removed = removeImportantDate(loaded.importantDates, id);
       if (!removed.ok) return removed;
       const keyPrefix = importantDateReminderKeyPrefix(removed.value.id);
-      await deps.reminders.cancelStartingWith(loaded.household, keyPrefix);
+      await deps.reminders.deleteStartingWith(loaded.household, keyPrefix);
       const outcome = await repository.remove(loaded.household.id, removed.value.id);
-      await deps.reminders.cancelStartingWith(loaded.household, keyPrefix);
+      await deps.reminders.deleteStartingWith(loaded.household, keyPrefix);
       return afterImportantDateRemoved(outcome);
     },
 
