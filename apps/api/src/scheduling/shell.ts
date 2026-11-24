@@ -90,7 +90,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     const outcome = await reserveThenSend(sender, plan, now);
     const { schedule, delivery } = afterInvitesSent({ household, existing, recurrence, plan, outcome });
     const saved = await meetingSchedulesRepository.save(schedule);
-    const reminded = saved.ok ? await remindBeforeNextMeeting(household, recurrence, now) : saved;
+    const reminded = saved.ok ? await remindBeforeNextMeeting(household, recurrence, clock.now()) : saved;
     if (reminded.ok) {
       return ok({ schedule: toMeetingScheduleView(recurrence, household.timeZone, now), invites: delivery });
     }

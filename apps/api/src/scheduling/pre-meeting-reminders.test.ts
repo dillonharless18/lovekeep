@@ -68,7 +68,7 @@ const setUp = (
     clock.set(new Date(time));
     await reminders.dispatchDue();
   };
-  return { scheduling, topics, clock, calendars, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
+  return { scheduling, reminders, topics, clock, calendars, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
 };
 
 describe("the pre-meeting reminder", () => {
@@ -140,6 +140,51 @@ describe("the pre-meeting reminder", () => {
 
     clock.set(new Date("2026-11-24T23:30:20Z"));
     await scheduling.changeOccurrenceFor(alex, "2026-12-01", { kind: "move", date: "2026-12-02", time: "19:00" });
+    await dispatchAt("2026-11-24T23:30:30Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("is sent once when a dispatch runs while a schedule write is sending its invites", async () => {
+    let duringTheSend: (() => Promise<void>) | undefined;
+    const { scheduling, reminders, clock, pushNotifier, dispatchAt } = setUp((calendars) => ({
+      send: async (invite) => {
+        await duringTheSend?.();
+        return calendars.send(invite);
+      },
+    }));
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    clock.set(new Date("2026-11-24T23:29:58Z"));
+    duringTheSend = async () => {
+      duringTheSend = undefined;
+      clock.set(new Date("2026-11-24T23:30:05Z"));
+      await reminders.dispatchDue();
+    };
+
+    await scheduling.changeOccurrenceFor(alex, "2026-12-08", { kind: "skip" });
+    await dispatchAt("2026-11-24T23:31:00Z");
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("still goes out for a Meeting skipped after its reminder's time and before it is sent", async () => {
+    const { scheduling, clock, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    clock.set(new Date("2026-11-24T23:30:20Z"));
+    await scheduling.changeOccurrenceFor(alex, "2026-11-24", { kind: "skip" });
+    await dispatchAt("2026-11-24T23:30:30Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("still goes out at the old time for a Meeting moved after its reminder's time and before it is sent", async () => {
+    const { scheduling, clock, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    clock.set(new Date("2026-11-24T23:30:20Z"));
+    await scheduling.changeOccurrenceFor(alex, "2026-11-24", { kind: "move", date: "2026-11-24", time: "21:00" });
     await dispatchAt("2026-11-24T23:30:30Z");
 
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
