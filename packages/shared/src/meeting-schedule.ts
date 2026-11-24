@@ -136,6 +136,13 @@ export const UploadSlotView = z.object({
 });
 export type UploadSlotView = z.infer<typeof UploadSlotView>;
 
+const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
+export const RECORDING_BITS_PER_SECOND = 128_000;
+const CONTAINER_HEADROOM = 1.25;
+export const MAX_AUDIO_BYTES = Math.ceil(
+  ((LONGEST_MEETING_SECONDS * RECORDING_BITS_PER_SECOND) / 8) * CONTAINER_HEADROOM,
+);
+
 export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
 export type RecordingMemberError = "consent-missing" | "not-recording-member";
 

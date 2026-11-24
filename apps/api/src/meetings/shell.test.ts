@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
@@ -9,7 +9,6 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
-import { MAX_AUDIO_BYTES } from "./core";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");

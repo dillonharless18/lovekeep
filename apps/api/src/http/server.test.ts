@@ -8,6 +8,7 @@ import {
   ImportantDateId,
   ImportantDateList,
   ImportantDateView,
+  MAX_AUDIO_BYTES,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_TOPICS,
   MeetingScheduleSaved,
@@ -23,7 +24,6 @@ import {
 } from "@kin/shared";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
-import { MAX_AUDIO_BYTES } from "../meetings/core";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
 import { alexAndSam as alexAndSamFixture, jordanMember } from "../testing/households";

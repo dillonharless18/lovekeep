@@ -1,12 +1,13 @@
-import type {
-  ConsentView,
-  HouseholdId,
-  JsonValue,
-  MeetingId,
-  MeetingStatus,
-  MeetingView,
-  MemberId,
-  RecordingMemberError,
+import {
+  MAX_AUDIO_BYTES,
+  type ConsentView,
+  type HouseholdId,
+  type JsonValue,
+  type MeetingId,
+  type MeetingStatus,
+  type MeetingView,
+  type MemberId,
+  type RecordingMemberError,
 } from "@kin/shared";
 
 export type ConsentingMember = {
@@ -70,13 +71,6 @@ export const recordConsent = (input: {
 };
 
 export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
-
-const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
-const RECORDING_BITS_PER_SECOND = 128_000;
-const CONTAINER_HEADROOM = 1.25;
-export const MAX_AUDIO_BYTES = Math.ceil(
-  ((LONGEST_MEETING_SECONDS * RECORDING_BITS_PER_SECOND) / 8) * CONTAINER_HEADROOM,
-);
 
 export const MAX_MEETINGS_PER_DAY = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
