@@ -80,6 +80,11 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
         .execute()
     ).map(toReminder),
 
+  householdsHolding: async (key) => {
+    const rows = await db.selectFrom("reminders").select("household_id").distinct().where("key", "=", key).execute();
+    return new Set(rows.map((row) => HouseholdId.parse(row.household_id)));
+  },
+
   deleteFor: async (householdId) => {
     await db.deleteFrom("reminders").where("household_id", "=", householdId).execute();
   },

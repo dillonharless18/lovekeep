@@ -15,6 +15,10 @@ export const makeFakeMeetingSchedulesRepository = () => {
       available();
       return schedules.get(householdId);
     },
+    recurrences: async () => {
+      available();
+      return [...schedules.values()].map(({ householdId, recurrence }) => ({ householdId, recurrence }));
+    },
     save: async (schedule) => {
       available();
       if (householdsGone.has(schedule.householdId)) return err("household-gone");

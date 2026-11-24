@@ -1,9 +1,15 @@
-import type { HouseholdId, Result } from "@kin/shared";
+import type { HouseholdId, MeetingRecurrence, Result } from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import type { CalendarInvite, InviteReservation, MeetingSchedule } from "./core";
 
+export type HouseholdRecurrence = {
+  readonly householdId: HouseholdId;
+  readonly recurrence: MeetingRecurrence;
+};
+
 export type MeetingSchedulesRepository = {
   readonly find: (householdId: HouseholdId) => Promise<MeetingSchedule | undefined>;
+  readonly recurrences: () => Promise<readonly HouseholdRecurrence[]>;
   readonly save: (schedule: MeetingSchedule) => Promise<Result<void, "household-gone">>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<MeetingSchedule | undefined>;
 };

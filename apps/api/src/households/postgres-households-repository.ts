@@ -88,6 +88,16 @@ export const makePostgresHouseholdsRepository = (
         .executeTakeFirst(),
     ),
 
+  findById: async (householdId) =>
+    householdWithMembers(
+      db,
+      await db
+        .selectFrom("households")
+        .select(["id", "language", "time_zone"])
+        .where("id", "=", householdId)
+        .executeTakeFirst(),
+    ),
+
   create: async (household) => {
     try {
       await db.transaction().execute((trx) => insert(trx, household));
