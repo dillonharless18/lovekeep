@@ -51,35 +51,42 @@ const isIdentityTaken = (error: unknown) =>
   "constraint" in error &&
   error.constraint === "members_identity_key";
 
+type HouseholdRow = Pick<Selectable<Database["households"]>, "id" | "language" | "time_zone">;
+
+const householdWithMembers = async (db: Kysely<Database>, household: HouseholdRow | undefined) => {
+  if (!household) return undefined;
+
+  const members = await db
+    .selectFrom("members")
+    .selectAll()
+    .where("household_id", "=", household.id)
+    .orderBy("position")
+    .execute();
+  const householdMembers = membersIfAtLeastTwo(members.map(toMember));
+  if (!householdMembers) return undefined;
+
+  return {
+    id: HouseholdId.parse(household.id),
+    language: Language.parse(household.language),
+    timeZone: TimeZone.parse(household.time_zone),
+    members: householdMembers,
+  };
+};
+
 export const makePostgresHouseholdsRepository = (
   db: Kysely<Database>,
 ): HouseholdsRepository => ({
-  findByIdentity: async (identity) => {
-    const household = await db
-      .selectFrom("households")
-      .innerJoin("members", "members.household_id", "households.id")
-      .select(["households.id", "households.language", "households.time_zone"])
-      .where("members.identity_provider", "=", identity.provider)
-      .where("members.identity_subject", "=", identity.subject)
-      .executeTakeFirst();
-    if (!household) return undefined;
-
-    const members = await db
-      .selectFrom("members")
-      .selectAll()
-      .where("household_id", "=", household.id)
-      .orderBy("position")
-      .execute();
-    const householdMembers = membersIfAtLeastTwo(members.map(toMember));
-    if (!householdMembers) return undefined;
-
-    return {
-      id: HouseholdId.parse(household.id),
-      language: Language.parse(household.language),
-      timeZone: TimeZone.parse(household.time_zone),
-      members: householdMembers,
-    };
-  },
+  findByIdentity: async (identity) =>
+    householdWithMembers(
+      db,
+      await db
+        .selectFrom("households")
+        .innerJoin("members", "members.household_id", "households.id")
+        .select(["households.id", "households.language", "households.time_zone"])
+        .where("members.identity_provider", "=", identity.provider)
+        .where("members.identity_subject", "=", identity.subject)
+        .executeTakeFirst(),
+    ),
 
   create: async (household) => {
     try {
