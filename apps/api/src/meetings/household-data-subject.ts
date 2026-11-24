@@ -1,4 +1,4 @@
-import type { MeetingId } from "@kin/shared";
+import type { MeetingId, UploadSlotView } from "@kin/shared";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
@@ -11,6 +11,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { recording } from "../testing/recording";
 import { signedInMemberOf } from "../testing/signed-in-member";
 import type { MeetingsRepository } from "./ports";
+import { UPLOAD_SLOT_LIFETIME_MS } from "./core";
 import { makeMeetings } from "./shell";
 
 export const meetingsExportSection: ExportSectionContract = { empty: [] };
@@ -20,7 +21,8 @@ export const meetingsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
 }): HouseholdDataOwnerSubject => {
   const { meetingsRepository, householdsRepository } = repositories;
-  const clock = makeFakeClock(new Date("2026-11-20T17:00:00Z"));
+  const keptAt = new Date("2026-11-20T17:00:00Z");
+  const clock = makeFakeClock(keptAt);
   const audioStore = makeFakeAudioStore(clock);
   const meetings = makeMeetings({
     householdsRepository,
@@ -29,7 +31,8 @@ export const meetingsOwnerSubject = (repositories: {
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
-  let recorded: ReadonlyMap<Household["id"], MeetingId> = new Map();
+  let recorded: ReadonlyMap<Household["id"], { readonly meetingId: MeetingId; readonly slot: UploadSlotView }> =
+    new Map();
 
   return {
     owner: meetings.householdData,
@@ -45,12 +48,17 @@ export const meetingsOwnerSubject = (repositories: {
       const slot = await meetings.requestUploadSlotFor(signedIn, meetingId);
       if (!slot.ok) throw new Error(slot.error);
       audioStore.receive(slot.value, recording);
-      recorded = new Map([...recorded, [household.id, meetingId]]);
+      recorded = new Map([...recorded, [household.id, { meetingId, slot: slot.value }]]);
     },
     holdsDataFor: async (household) => {
-      const meetingId = recorded.get(household.id);
-      const holdsAudio = meetingId !== undefined && (await audioStore.has({ householdId: household.id, meetingId }));
-      return holdsAudio || (await meetingsRepository.allFor(household.id)).length > 0;
+      const kept = recorded.get(household.id);
+      if (kept) {
+        clock.set(new Date(keptAt.getTime() + UPLOAD_SLOT_LIFETIME_MS - 60_000));
+        audioStore.receive(kept.slot, recording);
+      }
+      const holdsAudio =
+        kept !== undefined && (await audioStore.inspect({ householdId: household.id, meetingId: kept.meetingId }));
+      return Boolean(holdsAudio) || (await meetingsRepository.allFor(household.id)).length > 0;
     },
   };
 };

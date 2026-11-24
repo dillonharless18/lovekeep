@@ -28,7 +28,11 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     status: status.data,
     startedAt: row.started_at,
   };
-  return row.consent ? { ...meeting, consent: toConsent(row.consent) } : meeting;
+  return {
+    ...meeting,
+    ...(row.consent ? { consent: toConsent(row.consent) } : {}),
+    ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
+  };
 };
 
 export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRepository => ({
@@ -101,10 +105,10 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
   },
 
-  markUploaded: async (householdId, meetingId) => {
+  markUploaded: async (householdId, meetingId, audioVersion) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: "uploaded" })
+      .set({ status: "uploaded", audio_version: audioVersion })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "in-progress")
@@ -118,6 +122,16 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .executeTakeFirst();
     if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
     return err("meeting-not-in-progress");
+  },
+
+  countStartedSince: async (householdId, since) => {
+    const { count } = await db
+      .selectFrom("meetings")
+      .select((eb) => eb.fn.countAll<string>().as("count"))
+      .where("household_id", "=", householdId)
+      .where("started_at", ">=", since)
+      .executeTakeFirstOrThrow();
+    return Number(count);
   },
 
   allFor: async (householdId) =>

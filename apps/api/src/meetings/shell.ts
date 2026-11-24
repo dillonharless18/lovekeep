@@ -16,6 +16,7 @@ import type { HouseholdDataOwner, HouseholdsRepository } from "../households/por
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
+  dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
   recordConsent,
@@ -140,7 +141,12 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!loaded.ok) return loaded;
       const { meeting, member } = loaded.value;
 
-      const decision = decideUploadSlot({ meeting, member, now: clock.now() });
+      const now = clock.now();
+      const meetingsStartedInADay = await meetingsRepository.countStartedSince(
+        meeting.householdId,
+        dailyMeetingsWindowStart(now),
+      );
+      const decision = decideUploadSlot({ meeting, member, meetingsStartedInADay, now });
       if (decision.kind === "refused") return err(decision.reason);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
@@ -153,13 +159,18 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!loaded.ok) return loaded;
       const { meeting, member } = loaded.value;
       const decideFor = async (current: Meeting) =>
-        decideUploadConfirmation({ meeting: current, member, audioStored: await audioStore.has(audioOf(current)) });
+        decideUploadConfirmation({ meeting: current, member, stored: await audioStore.inspect(audioOf(current)) });
 
       const confirmation = await decideFor(meeting);
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return ok(toMeetingView(meeting));
-      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id);
-      if (marked.ok) return ok(toMeetingView(confirmation.uploaded));
+      if (confirmation.kind === "discard-too-large") {
+        await audioStore.delete(audioOf(meeting));
+        return err("audio-too-large");
+      }
+      const { uploaded, audioVersion } = confirmation;
+      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, audioVersion);
+      if (marked.ok) return ok(toMeetingView(uploaded));
 
       const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
       const afterConflict = await decideFor(reloaded);

@@ -78,7 +78,7 @@ describe("readConfig", () => {
       appleAudiences: ["app.kin"],
       googleAudiences: [],
       calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
-      audioStorage: { connectionString: storageConnectionString, containerName: "meeting-audio" },
+      audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
     });
   });
 
@@ -135,6 +135,27 @@ describe("readConfig", () => {
       ["no account key", "DefaultEndpointsProtocol=https;AccountName=kindev;EndpointSuffix=core.windows.net"],
       ["no account name", "DefaultEndpointsProtocol=https;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net"],
     ])("refuses a connection string with %s, without repeating the secret", (_, value) => {
+      const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: value });
+
+      expect(read).toThrow(/AZURE_STORAGE_CONNECTION_STRING/);
+      expect(read).not.toThrow(/c3RvcmFnZS1rZXk/);
+    });
+
+    it.each([
+      [
+        "a repeated protocol, http first",
+        "DefaultEndpointsProtocol=http;DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net",
+      ],
+      [
+        "a doubled blob endpoint, http first",
+        "DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;BlobEndpoint=http://kindev.blob.core.windows.net;BlobEndpoint=https://kindev.blob.core.windows.net",
+      ],
+      ["the development storage shortcut", "UseDevelopmentStorage=true;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk="],
+      [
+        "a blob endpoint but no protocol",
+        "BlobEndpoint=https://kindev.blob.core.windows.net;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=",
+      ],
+    ])("refuses %s unless told it's the emulator, without repeating the secret", (_, value) => {
       const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: value });
 
       expect(read).toThrow(/AZURE_STORAGE_CONNECTION_STRING/);

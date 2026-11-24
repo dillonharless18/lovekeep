@@ -12,10 +12,15 @@ export type UploadSlot = {
   readonly expiresAt: Date;
 };
 
+export type StoredAudio = {
+  readonly sizeBytes: number;
+  readonly version: string;
+};
+
 export type AudioStore = {
   readonly uploadSlotFor: (audio: MeetingAudio, expiresAt: Date) => Promise<UploadSlot>;
-  readonly has: (audio: MeetingAudio) => Promise<boolean>;
-  readonly get: (audio: MeetingAudio) => Promise<Uint8Array | undefined>;
+  readonly inspect: (audio: MeetingAudio) => Promise<StoredAudio | undefined>;
+  readonly get: (audio: MeetingAudio, version?: string) => Promise<Uint8Array | undefined>;
   readonly delete: (audio: MeetingAudio) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

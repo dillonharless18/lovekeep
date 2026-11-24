@@ -1,6 +1,7 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Consent, Meeting } from "./core";
+import { recordingVersion as audioVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
 // Postgres needs both Households to exist before their Meetings.
@@ -93,12 +94,12 @@ export const describeMeetingsRepository = (
       await repository.add(alexAndSamsMeeting);
       await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
 
-      const first = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
-      const second = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
+      const first = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      const second = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
 
       expect(first).toEqual({ ok: true, value: undefined });
       expect(second).toEqual({ ok: false, error: "meeting-not-in-progress" });
-      const uploaded = { ...alexAndSamsMeeting, status: "uploaded", consent: alexAndSamsConsent };
+      const uploaded = { ...alexAndSamsMeeting, status: "uploaded", consent: alexAndSamsConsent, audioVersion };
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(uploaded);
       expect(await repository.inProgressFor(alexAndSamsId)).toBeUndefined();
       expect(await repository.add(laterMeeting)).toEqual({ ok: true, value: undefined });
@@ -108,14 +109,14 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
 
-      await expect(repository.markUploaded(jordanAndRileysId, alexAndSamsMeeting.id)).rejects.toThrow();
+      await expect(repository.markUploaded(jordanAndRileysId, alexAndSamsMeeting.id, audioVersion)).rejects.toThrow();
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
     });
 
     it("stores no Consent on a Meeting that's no longer in progress", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
 
       expect(await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent)).toEqual({
         ok: false,
@@ -131,10 +132,22 @@ export const describeMeetingsRepository = (
       await repository.add(jordanAndRileysMeeting);
 
       expect(await repository.latestFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id);
-      expect(await repository.latestFor(alexAndSamsId)).toEqual({ ...alexAndSamsMeeting, status: "uploaded" });
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      expect(await repository.latestFor(alexAndSamsId)).toEqual({ ...alexAndSamsMeeting, status: "uploaded", audioVersion });
       await repository.add(laterMeeting);
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
+    });
+
+    it("counts the Household's Meetings started since a time, and only its own", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      await repository.add(laterMeeting);
+      await repository.add(jordanAndRileysMeeting);
+
+      expect(await repository.countStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);
+      expect(await repository.countStartedSince(alexAndSamsId, laterMeeting.startedAt)).toBe(1);
+      expect(await repository.countStartedSince(alexAndSamsId, new Date("2026-11-28T00:00:00.000Z"))).toBe(0);
     });
 
     it("deletes a Household's Meetings, again without complaint, and no other's", async () => {

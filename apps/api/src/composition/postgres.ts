@@ -77,7 +77,7 @@ export const composeWithPostgres = async (config: {
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
-    audioStore: await makeBlobAudioStore(config.audioStorage, clock),
+    audioStore: makeBlobAudioStore(config.audioStorage, clock),
     idGenerator,
     clock,
   });

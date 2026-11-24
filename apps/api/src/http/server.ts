@@ -110,6 +110,7 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "consent-missing": 409,
   "not-recording-member": 403,
   "meeting-not-in-progress": 409,
+  "too-many-meetings-today": 429,
 };
 
 const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], number>> = {
@@ -118,6 +119,7 @@ const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], numbe
   "consent-missing": 409,
   "not-recording-member": 403,
   "audio-not-uploaded": 409,
+  "audio-too-large": 422,
 };
 
 const importantDateStatus: Readonly<

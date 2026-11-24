@@ -25,6 +25,7 @@ import * as deviceTokens from "./migrations/202611211830-device-tokens";
 import * as pushReceipts from "./migrations/202611211845-push-receipts";
 import * as importantDateLeadTime from "./migrations/202611240450-important-date-lead-time";
 import * as rememberedReminderSends from "./migrations/202611241000-remembered-reminder-sends";
+import * as meetingAudioVersion from "./migrations/202611241200-meeting-audio-version";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -86,6 +87,7 @@ export type Database = {
     status: string;
     started_at: Date;
     consent: JSONColumnType<object, string, string> | null;
+    audio_version: string | null;
   };
   reminders: {
     id: string;
@@ -180,6 +182,7 @@ export const migrations: Record<string, Migration> = {
   "202611211845-push-receipts": pushReceipts,
   "202611240450-important-date-lead-time": importantDateLeadTime,
   "202611241000-remembered-reminder-sends": rememberedReminderSends,
+  "202611241200-meeting-audio-version": meetingAudioVersion,
 };
 
 export const makeMigrator = (
