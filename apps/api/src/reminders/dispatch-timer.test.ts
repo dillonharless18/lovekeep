@@ -56,6 +56,36 @@ describe("startDispatchingReminders", () => {
     await stop();
   });
 
+  it("schedules the reminders it's given before each dispatch, so one due already goes out in the same round", async () => {
+    const { reminders, pushNotifier } = await setUp(dueAt);
+    const startingSoon = { ...meetingSoon, body: "Your meeting starts soon." };
+    const stop = startDispatchingReminders(reminders, {
+      scheduleBeforeEachDispatch: async () => {
+        await reminders.schedule(alexAndSam, { key: "starting-soon", for: { kind: "household" }, dueAt, notification: startingSoon });
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    expect(pushNotifier.inboxOf(samId)).toEqual(expect.arrayContaining([meetingSoon, startingSoon]));
+    await stop();
+  });
+
+  it("still dispatches when scheduling fails first, logging only the error's name", async () => {
+    const { reminders, pushNotifier } = await setUp(dueAt);
+    const stop = startDispatchingReminders(reminders, {
+      scheduleBeforeEachDispatch: async () => {
+        throw new TypeError("connection to Postgres lost: kin-db.internal");
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Scheduling reminders failed: TypeError"]]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    await stop();
+  });
+
   it("dispatches nothing once stopped", async () => {
     const { reminders, clock, pushNotifier } = await setUp();
     const stop = startDispatchingReminders(reminders);

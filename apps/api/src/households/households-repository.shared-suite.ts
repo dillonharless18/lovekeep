@@ -71,6 +71,15 @@ export const describeHouseholdsRepository = (
       expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
     });
 
+    it("finds a Household by its id, and nothing for an id no Household has", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+
+      expect(await repository.findById(jordanAndRileyId)).toEqual(jordanAndRiley);
+      expect(await repository.findById(alexAndRobinId)).toBeUndefined();
+    });
+
     it("finds nothing for an identity no Member has", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);

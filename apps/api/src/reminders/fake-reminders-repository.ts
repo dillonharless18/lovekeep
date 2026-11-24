@@ -32,6 +32,8 @@ export const makeFakeRemindersRepository = () => {
       return soonestFirst(taken);
     },
     allFor: async (householdId) => soonestFirst(reminders.filter((held) => held.householdId === householdId)),
+    householdsHolding: async (key) =>
+      new Set(reminders.filter((held) => held.key === key).map((held) => held.householdId)),
     deleteFor: async (householdId) => {
       without((held) => held.householdId === householdId);
     },

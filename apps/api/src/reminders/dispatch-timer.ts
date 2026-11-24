@@ -5,10 +5,19 @@ export const DISPATCH_INTERVAL_MS = 60_000;
 
 const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
 
-export const startDispatchingReminders = (reminders: Reminders) => {
+export type DispatchOptions = {
+  readonly scheduleBeforeEachDispatch?: () => Promise<void>;
+};
+
+export const startDispatchingReminders = (reminders: Reminders, options: DispatchOptions = {}) => {
   let inFlight: Promise<void> | undefined;
   const stopping = new AbortController();
   const dispatch = async () => {
+    try {
+      await options.scheduleBeforeEachDispatch?.();
+    } catch (error) {
+      console.error(`Scheduling reminders failed: ${nameOf(error)}`);
+    }
     try {
       const report = await reminders.dispatchDue(stopping.signal);
       if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);

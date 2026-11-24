@@ -1,5 +1,6 @@
 import {
   fillTemplate,
+  type HouseholdId,
   formatLocalTime,
   MAX_OCCURRENCE_CHANGES,
   MINUTE_MS,
@@ -15,6 +16,11 @@ export const PRE_MEETING_REMINDER_KEY = "pre-meeting";
 export const PRE_MEETING_LEAD_MS = 30 * MINUTE_MS;
 
 const MEETINGS_PAST_ONE_UNDER_WAY_AND_EVERY_SKIP = MAX_OCCURRENCE_CHANGES + 2;
+
+export const withoutPreMeetingReminder = <T extends { readonly householdId: HouseholdId }>(
+  recurrences: readonly T[],
+  holdingOne: ReadonlySet<HouseholdId>,
+): readonly T[] => recurrences.filter(({ householdId }) => !holdingOne.has(householdId));
 
 export type PreMeetingReminderPlan =
   | { readonly kind: "keep" }

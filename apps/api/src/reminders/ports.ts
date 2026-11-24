@@ -7,6 +7,7 @@ export type RemindersRepository = {
   readonly pending: (dueBy: Date, limit: number) => Promise<readonly Reminder[]>;
   readonly take: (ids: readonly ReminderId[]) => Promise<readonly Reminder[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Reminder[]>;
+  readonly householdsHolding: (key: string) => Promise<ReadonlySet<HouseholdId>>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };
 

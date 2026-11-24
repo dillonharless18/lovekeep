@@ -4,13 +4,19 @@ import { z } from "zod";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
 import type { MeetingSchedule } from "./core";
-import type { MeetingSchedulesRepository } from "./ports";
+import type { HouseholdRecurrence, MeetingSchedulesRepository } from "./ports";
 
 const Holders = z.array(z.object({ address: z.string(), name: z.string() })).readonly();
 
-const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule => ({
+type RecurrenceRow = Pick<Selectable<Database["meeting_schedules"]>, "household_id" | "rule" | "changes">;
+
+const toRecurrence = (row: RecurrenceRow): HouseholdRecurrence => ({
   householdId: HouseholdId.parse(row.household_id),
   recurrence: { rule: MeetingRule.parse(row.rule), changes: z.array(ChangedOccurrence).parse(row.changes) },
+});
+
+const toSchedule = (row: Selectable<Database["meeting_schedules"]>): MeetingSchedule => ({
+  ...toRecurrence(row),
   invite: {
     sequence: row.invite_sequence,
     holders: Holders.parse(row.invite_holders),
@@ -37,6 +43,18 @@ export const makePostgresMeetingSchedulesRepository = (
       .where("household_id", "=", householdId)
       .executeTakeFirst();
     return row ? toSchedule(row) : undefined;
+  },
+
+  recurrences: async () => {
+    const rows = await db.selectFrom("meeting_schedules").select(["household_id", "rule", "changes"]).execute();
+    return rows.flatMap((row) => {
+      try {
+        return [toRecurrence(row)];
+      } catch {
+        console.error(`Meeting Schedule unreadable: household ${row.household_id}`);
+        return [];
+      }
+    });
   },
 
   save: async (schedule) => {

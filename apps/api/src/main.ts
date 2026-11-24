@@ -16,7 +16,9 @@ const server = buildServer(
   config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies },
 );
 await server.listen({ host: config.host, port: config.port });
-const stopDispatching = startDispatchingReminders(composition.reminders);
+const stopDispatching = startDispatchingReminders(composition.reminders, {
+  scheduleBeforeEachDispatch: composition.scheduling.remindBeforeNextMeetings,
+});
 process.once("SIGTERM", async () => {
   await Promise.race([
     Promise.all([stopDispatching(), server.close()]),

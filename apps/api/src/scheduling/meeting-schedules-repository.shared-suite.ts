@@ -59,6 +59,19 @@ export const describeMeetingSchedulesRepository = (
       const repository = await makeRepository();
 
       expect(await repository.find(alexAndSamsId)).toBeUndefined();
+      expect(await repository.recurrences()).toEqual([]);
+    });
+
+    it("lists every Household's recurrence, and not a deleted one's", async () => {
+      const repository = await makeRepository();
+      await repository.save(everyOtherTuesday(alexAndSamsId));
+      await repository.save(everyOtherTuesday(jordanAndRileysId));
+
+      await repository.deleteFor(alexAndSamsId);
+
+      expect(await repository.recurrences()).toEqual([
+        { householdId: jordanAndRileysId, recurrence: everyOtherTuesday(jordanAndRileysId).recurrence },
+      ]);
     });
 
     it("keeps a schedule with its changes and invite, exactly as saved", async () => {

@@ -47,6 +47,17 @@ export const describeRemindersRepository = (
       expect(await repository.allFor(alexAndSam.id)).toEqual([soonest, later]);
     });
 
+    it("names the Households holding a reminder under a key, until it is taken", async () => {
+      const repository = await saved(await makeRepository(), soonest, later, jordansAndRileys);
+
+      const before = await repository.householdsHolding(soonest.key);
+      await repository.take([soonest.id]);
+
+      expect(before).toEqual(new Set([alexAndSam.id, jordanAndRiley.id]));
+      expect(await repository.householdsHolding(soonest.key)).toEqual(new Set([jordanAndRiley.id]));
+      expect(await repository.householdsHolding("no-such-key")).toEqual(new Set());
+    });
+
     it("holds at most the number of due reminders asked for, soonest first", async () => {
       const repository = await saved(await makeRepository(), later, jordansAndRileys, soonest);
 

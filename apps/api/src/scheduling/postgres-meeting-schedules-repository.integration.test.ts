@@ -1,6 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
@@ -99,6 +99,30 @@ it("deletes a schedule it can no longer read, with nothing to cancel", async () 
 
   expect(await repository.deleteFor(alexAndSamsId)).toBeUndefined();
   expect(await db.selectFrom("meeting_schedules").selectAll().execute()).toEqual([]);
+});
+
+// Writes the table directly, as above. Spy: the log line is the only trace a skipped row leaves.
+it("lists no recurrence for a schedule it can't read, and logs only its Household's id", async () => {
+  await withHouseholdsOnly();
+  await db
+    .insertInto("meeting_schedules")
+    .values({
+      household_id: alexAndSamsId,
+      rule: JSON.stringify({ firstOn: "+010000-01-04" }),
+      changes: "[]",
+      invite_sequence: 0,
+      invite_holders: JSON.stringify([{ address: "alex@example.com", name: "Alex" }]),
+      invite_up_to_date: false,
+      invite_time_zone: "America/New_York",
+    })
+    .execute();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const recurrences = await makePostgresMeetingSchedulesRepository(db).recurrences();
+
+  expect(recurrences).toEqual([]);
+  expect(logged.mock.calls).toEqual([[`Meeting Schedule unreadable: household ${alexAndSamsId}`]]);
+  logged.mockRestore();
 });
 
 it("goes when its Household goes, whatever wrote it", async () => {
