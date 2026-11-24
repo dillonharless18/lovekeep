@@ -106,6 +106,14 @@ export const describeRemindersRepository = (
       expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, unrelated]);
     });
 
+    it("holds a Household's pending reminders whose key starts with a prefix, soonest first", async () => {
+      const unrelated = reminder("4d5e6f7a-8b9c-4d0e-8f1a-3b4c5d6e7f8a", alexAndSam, "important-date:%:2026-11-21", "2026-11-21T19:00:00.000Z");
+      const repository = await saved(await makeRepository(), later, soonest, jordansAndRileys, unrelated);
+
+      expect(await repository.pendingStartingWith(alexAndSam.id, "meeting:")).toEqual([soonest, later]);
+      expect(await repository.pendingStartingWith(alexAndSam.id, "important-date:_")).toEqual([]);
+    });
+
     it("takes reminders by id, handing each one out only once", async () => {
       const repository = await saved(await makeRepository(), soonest, later);
 

@@ -27,6 +27,8 @@ export const makeFakeRemindersRepository = () => {
     cancelStartingWith: async (householdId, keyPrefix) => {
       without((held) => held.householdId === householdId && held.key.startsWith(keyPrefix));
     },
+    pendingStartingWith: async (householdId, keyPrefix) =>
+      soonestFirst(reminders.filter((held) => held.householdId === householdId && held.key.startsWith(keyPrefix))),
     pending: async (dueBy, limit) => {
       const gate = nextPendingGate;
       nextPendingGate = undefined;

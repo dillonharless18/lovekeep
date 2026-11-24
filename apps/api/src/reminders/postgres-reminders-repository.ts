@@ -61,6 +61,17 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       .execute();
   },
 
+  pendingStartingWith: async (householdId, keyPrefix) =>
+    (
+      await db
+        .selectFrom("reminders")
+        .selectAll()
+        .where("household_id", "=", householdId)
+        .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+        .orderBy("due_at")
+        .execute()
+    ).map(toReminder),
+
   pending: async (dueBy, limit) =>
     (
       await db
