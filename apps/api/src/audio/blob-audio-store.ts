@@ -1,6 +1,6 @@
 import { BlobSASPermissions, BlobServiceClient, RestError, SASProtocol } from "@azure/storage-blob";
 import type { Clock } from "../clock/ports";
-import { containerNameOf, outlivesCeiling } from "./meeting-audio";
+import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio } from "./ports";
 
 export type BlobAudioStoreConfig = {
@@ -26,7 +26,9 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
-      if (outlivesCeiling(expiresAt, clock.now())) throw new Error("An upload slot can't outlast the ceiling");
+      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
+        throw new Error("An upload slot expires at a real time, within the ceiling");
+      }
       await containerOf(audio.householdId).createIfNotExists();
       const url = await blobOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),

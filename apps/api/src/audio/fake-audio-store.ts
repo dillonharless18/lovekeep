@@ -1,5 +1,5 @@
 import type { Clock } from "../clock/ports";
-import { containerNameOf, outlivesCeiling } from "./meeting-audio";
+import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
@@ -21,7 +21,9 @@ export const makeFakeAudioStore = (clock: Clock) => {
 
   const store: AudioStore = {
     uploadSlotFor: async (audio, expiresAt) => {
-      if (outlivesCeiling(expiresAt, clock.now())) throw new Error("An upload slot can't outlast the ceiling");
+      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
+        throw new Error("An upload slot expires at a real time, within the ceiling");
+      }
       const container = containerOf(audio.householdId);
       if (!containers.has(container)) withContainer(container, new Map());
       slotsIssued += 1;

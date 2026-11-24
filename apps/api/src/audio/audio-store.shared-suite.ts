@@ -65,6 +65,12 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await expect(subject.store.uploadSlotFor(firstMeeting, anHourAndAMinute)).rejects.toThrow();
     });
 
+    it("refuses to hand out a slot whose expiry isn't a time", async () => {
+      const subject = await makeSubject();
+
+      await expect(subject.store.uploadSlotFor(firstMeeting, new Date(Number.NaN))).rejects.toThrow();
+    });
+
     it("refuses an upload through a slot that has expired", async () => {
       const subject = await makeSubject();
       const slot = await subject.store.uploadSlotFor(firstMeeting, new Date(subject.now().getTime() - 60_000));
