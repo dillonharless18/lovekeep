@@ -8,7 +8,7 @@ export type Config = {
   // directly can't claim someone else's address.
   readonly trustedProxies?: readonly string[];
 } & (
-  | { readonly adapters: "fakes" }
+  | { readonly adapters: "fakes"; readonly audioUploadOrigin: string }
   | {
       readonly adapters: "postgres";
       readonly databaseUrl: string;
@@ -146,7 +146,26 @@ const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConf
   return { connectionString, senderAddress, ledgerKey: ledgerKeyFrom(env) };
 };
 
-export const readConfig = (env: Env): Config => {
+const UploadOrigin = z.url({ protocol: /^https?$/ }).refine((url) => URL.parse(url)?.origin === url);
+
+const fakeAudioUploadOriginFrom = (
+  env: Env,
+  host: string,
+  port: number,
+  networkAddress: () => string | undefined,
+): string => {
+  if (env.KIN_FAKE_AUDIO_UPLOAD_ORIGIN !== undefined) return parse(env, "KIN_FAKE_AUDIO_UPLOAD_ORIGIN", UploadOrigin);
+  const address = host === "0.0.0.0" ? networkAddress() : host;
+  if (!address) {
+    throw new Error("KIN_FAKE_AUDIO_UPLOAD_ORIGIN is required: this computer has no network address for a phone to upload to");
+  }
+  return `http://${address}:${port}`;
+};
+
+export const readConfig = (
+  env: Env,
+  machine: { readonly networkAddress: () => string | undefined } = { networkAddress: () => undefined },
+): Config => {
   const production = env.NODE_ENV === "production";
   const port = env.PORT === undefined ? 3000 : parse(env, "PORT", Port);
   const trustedProxies =
@@ -160,7 +179,8 @@ export const readConfig = (env: Env): Config => {
     // The fakes accept a public dev token, so they stay on this computer
     // unless a phone on the local network needs to reach them.
     const host = env.KIN_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
-    return { adapters, host, port, ...trustedProxies };
+    const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
+    return { adapters, host, port, audioUploadOrigin, ...trustedProxies };
   }
 
   if (adapters === "postgres") {

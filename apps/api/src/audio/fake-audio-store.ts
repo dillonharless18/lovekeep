@@ -8,7 +8,13 @@ type Container = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
 
 const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf("fake-audio", householdId);
 
-export const makeFakeAudioStore = (clock: Clock) => {
+export const FAKE_AUDIO_UPLOAD_PATH = "/fake-audio-uploads";
+
+export const makeFakeAudioStore = (
+  clock: Clock,
+  options: { readonly uploadOrigin?: string } = {},
+) => {
+  const uploadOrigin = options.uploadOrigin ?? "https://audio.fake.invalid";
   let containers: ReadonlyMap<string, Container> = new Map();
   let issued: ReadonlyMap<string, IssuedSlot> = new Map();
   let slotsIssued = 0;
@@ -27,7 +33,7 @@ export const makeFakeAudioStore = (clock: Clock) => {
       const container = containerOf(audio.householdId);
       if (!containers.has(container)) withContainer(container, new Map());
       slotsIssued += 1;
-      const url = `https://audio.fake.invalid/${container}/${audio.meetingId}?slot=${slotsIssued}`;
+      const url = `${uploadOrigin}${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
       issued = new Map([...issued, [url, { container, audio, expiresAt }]]);
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
@@ -69,6 +75,7 @@ export const makeFakeAudioStore = (clock: Clock) => {
 
   return {
     ...store,
+    uploadOrigin,
     receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array) => receiveAs(slot, audio.slice(), audio.byteLength),
     receiveOfSize: (slot: Pick<UploadSlot, "url">, sizeBytes: number) => receiveAs(slot, undefined, sizeBytes),
   };

@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { readConfig } from "./composition/config";
 import { composeWithFakes } from "./composition/fakes";
 import { composeWithPostgres } from "./composition/postgres";
@@ -8,13 +9,21 @@ import { startDispatchingReminders } from "./reminders/dispatch-timer";
 // https://learn.microsoft.com/en-us/azure/container-apps/application-lifecycle-management
 const SHUTDOWN_DEADLINE_MS = 20_000;
 
-const config = readConfig(process.env);
+const networkAddress = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .find((address) => address?.family === "IPv4" && !address.internal)?.address;
 
-const composition = config.adapters === "fakes" ? composeWithFakes() : await composeWithPostgres(config);
-const server = buildServer(
-  composition,
-  config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies },
-);
+const config = readConfig(process.env, { networkAddress });
+
+const composition =
+  config.adapters === "fakes"
+    ? composeWithFakes({ audioUploadOrigin: config.audioUploadOrigin })
+    : await composeWithPostgres(config);
+const server = buildServer(composition, {
+  ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
+  fakeAudioUploads: composition.fakeAudioUploads,
+});
 await server.listen({ host: config.host, port: config.port });
 const stopDispatching = startDispatchingReminders(composition.reminders, {
   scheduleBeforeEachDispatch: [

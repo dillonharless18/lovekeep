@@ -28,7 +28,7 @@ import { makeSessions } from "../sessions/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 
-export const composeWithFakes = (): Composition => {
+export const composeWithFakes = (options: { readonly audioUploadOrigin: string }): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
   identityVerifier.register(DEV_IDENTITY_TOKENS.google, {
@@ -62,10 +62,11 @@ export const composeWithFakes = (): Composition => {
     clock,
   });
   const meetingsRepository = makeFakeMeetingsRepository();
+  const audioStore = makeFakeAudioStore(clock, { uploadOrigin: options.audioUploadOrigin });
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
-    audioStore: makeFakeAudioStore(clock),
+    audioStore,
     idGenerator,
     clock,
   });
@@ -117,5 +118,6 @@ export const composeWithFakes = (): Composition => {
     }),
     importantDates,
     devices,
+    fakeAudioUploads: audioStore,
   };
 };
