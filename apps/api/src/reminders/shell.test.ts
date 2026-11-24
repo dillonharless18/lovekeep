@@ -231,6 +231,48 @@ describe("schedule for a Household that's gone", () => {
   });
 });
 
+describe("scheduleForHousehold", () => {
+  const forTheHousehold = { key: beforeTheMeeting.key, dueAt: beforeTheMeeting.dueAt, notification: meetingSoon };
+
+  it("reaches every Member once its time comes", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    expect(await reminders.scheduleForHousehold(alexAndSam, forTheHousehold)).toEqual({ ok: true, value: undefined });
+
+    clock.set(beforeTheMeeting.dueAt);
+    await reminders.dispatchDue();
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("refuses for a Household that's gone, and keeps nothing", async () => {
+    const { reminders, remindersRepository } = setUp();
+    remindersRepository.householdDeleted(alexAndSam.id);
+
+    expect(await reminders.scheduleForHousehold(alexAndSam, forTheHousehold)).toEqual({
+      ok: false,
+      error: "household-gone",
+    });
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});
+
+describe("heldFor", () => {
+  it("hands back the reminder held under a key until it is sent, and none for another key", async () => {
+    const { reminders, clock } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+
+    const held = await reminders.heldFor(alexAndSam, beforeTheMeeting.key);
+    const otherKey = await reminders.heldFor(alexAndSam, "another-key");
+    clock.set(beforeTheMeeting.dueAt);
+    await reminders.dispatchDue();
+
+    expect(held).toEqual(expect.objectContaining({ dueAt: beforeTheMeeting.dueAt, notification: meetingSoon }));
+    expect(otherKey).toBeUndefined();
+    expect(await reminders.heldFor(alexAndSam, beforeTheMeeting.key)).toBeUndefined();
+  });
+});
+
 describe("cancel", () => {
   it("stops a reminder from being sent", async () => {
     const { reminders, clock, pushNotifier } = setUp();

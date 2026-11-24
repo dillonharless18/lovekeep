@@ -29,6 +29,8 @@ export type ReminderRequest = {
   readonly notification: PushNotification;
 };
 
+export type HouseholdReminderRequest = Omit<ReminderRequest, "for">;
+
 export type Reminder = {
   readonly id: ReminderId;
   readonly householdId: HouseholdId;
@@ -79,6 +81,19 @@ export const reminderFor = (input: {
     notification: request.notification,
   });
 };
+
+export const householdReminderFor = (input: {
+  readonly household: Household;
+  readonly id: ReminderId;
+  readonly request: HouseholdReminderRequest;
+}): Reminder => ({
+  id: input.id,
+  householdId: input.household.id,
+  key: input.request.key,
+  memberIds: input.household.members.map((member) => member.id),
+  dueAt: input.request.dueAt,
+  notification: input.request.notification,
+});
 
 export const remindersDue = (reminders: readonly Reminder[], now: Date): ReminderDispatch => {
   const due = reminders.filter((reminder) => reminder.dueAt.getTime() <= now.getTime());
