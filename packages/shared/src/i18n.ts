@@ -163,6 +163,7 @@ export const translations = {
       confirm: "We're OK recording",
       recorded: "Consent recorded. Recording happens on {{name}}'s phone.",
       meetingNotFound: "This meeting can't be found. Start it again from home.",
+      meetingNotInProgress: "This meeting has already been recorded.",
       backHome: "Back to home",
     },
     importantDates: {

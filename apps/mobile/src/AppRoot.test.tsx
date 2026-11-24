@@ -908,6 +908,22 @@ describe("Consent", () => {
     expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ id: started.value.id, consent: null });
   });
 
+  it("says the Meeting has already been recorded when it was uploaded meanwhile, and goes back home", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    await confirmBoth();
+    const meeting = api.meetingInProgress("alex-apple-token");
+    if (!meeting) throw new Error("The Meeting started");
+    api.uploadMeeting("alex-apple-token", meeting.id);
+
+    await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+
+    expect(await screen.findByText("This meeting has already been recorded.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+  });
+
   it("can be taken back before it's recorded", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });

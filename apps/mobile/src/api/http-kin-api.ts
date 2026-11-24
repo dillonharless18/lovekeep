@@ -222,7 +222,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/consent`,
       withoutBody("PUT", sessionToken),
       MeetingView,
-      { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"] },
+      { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"], 409: "meeting-not-in-progress" },
     ),
 
   getAgenda: (sessionToken) =>

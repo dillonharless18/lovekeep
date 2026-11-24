@@ -41,6 +41,10 @@ export const ConsentScreen = () => {
     return <EndState message={t("consent.meetingNotFound")} />;
   }
 
+  if (outcome?.kind === "meeting-not-in-progress") {
+    return <EndState message={t("consent.meetingNotInProgress")} />;
+  }
+
   if (outcome?.kind === "recorded") {
     return <EndState message={t("consent.recorded", { name: outcome.recordingMember })} />;
   }

@@ -41,6 +41,10 @@ describe("afterConsent", () => {
     expect(afterConsent(err("meeting-not-found"))).toEqual({ kind: "meeting-not-found" });
   });
 
+  it("says the Meeting has already been recorded", () => {
+    expect(afterConsent(err("meeting-not-in-progress"))).toEqual({ kind: "meeting-not-in-progress" });
+  });
+
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(afterConsent(err(error))).toBeUndefined();
   });
