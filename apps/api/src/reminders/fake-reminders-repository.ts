@@ -6,12 +6,16 @@ export const makeFakeRemindersRepository = () => {
   let reminders: readonly Reminder[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   let nextPendingGate: Promise<unknown> | undefined;
+  let nextSaveGate: Promise<unknown> | undefined;
   const without = (isGone: (held: Reminder) => boolean) => {
     reminders = reminders.filter((held) => !isGone(held));
   };
 
   const repository: RemindersRepository = {
     save: async (reminder) => {
+      const gate = nextSaveGate;
+      nextSaveGate = undefined;
+      await gate;
       if (householdsGone.has(reminder.householdId)) return err("household-gone");
       without((held) => held.householdId === reminder.householdId && held.key === reminder.key);
       reminders = [...reminders, reminder];
@@ -19,6 +23,9 @@ export const makeFakeRemindersRepository = () => {
     },
     cancel: async (householdId, key) => {
       without((held) => held.householdId === householdId && held.key === key);
+    },
+    cancelStartingWith: async (householdId, keyPrefix) => {
+      without((held) => held.householdId === householdId && held.key.startsWith(keyPrefix));
     },
     pending: async (dueBy, limit) => {
       const gate = nextPendingGate;
@@ -43,6 +50,9 @@ export const makeFakeRemindersRepository = () => {
     ...repository,
     nextPendingWaitsFor: (gate: Promise<unknown>) => {
       nextPendingGate = gate;
+    },
+    nextSaveWaitsFor: (gate: Promise<unknown>) => {
+      nextSaveGate = gate;
     },
     householdDeleted: (householdId: HouseholdId) => {
       householdsGone = new Set([...householdsGone, householdId]);

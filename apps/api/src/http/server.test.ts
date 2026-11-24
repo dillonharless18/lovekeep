@@ -111,6 +111,7 @@ const makeTestServer = (
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository,
+    reminders,
     idGenerator,
     clock,
   });

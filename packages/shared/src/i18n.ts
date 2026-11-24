@@ -170,7 +170,8 @@ export const translations = {
       title: "Important dates",
       intro: "Birthdays, anniversaries and other days you want to plan for.",
       empty: "No important dates yet. Add a birthday or an anniversary.",
-      kinds: { birthday: "Birthday", anniversary: "Anniversary", custom: "Other date" },
+      kinds: { birthday: "Birthday", anniversary: "Anniversary", custom: "Important date" },
+      kindChoices: { birthday: "Birthday", anniversary: "Anniversary", custom: "Other date" },
       kind: "Kind of date",
       name: "Name",
       nameHint: "Whose birthday it is, or what the day is for.",
@@ -179,6 +180,7 @@ export const translations = {
       year: "Year",
       yearHint: "Optional for birthdays and anniversaries",
       leadTime: "Remind us",
+      leadTimeHint: "You'll both get a reminder then, and another on the day.",
       leadTimes: {
         "1": "1 day before",
         "3": "3 days before",
@@ -186,6 +188,8 @@ export const translations = {
         "14": "2 weeks before",
         "28": "4 weeks before",
       } satisfies Record<`${LeadTimeDays}`, string>,
+      reminders: "Reminders {{leadTime}} and on the day",
+      remindersDayOfOnly: "A reminder on the day",
       add: "Add date",
       save: "Save",
       cancel: "Cancel",
@@ -235,6 +239,10 @@ export const translations = {
       remindersChannel: "Reminders",
       preMeetingTitle: "Your Kin meeting is soon",
       preMeetingBody: "It starts at {{time}}. Time to sit down together.",
+    },
+    importantDateReminders: {
+      leadTime: "{{kind}} {{when}}, on {{day}}.",
+      dayOf: "{{kind}} today.",
     },
     calendarInvite: {
       title: "Kin meeting",

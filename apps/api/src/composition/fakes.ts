@@ -82,6 +82,7 @@ export const composeWithFakes = (): Composition => {
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository: makeFakeImportantDatesRepository(),
+    reminders,
     idGenerator,
     clock,
   });

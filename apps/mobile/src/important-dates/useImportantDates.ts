@@ -3,6 +3,7 @@ import {
   type ImportantDateId,
   type ImportantDateList,
   type ImportantDateView,
+  type LocalDate,
 } from "@kin/shared";
 import { useCallback } from "react";
 import { useDeps } from "../deps";
@@ -24,6 +25,7 @@ import {
 
 export type ImportantDatesState = {
   readonly importantDates: readonly DatedImportantDate[] | undefined;
+  readonly today: LocalDate;
   readonly loadFailed: boolean;
   readonly problem: ImportantDateProblem | undefined;
   readonly busy: boolean;
@@ -98,6 +100,7 @@ export const useImportantDates = (): ImportantDatesState => {
   const today = todayFor(household, clock.now());
   return {
     importantDates: dates.items && inCalendarOrder(dates.items, today),
+    today,
     loadFailed: dates.loadFailed,
     problem: dates.problem,
     busy: dates.busy,

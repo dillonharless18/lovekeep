@@ -8,6 +8,9 @@ import type {
 import type { HouseholdsRepository } from "../households/ports";
 import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import type { ImportantDatesRepository } from "./ports";
 import { makeImportantDates } from "./shell";
 
@@ -18,11 +21,19 @@ export const importantDatesOwnerSubject = (repositories: {
   readonly importantDatesRepository: ImportantDatesRepository;
 }): HouseholdDataOwnerSubject => {
   const { householdsRepository, importantDatesRepository } = repositories;
+  const idGenerator = makeFakeIdGenerator();
+  const clock = makeFakeClock(new Date("2026-11-20T09:30:00.000Z"));
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository,
-    idGenerator: makeFakeIdGenerator(),
-    clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),
+    reminders: makeReminders({
+      remindersRepository: makeFakeRemindersRepository(),
+      pushNotifier: makeFakePushNotifier({ clock }),
+      idGenerator,
+      clock,
+    }),
+    idGenerator,
+    clock,
   });
 
   return {

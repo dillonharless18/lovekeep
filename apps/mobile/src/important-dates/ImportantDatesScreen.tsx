@@ -9,6 +9,7 @@ import {
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
+  type LocalDate,
 } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +19,7 @@ import { useHousehold } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 import { RowButton } from "../ui/RowButton";
 import { ui } from "../ui/styles";
-import { whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
+import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
 import { useImportantDates } from "./useImportantDates";
 
 const KINDS: readonly ImportantDateKind[] = ["birthday", "anniversary", "custom"];
@@ -66,7 +67,7 @@ const DateForm = (props: {
         {KINDS.map((kind) => (
           <Choice
             key={kind}
-            label={t(`importantDates.kinds.${kind}`)}
+            label={t(`importantDates.kindChoices.${kind}`)}
             selected={form.kind === kind}
             onPress={() => set({ kind })}
           />
@@ -114,6 +115,7 @@ const DateForm = (props: {
         maxLength={4}
       />
       <Text style={ui.label}>{t("importantDates.leadTime")}</Text>
+      <Text style={ui.hint}>{t("importantDates.leadTimeHint")}</Text>
       <Choices>
         {LEAD_TIMES_IN_DAYS.map((leadTimeDays) => (
           <Choice
@@ -147,14 +149,16 @@ const DateForm = (props: {
 
 const DateRow = (props: {
   readonly dated: DatedImportantDate;
+  readonly today: LocalDate;
   readonly language: Language;
   readonly busy: boolean;
   readonly onEdit: () => void;
   readonly onRemove: () => void;
 }) => {
-  const { importantDate, nextOn } = props.dated;
+  const { importantDate } = props.dated;
   const { t } = useTranslation();
   const named = { title: importantDate.title };
+  const status = statusOf(props.dated, props.today, t);
 
   return (
     <View style={styles.row}>
@@ -162,7 +166,7 @@ const DateRow = (props: {
         {importantDate.title}
       </Text>
       <Text style={ui.hint}>{whenItFalls(importantDate, props.language, t)}</Text>
-      {nextOn === undefined && <Text style={styles.passed}>{t("importantDates.passed")}</Text>}
+      <Text style={status.kind === "passed" ? styles.passed : ui.hint}>{status.text}</Text>
       <View style={styles.actions}>
         <RowButton
           label={t("importantDates.edit")}
@@ -249,6 +253,7 @@ export const ImportantDatesScreen = () => {
           <DateRow
             key={dated.importantDate.id}
             dated={dated}
+            today={state.today}
             language={language}
             busy={state.busy}
             onEdit={() => editOrAdd(dated.importantDate.id)}

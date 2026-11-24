@@ -94,6 +94,7 @@ export const composeWithPostgres = async (config: {
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository: makePostgresImportantDatesRepository(db),
+    reminders,
     idGenerator,
     clock,
   });

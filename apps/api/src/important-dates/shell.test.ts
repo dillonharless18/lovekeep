@@ -4,7 +4,16 @@ import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
-import { alexAndSam as alexAndUnlinkedSam, alexId, jordanAndRiley, samId } from "../testing/households";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
+import {
+  alexAndSam as alexAndUnlinkedSam,
+  alexId,
+  jordanAndRiley,
+  jordanId,
+  samId,
+} from "../testing/households";
 import { makeFakeImportantDatesRepository } from "./fake-important-dates-repository";
 import { makeImportantDates } from "./shell";
 
@@ -27,14 +36,36 @@ const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTim
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 const missingId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
+const twoWeeksBeforeMomsBirthday = new Date("2027-02-17T14:00:00.000Z");
+const onMomsBirthday = new Date("2027-03-03T14:00:00.000Z");
+const momsBirthdayComingUp = { title: "Mom", body: "Birthday in 2 weeks, on Wednesday, March 3." };
+const momsBirthdayToday = { title: "Mom", body: "Birthday today." };
+
 const makeTestImportantDates = () => {
+  const clock = makeFakeClock(now);
+  const idGenerator = makeFakeIdGenerator();
   const importantDatesRepository = makeFakeImportantDatesRepository();
+  const remindersRepository = makeFakeRemindersRepository();
+  const pushNotifier = makeFakePushNotifier({ clock });
+  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator, clock });
   const importantDates = makeImportantDates({
     households: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
     importantDatesRepository,
-    idGenerator: makeFakeIdGenerator(),
-    clock: makeFakeClock(now),
+    reminders,
+    idGenerator,
+    clock,
   });
+
+  const dispatchAt = async (time: Date) => {
+    clock.set(time);
+    await reminders.dispatchDue();
+  };
+
+  const pendingRemindersOf = async (household: Household) =>
+    (await remindersRepository.allFor(household.id)).map(({ dueAt, notification }) => ({
+      dueAt: dueAt.toISOString(),
+      body: notification.body,
+    }));
 
   const add = async (
     identity: typeof alex | typeof sam | typeof jordan,
@@ -51,7 +82,16 @@ const makeTestImportantDates = () => {
     return listed.value.importantDates.map(({ title }) => title);
   };
 
-  return { importantDates, importantDatesRepository, add, titlesFor };
+  return {
+    importantDates,
+    importantDatesRepository,
+    remindersRepository,
+    pushNotifier,
+    add,
+    titlesFor,
+    dispatchAt,
+    pendingRemindersOf,
+  };
 };
 
 describe("ImportantDates", () => {
@@ -147,5 +187,96 @@ describe("ImportantDates", () => {
       ok: false,
       error: "household-not-set-up",
     });
+  });
+});
+
+describe("ImportantDate reminders", () => {
+  it("reminds every Member its lead time before the date, and again on the day", async () => {
+    const { add, dispatchAt, pushNotifier } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+
+    await dispatchAt(twoWeeksBeforeMomsBirthday);
+    expect(pushNotifier.inboxOf(alexId)).toEqual([momsBirthdayComingUp]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([momsBirthdayComingUp]);
+
+    await dispatchAt(onMomsBirthday);
+    expect(pushNotifier.inboxOf(alexId)).toEqual([momsBirthdayComingUp, momsBirthdayToday]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([momsBirthdayComingUp, momsBirthdayToday]);
+  });
+
+  it("keeps the next two years' reminders waiting", async () => {
+    const { add, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-02-17T14:00:00.000Z",
+      "2027-03-03T14:00:00.000Z",
+      "2028-02-18T14:00:00.000Z",
+      "2028-03-03T14:00:00.000Z",
+    ]);
+  });
+
+  it("moves the reminders with an edited date, and drops the old ones", async () => {
+    const { importantDates, add, dispatchAt, pushNotifier, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+
+    await importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4, leadTimeDays: 7 });
+    await dispatchAt(twoWeeksBeforeMomsBirthday);
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-03-27T13:00:00.000Z",
+      "2027-04-03T13:00:00.000Z",
+      "2028-03-27T13:00:00.000Z",
+      "2028-04-03T13:00:00.000Z",
+    ]);
+  });
+
+  it("cancels a removed date's reminders", async () => {
+    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await add(alex, wedding);
+
+    await importantDates.removeImportantDateFor(sam, mom.id);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ body }) => body)).toEqual([
+      "Anniversary in 2 weeks, on Saturday, June 12.",
+      "Anniversary today.",
+      "Anniversary in 2 weeks, on Monday, June 12.",
+      "Anniversary today.",
+    ]);
+  });
+
+  it("schedules nothing for a date the Household couldn't keep", async () => {
+    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
+    for (let i = 0; i < MAX_IMPORTANT_DATES; i++) await add(alex, wedding);
+
+    await importantDates.addImportantDateFor(alex, momsBirthday);
+
+    expect((await pendingRemindersOf(alexAndSam)).filter(({ body }) => body.startsWith("Birthday"))).toEqual([]);
+  });
+
+  it("leaves no reminders for a date removed while an edit was scheduling them", async () => {
+    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    let letTheEditSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheEditSave = resolve)));
+
+    const editing = importantDates.editImportantDateFor(alex, mom.id, { ...momsBirthday, month: 4 });
+    await importantDates.removeImportantDateFor(sam, mom.id);
+    letTheEditSave();
+    await editing;
+
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([]);
+  });
+
+  it("never reminds another Household of a date", async () => {
+    const { add, dispatchAt, pushNotifier } = makeTestImportantDates();
+    await add(jordan, momsBirthday);
+
+    await dispatchAt(twoWeeksBeforeMomsBirthday);
+
+    expect(pushNotifier.inboxOf(alexId)).toEqual([]);
+    expect(pushNotifier.inboxOf(jordanId)).toEqual([momsBirthdayComingUp]);
   });
 });

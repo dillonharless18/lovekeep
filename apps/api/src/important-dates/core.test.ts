@@ -1,4 +1,5 @@
 import { ImportantDateId, MAX_IMPORTANT_DATES } from "@kin/shared";
+import { alexAndSam } from "../testing/households";
 import { describe, expect, it } from "vitest";
 import {
   addImportantDate,
@@ -6,10 +7,14 @@ import {
   afterImportantDateReplaced,
   afterImportantDateStored,
   editImportantDate,
+  keepsScheduling,
+  remindersOfDatesGone,
+  importantDateReminders,
   importantDatesExport,
   removeImportantDate,
   toImportantDateList,
   type ImportantDate,
+  type ImportantDateReminders,
 } from "./core";
 
 const now = new Date("2026-11-20T09:30:00.000Z");
@@ -195,7 +200,7 @@ describe("removeImportantDate", () => {
   it("removes a date the Household has, and refuses one it doesn't", () => {
     expect(removeImportantDate([momsBirthday], momsBirthday.id)).toEqual({
       ok: true,
-      value: momsBirthday.id,
+      value: momsBirthday,
     });
     expect(removeImportantDate([momsBirthday], wedding.id)).toEqual({
       ok: false,
@@ -227,5 +232,126 @@ describe("importantDatesExport", () => {
         addedAt: now.toISOString(),
       },
     ]);
+  });
+});
+
+const momsKey = (on: string, moment: "lead-time" | "day-of") => `important-date:${momsBirthday.id}:${on}:${moment}`;
+
+const dueTimesOf = (reminders: ImportantDateReminders) => reminders.schedule.map(({ dueAt }) => dueAt.toISOString());
+
+describe("importantDateReminders", () => {
+  it("reminds the whole Household at 9:00 its lead time before each of the next two occurrences, and on the day", () => {
+    const reminders = importantDateReminders(momsBirthday, alexAndSam, now);
+
+    expect(reminders.schedule.map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2027-03-03", "lead-time"), "2027-02-17T14:00:00.000Z"],
+      [momsKey("2027-03-03", "day-of"), "2027-03-03T14:00:00.000Z"],
+      [momsKey("2028-03-03", "lead-time"), "2028-02-18T14:00:00.000Z"],
+      [momsKey("2028-03-03", "day-of"), "2028-03-03T14:00:00.000Z"],
+    ]);
+    expect(reminders.schedule.map((reminder) => reminder.for)).toEqual(Array(4).fill({ kind: "household" }));
+  });
+
+  it("replaces every reminder the date had before", () => {
+    const { cancelStartingWith, schedule } = importantDateReminders(momsBirthday, alexAndSam, now);
+
+    expect(schedule.every(({ key }) => key.startsWith(cancelStartingWith))).toBe(true);
+    expect(importantDateReminders(wedding, alexAndSam, now).cancelStartingWith).not.toBe(cancelStartingWith);
+  });
+
+  it("follows the date's own lead time", () => {
+    const reminders = importantDateReminders({ ...momsBirthday, leadTimeDays: 3 }, alexAndSam, now);
+
+    expect(dueTimesOf(reminders)[0]).toBe("2027-02-28T14:00:00.000Z");
+  });
+
+  it("works the time out in the Household's time zone", () => {
+    const reminders = importantDateReminders(momsBirthday, { ...alexAndSam, timeZone: "Pacific/Auckland" }, now);
+
+    expect(dueTimesOf(reminders)[1]).toBe("2027-03-02T20:00:00.000Z");
+  });
+
+  it("leaves out a reminder whose time has already passed", () => {
+    const tenDaysBefore = new Date("2027-02-21T12:00:00.000Z");
+
+    expect(dueTimesOf(importantDateReminders(momsBirthday, alexAndSam, tenDaysBefore))).toEqual([
+      "2027-03-03T14:00:00.000Z",
+      "2028-02-18T14:00:00.000Z",
+      "2028-03-03T14:00:00.000Z",
+    ]);
+  });
+
+  it("still reminds on the day until 9:00 that morning", () => {
+    const earlyThatMorning = new Date("2027-03-03T13:00:00.000Z");
+    const thatAfternoon = new Date("2027-03-03T20:00:00.000Z");
+
+    expect(dueTimesOf(importantDateReminders(momsBirthday, alexAndSam, earlyThatMorning))[0]).toBe(
+      "2027-03-03T14:00:00.000Z",
+    );
+    expect(dueTimesOf(importantDateReminders(momsBirthday, alexAndSam, thatAfternoon))[0]).toBe(
+      "2028-02-18T14:00:00.000Z",
+    );
+  });
+
+  it("reminds a one-off date once, and a passed one not at all", () => {
+    expect(dueTimesOf(importantDateReminders(movingDay, alexAndSam, now))).toEqual([
+      "2026-12-26T14:00:00.000Z",
+      "2027-01-09T14:00:00.000Z",
+    ]);
+    expect(importantDateReminders(movingDay, alexAndSam, new Date("2027-01-10T12:00:00.000Z")).schedule).toEqual([]);
+  });
+
+  it("reminds a 29 February birthday on 28 February in a common year", () => {
+    const leapDay = { ...momsBirthday, month: 2, day: 29 };
+
+    expect(importantDateReminders(leapDay, alexAndSam, now).schedule.map(({ key }) => key)).toEqual([
+      momsKey("2027-02-28", "lead-time"),
+      momsKey("2027-02-28", "day-of"),
+      momsKey("2028-02-29", "lead-time"),
+      momsKey("2028-02-29", "day-of"),
+    ]);
+  });
+
+  it("says what the date is and when, from the catalog, with nothing but the date in it", () => {
+    const [leadTime, dayOf] = importantDateReminders(momsBirthday, alexAndSam, now).schedule;
+
+    expect(leadTime?.notification).toEqual({
+      title: "Mom",
+      body: "Birthday in 2 weeks, on Wednesday, March 3.",
+    });
+    expect(dayOf?.notification).toEqual({ title: "Mom", body: "Birthday today." });
+  });
+
+  it.each([
+    [1, "Anniversary in 1 day, on Saturday, June 12."],
+    [3, "Anniversary in 3 days, on Saturday, June 12."],
+    [7, "Anniversary in 1 week, on Saturday, June 12."],
+    [28, "Anniversary in 4 weeks, on Saturday, June 12."],
+  ] as const)("words a %i-day lead time for the Household's language", (leadTimeDays, body) => {
+    const [leadTime] = importantDateReminders({ ...wedding, leadTimeDays }, alexAndSam, now).schedule;
+
+    expect(leadTime?.notification.body).toBe(body);
+  });
+
+  it("calls a custom date an important date", () => {
+    const [, dayOf] = importantDateReminders(movingDay, alexAndSam, now).schedule;
+
+    expect(dayOf?.notification).toEqual({ title: "Moving day", body: "Important date today." });
+  });
+});
+
+describe("remindersOfDatesGone", () => {
+  it("names the reminders to cancel for dates the Household no longer holds", () => {
+    expect(remindersOfDatesGone([wedding], [momsBirthday.id, wedding.id])).toEqual([
+      importantDateReminders(momsBirthday, alexAndSam, now).cancelStartingWith,
+    ]);
+  });
+});
+
+describe("keepsScheduling", () => {
+  it("goes on after a saved reminder, and stops once the Household is gone", () => {
+    expect(keepsScheduling({ ok: true, value: undefined })).toBe(true);
+    expect(keepsScheduling({ ok: false, error: "household-gone" })).toBe(false);
+    expect(keepsScheduling({ ok: false, error: "member-not-in-household" })).toBe(false);
   });
 });

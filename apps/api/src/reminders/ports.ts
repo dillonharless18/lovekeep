@@ -4,6 +4,7 @@ import type { PushDelivery, PushNotification, Reminder } from "./core";
 export type RemindersRepository = {
   readonly save: (reminder: Reminder) => Promise<Result<void, "household-gone">>;
   readonly cancel: (householdId: HouseholdId, key: string) => Promise<void>;
+  readonly cancelStartingWith: (householdId: HouseholdId, keyPrefix: string) => Promise<void>;
   readonly pending: (dueBy: Date, limit: number) => Promise<readonly Reminder[]>;
   readonly take: (ids: readonly ReminderId[]) => Promise<readonly Reminder[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Reminder[]>;
