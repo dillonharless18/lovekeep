@@ -70,18 +70,21 @@ const required = (env: Env, name: string) => {
   return value;
 };
 
+const connectionStringParts = (value: string): ReadonlyMap<string, string> =>
+  new Map(
+    value.split(";").flatMap((part) => {
+      const at = part.indexOf("=");
+      return at > 0 ? [[part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()] as const] : [];
+    }),
+  );
+
 // "endpoint=https://<resource>.communication.azure.com/;accesskey=<key>". The
 // key names' case varies between the portal and the docs. Only an https
 // endpoint is accepted, since the key signs every request.
 const connectionStringFrom = (env: Env) => {
   const name = "AZURE_COMMUNICATION_CONNECTION_STRING";
   const value = required(env, name);
-  const parts = new Map(
-    value.split(";").flatMap((part) => {
-      const at = part.indexOf("=");
-      return at > 0 ? [[part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()] as const] : [];
-    }),
-  );
+  const parts = connectionStringParts(value);
   const endpoint = parts.get("endpoint");
   const isHttps = endpoint !== undefined && URL.canParse(endpoint) && new URL(endpoint).protocol === "https:";
   if (!isHttps || !parts.get("accesskey")) {
