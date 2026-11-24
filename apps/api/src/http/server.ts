@@ -26,6 +26,7 @@ import {
   TopicInbox,
   TopicOrder,
   TopicView,
+  UploadSlotView,
   type HouseholdErrors,
   type ImportantDateErrors,
   type TopicErrors,
@@ -101,6 +102,22 @@ const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], numbe
   "household-not-set-up": 404,
   "meeting-not-found": 404,
   "meeting-not-in-progress": 409,
+};
+
+const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "consent-missing": 409,
+  "not-recording-member": 403,
+  "meeting-not-in-progress": 409,
+};
+
+const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "consent-missing": 409,
+  "not-recording-member": 403,
+  "audio-not-uploaded": 409,
 };
 
 const importantDateStatus: Readonly<
@@ -305,6 +322,24 @@ export const buildServer = (
 
       const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(recordConsentStatus[result.error]).send({ error: result.error });
+      return MeetingView.parse(result.value);
+    });
+
+    signedIn.post("/meetings/:id/upload-slot", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.requestUploadSlotFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(requestUploadSlotStatus[result.error]).send({ error: result.error });
+      return reply.code(201).send(UploadSlotView.parse(result.value));
+    });
+
+    signedIn.put("/meetings/:id/upload", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.confirmUploadFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(confirmUploadStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 

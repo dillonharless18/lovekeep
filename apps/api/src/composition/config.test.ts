@@ -4,6 +4,8 @@ import { readConfig } from "./config";
 const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const kinSender = "meetings@kin.app";
 const ledgerKey = "0123456789abcdef0123456789abcdef";
+const storageConnectionString =
+  "DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net";
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
 const postgres = {
@@ -13,6 +15,7 @@ const postgres = {
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
   KIN_INVITE_SENDER_ADDRESS: kinSender,
   KIN_INVITE_LEDGER_KEY: ledgerKey,
+  AZURE_STORAGE_CONNECTION_STRING: storageConnectionString,
 };
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
@@ -75,6 +78,7 @@ describe("readConfig", () => {
       appleAudiences: ["app.kin"],
       googleAudiences: [],
       calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
+      audioStorage: { connectionString: storageConnectionString, containerName: "meeting-audio" },
     });
   });
 
@@ -116,12 +120,53 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS", "KIN_INVITE_LEDGER_KEY"])(
+  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS", "KIN_INVITE_LEDGER_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
     "requires %s for Postgres",
     (name) => {
       expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
     },
   );
+
+  describe("audio storage", () => {
+    const azurite =
+      "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=c3RvcmFnZS1rZXk=;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;";
+
+    it.each([
+      ["no account key", "DefaultEndpointsProtocol=https;AccountName=kindev;EndpointSuffix=core.windows.net"],
+      ["no account name", "DefaultEndpointsProtocol=https;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net"],
+    ])("refuses a connection string with %s, without repeating the secret", (_, value) => {
+      const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: value });
+
+      expect(read).toThrow(/AZURE_STORAGE_CONNECTION_STRING/);
+      expect(read).not.toThrow(/c3RvcmFnZS1rZXk/);
+    });
+
+    it("accepts Azurite's http endpoint only when told it's the emulator", () => {
+      expect(
+        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_AUDIO_STORAGE_EMULATOR: "1" }),
+      ).toMatchObject({ audioStorage: { connectionString: azurite, emulator: true } });
+      expect(readConfig(postgres)).not.toHaveProperty("audioStorage.emulator");
+    });
+
+    it("refuses an endpoint without TLS unless told it's the emulator, without repeating the secret", () => {
+      const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite });
+
+      expect(read).toThrow(/AZURE_STORAGE_CONNECTION_STRING/);
+      expect(read).not.toThrow(/c3RvcmFnZS1rZXk/);
+    });
+
+    it("refuses the emulator in production", () => {
+      expect(() =>
+        readConfig({
+          ...postgres,
+          NODE_ENV: "production",
+          EXPO_ACCESS_TOKEN: "expo",
+          AZURE_STORAGE_CONNECTION_STRING: azurite,
+          KIN_AUDIO_STORAGE_EMULATOR: "1",
+        }),
+      ).toThrow("KIN_AUDIO_STORAGE_EMULATOR");
+    });
+  });
 
   describe("calendar invites", () => {
     it.each([

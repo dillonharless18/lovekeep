@@ -1,5 +1,6 @@
 import { DEV_IDENTITY_TOKENS } from "@kin/shared";
 import { makeAgenda } from "../agenda/shell";
+import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
@@ -64,6 +65,7 @@ export const composeWithFakes = (): Composition => {
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
+    audioStore: makeFakeAudioStore(clock),
     idGenerator,
     clock,
   });

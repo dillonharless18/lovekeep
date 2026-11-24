@@ -1,10 +1,23 @@
-import { err, ok, type MeetingErrors, type MeetingId, type MeetingView, type Result } from "@kin/shared";
+import {
+  err,
+  ok,
+  type MeetingErrors,
+  type MeetingId,
+  type MeetingLookupError,
+  type MeetingView,
+  type MemberId,
+  type Result,
+  type UploadSlotView,
+} from "@kin/shared";
+import type { AudioStore, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import { linkedMemberOf, type Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
+  decideUploadConfirmation,
+  decideUploadSlot,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingsExport,
@@ -18,6 +31,7 @@ import type { MeetingsRepository } from "./ports";
 export type MeetingsDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly meetingsRepository: MeetingsRepository;
+  readonly audioStore: AudioStore;
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
@@ -32,6 +46,13 @@ const startedAs = ({ kind, meeting }: MeetingStart): StartedMeeting => ({
   joined: kind === "join",
 });
 
+const toUploadSlotView = (slot: UploadSlot): UploadSlotView => ({
+  url: slot.url,
+  method: slot.method,
+  headers: slot.headers,
+  expiresAt: slot.expiresAt.toISOString(),
+});
+
 const consentAnswer = (
   meeting: Meeting,
   recording: ConsentRecording,
@@ -41,7 +62,7 @@ const consentAnswer = (
     : ok(toMeetingView({ ...meeting, consent: recording.consent }));
 
 export const makeMeetings = (deps: MeetingsDeps) => {
-  const { householdsRepository, meetingsRepository, idGenerator, clock } = deps;
+  const { householdsRepository, meetingsRepository, audioStore, idGenerator, clock } = deps;
 
   const decideStart = async (household: Household) =>
     startUnscheduledMeeting({
@@ -56,6 +77,19 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     if (!meeting) throw new Error("A Meeting was stored, then wasn't");
     return meeting;
   };
+
+  const loadMeeting = async (
+    identity: Identity,
+    meetingId: MeetingId,
+  ): Promise<Result<{ readonly meeting: Meeting; readonly member: MemberId }, MeetingLookupError>> => {
+    const household = await householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+    const meeting = await meetingsRepository.find(household.id, meetingId);
+    if (!meeting) return err("meeting-not-found");
+    return ok({ meeting, member: linkedMemberOf(household, identity) });
+  };
+
+  const audioOf = (meeting: Meeting) => ({ householdId: meeting.householdId, meetingId: meeting.id });
 
   return {
     startUnscheduledMeetingFor: async (
@@ -98,9 +132,47 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       return consentAnswer(reloaded, afterConflict);
     },
 
+    requestUploadSlotFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+    ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> => {
+      const loaded = await loadMeeting(identity, meetingId);
+      if (!loaded.ok) return loaded;
+      const { meeting, member } = loaded.value;
+
+      const decision = decideUploadSlot({ meeting, member, now: clock.now() });
+      if (decision.kind === "refused") return err(decision.reason);
+      return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
+    },
+
+    confirmUploadFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+    ): Promise<Result<MeetingView, MeetingErrors["confirmUpload"]>> => {
+      const loaded = await loadMeeting(identity, meetingId);
+      if (!loaded.ok) return loaded;
+      const { meeting, member } = loaded.value;
+      const decideFor = async (current: Meeting) =>
+        decideUploadConfirmation({ meeting: current, member, audioStored: await audioStore.has(audioOf(current)) });
+
+      const confirmation = await decideFor(meeting);
+      if (confirmation.kind === "refused") return err(confirmation.reason);
+      if (confirmation.kind === "already-uploaded") return ok(toMeetingView(meeting));
+      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id);
+      if (marked.ok) return ok(toMeetingView(confirmation.uploaded));
+
+      const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
+      const afterConflict = await decideFor(reloaded);
+      if (afterConflict.kind !== "already-uploaded") throw new Error("A Meeting was uploaded, then wasn't");
+      return ok(toMeetingView(reloaded));
+    },
+
     householdData: {
       module: "meetings",
-      deleteHouseholdData: (household) => meetingsRepository.deleteFor(household.id),
+      deleteHouseholdData: async (household) => {
+        await audioStore.deleteFor(household.id);
+        await meetingsRepository.deleteFor(household.id);
+      },
       exportHouseholdData: async (household) =>
         toMeetingsExport(await meetingsRepository.allFor(household.id)),
     } satisfies HouseholdDataOwner,

@@ -1,4 +1,5 @@
 import { makeAgenda } from "../agenda/shell";
+import { makeBlobAudioStore, type BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
@@ -35,6 +36,7 @@ export const composeWithPostgres = async (config: {
   readonly appleAudiences: readonly string[];
   readonly googleAudiences: readonly string[];
   readonly calendarInvites: CalendarInvitesConfig;
+  readonly audioStorage: BlobAudioStoreConfig;
   readonly expoAccessToken?: string;
 }): Promise<Composition> => {
   const db = connectDatabase(config.databaseUrl);
@@ -75,6 +77,7 @@ export const composeWithPostgres = async (config: {
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
+    audioStore: await makeBlobAudioStore(config.audioStorage, clock),
     idGenerator,
     clock,
   });

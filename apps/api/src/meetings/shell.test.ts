@@ -1,6 +1,8 @@
 import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -14,13 +16,15 @@ const now = new Date("2026-11-20T17:00:00Z");
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
   const clock = makeFakeClock(now);
+  const audioStore = makeFakeAudioStore(clock);
   const meetings = makeMeetings({
     householdsRepository: makeFakeHouseholdsRepository(households),
     meetingsRepository,
+    audioStore,
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
-  return { meetings, meetingsRepository, clock };
+  return { meetings, meetingsRepository, audioStore, clock };
 };
 
 describe("startUnscheduledMeetingFor", () => {
@@ -125,7 +129,13 @@ describe("recordConsentFor", () => {
     const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
     const meetingsRepository = makeFakeMeetingsRepository();
     const instanceAt = (time: Date) =>
-      makeMeetings({ householdsRepository, meetingsRepository, idGenerator: makeFakeIdGenerator(), clock: makeFakeClock(time) });
+      makeMeetings({
+        householdsRepository,
+        meetingsRepository,
+        audioStore: makeFakeAudioStore(makeFakeClock(time)),
+        idGenerator: makeFakeIdGenerator(),
+        clock: makeFakeClock(time),
+      });
     const first = instanceAt(consentTime);
     const second = instanceAt(new Date("2026-11-20T17:03:00Z"));
     const meetingId = await startedMeetingId(first, alex);
@@ -163,5 +173,115 @@ describe("recordConsentFor", () => {
       ok: false,
       error: "household-not-set-up",
     });
+  });
+});
+
+const sam: Identity = { provider: "google", subject: "google-sam" };
+const alexAndLinkedSam: Household = {
+  ...alexAndSam,
+  members: [alexMember, { ...samMember, identity: sam }],
+};
+
+const consentedMeetingId = async (meetings: Meetings, identity: Identity) => {
+  const meetingId = await startedMeetingId(meetings, identity);
+  const consented = await meetings.recordConsentFor(identity, meetingId);
+  if (!consented.ok) throw new Error(consented.error);
+  return meetingId;
+};
+
+describe("requestUploadSlotFor", () => {
+  it("hands the Recording Member a fifteen-minute slot that puts the audio in the Audio store", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+
+    expect(slot.value).toMatchObject({ method: "PUT", expiresAt: "2026-11-20T17:15:00.000Z" });
+    expect(audioStore.receive(slot.value, recording)).toBe("stored");
+    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+  });
+
+  it("refuses a slot without Consent", async () => {
+    const { meetings } = setUp();
+    const meetingId = await startedMeetingId(meetings, alex);
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "consent-missing" });
+  });
+
+  it("refuses a slot to a Member other than the Recording Member", async () => {
+    const { meetings } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+
+    expect(await meetings.requestUploadSlotFor(sam, meetingId)).toEqual({ ok: false, error: "not-recording-member" });
+  });
+
+  it("refuses another Household's Meeting as not found", async () => {
+    const { meetings } = setUp([alexAndSam, jordanAndRiley]);
+    const jordansMeetingId = await consentedMeetingId(meetings, jordan);
+
+    expect(await meetings.requestUploadSlotFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+  });
+
+  it("refuses a slot once the Meeting is uploaded", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+  });
+});
+
+const uploadAudio = async (meetings: Meetings, audioStore: FakeAudioStore, meetingId: MeetingId) => {
+  const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+  if (!slot.ok) throw new Error(slot.error);
+  audioStore.receive(slot.value, recording);
+};
+
+describe("confirmUploadFor", () => {
+  it("marks the Meeting uploaded once its audio is in the Audio store, and lets the next Meeting start", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    const confirmed = await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(confirmed).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "uploaded" }) });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
+    expect(await meetingsRepository.inProgressFor(alexAndSam.id)).toBeUndefined();
+  });
+
+  it("answers the same when the upload is confirmed again", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+    const first = await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual(first);
+  });
+
+  it("refuses while the Audio store has no audio for the Meeting, which stays in progress", async () => {
+    const { meetings, meetingsRepository } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-not-uploaded" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
+  });
+
+  it("refuses a Member other than the Recording Member", async () => {
+    const { meetings, audioStore, meetingsRepository } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    expect(await meetings.confirmUploadFor(sam, meetingId)).toEqual({ ok: false, error: "not-recording-member" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
+  });
+
+  it("refuses another Household's Meeting as not found", async () => {
+    const { meetings } = setUp([alexAndSam, jordanAndRiley]);
+    const jordansMeetingId = await consentedMeetingId(meetings, jordan);
+
+    expect(await meetings.confirmUploadFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
   });
 });

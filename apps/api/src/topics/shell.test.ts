@@ -1,5 +1,6 @@
 import { HouseholdId, MemberId, TopicId, type TopicView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -37,7 +38,7 @@ const makeTestTopics = () => {
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
   const topics = makeTopics({ householdsRepository, topicsRepository, meetingsRepository, idGenerator, clock });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), idGenerator, clock });
 
   const add = async (identity: typeof alex | typeof sam | typeof jordan, text: string, isPrivate = false) => {
     const added = await topics.addTopicFor(identity, { text, private: isPrivate });

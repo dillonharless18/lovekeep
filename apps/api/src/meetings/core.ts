@@ -6,6 +6,7 @@ import type {
   MeetingStatus,
   MeetingView,
   MemberId,
+  RecordingMemberError,
 } from "@kin/shared";
 
 export type ConsentingMember = {
@@ -65,6 +66,48 @@ export const recordConsent = (input: {
       members: input.members.map(({ id, name }) => ({ id, name })),
     },
   };
+};
+
+export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
+
+const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMemberError | undefined => {
+  if (!meeting.consent) return "consent-missing";
+  if (meeting.consent.recordingMemberId !== member) return "not-recording-member";
+  return undefined;
+};
+
+export type UploadSlotDecision =
+  | { readonly kind: "issue"; readonly expiresAt: Date }
+  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "meeting-not-in-progress" };
+
+export const decideUploadSlot = (input: {
+  readonly meeting: Meeting;
+  readonly member: MemberId;
+  readonly now: Date;
+}): UploadSlotDecision => {
+  const { meeting, member, now } = input;
+  const refusal = recordingMemberRefusal(meeting, member);
+  if (refusal) return { kind: "refused", reason: refusal };
+  if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
+  return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
+};
+
+export type UploadConfirmation =
+  | { readonly kind: "mark-uploaded"; readonly uploaded: Meeting }
+  | { readonly kind: "already-uploaded" }
+  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
+
+export const decideUploadConfirmation = (input: {
+  readonly meeting: Meeting;
+  readonly member: MemberId;
+  readonly audioStored: boolean;
+}): UploadConfirmation => {
+  const { meeting, member, audioStored } = input;
+  const refusal = recordingMemberRefusal(meeting, member);
+  if (refusal) return { kind: "refused", reason: refusal };
+  if (meeting.status !== "in-progress") return { kind: "already-uploaded" };
+  if (!audioStored) return { kind: "refused", reason: "audio-not-uploaded" };
+  return { kind: "mark-uploaded", uploaded: { ...meeting, status: "uploaded" } };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({
