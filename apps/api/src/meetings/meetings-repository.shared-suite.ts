@@ -1,6 +1,7 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Consent, Meeting } from "./core";
+import { recordingVersion as audioVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
 // Postgres needs both Households to exist before their Meetings.
@@ -18,8 +19,6 @@ const alexAndSamsMeeting = meeting("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", alexA
 const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", jordanAndRileysId, "2026-11-20T16:00:00.000Z");
 
 const laterMeeting = meeting("7d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a", alexAndSamsId, "2026-11-27T17:00:00.000Z");
-
-const audioVersion = '"0x8DD0C0FFEE00001"';
 
 const alexAndSamsConsent: Consent = {
   givenAt: new Date("2026-11-20T17:02:00.000Z"),

@@ -79,7 +79,9 @@ export const MAX_AUDIO_BYTES = Math.ceil(
 );
 
 export const MAX_MEETINGS_PER_DAY = 5;
-export const A_DAY_MS = 24 * 60 * 60_000;
+const A_DAY_MS = 24 * 60 * 60_000;
+
+export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
 
 const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMemberError | undefined => {
   if (!meeting.consent) return "consent-missing";
@@ -109,7 +111,7 @@ export const decideUploadSlot = (input: {
 };
 
 export type UploadConfirmation =
-  | { readonly kind: "mark-uploaded"; readonly uploaded: Meeting }
+  | { readonly kind: "mark-uploaded"; readonly uploaded: Meeting; readonly audioVersion: string }
   | { readonly kind: "already-uploaded" }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
@@ -125,7 +127,11 @@ export const decideUploadConfirmation = (input: {
   if (meeting.status !== "in-progress") return { kind: "already-uploaded" };
   if (!stored) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
-  return { kind: "mark-uploaded", uploaded: { ...meeting, status: "uploaded", audioVersion: stored.version } };
+  return {
+    kind: "mark-uploaded",
+    uploaded: { ...meeting, status: "uploaded", audioVersion: stored.version },
+    audioVersion: stored.version,
+  };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({

@@ -1,6 +1,7 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import {
+  dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
   recordConsent,
@@ -60,6 +61,12 @@ const alexsConsent: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recor
 const consented: Meeting = { ...meeting, consent: alexsConsent };
 const storedRecording = { sizeBytes: 28_800_000, version: '"0x8DD0C0FFEE00001"' };
 
+describe("dailyMeetingsWindowStart", () => {
+  it("opens the window a day before now", () => {
+    expect(dailyMeetingsWindowStart(new Date("2026-11-20T17:05:00Z"))).toEqual(new Date("2026-11-19T17:05:00Z"));
+  });
+});
+
 describe("decideUploadSlot", () => {
   it("issues the Recording Member a slot that lasts fifteen minutes", () => {
     expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsStartedInADay: 1, now })).toEqual({
@@ -102,6 +109,7 @@ describe("decideUploadConfirmation", () => {
     expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
+      audioVersion: storedRecording.version,
     });
   });
 

@@ -16,7 +16,7 @@ import type { HouseholdDataOwner, HouseholdsRepository } from "../households/por
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
-  A_DAY_MS,
+  dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
   recordConsent,
@@ -144,7 +144,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const now = clock.now();
       const meetingsStartedInADay = await meetingsRepository.countStartedSince(
         meeting.householdId,
-        new Date(now.getTime() - A_DAY_MS),
+        dailyMeetingsWindowStart(now),
       );
       const decision = decideUploadSlot({ meeting, member, meetingsStartedInADay, now });
       if (decision.kind === "refused") return err(decision.reason);
@@ -168,9 +168,8 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
       }
-      const { uploaded } = confirmation;
-      if (!uploaded.audioVersion) throw new Error("An uploaded Meeting names its audio's version");
-      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, uploaded.audioVersion);
+      const { uploaded, audioVersion } = confirmation;
+      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, audioVersion);
       if (marked.ok) return ok(toMeetingView(uploaded));
 
       const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);

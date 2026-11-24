@@ -3,7 +3,7 @@ import { containerNameOf, outlivesCeiling } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
-type StoredBlob = { readonly bytes: Uint8Array; readonly sizeBytes: number; readonly version: string };
+type StoredBlob = { readonly bytes: Uint8Array | undefined; readonly sizeBytes: number; readonly version: string };
 type Container = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
 
 const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf("fake-audio", householdId);
@@ -35,7 +35,9 @@ export const makeFakeAudioStore = (clock: Clock) => {
     },
     get: async (audio, version) => {
       const blob = blobOf(audio);
-      return blob && (version === undefined || blob.version === version) ? blob.bytes : undefined;
+      if (!blob || (version !== undefined && blob.version !== version)) return undefined;
+      if (!blob.bytes) throw new Error("Only a size was uploaded for this audio, through receiveOfSize");
+      return blob.bytes;
     },
     delete: async (audio) => {
       const name = containerOf(audio.householdId);
@@ -48,7 +50,11 @@ export const makeFakeAudioStore = (clock: Clock) => {
     },
   };
 
-  const receiveAs = (slot: Pick<UploadSlot, "url">, bytes: Uint8Array, sizeBytes: number): "stored" | "refused" => {
+  const receiveAs = (
+    slot: Pick<UploadSlot, "url">,
+    bytes: Uint8Array | undefined,
+    sizeBytes: number,
+  ): "stored" | "refused" => {
     const known = issued.get(slot.url);
     if (!known || known.expiresAt <= clock.now()) return "refused";
     const container = containers.get(known.container);
@@ -62,7 +68,7 @@ export const makeFakeAudioStore = (clock: Clock) => {
   return {
     ...store,
     receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array) => receiveAs(slot, audio.slice(), audio.byteLength),
-    receiveOfSize: (slot: Pick<UploadSlot, "url">, sizeBytes: number) => receiveAs(slot, new Uint8Array(), sizeBytes),
+    receiveOfSize: (slot: Pick<UploadSlot, "url">, sizeBytes: number) => receiveAs(slot, undefined, sizeBytes),
   };
 };
 
