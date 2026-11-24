@@ -30,7 +30,7 @@ import {
   type InvitePlan,
   type MeetingSchedule,
 } from "./core";
-import { preMeetingReminderFor } from "./pre-meeting-reminder";
+import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor } from "./pre-meeting-reminder";
 import type { CalendarInviteSender, InviteSendLedger, MeetingSchedulesRepository } from "./ports";
 
 export type SchedulingDeps = {
@@ -38,7 +38,7 @@ export type SchedulingDeps = {
   readonly meetingSchedulesRepository: MeetingSchedulesRepository;
   readonly calendarInviteSender: CalendarInviteSender;
   readonly inviteSendLedger: InviteSendLedger;
-  readonly reminders: Pick<Reminders, "schedule">;
+  readonly reminders: Pick<Reminders, "scheduleForHousehold" | "heldFor" | "cancel">;
   readonly clock: Clock;
 };
 
@@ -67,6 +67,18 @@ export const makeScheduling = (deps: SchedulingDeps) => {
   const cancelWithinBudget = (sender: Identity, cancel: CalendarInvite) =>
     reserveThenSend(sender, { sequence: cancel.sequence, cancel }, cancel.sentAt);
 
+  const remindBeforeNextMeeting = async (
+    household: Household,
+    recurrence: MeetingRecurrence,
+    now: Date,
+  ): Promise<Result<void, "household-gone">> => {
+    const held = await reminders.heldFor(household, PRE_MEETING_REMINDER_KEY);
+    const plan = preMeetingReminderFor({ household, recurrence, ...(held ? { held } : {}), now });
+    if (plan.kind === "schedule") return reminders.scheduleForHousehold(household, plan.request);
+    if (plan.kind === "cancel") await reminders.cancel(household, PRE_MEETING_REMINDER_KEY);
+    return ok(undefined);
+  };
+
   const keep = async (
     sender: Identity,
     household: Household,
@@ -78,8 +90,8 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     const outcome = await reserveThenSend(sender, plan, now);
     const { schedule, delivery } = afterInvitesSent({ household, existing, recurrence, plan, outcome });
     const saved = await meetingSchedulesRepository.save(schedule);
-    if (saved.ok) {
-      await reminders.schedule(household, preMeetingReminderFor(household, recurrence, clock.now()));
+    const reminded = saved.ok ? await remindBeforeNextMeeting(household, recurrence, now) : saved;
+    if (reminded.ok) {
       return ok({ schedule: toMeetingScheduleView(recurrence, household.timeZone, now), invites: delivery });
     }
 

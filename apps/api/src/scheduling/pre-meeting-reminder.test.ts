@@ -1,6 +1,7 @@
-import { changeOccurrence, type MeetingRecurrence } from "@kin/shared";
+import { changeOccurrence, MAX_OCCURRENCE_CHANGES, ReminderId, type LocalDate, type MeetingRecurrence } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
+import type { Reminder } from "../reminders/core";
 import { alexAndSam } from "../testing/households";
 import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor } from "./pre-meeting-reminder";
 import { recurrenceOf } from "./recurrence-for-tests";
@@ -15,6 +16,17 @@ const tuesdaysAtSeven = recurrenceOf(
   fridayNoonInNewYork,
 );
 const halfAnHourBeforeTuesdaysMeeting = new Date("2026-11-24T23:30:00Z");
+const halfAnHourBeforeTheOneAfter = new Date("2026-12-01T23:30:00Z");
+const meetingSoon = { title: "Your Kin meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
+
+const heldFor = (dueAt: Date, notification = meetingSoon): Reminder => ({
+  id: ReminderId.parse("00000000-0000-4000-8000-000000000001"),
+  householdId: alexAndSam.id,
+  key: PRE_MEETING_REMINDER_KEY,
+  memberIds: alexAndSam.members.map((member) => member.id),
+  dueAt,
+  notification,
+});
 
 const changed = (
   recurrence: MeetingRecurrence,
@@ -25,53 +37,104 @@ const changed = (
   return result.value;
 };
 
+const plan = (input: { recurrence?: MeetingRecurrence; held?: Reminder; now?: Date; household?: Household }) =>
+  preMeetingReminderFor({
+    household: input.household ?? alexAndSam,
+    recurrence: input.recurrence ?? tuesdaysAtSeven,
+    ...(input.held ? { held: input.held } : {}),
+    now: input.now ?? fridayNoonInNewYork,
+  });
+
+const dueAtOf = (decision: ReturnType<typeof plan>) => (decision.kind === "schedule" ? decision.request.dueAt : undefined);
+
 describe("preMeetingReminderFor", () => {
   it("reminds every Member half an hour before the next Meeting, at its local time", () => {
-    expect(preMeetingReminderFor(alexAndSam, tuesdaysAtSeven, fridayNoonInNewYork)).toEqual({
-      key: PRE_MEETING_REMINDER_KEY,
-      for: { kind: "household" },
-      dueAt: halfAnHourBeforeTuesdaysMeeting,
-      notification: { title: "Your Kin meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." },
+    expect(plan({})).toEqual({
+      kind: "schedule",
+      request: { key: PRE_MEETING_REMINDER_KEY, dueAt: halfAnHourBeforeTuesdaysMeeting, notification: meetingSoon },
     });
   });
 
   it("reminds before the Meeting after a skipped one", () => {
     const skipped = changed(tuesdaysAtSeven, "2026-11-24", { kind: "skip" });
 
-    expect(preMeetingReminderFor(alexAndSam, skipped, fridayNoonInNewYork).dueAt).toEqual(
-      new Date("2026-12-01T23:30:00Z"),
-    );
+    expect(dueAtOf(plan({ recurrence: skipped }))).toEqual(halfAnHourBeforeTheOneAfter);
   });
 
   it("reminds before a moved Meeting at its new day and time", () => {
     const moved = changed(tuesdaysAtSeven, "2026-11-24", { kind: "move", date: "2026-11-23", time: "20:15" });
 
-    const reminder = preMeetingReminderFor(alexAndSam, moved, fridayNoonInNewYork);
-
-    expect(reminder.dueAt).toEqual(new Date("2026-11-24T00:45:00Z"));
-    expect(reminder.notification.body).toBe("It starts at 8:15 PM. Time to sit down together.");
+    expect(plan({ recurrence: moved })).toEqual({
+      kind: "schedule",
+      request: {
+        key: PRE_MEETING_REMINDER_KEY,
+        dueAt: new Date("2026-11-24T00:45:00Z"),
+        notification: { ...meetingSoon, body: "It starts at 8:15 PM. Time to sit down together." },
+      },
+    });
   });
 
-  it("reminds before the Meeting after next once the next one's reminder time has passed", () => {
+  it("reminds before the Meeting after next once the next one's reminder time has passed with none held", () => {
     const tenMinutesBeforeTuesdaysMeeting = new Date("2026-11-24T23:50:00Z");
 
-    expect(preMeetingReminderFor(alexAndSam, tuesdaysAtSeven, tenMinutesBeforeTuesdaysMeeting).dueAt).toEqual(
-      new Date("2026-12-01T23:30:00Z"),
-    );
-  });
-
-  it("reminds before the Meeting after next when it is already the next one's reminder time", () => {
-    expect(preMeetingReminderFor(alexAndSam, tuesdaysAtSeven, halfAnHourBeforeTuesdaysMeeting).dueAt).toEqual(
-      new Date("2026-12-01T23:30:00Z"),
-    );
+    expect(dueAtOf(plan({ now: tenMinutesBeforeTuesdaysMeeting }))).toEqual(halfAnHourBeforeTheOneAfter);
   });
 
   it("keeps the Meeting's local time in the Household's zone", () => {
     const inTokyo: Household = { ...alexAndSam, timeZone: "Asia/Tokyo" };
 
-    const reminder = preMeetingReminderFor(inTokyo, tuesdaysAtSeven, fridayNoonInNewYork);
+    expect(plan({ household: inTokyo })).toEqual({
+      kind: "schedule",
+      request: { key: PRE_MEETING_REMINDER_KEY, dueAt: new Date("2026-11-24T09:30:00Z"), notification: meetingSoon },
+    });
+  });
 
-    expect(reminder.dueAt).toEqual(new Date("2026-11-24T09:30:00Z"));
-    expect(reminder.notification.body).toBe("It starts at 7:00 PM. Time to sit down together.");
+  it("keeps a held reminder that is already due, so it still goes out", () => {
+    const thirtySecondsAfterItsTime = new Date("2026-11-24T23:30:30Z");
+
+    expect(plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting), now: thirtySecondsAfterItsTime })).toEqual({
+      kind: "keep",
+    });
+  });
+
+  it("keeps a held reminder due this very moment", () => {
+    expect(plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting), now: halfAnHourBeforeTuesdaysMeeting })).toEqual({
+      kind: "keep",
+    });
+  });
+
+  it("writes nothing when the held reminder is already the one it would schedule", () => {
+    expect(plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting) })).toEqual({ kind: "keep" });
+  });
+
+  it("replaces a held reminder not yet due when the next Meeting has changed", () => {
+    const skipped = changed(tuesdaysAtSeven, "2026-11-24", { kind: "skip" });
+
+    expect(dueAtOf(plan({ recurrence: skipped, held: heldFor(halfAnHourBeforeTuesdaysMeeting) }))).toEqual(
+      halfAnHourBeforeTheOneAfter,
+    );
+  });
+
+  it("replaces a held reminder whose text has changed", () => {
+    const decision = plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting, { ...meetingSoon, title: "Kin" }) });
+
+    expect(decision).toEqual(expect.objectContaining({ kind: "schedule" }));
+  });
+
+  it("finds the next Meeting past one under way and every skipped one", () => {
+    const tenMinutesBeforeTuesdaysMeeting = new Date("2026-11-24T23:50:00Z");
+    const weekAfter = (weeks: number) =>
+      new Date(Date.UTC(2026, 11, 1 + 7 * weeks)).toISOString().slice(0, 10) as LocalDate;
+    const everySkipAllowed: MeetingRecurrence = {
+      ...tuesdaysAtSeven,
+      changes: Array.from({ length: MAX_OCCURRENCE_CHANGES }, (_, week) => ({
+        occurrence: weekAfter(week),
+        kind: "skipped" as const,
+      })),
+    };
+
+    const decision = plan({ recurrence: everySkipAllowed, now: tenMinutesBeforeTuesdaysMeeting });
+
+    expect(dueAtOf(decision)?.toISOString().slice(0, 10)).toBe(weekAfter(MAX_OCCURRENCE_CHANGES));
   });
 });

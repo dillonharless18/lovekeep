@@ -5,11 +5,10 @@ import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
-import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
-import { makeReminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexId, samId } from "../testing/households";
+import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
@@ -41,19 +40,18 @@ const setUp = (
   sendingThrough: (
     calendars: ReturnType<typeof makeFakeCalendarInviteSender>,
     schedules: ReturnType<typeof makeFakeMeetingSchedulesRepository>,
+    remindersRepository: ReturnType<typeof makeFakeRemindersRepository>,
   ) => CalendarInviteSender = (calendars) => calendars,
 ) => {
   const clock = makeFakeClock(fridayNoonInNewYork);
   const householdsRepository = makeFakeHouseholdsRepository([withSamLinked]);
-  const idGenerator = makeFakeIdGenerator();
-  const pushNotifier = makeFakePushNotifier({ clock });
-  const remindersRepository = makeFakeRemindersRepository();
-  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator, clock });
+  const { reminders, remindersRepository, pushNotifier } = remindersOnFakes(clock);
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const calendars = makeFakeCalendarInviteSender();
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
-    calendarInviteSender: sendingThrough(makeFakeCalendarInviteSender(), meetingSchedulesRepository),
+    calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository, remindersRepository),
     inviteSendLedger: makeFakeInviteSendLedger(),
     reminders,
     clock,
@@ -62,7 +60,7 @@ const setUp = (
     householdsRepository,
     topicsRepository: makeFakeTopicsRepository(),
     meetingsRepository: makeFakeMeetingsRepository(),
-    idGenerator,
+    idGenerator: makeFakeIdGenerator(),
     clock,
   });
 
@@ -70,7 +68,7 @@ const setUp = (
     clock.set(new Date(time));
     await reminders.dispatchDue();
   };
-  return { scheduling, topics, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
+  return { scheduling, topics, clock, calendars, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
 };
 
 describe("the pre-meeting reminder", () => {
@@ -136,6 +134,17 @@ describe("the pre-meeting reminder", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
+  it("still goes out when the schedule changes after its time has come but before it is sent", async () => {
+    const { scheduling, clock, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    clock.set(new Date("2026-11-24T23:30:20Z"));
+    await scheduling.changeOccurrenceFor(alex, "2026-12-01", { kind: "move", date: "2026-12-02", time: "19:00" });
+    await dispatchAt("2026-11-24T23:30:30Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
   it("never carries a Topic, private or not", async () => {
     const { scheduling, topics, remindersRepository } = setUp();
     await topics.addTopicFor(sam, { text: "Alex's birthday surprise", private: true });
@@ -147,6 +156,22 @@ describe("the pre-meeting reminder", () => {
     expect(held).toContain(meetingSoon.title);
     expect(held).not.toContain("birthday surprise");
     expect(held).not.toContain("Daycare");
+  });
+
+  it("says the Household is gone, and takes back the invite, when it goes between saving the schedule and its reminder", async () => {
+    const { scheduling, calendars, remindersRepository } = setUp((fake, _schedules, reminders) => ({
+      send: async (invite) => {
+        const sent = await fake.send(invite);
+        if (invite.method === "request") reminders.householdDeleted(alexAndSam.id);
+        return sent;
+      },
+    }));
+
+    const saved = await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    expect(saved).toEqual({ ok: false, error: "household-not-set-up" });
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
   });
 
   it("isn't kept for a Household deleted while its schedule is changing", async () => {
