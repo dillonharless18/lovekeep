@@ -1,6 +1,7 @@
 import { err, HouseholdId, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
+import { jordanId } from "../testing/households";
 import {
   afterHouseholdStoredOrRaced,
   householdDeletionFor,
@@ -394,8 +395,6 @@ describe("isMemberOf", () => {
   });
 
   it("doesn't hold for another Household's Member", () => {
-    const robinOfAnotherHousehold = robinId;
-
-    expect(isMemberOf(alexAndSam, robinOfAnotherHousehold)).toBe(false);
+    expect(isMemberOf(alexAndSam, jordanId)).toBe(false);
   });
 });
