@@ -39,7 +39,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const schedulesByIdentityToken = new Map<IdentityToken, MeetingRecurrence>();
   const invitesHeldByIdentityToken = new Map<IdentityToken, string>();
-  const meetingsInProgressByIdentityToken = new Map<IdentityToken, MeetingView>();
+  const meetingsByIdentityToken = new Map<IdentityToken, readonly MeetingView[]>();
+  const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
+  const meetingsOf = (identity: IdentityToken) => meetingsByIdentityToken.get(identity) ?? [];
+  const meetingInProgressOf = (identity: IdentityToken) =>
+    meetingsOf(identity).find((meeting) => meetingIsInProgress(meeting));
+  const replaceMeeting = (identity: IdentityToken, changed: MeetingView) => {
+    meetingsByIdentityToken.set(
+      identity,
+      meetingsOf(identity).map((meeting) => (meeting.id === changed.id ? changed : meeting)),
+    );
+  };
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
   const households = new Map<IdentityToken, HouseholdView>();
@@ -114,7 +124,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   });
 
   const agendaMeetingFor = (identity: IdentityToken, { timeZone }: HouseholdView): AgendaMeeting => {
-    const inProgress = meetingsInProgressByIdentityToken.get(identity);
+    const inProgress = meetingInProgressOf(identity);
     if (inProgress) return { kind: "in-progress", startedAt: inProgress.startedAt };
     const recurrence = schedulesByIdentityToken.get(identity);
     const next = recurrence && nextMeeting(recurrence, timeZone, now());
@@ -209,7 +219,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       devicesByIdentityToken.delete(identity);
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
-      meetingsInProgressByIdentityToken.delete(identity);
+      meetingsByIdentityToken.delete(identity);
       // v1's fake Households have one linked Member, the caller, so ending
       // their sessions ends every Member's.
       for (const [token, owner] of [...sessions]) {
@@ -344,13 +354,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("startMeeting", sessionToken);
       if (!found.ok) return found;
       const { identity } = found.value;
-      const meeting = meetingsInProgressByIdentityToken.get(identity) ?? {
+      const inProgress = meetingInProgressOf(identity);
+      if (inProgress) return ok(inProgress);
+      const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
         status: "in-progress",
         startedAt: now().toISOString(),
         consent: null,
       };
-      meetingsInProgressByIdentityToken.set(identity, meeting);
+      meetingsByIdentityToken.set(identity, [...meetingsOf(identity), meeting]);
       return ok(meeting);
     },
 
@@ -358,9 +370,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("recordConsent", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      const meeting = meetingsInProgressByIdentityToken.get(identity);
-      if (meeting?.id !== meetingId) return err("meeting-not-found");
+      const meeting = meetingsOf(identity).find((candidate) => candidate.id === meetingId);
+      if (!meeting) return err("meeting-not-found");
       if (meeting.consent) return ok(meeting);
+      if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
       const you = household.members.find((member) => member.you);
       if (!you) throw new Error("A Household set up by an identity has that identity's Member");
       const consented: MeetingView = {
@@ -371,7 +384,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           members: household.members.map(({ id, name }) => ({ id, name })),
         },
       };
-      meetingsInProgressByIdentityToken.set(identity, consented);
+      replaceMeeting(identity, consented);
       return ok(consented);
     },
 
@@ -462,7 +475,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       topicsByIdentityToken.set(identity, [...topics, topic]);
       return topic;
     },
-    meetingInProgress: (identityToken: IdentityToken) => meetingsInProgressByIdentityToken.get(identityToken),
+    meetingInProgress: (identityToken: IdentityToken) => meetingInProgressOf(identityToken),
+    uploadMeeting: (identityToken: IdentityToken, meetingId: MeetingId) => {
+      const meeting = meetingsOf(identityToken).find((candidate) => candidate.id === meetingId);
+      if (!meeting) throw new Error("Only a Meeting the Household holds can be uploaded");
+      replaceMeeting(identityToken, { ...meeting, status: "uploaded" });
+    },
     registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);
     },

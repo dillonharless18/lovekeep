@@ -16,6 +16,7 @@ export type KinApiSubject = {
   readonly api: KinApi;
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
+  readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
 };
 
 const alexAndSam: HouseholdSetup = {
@@ -405,6 +406,22 @@ export const describeKinApi = (
         });
         expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual(recorded);
         expect(await subject.api.startMeeting(sessionToken)).toEqual(recorded);
+      });
+
+      it("can't record Consent for a Meeting that's already uploaded without it, where the subject can upload one", async () => {
+        const { uploadMeeting } = subject;
+        if (!uploadMeeting) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+
+        await uploadMeeting(started.value.id);
+
+        expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual({
+          ok: false,
+          error: "meeting-not-in-progress",
+        });
       });
 
       it("can't record Consent for a Meeting the Household doesn't hold", async () => {

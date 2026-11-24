@@ -21,7 +21,8 @@ export const confirmationToggled = (
 export type ConsentOutcome =
   | { readonly kind: "recorded"; readonly recordingMember: string }
   | { readonly kind: "unreachable" }
-  | { readonly kind: "meeting-not-found" };
+  | { readonly kind: "meeting-not-found" }
+  | { readonly kind: "meeting-not-in-progress" };
 
 const recordingMemberOf = (meeting: MeetingView): string => {
   const recording = meeting.consent?.members.find(
@@ -40,6 +41,8 @@ export const afterConsent = (
       return { kind: "unreachable" };
     case "meeting-not-found":
       return { kind: "meeting-not-found" };
+    case "meeting-not-in-progress":
+      return { kind: "meeting-not-in-progress" };
     case "signed-out":
     case "household-not-set-up":
       return undefined;
