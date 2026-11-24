@@ -1,7 +1,9 @@
 import {
+  DEFAULT_LEAD_TIME_DAYS,
   EARLIEST_IMPORTANT_DATE_YEAR,
   formatMonth,
   LATEST_IMPORTANT_DATE_YEAR,
+  LEAD_TIMES_IN_DAYS,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
   type ImportantDateId,
   type ImportantDateKind,
@@ -22,7 +24,14 @@ import { useImportantDates } from "./useImportantDates";
 const KINDS: readonly ImportantDateKind[] = ["birthday", "anniversary", "custom"];
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
 
-const emptyForm: ImportantDateForm = { kind: "birthday", title: "", month: undefined, day: "", year: "" };
+const emptyForm: ImportantDateForm = {
+  kind: "birthday",
+  title: "",
+  month: undefined,
+  day: "",
+  year: "",
+  leadTimeDays: DEFAULT_LEAD_TIME_DAYS,
+};
 
 const formFor = (importantDate: ImportantDateView): ImportantDateForm => ({
   kind: importantDate.kind,
@@ -30,6 +39,7 @@ const formFor = (importantDate: ImportantDateView): ImportantDateForm => ({
   month: importantDate.month,
   day: String(importantDate.day),
   year: importantDate.year === undefined ? "" : String(importantDate.year),
+  leadTimeDays: importantDate.leadTimeDays,
 });
 
 const DateForm = (props: {
@@ -103,6 +113,17 @@ const DateForm = (props: {
         keyboardType="number-pad"
         maxLength={4}
       />
+      <Text style={ui.label}>{t("importantDates.leadTime")}</Text>
+      <Choices>
+        {LEAD_TIMES_IN_DAYS.map((leadTimeDays) => (
+          <Choice
+            key={leadTimeDays}
+            label={t(`importantDates.leadTimes.${leadTimeDays}`)}
+            selected={form.leadTimeDays === leadTimeDays}
+            onPress={() => set({ leadTimeDays })}
+          />
+        ))}
+      </Choices>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: props.busy }}

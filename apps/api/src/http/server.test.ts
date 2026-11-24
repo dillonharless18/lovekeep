@@ -1509,8 +1509,8 @@ describe("reminders in deletion and export", () => {
   });
 });
 
-const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
-const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 } as const;
+const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
+const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 
 const addImportantDate = async (
   server: TestServer,
@@ -1646,8 +1646,9 @@ describe("/important-dates", () => {
 
   it.each([
     ["POST", "/important-dates", { ...momsBirthday, day: 31, month: 4 }],
-    ["POST", "/important-dates", { kind: "custom", title: "Moved in", month: 1, day: 9 }],
+    ["POST", "/important-dates", { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14 }],
     ["POST", "/important-dates", { ...momsBirthday, title: "Mom\u202E" }],
+    ["POST", "/important-dates", { ...momsBirthday, leadTimeDays: 10 }],
     ["PUT", "/important-dates/not-an-id", momsBirthday],
     ["PUT", "/important-dates/1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", { title: "Mom" }],
     ["DELETE", "/important-dates/not-an-id", undefined],

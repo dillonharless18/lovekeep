@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { ImportantDateId } from "@kin/shared";
+import { DEFAULT_LEAD_TIME_DAYS, ImportantDateId } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
@@ -41,6 +41,25 @@ it("refuses a custom date stored without its year", async () => {
   ).rejects.toThrow(/important_dates_custom_has_year/);
 });
 
+it("reads a date stored before lead times as reminding two weeks ahead", async () => {
+  await storeHouseholds(db, [alexAndSam]);
+  await sql`insert into important_dates (id, household_id, kind, title, month, day, added_at)
+    values ('1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9', ${alexAndSam.id}, 'birthday', 'Mom', 3, 3, now())`.execute(db);
+
+  const [stored] = await makePostgresImportantDatesRepository(db).importantDatesOf(alexAndSam.id);
+
+  expect(stored?.leadTimeDays).toBe(DEFAULT_LEAD_TIME_DAYS);
+});
+
+it("refuses a lead time Kin doesn't offer", async () => {
+  await storeHouseholds(db, [alexAndSam]);
+
+  await expect(
+    sql`insert into important_dates (id, household_id, kind, title, month, day, lead_time_days, added_at)
+      values ('2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', ${alexAndSam.id}, 'birthday', 'Mom', 3, 3, 10, now())`.execute(db),
+  ).rejects.toThrow(/lead_time_days/);
+});
+
 it("goes with its Household when the Household is deleted", async () => {
   await storeHouseholds(db, [alexAndSam]);
   const repository = makePostgresImportantDatesRepository(db);
@@ -51,6 +70,7 @@ it("goes with its Household when the Household is deleted", async () => {
       title: "Mom",
       month: 3,
       day: 3,
+      leadTimeDays: 14,
       addedAt: new Date("2026-11-20T09:30:00.000Z"),
     },
     householdHoldsAtMost: 1,

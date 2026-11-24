@@ -77,7 +77,7 @@ const startStranger = async () => {
   };
 };
 
-const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
 const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 
 const callsThatReadA404 = [

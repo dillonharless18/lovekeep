@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LeadTimeDays } from "./important-dates";
 
 export const translations = {
   en: {
@@ -176,6 +177,14 @@ export const translations = {
       day: "Day",
       year: "Year",
       yearHint: "Optional for birthdays and anniversaries",
+      leadTime: "Remind us",
+      leadTimes: {
+        "1": "1 day before",
+        "3": "3 days before",
+        "7": "1 week before",
+        "14": "2 weeks before",
+        "28": "4 weeks before",
+      } satisfies Record<`${LeadTimeDays}`, string>,
       add: "Add date",
       save: "Save",
       cancel: "Cancel",

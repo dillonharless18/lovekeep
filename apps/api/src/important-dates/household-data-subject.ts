@@ -1,3 +1,4 @@
+import { DEFAULT_LEAD_TIME_DAYS } from "@kin/shared";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import type {
@@ -33,6 +34,7 @@ export const importantDatesOwnerSubject = (repositories: {
         title: "Mom",
         month: 3,
         day: 3,
+        leadTimeDays: DEFAULT_LEAD_TIME_DAYS,
       });
       if (!added.ok) throw new Error(added.error);
     },

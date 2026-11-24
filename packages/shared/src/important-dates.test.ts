@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ImportantDateTitle, MAX_IMPORTANT_DATE_TITLE_LENGTH, NewImportantDate } from "./important-dates";
+import {
+  DEFAULT_LEAD_TIME_DAYS,
+  ImportantDateTitle,
+  LEAD_TIMES_IN_DAYS,
+  MAX_IMPORTANT_DATE_TITLE_LENGTH,
+  NewImportantDate,
+} from "./important-dates";
 
-const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
+const momsBirthday = {
+  kind: "birthday",
+  title: "Mom",
+  month: 3,
+  day: 3,
+  leadTimeDays: DEFAULT_LEAD_TIME_DAYS,
+} as const;
 
 describe("NewImportantDate", () => {
   it("trims the title", () => {
@@ -11,8 +23,14 @@ describe("NewImportantDate", () => {
   it("accepts a birthday or an anniversary with or without its year", () => {
     expect(NewImportantDate.safeParse(momsBirthday).success).toBe(true);
     expect(
-      NewImportantDate.safeParse({ kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 })
-        .success,
+      NewImportantDate.safeParse({
+        kind: "anniversary",
+        title: "Wedding",
+        month: 6,
+        day: 12,
+        year: 2019,
+        leadTimeDays: 7,
+      }).success,
     ).toBe(true);
   });
 
@@ -23,12 +41,23 @@ describe("NewImportantDate", () => {
     );
   });
 
+  it.each(LEAD_TIMES_IN_DAYS)("accepts a lead time of %i days", (leadTimeDays) => {
+    expect(NewImportantDate.safeParse({ ...momsBirthday, leadTimeDays }).success).toBe(true);
+  });
+
+  it.each([
+    ["a birthday", { kind: "birthday", title: "Mom", month: 3, day: 3 }],
+    ["a custom date", { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2027 }],
+  ] as const)("gives %s without a lead time two weeks", (_, input) => {
+    expect(NewImportantDate.parse(input).leadTimeDays).toBe(DEFAULT_LEAD_TIME_DAYS);
+  });
+
   it("accepts the latest year Kin keeps", () => {
     expect(NewImportantDate.safeParse({ ...momsBirthday, year: 2200 }).success).toBe(true);
   });
 
   it.each([
-    ["a custom date without its year", { kind: "custom", title: "Moved in", month: 1, day: 9 }],
+    ["a custom date without its year", { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14 }],
     ["a day the month doesn't have", { ...momsBirthday, month: 4, day: 31 }],
     ["29 February in a common year", { ...momsBirthday, month: 2, day: 29, year: 2027 }],
     ["month 13", { ...momsBirthday, month: 13 }],
@@ -37,6 +66,7 @@ describe("NewImportantDate", () => {
     ["a title past the limit", { ...momsBirthday, title: "a".repeat(MAX_IMPORTANT_DATE_TITLE_LENGTH + 1) }],
     ["a year before 1900", { ...momsBirthday, year: 1899 }],
     ["a year after 2200", { ...momsBirthday, year: 2201 }],
+    ["a lead time Kin doesn't offer", { ...momsBirthday, leadTimeDays: 10 }],
     ["an unknown kind", { ...momsBirthday, kind: "holiday" }],
   ])("refuses %s", (_, input) => {
     expect(NewImportantDate.safeParse(input).success).toBe(false);

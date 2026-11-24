@@ -12,6 +12,7 @@ import {
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
+  type LeadTimeDays,
   type LocalDate,
   type Result,
 } from "@kin/shared";
@@ -48,6 +49,7 @@ export type ImportantDateForm = {
   readonly month: number | undefined;
   readonly day: string;
   readonly year: string;
+  readonly leadTimeDays: LeadTimeDays;
 };
 
 const wholeNumberIn = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);
@@ -74,6 +76,7 @@ export const importantDateFrom = (
     month: form.month,
     day: wholeNumberIn(form.day.trim()),
     ...(year === undefined ? {} : { year }),
+    leadTimeDays: form.leadTimeDays,
   });
   return parsed.success ? ok(parsed.data) : err("importantDates.dayInvalid");
 };

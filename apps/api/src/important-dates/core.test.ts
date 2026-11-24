@@ -24,6 +24,7 @@ const momsBirthday: ImportantDate = {
   title: "Mom",
   month: 3,
   day: 3,
+  leadTimeDays: 14,
   addedAt: earlier,
 };
 
@@ -33,6 +34,7 @@ const wedding: ImportantDate = {
   title: "Wedding",
   month: 6,
   day: 12,
+  leadTimeDays: 14,
   year: 2019,
   addedAt: now,
 };
@@ -43,6 +45,7 @@ const movingDay: ImportantDate = {
   title: "Moving day",
   month: 1,
   day: 9,
+  leadTimeDays: 14,
   year: 2027,
   addedAt: earlier,
 };
@@ -60,6 +63,7 @@ describe("toImportantDateList", () => {
       title: "Mom",
       month: 3,
       day: 3,
+      leadTimeDays: 14,
     });
   });
 });
@@ -70,7 +74,7 @@ describe("addImportantDate", () => {
       importantDates: [momsBirthday],
       id: importantDateId(9),
       now,
-      importantDate: { kind: "custom", title: "Moving day", month: 1, day: 9, year: 2027 },
+      importantDate: { kind: "custom", title: "Moving day", month: 1, day: 9, leadTimeDays: 14, year: 2027 },
     });
 
     expect(added).toEqual({
@@ -109,7 +113,15 @@ describe("afterImportantDateStored", () => {
   it("shows the stored date, or passes on the limit the store found", () => {
     expect(afterImportantDateStored({ ok: true, value: undefined }, wedding)).toEqual({
       ok: true,
-      value: { id: wedding.id, kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 },
+      value: {
+        id: wedding.id,
+        kind: "anniversary",
+        title: "Wedding",
+        month: 6,
+        day: 12,
+        leadTimeDays: 14,
+        year: 2019,
+      },
     });
     expect(
       afterImportantDateStored({ ok: false, error: "too-many-important-dates" }, wedding),
@@ -124,6 +136,7 @@ describe("editImportantDate", () => {
       title: "Vow renewal",
       month: 6,
       day: 14,
+      leadTimeDays: 14,
       year: 2027,
     });
 
@@ -135,6 +148,7 @@ describe("editImportantDate", () => {
         title: "Vow renewal",
         month: 6,
         day: 14,
+        leadTimeDays: 14,
         year: 2027,
         addedAt: now,
       },
@@ -147,11 +161,12 @@ describe("editImportantDate", () => {
       title: "Wedding",
       month: 6,
       day: 12,
+      leadTimeDays: 14,
     });
 
     expect(edited).toEqual({
       ok: true,
-      value: { id: wedding.id, kind: "anniversary", title: "Wedding", month: 6, day: 12, addedAt: now },
+      value: { id: wedding.id, kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, addedAt: now },
     });
   });
 
@@ -167,7 +182,7 @@ describe("afterImportantDateReplaced", () => {
   it("shows the replaced date, or reports it gone when the store missed it", () => {
     expect(afterImportantDateReplaced("matched", momsBirthday)).toEqual({
       ok: true,
-      value: { id: momsBirthday.id, kind: "birthday", title: "Mom", month: 3, day: 3 },
+      value: { id: momsBirthday.id, kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 },
     });
     expect(afterImportantDateReplaced("missed", momsBirthday)).toEqual({
       ok: false,
@@ -200,13 +215,14 @@ describe("removeImportantDate", () => {
 describe("importantDatesExport", () => {
   it("exports every date in the order added, with when it was added", () => {
     expect(importantDatesExport([wedding, momsBirthday])).toEqual([
-      { id: momsBirthday.id, kind: "birthday", title: "Mom", month: 3, day: 3, addedAt: earlier.toISOString() },
+      { id: momsBirthday.id, kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14, addedAt: earlier.toISOString() },
       {
         id: wedding.id,
         kind: "anniversary",
         title: "Wedding",
         month: 6,
         day: 12,
+        leadTimeDays: 14,
         year: 2019,
         addedAt: now.toISOString(),
       },

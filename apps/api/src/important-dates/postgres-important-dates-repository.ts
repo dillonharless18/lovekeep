@@ -12,6 +12,7 @@ const toImportantDate = (row: Selectable<Database["important_dates"]>): Importan
     month: row.month,
     day: row.day,
     ...(row.year === null ? {} : { year: row.year }),
+    leadTimeDays: row.lead_time_days,
   }),
   addedAt: row.added_at,
 });
@@ -22,6 +23,7 @@ const changeableColumns = (importantDate: ImportantDate) => ({
   month: importantDate.month,
   day: importantDate.day,
   year: importantDate.year ?? null,
+  lead_time_days: importantDate.leadTimeDays,
 });
 
 const outcomeOf = (rowsMatched: bigint): ImportantDateWriteOutcome =>

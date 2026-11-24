@@ -29,8 +29,8 @@ export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
-const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3 } as const;
-const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 } as const;
+const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
+const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 
 export const describeKinApi = (
   name: string,
