@@ -29,7 +29,7 @@ export const makeFakeAudioStore = (clock: Clock) => {
 
   return {
     ...store,
-    receive: (slot: UploadSlot, audio: Uint8Array): "stored" | "refused" => {
+    receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array): "stored" | "refused" => {
       const known = issued.get(slot.url);
       if (!known || known.expiresAt <= clock.now()) return "refused";
       stored = new Map([...stored, [known.name, audio.slice()]]);

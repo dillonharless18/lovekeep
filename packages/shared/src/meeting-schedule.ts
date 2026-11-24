@@ -128,7 +128,20 @@ export const MeetingView = z.object({
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
+export const UploadSlotView = z.object({
+  url: z.url(),
+  method: z.literal("PUT"),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.iso.datetime(),
+});
+export type UploadSlotView = z.infer<typeof UploadSlotView>;
+
+export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
+export type RecordingMemberError = "consent-missing" | "not-recording-member";
+
 export type MeetingErrors = {
   readonly start: "household-not-set-up";
-  readonly recordConsent: "household-not-set-up" | "meeting-not-found" | "meeting-not-in-progress";
+  readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
+  readonly requestUploadSlot: MeetingLookupError | RecordingMemberError | "meeting-not-in-progress";
+  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded";
 };

@@ -1,6 +1,13 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { recordConsent, toMeetingView, type Consent, type Meeting } from "./core";
+import {
+  decideUploadConfirmation,
+  decideUploadSlot,
+  recordConsent,
+  toMeetingView,
+  type Consent,
+  type Meeting,
+} from "./core";
 
 const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" };
 const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" };
@@ -46,6 +53,72 @@ describe("recordConsent", () => {
         now,
       }),
     ).toEqual({ kind: "already-recorded", consent: given });
+  });
+});
+
+const alexsConsent: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recordingMemberId: alex.id, members: [alex, sam] };
+const consented: Meeting = { ...meeting, consent: alexsConsent };
+
+describe("decideUploadSlot", () => {
+  it("issues the Recording Member a slot that lasts fifteen minutes", () => {
+    expect(decideUploadSlot({ meeting: consented, member: alex.id, now })).toEqual({
+      kind: "issue",
+      expiresAt: new Date("2026-11-20T17:20:00Z"),
+    });
+  });
+
+  it("refuses a slot without Consent", () => {
+    expect(decideUploadSlot({ meeting, member: alex.id, now })).toEqual({ kind: "refused", reason: "consent-missing" });
+  });
+
+  it("refuses a slot to any Member but the Recording Member", () => {
+    expect(decideUploadSlot({ meeting: consented, member: sam.id, now })).toEqual({
+      kind: "refused",
+      reason: "not-recording-member",
+    });
+  });
+
+  it("refuses a slot for a Meeting that's already uploaded", () => {
+    expect(decideUploadSlot({ meeting: { ...consented, status: "uploaded" }, member: alex.id, now })).toEqual({
+      kind: "refused",
+      reason: "meeting-not-in-progress",
+    });
+  });
+});
+
+describe("decideUploadConfirmation", () => {
+  it("marks the Meeting uploaded once its audio is stored", () => {
+    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, audioStored: true })).toEqual({
+      kind: "mark-uploaded",
+      uploaded: { ...consented, status: "uploaded" },
+    });
+  });
+
+  it("refuses while the audio isn't stored", () => {
+    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, audioStored: false })).toEqual({
+      kind: "refused",
+      reason: "audio-not-uploaded",
+    });
+  });
+
+  it("answers a Meeting already uploaded as it is", () => {
+    expect(
+      decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, audioStored: true }),
+    ).toEqual({ kind: "already-uploaded" });
+  });
+
+  it("refuses without Consent, even with audio stored", () => {
+    expect(decideUploadConfirmation({ meeting, member: alex.id, audioStored: true })).toEqual({
+      kind: "refused",
+      reason: "consent-missing",
+    });
+  });
+
+  it("refuses any Member but the Recording Member", () => {
+    expect(decideUploadConfirmation({ meeting: consented, member: sam.id, audioStored: true })).toEqual({
+      kind: "refused",
+      reason: "not-recording-member",
+    });
   });
 });
 

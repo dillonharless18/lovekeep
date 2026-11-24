@@ -1,5 +1,6 @@
 import { HouseholdId, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { recording } from "../testing/recording";
 import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 export type AudioStoreSubject = {
@@ -24,7 +25,6 @@ const otherHouseholdsMeeting: MeetingAudio = {
   meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
 };
 
-const recording = new Uint8Array([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70]);
 const retriedRecording = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x4d]);
 
 const FIFTEEN_MINUTES = 15 * 60_000;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 
 export type Config = {
   readonly host: string;
@@ -14,6 +15,7 @@ export type Config = {
       readonly appleAudiences: readonly string[];
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
+      readonly audioStorage: BlobAudioStoreConfig;
       readonly expoAccessToken?: string;
     }
 );
@@ -93,6 +95,29 @@ const connectionStringFrom = (env: Env) => {
   return value;
 };
 
+const AUDIO_CONTAINER = "meeting-audio";
+
+// The account key signs every upload slot, so the endpoint must be https
+// unless KIN_AUDIO_STORAGE_EMULATOR=1 names Azurite, which serves http and
+// is refused in production.
+const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig => {
+  const name = "AZURE_STORAGE_CONNECTION_STRING";
+  const connectionString = required(env, name);
+  const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
+  if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
+  const parts = connectionStringParts(connectionString);
+  const blobEndpoint = parts.get("blobendpoint");
+  const usesHttp =
+    parts.get("defaultendpointsprotocol")?.toLowerCase() === "http" ||
+    (blobEndpoint !== undefined && !blobEndpoint.toLowerCase().startsWith("https:"));
+  if (!parts.get("accountname") || !parts.get("accountkey") || (usesHttp && !emulator)) {
+    throw new Error(
+      `${name} must name the account and its key, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
+    );
+  }
+  return { connectionString, containerName: AUDIO_CONTAINER, ...(emulator ? { emulator: true } : {}) };
+};
+
 const MIN_LEDGER_KEY_BYTES = 32;
 
 const ledgerKeyFrom = (env: Env) => {
@@ -144,6 +169,7 @@ export const readConfig = (env: Env): Config => {
     }
     const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
     const calendarInvites = calendarInvitesFrom(env, production);
+    const audioStorage = audioStorageFrom(env, production);
     if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
     return {
       adapters,
@@ -154,6 +180,7 @@ export const readConfig = (env: Env): Config => {
       appleAudiences,
       googleAudiences,
       calendarInvites,
+      audioStorage,
       ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}),
     };
   }
