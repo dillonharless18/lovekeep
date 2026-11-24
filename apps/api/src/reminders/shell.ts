@@ -58,8 +58,15 @@ export const makeReminders = (deps: RemindersDeps) => {
     cancelStartingWith: (household: Household, keyPrefix: string) =>
       remindersRepository.cancelStartingWith(household.id, keyPrefix),
 
+    deleteStartingWith: (household: Household, keyPrefix: string) =>
+      remindersRepository.deleteStartingWith(household.id, keyPrefix),
+
+    pendingStartingWith: (household: Household, keyPrefix: string) =>
+      remindersRepository.pendingStartingWith(household.id, keyPrefix),
+
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
+      await remindersRepository.forgetSent(now);
       const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);
       const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
       let deliveries: readonly PushDelivery[] = [];

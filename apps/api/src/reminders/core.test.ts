@@ -10,6 +10,7 @@ import {
   receiptsAnswered,
   receiptsToCheck,
   dispatchReportOf,
+  householdReminderFor,
   REMINDER_LATENESS_LIMIT_MS,
   reminderFor,
   remindersDue,
@@ -29,6 +30,21 @@ const reminderDueAt = (dueAt: Date, key = "meeting-soon:2026-11-21"): Reminder =
   memberIds: [alexId, samId],
   dueAt,
   notification: meetingSoon,
+});
+
+describe("householdReminderFor", () => {
+  it("is for every Member, and keeps how long a reminder sent once stays sent", () => {
+    const sendsOnceUntil = new Date("2026-11-23T05:00:00.000Z");
+
+    const reminder = householdReminderFor({
+      household: alexAndSam,
+      id: reminderId,
+      request: { key: "meeting-soon:2026-11-21", dueAt: now, notification: meetingSoon, sendsOnceUntil },
+    });
+
+    expect(reminder.memberIds).toEqual([alexId, samId]);
+    expect(reminder.sendsOnceUntil).toEqual(sendsOnceUntil);
+  });
 });
 
 describe("reminderFor", () => {

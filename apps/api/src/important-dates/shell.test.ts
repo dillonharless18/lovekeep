@@ -1,4 +1,4 @@
-import { ImportantDateId, MAX_IMPORTANT_DATES, type NewImportantDate } from "@kin/shared";
+import { ImportantDateId, MAX_IMPORTANT_DATES, type NewImportantDate, type TimeZone } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
@@ -15,6 +15,7 @@ import {
   samId,
 } from "../testing/households";
 import { makeFakeImportantDatesRepository } from "./fake-important-dates-repository";
+import { importantDateReminderKeyPrefix } from "./core";
 import { makeImportantDates } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
@@ -45,11 +46,12 @@ const makeTestImportantDates = () => {
   const clock = makeFakeClock(now);
   const idGenerator = makeFakeIdGenerator();
   const importantDatesRepository = makeFakeImportantDatesRepository();
+  const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const remindersRepository = makeFakeRemindersRepository();
   const pushNotifier = makeFakePushNotifier({ clock });
   const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator, clock });
   const importantDates = makeImportantDates({
-    households: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    households,
     importantDatesRepository,
     reminders,
     idGenerator,
@@ -84,6 +86,7 @@ const makeTestImportantDates = () => {
 
   return {
     importantDates,
+    households,
     importantDatesRepository,
     remindersRepository,
     pushNotifier,
@@ -254,6 +257,138 @@ describe("ImportantDate reminders", () => {
     await importantDates.addImportantDateFor(alex, momsBirthday);
 
     expect((await pendingRemindersOf(alexAndSam)).filter(({ body }) => body.startsWith("Birthday"))).toEqual([]);
+  });
+
+  it("keeps reminding at 9:00 wherever the Household moves", async () => {
+    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+
+    await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-02-17T08:00:00.000Z",
+      "2027-03-03T08:00:00.000Z",
+      "2028-02-18T08:00:00.000Z",
+      "2028-03-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("sends a day-of reminder once, however often the Household flips its zone after", async () => {
+    const { importantDates, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await dispatchAt(onMomsBirthday);
+
+    for (const timeZone of ["Pacific/Auckland", "Pacific/Honolulu", "Pacific/Auckland"]) {
+      await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone });
+      await dispatchAt(new Date("2027-03-03T19:00:00.000Z"));
+    }
+
+    expect(pushNotifier.inboxOf(alexId).filter((each) => each.body === momsBirthdayToday.body)).toEqual([momsBirthdayToday]);
+  });
+
+  it("finishes a follow that failed when the same zone is set again", async () => {
+    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    const inBerlin = { ...alexAndSam, timeZone: "Europe/Berlin" };
+    remindersRepository.nextSaveWaitsFor(Promise.reject(new Error("database went away")));
+
+    await expect(importantDates.timeZoneFollower.followTimeZone(inBerlin)).rejects.toThrow();
+    await importantDates.timeZoneFollower.followTimeZone(inBerlin);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-02-17T08:00:00.000Z",
+      "2027-03-03T08:00:00.000Z",
+      "2028-02-18T08:00:00.000Z",
+      "2028-03-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("reschedules a date edited while the zone was being followed from what was stored", async () => {
+    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    let letTheFollowSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheFollowSave = resolve)));
+
+    const following = importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+    const editing = importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
+    letTheFollowSave();
+    await Promise.all([following, editing]);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-03-20T08:00:00.000Z",
+      "2027-04-03T07:00:00.000Z",
+      "2028-03-20T08:00:00.000Z",
+      "2028-04-03T07:00:00.000Z",
+    ]);
+  });
+
+  describe("a sent reminder", () => {
+    const movedTo = async (
+      households: ReturnType<typeof makeFakeHouseholdsRepository>,
+      importantDates: ReturnType<typeof makeTestImportantDates>["importantDates"],
+      timeZone: TimeZone,
+    ) => {
+      await households.setTimeZone(alexAndSam.id, timeZone);
+      const household = await households.findByIdentity(alex);
+      if (!household) throw new Error("Alex's Household is gone");
+      await importantDates.timeZoneFollower.followTimeZone(household);
+    };
+
+    it("isn't sent again by an edit between zone flips", async () => {
+      const { importantDates, households, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      const mom = await add(alex, momsBirthday);
+      await movedTo(households, importantDates, "Pacific/Auckland");
+      await dispatchAt(new Date("2027-03-02T21:00:00.000Z"));
+
+      for (let round = 0; round < 5; round++) {
+        await movedTo(households, importantDates, "Pacific/Honolulu");
+        await importantDates.editImportantDateFor(sam, mom.id, momsBirthday);
+        await movedTo(households, importantDates, "Pacific/Auckland");
+        await dispatchAt(new Date("2027-03-02T21:00:00.000Z"));
+      }
+
+      expect(pushNotifier.inboxOf(alexId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(1);
+    });
+
+    it("isn't sent again by a follow whose save comes after a dispatch took it", async () => {
+      const { importantDates, households, remindersRepository, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      await add(alex, momsBirthday);
+      await movedTo(households, importantDates, "Pacific/Auckland");
+      await dispatchAt(new Date("2027-02-20T00:00:00.000Z"));
+      let letTheFollowSave = () => {};
+      remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheFollowSave = resolve)));
+
+      const following = movedTo(households, importantDates, "Pacific/Honolulu");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await dispatchAt(new Date("2027-03-02T20:30:00.000Z"));
+      letTheFollowSave();
+      await following;
+      await dispatchAt(new Date("2027-03-03T19:30:00.000Z"));
+
+      expect(pushNotifier.inboxOf(alexId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(1);
+    });
+
+    it("isn't sent again by an edit after a move west", async () => {
+      const { importantDates, households, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      const mom = await add(alex, momsBirthday);
+      await dispatchAt(onMomsBirthday);
+
+      await movedTo(households, importantDates, "Pacific/Honolulu");
+      await importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, title: "Mom" });
+      await dispatchAt(new Date("2027-03-03T19:30:00.000Z"));
+
+      expect(pushNotifier.inboxOf(alexId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(1);
+    });
+  });
+
+  it("leaves nothing under a removed date's prefix, not even a reminder already sent", async () => {
+    const { importantDates, add, dispatchAt, remindersRepository } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await dispatchAt(twoWeeksBeforeMomsBirthday);
+
+    await importantDates.removeImportantDateFor(sam, mom.id);
+
+    expect(remindersRepository.keysHeldStartingWith(alexAndSam.id, importantDateReminderKeyPrefix(mom.id))).toEqual([]);
   });
 
   it("leaves no reminders for a date removed while an edit was scheduling them", async () => {

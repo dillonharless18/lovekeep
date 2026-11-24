@@ -10,7 +10,7 @@ import {
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
-import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
+import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Reminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
@@ -20,10 +20,12 @@ import {
   afterImportantDateReplaced,
   afterImportantDateStored,
   editImportantDate,
+  IMPORTANT_DATE_REMINDER_KEYS,
   importantDateReminderKeyPrefix,
   importantDateReminders,
   keepsScheduling,
-  remindersOfDatesGone,
+  remindersFollowingZone,
+  remindersToRedo,
   importantDatesExport,
   removeImportantDate,
   toImportantDateList,
@@ -35,7 +37,7 @@ import type { ImportantDatesRepository } from "./ports";
 export type ImportantDatesDeps = {
   readonly households: Pick<HouseholdsRepository, "findByIdentity">;
   readonly importantDatesRepository: ImportantDatesRepository;
-  readonly reminders: Pick<Reminders, "schedule" | "cancelStartingWith">;
+  readonly reminders: Pick<Reminders, "schedule" | "cancelStartingWith" | "deleteStartingWith" | "pendingStartingWith">;
   readonly idGenerator: Pick<IdGenerator, "newImportantDateId">;
   readonly clock: Clock;
 };
@@ -56,16 +58,26 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     }
   };
 
-  const dropRemindersOfDatesGone = async (household: Household, reminded: readonly ImportantDateId[]) => {
-    const held = await repository.importantDatesOf(household.id);
-    for (const keyPrefix of remindersOfDatesGone(held, reminded)) {
-      await deps.reminders.cancelStartingWith(household, keyPrefix);
+  const redoRemindersOfDatesChanged = async (household: Household, reminded: readonly ImportantDate[]) => {
+    const redo = remindersToRedo(reminded, await repository.importantDatesOf(household.id));
+    for (const keyPrefix of redo.cancelStartingWith) await deps.reminders.cancelStartingWith(household, keyPrefix);
+    for (const stored of redo.replaceFrom) {
+      await replaceReminders(household, importantDateReminders(stored, household, deps.clock.now()));
     }
   };
 
   const remind = async (household: Household, importantDate: ImportantDate) => {
     await replaceReminders(household, importantDateReminders(importantDate, household, deps.clock.now()));
-    await dropRemindersOfDatesGone(household, [importantDate.id]);
+    await redoRemindersOfDatesChanged(household, [importantDate]);
+  };
+
+  const followTimeZone = async (household: Household) => {
+    const importantDates = await repository.importantDatesOf(household.id);
+    const pending = await deps.reminders.pendingStartingWith(household, IMPORTANT_DATE_REMINDER_KEYS);
+    for (const request of remindersFollowingZone({ importantDates, pending, household, now: deps.clock.now() })) {
+      if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
+    }
+    await redoRemindersOfDatesChanged(household, importantDates);
   };
 
   const householdData: HouseholdDataOwner = {
@@ -130,13 +142,14 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
       const removed = removeImportantDate(loaded.importantDates, id);
       if (!removed.ok) return removed;
       const keyPrefix = importantDateReminderKeyPrefix(removed.value.id);
-      await deps.reminders.cancelStartingWith(loaded.household, keyPrefix);
+      await deps.reminders.deleteStartingWith(loaded.household, keyPrefix);
       const outcome = await repository.remove(loaded.household.id, removed.value.id);
-      await deps.reminders.cancelStartingWith(loaded.household, keyPrefix);
+      await deps.reminders.deleteStartingWith(loaded.household, keyPrefix);
       return afterImportantDateRemoved(outcome);
     },
 
     householdData,
+    timeZoneFollower: { module: "importantDates", followTimeZone } satisfies HouseholdTimeZoneFollower,
   };
 };
 

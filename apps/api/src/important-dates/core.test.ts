@@ -8,7 +8,9 @@ import {
   afterImportantDateStored,
   editImportantDate,
   keepsScheduling,
-  remindersOfDatesGone,
+  importantDateReminderKeyPrefix,
+  remindersFollowingZone,
+  remindersToRedo,
   importantDateReminders,
   importantDatesExport,
   removeImportantDate,
@@ -340,10 +342,88 @@ describe("importantDateReminders", () => {
   });
 });
 
-describe("remindersOfDatesGone", () => {
-  it("names the reminders to cancel for dates the Household no longer holds", () => {
-    expect(remindersOfDatesGone([wedding], [momsBirthday.id, wedding.id])).toEqual([
-      importantDateReminders(momsBirthday, alexAndSam, now).cancelStartingWith,
+describe("remindersToRedo", () => {
+  it("cancels the reminders of a date that's gone, and replaces those of one changed since, from what is stored", () => {
+    const renamed = { ...wedding, title: "Our wedding" };
+
+    expect(remindersToRedo([momsBirthday, wedding, movingDay], [renamed, movingDay])).toEqual({
+      cancelStartingWith: [importantDateReminderKeyPrefix(momsBirthday.id)],
+      replaceFrom: [renamed],
+    });
+  });
+});
+
+describe("remindersFollowingZone", () => {
+  const auckland = { ...alexAndSam, timeZone: "Pacific/Auckland" };
+  const honolulu = { ...alexAndSam, timeZone: "Pacific/Honolulu" };
+  const pendingIn = (household: typeof alexAndSam, at: Date) =>
+    importantDateReminders(momsBirthday, household, at).schedule.map(({ key, dueAt }) => ({ key, dueAt }));
+  const following = (pending: ReturnType<typeof pendingIn>, household: typeof alexAndSam, at: Date) =>
+    remindersFollowingZone({ importantDates: [momsBirthday], pending, household, now: at });
+
+  it("moves each pending reminder to 9:00 in the Household's zone", () => {
+    const moved = following(pendingIn(alexAndSam, now), { ...alexAndSam, timeZone: "Europe/Berlin" }, now);
+
+    expect(moved.map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2027-03-03", "lead-time"), "2027-02-17T08:00:00.000Z"],
+      [momsKey("2027-03-03", "day-of"), "2027-03-03T08:00:00.000Z"],
+      [momsKey("2028-03-03", "lead-time"), "2028-02-18T08:00:00.000Z"],
+      [momsKey("2028-03-03", "day-of"), "2028-03-03T08:00:00.000Z"],
+    ]);
+  });
+
+  it("writes nothing when every pending reminder is already at its time", () => {
+    expect(following(pendingIn(alexAndSam, now), alexAndSam, now)).toEqual([]);
+  });
+
+  it("never brings back a reminder that is no longer pending", () => {
+    const [, ...stillPending] = pendingIn(alexAndSam, now);
+
+    expect(following(stillPending, { ...alexAndSam, timeZone: "Europe/Berlin" }, now).map(({ key }) => key)).not.toContain(
+      momsKey("2027-03-03", "lead-time"),
+    );
+  });
+
+  it("keeps a day-of reminder not yet sent when a move west makes it the day before", () => {
+    const beforeNineOnTheDayInAuckland = new Date("2027-03-02T19:00:00.000Z");
+
+    const [dayOf] = following(pendingIn(auckland, beforeNineOnTheDayInAuckland), honolulu, beforeNineOnTheDayInAuckland);
+
+    expect(dayOf && [dayOf.key, dayOf.dueAt.toISOString()]).toEqual([momsKey("2027-03-03", "day-of"), "2027-03-03T19:00:00.000Z"]);
+  });
+
+  it("finds a pending reminder whose day is already yesterday after a move east", () => {
+    const eightInTheMorningOnTheDayInHonolulu = new Date("2027-03-03T18:00:00.000Z");
+
+    const [dayOf] = following(pendingIn(honolulu, eightInTheMorningOnTheDayInHonolulu), auckland, eightInTheMorningOnTheDayInHonolulu);
+
+    expect(dayOf && [dayOf.key, dayOf.dueAt.toISOString()]).toEqual([
+      momsKey("2027-03-03", "day-of"),
+      eightInTheMorningOnTheDayInHonolulu.toISOString(),
+    ]);
+  });
+
+  it("moves each date's pending reminders, and only its own", () => {
+    const pending = [...pendingIn(alexAndSam, now), ...importantDateReminders(wedding, alexAndSam, now).schedule];
+
+    const moved = remindersFollowingZone({
+      importantDates: [momsBirthday, wedding],
+      pending,
+      household: { ...alexAndSam, timeZone: "Europe/Berlin" },
+      now,
+    });
+
+    expect(moved.map(({ key }) => key)).toEqual(pending.map(({ key }) => key));
+  });
+
+  it("makes a pending reminder due now when a move east puts its time in the past", () => {
+    const eightInTheEveningBeforeInHonolulu = new Date("2027-03-03T06:00:00.000Z");
+
+    const [dayOf] = following(pendingIn(honolulu, eightInTheEveningBeforeInHonolulu), auckland, eightInTheEveningBeforeInHonolulu);
+
+    expect(dayOf && [dayOf.key, dayOf.dueAt.toISOString()]).toEqual([
+      momsKey("2027-03-03", "day-of"),
+      eightInTheEveningBeforeInHonolulu.toISOString(),
     ]);
   });
 });

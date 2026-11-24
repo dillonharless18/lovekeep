@@ -15,6 +15,7 @@ const toReminder = (row: Selectable<Database["reminders"]>): Reminder => ({
   memberIds: MemberIds.parse(row.member_ids),
   dueAt: row.due_at,
   notification: { title: row.title, body: row.body },
+  ...(row.sends_once_until === null ? {} : { sendsOnceUntil: row.sends_once_until }),
 });
 
 export const makePostgresRemindersRepository = (db: Kysely<Database>): RemindersRepository => ({
@@ -27,19 +28,24 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       due_at: reminder.dueAt,
       title: reminder.notification.title,
       body: reminder.notification.body,
+      sends_once_until: reminder.sendsOnceUntil ?? null,
     };
     try {
       await db
         .insertInto("reminders")
         .values(row)
         .onConflict((conflict) =>
-          conflict.columns(["household_id", "key"]).doUpdateSet({
-            id: row.id,
-            member_ids: row.member_ids,
-            due_at: row.due_at,
-            title: row.title,
-            body: row.body,
-          }),
+          conflict
+            .columns(["household_id", "key"])
+            .doUpdateSet({
+              id: row.id,
+              member_ids: row.member_ids,
+              due_at: row.due_at,
+              title: row.title,
+              body: row.body,
+              sends_once_until: row.sends_once_until,
+            })
+            .where("reminders.sent_at", "is", null),
         )
         .execute();
       return ok(undefined);
@@ -50,7 +56,12 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
   },
 
   cancel: async (householdId, key) => {
-    await db.deleteFrom("reminders").where("household_id", "=", householdId).where("key", "=", key).execute();
+    await db
+      .deleteFrom("reminders")
+      .where("household_id", "=", householdId)
+      .where("key", "=", key)
+      .where("sent_at", "is", null)
+      .execute();
   },
 
   cancelStartingWith: async (householdId, keyPrefix) => {
@@ -58,8 +69,29 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       .deleteFrom("reminders")
       .where("household_id", "=", householdId)
       .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+      .where("sent_at", "is", null)
       .execute();
   },
+
+  deleteStartingWith: async (householdId, keyPrefix) => {
+    await db
+      .deleteFrom("reminders")
+      .where("household_id", "=", householdId)
+      .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+      .execute();
+  },
+
+  pendingStartingWith: async (householdId, keyPrefix) =>
+    (
+      await db
+        .selectFrom("reminders")
+        .selectAll()
+        .where("household_id", "=", householdId)
+        .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
+        .where("sent_at", "is", null)
+        .orderBy("due_at")
+        .execute()
+    ).map(toReminder),
 
   pending: async (dueBy, limit) =>
     (
@@ -67,6 +99,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
         .selectFrom("reminders")
         .selectAll()
         .where("due_at", "<=", dueBy)
+        .where("sent_at", "is", null)
         .orderBy("due_at")
         .limit(limit)
         .execute()
@@ -74,7 +107,30 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
 
   take: async (ids) => {
     if (ids.length === 0) return [];
-    const taken = await db.deleteFrom("reminders").where("id", "in", ids).returningAll().execute();
+    const taken = await db.transaction().execute(async (trx) => {
+      const rows = await trx
+        .deleteFrom("reminders")
+        .where("id", "in", ids)
+        .where("sent_at", "is", null)
+        .returningAll()
+        .execute();
+      const remembered = rows.filter((row) => row.sends_once_until !== null);
+      if (remembered.length > 0) {
+        await trx
+          .insertInto("reminders")
+          .values(
+            remembered.map((row) => ({
+              ...row,
+              member_ids: JSON.stringify([]),
+              title: "",
+              body: "",
+              sent_at: sql<Date>`now()`,
+            })),
+          )
+          .execute();
+      }
+      return rows;
+    });
     return soonestFirst(taken.map(toReminder));
   },
 
@@ -84,13 +140,24 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
         .selectFrom("reminders")
         .selectAll()
         .where("household_id", "=", householdId)
+        .where("sent_at", "is", null)
         .orderBy("due_at")
         .execute()
     ).map(toReminder),
 
   householdsHolding: async (key) => {
-    const rows = await db.selectFrom("reminders").select("household_id").distinct().where("key", "=", key).execute();
+    const rows = await db
+      .selectFrom("reminders")
+      .select("household_id")
+      .distinct()
+      .where("key", "=", key)
+      .where("sent_at", "is", null)
+      .execute();
     return new Set(rows.map((row) => HouseholdId.parse(row.household_id)));
+  },
+
+  forgetSent: async (until) => {
+    await db.deleteFrom("reminders").where("sent_at", "is not", null).where("sends_once_until", "<=", until).execute();
   },
 
   deleteFor: async (householdId) => {
