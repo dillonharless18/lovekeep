@@ -24,6 +24,7 @@ import * as ruleWithoutTimeZone from "./migrations/202611211620-rule-without-tim
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
 import * as pushReceipts from "./migrations/202611211845-push-receipts";
 import * as importantDateLeadTime from "./migrations/202611240450-important-date-lead-time";
+import * as rememberedReminderSends from "./migrations/202611241000-remembered-reminder-sends";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -94,6 +95,8 @@ export type Database = {
     due_at: Date;
     title: string;
     body: string;
+    sends_once_until: Date | null;
+    sent_at: Date | null;
   };
   device_tokens: {
     token: string;
@@ -176,6 +179,7 @@ export const migrations: Record<string, Migration> = {
   "202611211830-device-tokens": deviceTokens,
   "202611211845-push-receipts": pushReceipts,
   "202611240450-important-date-lead-time": importantDateLeadTime,
+  "202611241000-remembered-reminder-sends": rememberedReminderSends,
 };
 
 export const makeMigrator = (

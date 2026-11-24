@@ -64,6 +64,24 @@ describe("dispatchDue", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
+  it("sends a reminder meant to go once only once, until a dispatch after its time forgets it", async () => {
+    const { reminders, clock, pushNotifier } = setUp();
+    const once = { ...beforeTheMeeting, sendsOnceUntil: meetingAt };
+    await reminders.schedule(alexAndSam, once);
+    clock.set(beforeTheMeeting.dueAt);
+    await reminders.dispatchDue();
+
+    await reminders.schedule(alexAndSam, once);
+    await reminders.dispatchDue();
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
+
+    clock.set(meetingAt);
+    await reminders.dispatchDue();
+    await reminders.schedule(alexAndSam, { ...once, dueAt: meetingAt });
+    await reminders.dispatchDue();
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon, meetingSoon]);
+  });
+
   it("sends nothing before a reminder is due, and keeps it", async () => {
     const { reminders, clock, pushNotifier, remindersRepository } = setUp();
     await reminders.schedule(alexAndSam, beforeTheMeeting);

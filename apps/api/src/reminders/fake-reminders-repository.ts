@@ -4,6 +4,9 @@ import type { RemindersRepository } from "./ports";
 
 export const makeFakeRemindersRepository = () => {
   let reminders: readonly Reminder[] = [];
+  let sent: readonly Reminder[] = [];
+  const wasSent = (householdId: HouseholdId, key: string) =>
+    sent.some((each) => each.householdId === householdId && each.key === key);
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   let nextPendingGate: Promise<unknown> | undefined;
   let nextSaveGate: Promise<unknown> | undefined;
@@ -17,6 +20,7 @@ export const makeFakeRemindersRepository = () => {
       nextSaveGate = undefined;
       await gate;
       if (householdsGone.has(reminder.householdId)) return err("household-gone");
+      if (wasSent(reminder.householdId, reminder.key)) return ok(undefined);
       without((held) => held.householdId === reminder.householdId && held.key === reminder.key);
       reminders = [...reminders, reminder];
       return ok(undefined);
@@ -38,13 +42,18 @@ export const makeFakeRemindersRepository = () => {
     take: async (ids) => {
       const taken = reminders.filter((held) => ids.includes(held.id));
       without((held) => ids.includes(held.id));
+      sent = [...sent, ...taken.filter((each) => each.sendsOnceUntil !== undefined)];
       return soonestFirst(taken);
     },
     allFor: async (householdId) => soonestFirst(reminders.filter((held) => held.householdId === householdId)),
     householdsHolding: async (key) =>
       new Set(reminders.filter((held) => held.key === key).map((held) => held.householdId)),
+    forgetSent: async (until) => {
+      sent = sent.filter((each) => (each.sendsOnceUntil?.getTime() ?? 0) > until.getTime());
+    },
     deleteFor: async (householdId) => {
       without((held) => held.householdId === householdId);
+      sent = sent.filter((each) => each.householdId !== householdId);
     },
   };
 
@@ -59,6 +68,7 @@ export const makeFakeRemindersRepository = () => {
     householdDeleted: (householdId: HouseholdId) => {
       householdsGone = new Set([...householdsGone, householdId]);
       without((held) => held.householdId === householdId);
+      sent = sent.filter((each) => each.householdId !== householdId);
     },
   };
 };

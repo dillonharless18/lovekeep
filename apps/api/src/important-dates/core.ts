@@ -122,7 +122,10 @@ type PlannedReminder = {
   readonly key: string;
   readonly remindOn: LocalDate;
   readonly notification: PushNotification;
+  readonly sendsOnceUntil: Date;
 };
+
+export const DAYS_A_SENT_REMINDER_STAYS_SENT = 2;
 
 const occurrencesFrom = (
   importantDate: ImportantDate,
@@ -184,6 +187,7 @@ const plannedReminders = (
       key: `${importantDateReminderKeyPrefix(importantDate.id)}${on}:${moment}`,
       remindOn: remindedOn(importantDate, on, moment),
       notification: notificationFor(importantDate, on, moment, household.language),
+      sendsOnceUntil: instantOf(addDays(on, DAYS_A_SENT_REMINDER_STAYS_SENT), "00:00", household.timeZone),
     })),
   );
 
@@ -197,6 +201,7 @@ const householdReminder = (planned: PlannedReminder, dueAt: Date): ReminderReque
   for: { kind: "household" },
   dueAt,
   notification: planned.notification,
+  sendsOnceUntil: planned.sendsOnceUntil,
 });
 
 export const importantDateReminders = (

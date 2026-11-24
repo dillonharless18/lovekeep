@@ -27,6 +27,7 @@ export type ReminderRequest = {
   readonly for: ReminderRecipients;
   readonly dueAt: Date;
   readonly notification: PushNotification;
+  readonly sendsOnceUntil?: Date;
 };
 
 export type HouseholdReminderRequest = Omit<ReminderRequest, "for">;
@@ -38,6 +39,7 @@ export type Reminder = {
   readonly memberIds: readonly MemberId[];
   readonly dueAt: Date;
   readonly notification: PushNotification;
+  readonly sendsOnceUntil?: Date;
 };
 
 export type ReminderDispatch = {
@@ -79,6 +81,7 @@ export const reminderFor = (input: {
     memberIds,
     dueAt: request.dueAt,
     notification: request.notification,
+    ...(request.sendsOnceUntil ? { sendsOnceUntil: request.sendsOnceUntil } : {}),
   });
 };
 

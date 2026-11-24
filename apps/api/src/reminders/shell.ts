@@ -63,6 +63,7 @@ export const makeReminders = (deps: RemindersDeps) => {
 
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
+      await remindersRepository.forgetSent(now);
       const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);
       const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
       let deliveries: readonly PushDelivery[] = [];

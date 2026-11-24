@@ -134,6 +134,52 @@ export const describeRemindersRepository = (
       expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([soonest]);
     });
 
+    describe("a reminder sent once", () => {
+      const sendsOnceUntil = new Date("2026-11-23T05:00:00.000Z");
+      const once = { ...soonest, sendsOnceUntil };
+      const sentOnce = async () => {
+        const repository = await saved(await makeRepository(), once);
+        await repository.take([once.id]);
+        return repository;
+      };
+
+      it("isn't saved again, or cancelled, while it stays sent", async () => {
+        const repository = await sentOnce();
+
+        await saved(repository, once);
+        await repository.cancelStartingWith(alexAndSam.id, "meeting:");
+        await saved(repository, { ...once, id: later.id });
+
+        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([]);
+        expect(await repository.allFor(alexAndSam.id)).toEqual([]);
+        expect(await repository.take([once.id, later.id])).toEqual([]);
+      });
+
+      it("can be saved again once forgotten, or once its Household's reminders are deleted", async () => {
+        const forgotten = await sentOnce();
+        await forgotten.forgetSent(new Date(sendsOnceUntil.getTime() - 1));
+        await saved(forgotten, once);
+        expect(await forgotten.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([]);
+        await forgotten.forgetSent(sendsOnceUntil);
+        await saved(forgotten, once);
+        expect(await forgotten.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([once]);
+
+        const deleted = await sentOnce();
+        await deleted.deleteFor(alexAndSam.id);
+        await saved(deleted, once);
+        expect(await deleted.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([once]);
+      });
+
+      it("leaves a reminder without it free to be saved again after it's taken", async () => {
+        const repository = await saved(await makeRepository(), soonest);
+        await repository.take([soonest.id]);
+
+        await saved(repository, soonest);
+
+        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([soonest]);
+      });
+    });
+
     it("deletes a Household's reminders, again without complaint, and no other's", async () => {
       const repository = await saved(await makeRepository(), soonest, jordansAndRileys);
 
