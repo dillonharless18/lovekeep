@@ -26,9 +26,6 @@ export const AgendaView = z.object({
 });
 export type AgendaView = z.infer<typeof AgendaView>;
 
-const isOneOf = (kinds: readonly unknown[]) => (value: unknown) =>
-  typeof value === "object" && value !== null && "kind" in value && kinds.includes(value.kind);
-
 const isOfLaterKind = (knownKinds: readonly string[]) => (value: unknown) =>
   typeof value === "object" &&
   value !== null &&
@@ -36,7 +33,7 @@ const isOfLaterKind = (knownKinds: readonly string[]) => (value: unknown) =>
   typeof value.kind === "string" &&
   !knownKinds.includes(value.kind);
 
-const isKnownSection = isOneOf(AgendaSection.options.map((option) => option.shape.kind.value));
+const isSectionOfLaterKind = isOfLaterKind(AgendaSection.options.map((option) => option.shape.kind.value));
 const isMeetingOfLaterKind = isOfLaterKind(AgendaMeeting.options.map((option) => option.shape.kind.value));
 
 export const AgendaViewWithLaterSections = z.object({
@@ -46,7 +43,7 @@ export const AgendaViewWithLaterSections = z.object({
     .pipe(AgendaMeeting),
   sections: z
     .array(z.unknown())
-    .transform((sections) => sections.filter(isKnownSection))
+    .transform((sections) => sections.filter((section) => !isSectionOfLaterKind(section)))
     .pipe(z.array(AgendaSection))
     .readonly(),
 });
