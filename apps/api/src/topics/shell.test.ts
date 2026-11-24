@@ -6,6 +6,7 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
+import { jordanAndRiley } from "../testing/households";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
 import { makeTopics } from "./shell";
 
@@ -24,16 +25,6 @@ const alexAndSam: Household = {
   members: [
     { id: alexId, name: "Alex", identity: alex },
     { id: samId, name: "Sam", identity: sam },
-  ],
-};
-
-const jordanAndRiley: Household = {
-  id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
-  language: "en",
-  timeZone: "America/New_York",
-  members: [
-    { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Jordan", identity: jordan },
-    { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" },
   ],
 };
 

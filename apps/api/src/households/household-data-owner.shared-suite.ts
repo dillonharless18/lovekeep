@@ -1,6 +1,7 @@
 import { HouseholdId, MemberId, type JsonValue } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
+import { jordanAndRiley } from "../testing/households";
 import type { Household, Member } from "./core";
 import type { HouseholdDataOwner } from "./ports";
 
@@ -42,18 +43,12 @@ const alexAndSam: Household = {
   members: [alexMember, samMember],
 };
 
-const jordanMember: LinkedMember = {
-  id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"),
-  name: "Jordan",
-  identity: { provider: "apple", subject: "apple-jordan" },
+const linked = ({ identity, ...member }: Member): LinkedMember => {
+  if (!identity) throw new Error(`${member.name} has no linked identity`);
+  return { ...member, identity };
 };
 
-const jordanAndRiley: Household = {
-  id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
-  language: "en",
-  timeZone: "America/New_York",
-  members: [jordanMember, { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" }],
-};
+const jordanMember = linked(jordanAndRiley.members[0]);
 
 const keepEverythingFor = async (
   subject: HouseholdDataOwnerSubject,
