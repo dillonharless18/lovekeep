@@ -174,9 +174,10 @@ const notificationFor = (
 const plannedReminders = (
   importantDate: ImportantDate,
   household: RemindedHousehold,
-  now: Date,
+  from: LocalDate,
+  occurrences: number,
 ): readonly PlannedReminder[] =>
-  occurrencesFrom(importantDate, todayFor(household, now), OCCURRENCES_REMINDED_AHEAD).flatMap((on) =>
+  occurrencesFrom(importantDate, from, occurrences).flatMap((on) =>
     REMINDER_MOMENTS.map((moment) => ({
       key: `${importantDateReminderKeyPrefix(importantDate.id)}${on}:${moment}`,
       remindOn: remindedOn(importantDate, on, moment),
@@ -202,7 +203,7 @@ export const importantDateReminders = (
   now: Date,
 ): ImportantDateReminders => ({
   cancelStartingWith: importantDateReminderKeyPrefix(importantDate.id),
-  schedule: plannedReminders(importantDate, household, now)
+  schedule: plannedReminders(importantDate, household, todayFor(household, now), OCCURRENCES_REMINDED_AHEAD)
     .map((planned) => householdReminder(planned, dueAtIn(household.timeZone, planned)))
     .filter((reminder) => isAfter(now)(reminder.dueAt)),
 });
