@@ -13,6 +13,7 @@ const importantDateNumbered = (n: number): ImportantDate => ({
   title: `Friend ${n}`,
   month: 5,
   day: 1,
+  leadTimeDays: 14,
   addedAt,
 });
 
@@ -22,6 +23,7 @@ const momsBirthday: ImportantDate = {
   title: "Mom",
   month: 3,
   day: 3,
+  leadTimeDays: 14,
   addedAt,
 };
 
@@ -31,6 +33,7 @@ const wedding: ImportantDate = {
   title: "Wedding",
   month: 6,
   day: 12,
+  leadTimeDays: 14,
   year: 2019,
   addedAt: new Date("2026-11-19T08:15:00.000Z"),
 };
@@ -41,6 +44,7 @@ const jordansMovingDay: ImportantDate = {
   title: "Moving day",
   month: 1,
   day: 9,
+  leadTimeDays: 14,
   year: 2027,
   addedAt,
 };
@@ -87,7 +91,7 @@ export const describeImportantDatesRepository = (
       expect(await repository.importantDatesOf(jordanAndRiley.id)).toEqual([jordansMovingDay]);
     });
 
-    it("replaces a date's kind, title, day and year, keeping when it was added", async () => {
+    it("replaces a date's kind, title, day, year and lead time, keeping when it was added", async () => {
       const repository = await withImportantDates([alexAndSam, wedding]);
 
       expect(
@@ -97,12 +101,21 @@ export const describeImportantDatesRepository = (
           title: "Sam",
           month: 2,
           day: 29,
+          leadTimeDays: 3,
           addedAt: new Date("2030-01-01T00:00:00.000Z"),
         }),
       ).toBe("matched");
 
       expect(await repository.importantDatesOf(alexAndSam.id)).toEqual([
-        { id: wedding.id, kind: "birthday", title: "Sam", month: 2, day: 29, addedAt: wedding.addedAt },
+        {
+          id: wedding.id,
+          kind: "birthday",
+          title: "Sam",
+          month: 2,
+          day: 29,
+          leadTimeDays: 3,
+          addedAt: wedding.addedAt,
+        },
       ]);
     });
 

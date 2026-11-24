@@ -1241,7 +1241,7 @@ describe("ImportantDates", () => {
 
   const deviceWithMomsBirthday = async () => {
     const device = await signedInDevice({ withHousehold: true });
-    await device.api.addImportantDate(device.sessionToken, { kind: "birthday", title: "Mom", month: 3, day: 3 });
+    await device.api.addImportantDate(device.sessionToken, { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 });
     return device;
   };
 
@@ -1264,6 +1264,32 @@ describe("ImportantDates", () => {
     expect(await screen.findByText("Mom")).toBeOnTheScreen();
     expect(screen.getByText("Birthday · March 3, every year")).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+  });
+
+  it("keeps the lead time chosen for a date's reminder", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "1 week before" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
+
+    expect(screen.getByRole("radio", { name: "1 week before" })).toBeSelected();
+    expect((await datesKept(api, sessionToken)).map(({ leadTimeDays }) => leadTimeDays)).toEqual([7]);
+  });
+
+  it("says which years Kin keeps", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fillIn({ title: "Great-grandpa", month: "May", day: "1", year: "1850" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+
+    expect(await screen.findByText("Enter a year from 1900 to 2200, with four digits, like 1987.")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual([]);
   });
 
   it("adds a custom date once it has its year", async () => {
@@ -1321,8 +1347,8 @@ describe("ImportantDates", () => {
 
   it("lists the soonest first, and marks a one-off date that has passed", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
-    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, year: 2099 });
-    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 12, day: 12, year: 2019 });
+    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 12, day: 12, leadTimeDays: 14, year: 2019 });
     await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
     await openImportantDates();
 
@@ -1337,8 +1363,8 @@ describe("ImportantDates", () => {
 
   it("orders the list by the Household's date, not the phone's", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Sam", month: 11, day: 21 });
-    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 11, day: 20, year: 2019 });
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Sam", month: 11, day: 21, leadTimeDays: 14 });
+    await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 11, day: 20, leadTimeDays: 14, year: 2019 });
     const eveningOfNovember20InNewYork = new Date("2026-11-21T03:30:00.000Z");
     await renderApp({
       api,

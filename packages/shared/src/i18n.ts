@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LeadTimeDays } from "./important-dates";
 
 export const translations = {
   en: {
@@ -176,6 +177,14 @@ export const translations = {
       day: "Day",
       year: "Year",
       yearHint: "Optional for birthdays and anniversaries",
+      leadTime: "Remind us",
+      leadTimes: {
+        "1": "1 day before",
+        "3": "3 days before",
+        "7": "1 week before",
+        "14": "2 weeks before",
+        "28": "4 weeks before",
+      } satisfies Record<`${LeadTimeDays}`, string>,
       add: "Add date",
       save: "Save",
       cancel: "Cancel",
@@ -192,7 +201,7 @@ export const translations = {
       titleInvalid: "This name has hidden characters. Retype it and try again.",
       dayInvalid: "Pick a month and a day that month has.",
       yearRequired: "A one-off date needs its year.",
-      yearInvalid: "Enter the year with four digits, like 1987.",
+      yearInvalid: "Enter a year from {{earliest}} to {{latest}}, with four digits, like 1987.",
       tooMany: "You have as many dates as Kin keeps. Delete one to add another.",
       gone: "That date was deleted, so it can't be changed.",
     },

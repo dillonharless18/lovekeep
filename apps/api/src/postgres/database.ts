@@ -23,6 +23,7 @@ import * as inviteTimeZone from "./migrations/202611211610-invite-time-zone";
 import * as ruleWithoutTimeZone from "./migrations/202611211620-rule-without-time-zone";
 import * as deviceTokens from "./migrations/202611211830-device-tokens";
 import * as pushReceipts from "./migrations/202611211845-push-receipts";
+import * as importantDateLeadTime from "./migrations/202611240450-important-date-lead-time";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -75,6 +76,7 @@ export type Database = {
     month: number;
     day: number;
     year: number | null;
+    lead_time_days: Generated<number>;
     added_at: Date;
   };
   meetings: {
@@ -173,6 +175,7 @@ export const migrations: Record<string, Migration> = {
   "202611211620-rule-without-time-zone": ruleWithoutTimeZone,
   "202611211830-device-tokens": deviceTokens,
   "202611211845-push-receipts": pushReceipts,
+  "202611240450-important-date-lead-time": importantDateLeadTime,
 };
 
 export const makeMigrator = (

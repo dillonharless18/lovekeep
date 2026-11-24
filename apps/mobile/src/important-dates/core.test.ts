@@ -1,4 +1,9 @@
-import { ImportantDateId, MAX_IMPORTANT_DATE_TITLE_LENGTH, type ImportantDateView } from "@kin/shared";
+import {
+  DEFAULT_LEAD_TIME_DAYS,
+  ImportantDateId,
+  MAX_IMPORTANT_DATE_TITLE_LENGTH,
+  type ImportantDateView,
+} from "@kin/shared";
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,
@@ -18,6 +23,7 @@ const form = (fields: Partial<ImportantDateForm> = {}): ImportantDateForm => ({
   month: 3,
   day: "3",
   year: "",
+  leadTimeDays: DEFAULT_LEAD_TIME_DAYS,
   ...fields,
 });
 
@@ -25,21 +31,28 @@ describe("importantDateFrom", () => {
   it("reads a birthday without its year", () => {
     expect(importantDateFrom(form({ title: "  Mom " }))).toEqual({
       ok: true,
-      value: { kind: "birthday", title: "Mom", month: 3, day: 3 },
+      value: { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 },
     });
   });
 
   it("reads a custom date with its year", () => {
     expect(importantDateFrom(form({ kind: "custom", title: "Moving day", month: 1, day: "9", year: " 2027 " }))).toEqual({
       ok: true,
-      value: { kind: "custom", title: "Moving day", month: 1, day: 9, year: 2027 },
+      value: { kind: "custom", title: "Moving day", month: 1, day: 9, leadTimeDays: 14, year: 2027 },
+    });
+  });
+
+  it("reads the lead time chosen for its reminder", () => {
+    expect(importantDateFrom(form({ leadTimeDays: 3 }))).toEqual({
+      ok: true,
+      value: { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 3 },
     });
   });
 
   it("reads a 29 February birthday without its year", () => {
     expect(importantDateFrom(form({ month: 2, day: "29" }))).toEqual({
       ok: true,
-      value: { kind: "birthday", title: "Mom", month: 2, day: 29 },
+      value: { kind: "birthday", title: "Mom", month: 2, day: 29, leadTimeDays: 14 },
     });
   });
 
@@ -53,19 +66,22 @@ describe("importantDateFrom", () => {
     ["29 February in a common year", form({ month: 2, day: "29", year: "2027" }), "importantDates.dayInvalid"],
     ["a custom date without its year", form({ kind: "custom", year: "" }), "importantDates.yearRequired"],
     ["a year that isn't one", form({ year: "19" }), "importantDates.yearInvalid"],
+    ["a four-digit year before 1900", form({ year: "1850" }), "importantDates.yearInvalid"],
+    ["a year after 2200", form({ year: "2201" }), "importantDates.yearInvalid"],
   ] as const)("refuses %s", (_, input, problem) => {
     expect(importantDateFrom(input)).toEqual({ ok: false, error: problem });
   });
 });
 
 describe("inCalendarOrder", () => {
-  const mom: ImportantDateView = { id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3 };
+  const mom: ImportantDateView = { id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 };
   const wedding: ImportantDateView = {
     id: importantDateId(2),
     kind: "anniversary",
     title: "Wedding",
     month: 12,
     day: 12,
+    leadTimeDays: 14,
     year: 2019,
   };
   const movedIn: ImportantDateView = {
@@ -74,6 +90,7 @@ describe("inCalendarOrder", () => {
     title: "Moved in",
     month: 1,
     day: 9,
+    leadTimeDays: 14,
     year: 2026,
   };
   const moving: ImportantDateView = { ...movedIn, id: importantDateId(4), title: "Moving day", year: 2027 };
@@ -151,14 +168,14 @@ describe("whenItFalls", () => {
 
   it("says a birthday comes every year, without a year to show", () => {
     expect(
-      whenItFalls({ id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3 }, "en", t),
+      whenItFalls({ id: importantDateId(1), kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 }, "en", t),
     ).toBe('importantDates.yearly{"kind":"importantDates.kinds.birthday","day":"March 3"}');
   });
 
   it("says since when an anniversary with a year comes every year", () => {
     expect(
       whenItFalls(
-        { id: importantDateId(2), kind: "anniversary", title: "Wedding", month: 6, day: 12, year: 2019 },
+        { id: importantDateId(2), kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 },
         "en",
         t,
       ),
@@ -168,7 +185,7 @@ describe("whenItFalls", () => {
   it("gives a one-off date its year", () => {
     expect(
       whenItFalls(
-        { id: importantDateId(3), kind: "custom", title: "Moving day", month: 1, day: 9, year: 2027 },
+        { id: importantDateId(3), kind: "custom", title: "Moving day", month: 1, day: 9, leadTimeDays: 14, year: 2027 },
         "en",
         t,
       ),
