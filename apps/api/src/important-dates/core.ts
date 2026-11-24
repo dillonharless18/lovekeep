@@ -17,6 +17,7 @@ import {
   type LocalTime,
   type NewImportantDate,
   type Result,
+  type TimeZone,
 } from "@kin/shared";
 import type { Household } from "../households/core";
 import type { PushNotification, ReminderRequest } from "../reminders/core";
@@ -67,19 +68,14 @@ export const afterImportantDateStored = (
 const findIn = (importantDates: readonly ImportantDate[], id: ImportantDateId) =>
   importantDates.find((importantDate) => importantDate.id === id);
 
-export type ImportantDateEdit = {
-  readonly previous: ImportantDate;
-  readonly edited: ImportantDate;
-};
-
 export const editImportantDate = (
   importantDates: readonly ImportantDate[],
   id: ImportantDateId,
   replacement: NewImportantDate,
-): Result<ImportantDateEdit, "important-date-not-found"> => {
+): Result<ImportantDate, "important-date-not-found"> => {
   const existing = findIn(importantDates, id);
   if (!existing) return err("important-date-not-found");
-  return ok({ previous: existing, edited: { ...replacement, id, addedAt: existing.addedAt } });
+  return ok({ ...replacement, id, addedAt: existing.addedAt });
 };
 
 export const afterImportantDateReplaced = (
@@ -117,6 +113,17 @@ type ReminderMoment = (typeof REMINDER_MOMENTS)[number];
 
 type RemindedHousehold = Pick<Household, "timeZone" | "language">;
 
+export type ImportantDateReminders = {
+  readonly cancelStartingWith: string;
+  readonly schedule: readonly ReminderRequest[];
+};
+
+type PlannedReminder = {
+  readonly key: string;
+  readonly remindOn: LocalDate;
+  readonly notification: PushNotification;
+};
+
 const occurrencesFrom = (
   importantDate: ImportantDate,
   from: LocalDate,
@@ -127,11 +134,7 @@ const occurrencesFrom = (
   return on === undefined ? [] : [on, ...occurrencesFrom(importantDate, addDays(on, 1), count - 1)];
 };
 
-const remindedOccurrences = (importantDate: ImportantDate, household: RemindedHousehold, now: Date) =>
-  occurrencesFrom(importantDate, todayFor(household, now), OCCURRENCES_REMINDED_AHEAD);
-
-const reminderKey = (importantDate: ImportantDate, on: LocalDate, moment: ReminderMoment) =>
-  `important-date:${importantDate.id}:${on}:${moment}`;
+const keyPrefixOf = (id: ImportantDateId) => `important-date:${id}:`;
 
 const remindedOn = (importantDate: ImportantDate, on: LocalDate, moment: ReminderMoment): LocalDate =>
   moment === "day-of" ? on : addDays(on, -importantDate.leadTimeDays);
@@ -168,27 +171,64 @@ const notificationFor = (
   return { title: importantDate.title, body };
 };
 
-export const importantDateReminderKeys = (
+const plannedReminders = (
   importantDate: ImportantDate,
   household: RemindedHousehold,
   now: Date,
-): readonly string[] =>
-  remindedOccurrences(importantDate, household, now).flatMap((on) =>
-    REMINDER_MOMENTS.map((moment) => reminderKey(importantDate, on, moment)),
+): readonly PlannedReminder[] =>
+  occurrencesFrom(importantDate, todayFor(household, now), OCCURRENCES_REMINDED_AHEAD).flatMap((on) =>
+    REMINDER_MOMENTS.map((moment) => ({
+      key: `${keyPrefixOf(importantDate.id)}${on}:${moment}`,
+      remindOn: remindedOn(importantDate, on, moment),
+      notification: notificationFor(importantDate, on, moment, household.language),
+    })),
   );
+
+const dueAtIn = (timeZone: TimeZone, planned: PlannedReminder) =>
+  instantOf(planned.remindOn, IMPORTANT_DATE_REMINDERS_AT, timeZone);
+
+const isAfter = (now: Date) => (instant: Date) => instant.getTime() > now.getTime();
+
+const householdReminder = (planned: PlannedReminder, dueAt: Date): ReminderRequest => ({
+  key: planned.key,
+  for: { kind: "household" },
+  dueAt,
+  notification: planned.notification,
+});
 
 export const importantDateReminders = (
   importantDate: ImportantDate,
   household: RemindedHousehold,
   now: Date,
-): readonly ReminderRequest[] =>
-  remindedOccurrences(importantDate, household, now)
-    .flatMap((on) =>
-      REMINDER_MOMENTS.map((moment) => ({
-        key: reminderKey(importantDate, on, moment),
-        for: { kind: "household" } as const,
-        dueAt: instantOf(remindedOn(importantDate, on, moment), IMPORTANT_DATE_REMINDERS_AT, household.timeZone),
-        notification: notificationFor(importantDate, on, moment, household.language),
-      })),
-    )
-    .filter((reminder) => reminder.dueAt.getTime() > now.getTime());
+): ImportantDateReminders => ({
+  cancelStartingWith: keyPrefixOf(importantDate.id),
+  schedule: plannedReminders(importantDate, household, now)
+    .map((planned) => householdReminder(planned, dueAtIn(household.timeZone, planned)))
+    .filter((reminder) => isAfter(now)(reminder.dueAt)),
+});
+
+export const importantDateRemindersAfterMove = (input: {
+  readonly importantDates: readonly ImportantDate[];
+  readonly household: RemindedHousehold;
+  readonly previousTimeZone: TimeZone;
+  readonly now: Date;
+}): readonly ImportantDateReminders[] => {
+  const { importantDates, household, previousTimeZone, now } = input;
+  if (previousTimeZone === household.timeZone) return [];
+  const later = (instant: Date) => (isAfter(now)(instant) ? instant : now);
+  return importantDates.map((importantDate) => ({
+    cancelStartingWith: keyPrefixOf(importantDate.id),
+    schedule: plannedReminders(importantDate, household, now)
+      .filter((planned) => isAfter(now)(dueAtIn(previousTimeZone, planned)))
+      .map((planned) => householdReminder(planned, later(dueAtIn(household.timeZone, planned)))),
+  }));
+};
+
+export const remindersOfDatesGone = (
+  held: readonly ImportantDate[],
+  reminded: readonly ImportantDateId[],
+): readonly string[] =>
+  reminded.filter((id) => !findIn(held, id)).map(keyPrefixOf);
+
+export const keepsScheduling = (scheduled: Result<void, "member-not-in-household" | "household-gone">) =>
+  scheduled.ok;

@@ -16,7 +16,11 @@ export type HouseholdsRepository = {
 
 export type HouseholdTimeZoneFollower = {
   readonly module: string;
-  readonly followTimeZone: (household: Household, changedBy: Identity) => Promise<void>;
+  readonly followTimeZone: (
+    household: Household,
+    changedBy: Identity,
+    previousTimeZone: TimeZone,
+  ) => Promise<void>;
 };
 
 export type HouseholdDataOwner = {
