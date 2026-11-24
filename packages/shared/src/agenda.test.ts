@@ -26,6 +26,10 @@ describe("AgendaViewWithLaterSections", () => {
     ).toBe(false);
   });
 
+  it.each([[null], ["x"], [{}], [[]], [{ kind: 5 }]])("refuses %j as a Meeting, as it has no string kind", (meeting) => {
+    expect(AgendaViewWithLaterSections.safeParse({ meeting, sections: [] }).success).toBe(false);
+  });
+
   it("refuses a section of a known kind that is malformed", () => {
     expect(
       AgendaViewWithLaterSections.safeParse({ meeting: unscheduled, sections: [{ kind: "new-topics" }] }).success,

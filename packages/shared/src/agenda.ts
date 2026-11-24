@@ -29,13 +29,20 @@ export type AgendaView = z.infer<typeof AgendaView>;
 const isOneOf = (kinds: readonly unknown[]) => (value: unknown) =>
   typeof value === "object" && value !== null && "kind" in value && kinds.includes(value.kind);
 
+const isOfLaterKind = (knownKinds: readonly string[]) => (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  typeof value.kind === "string" &&
+  !knownKinds.includes(value.kind);
+
 const isKnownSection = isOneOf(AgendaSection.options.map((option) => option.shape.kind.value));
-const isKnownMeeting = isOneOf(AgendaMeeting.options.map((option) => option.shape.kind.value));
+const isMeetingOfLaterKind = isOfLaterKind(AgendaMeeting.options.map((option) => option.shape.kind.value));
 
 export const AgendaViewWithLaterSections = z.object({
   meeting: z
     .unknown()
-    .transform((meeting) => (isKnownMeeting(meeting) ? meeting : { kind: "unscheduled" }))
+    .transform((meeting) => (isMeetingOfLaterKind(meeting) ? { kind: "unscheduled" } : meeting))
     .pipe(AgendaMeeting),
   sections: z
     .array(z.unknown())
