@@ -1266,6 +1266,18 @@ describe("ImportantDates", () => {
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
   });
 
+  it("says which years Kin keeps", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    await fillIn({ title: "Great-grandpa", month: "May", day: "1", year: "1850" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+
+    expect(await screen.findByText("Enter a year from 1900 to 2200, with four digits, like 1987.")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual([]);
+  });
+
   it("adds a custom date once it has its year", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });

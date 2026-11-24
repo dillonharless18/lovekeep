@@ -23,6 +23,10 @@ describe("NewImportantDate", () => {
     );
   });
 
+  it("accepts the latest year Kin keeps", () => {
+    expect(NewImportantDate.safeParse({ ...momsBirthday, year: 2200 }).success).toBe(true);
+  });
+
   it.each([
     ["a custom date without its year", { kind: "custom", title: "Moved in", month: 1, day: 9 }],
     ["a day the month doesn't have", { ...momsBirthday, month: 4, day: 31 }],
@@ -32,6 +36,7 @@ describe("NewImportantDate", () => {
     ["a blank title", { ...momsBirthday, title: "  " }],
     ["a title past the limit", { ...momsBirthday, title: "a".repeat(MAX_IMPORTANT_DATE_TITLE_LENGTH + 1) }],
     ["a year before 1900", { ...momsBirthday, year: 1899 }],
+    ["a year after 2200", { ...momsBirthday, year: 2201 }],
     ["an unknown kind", { ...momsBirthday, kind: "holiday" }],
   ])("refuses %s", (_, input) => {
     expect(NewImportantDate.safeParse(input).success).toBe(false);

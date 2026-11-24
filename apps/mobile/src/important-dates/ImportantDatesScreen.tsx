@@ -1,5 +1,7 @@
 import {
+  EARLIEST_IMPORTANT_DATE_YEAR,
   formatMonth,
+  LATEST_IMPORTANT_DATE_YEAR,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
   type ImportantDateId,
   type ImportantDateKind,
@@ -204,7 +206,11 @@ export const ImportantDatesScreen = () => {
         )}
         {state.problem && (
           <Text accessibilityRole="alert" style={ui.error}>
-            {t(state.problem, { max: MAX_IMPORTANT_DATE_TITLE_LENGTH })}
+            {t(state.problem, {
+              max: MAX_IMPORTANT_DATE_TITLE_LENGTH,
+              earliest: EARLIEST_IMPORTANT_DATE_YEAR,
+              latest: LATEST_IMPORTANT_DATE_YEAR,
+            })}
           </Text>
         )}
         {state.loadFailed && (

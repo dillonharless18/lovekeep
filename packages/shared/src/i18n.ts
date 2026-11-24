@@ -192,7 +192,7 @@ export const translations = {
       titleInvalid: "This name has hidden characters. Retype it and try again.",
       dayInvalid: "Pick a month and a day that month has.",
       yearRequired: "A one-off date needs its year.",
-      yearInvalid: "Enter the year with four digits, like 1987.",
+      yearInvalid: "Enter a year from {{earliest}} to {{latest}}, with four digits, like 1987.",
       tooMany: "You have as many dates as Kin keeps. Delete one to add another.",
       gone: "That date was deleted, so it can't be changed.",
     },

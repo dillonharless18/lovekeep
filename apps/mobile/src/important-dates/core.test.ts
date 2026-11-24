@@ -53,6 +53,8 @@ describe("importantDateFrom", () => {
     ["29 February in a common year", form({ month: 2, day: "29", year: "2027" }), "importantDates.dayInvalid"],
     ["a custom date without its year", form({ kind: "custom", year: "" }), "importantDates.yearRequired"],
     ["a year that isn't one", form({ year: "19" }), "importantDates.yearInvalid"],
+    ["a four-digit year before 1900", form({ year: "1850" }), "importantDates.yearInvalid"],
+    ["a year after 2200", form({ year: "2201" }), "importantDates.yearInvalid"],
   ] as const)("refuses %s", (_, input, problem) => {
     expect(importantDateFrom(input)).toEqual({ ok: false, error: problem });
   });

@@ -82,6 +82,17 @@ describe("addImportantDate", () => {
     });
   });
 
+  it("adds the last date the Household's limit allows", () => {
+    const allButOne = Array.from({ length: MAX_IMPORTANT_DATES - 1 }, (_, n) => ({
+      ...momsBirthday,
+      id: importantDateId(n + 10),
+    }));
+
+    expect(
+      addImportantDate({ importantDates: allButOne, id: importantDateId(9), now, importantDate: momsBirthday }).ok,
+    ).toBe(true);
+  });
+
   it("refuses a date past the Household's limit", () => {
     const full = Array.from({ length: MAX_IMPORTANT_DATES }, (_, n) => ({
       ...momsBirthday,
