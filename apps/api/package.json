@@ -12,6 +12,7 @@
     "dev:phone": "KIN_ADAPTERS=fakes KIN_LISTEN_ON_NETWORK=1 tsx watch src/main.ts"
   },
   "devDependencies": {
+    "@testcontainers/azurite": "^12.2.1",
     "@testcontainers/postgresql": "^12.2.1",
     "@types/node": "^26.6.5",
     "@types/pg": "^8.23.1",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@azure/communication-email": "^1.1.0",
     "@azure/core-rest-pipeline": "^1.25.1",
+    "@azure/storage-blob": "^12.34.0",
     "@fastify/rate-limit": "^11.2.1",
     "@kin/shared": "*",
     "fastify": "^5.12.7",
