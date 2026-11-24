@@ -1,5 +1,6 @@
 import { DeviceToken, err, MemberId, ok } from "@kin/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
+import { isMemberOf } from "../households/core";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
 import type { AwaitedReceipt, RegisteredDevice } from "./core";
@@ -13,7 +14,7 @@ const toDevice = (row: Selectable<Database["device_tokens"]>): RegisteredDevice 
 
 export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): DeviceTokensRepository => ({
   register: async (household, device) => {
-    if (!household.members.some((member) => member.id === device.memberId)) {
+    if (!isMemberOf(household, device.memberId)) {
       throw new Error("A device registers only for a Member of its Household");
     }
     const row = {

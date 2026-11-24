@@ -1,4 +1,5 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
+import { isMemberOf } from "../households/core";
 import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
@@ -30,7 +31,7 @@ export const makeFakeDeviceTokensRepository = () => {
 
   const repository: DeviceTokensRepository = {
     register: async (household, device) => {
-      if (!household.members.some((member) => member.id === device.memberId)) {
+      if (!isMemberOf(household, device.memberId)) {
         throw new Error("A device registers only for a Member of its Household");
       }
       if (householdsGone.has(household.id)) return err("household-gone");

@@ -1,9 +1,13 @@
 import { err, HouseholdId, MemberId, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
+import { jordanId } from "../testing/households";
 import {
   afterHouseholdStoredOrRaced,
   householdDeletionFor,
+  isMemberOf,
+  linkedMemberOf,
+  memberIdOf,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -12,6 +16,7 @@ import {
 } from "./core";
 
 const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
+const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
 
 const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -180,7 +185,6 @@ describe("updateHousehold", () => {
 });
 
 describe("updateHousehold, when the partner is linked too", () => {
-  const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
   const bothLinked: Household = {
     ...alexAndSam,
     members: [
@@ -253,7 +257,6 @@ describe("updateHousehold's time zone", () => {
 
 describe("toHouseholdView", () => {
   it("marks the Member the viewer is linked to as you, wherever they sit", () => {
-    const samIdentity: Identity = { provider: "apple", subject: "apple-sam" };
     const allLinked: Household = {
       id: householdId,
       language: "en",
@@ -363,5 +366,37 @@ describe("toHouseholdExport", () => {
         ],
       }),
     ).toThrow("distinct names");
+  });
+});
+
+describe("memberIdOf", () => {
+  it("finds the Member the signed-in identity is linked to", () => {
+    expect(memberIdOf(alexAndSam, alexIdentity)).toBe(alexId);
+  });
+
+  it("finds no Member for an identity no Member is linked to", () => {
+    expect(memberIdOf(alexAndSam, samIdentity)).toBeUndefined();
+  });
+});
+
+describe("linkedMemberOf", () => {
+  it("finds the Member the signed-in identity is linked to", () => {
+    expect(linkedMemberOf(alexAndSam, alexIdentity)).toBe(alexId);
+  });
+
+  it("treats a Household without the identity's Member as a bug", () => {
+    expect(() => linkedMemberOf(alexAndSam, samIdentity)).toThrow(
+      "A Household found by identity has that identity's Member",
+    );
+  });
+});
+
+describe("isMemberOf", () => {
+  it("holds for a Member of the Household", () => {
+    expect(isMemberOf(alexAndSam, samId)).toBe(true);
+  });
+
+  it("doesn't hold for another Household's Member", () => {
+    expect(isMemberOf(alexAndSam, jordanId)).toBe(false);
   });
 });
