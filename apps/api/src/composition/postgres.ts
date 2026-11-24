@@ -51,12 +51,24 @@ export const composeWithPostgres = async (config: {
   const householdsRepository = makePostgresHouseholdsRepository(db);
   const idGenerator = makeCryptoIdGenerator();
   const clock = systemClock;
+  const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
+  const reminders = makeReminders({
+    remindersRepository: makePostgresRemindersRepository(db),
+    pushNotifier: makeExpoPushNotifier({
+      deviceTokens: deviceTokensRepository,
+      clock,
+      ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
+    }),
+    idGenerator,
+    clock,
+  });
   const meetingSchedulesRepository = makePostgresMeetingSchedulesRepository(db);
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
     inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
+    reminders,
     clock,
   });
   const meetingsRepository = makePostgresMeetingsRepository(db);
@@ -72,17 +84,6 @@ export const composeWithPostgres = async (config: {
     householdsRepository,
     meetingsRepository,
     topicsRepository,
-    idGenerator,
-    clock,
-  });
-  const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
-  const reminders = makeReminders({
-    remindersRepository: makePostgresRemindersRepository(db),
-    pushNotifier: makeExpoPushNotifier({
-      deviceTokens: deviceTokensRepository,
-      clock,
-      ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
-    }),
     idGenerator,
     clock,
   });

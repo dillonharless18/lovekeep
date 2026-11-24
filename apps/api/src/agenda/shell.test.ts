@@ -11,6 +11,7 @@ import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger"
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makeScheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
+import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeAgenda } from "./shell";
@@ -46,6 +47,7 @@ const setUp = (household = alexAndSam) => {
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
+    reminders: remindersOnFakes(clock).reminders,
     clock,
   });
   const agenda = makeAgenda({

@@ -7,11 +7,13 @@ import {
   batchesOf,
   deliveriesFor,
   dispatchReportOf,
+  householdReminderFor,
   reminderFor,
   remindersDue,
   remindersIncluding,
   toRemindersExport,
   type DispatchReport,
+  type HouseholdReminderRequest,
   type PushDelivery,
   type ReminderRequest,
 } from "./core";
@@ -39,6 +41,15 @@ export const makeReminders = (deps: RemindersDeps) => {
       if (!reminder.ok) return reminder;
       return remindersRepository.save(reminder.value);
     },
+
+    scheduleForHousehold: (
+      household: Household,
+      request: HouseholdReminderRequest,
+    ): Promise<Result<void, "household-gone">> =>
+      remindersRepository.save(householdReminderFor({ household, id: idGenerator.newReminderId(), request })),
+
+    heldFor: async (household: Household, key: string) =>
+      (await remindersRepository.allFor(household.id)).find((reminder) => reminder.key === key),
 
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 

@@ -34,9 +34,6 @@ import { makeFakeImportantDatesRepository } from "../important-dates/fake-import
 import { makeImportantDates } from "../important-dates/shell";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
-import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
-import { makeReminders } from "../reminders/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
@@ -45,6 +42,7 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
+import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
@@ -93,6 +91,7 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const { reminders, remindersRepository } = remindersOnFakes(clock);
   const calendars = makeFakeCalendarInviteSender();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const scheduling = makeScheduling({
@@ -100,11 +99,10 @@ const makeTestServer = (
     meetingSchedulesRepository,
     calendarInviteSender: calendars,
     inviteSendLedger: makeFakeInviteSendLedger(),
+    reminders,
     clock,
   });
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
-  const remindersRepository = makeFakeRemindersRepository();
-  const reminders = makeReminders({ remindersRepository, pushNotifier: makeFakePushNotifier(), idGenerator, clock });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
