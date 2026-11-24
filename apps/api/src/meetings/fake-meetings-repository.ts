@@ -6,6 +6,8 @@ export const makeFakeMeetingsRepository = () => {
   let meetings: readonly Meeting[] = [];
   const inProgressFor = (householdId: Meeting["householdId"]) =>
     meetings.find((meeting) => meeting.householdId === householdId && meeting.status === "in-progress");
+  const storedMeeting = (householdId: Meeting["householdId"], meetingId: Meeting["id"]) =>
+    meetings.find((meeting) => meeting.householdId === householdId && meeting.id === meetingId);
 
   const repository: MeetingsRepository = {
     inProgressFor: async (householdId) => inProgressFor(householdId),
@@ -15,12 +17,9 @@ export const makeFakeMeetingsRepository = () => {
       meetings = [...meetings, meeting];
       return ok(undefined);
     },
-    find: async (householdId, meetingId) =>
-      meetings.find((meeting) => meeting.householdId === householdId && meeting.id === meetingId),
+    find: async (householdId, meetingId) => storedMeeting(householdId, meetingId),
     addConsent: async (householdId, meetingId, consent) => {
-      const meeting = meetings.find(
-        (candidate) => candidate.householdId === householdId && candidate.id === meetingId,
-      );
+      const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Consent recorded for a Meeting that isn't stored");
       if (meeting.consent) return err("consent-already-recorded");
       meetings = meetings.map((candidate) => (candidate === meeting ? { ...meeting, consent } : candidate));
