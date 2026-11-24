@@ -9,6 +9,8 @@ const resources = Object.fromEntries(
   ]),
 );
 
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
 const fallbackLanguage: Language = "en";
 
 const isLanguage = (language: string | null | undefined): language is Language =>

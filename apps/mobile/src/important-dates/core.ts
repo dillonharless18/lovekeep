@@ -17,6 +17,7 @@ import {
   type LocalDate,
   type Result,
 } from "@kin/shared";
+import type { Translate } from "../i18n";
 import type { ListDecision } from "../lists/core";
 import type { RequestFailure } from "../session/core";
 
@@ -99,8 +100,6 @@ export const inCalendarOrder = (
   const passed = dated.filter(({ nextOn }) => nextOn === undefined);
   return [...upcoming.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? "")), ...passed];
 };
-
-type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 export const whenItFalls = (
   importantDate: ImportantDateView,
