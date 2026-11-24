@@ -106,7 +106,7 @@ Reminders owns every time-based notification, and is the only module that sends 
   - `new-topics`: the Topic Inbox as the asking Member sees it, so another Member's Private Topic stays out until the Meeting starts.
   - `important-dates`: each ImportantDate whose next occurrence falls within `UPCOMING_IMPORTANT_DATES_DAYS` of the Household's today (28 days, the longest lead time), soonest first, with the day it falls on (`upcomingImportantDates` in `@kin/shared`, which the fake KinApi uses too).
 - **Shell:** `previewAgendaFor(identity)` loads the Household, its Topics, its ImportantDates (`ImportantDatesRepository.importantDatesOf`), the Meeting in progress and the Meeting Schedule, then calls the core. It writes nothing.
-- **The app** reads the Agenda with `AgendaViewWithLaterSections`, which drops a section of a kind it doesn't know and reads a Meeting of a kind it doesn't know as unscheduled, so later kinds don't break an older build; a known section or Meeting that is malformed is still an error. The server keeps answering with the strict `AgendaView`.
+- **The app** reads the Agenda with `AgendaViewWithLaterSections`, which drops a section of a kind it doesn't know and reads a Meeting of a kind it doesn't know as unscheduled, so later kinds don't break an older build. A later kind is an object whose `kind` is a string the build doesn't know. The reader refuses the whole Agenda for anything else: a section or Meeting that isn't an object with a string `kind` (`null`, a string, `{}`, a numeric `kind`), and a known section or Meeting that is malformed. The server keeps answering with the strict `AgendaView`.
 
 ### 3. Ports, fakes, shared suites and adapters
 
