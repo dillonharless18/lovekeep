@@ -11,5 +11,6 @@ describeKinApi("in-memory fake", async () => {
     now,
     identityTokens: { apple: "alex-apple-token", google: "alex-google-token" },
     uploadMeeting: async (meetingId) => api.uploadMeeting("alex-apple-token", meetingId),
+    uploadThrough: async (slot, audio) => api.receiveUpload(slot, audio.byteLength),
   };
 });

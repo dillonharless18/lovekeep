@@ -7,6 +7,7 @@ import {
   MAX_IMPORTANT_DATES,
   err,
   MAX_OPEN_TOPICS,
+  MAX_AUDIO_BYTES,
   MeetingId,
   MemberId,
   NewTopic,
@@ -28,6 +29,7 @@ import {
   type MeetingScheduleSaved,
   type MeetingView,
   type MemberView,
+  type UploadSlotView,
   type TopicView,
   type Result,
 } from "@kin/shared";
@@ -35,6 +37,10 @@ import type { RequestFailure } from "../session/core";
 import type { KinApi } from "./ports";
 
 type SessionToken = string;
+
+const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
+const MAX_MEETINGS_PER_DAY = 5;
+const A_DAY_MS = 24 * 60 * 60_000;
 type IdentityToken = string;
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
@@ -43,6 +49,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const invitesHeldByIdentityToken = new Map<IdentityToken, string>();
   const meetingsByIdentityToken = new Map<IdentityToken, readonly MeetingView[]>();
   const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
+  const meetingOf = (identity: IdentityToken, meetingId: MeetingId) =>
+    meetingsOf(identity).find((meeting) => meeting.id === meetingId);
+  const recordingMemberRefusal = (meeting: MeetingView, household: HouseholdView) => {
+    if (!meeting.consent) return "consent-missing" as const;
+    const you = household.members.find((member) => member.you);
+    if (meeting.consent.recordingMemberId !== you?.id) return "not-recording-member" as const;
+    return undefined;
+  };
   const meetingsOf = (identity: IdentityToken) => meetingsByIdentityToken.get(identity) ?? [];
   const meetingInProgressOf = (identity: IdentityToken) =>
     meetingsOf(identity).find((meeting) => meetingIsInProgress(meeting));
@@ -52,6 +66,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       meetingsOf(identity).map((meeting) => (meeting.id === changed.id ? changed : meeting)),
     );
   };
+  const slotsIssued = new Map<string, { readonly identity: IdentityToken; readonly meetingId: MeetingId; readonly expiresAt: Date }>();
+  const audioByMeeting = new Map<MeetingId, number>();
+  const meetingsStartedInADay = (identity: IdentityToken) =>
+    meetingsOf(identity).filter(
+      (meeting) => new Date(meeting.startedAt).getTime() > now().getTime() - A_DAY_MS,
+    ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
   const households = new Map<IdentityToken, HouseholdView>();
@@ -390,6 +410,55 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok(consented);
     },
 
+    getMeeting: async (sessionToken, meetingId) => {
+      const found = householdOf("getMeeting", sessionToken);
+      if (!found.ok) return found;
+      const meeting = meetingOf(found.value.identity, meetingId);
+      return meeting ? ok(meeting) : err("meeting-not-found");
+    },
+
+    requestUploadSlot: async (sessionToken, meetingId) => {
+      const found = householdOf("requestUploadSlot", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const meeting = meetingOf(identity, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      const refusal = recordingMemberRefusal(meeting, household);
+      if (refusal) return err(refusal);
+      if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
+      if (meetingsStartedInADay(identity) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
+      const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
+      slotsIssued.set(url, { identity, meetingId, expiresAt });
+      const slot: UploadSlotView = {
+        url,
+        method: "PUT",
+        headers: { "x-ms-blob-type": "BlockBlob" },
+        expiresAt: expiresAt.toISOString(),
+      };
+      return ok(slot);
+    },
+
+    confirmUpload: async (sessionToken, meetingId) => {
+      const found = householdOf("confirmUpload", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const meeting = meetingOf(identity, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      const refusal = recordingMemberRefusal(meeting, household);
+      if (refusal) return err(refusal);
+      if (!meetingIsInProgress(meeting)) return ok(meeting);
+      const sizeBytes = audioByMeeting.get(meetingId);
+      if (!sizeBytes) return err("audio-not-uploaded");
+      if (sizeBytes > MAX_AUDIO_BYTES) {
+        audioByMeeting.delete(meetingId);
+        return err("audio-too-large");
+      }
+      const uploaded: MeetingView = { ...meeting, status: "uploaded" };
+      replaceMeeting(identity, uploaded);
+      return ok(uploaded);
+    },
+
     getAgenda: async (sessionToken) => {
       const found = householdOf("getAgenda", sessionToken);
       if (!found.ok) return found;
@@ -481,6 +550,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return topic;
     },
     meetingInProgress: (identityToken: IdentityToken) => meetingInProgressOf(identityToken),
+    receiveUpload: (slot: Pick<UploadSlotView, "url">, sizeBytes: number): "stored" | "refused" => {
+      const issued = slotsIssued.get(slot.url);
+      if (!issued || issued.expiresAt <= now()) return "refused";
+      audioByMeeting.set(issued.meetingId, sizeBytes);
+      return "stored";
+    },
     uploadMeeting: (identityToken: IdentityToken, meetingId: MeetingId) => {
       const meeting = meetingsOf(identityToken).find((candidate) => candidate.id === meetingId);
       if (!meeting) throw new Error("Only a Meeting the Household holds can be uploaded");

@@ -24,9 +24,11 @@ import type {
   TopicId,
   TopicInbox,
   TopicView,
+  UploadSlotView,
 } from "@kin/shared";
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
+import type { ConfirmUploadError, GetMeetingError, RequestUploadSlotError } from "../recording/core";
 import type { StartMeetingError } from "../home/core";
 import type {
   AddImportantDateError,
@@ -118,6 +120,18 @@ export type KinApi = {
     sessionToken: string,
     meetingId: MeetingId,
   ) => Promise<Result<MeetingView, RecordConsentError>>;
+  readonly getMeeting: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<MeetingView, GetMeetingError>>;
+  readonly requestUploadSlot: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<UploadSlotView, RequestUploadSlotError>>;
+  readonly confirmUpload: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<MeetingView, ConfirmUploadError>>;
   readonly getAgenda: (
     sessionToken: string,
   ) => Promise<Result<AgendaView, LoadAgendaError>>;

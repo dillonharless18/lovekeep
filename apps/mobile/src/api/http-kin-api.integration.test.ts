@@ -1,6 +1,6 @@
 // Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS, DeviceToken } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DeviceToken, type UploadSlotView } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -45,11 +45,16 @@ const startApi = async () => {
   };
 };
 
+const uploadThrough = async (slot: UploadSlotView, audio: Uint8Array) => {
+  const response = await fetch(slot.url, { method: slot.method, headers: slot.headers, body: Buffer.from(audio) });
+  return response.status === 201 ? "stored" : "refused";
+};
+
 describeKinApi(
   "HTTP adapter against the API on fakes",
   async () => {
     const { url, stop } = await startApi();
-    return { api: makeHttpKinApi(url), now: () => new Date(), identityTokens: DEV_IDENTITY_TOKENS, stop };
+    return { api: makeHttpKinApi(url), now: () => new Date(), identityTokens: DEV_IDENTITY_TOKENS, stop, uploadThrough };
   },
   { requestsPerMinute: 120 },
 );
@@ -102,6 +107,9 @@ const callsThatReadA404 = [
   ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
   ["startMeeting", (api: KinApi) => api.startMeeting("any")],
   ["recordConsent", (api: KinApi) => api.recordConsent("any", someMeetingId)],
+  ["getMeeting", (api: KinApi) => api.getMeeting("any", someMeetingId)],
+  ["requestUploadSlot", (api: KinApi) => api.requestUploadSlot("any", someMeetingId)],
+  ["confirmUpload", (api: KinApi) => api.confirmUpload("any", someMeetingId)],
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
   ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
   ["addImportantDate", (api: KinApi) => api.addImportantDate("any", momsBirthday)],
@@ -167,6 +175,34 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     const api = stranger.apiAnswering({ status: 429, contentType: "application/json", body: '{"error":"rate-limited"}' });
 
     expect(await api.unregisterDeviceToken("any", someDeviceToken)).toEqual({ ok: false, error: "rate-limited" });
+  });
+
+  const json = (status: number, body: string) => ({ status, contentType: "application/json", body });
+
+  it("reads a 409 on recording Consent as a Meeting that's already over", async () => {
+    const api = stranger.apiAnswering(json(409, '{"error":"meeting-not-in-progress"}'));
+
+    expect(await api.recordConsent("any", someMeetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+  });
+
+  it.each([
+    [json(429, '{"error":"too-many-meetings-today"}'), "too-many-meetings-today"],
+    [json(429, '{"error":"rate-limited"}'), "unreachable"],
+    [{ status: 429, contentType: "text/plain", body: "" }, "unreachable"],
+    [json(409, '{"error":"consent-missing"}'), "consent-missing"],
+    [json(409, '{"error":"meeting-not-in-progress"}'), "meeting-not-in-progress"],
+    [json(403, '{"error":"not-recording-member"}'), "not-recording-member"],
+  ])("reads an upload slot's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).requestUploadSlot("any", someMeetingId)).toEqual({ ok: false, error });
+  });
+
+  it.each([
+    [json(422, '{"error":"audio-too-large"}'), "audio-too-large"],
+    [json(409, '{"error":"audio-not-uploaded"}'), "audio-not-uploaded"],
+    [json(409, '{"error":"consent-missing"}'), "consent-missing"],
+    [json(403, '{"error":"not-recording-member"}'), "not-recording-member"],
+  ])("reads a confirm's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).confirmUpload("any", someMeetingId)).toEqual({ ok: false, error });
   });
 
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
