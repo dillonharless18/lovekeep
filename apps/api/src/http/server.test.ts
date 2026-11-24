@@ -93,6 +93,8 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({ remindersRepository, pushNotifier: makeFakePushNotifier(), idGenerator, clock });
   const calendars = makeFakeCalendarInviteSender();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const scheduling = makeScheduling({
@@ -100,11 +102,10 @@ const makeTestServer = (
     meetingSchedulesRepository,
     calendarInviteSender: calendars,
     inviteSendLedger: makeFakeInviteSendLedger(),
+    reminders,
     clock,
   });
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, idGenerator, clock });
-  const remindersRepository = makeFakeRemindersRepository();
-  const reminders = makeReminders({ remindersRepository, pushNotifier: makeFakePushNotifier(), idGenerator, clock });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,

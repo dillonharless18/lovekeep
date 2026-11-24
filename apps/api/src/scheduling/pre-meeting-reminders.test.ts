@@ -1,0 +1,165 @@
+import { type MeetingScheduleSetting } from "@kin/shared";
+import { describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
+import type { Household } from "../households/core";
+import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
+import type { Identity } from "../sessions/core";
+import { alexAndSam, alexId, samId } from "../testing/households";
+import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
+import { makeTopics } from "../topics/shell";
+import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
+import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
+import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
+import type { CalendarInviteSender } from "./ports";
+import { makeScheduling } from "./shell";
+
+const fridayNoonInNewYork = new Date("2026-11-20T17:00:00Z");
+const [alexsMember, samsMember] = alexAndSam.members;
+const alex = alexsMember.identity as Identity;
+const sam: Identity = { provider: "apple", subject: "apple-sam" };
+const withSamLinked: Household = {
+  ...alexAndSam,
+  members: [
+    { ...alexsMember, email: "alex@example.com" },
+    { ...samsMember, email: "sam@example.com", identity: sam },
+  ],
+};
+
+const tuesdaysAtSeven: MeetingScheduleSetting = {
+  cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+  time: "19:00",
+};
+
+const meetingSoon = { title: "Your Kin meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
+
+const setUp = (
+  sendingThrough: (
+    calendars: ReturnType<typeof makeFakeCalendarInviteSender>,
+    schedules: ReturnType<typeof makeFakeMeetingSchedulesRepository>,
+  ) => CalendarInviteSender = (calendars) => calendars,
+) => {
+  const clock = makeFakeClock(fridayNoonInNewYork);
+  const householdsRepository = makeFakeHouseholdsRepository([withSamLinked]);
+  const idGenerator = makeFakeIdGenerator();
+  const pushNotifier = makeFakePushNotifier({ clock });
+  const remindersRepository = makeFakeRemindersRepository();
+  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator, clock });
+  const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const scheduling = makeScheduling({
+    householdsRepository,
+    meetingSchedulesRepository,
+    calendarInviteSender: sendingThrough(makeFakeCalendarInviteSender(), meetingSchedulesRepository),
+    inviteSendLedger: makeFakeInviteSendLedger(),
+    reminders,
+    clock,
+  });
+  const topics = makeTopics({
+    householdsRepository,
+    topicsRepository: makeFakeTopicsRepository(),
+    meetingsRepository: makeFakeMeetingsRepository(),
+    idGenerator,
+    clock,
+  });
+
+  const dispatchAt = async (time: string) => {
+    clock.set(new Date(time));
+    await reminders.dispatchDue();
+  };
+  return { scheduling, topics, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
+};
+
+describe("the pre-meeting reminder", () => {
+  it("reaches both Members half an hour before the next Meeting, and not before", async () => {
+    const { scheduling, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    await dispatchAt("2026-11-24T23:29:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    await dispatchAt("2026-11-24T23:30:00Z");
+    expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("skips with a skipped Meeting, and comes before the one after", async () => {
+    const { scheduling, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await scheduling.changeOccurrenceFor(alex, "2026-11-24", { kind: "skip" });
+
+    await dispatchAt("2026-11-24T23:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    await dispatchAt("2026-12-01T23:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("moves with a moved Meeting", async () => {
+    const { scheduling, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await scheduling.changeOccurrenceFor(alex, "2026-11-24", { kind: "move", date: "2026-11-23", time: "20:15" });
+
+    await dispatchAt("2026-11-24T00:45:00Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([
+      { ...meetingSoon, body: "It starts at 8:15 PM. Time to sit down together." },
+    ]);
+  });
+
+  it("follows a changed schedule, leaving no reminder for the old time", async () => {
+    const { scheduling, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await scheduling.setScheduleFor(alex, { cadence: { kind: "every-n-weeks", interval: 1, weekday: "wednesday" }, time: "08:00" });
+
+    await dispatchAt("2026-11-24T23:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([]);
+
+    await dispatchAt("2026-11-25T12:30:00Z");
+    expect(pushNotifier.inboxOf(samId)).toEqual([
+      { ...meetingSoon, body: "It starts at 8:00 AM. Time to sit down together." },
+    ]);
+  });
+
+  it("follows the Household to a new time zone, at the Meeting's local time there", async () => {
+    const { scheduling, householdsRepository, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    const inLondon: Household = { ...withSamLinked, timeZone: "Europe/London" };
+    await householdsRepository.setTimeZone(inLondon.id, inLondon.timeZone);
+
+    await scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
+    await dispatchAt("2026-11-24T18:30:00Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+  });
+
+  it("never carries a Topic, private or not", async () => {
+    const { scheduling, topics, remindersRepository } = setUp();
+    await topics.addTopicFor(sam, { text: "Alex's birthday surprise", private: true });
+    await topics.addTopicFor(alex, { text: "Daycare costs", private: false });
+
+    await scheduling.setScheduleFor(sam, tuesdaysAtSeven);
+
+    const held = JSON.stringify(await remindersRepository.allFor(alexAndSam.id));
+    expect(held).toContain(meetingSoon.title);
+    expect(held).not.toContain("birthday surprise");
+    expect(held).not.toContain("Daycare");
+  });
+
+  it("isn't kept for a Household deleted while its schedule is changing", async () => {
+    const { scheduling, remindersRepository } = setUp((calendars, schedules) => ({
+      send: async (invite) => {
+        const sent = await calendars.send(invite);
+        schedules.householdDeleted(alexAndSam.id);
+        return sent;
+      },
+    }));
+
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});

@@ -223,6 +223,8 @@ export const translations = {
     },
     notifications: {
       remindersChannel: "Reminders",
+      preMeetingTitle: "Your Kin meeting is soon",
+      preMeetingBody: "It starts at {{time}}. Time to sit down together.",
     },
     calendarInvite: {
       title: "Kin meeting",

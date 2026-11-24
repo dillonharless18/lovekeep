@@ -4,6 +4,7 @@ import type {
   HouseholdDataOwnerSubject,
 } from "../households/household-data-owner.shared-suite";
 import type { HouseholdsRepository } from "../households/ports";
+import { remindersOnFakes } from "../testing/reminders";
 import { signedInMemberOf } from "../testing/signed-in-member";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
@@ -17,12 +18,14 @@ export const meetingScheduleOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
 }): HouseholdDataOwnerSubject => {
   const { meetingSchedulesRepository, householdsRepository } = repositories;
+  const clock = makeFakeClock(new Date("2026-11-20T17:00:00Z"));
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    clock: makeFakeClock(new Date("2026-11-20T17:00:00Z")),
+    reminders: remindersOnFakes(clock),
+    clock,
   });
 
   return {

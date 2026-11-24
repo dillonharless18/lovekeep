@@ -8,6 +8,7 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
+import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
@@ -73,6 +74,7 @@ const setUp = (
     meetingSchedulesRepository,
     calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository),
     inviteSendLedger,
+    reminders: remindersOnFakes(clock),
     clock,
   });
   return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository, inviteSendLedger };

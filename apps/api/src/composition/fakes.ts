@@ -45,12 +45,19 @@ export const composeWithFakes = (): Composition => {
   const householdsRepository = makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
   const clock = systemClock;
+  const reminders = makeReminders({
+    remindersRepository: makeFakeRemindersRepository(),
+    pushNotifier: makeFakePushNotifier(),
+    idGenerator,
+    clock,
+  });
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
+    reminders,
     clock,
   });
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -66,12 +73,6 @@ export const composeWithFakes = (): Composition => {
     householdsRepository,
     meetingsRepository,
     topicsRepository,
-    idGenerator,
-    clock,
-  });
-  const reminders = makeReminders({
-    remindersRepository: makeFakeRemindersRepository(),
-    pushNotifier: makeFakePushNotifier(),
     idGenerator,
     clock,
   });

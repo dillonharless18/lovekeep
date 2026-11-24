@@ -16,6 +16,7 @@ import {
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
+import type { Reminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
 import {
   afterInvitesSent,
@@ -29,6 +30,7 @@ import {
   type InvitePlan,
   type MeetingSchedule,
 } from "./core";
+import { preMeetingReminderFor } from "./pre-meeting-reminder";
 import type { CalendarInviteSender, InviteSendLedger, MeetingSchedulesRepository } from "./ports";
 
 export type SchedulingDeps = {
@@ -36,6 +38,7 @@ export type SchedulingDeps = {
   readonly meetingSchedulesRepository: MeetingSchedulesRepository;
   readonly calendarInviteSender: CalendarInviteSender;
   readonly inviteSendLedger: InviteSendLedger;
+  readonly reminders: Pick<Reminders, "schedule">;
   readonly clock: Clock;
 };
 
@@ -47,7 +50,8 @@ const errorCodeOf = (error: unknown) =>
       : "unknown";
 
 export const makeScheduling = (deps: SchedulingDeps) => {
-  const { householdsRepository, meetingSchedulesRepository, calendarInviteSender, inviteSendLedger, clock } = deps;
+  const { householdsRepository, meetingSchedulesRepository, calendarInviteSender, inviteSendLedger, reminders, clock } =
+    deps;
 
   const reserveThenSend = async (sender: Identity, plan: InvitePlan, now: Date): Promise<InviteOutcome> => {
     const { request, cancel } = plan;
@@ -75,6 +79,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     const { schedule, delivery } = afterInvitesSent({ household, existing, recurrence, plan, outcome });
     const saved = await meetingSchedulesRepository.save(schedule);
     if (saved.ok) {
+      await reminders.schedule(household, preMeetingReminderFor(household, recurrence, clock.now()));
       return ok({ schedule: toMeetingScheduleView(recurrence, household.timeZone, now), invites: delivery });
     }
 
