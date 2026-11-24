@@ -256,6 +256,69 @@ describe("ImportantDate reminders", () => {
     expect((await pendingRemindersOf(alexAndSam)).filter(({ body }) => body.startsWith("Birthday"))).toEqual([]);
   });
 
+  it("keeps reminding at 9:00 wherever the Household moves", async () => {
+    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+
+    await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-02-17T08:00:00.000Z",
+      "2027-03-03T08:00:00.000Z",
+      "2028-02-18T08:00:00.000Z",
+      "2028-03-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("sends a day-of reminder once, however often the Household flips its zone after", async () => {
+    const { importantDates, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await dispatchAt(onMomsBirthday);
+
+    for (const timeZone of ["Pacific/Auckland", "Pacific/Honolulu", "Pacific/Auckland"]) {
+      await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone });
+      await dispatchAt(new Date("2027-03-03T19:00:00.000Z"));
+    }
+
+    expect(pushNotifier.inboxOf(alexId).filter((each) => each.body === momsBirthdayToday.body)).toEqual([momsBirthdayToday]);
+  });
+
+  it("finishes a follow that failed when the same zone is set again", async () => {
+    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    const inBerlin = { ...alexAndSam, timeZone: "Europe/Berlin" };
+    remindersRepository.nextSaveWaitsFor(Promise.reject(new Error("database went away")));
+
+    await expect(importantDates.timeZoneFollower.followTimeZone(inBerlin)).rejects.toThrow();
+    await importantDates.timeZoneFollower.followTimeZone(inBerlin);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-02-17T08:00:00.000Z",
+      "2027-03-03T08:00:00.000Z",
+      "2028-02-18T08:00:00.000Z",
+      "2028-03-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("reschedules a date edited while the zone was being followed from what was stored", async () => {
+    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    let letTheFollowSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheFollowSave = resolve)));
+
+    const following = importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+    const editing = importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
+    letTheFollowSave();
+    await Promise.all([following, editing]);
+
+    expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
+      "2027-03-20T08:00:00.000Z",
+      "2027-04-03T07:00:00.000Z",
+      "2028-03-20T08:00:00.000Z",
+      "2028-04-03T07:00:00.000Z",
+    ]);
+  });
+
   it("leaves no reminders for a date removed while an edit was scheduling them", async () => {
     const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
     const mom = await add(alex, momsBirthday);
