@@ -1,0 +1,106 @@
+import type { MeetingId, Result } from "@kin/shared";
+import { makeFakeKinApi } from "../api/fake-kin-api";
+import type { KinApi } from "../api/ports";
+import { makeFakeAudioRecorder } from "./fake-audio-recorder";
+import { makeFakeRecordingUploader } from "./fake-recording-uploader";
+import { uploadRecording } from "./upload-recording";
+
+const identityToken = "alex-apple-token";
+const startedAt = new Date("2026-11-21T15:00:00.000Z");
+
+type Storage = Parameters<typeof makeFakeRecordingUploader>[0];
+
+const setUp = async (
+  options: {
+    readonly sizeBytes?: number;
+    readonly consent?: boolean;
+    readonly storage?: (receive: Storage, passTime: (ms: number) => void) => Storage;
+  } = {},
+) => {
+  let now = startedAt;
+  const passTime = (ms: number) => {
+    now = new Date(now.getTime() + ms);
+  };
+  const api = makeFakeKinApi({ now: () => now });
+  api.registerIdentityToken(identityToken, "apple");
+  const signedIn = await api.signIn({ provider: "apple", identityToken });
+  if (!signedIn.ok) throw new Error(signedIn.error);
+  const { sessionToken } = signedIn.value;
+  await api.setUpHousehold(sessionToken, {
+    yourName: "Alex",
+    otherMembers: [{ name: "Sam" }],
+    language: "en",
+    timeZone: "America/New_York",
+  });
+  const started = await api.startMeeting(sessionToken);
+  if (!started.ok) throw new Error(started.error);
+  if (options.consent ?? true) await api.recordConsent(sessionToken, started.value.id);
+
+  const recorder = makeFakeAudioRecorder(options.sizeBytes === undefined ? {} : { sizeBytes: options.sizeBytes });
+  await recorder.start();
+  const recording = await recorder.stop();
+  if (!recording.ok) throw new Error(recording.error);
+
+  const uploader = makeFakeRecordingUploader(
+    options.storage ? options.storage(api.receiveUpload, passTime) : api.receiveUpload,
+  );
+  const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) =>
+    request(api, sessionToken);
+  const upload = (meetingId: MeetingId = started.value.id) =>
+    uploadRecording({ call, uploader, recorder }, meetingId, recording.value);
+  const status = async () => {
+    const meeting = await api.getMeeting(sessionToken, started.value.id);
+    return meeting.ok && meeting.value.status;
+  };
+  return { recorder, uploader, upload, status };
+};
+
+describe("uploadRecording", () => {
+  it("puts the recording through a slot, confirms it, and removes it from the phone", async () => {
+    const { upload, status, recorder } = await setUp();
+
+    const end = await upload();
+
+    expect(end).toEqual({ kind: "uploaded", meeting: expect.objectContaining({ status: "uploaded" }) });
+    expect(await status()).toBe("uploaded");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("asks for a fresh slot when the first one has expired by the time the audio arrives", async () => {
+    let puts = 0;
+    const { upload, status } = await setUp({
+      storage: (receive, passTime) => (slot, sizeBytes) => {
+        puts += 1;
+        if (puts === 1) passTime(16 * 60_000);
+        return receive(slot, sizeBytes);
+      },
+    });
+
+    expect((await upload())?.kind).toBe("uploaded");
+    expect(await status()).toBe("uploaded");
+  });
+
+  it("keeps the recording on the phone when storage can't be reached, leaving the Meeting in progress", async () => {
+    const { upload, status, recorder, uploader } = await setUp();
+    uploader.setReachable(false);
+
+    expect(await upload()).toEqual({ kind: "unreachable" });
+    expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("neither uploads nor confirms an empty recording", async () => {
+    const { upload, status, recorder } = await setUp({ sizeBytes: 0 });
+
+    expect(await upload()).toEqual({ kind: "nothing-recorded" });
+    expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("asks for Consent again when the Meeting has none", async () => {
+    const { upload, status } = await setUp({ consent: false });
+
+    expect(await upload()).toEqual({ kind: "consent-needed" });
+    expect(await status()).toBe("in-progress");
+  });
+});

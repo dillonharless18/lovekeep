@@ -42,7 +42,7 @@ import {
   type SignInFailure,
 } from "./core";
 
-type Session = {
+export type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
   readonly recheck: () => Promise<void>;
