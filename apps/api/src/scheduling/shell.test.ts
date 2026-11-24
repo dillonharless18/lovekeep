@@ -74,7 +74,7 @@ const setUp = (
     meetingSchedulesRepository,
     calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository),
     inviteSendLedger,
-    reminders: remindersOnFakes(clock),
+    reminders: remindersOnFakes(clock).reminders,
     clock,
   });
   return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository, inviteSendLedger };

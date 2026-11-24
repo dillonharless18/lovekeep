@@ -4,10 +4,12 @@ import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
 import { makeReminders } from "../reminders/shell";
 
-export const remindersOnFakes = (clock: Clock) =>
-  makeReminders({
-    remindersRepository: makeFakeRemindersRepository(),
-    pushNotifier: makeFakePushNotifier({ clock }),
-    idGenerator: makeFakeIdGenerator(),
-    clock,
-  });
+export const remindersOnFakes = (
+  clock: Clock,
+  remindersRepository = makeFakeRemindersRepository(),
+  pushNotifier = makeFakePushNotifier({ clock }),
+) => ({
+  reminders: makeReminders({ remindersRepository, pushNotifier, idGenerator: makeFakeIdGenerator(), clock }),
+  remindersRepository,
+  pushNotifier,
+});

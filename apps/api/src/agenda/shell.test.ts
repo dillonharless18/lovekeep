@@ -47,7 +47,7 @@ const setUp = (household = alexAndSam) => {
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders: remindersOnFakes(clock),
+    reminders: remindersOnFakes(clock).reminders,
     clock,
   });
   const agenda = makeAgenda({

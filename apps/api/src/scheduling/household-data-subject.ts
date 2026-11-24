@@ -24,7 +24,7 @@ export const meetingScheduleOwnerSubject = (repositories: {
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders: remindersOnFakes(clock),
+    reminders: remindersOnFakes(clock).reminders,
     clock,
   });
 
