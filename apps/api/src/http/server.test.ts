@@ -1434,7 +1434,6 @@ describe("GET /agenda", () => {
   });
 });
 
-
 const consentedMeeting = async (server: TestServer, headers: { readonly authorization: string }) => {
   const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
   await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });

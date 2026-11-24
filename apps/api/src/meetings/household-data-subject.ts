@@ -15,7 +15,6 @@ import { makeMeetings } from "./shell";
 
 export const meetingsExportSection: ExportSectionContract = { empty: [] };
 
-
 export const meetingsOwnerSubject = (repositories: {
   readonly meetingsRepository: MeetingsRepository;
   readonly householdsRepository: HouseholdsRepository;
