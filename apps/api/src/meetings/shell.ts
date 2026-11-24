@@ -51,7 +51,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       now: clock.now(),
     });
 
-  const storedMeeting = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
+  const meetingAfterConflict = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
     const meeting = await meetingsRepository.find(householdId, meetingId);
     if (!meeting) throw new Error("A Meeting was stored, then wasn't");
     return meeting;
@@ -92,7 +92,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
       if (added.ok) return consentAnswer(meeting, recording);
 
-      const reloaded = await storedMeeting(household.id, meeting.id);
+      const reloaded = await meetingAfterConflict(household.id, meeting.id);
       const afterConflict = decideConsent(reloaded);
       if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
       return consentAnswer(reloaded, afterConflict);
