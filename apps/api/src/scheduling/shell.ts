@@ -30,17 +30,19 @@ import {
   type InvitePlan,
   type MeetingSchedule,
 } from "./core";
-import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor } from "./pre-meeting-reminder";
+import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor, withoutPreMeetingReminder } from "./pre-meeting-reminder";
 import type { CalendarInviteSender, InviteSendLedger, MeetingSchedulesRepository } from "./ports";
 
 export type SchedulingDeps = {
-  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "findById">;
   readonly meetingSchedulesRepository: MeetingSchedulesRepository;
   readonly calendarInviteSender: CalendarInviteSender;
   readonly inviteSendLedger: InviteSendLedger;
-  readonly reminders: Pick<Reminders, "scheduleForHousehold" | "heldFor" | "cancel">;
+  readonly reminders: Pick<Reminders, "scheduleForHousehold" | "heldFor" | "cancel" | "householdsHolding">;
   readonly clock: Clock;
 };
+
+const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
 
 const errorCodeOf = (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
@@ -140,6 +142,22 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       const changed = changeOccurrence(existing.recurrence, household.timeZone, occurrence, change, clock.now());
       if (!changed.ok) return changed;
       return keep(identity, household, existing, changed.value);
+    },
+
+    remindBeforeNextMeetings: async () => {
+      const holdingOne = await reminders.householdsHolding(PRE_MEETING_REMINDER_KEY);
+      const toRemind = withoutPreMeetingReminder(await meetingSchedulesRepository.recurrences(), holdingOne);
+      for (const { householdId, recurrence } of toRemind) {
+        try {
+          const household = await householdsRepository.findById(householdId);
+          const reminded = household
+            ? await remindBeforeNextMeeting(household, recurrence, clock.now())
+            : err("household-gone");
+          if (!reminded.ok) console.log(`Pre-meeting reminder not scheduled: household ${householdId} is gone`);
+        } catch (error) {
+          console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${nameOf(error)}`);
+        }
+      }
     },
 
     timeZoneFollower: {

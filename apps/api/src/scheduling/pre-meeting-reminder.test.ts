@@ -2,8 +2,8 @@ import { changeOccurrence, MAX_OCCURRENCE_CHANGES, ReminderId, type LocalDate, t
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import type { Reminder } from "../reminders/core";
-import { alexAndSam } from "../testing/households";
-import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor } from "./pre-meeting-reminder";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { PRE_MEETING_REMINDER_KEY, preMeetingReminderFor, withoutPreMeetingReminder } from "./pre-meeting-reminder";
 import { recurrenceOf } from "./recurrence-for-tests";
 
 const fridayNoonInNewYork = new Date("2026-11-20T17:00:00Z");
@@ -136,5 +136,18 @@ describe("preMeetingReminderFor", () => {
     const decision = plan({ recurrence: everySkipAllowed, now: tenMinutesBeforeTuesdaysMeeting });
 
     expect(dueAtOf(decision)?.toISOString().slice(0, 10)).toBe(weekAfter(MAX_OCCURRENCE_CHANGES));
+  });
+});
+
+describe("withoutPreMeetingReminder", () => {
+  it("leaves out each Household already holding a pre-meeting reminder", () => {
+    const recurrences = [
+      { householdId: alexAndSam.id, recurrence: tuesdaysAtSeven },
+      { householdId: jordanAndRiley.id, recurrence: tuesdaysAtSeven },
+    ];
+
+    expect(withoutPreMeetingReminder(recurrences, new Set([alexAndSam.id]))).toEqual([
+      { householdId: jordanAndRiley.id, recurrence: tuesdaysAtSeven },
+    ]);
   });
 });

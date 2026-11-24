@@ -1,13 +1,15 @@
 import { type MeetingScheduleSetting } from "@kin/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "../reminders/dispatch-timer";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, alexId, samId } from "../testing/households";
+import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
@@ -42,14 +44,17 @@ const setUp = (
     schedules: ReturnType<typeof makeFakeMeetingSchedulesRepository>,
     remindersRepository: ReturnType<typeof makeFakeRemindersRepository>,
   ) => CalendarInviteSender = (calendars) => calendars,
+  findingHouseholds: (
+    households: ReturnType<typeof makeFakeHouseholdsRepository>,
+  ) => Pick<HouseholdsRepository, "findByIdentity" | "findById"> = (households) => households,
 ) => {
   const clock = makeFakeClock(fridayNoonInNewYork);
-  const householdsRepository = makeFakeHouseholdsRepository([withSamLinked]);
+  const householdsRepository = makeFakeHouseholdsRepository([withSamLinked, jordanAndRiley]);
   const { reminders, remindersRepository, pushNotifier } = remindersOnFakes(clock);
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const calendars = makeFakeCalendarInviteSender();
   const scheduling = makeScheduling({
-    householdsRepository,
+    householdsRepository: findingHouseholds(householdsRepository),
     meetingSchedulesRepository,
     calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository, remindersRepository),
     inviteSendLedger: makeFakeInviteSendLedger(),
@@ -68,7 +73,17 @@ const setUp = (
     clock.set(new Date(time));
     await reminders.dispatchDue();
   };
-  return { scheduling, reminders, topics, clock, calendars, householdsRepository, remindersRepository, pushNotifier, dispatchAt };
+  return {
+    scheduling,
+    reminders,
+    topics,
+    clock,
+    calendars,
+    householdsRepository,
+    remindersRepository,
+    pushNotifier,
+    dispatchAt,
+  };
 };
 
 describe("the pre-meeting reminder", () => {
@@ -231,5 +246,118 @@ describe("the pre-meeting reminder", () => {
     await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
 
     expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+  });
+});
+
+const jordan = jordanAndRiley.members[0].identity as Identity;
+
+describe("remindBeforeNextMeetings", () => {
+  it("reminds before each Meeting, week after week", async () => {
+    const { scheduling, pushNotifier, dispatchAt } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await dispatchAt("2026-11-24T23:30:00Z");
+
+    await scheduling.remindBeforeNextMeetings();
+    await dispatchAt("2026-12-01T23:30:00Z");
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon, meetingSoon]);
+  });
+
+  it("writes nothing for a Household already holding its reminder", async () => {
+    const { scheduling, remindersRepository } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    const before = await remindersRepository.allFor(alexAndSam.id);
+
+    await scheduling.remindBeforeNextMeetings();
+
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual(before);
+  });
+
+  it("still reminds the other Households when one can't be read, and logs only its id and the error's name", async () => {
+    const { scheduling, remindersRepository, dispatchAt } = setUp(undefined, (households) => ({
+      ...households,
+      findById: async (householdId) => {
+        if (householdId === alexAndSam.id) throw new RangeError("Invalid time zone: Mars/Olympus_Mons");
+        return households.findById(householdId);
+      },
+    }));
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await scheduling.setScheduleFor(jordan, tuesdaysAtSeven);
+    await dispatchAt("2026-11-24T23:30:00Z");
+    // Spy: the log line is the only trace a skipped Household leaves.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await scheduling.remindBeforeNextMeetings();
+
+    expect(await remindersRepository.allFor(jordanAndRiley.id)).toHaveLength(1);
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+    expect(logged.mock.calls).toEqual([[`Pre-meeting reminder not scheduled: household ${alexAndSam.id}, RangeError`]]);
+    logged.mockRestore();
+  });
+
+  it("passes over a schedule whose Household is gone", async () => {
+    const { scheduling, householdsRepository, remindersRepository } = setUp();
+    await scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await remindersRepository.deleteFor(alexAndSam.id);
+    await householdsRepository.deleteHousehold(alexAndSam.id);
+    // Spy: the log line is the only trace a skipped Household leaves.
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await scheduling.remindBeforeNextMeetings();
+
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
+    expect(logged.mock.calls).toEqual([[`Pre-meeting reminder not scheduled: household ${alexAndSam.id} is gone`]]);
+    logged.mockRestore();
+  });
+});
+
+describe("the dispatch timer as main.ts wires it", () => {
+  // Spies: the timer reports each dispatch in the log, which stays out of the test output.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const roundAt = async (clock: ReturnType<typeof makeFakeClock>, time: string) => {
+    clock.set(new Date(time));
+    await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+  };
+
+  const startTimer = (test: ReturnType<typeof setUp>) =>
+    startDispatchingReminders(test.reminders, {
+      scheduleBeforeEachDispatch: test.scheduling.remindBeforeNextMeetings,
+    });
+
+  it("sends a reminder in the first round after its time, then schedules the next Meeting's", async () => {
+    const test = setUp();
+    await test.scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    const stop = startTimer(test);
+
+    await roundAt(test.clock, "2026-11-24T23:30:30Z");
+    expect(test.pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+
+    await roundAt(test.clock, "2026-11-24T23:31:30Z");
+    await roundAt(test.clock, "2026-12-01T23:30:30Z");
+    expect(test.pushNotifier.inboxOf(samId)).toEqual([meetingSoon, meetingSoon]);
+    expect(test.pushNotifier.inboxOf(alexId)).toEqual([meetingSoon, meetingSoon]);
+    await stop();
+  });
+
+  it("sends a reminder overdue after a restart while it is still inside the lateness limit", async () => {
+    const test = setUp();
+    await test.scheduling.setScheduleFor(alex, tuesdaysAtSeven);
+    await test.scheduling.setScheduleFor(jordan, tuesdaysAtSeven);
+    const twoHoursLate = "2026-11-25T01:30:00Z";
+
+    const stop = startTimer(test);
+    await roundAt(test.clock, twoHoursLate);
+
+    expect(test.pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(test.pushNotifier.inboxOf(jordanId)).toEqual([meetingSoon]);
+    await stop();
   });
 });

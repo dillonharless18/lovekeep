@@ -51,6 +51,8 @@ export const makeReminders = (deps: RemindersDeps) => {
     heldFor: async (household: Household, key: string) =>
       (await remindersRepository.allFor(household.id)).find((reminder) => reminder.key === key),
 
+    householdsHolding: (key: string) => remindersRepository.householdsHolding(key),
+
     cancel: (household: Household, key: string) => remindersRepository.cancel(household.id, key),
 
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
