@@ -1,5 +1,5 @@
 import type { Language } from "./i18n";
-import { WEEKDAYS, type LocalTime, type Weekday } from "./meeting-schedule";
+import { WEEKDAYS, type LocalDate, type LocalTime, type Weekday } from "./meeting-schedule";
 
 export const formatDateTime = (
   date: Date,
@@ -43,6 +43,14 @@ export const formatDayOfYear = (
     ...(on.year === undefined ? {} : { year: "numeric" }),
     timeZone: "UTC",
   }).format(new Date(Date.UTC(on.year ?? A_LEAP_YEAR, on.month - 1, on.day)));
+
+export const formatWeekdayAndDay = (on: LocalDate, language: Language): string =>
+  new Intl.DateTimeFormat(language, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${on}T00:00:00.000Z`));
 
 export const formatMonth = (month: number, language: Language): string =>
   new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(

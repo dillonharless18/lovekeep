@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatDayOfYear, formatLocalTime, formatMonth, formatWeekday } from "./dates";
+import {
+  formatDateTime,
+  formatDayOfYear,
+  formatLocalTime,
+  formatMonth,
+  formatWeekday,
+  formatWeekdayAndDay,
+} from "./dates";
 
 describe("formatDateTime", () => {
   const meetingStart = new Date("2026-11-03T19:30:00Z");
@@ -46,5 +53,11 @@ describe("formatMonth", () => {
   it("names the month for the language", () => {
     expect(formatMonth(1, "en")).toBe("January");
     expect(formatMonth(12, "en")).toBe("December");
+  });
+});
+
+describe("formatWeekdayAndDay", () => {
+  it("names the weekday and the day of a local date", () => {
+    expect(formatWeekdayAndDay("2027-03-03", "en")).toBe("Wednesday, March 3");
   });
 });
