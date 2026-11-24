@@ -1,9 +1,8 @@
 import type { Clock } from "../clock/ports";
-import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
+import { blobNameOf, householdPrefixOf, outlivesCeiling } from "./meeting-audio";
+import type { AudioStore, UploadSlot } from "./ports";
 
-const pathOf = ({ householdId, meetingId }: MeetingAudio) => `${householdId}/${meetingId}`;
-
-type IssuedSlot = { readonly path: string; readonly expiresAt: Date };
+type IssuedSlot = { readonly name: string; readonly expiresAt: Date };
 
 export const makeFakeAudioStore = (clock: Clock) => {
   let stored: ReadonlyMap<string, Uint8Array> = new Map();
@@ -12,18 +11,19 @@ export const makeFakeAudioStore = (clock: Clock) => {
 
   const store: AudioStore = {
     uploadSlotFor: async (audio, expiresAt) => {
+      if (outlivesCeiling(expiresAt, clock.now())) throw new Error("An upload slot can't outlast the ceiling");
       slotsIssued += 1;
-      const url = `https://audio.fake.invalid/${pathOf(audio)}?slot=${slotsIssued}`;
-      issued = new Map([...issued, [url, { path: pathOf(audio), expiresAt }]]);
+      const url = `https://audio.fake.invalid/${blobNameOf(audio)}?slot=${slotsIssued}`;
+      issued = new Map([...issued, [url, { name: blobNameOf(audio), expiresAt }]]);
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
-    has: async (audio) => stored.has(pathOf(audio)),
-    get: async (audio) => stored.get(pathOf(audio)),
+    has: async (audio) => stored.has(blobNameOf(audio)),
+    get: async (audio) => stored.get(blobNameOf(audio)),
     delete: async (audio) => {
-      stored = new Map([...stored].filter(([path]) => path !== pathOf(audio)));
+      stored = new Map([...stored].filter(([name]) => name !== blobNameOf(audio)));
     },
     deleteFor: async (householdId) => {
-      stored = new Map([...stored].filter(([path]) => !path.startsWith(`${householdId}/`)));
+      stored = new Map([...stored].filter(([name]) => !name.startsWith(householdPrefixOf(householdId))));
     },
   };
 
@@ -32,7 +32,7 @@ export const makeFakeAudioStore = (clock: Clock) => {
     receive: (slot: UploadSlot, audio: Uint8Array): "stored" | "refused" => {
       const known = issued.get(slot.url);
       if (!known || known.expiresAt <= clock.now()) return "refused";
-      stored = new Map([...stored, [known.path, audio.slice()]]);
+      stored = new Map([...stored, [known.name, audio.slice()]]);
       return "stored";
     },
   };
