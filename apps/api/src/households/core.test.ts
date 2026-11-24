@@ -385,7 +385,9 @@ describe("linkedMemberOf", () => {
   });
 
   it("treats a Household without the identity's Member as a bug", () => {
-    expect(() => linkedMemberOf(alexAndSam, samIdentity)).toThrow();
+    expect(() => linkedMemberOf(alexAndSam, samIdentity)).toThrow(
+      "A Household found by identity has that identity's Member",
+    );
   });
 });
 
