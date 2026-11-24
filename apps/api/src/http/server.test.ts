@@ -111,6 +111,7 @@ const makeTestServer = (
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository,
+    reminders,
     idGenerator,
     clock,
   });
@@ -123,7 +124,7 @@ const makeTestServer = (
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
-      timeZoneFollowers: householdTimeZoneFollowers({ scheduling }),
+      timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
     topics,
     scheduling,
@@ -1712,6 +1713,20 @@ describe("/important-dates", () => {
     expect(removed.statusCode).toBe(404);
     expect(await titlesOf(server, alex)).toEqual([]);
     expect(await titlesOf(server, jordan)).toEqual(["Mom"]);
+  });
+
+  it("reminds the Household at 9:00 in its new time zone after it moves", async () => {
+    const { server, headers, householdId, remindersRepository } = await alexAndSamSignedIn();
+    await addImportantDate(server, headers, momsBirthday);
+
+    await server.inject({ method: "PATCH", url: "/household", headers, payload: { members: [], timeZone: "Europe/London" } });
+
+    expect((await remindersRepository.allFor(householdId)).map(({ dueAt }) => dueAt.toISOString())).toEqual([
+      "2027-02-17T09:00:00.000Z",
+      "2027-03-03T09:00:00.000Z",
+      "2028-02-18T09:00:00.000Z",
+      "2028-03-03T09:00:00.000Z",
+    ]);
   });
 
   it("exports the Household's dates and deletes them with the Household", async () => {

@@ -9,8 +9,10 @@ import {
   type Result,
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
-import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
+import type { Household } from "../households/core";
+import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
+import type { Reminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
 import {
   addImportantDate,
@@ -18,15 +20,19 @@ import {
   afterImportantDateReplaced,
   afterImportantDateStored,
   editImportantDate,
+  importantDateReminderKeys,
+  importantDateReminders,
   importantDatesExport,
   removeImportantDate,
   toImportantDateList,
+  type ImportantDate,
 } from "./core";
 import type { ImportantDatesRepository } from "./ports";
 
 export type ImportantDatesDeps = {
   readonly households: Pick<HouseholdsRepository, "findByIdentity">;
   readonly importantDatesRepository: ImportantDatesRepository;
+  readonly reminders: Pick<Reminders, "schedule" | "cancel">;
   readonly idGenerator: Pick<IdGenerator, "newImportantDateId">;
   readonly clock: Clock;
 };
@@ -40,11 +46,32 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     return { household, importantDates: await repository.importantDatesOf(household.id) };
   };
 
+  const scheduleRemindersOf = async (household: Household, importantDate: ImportantDate) => {
+    for (const request of importantDateReminders(importantDate, household, deps.clock.now())) {
+      await deps.reminders.schedule(household, request);
+    }
+  };
+
+  const cancelRemindersOf = async (household: Household, importantDate: ImportantDate) => {
+    for (const key of importantDateReminderKeys(importantDate, household, deps.clock.now())) {
+      await deps.reminders.cancel(household, key);
+    }
+  };
+
   const householdData: HouseholdDataOwner = {
     module: "importantDates",
     deleteHouseholdData: (household) => repository.deleteHouseholdImportantDates(household.id),
     exportHouseholdData: async (household) =>
       importantDatesExport(await repository.importantDatesOf(household.id)),
+  };
+
+  const timeZoneFollower: HouseholdTimeZoneFollower = {
+    module: "importantDates",
+    followTimeZone: async (household) => {
+      for (const importantDate of await repository.importantDatesOf(household.id)) {
+        await scheduleRemindersOf(household, importantDate);
+      }
+    },
   };
 
   return {
@@ -71,7 +98,9 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
       });
       if (!added.ok) return added;
       const stored = await repository.add(loaded.household.id, added.value);
-      return afterImportantDateStored(stored, added.value.importantDate);
+      const view = afterImportantDateStored(stored, added.value.importantDate);
+      if (view.ok) await scheduleRemindersOf(loaded.household, added.value.importantDate);
+      return view;
     },
 
     editImportantDateFor: async (
@@ -82,10 +111,15 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
       const loaded = await load(identity);
       if (!loaded) return err("household-not-set-up");
 
-      const edited = editImportantDate(loaded.importantDates, id, replacement);
-      if (!edited.ok) return edited;
-      const outcome = await repository.replace(loaded.household.id, edited.value);
-      return afterImportantDateReplaced(outcome, edited.value);
+      const edit = editImportantDate(loaded.importantDates, id, replacement);
+      if (!edit.ok) return edit;
+      const outcome = await repository.replace(loaded.household.id, edit.value.edited);
+      const view = afterImportantDateReplaced(outcome, edit.value.edited);
+      if (view.ok) {
+        await cancelRemindersOf(loaded.household, edit.value.previous);
+        await scheduleRemindersOf(loaded.household, edit.value.edited);
+      }
+      return view;
     },
 
     removeImportantDateFor: async (
@@ -97,10 +131,12 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
 
       const removed = removeImportantDate(loaded.importantDates, id);
       if (!removed.ok) return removed;
-      return afterImportantDateRemoved(await repository.remove(loaded.household.id, removed.value));
+      await cancelRemindersOf(loaded.household, removed.value);
+      return afterImportantDateRemoved(await repository.remove(loaded.household.id, removed.value.id));
     },
 
     householdData,
+    timeZoneFollower,
   };
 };
 

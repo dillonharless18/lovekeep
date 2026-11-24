@@ -1,14 +1,25 @@
 import {
+  addDays,
   err,
+  fillTemplate,
+  instantOf,
   MAX_IMPORTANT_DATES,
+  nextOccurrence,
   ok,
+  todayFor,
+  translations,
   type ExportedImportantDate,
   type ImportantDateId,
   type ImportantDateList,
   type ImportantDateView,
+  type Language,
+  type LocalDate,
+  type LocalTime,
   type NewImportantDate,
   type Result,
 } from "@kin/shared";
+import type { Household } from "../households/core";
+import type { PushNotification, ReminderRequest } from "../reminders/core";
 
 export type ImportantDate = Readonly<NewImportantDate> & {
   readonly id: ImportantDateId;
@@ -56,14 +67,19 @@ export const afterImportantDateStored = (
 const findIn = (importantDates: readonly ImportantDate[], id: ImportantDateId) =>
   importantDates.find((importantDate) => importantDate.id === id);
 
+export type ImportantDateEdit = {
+  readonly previous: ImportantDate;
+  readonly edited: ImportantDate;
+};
+
 export const editImportantDate = (
   importantDates: readonly ImportantDate[],
   id: ImportantDateId,
   replacement: NewImportantDate,
-): Result<ImportantDate, "important-date-not-found"> => {
+): Result<ImportantDateEdit, "important-date-not-found"> => {
   const existing = findIn(importantDates, id);
   if (!existing) return err("important-date-not-found");
-  return ok({ ...replacement, id, addedAt: existing.addedAt });
+  return ok({ previous: existing, edited: { ...replacement, id, addedAt: existing.addedAt } });
 };
 
 export const afterImportantDateReplaced = (
@@ -75,8 +91,10 @@ export const afterImportantDateReplaced = (
 export const removeImportantDate = (
   importantDates: readonly ImportantDate[],
   id: ImportantDateId,
-): Result<ImportantDateId, "important-date-not-found"> =>
-  findIn(importantDates, id) ? ok(id) : err("important-date-not-found");
+): Result<ImportantDate, "important-date-not-found"> => {
+  const existing = findIn(importantDates, id);
+  return existing ? ok(existing) : err("important-date-not-found");
+};
 
 export const afterImportantDateRemoved = (
   outcome: ImportantDateWriteOutcome,
@@ -90,3 +108,87 @@ export const importantDatesExport = (
     ...toImportantDateView(importantDate),
     addedAt: importantDate.addedAt.toISOString(),
   }));
+
+export const IMPORTANT_DATE_REMINDERS_AT: LocalTime = "09:00";
+export const OCCURRENCES_REMINDED_AHEAD = 2;
+
+const REMINDER_MOMENTS = ["lead-time", "day-of"] as const;
+type ReminderMoment = (typeof REMINDER_MOMENTS)[number];
+
+type RemindedHousehold = Pick<Household, "timeZone" | "language">;
+
+const occurrencesFrom = (
+  importantDate: ImportantDate,
+  from: LocalDate,
+  count: number,
+): readonly LocalDate[] => {
+  if (count === 0) return [];
+  const on = nextOccurrence(importantDate, from);
+  return on === undefined ? [] : [on, ...occurrencesFrom(importantDate, addDays(on, 1), count - 1)];
+};
+
+const remindedOccurrences = (importantDate: ImportantDate, household: RemindedHousehold, now: Date) =>
+  occurrencesFrom(importantDate, todayFor(household, now), OCCURRENCES_REMINDED_AHEAD);
+
+const reminderKey = (importantDate: ImportantDate, on: LocalDate, moment: ReminderMoment) =>
+  `important-date:${importantDate.id}:${on}:${moment}`;
+
+const remindedOn = (importantDate: ImportantDate, on: LocalDate, moment: ReminderMoment): LocalDate =>
+  moment === "day-of" ? on : addDays(on, -importantDate.leadTimeDays);
+
+const leadTimeIn = (days: number, language: Language) => {
+  const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+  return days % 7 === 0 ? relative.format(days / 7, "week") : relative.format(days, "day");
+};
+
+const weekdayAndDay = (on: LocalDate, language: Language) =>
+  new Intl.DateTimeFormat(language, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${on}T00:00:00.000Z`));
+
+const notificationFor = (
+  importantDate: ImportantDate,
+  on: LocalDate,
+  moment: ReminderMoment,
+  language: Language,
+): PushNotification => {
+  const strings = translations[language].importantDateReminders;
+  const kind = strings.kinds[importantDate.kind];
+  const body =
+    moment === "day-of"
+      ? fillTemplate(strings.dayOf, { kind })
+      : fillTemplate(strings.leadTime, {
+          kind,
+          when: leadTimeIn(importantDate.leadTimeDays, language),
+          day: weekdayAndDay(on, language),
+        });
+  return { title: importantDate.title, body };
+};
+
+export const importantDateReminderKeys = (
+  importantDate: ImportantDate,
+  household: RemindedHousehold,
+  now: Date,
+): readonly string[] =>
+  remindedOccurrences(importantDate, household, now).flatMap((on) =>
+    REMINDER_MOMENTS.map((moment) => reminderKey(importantDate, on, moment)),
+  );
+
+export const importantDateReminders = (
+  importantDate: ImportantDate,
+  household: RemindedHousehold,
+  now: Date,
+): readonly ReminderRequest[] =>
+  remindedOccurrences(importantDate, household, now)
+    .flatMap((on) =>
+      REMINDER_MOMENTS.map((moment) => ({
+        key: reminderKey(importantDate, on, moment),
+        for: { kind: "household" } as const,
+        dueAt: instantOf(remindedOn(importantDate, on, moment), IMPORTANT_DATE_REMINDERS_AT, household.timeZone),
+        notification: notificationFor(importantDate, on, moment, household.language),
+      })),
+    )
+    .filter((reminder) => reminder.dueAt.getTime() > now.getTime());

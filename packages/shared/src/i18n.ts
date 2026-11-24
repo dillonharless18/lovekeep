@@ -236,6 +236,11 @@ export const translations = {
       preMeetingTitle: "Your Kin meeting is soon",
       preMeetingBody: "It starts at {{time}}. Time to sit down together.",
     },
+    importantDateReminders: {
+      kinds: { birthday: "Birthday", anniversary: "Anniversary", custom: "Important date" },
+      leadTime: "{{kind}} {{when}}, on {{day}}.",
+      dayOf: "{{kind}} today.",
+    },
     calendarInvite: {
       title: "Kin meeting",
       description: "Your Kin meeting. Open Kin to see what's on the agenda.",

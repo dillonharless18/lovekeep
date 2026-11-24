@@ -82,6 +82,7 @@ export const composeWithFakes = (): Composition => {
   const importantDates = makeImportantDates({
     households: householdsRepository,
     importantDatesRepository: makeFakeImportantDatesRepository(),
+    reminders,
     idGenerator,
     clock,
   });
@@ -99,7 +100,7 @@ export const composeWithFakes = (): Composition => {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
-      timeZoneFollowers: householdTimeZoneFollowers({ scheduling }),
+      timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
     topics,
     scheduling,
