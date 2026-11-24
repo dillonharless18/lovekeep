@@ -36,7 +36,7 @@ const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, lead
 export const describeKinApi = (
   name: string,
   makeSubject: () => Promise<KinApiSubject>,
-  options: { readonly requestsPerMinute?: number; readonly uploadsMeetings?: boolean } = {},
+  options: { readonly requestsPerMinute?: number } = {},
 ) => {
   describe(`KinApi: ${name}`, () => {
     let subject: KinApiSubject;
@@ -408,23 +408,21 @@ export const describeKinApi = (
         expect(await subject.api.startMeeting(sessionToken)).toEqual(recorded);
       });
 
-      (options.uploadsMeetings ? it : it.skip)(
-        "can't record Consent for a Meeting that's already uploaded without it",
-        async () => {
-          const sessionToken = await signIn();
-          await setUpAlexAndSam(sessionToken);
-          const started = await subject.api.startMeeting(sessionToken);
-          if (!started.ok) throw new Error(started.error);
-          if (!subject.uploadMeeting) throw new Error("A subject that uploads Meetings says how");
+      it("can't record Consent for a Meeting that's already uploaded without it, where the subject can upload one", async () => {
+        const { uploadMeeting } = subject;
+        if (!uploadMeeting) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
 
-          await subject.uploadMeeting(started.value.id);
+        await uploadMeeting(started.value.id);
 
-          expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual({
-            ok: false,
-            error: "meeting-not-in-progress",
-          });
-        },
-      );
+        expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual({
+          ok: false,
+          error: "meeting-not-in-progress",
+        });
+      });
 
       it("can't record Consent for a Meeting the Household doesn't hold", async () => {
         const sessionToken = await signIn();
