@@ -1,25 +1,15 @@
-import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
+import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
+import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
-const alex: Identity = { provider: "apple", subject: "apple-alex" };
-
-const alexAndSam: Household = {
-  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
-  language: "en",
-  timeZone: "America/New_York",
-  members: [
-    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", identity: alex },
-    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
-  ],
-};
 
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -82,18 +72,6 @@ describe("startUnscheduledMeetingFor", () => {
     expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
   });
 });
-
-const jordan: Identity = { provider: "apple", subject: "apple-jordan" };
-
-const jordanAndRiley: Household = {
-  id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
-  language: "en",
-  timeZone: "America/New_York",
-  members: [
-    { id: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a"), name: "Jordan", identity: jordan },
-    { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Riley" },
-  ],
-};
 
 const [alexMember, samMember] = alexAndSam.members;
 const consentTime = new Date("2026-11-20T17:02:00Z");
