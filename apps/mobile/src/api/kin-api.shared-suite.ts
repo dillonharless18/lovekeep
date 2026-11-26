@@ -464,6 +464,7 @@ export const describeKinApi = (
           ok: false,
           error: "meeting-not-in-progress",
         });
+        expect(await subject.api.recordConsent(sessionToken, meeting.id)).toEqual(confirmed);
       });
 
       it("refuses an upload slot for a Meeting without Consent", async () => {
@@ -493,7 +494,8 @@ export const describeKinApi = (
 
         expect(beforeAudio).toEqual({ ok: false, error: "audio-not-uploaded" });
         expect(afterEmptyAudio).toEqual({ ok: false, error: "audio-not-uploaded" });
-        expect((await subject.api.getMeeting(sessionToken, meeting.id)).ok).toBe(true);
+        const stillRecording = await subject.api.getMeeting(sessionToken, meeting.id);
+        expect(stillRecording.ok && stillRecording.value.status).toBe("in-progress");
       });
 
       it("refuses an upload through a slot it never handed out", async () => {
