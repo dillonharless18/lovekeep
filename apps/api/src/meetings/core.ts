@@ -1,5 +1,6 @@
 import {
   MAX_AUDIO_BYTES,
+  UPLOAD_SLOT_LIFETIME_MS,
   type ConsentView,
   type HouseholdId,
   type JsonValue,
@@ -69,8 +70,6 @@ export const recordConsent = (input: {
     },
   };
 };
-
-export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
 
 export const MAX_MEETINGS_PER_DAY = 5;
 const A_DAY_MS = 24 * 60 * 60_000;

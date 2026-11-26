@@ -1,4 +1,4 @@
-import type { MeetingId, UploadSlotView } from "@kin/shared";
+import { UPLOAD_SLOT_LIFETIME_MS, type MeetingId, type UploadSlotView } from "@kin/shared";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
@@ -11,7 +11,6 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { recording } from "../testing/recording";
 import { signedInMemberOf } from "../testing/signed-in-member";
 import type { MeetingsRepository } from "./ports";
-import { UPLOAD_SLOT_LIFETIME_MS } from "./core";
 import { makeMeetings } from "./shell";
 
 export const meetingsExportSection: ExportSectionContract = { empty: [] };

@@ -9,6 +9,7 @@ import {
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
   MeetingId,
+  UPLOAD_SLOT_LIFETIME_MS,
   MemberId,
   NewTopic,
   nextMeeting,
@@ -37,11 +38,10 @@ import type { RequestFailure } from "../session/core";
 import type { KinApi } from "./ports";
 
 type SessionToken = string;
+type IdentityToken = string;
 
-const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
 const MAX_MEETINGS_PER_DAY = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
-type IdentityToken = string;
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
