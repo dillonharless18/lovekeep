@@ -1,7 +1,8 @@
 import { RECORDING_BITS_PER_SECOND, type UploadSlotView } from "@kin/shared";
 import { renderHook } from "@testing-library/react-native";
 import { speechRecording, useExpoAudioRecorder } from "./expo-audio-recorder";
-import { expoRecordingUploader } from "./expo-recording-uploader";
+import { describeAudioRecorder } from "./audio-recorder.shared-suite";
+import { makeExpoRecordingUploader } from "./expo-recording-uploader";
 import type * as InMemoryExpoRecordingModules from "./in-memory-expo-recording-modules";
 
 // Module mocks: expo-audio and expo-file-system are native and can't run under
@@ -24,21 +25,26 @@ beforeEach(() => {
   standIn.reset();
 });
 
+describeAudioRecorder("expo-audio over in-memory stand-ins", async () => ({
+  recorder: await recorder(),
+  recordingsOnDevice: standIn.filesOnDevice,
+  nextRecordingHolds: standIn.recordBytes,
+}));
+
 describe("useExpoAudioRecorder", () => {
-  it("records speech in mono at a rate within what the API's size limit allows", () => {
+  it("records speech in mono at a rate within what the API's size limit allows, kept out of backups", () => {
     expect(speechRecording.bitRate).toBeLessThanOrEqual(RECORDING_BITS_PER_SECOND);
-    expect(speechRecording).toMatchObject({ numberOfChannels: 1, directory: "document" });
+    expect(speechRecording).toMatchObject({ numberOfChannels: 1, directory: "cache" });
   });
 
-  it("records once the microphone is allowed, and hands back the file and its size", async () => {
+  it("records only in a recording audio mode, and leaves it once stopped", async () => {
     const audio = await recorder();
-    standIn.recordBytes(48_000);
 
-    expect(await audio.start()).toEqual({ ok: true, value: undefined });
+    await audio.start();
     expect(standIn.isRecording()).toBe(true);
-    const stopped = await audio.stop();
+    expect(standIn.inRecordingMode()).toBe(true);
+    await audio.stop();
 
-    expect(stopped).toEqual({ ok: true, value: { uri: expect.stringMatching(/\.m4a$/), sizeBytes: 48_000 } });
     expect(standIn.isRecording()).toBe(false);
     expect(standIn.inRecordingMode()).toBe(false);
   });
@@ -50,18 +56,20 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.isRecording()).toBe(false);
   });
 
-  it("removes a discarded recording from the phone, and is quiet about one already gone", async () => {
-    standIn.putFile("file:///documents/ExpoAudio/old.m4a", 10);
+  it("clears only the recordings directories", async () => {
+    standIn.putFile("file:///cache/kin-export-2026-11-01.json", 10);
+    standIn.putFile("file:///cache/Audio/recording-on-android.m4a", 10);
+    standIn.putFile("file:///cache/ExpoAudio/recording-on-ios.m4a", 10);
 
-    await (await recorder()).discard({ uri: "file:///documents/ExpoAudio/old.m4a", sizeBytes: 10 });
-    await (await recorder()).discard({ uri: "file:///documents/ExpoAudio/old.m4a", sizeBytes: 10 });
+    await (await recorder()).clearLeftovers();
 
-    expect(standIn.filesOnDevice()).toEqual([]);
+    expect(standIn.filesOnDevice()).toEqual(["file:///cache/kin-export-2026-11-01.json"]);
   });
 });
 
 describe("expoRecordingUploader", () => {
-  const recording = { uri: "file:///documents/ExpoAudio/recording-1.m4a", sizeBytes: 48_000 };
+  const recording = { uri: "file:///cache/ExpoAudio/recording-1.m4a", sizeBytes: 48_000 };
+  const expoRecordingUploader = makeExpoRecordingUploader({ development: false });
 
   beforeEach(() => {
     standIn.putFile(recording.uri, recording.sizeBytes);
@@ -70,6 +78,14 @@ describe("expoRecordingUploader", () => {
   it("sends the whole file straight to the slot, with exactly its method and headers", async () => {
     expect(await expoRecordingUploader.put(recording, slot)).toBe("stored");
     expect(standIn.uploads()).toEqual([{ url: slot.url, method: "PUT", headers: slot.headers, sizeBytes: 48_000 }]);
+  });
+
+  it("sends nothing to a slot that isn't https, outside a development build", async () => {
+    const httpSlot = { ...slot, url: "http://192.168.1.20:3000/fake-audio-uploads/a?slot=1" };
+
+    expect(await expoRecordingUploader.put(recording, httpSlot)).toBe("unreachable");
+    expect(standIn.uploads()).toEqual([]);
+    expect(await makeExpoRecordingUploader({ development: true }).put(recording, httpSlot)).toBe("stored");
   });
 
   it("reads Blob Storage's 403 as a refused slot, so a fresh one is asked for", async () => {

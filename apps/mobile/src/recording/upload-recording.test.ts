@@ -52,7 +52,7 @@ const setUp = async (
     const meeting = await api.getMeeting(sessionToken, started.value.id);
     return meeting.ok && meeting.value.status;
   };
-  return { recorder, uploader, upload, status };
+  return { recorder, uploader, upload, status, endSession: () => api.endSession(sessionToken) };
 };
 
 describe("uploadRecording", () => {
@@ -89,6 +89,14 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
+  it("removes the recording when the session has ended", async () => {
+    const { upload, recorder, endSession } = await setUp();
+    endSession();
+
+    expect(await upload()).toEqual({ kind: "session-ended" });
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
   it("neither uploads nor confirms an empty recording", async () => {
     const { upload, status, recorder } = await setUp({ sizeBytes: 0 });
 
@@ -97,10 +105,11 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("asks for Consent again when the Meeting has none", async () => {
-    const { upload, status } = await setUp({ consent: false });
+  it("asks for Consent again when the Meeting has none, and removes the recording it can't upload", async () => {
+    const { upload, status, recorder } = await setUp({ consent: false });
 
     expect(await upload()).toEqual({ kind: "consent-needed" });
     expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 });

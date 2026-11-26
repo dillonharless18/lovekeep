@@ -110,5 +110,11 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
   }
 };
 
-export const discardsRecording = (end: UploadEnd): boolean =>
-  end.kind === "uploaded" || end.kind === "already-uploaded" || end.kind === "nothing-recorded";
+export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
+
+export const discardsRecording = (outcome: UploadOutcome): boolean => outcome.kind !== "unreachable";
+
+export const slotUrlIsSafe = (url: string, build: { readonly development: boolean }): boolean => {
+  const protocol = URL.parse(url)?.protocol;
+  return protocol === "https:" || (build.development && protocol === "http:");
+};

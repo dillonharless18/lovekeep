@@ -7,6 +7,7 @@ export const makeFakeAudioRecorder = (
 ) => {
   let recording = false;
   let made = 0;
+  let nextSizeBytes: number | undefined;
   const onDevice = new Map<string, number>();
 
   const recorder: AudioRecorder = {
@@ -20,12 +21,15 @@ export const makeFakeAudioRecorder = (
       recording = false;
       made += 1;
       const uri = `file:///fake-recordings/${made}.m4a`;
-      const sizeBytes = options.sizeBytes ?? 48_000;
+      const sizeBytes = nextSizeBytes ?? options.sizeBytes ?? 48_000;
       onDevice.set(uri, sizeBytes);
       return ok({ uri, sizeBytes });
     },
     discard: async ({ uri }) => {
       onDevice.delete(uri);
+    },
+    clearLeftovers: async () => {
+      onDevice.clear();
     },
   };
 
@@ -33,6 +37,9 @@ export const makeFakeAudioRecorder = (
     ...recorder,
     isRecording: () => recording,
     recordingsOnDevice: () => [...onDevice.keys()],
+    nextRecordingHolds: (sizeBytes: number) => {
+      nextSizeBytes = sizeBytes;
+    },
   };
 };
 

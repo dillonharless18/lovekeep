@@ -6,6 +6,7 @@ import {
   beforeUpload,
   discardsRecording,
   recordingStartAfterSlot,
+  slotUrlIsSafe,
 } from "./core";
 
 const slot: UploadSlotView = {
@@ -111,12 +112,29 @@ describe("recordingStartAfterSlot", () => {
 });
 
 describe("discardsRecording", () => {
-  it("removes the recording from the phone only once the API holds it, or it held nothing", () => {
-    expect(discardsRecording({ kind: "uploaded", meeting: uploaded })).toBe(true);
-    expect(discardsRecording({ kind: "already-uploaded" })).toBe(true);
-    expect(discardsRecording({ kind: "nothing-recorded" })).toBe(true);
+  it("keeps the recording on the phone only while its upload can be tried again", () => {
     expect(discardsRecording({ kind: "unreachable" })).toBe(false);
-    expect(discardsRecording({ kind: "too-many-meetings-today" })).toBe(false);
-    expect(discardsRecording({ kind: "too-large" })).toBe(false);
+  });
+
+  it.each([
+    { kind: "uploaded", meeting: uploaded },
+    { kind: "already-uploaded" },
+    { kind: "nothing-recorded" },
+    { kind: "too-large" },
+    { kind: "consent-needed" },
+    { kind: "too-many-meetings-today" },
+    { kind: "meeting-not-found" },
+    { kind: "session-ended" },
+  ] as const)("removes it from the phone after $kind", (outcome) => {
+    expect(discardsRecording(outcome)).toBe(true);
+  });
+});
+
+describe("slotUrlIsSafe", () => {
+  it("sends a recording only over https, or over http to a development build's own backend", () => {
+    expect(slotUrlIsSafe("https://kinaudio.blob.core.windows.net/a?sig=s", { development: false })).toBe(true);
+    expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: false })).toBe(false);
+    expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: true })).toBe(true);
+    expect(slotUrlIsSafe("ftp://kinaudio.example/a", { development: true })).toBe(false);
   });
 });

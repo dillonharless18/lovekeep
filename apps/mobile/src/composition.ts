@@ -7,6 +7,7 @@ import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
 import type { PushRegistration } from "./push/ports";
+import { clearRecordingLeftovers } from "./recording/expo-audio-recorder";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -62,4 +63,5 @@ export const deps: Deps = {
   deviceTimeZone: () =>
     getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   clock: { now: () => new Date() },
+  recordingLeftovers: { clearLeftovers: clearRecordingLeftovers },
 };

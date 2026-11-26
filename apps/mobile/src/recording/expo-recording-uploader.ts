@@ -1,10 +1,12 @@
 import { File, UploadTask, UploadType } from "expo-file-system";
+import { slotUrlIsSafe } from "./core";
 import type { RecordingUploader } from "./ports";
 
 const BLOB_REFUSES_THE_SLOT = 403;
 
-export const expoRecordingUploader: RecordingUploader = {
+export const makeExpoRecordingUploader = (build: { readonly development: boolean }): RecordingUploader => ({
   put: async (recording, slot) => {
+    if (!slotUrlIsSafe(slot.url, build)) return "unreachable";
     const task = new UploadTask(new File(recording.uri), slot.url, {
       httpMethod: slot.method,
       headers: { ...slot.headers },
@@ -20,4 +22,4 @@ export const expoRecordingUploader: RecordingUploader = {
       task.release();
     }
   },
-};
+});

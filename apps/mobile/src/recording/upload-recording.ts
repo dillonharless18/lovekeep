@@ -7,7 +7,7 @@ import {
   beforeUpload,
   discardsRecording,
   type Recording,
-  type UploadEnd,
+  type UploadOutcome,
   type UploadStep,
 } from "./core";
 import type { AudioRecorder, RecordingUploader } from "./ports";
@@ -22,7 +22,7 @@ export const uploadRecording = async (
   deps: UploadRecordingDeps,
   meetingId: MeetingId,
   recording: Recording,
-): Promise<UploadEnd | undefined> => {
+): Promise<UploadOutcome> => {
   const { call, uploader, recorder } = deps;
   const next = async (step: UploadStep): Promise<UploadStep> => {
     switch (step.kind) {
@@ -40,7 +40,7 @@ export const uploadRecording = async (
 
   let step = beforeUpload(recording);
   while (step.kind !== "done" && step.kind !== "session-ended") step = await next(step);
-  if (step.kind === "session-ended") return undefined;
-  if (discardsRecording(step.end)) await recorder.discard(recording);
-  return step.end;
+  const outcome: UploadOutcome = step.kind === "done" ? step.end : { kind: "session-ended" };
+  if (discardsRecording(outcome)) await recorder.discard(recording);
+  return outcome;
 };

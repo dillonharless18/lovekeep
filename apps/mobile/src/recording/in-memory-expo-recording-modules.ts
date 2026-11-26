@@ -1,4 +1,9 @@
-type Upload = { readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly sizeBytes: number };
+type Upload = {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Record<string, string>;
+  readonly sizeBytes: number;
+};
 
 const sizesByUri = new Map<string, number>();
 const uploads: Upload[] = [];
@@ -7,6 +12,29 @@ let uploadAnswer: number | Error = 201;
 let recordingMode = false;
 let nextRecordingBytes = 0;
 let recordingsMade = 0;
+
+const CACHE = "file:///cache/";
+
+class Directory {
+  readonly uri: string;
+
+  constructor(parent: { readonly uri: string }, name: string) {
+    this.uri = `${parent.uri}${name}/`;
+  }
+
+  private files() {
+    return [...sizesByUri.keys()].filter((uri) => uri.startsWith(this.uri));
+  }
+
+  get exists() {
+    return this.files().length > 0;
+  }
+
+  delete() {
+    if (!this.exists) throw new Error(`${this.uri} doesn't exist`);
+    for (const uri of this.files()) sizesByUri.delete(uri);
+  }
+}
 
 class File {
   readonly uri: string;
@@ -55,14 +83,15 @@ const recorder = {
     recorder.isRecording = true;
   },
   stop: async () => {
+    if (!recorder.isRecording) throw new Error("Not recording");
     recorder.isRecording = false;
     recordingsMade += 1;
-    recorder.uri = `file:///documents/ExpoAudio/recording-${recordingsMade}.m4a`;
+    recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
     sizesByUri.set(recorder.uri, nextRecordingBytes);
   },
 };
 
-export const fileSystem = { File, UploadTask, UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 } };
+export const fileSystem = { Directory, File, Paths: { cache: { uri: CACHE } }, UploadTask, UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 } };
 
 export const audio = {
   AudioQuality: { MEDIUM: 64 },

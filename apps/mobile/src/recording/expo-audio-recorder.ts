@@ -7,7 +7,7 @@ import {
   useAudioRecorder,
   type RecordingOptions,
 } from "expo-audio";
-import { File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { useMemo } from "react";
 import type { AudioRecorder } from "./ports";
 
@@ -18,10 +18,25 @@ export const speechRecording: RecordingOptions = {
   sampleRate: 44_100,
   numberOfChannels: 1,
   bitRate: SPEECH_BITS_PER_SECOND,
-  directory: "document",
+  directory: "cache",
   android: { outputFormat: "mpeg4", audioEncoder: "aac" },
   ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
   web: { mimeType: "audio/webm", bitsPerSecond: SPEECH_BITS_PER_SECOND },
+};
+
+// expo-audio writes each recording into <directory>/ExpoAudio on iOS and <directory>/Audio on Android.
+const RECORDING_DIRECTORIES = ["ExpoAudio", "Audio"];
+
+const removeQuietly = (entry: File | Directory) => {
+  try {
+    if (entry.exists) entry.delete();
+  } catch {
+    return;
+  }
+};
+
+export const clearRecordingLeftovers = async () => {
+  for (const name of RECORDING_DIRECTORIES) removeQuietly(new Directory(Paths.cache, name));
 };
 
 export const useExpoAudioRecorder = (): AudioRecorder => {
@@ -41,6 +56,7 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         }
       },
       stop: async () => {
+        if (!recorder.isRecording) return err("unavailable");
         try {
           await recorder.stop();
           await setAudioModeAsync({ allowsRecording: false });
@@ -49,14 +65,8 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
           return err("unavailable");
         }
       },
-      discard: async ({ uri }) => {
-        try {
-          const file = new File(uri);
-          if (file.exists) file.delete();
-        } catch {
-          // Kept on the phone; a later discard tries again.
-        }
-      },
+      discard: async ({ uri }) => removeQuietly(new File(uri)),
+      clearLeftovers: clearRecordingLeftovers,
     }),
     [recorder],
   );
