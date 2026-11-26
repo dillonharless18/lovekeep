@@ -109,7 +109,8 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (added.ok) return ok(startedAs(start));
 
       const afterConflict = await decideStart(household);
-      if (afterConflict.kind !== "join") throw new Error("A Meeting was in progress, then wasn't");
+      if (afterConflict.kind === "refused") return err(afterConflict.reason);
+      if (afterConflict.kind === "start") throw new Error("A Meeting was in progress, then wasn't");
       return ok(startedAs(afterConflict));
     },
 

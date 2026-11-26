@@ -77,6 +77,30 @@ describe("startUnscheduledMeetingFor", () => {
     expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
   });
 
+  it("refuses a start that lost a race to a Meeting uploaded meanwhile as the day's sixth, rather than failing", async () => {
+    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+    const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
+    const racing = makeMeetings({
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      meetingsRepository: {
+        ...meetingsRepository,
+        add: async (meeting) => {
+          await meetingsRepository.add(otherPhones);
+          const added = await meetingsRepository.add(meeting);
+          await meetingsRepository.markUploaded(alexAndSam.id, otherPhones.id, recordingVersion);
+          return added;
+        },
+      },
+      audioStore,
+      idGenerator: makeFakeIdGenerator(),
+      clock,
+    });
+
+    expect(await racing.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
+    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
+  });
+
   it("refuses a sixth Meeting in a day, starting none, and starts one once a day has passed", async () => {
     const { meetings, meetingsRepository, audioStore, clock } = setUp();
     await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
