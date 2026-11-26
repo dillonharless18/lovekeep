@@ -42,7 +42,7 @@ export type StartedMeeting = {
   readonly joined: boolean;
 };
 
-const startedAs = ({ kind, meeting }: MeetingStart): StartedMeeting => ({
+const startedAs = ({ kind, meeting }: Exclude<MeetingStart, { kind: "refused" }>): StartedMeeting => ({
   meeting: toMeetingView(meeting),
   joined: kind === "join",
 });
@@ -65,13 +65,16 @@ const consentAnswer = (
 export const makeMeetings = (deps: MeetingsDeps) => {
   const { householdsRepository, meetingsRepository, audioStore, idGenerator, clock } = deps;
 
-  const decideStart = async (household: Household) =>
-    startUnscheduledMeeting({
+  const decideStart = async (household: Household) => {
+    const now = clock.now();
+    return startUnscheduledMeeting({
       inProgress: await meetingsRepository.inProgressFor(household.id),
+      meetingsStartedInADay: await meetingsRepository.countStartedSince(household.id, dailyMeetingsWindowStart(now)),
       id: idGenerator.newMeetingId(),
       householdId: household.id,
-      now: clock.now(),
+      now,
     });
+  };
 
   const meetingAfterConflict = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
     const meeting = await meetingsRepository.find(householdId, meetingId);
@@ -100,6 +103,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!household) return err("household-not-set-up");
 
       const start = await decideStart(household);
+      if (start.kind === "refused") return err(start.reason);
       if (start.kind === "join") return ok(startedAs(start));
       const added = await meetingsRepository.add(start.meeting);
       if (added.ok) return ok(startedAs(start));

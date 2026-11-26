@@ -5,6 +5,7 @@ import {
   decideUploadConfirmation,
   decideUploadSlot,
   recordConsent,
+  startUnscheduledMeeting,
   toMeetingView,
   type Consent,
   type Meeting,
@@ -64,6 +65,29 @@ const storedRecording = { sizeBytes: 28_800_000, version: '"0x8DD0C0FFEE00001"' 
 describe("dailyMeetingsWindowStart", () => {
   it("opens the window a day before now", () => {
     expect(dailyMeetingsWindowStart(new Date("2026-11-20T17:05:00Z"))).toEqual(new Date("2026-11-19T17:05:00Z"));
+  });
+});
+
+describe("startUnscheduledMeeting", () => {
+  const start = (input: { readonly inProgress?: Meeting; readonly meetingsStartedInADay: number }) =>
+    startUnscheduledMeeting({
+      inProgress: input.inProgress,
+      meetingsStartedInADay: input.meetingsStartedInADay,
+      id: meeting.id,
+      householdId: meeting.householdId,
+      now,
+    });
+
+  it("starts a fifth Meeting in a day, and refuses a sixth", () => {
+    expect(start({ meetingsStartedInADay: 4 })).toEqual({
+      kind: "start",
+      meeting: { ...meeting, startedAt: now },
+    });
+    expect(start({ meetingsStartedInADay: 5 })).toEqual({ kind: "refused", reason: "too-many-meetings-today" });
+  });
+
+  it("joins the Meeting in progress whatever the day's count", () => {
+    expect(start({ inProgress: meeting, meetingsStartedInADay: 5 })).toEqual({ kind: "join", meeting });
   });
 });
 

@@ -8,6 +8,7 @@ export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
   | { readonly kind: "uploaded" }
+  | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "unreachable" };
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
@@ -28,6 +29,8 @@ export const afterMeetingStarted = (
   switch (result.error) {
     case "unreachable":
       return { kind: "unreachable" };
+    case "too-many-meetings-today":
+      return { kind: "too-many-meetings-today" };
     case "signed-out":
     case "household-not-set-up":
       return undefined;

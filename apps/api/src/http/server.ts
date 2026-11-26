@@ -104,6 +104,11 @@ const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], numbe
   "meeting-not-in-progress": 409,
 };
 
+const startMeetingStatus: Readonly<Record<MeetingErrors["start"], number>> = {
+  "household-not-set-up": 404,
+  "too-many-meetings-today": 429,
+};
+
 const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"], number>> = {
   "household-not-set-up": 404,
   "meeting-not-found": 404,
@@ -316,7 +321,7 @@ export const buildServer = (
 
     signedIn.post("/meetings", async (request, reply) => {
       const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(startMeetingStatus[result.error]).send({ error: result.error });
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
 

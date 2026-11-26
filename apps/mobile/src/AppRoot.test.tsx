@@ -1115,7 +1115,7 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
   });
 
-  it("tells a sixth Meeting in a day before anything is recorded", async () => {
+  it("tells a sixth Meeting in a day on home, before Consent or anything is recorded", async () => {
     const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
     for (let held = 0; held < 5; held += 1) {
       const meeting = await api.startMeeting(sessionToken);
@@ -1127,12 +1127,14 @@ describe("recording a Meeting", () => {
       await api.confirmUpload(sessionToken, meeting.value.id);
     }
     await renderApp({ api, sessionStore, audioRecorder });
-    await consentedFromHome();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
 
-    expect(await screen.findByText("Kin takes up to 5 meetings a day. Try again tomorrow.")).toBeOnTheScreen();
-    expect(audioRecorder.isRecording()).toBe(false);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Kin takes up to 5 meetings a day, so this one can't start. Try again tomorrow.",
+    );
+    expect(screen.queryByText("Are you both OK recording?")).not.toBeOnTheScreen();
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 

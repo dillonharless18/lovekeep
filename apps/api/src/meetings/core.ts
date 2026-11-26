@@ -32,22 +32,31 @@ export type Meeting = {
   readonly audioVersion?: string;
 };
 
+const A_DAY_MS = 24 * 60 * 60_000;
+
+export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
+
+const beyondTheDailyLimit = (meetingsStartedInADay: number) => meetingsStartedInADay > MAX_MEETINGS_PER_DAY;
+
 export type MeetingStart =
   | { readonly kind: "start"; readonly meeting: Meeting }
-  | { readonly kind: "join"; readonly meeting: Meeting };
+  | { readonly kind: "join"; readonly meeting: Meeting }
+  | { readonly kind: "refused"; readonly reason: "too-many-meetings-today" };
 
 export const startUnscheduledMeeting = (input: {
   readonly inProgress: Meeting | undefined;
+  readonly meetingsStartedInADay: number;
   readonly id: MeetingId;
   readonly householdId: HouseholdId;
   readonly now: Date;
-}): MeetingStart =>
-  input.inProgress
-    ? { kind: "join", meeting: input.inProgress }
-    : {
-        kind: "start",
-        meeting: { id: input.id, householdId: input.householdId, status: "in-progress", startedAt: input.now },
-      };
+}): MeetingStart => {
+  if (input.inProgress) return { kind: "join", meeting: input.inProgress };
+  if (beyondTheDailyLimit(input.meetingsStartedInADay + 1)) return { kind: "refused", reason: "too-many-meetings-today" };
+  return {
+    kind: "start",
+    meeting: { id: input.id, householdId: input.householdId, status: "in-progress", startedAt: input.now },
+  };
+};
 
 export type ConsentRecording =
   | { readonly kind: "record"; readonly consent: Consent }
@@ -72,10 +81,6 @@ export const recordConsent = (input: {
   };
 };
 
-const A_DAY_MS = 24 * 60 * 60_000;
-
-export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
-
 const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMemberError | undefined => {
   if (!meeting.consent) return "consent-missing";
   if (meeting.consent.recordingMemberId !== member) return "not-recording-member";
@@ -99,7 +104,7 @@ export const decideUploadSlot = (input: {
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
-  if (meetingsStartedInADay > MAX_MEETINGS_PER_DAY) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (beyondTheDailyLimit(meetingsStartedInADay)) return { kind: "refused", reason: "too-many-meetings-today" };
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 

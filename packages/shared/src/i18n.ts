@@ -73,6 +73,7 @@ export const translations = {
       giveConsent: "Agree to recording",
       record: "Record the meeting",
       meetingUploaded: "Your meeting is uploaded.",
+      tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day, so this one can't start. Try again tomorrow.",
     },
     schedule: {
       title: "Meeting schedule",

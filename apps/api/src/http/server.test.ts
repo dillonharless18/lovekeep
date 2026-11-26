@@ -11,6 +11,7 @@ import {
   MAX_AUDIO_BYTES,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_TOPICS,
+  MeetingId,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
@@ -1335,6 +1336,17 @@ describe("POST /meetings", () => {
     expect(again.json()).toEqual(started.json());
   });
 
+  it("returns 429 too-many-meetings-today for a sixth Meeting in a day, starting none", async () => {
+    const test = await alexAndSamSignedIn();
+    await holdFiveMeetings(test);
+
+    const response = await test.server.inject({ method: "POST", url: "/meetings", headers: test.headers });
+
+    expect(response.statusCode).toBe(429);
+    expect(response.json()).toEqual({ error: "too-many-meetings-today" });
+    expect(await test.meetingsRepository.allFor(test.householdId)).toHaveLength(5);
+  });
+
   it("returns 404 household-not-set-up before setup", async () => {
     const { server, signIn } = makeTestServer();
 
@@ -1462,6 +1474,13 @@ const uploadedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedI
   return meeting;
 };
 
+const holdFiveMeetings = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  for (let started = 0; started < 5; started += 1) {
+    const meeting = await uploadedMeeting(test);
+    await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
+  }
+};
+
 describe("GET /meetings/:id", () => {
   it("tells the Meeting's status, uploaded once the upload is confirmed", async () => {
     const test = await alexAndSamSignedIn();
@@ -1548,14 +1567,13 @@ describe("POST /meetings/:id/upload-slot", () => {
     expect(response.json()).toEqual({ error: "meeting-not-found" });
   });
 
-  it("returns 429 too-many-meetings-today once the Household has started more than five Meetings in a day", async () => {
+  it("returns 429 too-many-meetings-today for a Meeting beyond the day's five, however it came to be stored", async () => {
     const test = await alexAndSamSignedIn();
     const { server, headers } = test;
-    for (let started = 0; started < 5; started += 1) {
-      const meeting = await uploadedMeeting(test);
-      await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
-    }
-    const sixth = await consentedMeeting(server, headers);
+    await holdFiveMeetings(test);
+    const sixth = { id: MeetingId.parse("9c1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    await test.meetingsRepository.add({ id: sixth.id, householdId: test.householdId, status: "in-progress", startedAt: now });
+    await server.inject({ method: "PUT", url: `/meetings/${sixth.id}/consent`, headers });
 
     const response = await server.inject({ method: "POST", url: `/meetings/${sixth.id}/upload-slot`, headers });
 

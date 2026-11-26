@@ -216,10 +216,14 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     ),
 
   startMeeting: (sessionToken) =>
-    request(`${baseUrl}/meetings`, withoutBody("POST", sessionToken), MeetingView, {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    request(
+      `${baseUrl}/meetings`,
+      withoutBody("POST", sessionToken),
+      MeetingView,
+      { 401: "signed-out", 404: "household-not-set-up", 429: "too-many-meetings-today" },
+      // Every caller's 429 for too many requests would otherwise read as a sixth Meeting.
+      [404, 429],
+    ),
 
   recordConsent: (sessionToken, meetingId) =>
     request(

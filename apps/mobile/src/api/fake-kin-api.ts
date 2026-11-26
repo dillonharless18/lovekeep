@@ -378,6 +378,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity } = found.value;
       const inProgress = meetingInProgressOf(identity);
       if (inProgress) return ok(inProgress);
+      if (meetingsStartedInADay(identity) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
         status: "in-progress",
