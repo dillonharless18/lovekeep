@@ -23,6 +23,7 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 // A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
 // 404; reading theirs as Kin's would end the session on a Household that remains.
 const KIN_NAMES_ITS_404 = [404];
+const KIN_NAMES_ITS_404_AND_429 = [404, 429];
 // Signing out on a stranger's 401 would delete the recording the phone still holds.
 const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 403, 404, 422, 429];
 
@@ -221,8 +222,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       withoutBody("POST", sessionToken),
       MeetingView,
       { 401: "signed-out", 404: "household-not-set-up", 429: "too-many-meetings-today" },
-      // Every caller's 429 for too many requests would otherwise read as a sixth Meeting.
-      [404, 429],
+      KIN_NAMES_ITS_404_AND_429,
     ),
 
   recordConsent: (sessionToken, meetingId) =>
