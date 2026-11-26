@@ -1,3 +1,4 @@
+import type { Result } from "@kin/shared";
 import {
   canRecordAgainAfter,
   canTryAgainAfter,
@@ -59,10 +60,33 @@ export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): 
   return discardsRecording(outcome) ? { kind: "finished", end: outcome } : { kind: "finished", end: outcome, held: recording };
 };
 
-export type LeavingTheRecorder = "stop-and-discard" | "discard-held" | "nothing-held";
+export type LeavingTheRecorder =
+  | "cancel-start"
+  | "stop-and-discard"
+  | "discard-when-upload-ends"
+  | "discard-held"
+  | "nothing-held";
 
 export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => {
-  if (stage.kind === "recording" || stage.kind === "stopping") return "stop-and-discard";
-  if (stage.kind === "finished" && stage.held) return "discard-held";
-  return "nothing-held";
+  switch (stage.kind) {
+    case "starting":
+      return "cancel-start";
+    case "recording":
+      return "stop-and-discard";
+    case "stopping":
+    case "uploading":
+      return "discard-when-upload-ends";
+    case "finished":
+      return stage.held ? "discard-held" : "nothing-held";
+    case "opening":
+    case "opened":
+    case "ready":
+      return "nothing-held";
+  }
 };
+
+export const afterStartOnceLeft = (started: Result<void, RecorderFailure>): "stop-and-discard" | "nothing-held" =>
+  started.ok ? "stop-and-discard" : "nothing-held";
+
+export const recordingToRemoveOnceLeft = (outcome: UploadOutcome, recording: Recording): Recording | undefined =>
+  discardsRecording(outcome) ? undefined : recording;

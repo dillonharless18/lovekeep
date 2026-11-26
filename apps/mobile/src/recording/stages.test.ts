@@ -1,6 +1,8 @@
 import { MeetingId, type MeetingView } from "@kin/shared";
 import {
   afterStartChecked,
+  afterStartOnceLeft,
+  recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
   stageAfterRecorderFailed,
@@ -74,14 +76,34 @@ describe("stageAfterUpload", () => {
 });
 
 describe("leavingTheRecorder", () => {
-  it("stops and removes a recording under way, and removes one held for a retry", () => {
-    expect(leavingTheRecorder({ kind: "recording", startedAt: new Date() })).toBe("stop-and-discard");
-    expect(leavingTheRecorder({ kind: "stopping", startedAt: new Date() })).toBe("stop-and-discard");
-    expect(leavingTheRecorder({ kind: "finished", end: { kind: "unreachable" }, held: recording })).toBe("discard-held");
-  });
+  const startedAt = new Date("2026-11-21T15:00:00.000Z");
 
-  it("leaves an upload under way to finish, and has nothing to remove otherwise", () => {
-    expect(leavingTheRecorder({ kind: "uploading", recording })).toBe("nothing-held");
-    expect(leavingTheRecorder({ kind: "ready" })).toBe("nothing-held");
+  it.each([
+    [{ kind: "opening" }, "nothing-held"],
+    [{ kind: "opened", opening: { kind: "needs-consent" } }, "nothing-held"],
+    [{ kind: "ready" }, "nothing-held"],
+    [{ kind: "starting" }, "cancel-start"],
+    [{ kind: "recording", startedAt }, "stop-and-discard"],
+    [{ kind: "stopping", startedAt }, "discard-when-upload-ends"],
+    [{ kind: "uploading", recording }, "discard-when-upload-ends"],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, "discard-held"],
+    [{ kind: "finished", end: { kind: "too-large" } }, "nothing-held"],
+  ] as const)("leaving %j means %s", (stage, leaving) => {
+    expect(leavingTheRecorder(stage)).toBe(leaving);
+  });
+});
+
+describe("afterStartOnceLeft", () => {
+  it("stops and removes a recording that started after the screen went, and has nothing to do for one that didn't", () => {
+    expect(afterStartOnceLeft({ ok: true, value: undefined })).toBe("stop-and-discard");
+    expect(afterStartOnceLeft({ ok: false, error: "microphone-denied" })).toBe("nothing-held");
+  });
+});
+
+describe("recordingToRemoveOnceLeft", () => {
+  it("removes the recording an upload still holds once the screen has gone, and nothing else", () => {
+    expect(recordingToRemoveOnceLeft({ kind: "unreachable" }, recording)).toEqual(recording);
+    expect(recordingToRemoveOnceLeft({ kind: "uploaded", meeting: uploaded }, recording)).toBeUndefined();
+    expect(recordingToRemoveOnceLeft({ kind: "session-ended" }, recording)).toBeUndefined();
   });
 });
