@@ -85,7 +85,9 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
   }
 };
 
-export const afterStartOnceLeft = (started: Result<void, RecorderFailure>): "stop-and-discard" | "nothing-held" =>
+export const afterStartOnceLeft = (
+  started: Result<void, RecorderFailure>,
+): Extract<LeavingTheRecorder, "stop-and-discard" | "nothing-held"> =>
   started.ok ? "stop-and-discard" : "nothing-held";
 
 export const recordingToRemoveOnceLeft = (outcome: UploadOutcome, recording: Recording): Recording | undefined =>
