@@ -90,18 +90,18 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     }
   };
 
-  const schedulePlannedFromPending = async (household: Household, planned: PendingPlanner): Promise<void> => {
+  const scheduleThenRedo = async (household: Household, planned: PendingPlanner): Promise<void> => {
     const importantDates = await repository.importantDatesOf(household.id);
     try {
       await schedulePlanned(household, importantDates, planned);
     } finally {
       const current = (await deps.households.findById(household.id)) ?? household;
-      if (current.timeZone !== household.timeZone) await schedulePlannedFromPending(current, remindersFollowingZone);
+      if (current.timeZone !== household.timeZone) await scheduleThenRedo(current, remindersFollowingZone);
       await redoRemindersOfDatesChanged(current, importantDates);
     }
   };
 
-  const followTimeZone = (household: Household) => schedulePlannedFromPending(household, remindersFollowingZone);
+  const followTimeZone = (household: Household) => scheduleThenRedo(household, remindersFollowingZone);
 
   const topUpReminders = async (stopping?: AbortSignal) => {
     const now = deps.clock.now();
@@ -116,7 +116,7 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
           console.log(`ImportantDate reminders not topped up: household ${householdId} not found or not set up`);
           continue;
         }
-        await schedulePlannedFromPending(household, remindersToTopUp);
+        await scheduleThenRedo(household, remindersToTopUp);
       } catch (error) {
         console.error(`ImportantDate reminders not topped up: household ${householdId}, ${errorNameOf(error)}`);
       }
