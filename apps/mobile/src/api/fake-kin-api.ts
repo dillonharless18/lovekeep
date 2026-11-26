@@ -535,8 +535,27 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     },
   };
 
+  const held = new Map<keyof KinApi, Promise<void>>();
+  const answering = Object.fromEntries(
+    Object.entries(api).map(([name, call]) => [
+      name,
+      async (...args: unknown[]) => {
+        await held.get(name as keyof KinApi);
+        return (call as (...callArgs: unknown[]) => unknown)(...args);
+      },
+    ]),
+  ) as KinApi;
+
   return {
-    ...api,
+    ...answering,
+    holdReplies: (call: keyof KinApi) => {
+      let release = () => {};
+      held.set(call, new Promise<void>((released) => (release = released)));
+      return () => {
+        held.delete(call);
+        release();
+      };
+    },
     devicesOf,
     endSession: (sessionToken: SessionToken) => {
       sessions.delete(sessionToken);

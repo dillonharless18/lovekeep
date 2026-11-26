@@ -1,6 +1,6 @@
 import type { MeetingId } from "@kin/shared";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,10 +8,15 @@ import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
 import { ui } from "../ui/styles";
-import { afterMeetingStarted, type MeetingStartShown } from "./core";
+import { afterMeetingLoaded, afterMeetingStarted, type MeetingStartShown } from "./core";
 
 const openConsent = (meetingId: MeetingId) =>
   router.push({ pathname: "/consent", params: { meeting: meetingId } });
+const openRecorder = (meetingId: MeetingId) =>
+  router.push({ pathname: "/record", params: { meeting: meetingId } });
+
+const meetingIdShown = (shown: MeetingStartShown | undefined) =>
+  shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
@@ -19,6 +24,17 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(useHousehold());
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
+  const shownMeetingId = meetingIdShown(start);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!shownMeetingId) return;
+      call((api, token) => api.getMeeting(token, shownMeetingId)).then((loaded) => {
+        const shown = afterMeetingLoaded(loaded);
+        if (shown) setStart(shown);
+      });
+    }, [call, shownMeetingId]),
+  );
 
   const startMeeting = async () => {
     setStarting(true);
@@ -45,7 +61,15 @@ export const HomeScreen = () => {
         >
           <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
         </Pressable>
-        {start?.kind === "started" && <Text style={ui.body}>{t("home.meetingStarted")}</Text>}
+        {start?.kind === "started" && (
+          <>
+            <Text style={ui.body}>{t("home.meetingStarted")}</Text>
+            <Pressable accessibilityRole="button" onPress={() => openRecorder(start.meetingId)}>
+              <Text style={ui.link}>{t("home.record")}</Text>
+            </Pressable>
+          </>
+        )}
+        {start?.kind === "uploaded" && <Text style={ui.body}>{t("home.meetingUploaded")}</Text>}
         {start?.kind === "needs-consent" && (
           <>
             <Text style={ui.body}>{t("home.consentNeeded")}</Text>

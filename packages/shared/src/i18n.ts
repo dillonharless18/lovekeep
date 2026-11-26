@@ -71,6 +71,8 @@ export const translations = {
       meetingStarted: "Your meeting has started.",
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
+      record: "Record the meeting",
+      meetingUploaded: "Your meeting is uploaded.",
     },
     schedule: {
       title: "Meeting schedule",

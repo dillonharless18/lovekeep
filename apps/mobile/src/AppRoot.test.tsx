@@ -966,6 +966,25 @@ describe("Consent", () => {
     expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
   });
 
+  it("can't be changed or sent again while it's being recorded", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await startFromHome();
+    await confirmBoth();
+    const release = api.holdReplies("recordConsent");
+
+    const pressed = fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+
+    await new Promise((settled) => realSetImmediate(settled));
+
+    expect(screen.getByRole("button", { name: "We're OK recording" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Alex is OK recording this meeting" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" })).toBeDisabled();
+    release();
+    await pressed;
+    expect(await screen.findByText("Consent recorded. Recording happens on Alex's phone.")).toBeOnTheScreen();
+  });
+
   it("can be taken back before it's recorded", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -1077,6 +1096,23 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
     expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
+  });
+
+  it("shows home the Meeting as started once Consent is recorded, then as uploaded", async () => {
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+
+    expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
+    expect(screen.queryByText(/Kin records only once you've both agreed/)).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Record the meeting" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Start recording" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
   });
 
   it("tells a sixth Meeting in a day before anything is recorded", async () => {
