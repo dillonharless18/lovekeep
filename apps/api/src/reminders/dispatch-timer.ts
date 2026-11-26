@@ -4,19 +4,24 @@ import type { Reminders } from "./shell";
 
 export const DISPATCH_INTERVAL_MS = 60_000;
 
+export type SchedulingPass = {
+  readonly name: string;
+  readonly run: (stopping: AbortSignal) => Promise<void>;
+};
+
 export type DispatchOptions = {
-  readonly scheduleBeforeEachDispatch?: readonly (() => Promise<void>)[];
+  readonly scheduleBeforeEachDispatch?: readonly SchedulingPass[];
 };
 
 export const startDispatchingReminders = (reminders: Reminders, options: DispatchOptions = {}) => {
   let inFlight: Promise<void> | undefined;
   const stopping = new AbortController();
   const dispatch = async () => {
-    for (const schedule of options.scheduleBeforeEachDispatch ?? []) {
+    for (const pass of options.scheduleBeforeEachDispatch ?? []) {
       try {
-        await schedule();
+        await pass.run(stopping.signal);
       } catch (error) {
-        console.error(`Scheduling reminders failed: ${errorNameOf(error)}`);
+        console.error(`Scheduling reminders failed: ${pass.name}, ${errorNameOf(error)}`);
       }
     }
     try {

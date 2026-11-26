@@ -18,8 +18,8 @@ const server = buildServer(
 await server.listen({ host: config.host, port: config.port });
 const stopDispatching = startDispatchingReminders(composition.reminders, {
   scheduleBeforeEachDispatch: [
-    composition.scheduling.remindBeforeNextMeetings,
-    composition.importantDates.topUpReminders,
+    { name: "remindBeforeNextMeetings", run: composition.scheduling.remindBeforeNextMeetings },
+    { name: "topUpReminders", run: composition.importantDates.topUpReminders },
   ],
 });
 process.once("SIGTERM", async () => {

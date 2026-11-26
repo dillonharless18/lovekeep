@@ -103,12 +103,13 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
 
   const followTimeZone = (household: Household) => schedulePlannedFromPending(household, remindersFollowingZone);
 
-  const topUpReminders = async () => {
+  const topUpReminders = async (stopping?: AbortSignal) => {
     const now = deps.clock.now();
     if (!topUpIsDue(lastToppedUpAt, now)) return;
     const householdIds = await repository.householdsHoldingImportantDates();
     lastToppedUpAt = now;
     for (const householdId of householdIds) {
+      if (stopping?.aborted) return;
       try {
         const household = await deps.households.findById(householdId);
         if (!household) {

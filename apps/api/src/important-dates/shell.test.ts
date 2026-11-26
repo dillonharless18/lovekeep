@@ -545,7 +545,9 @@ describe("topUpReminders", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     const { importantDates, reminders, add, clock, pushNotifier } = makeTestImportantDates();
     await add(alex, momsBirthday);
-    const stop = startDispatchingReminders(reminders, { scheduleBeforeEachDispatch: [importantDates.topUpReminders] });
+    const stop = startDispatchingReminders(reminders, {
+      scheduleBeforeEachDispatch: [{ name: "topUpReminders", run: importantDates.topUpReminders }],
+    });
 
     for (const year of [2027, 2028, 2029, 2030]) {
       clock.set(new Date(`${year}-03-03T14:00:30.000Z`));
@@ -637,5 +639,24 @@ describe("topUpReminders", () => {
       "2031-02-17T08:00:00.000Z",
       "2031-03-03T08:00:00.000Z",
     ]);
+  });
+
+  it("stops between Households once the timer is stopping", async () => {
+    const stopping = new AbortController();
+    const { importantDates, add, dispatchAt, pendingRemindersOf } = makeTestImportantDates((households) => ({
+      ...households,
+      findById: async (householdId) => {
+        stopping.abort();
+        return households.findById(householdId);
+      },
+    }));
+    await add(alex, momsBirthday);
+    await add(jordan, momsBirthday);
+    await dispatchAt(threeYearsOn);
+
+    await importantDates.topUpReminders(stopping.signal);
+
+    expect(await pendingRemindersOf(alexAndSam)).toHaveLength(4);
+    expect(await pendingRemindersOf(jordanAndRiley)).toEqual([]);
   });
 });

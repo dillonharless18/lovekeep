@@ -354,7 +354,7 @@ describe("the dispatch timer as main.ts wires it", () => {
 
   const startTimer = (test: ReturnType<typeof setUp>) =>
     startDispatchingReminders(test.reminders, {
-      scheduleBeforeEachDispatch: [test.scheduling.remindBeforeNextMeetings],
+      scheduleBeforeEachDispatch: [{ name: "remindBeforeNextMeetings", run: test.scheduling.remindBeforeNextMeetings }],
     });
 
   it("sends a reminder in the first round after its time, then schedules the next Meeting's", async () => {
