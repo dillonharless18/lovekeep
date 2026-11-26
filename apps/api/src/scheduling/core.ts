@@ -43,23 +43,33 @@ export type MeetingSchedule = {
   };
 };
 
-export type CalendarInvite = {
-  readonly method: "request" | "cancel";
+type CalendarInviteDetails = {
   readonly uid: string;
   readonly sequence: number;
-  readonly recurrence: MeetingRecurrence;
-  readonly timeZone: TimeZone;
   readonly to: readonly InviteRecipient[];
   readonly language: Language;
   readonly sentAt: Date;
+};
+
+export type CalendarInviteRequest = CalendarInviteDetails & {
+  readonly method: "request";
+  readonly recurrence: MeetingRecurrence;
+  readonly timeZone: TimeZone;
   readonly next?: UpcomingMeeting;
 };
+
+export type CalendarInviteCancellation = CalendarInviteDetails & {
+  readonly method: "cancel";
+  readonly scope: "removed-recipients" | "series";
+};
+
+export type CalendarInvite = CalendarInviteRequest | CalendarInviteCancellation;
 
 export type InvitePlan = {
   readonly unchanged?: true;
   readonly sequence: number;
-  readonly request?: CalendarInvite;
-  readonly cancel?: CalendarInvite;
+  readonly request?: CalendarInviteRequest;
+  readonly cancel?: CalendarInviteCancellation;
 };
 
 export type InviteOutcome =
@@ -80,25 +90,17 @@ const includes = (recipients: readonly InviteRecipient[], { address }: InviteRec
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
   household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
 
-const inviteOf = (input: {
-  readonly method: CalendarInvite["method"];
-  readonly household: Household;
-  readonly recurrence: MeetingRecurrence;
-  readonly timeZone: TimeZone;
-  readonly sequence: number;
-  readonly to: readonly InviteRecipient[];
-  readonly now: Date;
-}): CalendarInvite => {
-  const next = nextMeeting(input.recurrence, input.timeZone, input.now);
+const requestFor = (
+  details: CalendarInviteDetails,
+  recurrence: MeetingRecurrence,
+  timeZone: TimeZone,
+): CalendarInviteRequest => {
+  const next = nextMeeting(recurrence, timeZone, details.sentAt);
   return {
-    method: input.method,
-    uid: inviteUidFor(input.household.id),
-    sequence: input.sequence,
-    recurrence: input.recurrence,
-    timeZone: input.timeZone,
-    to: input.to,
-    language: input.household.language,
-    sentAt: input.now,
+    ...details,
+    method: "request",
+    recurrence,
+    timeZone,
     ...(next ? { next } : {}),
   };
 };
@@ -143,13 +145,16 @@ export const invitesFor = (input: {
   }
   const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
   const sequence = existing ? existing.invite.sequence + 1 : 0;
-  const inviteTo = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
-    to.length > 0
-      ? inviteOf({ method, household, recurrence, timeZone: household.timeZone, sequence, to, now })
-      : undefined;
-  const request = inviteTo("request", recipients);
-  const cancel = inviteTo("cancel", dropped);
-  return { sequence, ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
+  const details = { uid: inviteUidFor(household.id), sequence, language: household.language, sentAt: now };
+  return {
+    sequence,
+    ...(recipients.length > 0
+      ? { request: requestFor({ ...details, to: recipients }, recurrence, household.timeZone) }
+      : {}),
+    ...(dropped.length > 0
+      ? { cancel: { ...details, method: "cancel", scope: "removed-recipients", to: dropped } }
+      : {}),
+  };
 };
 
 const holdersAfter = (
@@ -199,20 +204,20 @@ export const cancellationOnDeletion = (
   schedule: MeetingSchedule,
   household: Household,
   now: Date,
-): { readonly cancel: CalendarInvite; readonly sender: Identity } | undefined => {
+): { readonly cancel: CalendarInviteCancellation; readonly sender: Identity } | undefined => {
   const [sender] = linkedIdentities(household);
   if (!sender || schedule.invite.holders.length === 0) return undefined;
   return {
     sender,
-    cancel: inviteOf({
+    cancel: {
       method: "cancel",
-      household,
-      recurrence: schedule.recurrence,
-      timeZone: schedule.invite.timeZone,
+      scope: "series",
+      uid: inviteUidFor(schedule.householdId),
       sequence: schedule.invite.sequence + 1,
       to: schedule.invite.holders,
-      now,
-    }),
+      language: household.language,
+      sentAt: now,
+    },
   };
 };
 
@@ -220,9 +225,17 @@ export const cancellationAfterHouseholdGone = (
   { request, sequence }: InvitePlan,
   outcome: InviteOutcome,
   now: Date,
-): CalendarInvite | undefined =>
+): CalendarInviteCancellation | undefined =>
   request && outcome.kind === "sent" && outcome.request?.ok
-    ? { ...request, method: "cancel", sequence: sequence + 1, sentAt: now }
+    ? {
+        method: "cancel",
+        scope: "series",
+        uid: request.uid,
+        sequence: sequence + 1,
+        to: request.to,
+        language: request.language,
+        sentAt: now,
+      }
     : undefined;
 
 export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: MeetingSchedule): JsonValue => ({

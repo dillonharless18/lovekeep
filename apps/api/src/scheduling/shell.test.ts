@@ -172,6 +172,28 @@ describe("setScheduleFor", () => {
     });
   });
 
+  it("removes the old address's event when a replacement address gets the updated schedule", async () => {
+    const { scheduling, calendars, householdsRepository } = setUp();
+    await scheduling.setScheduleFor(alex, everyOtherTuesday);
+    const [oldEvent] = calendars.calendarOf("sam@example.com");
+    await householdsRepository.updateMembers(alexAndSam.id, [{ id: samsMember.id, email: "corrected@example.com" }]);
+    await householdsRepository.setTimeZone(alexAndSam.id, "Europe/London");
+
+    const saved = valueOf(await scheduling.setScheduleFor(alex, anotherChange));
+
+    expect(saved.invites).toBe("sent");
+    expect(oldEvent?.sequence).toBe(0);
+    expect(calendars.calendarOf("sam@example.com")).toEqual([]);
+    expect(calendars.calendarOf("corrected@example.com")).toEqual([
+      expect.objectContaining({
+        uid: oldEvent?.uid,
+        sequence: 1,
+        timeZone: "Europe/London",
+        recurrence: expect.objectContaining({ rule: expect.objectContaining({ time: anotherChange.time }) }),
+      }),
+    ]);
+  });
+
   it("keeps the schedule and says so when the invite couldn't go out", async () => {
     const { scheduling, calendars } = setUp();
     calendars.simulateOutage(true);
@@ -440,14 +462,7 @@ describe("timeZoneFollower", () => {
   });
 
   const changedWhileInvitesCantGoOut = async () => {
-    const sent: CalendarInvite[] = [];
-    // Records what went out: a cancel leaves nothing in the calendars to read its zone from.
-    const test = setUp(undefined, (calendars) => ({
-      send: (invite) => {
-        sent.push(invite);
-        return calendars.send(invite);
-      },
-    }));
+    const test = setUp();
     await test.scheduling.setScheduleFor(alex, everyOtherTuesday);
     await test.householdsRepository.setTimeZone(alexAndSam.id, inLondon.timeZone);
     test.calendars.simulateOutage(true);
@@ -457,17 +472,16 @@ describe("timeZoneFollower", () => {
     test.calendars.simulateOutage(false);
     await test.scheduling.timeZoneFollower.followTimeZone(inLondon, alex);
     test.clock.set(new Date(now.getTime() + DAY_MS));
-    return { ...test, sent };
+    return test;
   };
 
-  it("cancels in the zone the calendars hold when the Household goes after a zone change that never went out", async () => {
-    const { scheduling, calendars, sent } = await changedWhileInvitesCantGoOut();
+  it("cancels the original series when the Household goes after a zone change that never went out", async () => {
+    const { scheduling, calendars } = await changedWhileInvitesCantGoOut();
     expect(calendars.calendarOf("sam@example.com")).toEqual([expect.objectContaining({ timeZone: "America/New_York" })]);
 
     await scheduling.householdData.deleteHouseholdData(inLondon);
 
     await vi.waitFor(() => expect(calendars.calendarOf("sam@example.com")).toEqual([]));
-    expect(sent.at(-1)).toMatchObject({ method: "cancel", timeZone: "America/New_York" });
   });
 
   it("sends the new zone with the next save that goes out, after a zone change that never went out", async () => {

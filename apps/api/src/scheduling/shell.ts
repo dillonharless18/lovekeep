@@ -25,7 +25,7 @@ import {
   invitesFor,
   reservationFor,
   toScheduleExport,
-  type CalendarInvite,
+  type CalendarInviteCancellation,
   type InviteOutcome,
   type InvitePlan,
   type MeetingSchedule,
@@ -66,7 +66,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
     };
   };
 
-  const cancelWithinBudget = (sender: Identity, cancel: CalendarInvite) =>
+  const cancelWithinBudget = (sender: Identity, cancel: CalendarInviteCancellation) =>
     reserveThenSend(sender, { sequence: cancel.sequence, cancel }, cancel.sentAt);
 
   const remindBeforeNextMeeting = async (

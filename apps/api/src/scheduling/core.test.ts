@@ -107,7 +107,15 @@ describe("invitesFor", () => {
 
     const { plan } = change({ household: withoutSamsEmail, existing: first.schedule });
 
-    expect(plan.cancel?.to).toEqual([samHolds]);
+    expect(plan.cancel).toEqual({
+      method: "cancel",
+      scope: "removed-recipients",
+      uid: first.plan.request?.uid,
+      sequence: 1,
+      to: [samHolds],
+      language: "en",
+      sentAt: now,
+    });
     expect(plan.request?.to).toEqual([alexHolds]);
   });
 });
@@ -117,7 +125,10 @@ describe("reservationFor", () => {
 
   const requestToBoth = change({}).plan;
   const requestAndCancel = change({ household: withoutSamsEmail, existing: change({}).schedule }).plan;
-  const withARobin = { ...requestAndCancel, cancel: { ...requestToBoth.request!, to: [samHolds, { address: "robin@example.com", name: "Robin" }] } };
+  const withARobin = {
+    ...requestAndCancel,
+    cancel: { ...requestAndCancel.cancel!, to: [samHolds, { address: "robin@example.com", name: "Robin" }] },
+  };
 
   it(`allows up to ${INVITE_RECIPIENTS_PER_DAY} recipients, request and cancel alike, in the day before now`, () => {
     expect(reservationFor(requestAndCancel, now)?.allows([anHourAgo])).toBe(true);
@@ -223,7 +234,6 @@ describe("afterInvitesSent", () => {
 
     expect(failed({ kind: "sent", request: err("not-sent") }).invite.timeZone).toBe("America/New_York");
     expect(failed({ kind: "over-budget" }).invite.timeZone).toBe("America/New_York");
-    expect(cancellationOnDeletion(failed({ kind: "over-budget" }), inLondon, now)?.cancel.timeZone).toBe("America/New_York");
     expect(change({ household: inLondon, existing: first.schedule }).schedule.invite.timeZone).toBe("Europe/London");
   });
 
@@ -262,11 +272,13 @@ describe("afterInvitesSent", () => {
     expect(overBudget.schedule.invite.holders).toEqual([alexHolds]);
   });
 
-  it("says no-recipients when no Member has an email, even while a cancel goes out", () => {
-    const first = change({});
+  it("sends only a cancellation when the last address is removed", () => {
+    const first = change({ household: withoutSamsEmail });
 
-    const { delivery, schedule } = change({ household: withoutEmails, existing: first.schedule });
+    const { plan, delivery, schedule } = change({ household: withoutEmails, existing: first.schedule });
 
+    expect(plan.request).toBeUndefined();
+    expect(plan.cancel).toMatchObject({ scope: "removed-recipients", uid: first.plan.request?.uid, to: [alexHolds] });
     expect(delivery).toBe("no-recipients");
     expect(schedule.invite.holders).toEqual([]);
     expect(change({ household: withoutEmails }).delivery).toBe("no-recipients");
@@ -275,21 +287,28 @@ describe("afterInvitesSent", () => {
 });
 
 describe("cancellationOnDeletion", () => {
-  it("cancels the event for everyone holding it", () => {
-    const { schedule } = change({});
-
-    expect(cancellationOnDeletion(schedule, alexAndSam, now)).toMatchObject({
-      sender: alex.identity,
-      cancel: { method: "cancel", sequence: 1, to: schedule.invite.holders },
+  it("cancels the original series for everyone holding it after an undelivered schedule change", () => {
+    const first = change({});
+    const inLondon: Household = { ...alexAndSam, timeZone: "Europe/London" };
+    const { schedule } = change({
+      household: inLondon,
+      existing: first.schedule,
+      to: anHourLater,
+      outcome: () => ({ kind: "over-budget" }),
     });
-  });
 
-  it("cancels in the zone the calendars hold the event in", () => {
-    const { schedule } = change({});
-
-    expect(cancellationOnDeletion(schedule, { ...alexAndSam, timeZone: "Europe/London" }, now)?.cancel.timeZone).toBe(
-      "America/New_York",
-    );
+    expect(cancellationOnDeletion(schedule, inLondon, now)).toEqual({
+      sender: alex.identity,
+      cancel: {
+        method: "cancel",
+        scope: "series",
+        uid: first.plan.request?.uid,
+        sequence: 2,
+        to: [alexHolds, samHolds],
+        language: "en",
+        sentAt: now,
+      },
+    });
   });
 
   it("sends nothing with no one holding it, or no linked Member to count it against", () => {
@@ -305,10 +324,14 @@ describe("cancellationAfterHouseholdGone", () => {
   it("takes back the request that went out, with a higher sequence", () => {
     const { plan, outcome } = change({});
 
-    expect(cancellationAfterHouseholdGone(plan, outcome, now)).toMatchObject({
+    expect(cancellationAfterHouseholdGone(plan, outcome, now)).toEqual({
       method: "cancel",
+      scope: "series",
+      uid: plan.request?.uid,
       sequence: 1,
       to: [alexHolds, samHolds],
+      language: "en",
+      sentAt: now,
     });
   });
 
