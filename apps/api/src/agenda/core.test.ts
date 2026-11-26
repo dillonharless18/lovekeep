@@ -1,5 +1,6 @@
-import { HouseholdId, MeetingId, MemberId, TopicId } from "@kin/shared";
+import { HouseholdId, ImportantDateId, MeetingId, MemberId, TopicId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { ImportantDate } from "../important-dates/core";
 import type { Meeting } from "../meetings/core";
 import { recurrenceOf } from "../scheduling/recurrence-for-tests";
 import type { Topic } from "../topics/core";
@@ -56,6 +57,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [daycare, weekendAway],
+      importantDates: [],
       latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
@@ -72,6 +74,7 @@ describe("buildAgenda", () => {
             { id: daycare.id, text: "Daycare costs", private: false, author: sam },
           ],
         },
+        { kind: "important-dates", importantDates: [] },
       ],
     });
   });
@@ -80,6 +83,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
+      importantDates: [],
       latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
@@ -101,6 +105,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [weekendAway, addedDuring],
+      importantDates: [],
       latestMeeting: inProgress,
       recurrence: sundayEvenings,
       timeZone: newYork,
@@ -114,6 +119,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
+      importantDates: [],
       latestMeeting: inProgress,
       recurrence: sundayEvenings,
       timeZone: newYork,
@@ -133,6 +139,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
+      importantDates: [],
       latestMeeting: { ...inProgress, status: "uploaded" },
       recurrence: sundayEvenings,
       timeZone: newYork,
@@ -151,6 +158,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: sam,
       topics: inbox,
+      importantDates: [],
       latestMeeting: undefined,
       recurrence: undefined,
       timeZone: newYork,
@@ -165,6 +173,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [],
+      importantDates: [],
       latestMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: "Europe/London",
@@ -187,6 +196,7 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: [],
+      importantDates: [],
       latestMeeting: undefined,
       recurrence: skipped,
       timeZone: newYork,
@@ -198,5 +208,46 @@ describe("buildAgenda", () => {
       startsAt: "2026-11-30T00:00:00.000Z",
       timeZone: "America/New_York",
     });
+  });
+});
+
+describe("buildAgenda's upcoming ImportantDates", () => {
+  const importantDate = (n: number, fields: Pick<ImportantDate, "title" | "month" | "day">): ImportantDate => ({
+    id: ImportantDateId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
+    kind: "birthday",
+    leadTimeDays: 14,
+    addedAt,
+    ...fields,
+  });
+  const mom = importantDate(1, { title: "Mom", month: 12, day: 3 });
+  const dad = importantDate(2, { title: "Dad", month: 11, day: 21 });
+  const grandma = importantDate(3, { title: "Grandma", month: 3, day: 3 });
+
+  const upcomingIn = (agenda: ReturnType<typeof buildAgenda>) =>
+    agenda.sections.flatMap((section) => (section.kind === "important-dates" ? section.importantDates : []));
+
+  const agendaWith = (importantDates: readonly ImportantDate[], timeZone = newYork) =>
+    buildAgenda({
+      member: alex,
+      topics: [],
+      importantDates,
+      latestMeeting: undefined,
+      recurrence: sundayEvenings,
+      timeZone,
+      now: fridayMorning,
+    });
+
+  it("lists the dates coming up in the next four weeks, soonest first, with the day each falls on", () => {
+    expect(upcomingIn(agendaWith([mom, grandma, dad]))).toEqual([
+      { importantDate: { id: dad.id, kind: "birthday", title: "Dad", month: 11, day: 21, leadTimeDays: 14 }, on: "2026-11-21" },
+      { importantDate: { id: mom.id, kind: "birthday", title: "Mom", month: 12, day: 3, leadTimeDays: 14 }, on: "2026-12-03" },
+    ]);
+  });
+
+  it("counts the four weeks from the Household's today", () => {
+    const thursday = importantDate(4, { title: "Sam", month: 11, day: 19 });
+
+    expect(upcomingIn(agendaWith([thursday], newYork))).toEqual([]);
+    expect(upcomingIn(agendaWith([thursday], "Pacific/Honolulu")).map(({ on }) => on)).toEqual(["2026-11-19"]);
   });
 });

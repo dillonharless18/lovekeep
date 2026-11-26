@@ -2,6 +2,7 @@ import {
   addDays,
   err,
   fillTemplate,
+  formatWeekdayAndDay,
   instantOf,
   MAX_IMPORTANT_DATES,
   nextOccurrence,
@@ -149,14 +150,6 @@ const leadTimeIn = (days: number, language: Language) => {
   return days % 7 === 0 ? relative.format(days / 7, "week") : relative.format(days, "day");
 };
 
-const weekdayAndDay = (on: LocalDate, language: Language) =>
-  new Intl.DateTimeFormat(language, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${on}T00:00:00.000Z`));
-
 const notificationFor = (
   importantDate: ImportantDate,
   on: LocalDate,
@@ -171,7 +164,7 @@ const notificationFor = (
       : fillTemplate(strings.leadTime, {
           kind,
           when: leadTimeIn(importantDate.leadTimeDays, language),
-          day: weekdayAndDay(on, language),
+          day: formatWeekdayAndDay(on, language),
         });
   return { title: importantDate.title, body };
 };

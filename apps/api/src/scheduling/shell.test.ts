@@ -9,6 +9,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
 import { remindersOnFakes } from "../testing/reminders";
+import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
@@ -331,6 +332,7 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
     const agenda = makeAgenda({
       householdsRepository: test.householdsRepository,
       topicsRepository: makeFakeTopicsRepository(),
+      importantDatesRepository: makeFakeImportantDatesRepository(),
       meetingsRepository: makeFakeMeetingsRepository(),
       meetingSchedulesRepository: test.meetingSchedulesRepository,
       clock: test.clock,

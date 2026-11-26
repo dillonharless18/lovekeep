@@ -15,6 +15,7 @@ import {
   type Weekday,
   type WeekOfMonth,
 } from "@kin/shared";
+import type { Translate } from "../i18n";
 import type { RequestFailure } from "../session/core";
 
 export type LoadMeetingScheduleError = MeetingScheduleErrors["get"] | RequestFailure;
@@ -73,8 +74,6 @@ export const moveFrom = (date: string, time: string): Result<OccurrenceChange, "
   const move = OccurrenceChange.safeParse({ kind: "move", date: date.trim(), time: typedTime(time) });
   return move.success ? ok(move.data) : err("schedule.moveInvalid");
 };
-
-type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 export const cadenceDescription = (schedule: MeetingScheduleView, language: Language, t: Translate): string => {
   const { cadence } = schedule;

@@ -5,9 +5,14 @@ import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
+import { makeImportantDates } from "../important-dates/shell";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makeScheduling } from "../scheduling/shell";
@@ -38,6 +43,7 @@ const setUp = (household = alexAndSam) => {
   const topicsRepository = makeFakeTopicsRepository();
   const meetingsRepository = makeFakeMeetingsRepository();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const importantDatesRepository = makeFakeImportantDatesRepository();
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(fridayMorning);
 
@@ -51,9 +57,22 @@ const setUp = (household = alexAndSam) => {
     reminders: remindersOnFakes(clock).reminders,
     clock,
   });
+  const importantDates = makeImportantDates({
+    households: householdsRepository,
+    importantDatesRepository,
+    reminders: makeReminders({
+      remindersRepository: makeFakeRemindersRepository(),
+      pushNotifier: makeFakePushNotifier({ clock }),
+      idGenerator,
+      clock,
+    }),
+    idGenerator,
+    clock,
+  });
   const agenda = makeAgenda({
     householdsRepository,
     topicsRepository,
+    importantDatesRepository,
     meetingsRepository,
     meetingSchedulesRepository,
     clock,
@@ -70,7 +89,7 @@ const setUp = (household = alexAndSam) => {
     return previewed.value;
   };
 
-  return { agenda, meetings, scheduling, meetingSchedulesRepository, add, previewFor };
+  return { agenda, meetings, scheduling, importantDates, meetingSchedulesRepository, add, previewFor };
 };
 
 const newTopicTexts = (agenda: AgendaView) =>
@@ -130,6 +149,20 @@ describe("previewAgendaFor", () => {
     expect(startedForAlex.meeting).toEqual({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
     expect(newTopicTexts(startedForAlex)).toEqual(everyTopic);
     expect(newTopicTexts(await previewFor(sam))).toEqual(everyTopic);
+  });
+
+  it("brings up the Household's ImportantDates falling in the next four weeks", async () => {
+    const { importantDates, previewFor } = setUp();
+    await importantDates.addImportantDateFor(alex, { kind: "birthday", title: "Mom", month: 12, day: 3, leadTimeDays: 14 });
+    await importantDates.addImportantDateFor(sam, { kind: "birthday", title: "Dad", month: 3, day: 3, leadTimeDays: 14 });
+
+    const agenda = await previewFor(sam);
+
+    expect(
+      agenda.sections.flatMap((section) =>
+        section.kind === "important-dates" ? section.importantDates.map(({ importantDate, on }) => [importantDate.title, on]) : [],
+      ),
+    ).toEqual([["Mom", "2026-12-03"]]);
   });
 
   it("does nothing for someone without a Household", async () => {

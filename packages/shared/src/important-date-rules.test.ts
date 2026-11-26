@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextOccurrence } from "./important-date-rules";
+import { nextOccurrence, UPCOMING_IMPORTANT_DATES_DAYS, upcomingImportantDates } from "./important-date-rules";
 
 const today = "2026-11-21";
 
@@ -50,5 +50,28 @@ describe("nextOccurrence", () => {
     expect(nextOccurrence(moveIn, today)).toBe("2027-01-09");
     expect(nextOccurrence(moveIn, "2027-01-09")).toBe("2027-01-09");
     expect(nextOccurrence(moveIn, "2027-01-10")).toBeUndefined();
+  });
+});
+
+describe("upcomingImportantDates", () => {
+  const mom = { kind: "birthday", month: 12, day: 3 } as const;
+  const wedding = { kind: "anniversary", month: 11, day: 21, year: 2019 } as const;
+  const movingDay = { kind: "custom", month: 12, day: 19, year: 2026 } as const;
+  const passedTrip = { kind: "custom", month: 11, day: 1, year: 2026 } as const;
+  const dad = { kind: "birthday", month: 12, day: 20 } as const;
+
+  it("lists the dates falling within four weeks, today included, soonest first", () => {
+    expect(UPCOMING_IMPORTANT_DATES_DAYS).toBe(28);
+    expect(upcomingImportantDates([movingDay, mom, wedding, dad, passedTrip], today)).toEqual([
+      { importantDate: wedding, on: "2026-11-21" },
+      { importantDate: mom, on: "2026-12-03" },
+      { importantDate: movingDay, on: "2026-12-19" },
+    ]);
+  });
+
+  it("gives a 29 February birthday the day it falls on that year", () => {
+    const leapDay = { kind: "birthday", month: 2, day: 29 } as const;
+
+    expect(upcomingImportantDates([leapDay], "2027-02-10")).toEqual([{ importantDate: leapDay, on: "2027-02-28" }]);
   });
 });

@@ -132,7 +132,14 @@ const makeTestServer = (
     topics,
     scheduling,
     meetings,
-    agenda: makeAgenda({ householdsRepository, topicsRepository, meetingsRepository, meetingSchedulesRepository, clock }),
+    agenda: makeAgenda({
+      householdsRepository,
+      topicsRepository,
+      importantDatesRepository,
+      meetingsRepository,
+      meetingSchedulesRepository,
+      clock,
+    }),
     importantDates,
     devices,
   }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
@@ -1413,6 +1420,7 @@ describe("GET /agenda", () => {
     const { server, headers } = await alexAndSamSignedIn();
     await server.inject({ method: "PUT", url: "/meeting-schedule", headers, payload: everyOtherTuesday });
     await server.inject({ method: "POST", url: "/topics", headers, payload: { text: "Plan a weekend away", private: false } });
+    const comingUp = await addImportantDate(server, headers, { ...momsBirthday, month: 11, day: 20 });
 
     const response = await server.inject({ method: "GET", url: "/agenda", headers });
 
@@ -1425,6 +1433,7 @@ describe("GET /agenda", () => {
     });
     expect(agenda.sections).toEqual([
       { kind: "new-topics", topics: [expect.objectContaining({ text: "Plan a weekend away" })] },
+      { kind: "important-dates", importantDates: [{ importantDate: comingUp, on: "2026-11-20" }] },
     ]);
   });
 

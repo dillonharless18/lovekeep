@@ -13,9 +13,11 @@ import {
   nextMeeting,
   ok,
   setRecurrence,
+  todayFor,
   toMeetingScheduleView,
   TopicChanges,
   TopicId,
+  upcomingImportantDates,
   type AgendaMeeting,
   type DeviceToken,
   type HouseholdView,
@@ -395,7 +397,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const topicsTheCallerAdded = topicsByIdentityToken.get(identity) ?? [];
       return ok({
         meeting: agendaMeetingFor(identity, household),
-        sections: [{ kind: "new-topics", topics: topicsTheCallerAdded }],
+        sections: [
+          { kind: "new-topics", topics: topicsTheCallerAdded },
+          { kind: "important-dates", importantDates: upcomingImportantDates(datesOf(identity), todayFor(household, now())) },
+        ],
       });
     },
 

@@ -1,5 +1,12 @@
-import { err, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
-import { agendaMeetingLine, privateTopicsHint, screenAfterLoading, topicsToPreview } from "./core";
+import { err, ImportantDateId, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
+import {
+  agendaMeetingLine,
+  importantDatesComingUp,
+  privateTopicsHint,
+  screenAfterLoading,
+  topicsToPreview,
+  whenItComesUp,
+} from "./core";
 
 const weekendAway = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -77,5 +84,36 @@ describe("privateTopicsHint", () => {
     expect(privateTopicsHint(scheduled)).toBe("agenda.privateHintBefore");
     expect(privateTopicsHint(unscheduled)).toBe("agenda.privateHintBefore");
     expect(privateTopicsHint(inProgress)).toBeUndefined();
+  });
+});
+
+describe("importantDatesComingUp and whenItComesUp", () => {
+  const leapDayBirthday = {
+    importantDate: {
+      id: ImportantDateId.parse("3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"),
+      kind: "birthday",
+      title: "Sam",
+      month: 2,
+      day: 29,
+      leadTimeDays: 14,
+    },
+    on: "2027-02-28",
+  } as const;
+  const withDates: AgendaView = {
+    ...sundayEvening,
+    sections: [...sundayEvening.sections, { kind: "important-dates", importantDates: [leapDayBirthday] }],
+  };
+  const t = (key: string, params?: Record<string, string | number>) =>
+    `${key}${params ? JSON.stringify(params) : ""}`;
+
+  it("finds the Agenda's upcoming dates", () => {
+    expect(importantDatesComingUp(withDates)).toEqual([leapDayBirthday]);
+    expect(importantDatesComingUp(sundayEvening)).toEqual([]);
+  });
+
+  it("names the kind and the day it actually falls on this time", () => {
+    expect(whenItComesUp(leapDayBirthday, "en", t)).toBe(
+      'agenda.importantDateOn{"kind":"importantDates.kinds.birthday","day":"Sunday, February 28"}',
+    );
   });
 });

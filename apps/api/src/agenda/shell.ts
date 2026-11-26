@@ -2,6 +2,7 @@ import { err, ok, type AgendaErrors, type AgendaView, type Result } from "@kin/s
 import type { Clock } from "../clock/ports";
 import { linkedMemberOf } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
+import type { ImportantDatesRepository } from "../important-dates/ports";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSchedulesRepository } from "../scheduling/ports";
 import type { Identity } from "../sessions/core";
@@ -11,6 +12,7 @@ import { buildAgenda } from "./core";
 export type AgendaDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: Pick<TopicsRepository, "topicsOf">;
+  readonly importantDatesRepository: Pick<ImportantDatesRepository, "importantDatesOf">;
   readonly meetingsRepository: Pick<MeetingsRepository, "latestFor">;
   readonly meetingSchedulesRepository: Pick<MeetingSchedulesRepository, "find">;
   readonly clock: Clock;
@@ -21,8 +23,9 @@ export const makeAgenda = (deps: AgendaDeps) => ({
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const member = linkedMemberOf(household, identity);
-    const [topics, latestMeeting, schedule] = await Promise.all([
+    const [topics, importantDates, latestMeeting, schedule] = await Promise.all([
       deps.topicsRepository.topicsOf(household.id),
+      deps.importantDatesRepository.importantDatesOf(household.id),
       deps.meetingsRepository.latestFor(household.id),
       deps.meetingSchedulesRepository.find(household.id),
     ]);
@@ -30,6 +33,7 @@ export const makeAgenda = (deps: AgendaDeps) => ({
       buildAgenda({
         member,
         topics,
+        importantDates,
         latestMeeting,
         recurrence: schedule?.recurrence,
         timeZone: household.timeZone,
