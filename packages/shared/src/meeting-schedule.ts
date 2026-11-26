@@ -137,6 +137,7 @@ export const UploadSlotView = z.object({
 export type UploadSlotView = z.infer<typeof UploadSlotView>;
 
 export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
+export const MAX_MEETINGS_PER_DAY = 5;
 
 const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
 export const RECORDING_BITS_PER_SECOND = 128_000;

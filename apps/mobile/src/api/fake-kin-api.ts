@@ -8,6 +8,7 @@ import {
   err,
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
+  MAX_MEETINGS_PER_DAY,
   MeetingId,
   UPLOAD_SLOT_LIFETIME_MS,
   MemberId,
@@ -40,7 +41,6 @@ import type { KinApi } from "./ports";
 type SessionToken = string;
 type IdentityToken = string;
 
-const MAX_MEETINGS_PER_DAY = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
