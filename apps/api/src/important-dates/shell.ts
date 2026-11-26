@@ -13,6 +13,7 @@ import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import { errorNameOf } from "../logging/error-name";
+import type { Reminder, ReminderRequest } from "../reminders/core";
 import type { Reminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
 import {
@@ -75,23 +76,23 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     await redoRemindersOfDatesChanged(household, [importantDate]);
   };
 
-  const followTimeZone = async (household: Household) => {
+  type PendingPlanner = (input: {
+    readonly importantDates: readonly ImportantDate[];
+    readonly pending: readonly Reminder[];
+    readonly household: Household;
+    readonly now: Date;
+  }) => readonly ReminderRequest[];
+
+  const schedulePlannedFromPending = async (household: Household, planned: PendingPlanner) => {
     const importantDates = await repository.importantDatesOf(household.id);
     const pending = await deps.reminders.pendingStartingWith(household, IMPORTANT_DATE_REMINDER_KEYS);
-    for (const request of remindersFollowingZone({ importantDates, pending, household, now: deps.clock.now() })) {
+    for (const request of planned({ importantDates, pending, household, now: deps.clock.now() })) {
       if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
     }
     await redoRemindersOfDatesChanged(household, importantDates);
   };
 
-  const topUp = async (household: Household) => {
-    const importantDates = await repository.importantDatesOf(household.id);
-    const pending = await deps.reminders.pendingStartingWith(household, IMPORTANT_DATE_REMINDER_KEYS);
-    for (const request of remindersToTopUp({ importantDates, pending, household, now: deps.clock.now() })) {
-      if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
-    }
-    await redoRemindersOfDatesChanged(household, importantDates);
-  };
+  const followTimeZone = (household: Household) => schedulePlannedFromPending(household, remindersFollowingZone);
 
   const topUpReminders = async () => {
     const now = deps.clock.now();
@@ -105,7 +106,7 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
           console.log(`ImportantDate reminders not topped up: household ${householdId} not found or not set up`);
           continue;
         }
-        await topUp(household);
+        await schedulePlannedFromPending(household, remindersToTopUp);
       } catch (error) {
         console.error(`ImportantDate reminders not topped up: household ${householdId}, ${errorNameOf(error)}`);
       }
