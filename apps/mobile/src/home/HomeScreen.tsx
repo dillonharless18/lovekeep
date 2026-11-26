@@ -15,7 +15,6 @@ const openConsent = (meetingId: MeetingId) =>
 const openRecorder = (meetingId: MeetingId) =>
   router.push({ pathname: "/record", params: { meeting: meetingId } });
 
-
 export const HomeScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
