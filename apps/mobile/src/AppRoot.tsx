@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DepsProvider, type Deps } from "./deps";
+import { OfflineHouseholdScreen } from "./offline/OfflineHouseholdScreen";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { ui } from "./ui/styles";
 
@@ -19,6 +20,7 @@ const Screens = () => {
   const { state, retry } = useSession();
 
   if (state.status === "loading") return null;
+  if (state.status === "offline") return <OfflineHouseholdScreen saved={state.household} retry={retry} />;
   if (state.status === "unreachable") {
     return (
       <View style={styles.centered}>

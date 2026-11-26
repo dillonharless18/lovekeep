@@ -24,6 +24,7 @@ import YourDataRoute from "./app/your-data";
 import { AppRoot, type Deps } from "./AppRoot";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
+import { makeFakeOfflineStore } from "./offline/fake-offline-store";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -247,6 +248,57 @@ describe("a returning user", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+
+  it("opens saved Household information after an offline relaunch and reconnects", async () => {
+    const { api, sessionStore, sessionToken } = await signedInDevice({ withHousehold: true });
+    const offlineStore = makeFakeOfflineStore();
+    await api.addTopic(sessionToken, { text: "Plan a walk", private: false });
+    await api.addTopic(sessionToken, { text: "Private journal entry", private: true });
+    expect((await api.addImportantDate(sessionToken, {
+      kind: "birthday", title: "Sam’s birthday", month: 12, day: 3, leadTimeDays: 3,
+    })).ok).toBe(true);
+    await api.setMeetingSchedule(sessionToken, {
+      cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+      time: "19:00",
+    });
+    const online = await renderApp({ api, sessionStore, offlineStore });
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    await waitFor(async () => expect((await offlineStore.load(sessionToken))?.topics?.topics).toEqual([
+      expect.objectContaining({ text: "Plan a walk" }),
+    ]));
+    await online.unmount();
+    api.setUnreachable(true);
+
+    await renderApp({ api, sessionStore, offlineStore });
+
+    expect(await screen.findByRole("header", { name: "Saved on this phone" })).toBeOnTheScreen();
+    expect(screen.getByText("Plan a walk")).toBeOnTheScreen();
+    expect(screen.getByText("Sam’s birthday · December 3")).toBeOnTheScreen();
+    expect(screen.getByText(/Tuesday, November 24/)).toBeOnTheScreen();
+    expect(screen.queryByText("Private journal entry")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start a meeting now" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Check connection" }));
+    expect(screen.getByRole("header", { name: "Saved on this phone" })).toBeOnTheScreen();
+
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Check connection" }));
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+
+  it("clears a phone's saved copy when the API rejects its Session", async () => {
+    const { api, sessionStore, sessionToken } = await signedInDevice({ withHousehold: true });
+    const offlineStore = makeFakeOfflineStore();
+    const online = await renderApp({ api, sessionStore, offlineStore });
+    await waitFor(async () => expect(await offlineStore.load(sessionToken)).toBeDefined());
+    await online.unmount();
+    expect((await api.deleteHousehold(sessionToken)).ok).toBe(true);
+
+    await renderApp({ api, sessionStore, offlineStore });
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(await offlineStore.load(sessionToken)).toBeUndefined();
+    expect(screen.queryByRole("header", { name: "Saved on this phone" })).toBeNull();
   });
 
   it("edits the names and the partner's email", async () => {

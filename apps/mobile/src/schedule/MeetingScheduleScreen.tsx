@@ -156,7 +156,7 @@ const MoveForm = (props: {
 
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
-  const { call } = useSession();
+  const { call, refreshSavedHousehold } = useSession();
   const { language } = useHousehold();
   const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
@@ -186,6 +186,7 @@ export const MeetingScheduleScreen = () => {
     try {
       const after = afterScheduleChanged(await request());
       if (after.schedule) {
+        refreshSavedHousehold();
         setLoaded({ kind: "loaded", schedule: after.schedule });
         setEditing(false);
         setMoving(undefined);

@@ -6,6 +6,7 @@ import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
+import { makeExpoOfflineStore } from "./offline/expo-offline-store";
 import type { PushRegistration } from "./push/ports";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
@@ -57,6 +58,7 @@ export const deps: Deps = {
   api: makeHttpKinApi(apiUrl),
   signInWith,
   sessionStore: secureSessionStore,
+  ...(Platform.OS === "web" ? {} : { offlineStore: makeExpoOfflineStore(apiUrl) }),
   exportSharer: expoExportSharer,
   pushRegistration: pushRegistration(),
   deviceTimeZone: () =>
