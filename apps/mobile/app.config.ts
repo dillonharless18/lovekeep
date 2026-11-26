@@ -12,8 +12,9 @@ const googlePlugins = (): NonNullable<ExpoConfig["plugins"]> => {
   return [["@react-native-google-signin/google-signin", { iosUrlScheme }]];
 };
 
-// The microphone purpose string comes from the catalog: iOS shows Info.plist's in
-// the default language, and each language's InfoPlist.strings in its own.
+// iOS shows a purpose string from Info.plist in the development language and from
+// each language's InfoPlist.strings in that language:
+// https://developer.apple.com/documentation/bundleresources/information-property-list
 const audioPlugin = (): NonNullable<ExpoConfig["plugins"]>[number] => [
   "expo-audio",
   {
