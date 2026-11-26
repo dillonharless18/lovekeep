@@ -13,6 +13,8 @@ import { SessionProvider } from "../session/SessionProvider";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { useListResource } from "./useListResource";
 
+const recorder = makeFakeAudioRecorder();
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <DepsProvider
     deps={{
@@ -26,8 +28,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
       pushRegistration: makeFakePushRegistration(),
       deviceTimeZone: () => "UTC",
       clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
-      recordingLeftovers: makeFakeAudioRecorder(),
-      useAudioRecorder: makeFakeAudioRecorder,
+      recordingLeftovers: recorder,
+      useAudioRecorder: () => recorder,
       recordingUploader: makeFakeRecordingUploader(() => "refused"),
     }}
   >
