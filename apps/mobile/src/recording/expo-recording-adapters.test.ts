@@ -56,6 +56,13 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.isRecording()).toBe(false);
   });
 
+  it("leaves the recording audio mode when the recorder can't start", async () => {
+    standIn.failPreparing();
+
+    expect(await (await recorder()).start()).toEqual({ ok: false, error: "unavailable" });
+    expect(standIn.inRecordingMode()).toBe(false);
+  });
+
   it("leaves the recording audio mode even when the recorder can't stop", async () => {
     const audio = await recorder();
     await audio.start();

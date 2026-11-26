@@ -52,6 +52,7 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
           recorder.record();
           return ok(undefined);
         } catch {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
           return err("unavailable");
         }
       },

@@ -14,6 +14,7 @@ let nextRecordingBytes = 0;
 let recordingsMade = 0;
 let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
+let prepareFailure: Error | undefined;
 
 const CACHE = "file:///cache/";
 
@@ -79,6 +80,7 @@ const recorder = {
   uri: null as string | null,
   isRecording: false,
   prepareToRecordAsync: async () => {
+    if (prepareFailure) throw prepareFailure;
     if (!recordingMode) throw new Error("iOS refuses to record outside a recording audio mode");
   },
   record: () => {
@@ -121,6 +123,10 @@ export const standIn = {
     recorder.isRecording = false;
     permissionFailure = undefined;
     stopFailure = undefined;
+    prepareFailure = undefined;
+  },
+  failPreparing: () => {
+    prepareFailure = new Error("The recorder couldn't prepare");
   },
   failPermissionRequests: () => {
     permissionFailure = new Error("The permission request failed");
