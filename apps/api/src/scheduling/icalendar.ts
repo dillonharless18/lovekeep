@@ -142,25 +142,49 @@ const fold = (line: string) => {
 };
 
 export const toICalendar = (invite: CalendarInvite, options: { readonly organizer: string }): string => {
-  const { rule, changes } = invite.recurrence;
-  // TZID goes into the calendar unescaped, so only a listed zone may reach it.
-  const timeZone = TimeZone.parse(invite.timeZone);
-  const strings = translations[invite.language].calendarInvite;
-  const cancelled = invite.method === "cancel";
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Kin//Meeting Schedule//EN",
+    "CALSCALE:GREGORIAN",
+    invite.method === "cancel" ? "METHOD:CANCEL" : "METHOD:REQUEST",
+    ...eventComponents(invite, options.organizer),
+    "END:VCALENDAR",
+  ];
+  return lines.map(fold).join("\r\n") + "\r\n";
+};
 
+const eventComponents = (invite: CalendarInvite, organizer: string): readonly string[] => {
   const common = [
     `UID:${invite.uid}`,
     `SEQUENCE:${invite.sequence}`,
     `DTSTAMP:${utcStamp(invite.sentAt)}`,
   ];
-  const details = [`DURATION:PT${MEETING_LENGTH_MINUTES}M`];
   const people = [
+    `ORGANIZER;CN=${parameter(translations[invite.language].onboarding.title)}:mailto:${organizer}`,
+    ...invite.to.map(attendee),
+  ];
+  if (invite.method === "cancel") {
+    // RFC 5546 §3.2.5 matches a series by UID and forbids STATUS when removing specific attendees.
+    return [
+      "BEGIN:VEVENT",
+      ...common,
+      ...people,
+      ...(invite.scope === "series" ? ["STATUS:CANCELLED"] : []),
+      "END:VEVENT",
+    ];
+  }
+
+  const { rule, changes } = invite.recurrence;
+  // TZID goes into the calendar unescaped, so only a listed zone may reach it.
+  const timeZone = TimeZone.parse(invite.timeZone);
+  const strings = translations[invite.language].calendarInvite;
+  const details = [`DURATION:PT${MEETING_LENGTH_MINUTES}M`];
+  const description = [
     `SUMMARY:${text(strings.title)}`,
     `DESCRIPTION:${text(strings.description)}`,
-    `STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`,
+    "STATUS:CONFIRMED",
     "TRANSP:OPAQUE",
-    `ORGANIZER;CN=${parameter(translations[invite.language].onboarding.title)}:mailto:${options.organizer}`,
-    ...invite.to.map(attendee),
   ];
 
   const series = [
@@ -172,36 +196,25 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
     ...changes
       .filter(({ kind }) => kind === "skipped")
       .map(({ occurrence }) => `EXDATE;${onClock(timeZone, occurrence, rule.time)}`),
+    ...description,
     ...people,
     "END:VEVENT",
   ];
 
-  const moved = cancelled
-    ? []
-    : changes.flatMap((change) =>
-        change.kind === "moved"
-          ? [
-              "BEGIN:VEVENT",
-              ...common,
-              `RECURRENCE-ID;${onClock(timeZone, change.occurrence, rule.time)}`,
-              `DTSTART;${onClock(timeZone, change.date, change.time)}`,
-              ...details,
-              ...people,
-              "END:VEVENT",
-            ]
-          : [],
-      );
+  const moved = changes.flatMap((change) =>
+    change.kind === "moved"
+      ? [
+          "BEGIN:VEVENT",
+          ...common,
+          `RECURRENCE-ID;${onClock(timeZone, change.occurrence, rule.time)}`,
+          `DTSTART;${onClock(timeZone, change.date, change.time)}`,
+          ...details,
+          ...description,
+          ...people,
+          "END:VEVENT",
+        ]
+      : [],
+  );
 
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Kin//Meeting Schedule//EN",
-    "CALSCALE:GREGORIAN",
-    `METHOD:${cancelled ? "CANCEL" : "REQUEST"}`,
-    ...timeZoneComponent(rule, timeZone),
-    ...series,
-    ...moved,
-    "END:VCALENDAR",
-  ];
-  return lines.map(fold).join("\r\n") + "\r\n";
+  return [...timeZoneComponent(rule, timeZone), ...series, ...moved];
 };

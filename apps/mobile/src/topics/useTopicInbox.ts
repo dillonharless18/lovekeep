@@ -31,7 +31,7 @@ const topicsIn = (inbox: TopicInbox) => inbox.topics;
 
 export const useTopicInbox = (): TopicInboxState => {
   const { api } = useDeps();
-  const { state } = useSession();
+  const { state, clearSavedHousehold } = useSession();
   if (state.status !== "ready") throw new Error(`Topic Inbox used while ${state.status}`);
   const { sessionToken } = state;
 
@@ -66,17 +66,21 @@ export const useTopicInbox = (): TopicInboxState => {
         showProblem(changes.error);
         return false;
       }
-      return run(() => api.updateTopic(sessionToken, topic.id, changes.value), (edited, current) =>
-        withReplaced(current, edited),
-      );
+      return run(async () => {
+        if (changes.value.private === true) await clearSavedHousehold();
+        return api.updateTopic(sessionToken, topic.id, changes.value);
+      }, (edited, current) => withReplaced(current, edited));
     },
-    [api, run, sessionToken, showProblem],
+    [api, clearSavedHousehold, run, sessionToken, showProblem],
   );
 
   const remove = useCallback(
     (id: TopicId) =>
-      run(() => api.removeTopic(sessionToken, id), (_, current) => withRemoved(current, id)),
-    [api, run, sessionToken],
+      run(async () => {
+        await clearSavedHousehold();
+        return api.removeTopic(sessionToken, id);
+      }, (_, current) => withRemoved(current, id)),
+    [api, clearSavedHousehold, run, sessionToken],
   );
 
   const move = useCallback(

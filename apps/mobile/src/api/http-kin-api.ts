@@ -79,6 +79,21 @@ const request = async <T, E extends string>(
   }
 };
 
+const readHouseholdData = async <T, E extends string>(
+  url: string,
+  sessionToken: string,
+  schema: z.ZodType<T>,
+  errorsByStatus: ErrorsByStatus<E>,
+) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    return await request(url, { ...withSession(sessionToken), signal: controller.signal }, schema, errorsByStatus);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const sendExpectingNoContent = async <E extends string>(
   url: string,
   init: RequestInit,
@@ -116,7 +131,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   getHousehold: (sessionToken) =>
-    request(`${baseUrl}/household`, withSession(sessionToken), HouseholdView, {
+    readHouseholdData(`${baseUrl}/household`, sessionToken, HouseholdView, {
       401: "signed-out",
       404: "household-not-set-up",
     }),
@@ -148,7 +163,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   listTopics: (sessionToken) =>
-    request(`${baseUrl}/topics`, withSession(sessionToken), TopicInbox, {
+    readHouseholdData(`${baseUrl}/topics`, sessionToken, TopicInbox, {
       401: "signed-out",
       404: "household-not-set-up",
     }),
@@ -186,7 +201,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   getMeetingSchedule: (sessionToken) =>
-    request(`${baseUrl}/meeting-schedule`, withSession(sessionToken), MeetingScheduleView, {
+    readHouseholdData(`${baseUrl}/meeting-schedule`, sessionToken, MeetingScheduleView, {
       401: "signed-out",
       404: ["household-not-set-up", "no-meeting-schedule"],
     }),
@@ -231,7 +246,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       404: "household-not-set-up",
     }),
   listImportantDates: (sessionToken) =>
-    request(`${baseUrl}/important-dates`, withSession(sessionToken), ImportantDateList, {
+    readHouseholdData(`${baseUrl}/important-dates`, sessionToken, ImportantDateList, {
       401: "signed-out",
       404: "household-not-set-up",
     }),

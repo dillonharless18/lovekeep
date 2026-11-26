@@ -30,7 +30,7 @@ export const useListResource = <
   readonly afterCallFailed: (error: CallError) => ListDecision<Problem>;
 }): ListResource<T, Problem, CallError> => {
   const { list } = options;
-  const { recheck } = useSession();
+  const { recheck, refreshSavedHousehold } = useSession();
   const [items, setItems] = useState<readonly T[]>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [problem, setProblem] = useState<Problem>();
@@ -89,14 +89,16 @@ export const useListResource = <
       setProblem(undefined);
       try {
         const result = await call();
-        if (result.ok) setItems((current) => apply(result.value, current ?? []));
-        else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error));
+        if (result.ok) {
+          setItems((current) => apply(result.value, current ?? []));
+          refreshSavedHousehold();
+        } else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error));
         return result.ok;
       } finally {
         setBusy(false);
       }
     },
-    [],
+    [refreshSavedHousehold],
   );
 
   const clearProblem = useCallback(() => setProblem(undefined), []);

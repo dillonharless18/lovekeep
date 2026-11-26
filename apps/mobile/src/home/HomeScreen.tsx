@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
@@ -15,10 +16,16 @@ const openConsent = (meetingId: MeetingId) =>
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
-  const { call } = useSession();
+  const { offlineStore } = useDeps();
+  const { call, viewSavedHousehold } = useSession();
   const { you, partner } = youAndPartner(useHousehold());
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
+  const [noSavedCopy, setNoSavedCopy] = useState(false);
+
+  const openSavedCopy = async () => {
+    if (!(await viewSavedHousehold())) setNoSavedCopy(true);
+  };
 
   const startMeeting = async () => {
     setStarting(true);
@@ -76,6 +83,12 @@ export const HomeScreen = () => {
           <Pressable accessibilityRole="button" onPress={() => router.push("/your-data")}>
             <Text style={ui.link}>{t("home.yourData")}</Text>
           </Pressable>
+          {offlineStore && (
+            <Pressable accessibilityRole="button" onPress={openSavedCopy}>
+              <Text style={ui.link}>{t("offline.title")}</Text>
+            </Pressable>
+          )}
+          {noSavedCopy && <Text accessibilityRole="alert" style={ui.hint}>{t("offline.noCopy")}</Text>}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -1,4 +1,5 @@
 import type { DeviceErrors, HouseholdErrors, HouseholdView, Result } from "@kin/shared";
+import type { OfflineHousehold } from "../offline/core";
 
 export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";
@@ -22,6 +23,7 @@ export type SessionState =
   | { readonly status: "unreachable"; readonly suggestedName?: string }
   | { readonly status: "signed-out"; readonly suggestedName?: string }
   | { readonly status: "needs-setup"; readonly sessionToken: string; readonly suggestedName?: string }
+  | { readonly status: "offline"; readonly household: OfflineHousehold }
   | { readonly status: "ready"; readonly sessionToken: string; readonly household: HouseholdView };
 
 export type StayProblem = "unreachable" | "rate-limited";

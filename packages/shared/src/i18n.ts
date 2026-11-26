@@ -69,6 +69,20 @@ export const translations = {
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
     },
+    offline: {
+      title: "Saved on this phone",
+      lastSaved: "Last saved {{when}}",
+      readOnly: "You can read this saved copy. Connect to Kin to see the latest information or make changes.",
+      reconnect: "Check connection",
+      checking: "Checking connection…",
+      noCopy: "There’s no recent copy on this phone yet.",
+      unsaved: "This section hasn’t been saved on this phone.",
+      noMeetings: "No upcoming meetings in this copy.",
+      noDates: "No important dates in this copy.",
+      noTopics: "No topics you’ve shared in this copy.",
+      topics: "Topics you’ve shared",
+      date: "{{title}} · {{when}}",
+    },
     schedule: {
       title: "Meeting schedule",
       intro:

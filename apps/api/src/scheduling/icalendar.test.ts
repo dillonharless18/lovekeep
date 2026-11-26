@@ -1,6 +1,6 @@
 import { changeOccurrence, type MeetingRecurrence } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { CalendarInvite } from "./core";
+import type { CalendarInviteRequest } from "./core";
 import { toICalendar } from "./icalendar";
 import { recurrenceOf as recurrenceAt, type SettingInZone } from "./recurrence-for-tests";
 
@@ -28,7 +28,10 @@ const change = (
   return changed;
 };
 
-const inviteFor = (recurrence: MeetingRecurrence, overrides: Partial<CalendarInvite> = {}): CalendarInvite => ({
+const inviteFor = (
+  recurrence: MeetingRecurrence,
+  overrides: Partial<CalendarInviteRequest> = {},
+): CalendarInviteRequest => ({
   method: "request",
   uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
   sequence: 3,
@@ -164,18 +167,23 @@ describe("toICalendar", () => {
     expect(() => toICalendar(knownOnlyToIntl, { organizer })).toThrow();
   });
 
-  it("cancels the whole series", () => {
+  it("cancels the whole series by UID without any schedule fields", () => {
+    const { uid, language, sentAt } = inviteFor(recurrenceOf(everyOtherTuesday));
     const ics = toICalendar(
-      inviteFor(recurrenceOf(everyOtherTuesday), { method: "cancel", to: [{ address: "sam@example.com", name: "Sam" }] }),
+      { method: "cancel", scope: "series", uid, sequence: 4, language, sentAt, to: [{ address: "sam@example.com", name: "Sam" }] },
       { organizer },
     );
 
     expect(linesOf(ics)).toContain("METHOD:CANCEL");
-    const [event] = components(ics, "VEVENT");
-    expect(event).toEqual(expect.arrayContaining(["STATUS:CANCELLED", "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU"]));
-    expect(event?.filter((line) => line.startsWith("ATTENDEE"))).toEqual([
+    expect(components(ics, "VTIMEZONE")).toEqual([]);
+    expect(components(ics, "VEVENT")).toEqual([[
+      `UID:${uid}`,
+      "SEQUENCE:4",
+      "DTSTAMP:20261120T170000Z",
+      `ORGANIZER;CN=Kin:mailto:${organizer}`,
       "ATTENDEE;CN=Sam;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:sam@example.com",
-    ]);
+      "STATUS:CANCELLED",
+    ]]);
   });
 
   it("folds long lines at 75 octets without splitting a character", () => {

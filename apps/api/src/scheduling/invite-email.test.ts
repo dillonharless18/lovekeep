@@ -41,6 +41,9 @@ describe("inviteEmail", () => {
   });
 
   it("says the Meetings are cancelled", () => {
-    expect(inviteEmail({ ...requestFor(), method: "cancel" }).subject).toBe("Your Kin meetings are cancelled");
+    const { uid, sequence, to, language, sentAt } = requestFor();
+    expect(inviteEmail({ method: "cancel", scope: "series", uid, sequence, to, language, sentAt }).subject).toBe(
+      "Your Kin meetings are cancelled",
+    );
   });
 });
