@@ -20,6 +20,8 @@ import {
 } from "./core";
 import {
   afterStartChecked,
+  afterStartOnceLeft,
+  recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
   stageAfterRecorderFailed,
@@ -117,14 +119,17 @@ export const RecordScreen = () => {
   const [stage, setStage] = useState<RecorderStage>({ kind: "opening" });
   const [recordingMember, setRecordingMember] = useState("");
   const stageNow = useRef(stage);
+  const left = useRef(false);
   const you = household.members.find((member) => member.you)?.id;
 
   useEffect(() => {
     stageNow.current = stage;
   }, [stage]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const leaving = left;
+    return () => {
+      leaving.current = true;
       switch (leavingTheRecorder(stageNow.current)) {
         case "stop-and-discard":
           recorder.stop().then(() => recorder.clearLeftovers());
@@ -134,12 +139,13 @@ export const RecordScreen = () => {
           if (current.kind === "finished" && current.held) recorder.discard(current.held);
           return;
         }
+        case "cancel-start":
+        case "discard-when-upload-ends":
         case "nothing-held":
           return;
       }
-    },
-    [recorder],
-  );
+    };
+  }, [recorder]);
 
   const fetchOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
@@ -169,6 +175,11 @@ export const RecordScreen = () => {
   const upload = async (recording: Recording) => {
     setStage({ kind: "uploading", recording });
     const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder }, meeting, recording);
+    if (left.current) {
+      const toRemove = recordingToRemoveOnceLeft(outcome, recording);
+      if (toRemove) await recorder.discard(toRemove);
+      return;
+    }
     const next = stageAfterUpload(outcome, recording);
     if (next) setStage(next);
   };
@@ -178,9 +189,13 @@ export const RecordScreen = () => {
     const checked = afterStartChecked(
       recordingStartAfterSlot(await call((api, token) => api.requestUploadSlot(token, meeting))),
     );
-    if (checked.kind === "session-ended") return;
+    if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
     const started = await recorder.start();
+    if (left.current) {
+      if (afterStartOnceLeft(started) === "stop-and-discard") await recorder.stop().then(() => recorder.clearLeftovers());
+      return;
+    }
     setStage(started.ok ? { kind: "recording", startedAt: clock.now() } : stageAfterRecorderFailed(started.error));
   };
 
@@ -189,7 +204,7 @@ export const RecordScreen = () => {
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
     await recorder.clearLeftovers();
-    setStage(stageAfterRecorderFailed(stopped.error));
+    if (!left.current) setStage(stageAfterRecorderFailed(stopped.error));
   };
 
   const discard = async (recording: Recording) => {

@@ -36,6 +36,9 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
+// expo-router's renderRouter fakes timers, so letting a held call finish needs a real turn of the event loop.
+const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
+
 const alexSignsIn = makeFakeSignIn("apple", {
   outcomes: [ok({ identityToken: "alex-apple-token", givenName: "Alex" })],
 });
@@ -1124,6 +1127,42 @@ describe("recording a Meeting", () => {
     await act(() => router.back());
 
     await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("never opens the microphone when the screen goes while the recording is starting", async () => {
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    const release = audioRecorder.holdStart();
+    const starting = fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await new Promise((settled) => realSetImmediate(settled));
+
+    await act(() => router.back());
+    release();
+    await starting;
+    await new Promise((settled) => realSetImmediate(settled));
+
+    expect(audioRecorder.isRecording()).toBe(false);
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    recordingUploader.setReachable(false);
+    const release = recordingUploader.holdPuts();
+    const stopping = fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await new Promise((settled) => realSetImmediate(settled));
+
+    await act(() => router.back());
+    release();
+    await stopping;
+    await new Promise((settled) => realSetImmediate(settled));
+
+    expect(audioRecorder.isRecording()).toBe(false);
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 

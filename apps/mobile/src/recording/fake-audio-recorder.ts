@@ -8,10 +8,12 @@ export const makeFakeAudioRecorder = (
   let recording = false;
   let made = 0;
   let nextSizeBytes: number | undefined;
+  let startHeld: Promise<void> | undefined;
   const onDevice = new Map<string, number>();
 
   const recorder: AudioRecorder = {
     start: async () => {
+      await startHeld;
       if (options.refuse) return err(options.refuse);
       recording = true;
       return ok(undefined);
@@ -40,6 +42,14 @@ export const makeFakeAudioRecorder = (
   return {
     ...recorder,
     isRecording: () => recording,
+    holdStart: () => {
+      let release = () => {};
+      startHeld = new Promise<void>((released) => (release = released));
+      return () => {
+        startHeld = undefined;
+        release();
+      };
+    },
     recordingsOnDevice: () => [...onDevice.keys()],
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;
