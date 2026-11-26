@@ -1,5 +1,5 @@
 import { MeetingId, type MemberId } from "@kin/shared";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
@@ -46,7 +46,7 @@ export const ConsentScreen = () => {
   }
 
   if (outcome?.kind === "recorded") {
-    return <EndState message={t("consent.recorded", { name: outcome.recordingMember })} />;
+    return <Redirect href={{ pathname: "/record", params: { meeting: meetingId.data } }} />;
   }
 
   const ready = everyoneConfirmed(members, confirmed) && !recording;

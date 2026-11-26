@@ -7,6 +7,7 @@ import { DepsProvider } from "../deps";
 import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
 import { makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeAudioRecorder } from "../recording/fake-audio-recorder";
+import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
 import { makeFakeSessionStore } from "../session/fake-session-store";
 import { SessionProvider } from "../session/SessionProvider";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
@@ -26,6 +27,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
       deviceTimeZone: () => "UTC",
       clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
       recordingLeftovers: makeFakeAudioRecorder(),
+      useAudioRecorder: makeFakeAudioRecorder,
+      recordingUploader: makeFakeRecordingUploader(() => "refused"),
     }}
   >
     <SessionProvider>{children}</SessionProvider>

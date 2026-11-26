@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useHousehold } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 import { AgendaSections, useAgenda } from "./AgendaSections";
-import { importantDatesComingUp, whenItComesUp } from "./core";
+import { agendaTitle, importantDatesComingUp, whenItComesUp } from "./core";
 
 export const AgendaScreen = () => {
   const { t } = useTranslation();
@@ -32,7 +32,7 @@ export const AgendaScreen = () => {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <Text accessibilityRole="header" style={ui.title}>
-        {t("agenda.title")}
+        {t(agendaTitle(loaded.agenda))}
       </Text>
       <AgendaSections agenda={loaded.agenda} />
 
