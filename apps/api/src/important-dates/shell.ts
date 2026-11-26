@@ -83,13 +83,22 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     readonly now: Date;
   }) => readonly ReminderRequest[];
 
-  const schedulePlannedFromPending = async (household: Household, planned: PendingPlanner) => {
-    const importantDates = await repository.importantDatesOf(household.id);
+  const schedulePlanned = async (household: Household, importantDates: readonly ImportantDate[], planned: PendingPlanner) => {
     const pending = await deps.reminders.pendingStartingWith(household, IMPORTANT_DATE_REMINDER_KEYS);
     for (const request of planned({ importantDates, pending, household, now: deps.clock.now() })) {
       if (!keepsScheduling(await deps.reminders.schedule(household, request))) return;
     }
-    await redoRemindersOfDatesChanged(household, importantDates);
+  };
+
+  const schedulePlannedFromPending = async (household: Household, planned: PendingPlanner): Promise<void> => {
+    const importantDates = await repository.importantDatesOf(household.id);
+    try {
+      await schedulePlanned(household, importantDates, planned);
+    } finally {
+      const current = (await deps.households.findById(household.id)) ?? household;
+      if (current.timeZone !== household.timeZone) await schedulePlannedFromPending(current, remindersFollowingZone);
+      await redoRemindersOfDatesChanged(current, importantDates);
+    }
   };
 
   const followTimeZone = (household: Household) => schedulePlannedFromPending(household, remindersFollowingZone);

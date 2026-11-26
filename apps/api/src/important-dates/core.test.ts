@@ -481,6 +481,25 @@ describe("remindersToTopUp", () => {
     ]);
   });
 
+  it("makes a pending reminder left at another zone's 9:00 due now once the Household's 9:00 has passed", () => {
+    const honolulu = { ...alexAndSam, timeZone: "Pacific/Honolulu" };
+    const auckland = { ...alexAndSam, timeZone: "Pacific/Auckland" };
+    const eightInTheEveningBeforeInHonolulu = new Date("2027-03-03T06:00:00.000Z");
+
+    const toppedUp = remindersToTopUp({
+      importantDates: [momsBirthday],
+      pending: heldAsPlanned(momsBirthday, honolulu, eightInTheEveningBeforeInHonolulu),
+      household: auckland,
+      now: eightInTheEveningBeforeInHonolulu,
+    });
+
+    expect(toppedUp.map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2027-03-03", "day-of"), eightInTheEveningBeforeInHonolulu.toISOString()],
+      [momsKey("2028-03-03", "lead-time"), "2028-02-17T20:00:00.000Z"],
+      [momsKey("2028-03-03", "day-of"), "2028-03-02T20:00:00.000Z"],
+    ]);
+  });
+
   it("rewords a pending reminder whose date has been renamed", () => {
     const pending = [...heldAsPlanned(momsBirthday, alexAndSam, now), ...heldAsPlanned(wedding, alexAndSam, now)];
 

@@ -260,10 +260,14 @@ export const remindersToTopUp = (input: {
   readonly pending: readonly HeldReminder[];
   readonly household: RemindedHousehold;
   readonly now: Date;
-}): readonly ReminderRequest[] =>
-  input.importantDates
+}): readonly ReminderRequest[] => {
+  const moved = remindersFollowingZone(input);
+  const isMoved = (request: ReminderRequest) => moved.some(({ key }) => key === request.key);
+  const missing = input.importantDates
     .flatMap((importantDate) => importantDateReminders(importantDate, input.household, input.now).schedule)
-    .filter((request) => !heldAsPlanned(input.pending)(request));
+    .filter((request) => !heldAsPlanned(input.pending)(request) && !isMoved(request));
+  return [...moved, ...missing];
+};
 
 export const TOP_UP_EVERY_MS = DAY_MS;
 

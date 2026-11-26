@@ -84,6 +84,13 @@ const makeTestImportantDates = (
     return added.value;
   };
 
+  const moveTo = async (timeZone: TimeZone) => {
+    await households.setTimeZone(alexAndSam.id, timeZone);
+    const household = await households.findByIdentity(alex);
+    if (!household) throw new Error("Alex's Household is gone");
+    await importantDates.timeZoneFollower.followTimeZone(household);
+  };
+
   const titlesFor = async (identity: typeof alex | typeof sam | typeof jordan) => {
     const listed = await importantDates.listImportantDatesFor(identity);
     if (!listed.ok) throw new Error(listed.error);
@@ -99,6 +106,7 @@ const makeTestImportantDates = (
     remindersRepository,
     pushNotifier,
     add,
+    moveTo,
     titlesFor,
     dispatchAt,
     pendingRemindersOf,
@@ -268,10 +276,10 @@ describe("ImportantDate reminders", () => {
   });
 
   it("keeps reminding at 9:00 wherever the Household moves", async () => {
-    const { importantDates, add, pendingRemindersOf } = makeTestImportantDates();
+    const { add, moveTo, pendingRemindersOf } = makeTestImportantDates();
     await add(alex, momsBirthday);
 
-    await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+    await moveTo("Europe/Berlin");
 
     expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
       "2027-02-17T08:00:00.000Z",
@@ -282,12 +290,12 @@ describe("ImportantDate reminders", () => {
   });
 
   it("sends a day-of reminder once, however often the Household flips its zone after", async () => {
-    const { importantDates, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+    const { add, moveTo, dispatchAt, pushNotifier } = makeTestImportantDates();
     await add(alex, momsBirthday);
     await dispatchAt(onMomsBirthday);
 
     for (const timeZone of ["Pacific/Auckland", "Pacific/Honolulu", "Pacific/Auckland"]) {
-      await importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone });
+      await moveTo(timeZone);
       await dispatchAt(new Date("2027-03-03T19:00:00.000Z"));
     }
 
@@ -295,13 +303,12 @@ describe("ImportantDate reminders", () => {
   });
 
   it("finishes a follow that failed when the same zone is set again", async () => {
-    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    const { add, moveTo, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
     await add(alex, momsBirthday);
-    const inBerlin = { ...alexAndSam, timeZone: "Europe/Berlin" };
     remindersRepository.nextSaveWaitsFor(Promise.reject(new Error("database went away")));
 
-    await expect(importantDates.timeZoneFollower.followTimeZone(inBerlin)).rejects.toThrow();
-    await importantDates.timeZoneFollower.followTimeZone(inBerlin);
+    await expect(moveTo("Europe/Berlin")).rejects.toThrow();
+    await moveTo("Europe/Berlin");
 
     expect((await pendingRemindersOf(alexAndSam)).map(({ dueAt }) => dueAt)).toEqual([
       "2027-02-17T08:00:00.000Z",
@@ -312,12 +319,12 @@ describe("ImportantDate reminders", () => {
   });
 
   it("reschedules a date edited while the zone was being followed from what was stored", async () => {
-    const { importantDates, add, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
+    const { importantDates, add, moveTo, remindersRepository, pendingRemindersOf } = makeTestImportantDates();
     const mom = await add(alex, momsBirthday);
     let letTheFollowSave = () => {};
     remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheFollowSave = resolve)));
 
-    const following = importantDates.timeZoneFollower.followTimeZone({ ...alexAndSam, timeZone: "Europe/Berlin" });
+    const following = moveTo("Europe/Berlin");
     const editing = importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
     letTheFollowSave();
     await Promise.all([following, editing]);
@@ -331,27 +338,16 @@ describe("ImportantDate reminders", () => {
   });
 
   describe("a sent reminder", () => {
-    const movedTo = async (
-      households: ReturnType<typeof makeFakeHouseholdsRepository>,
-      importantDates: ReturnType<typeof makeTestImportantDates>["importantDates"],
-      timeZone: TimeZone,
-    ) => {
-      await households.setTimeZone(alexAndSam.id, timeZone);
-      const household = await households.findByIdentity(alex);
-      if (!household) throw new Error("Alex's Household is gone");
-      await importantDates.timeZoneFollower.followTimeZone(household);
-    };
-
     it("isn't sent again by an edit between zone flips", async () => {
-      const { importantDates, households, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      const { importantDates, add, moveTo, dispatchAt, pushNotifier } = makeTestImportantDates();
       const mom = await add(alex, momsBirthday);
-      await movedTo(households, importantDates, "Pacific/Auckland");
+      await moveTo("Pacific/Auckland");
       await dispatchAt(new Date("2027-03-02T21:00:00.000Z"));
 
       for (let round = 0; round < 5; round++) {
-        await movedTo(households, importantDates, "Pacific/Honolulu");
+        await moveTo("Pacific/Honolulu");
         await importantDates.editImportantDateFor(sam, mom.id, momsBirthday);
-        await movedTo(households, importantDates, "Pacific/Auckland");
+        await moveTo("Pacific/Auckland");
         await dispatchAt(new Date("2027-03-02T21:00:00.000Z"));
       }
 
@@ -359,14 +355,14 @@ describe("ImportantDate reminders", () => {
     });
 
     it("isn't sent again by a follow whose save comes after a dispatch took it", async () => {
-      const { importantDates, households, remindersRepository, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      const { remindersRepository, add, moveTo, dispatchAt, pushNotifier } = makeTestImportantDates();
       await add(alex, momsBirthday);
-      await movedTo(households, importantDates, "Pacific/Auckland");
+      await moveTo("Pacific/Auckland");
       await dispatchAt(new Date("2027-02-20T00:00:00.000Z"));
       let letTheFollowSave = () => {};
       remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheFollowSave = resolve)));
 
-      const following = movedTo(households, importantDates, "Pacific/Honolulu");
+      const following = moveTo("Pacific/Honolulu");
       await new Promise((resolve) => setTimeout(resolve, 10));
       await dispatchAt(new Date("2027-03-02T20:30:00.000Z"));
       letTheFollowSave();
@@ -377,11 +373,11 @@ describe("ImportantDate reminders", () => {
     });
 
     it("isn't sent again by an edit after a move west", async () => {
-      const { importantDates, households, add, dispatchAt, pushNotifier } = makeTestImportantDates();
+      const { importantDates, add, moveTo, dispatchAt, pushNotifier } = makeTestImportantDates();
       const mom = await add(alex, momsBirthday);
       await dispatchAt(onMomsBirthday);
 
-      await movedTo(households, importantDates, "Pacific/Honolulu");
+      await moveTo("Pacific/Honolulu");
       await importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, title: "Mom" });
       await dispatchAt(new Date("2027-03-03T19:30:00.000Z"));
 
@@ -432,6 +428,7 @@ describe("topUpReminders", () => {
     (await pending).map(({ dueAt }) => dueAt);
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -555,7 +552,6 @@ describe("topUpReminders", () => {
       await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
     }
     await stop();
-    vi.useRealTimers();
 
     expect(pushNotifier.inboxOf(samId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(4);
   });
@@ -578,6 +574,68 @@ describe("topUpReminders", () => {
       "2030-04-03T13:00:00.000Z",
       "2031-03-20T13:00:00.000Z",
       "2031-04-03T13:00:00.000Z",
+    ]);
+  });
+
+  it("leaves no reminders for a date removed during the sweep", async () => {
+    const { importantDates, add, remindersRepository, dispatchAt, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    let letTheSweepSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheSweepSave = resolve)));
+
+    const sweeping = importantDates.topUpReminders();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await importantDates.removeImportantDateFor(sam, mom.id);
+    letTheSweepSave();
+    await sweeping;
+
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([]);
+  });
+
+  it("still reschedules a date edited during the sweep when a later save fails", async () => {
+    const { importantDates, add, remindersRepository, dispatchAt, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    let letTheSweepSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheSweepSave = resolve)));
+    // Spy: the log line is the only trace the failed save leaves.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const sweeping = importantDates.topUpReminders();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
+    remindersRepository.nextSaveWaitsFor(Promise.reject(new Error("database went away")));
+    letTheSweepSave();
+    await sweeping;
+
+    expect(await dueTimesOf(pendingRemindersOf(alexAndSam))).toEqual([
+      "2030-03-20T13:00:00.000Z",
+      "2030-04-03T13:00:00.000Z",
+      "2031-03-20T13:00:00.000Z",
+      "2031-04-03T13:00:00.000Z",
+    ]);
+  });
+
+  it("follows a zone set during the sweep", async () => {
+    const { importantDates, households, add, remindersRepository, dispatchAt, pendingRemindersOf } =
+      makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    let letTheSweepSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheSweepSave = resolve)));
+
+    const sweeping = importantDates.topUpReminders();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await households.setTimeZone(alexAndSam.id, "Europe/Berlin");
+    letTheSweepSave();
+    await sweeping;
+
+    expect(await dueTimesOf(pendingRemindersOf(alexAndSam))).toEqual([
+      "2030-02-17T08:00:00.000Z",
+      "2030-03-03T08:00:00.000Z",
+      "2031-02-17T08:00:00.000Z",
+      "2031-03-03T08:00:00.000Z",
     ]);
   });
 });
