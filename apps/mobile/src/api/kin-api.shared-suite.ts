@@ -4,6 +4,7 @@ import {
   EXPORTS_PER_MINUTE,
   ImportantDateId,
   MAX_IMPORTANT_DATES,
+  MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
   MeetingId,
   MemberId,
@@ -511,7 +512,7 @@ export const describeKinApi = (
       it("refuses to start a sixth Meeting in a day, and still joins the fifth while it's in progress", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
-        for (let started = 0; started < 4; started += 1) {
+        for (let started = 0; started < MAX_MEETINGS_PER_DAY - 1; started += 1) {
           const meeting = await consentedMeeting(sessionToken);
           await subject.uploadThrough(await slotFor(sessionToken, meeting.id), someAudio);
           await subject.api.confirmUpload(sessionToken, meeting.id);

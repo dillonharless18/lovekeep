@@ -2,6 +2,7 @@ import {
   err,
   EXPORTS_PER_MINUTE,
   HouseholdExport,
+  MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
   ok,
   type IdentityProvider,
@@ -1117,7 +1118,7 @@ describe("recording a Meeting", () => {
 
   it("tells a sixth Meeting in a day on home, before Consent or anything is recorded", async () => {
     const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
-    for (let held = 0; held < 5; held += 1) {
+    for (let held = 0; held < MAX_MEETINGS_PER_DAY; held += 1) {
       const meeting = await api.startMeeting(sessionToken);
       if (!meeting.ok) throw new Error(meeting.error);
       await api.recordConsent(sessionToken, meeting.value.id);
