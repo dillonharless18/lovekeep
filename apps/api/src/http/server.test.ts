@@ -10,6 +10,7 @@ import {
   ImportantDateView,
   MAX_AUDIO_BYTES,
   MAX_IMPORTANT_DATES,
+  MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
   MeetingId,
   MeetingScheduleSaved,
@@ -23,6 +24,7 @@ import {
   UploadSlotView,
   type IdentityProvider,
 } from "@kin/shared";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { recording, recordingVersion } from "../testing/recording";
@@ -1338,13 +1340,13 @@ describe("POST /meetings", () => {
 
   it("returns 429 too-many-meetings-today for a sixth Meeting in a day, starting none", async () => {
     const test = await alexAndSamSignedIn();
-    await holdFiveMeetings(test);
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, test);
 
     const response = await test.server.inject({ method: "POST", url: "/meetings", headers: test.headers });
 
     expect(response.statusCode).toBe(429);
     expect(response.json()).toEqual({ error: "too-many-meetings-today" });
-    expect(await test.meetingsRepository.allFor(test.householdId)).toHaveLength(5);
+    expect(await test.meetingsRepository.allFor(test.householdId)).toHaveLength(MAX_MEETINGS_PER_DAY);
   });
 
   it("returns 404 household-not-set-up before setup", async () => {
@@ -1474,8 +1476,8 @@ const uploadedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedI
   return meeting;
 };
 
-const holdFiveMeetings = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
-  for (let started = 0; started < 5; started += 1) {
+const holdUploadedMeetings = async (count: number, test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  for (let held = 0; held < count; held += 1) {
     const meeting = await uploadedMeeting(test);
     await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
   }
@@ -1570,8 +1572,8 @@ describe("POST /meetings/:id/upload-slot", () => {
   it("returns 429 too-many-meetings-today for a Meeting beyond the day's five, however it came to be stored", async () => {
     const test = await alexAndSamSignedIn();
     const { server, headers } = test;
-    await holdFiveMeetings(test);
-    const sixth = { id: MeetingId.parse("9c1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, test);
+    const sixth = { id: MeetingId.parse(randomUUID()) };
     await test.meetingsRepository.add({ id: sixth.id, householdId: test.householdId, status: "in-progress", startedAt: now });
     await server.inject({ method: "PUT", url: `/meetings/${sixth.id}/consent`, headers });
 

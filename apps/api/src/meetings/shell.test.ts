@@ -1,4 +1,5 @@
-import { MAX_AUDIO_BYTES, MeetingId } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
@@ -78,17 +79,18 @@ describe("startUnscheduledMeetingFor", () => {
 
   it("refuses a sixth Meeting in a day, starting none, and starts one once a day has passed", async () => {
     const { meetings, meetingsRepository, audioStore, clock } = setUp();
-    await holdFiveMeetings(meetings, audioStore, clock);
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
 
     expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
-    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(5);
+    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
     clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
     expect((await meetings.startUnscheduledMeetingFor(alex)).ok).toBe(true);
   });
 
   it("still joins the fifth Meeting while it's in progress", async () => {
     const { meetings, audioStore, clock } = setUp();
-    await holdFiveMeetings(meetings, audioStore, clock, { uploadingTheLast: false });
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+    await consentedMeetingId(meetings, alex);
 
     const joined = await meetings.startUnscheduledMeetingFor(alex);
 
@@ -96,16 +98,13 @@ describe("startUnscheduledMeetingFor", () => {
   });
 });
 
-const holdFiveMeetings = async (
-  meetings: Meetings,
-  audioStore: FakeAudioStore,
-  clock: ReturnType<typeof makeFakeClock>,
-  options: { readonly uploadingTheLast?: boolean } = {},
+const holdUploadedMeetings = async (
+  count: number,
+  { meetings, audioStore, clock }: { meetings: Meetings; audioStore: FakeAudioStore; clock: ReturnType<typeof makeFakeClock> },
 ) => {
-  for (const [index, minutes] of [0, 30, 60, 90, 120].entries()) {
-    clock.set(new Date(now.getTime() + minutes * 60_000));
+  for (let held = 0; held < count; held += 1) {
+    clock.set(new Date(now.getTime() + held * 30 * 60_000));
     const meetingId = await consentedMeetingId(meetings, alex);
-    if (index === 4 && options.uploadingTheLast === false) return;
     await uploadAudio(meetings, audioStore, meetingId);
     await meetings.confirmUploadFor(alex, meetingId);
   }
@@ -259,8 +258,8 @@ describe("requestUploadSlotFor", () => {
 
   it("still refuses a slot for a Meeting beyond the day's five, however it came to be stored", async () => {
     const { meetings, meetingsRepository, audioStore, clock } = setUp();
-    await holdFiveMeetings(meetings, audioStore, clock);
-    const sixth = MeetingId.parse("9c1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
+    const sixth = MeetingId.parse(randomUUID());
     await meetingsRepository.add({ id: sixth, householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() });
     await meetings.recordConsentFor(alex, sixth);
 
