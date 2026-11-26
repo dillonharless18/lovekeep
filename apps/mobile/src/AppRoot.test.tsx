@@ -25,7 +25,6 @@ import { AppRoot, type Deps } from "./AppRoot";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
-import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -44,13 +43,11 @@ const renderApp = ({
   deviceTimeZone = () => "America/New_York",
   clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
   pushRegistration = makeFakePushRegistration(),
-  audioRecorder = makeFakeAudioRecorder(),
   signInWith,
   ...deps
-}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock" | "pushRegistration" | "recordingLeftovers"> &
+}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock" | "pushRegistration"> &
   Partial<Pick<Deps, "exportSharer" | "deviceTimeZone" | "clock" | "pushRegistration">> & {
     readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
-    readonly audioRecorder?: FakeAudioRecorder;
   }) =>
   renderRouter({
     _layout: () => (
@@ -61,7 +58,6 @@ const renderApp = ({
           deviceTimeZone,
           clock,
           pushRegistration,
-          recordingLeftovers: audioRecorder,
           signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
@@ -330,21 +326,6 @@ describe("a partner's data", () => {
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(exportSharer.leftovers()).toEqual([]);
-  });
-
-  it("leaves no recording on the phone once deleted", async () => {
-    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    const audioRecorder = makeFakeAudioRecorder();
-    await audioRecorder.start();
-    await audioRecorder.stop();
-    await renderApp({ api, sessionStore, audioRecorder });
-    await openYourData();
-
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete everything" }));
-
-    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
-    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("is deleted after confirming, which signs the phone out", async () => {
