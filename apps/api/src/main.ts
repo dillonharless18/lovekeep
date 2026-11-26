@@ -22,7 +22,7 @@ const composition =
     : await composeWithPostgres(config);
 const server = buildServer(composition, {
   ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
-  fakeAudioUploads: composition.fakeAudioUploads,
+  extraRoutes: composition.extraRoutes,
 });
 await server.listen({ host: config.host, port: config.port });
 const stopDispatching = startDispatchingReminders(composition.reminders, {

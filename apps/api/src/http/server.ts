@@ -34,14 +34,13 @@ import {
   type MeetingScheduleErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
-import Fastify, { type FastifyRequest } from "fastify";
+import Fastify, { type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
 import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
-import { registerFakeAudioUploads, type FakeAudioUploads } from "./fake-audio-uploads";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
@@ -135,7 +134,7 @@ const ImportantDateParams = z.object({ id: ImportantDateId });
 
 export const buildServer = (
   deps: ServerDeps,
-  options: { readonly trustedProxies?: readonly string[]; readonly fakeAudioUploads?: FakeAudioUploads | undefined } = {},
+  options: { readonly trustedProxies?: readonly string[]; readonly extraRoutes?: FastifyPluginAsync | undefined } = {},
 ) => {
   const server = Fastify(
     options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
@@ -153,7 +152,7 @@ export const buildServer = (
     return reply.code(500).send({ error: "internal" });
   });
 
-  if (options.fakeAudioUploads) registerFakeAudioUploads(server, options.fakeAudioUploads);
+  if (options.extraRoutes) server.register(options.extraRoutes);
 
   // Fastify applies the plugin's hooks only to routes registered after it.
   server.register(rateLimit, { global: false });

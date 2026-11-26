@@ -10,6 +10,11 @@ const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameO
 
 export const FAKE_AUDIO_UPLOAD_PATH = "/fake-audio-uploads";
 
+const slotPathOf = (url: string) => {
+  const parsed = new URL(url, "http://fake-audio.invalid");
+  return `${parsed.pathname}${parsed.search}`;
+};
+
 export const makeFakeAudioStore = (
   clock: Clock,
   options: { readonly uploadOrigin?: string } = {},
@@ -33,8 +38,9 @@ export const makeFakeAudioStore = (
       const container = containerOf(audio.householdId);
       if (!containers.has(container)) withContainer(container, new Map());
       slotsIssued += 1;
-      const url = `${uploadOrigin}${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
-      issued = new Map([...issued, [url, { container, audio, expiresAt }]]);
+      const path = `${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
+      issued = new Map([...issued, [path, { container, audio, expiresAt }]]);
+      const url = `${uploadOrigin}${path}`;
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
     inspect: async (audio) => {
@@ -58,13 +64,18 @@ export const makeFakeAudioStore = (
     },
   };
 
+  const openSlotAt = (slot: Pick<UploadSlot, "url">) => {
+    const known = issued.get(slotPathOf(slot.url));
+    return known && known.expiresAt > clock.now() ? known : undefined;
+  };
+
   const receiveAs = (
     slot: Pick<UploadSlot, "url">,
     bytes: Uint8Array | undefined,
     sizeBytes: number,
   ): "stored" | "refused" => {
-    const known = issued.get(slot.url);
-    if (!known || known.expiresAt <= clock.now()) return "refused";
+    const known = openSlotAt(slot);
+    if (!known) return "refused";
     const container = containers.get(known.container);
     if (!container) return "refused";
     versionsWritten += 1;
@@ -75,7 +86,7 @@ export const makeFakeAudioStore = (
 
   return {
     ...store,
-    uploadOrigin,
+    isOpenSlot: (slot: Pick<UploadSlot, "url">) => openSlotAt(slot) !== undefined,
     receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array) => receiveAs(slot, audio.slice(), audio.byteLength),
     receiveOfSize: (slot: Pick<UploadSlot, "url">, sizeBytes: number) => receiveAs(slot, undefined, sizeBytes),
   };

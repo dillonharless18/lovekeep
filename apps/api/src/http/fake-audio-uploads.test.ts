@@ -1,4 +1,5 @@
 import { DEV_IDENTITY_TOKENS, MeetingView, UploadSlotView } from "@kin/shared";
+import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { composeWithFakes } from "../composition/fakes";
 import { buildServer } from "./server";
@@ -7,7 +8,7 @@ const origin = "http://192.0.2.10:3000";
 
 const signedInOnFakes = async () => {
   const composition = composeWithFakes({ audioUploadOrigin: origin });
-  const server = buildServer(composition, { fakeAudioUploads: composition.fakeAudioUploads });
+  const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
   const signedIn = await server.inject({
     method: "POST",
     url: "/sessions",
@@ -58,6 +59,24 @@ describe("the all-fakes server's audio uploads", () => {
       url: pathOf(slot.url).replace(/slot=\d+/, "slot=999"),
       headers: slot.headers,
       payload: Buffer.from([1, 2, 3]),
+    });
+
+    expect(put.statusCode).toBe(403);
+  });
+
+  it("refuses a slot it never handed out before reading any of the body", async () => {
+    const { server, slot } = await signedInOnFakes();
+    const unreadable = new Readable({
+      read() {
+        this.destroy(new Error("The body was read"));
+      },
+    });
+
+    const put = await server.inject({
+      method: "PUT",
+      url: pathOf(slot.url).replace(/slot=\d+/, "slot=999"),
+      headers: { ...slot.headers, "content-type": "audio/mp4" },
+      payload: unreadable,
     });
 
     expect(put.statusCode).toBe(403);
