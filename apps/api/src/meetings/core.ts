@@ -36,7 +36,8 @@ const A_DAY_MS = 24 * 60 * 60_000;
 
 export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
 
-const beyondTheDailyLimit = (meetingsStartedInADay: number) => meetingsStartedInADay > MAX_MEETINGS_PER_DAY;
+const beyondTheDailyLimit = (meetingsInADayCountingThisOne: number) =>
+  meetingsInADayCountingThisOne > MAX_MEETINGS_PER_DAY;
 
 export type MeetingStart =
   | { readonly kind: "start"; readonly meeting: Meeting }
@@ -45,13 +46,15 @@ export type MeetingStart =
 
 export const startUnscheduledMeeting = (input: {
   readonly inProgress: Meeting | undefined;
-  readonly meetingsStartedInADay: number;
+  readonly otherMeetingsStartedInADay: number;
   readonly id: MeetingId;
   readonly householdId: HouseholdId;
   readonly now: Date;
 }): MeetingStart => {
   if (input.inProgress) return { kind: "join", meeting: input.inProgress };
-  if (beyondTheDailyLimit(input.meetingsStartedInADay + 1)) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (beyondTheDailyLimit(input.otherMeetingsStartedInADay + 1)) {
+    return { kind: "refused", reason: "too-many-meetings-today" };
+  }
   return {
     kind: "start",
     meeting: { id: input.id, householdId: input.householdId, status: "in-progress", startedAt: input.now },
@@ -97,14 +100,14 @@ export type UploadSlotDecision =
 export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
-  readonly meetingsStartedInADay: number;
+  readonly meetingsInADayCountingThisOne: number;
   readonly now: Date;
 }): UploadSlotDecision => {
-  const { meeting, member, meetingsStartedInADay, now } = input;
+  const { meeting, member, meetingsInADayCountingThisOne, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
-  if (beyondTheDailyLimit(meetingsStartedInADay)) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (beyondTheDailyLimit(meetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 

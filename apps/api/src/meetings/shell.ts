@@ -69,7 +69,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     const now = clock.now();
     return startUnscheduledMeeting({
       inProgress: await meetingsRepository.inProgressFor(household.id),
-      meetingsStartedInADay: await meetingsRepository.countStartedSince(household.id, dailyMeetingsWindowStart(now)),
+      otherMeetingsStartedInADay: await meetingsRepository.countStartedSince(household.id, dailyMeetingsWindowStart(now)),
       id: idGenerator.newMeetingId(),
       householdId: household.id,
       now,
@@ -151,11 +151,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const { meeting, member } = loaded.value;
 
       const now = clock.now();
-      const meetingsStartedInADay = await meetingsRepository.countStartedSince(
+      const meetingsInADayCountingThisOne = await meetingsRepository.countStartedSince(
         meeting.householdId,
         dailyMeetingsWindowStart(now),
       );
-      const decision = decideUploadSlot({ meeting, member, meetingsStartedInADay, now });
+      const decision = decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, now });
       if (decision.kind === "refused") return err(decision.reason);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
