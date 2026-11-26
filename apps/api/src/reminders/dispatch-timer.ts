@@ -1,9 +1,8 @@
+import { errorNameOf } from "../logging/error-name";
 import { countsOf, didAnything } from "./core";
 import type { Reminders } from "./shell";
 
 export const DISPATCH_INTERVAL_MS = 60_000;
-
-const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
 
 export type DispatchOptions = {
   readonly scheduleBeforeEachDispatch?: () => Promise<void>;
@@ -16,19 +15,19 @@ export const startDispatchingReminders = (reminders: Reminders, options: Dispatc
     try {
       await options.scheduleBeforeEachDispatch?.();
     } catch (error) {
-      console.error(`Scheduling reminders failed: ${nameOf(error)}`);
+      console.error(`Scheduling reminders failed: ${errorNameOf(error)}`);
     }
     try {
       const report = await reminders.dispatchDue(stopping.signal);
       if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);
     } catch (error) {
-      console.error(`Reminder dispatch failed: ${nameOf(error)}`);
+      console.error(`Reminder dispatch failed: ${errorNameOf(error)}`);
     }
     if (stopping.signal.aborted) return;
     try {
       await reminders.checkDeliveries(stopping.signal);
     } catch (error) {
-      console.error(`Push receipt check failed: ${nameOf(error)}`);
+      console.error(`Push receipt check failed: ${errorNameOf(error)}`);
     }
   };
   const timer = setInterval(() => {

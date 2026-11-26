@@ -16,6 +16,7 @@ import {
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";
+import { errorNameOf } from "../logging/error-name";
 import type { Reminders } from "../reminders/shell";
 import type { Identity } from "../sessions/core";
 import {
@@ -42,14 +43,10 @@ export type SchedulingDeps = {
   readonly clock: Clock;
 };
 
-const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
-
 const errorCodeOf = (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
     ? error.code
-    : error instanceof Error
-      ? error.name
-      : "unknown";
+    : errorNameOf(error);
 
 export const makeScheduling = (deps: SchedulingDeps) => {
   const { householdsRepository, meetingSchedulesRepository, calendarInviteSender, inviteSendLedger, reminders, clock } =
@@ -159,7 +156,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
           const reminded = await remindBeforeNextMeeting(household, schedule.recurrence, clock.now());
           if (!reminded.ok) console.log(`Pre-meeting reminder not scheduled: household ${householdId} is gone`);
         } catch (error) {
-          console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${nameOf(error)}`);
+          console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${errorNameOf(error)}`);
         }
       }
     },
