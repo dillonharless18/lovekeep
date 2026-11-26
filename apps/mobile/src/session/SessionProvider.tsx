@@ -63,7 +63,7 @@ type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHousehol
 const SessionContext = createContext<Session | undefined>(undefined);
 
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, signInWith, sessionStore, exportSharer, pushRegistration } = useDeps();
+  const { api, signInWith, sessionStore, exportSharer, pushRegistration, recordingLeftovers } = useDeps();
   const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
   const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
@@ -78,8 +78,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return;
         case "sign-out":
           await sessionStore.clear();
-          // No export of this Household's data stays on the phone.
+          // No export or recording of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
+          await recordingLeftovers.clearLeftovers();
           setState({ status: "signed-out" });
           return;
         case "check": {
@@ -91,7 +92,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return;
       }
     },
-    [api, exportSharer, sessionStore],
+    [api, exportSharer, recordingLeftovers, sessionStore],
   );
 
   useEffect(() => {
