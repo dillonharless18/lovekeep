@@ -70,7 +70,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const audioByMeeting = new Map<MeetingId, number>();
   const meetingsStartedInADay = (identity: IdentityToken) =>
     meetingsOf(identity).filter(
-      (meeting) => new Date(meeting.startedAt).getTime() > now().getTime() - A_DAY_MS,
+      (meeting) => new Date(meeting.startedAt).getTime() >= now().getTime() - A_DAY_MS,
     ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
