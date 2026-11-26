@@ -100,6 +100,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [apply, sessionStore]);
 
   useEffect(() => {
+    recordingLeftovers.clearLeftovers();
+  }, [recordingLeftovers]);
+
+  useEffect(() => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
     if (!sessionToken) return;
     deviceRegistrationTriedFor.current = sessionToken;

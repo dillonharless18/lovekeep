@@ -44,9 +44,9 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
   return useMemo(
     () => ({
       start: async () => {
-        const permission = await requestRecordingPermissionsAsync();
-        if (!permission.granted) return err("microphone-denied");
         try {
+          const permission = await requestRecordingPermissionsAsync();
+          if (!permission.granted) return err("microphone-denied");
           await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           recorder.record();
@@ -59,10 +59,11 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         if (!recorder.isRecording) return err("unavailable");
         try {
           await recorder.stop();
-          await setAudioModeAsync({ allowsRecording: false });
           return recorder.uri ? ok({ uri: recorder.uri, sizeBytes: new File(recorder.uri).size }) : err("unavailable");
         } catch {
           return err("unavailable");
+        } finally {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
         }
       },
       discard: async ({ uri }) => removeQuietly(new File(uri)),

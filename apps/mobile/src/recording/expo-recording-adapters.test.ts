@@ -49,6 +49,22 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.inRecordingMode()).toBe(false);
   });
 
+  it("reads a permission request that throws as unavailable, and records nothing", async () => {
+    standIn.failPermissionRequests();
+
+    expect(await (await recorder()).start()).toEqual({ ok: false, error: "unavailable" });
+    expect(standIn.isRecording()).toBe(false);
+  });
+
+  it("leaves the recording audio mode even when the recorder can't stop", async () => {
+    const audio = await recorder();
+    await audio.start();
+    standIn.failStops();
+
+    expect(await audio.stop()).toEqual({ ok: false, error: "unavailable" });
+    expect(standIn.inRecordingMode()).toBe(false);
+  });
+
   it("doesn't record when the microphone is refused", async () => {
     standIn.denyMicrophone();
 

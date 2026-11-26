@@ -1,3 +1,5 @@
+// Expo loads this config as plain ESM, which can't resolve @kin/shared's extensionless imports.
+import { translations } from "../../packages/shared/src/i18n.ts";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
@@ -10,12 +12,29 @@ const googlePlugins = (): NonNullable<ExpoConfig["plugins"]> => {
   return [["@react-native-google-signin/google-signin", { iosUrlScheme }]];
 };
 
+// The microphone purpose string comes from the catalog: iOS shows Info.plist's in
+// the default language, and each language's InfoPlist.strings in its own.
+const audioPlugin = (): NonNullable<ExpoConfig["plugins"]>[number] => [
+  "expo-audio",
+  {
+    microphonePermission: translations.en.permissions.microphone,
+    enableBackgroundPlayback: false,
+    enableBackgroundRecording: false,
+  },
+];
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   if (!config.name || !config.slug) throw new Error("app.json must set name and slug");
   return {
     ...config,
     name: config.name,
     slug: config.slug,
-    plugins: [...(config.plugins ?? []), ...googlePlugins()],
+    plugins: [...(config.plugins ?? []), audioPlugin(), ...googlePlugins()],
+    locales: Object.fromEntries(
+      Object.entries(translations).map(([language, strings]) => [
+        language,
+        { ios: { NSMicrophoneUsageDescription: strings.permissions.microphone } },
+      ]),
+    ),
   };
 };

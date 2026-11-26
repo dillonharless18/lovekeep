@@ -332,6 +332,18 @@ describe("a partner's data", () => {
     expect(exportSharer.leftovers()).toEqual([]);
   });
 
+  it("clears a recording an earlier run left on the phone when the app starts", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const audioRecorder = makeFakeAudioRecorder();
+    await audioRecorder.start();
+    await audioRecorder.stop();
+
+    await renderApp({ api, sessionStore, audioRecorder });
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
   it("leaves no recording on the phone once deleted", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const audioRecorder = makeFakeAudioRecorder();

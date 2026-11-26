@@ -12,6 +12,8 @@ let uploadAnswer: number | Error = 201;
 let recordingMode = false;
 let nextRecordingBytes = 0;
 let recordingsMade = 0;
+let permissionFailure: Error | undefined;
+let stopFailure: Error | undefined;
 
 const CACHE = "file:///cache/";
 
@@ -84,6 +86,7 @@ const recorder = {
   },
   stop: async () => {
     if (!recorder.isRecording) throw new Error("Not recording");
+    if (stopFailure) throw stopFailure;
     recorder.isRecording = false;
     recordingsMade += 1;
     recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
@@ -96,7 +99,10 @@ export const fileSystem = { Directory, File, Paths: { cache: { uri: CACHE } }, U
 export const audio = {
   AudioQuality: { MEDIUM: 64 },
   IOSOutputFormat: { MPEG4AAC: "aac " },
-  requestRecordingPermissionsAsync: async () => ({ granted: microphoneGranted }),
+  requestRecordingPermissionsAsync: async () => {
+    if (permissionFailure) throw permissionFailure;
+    return { granted: microphoneGranted };
+  },
   setAudioModeAsync: async (mode: { readonly allowsRecording?: boolean }) => {
     recordingMode = mode.allowsRecording ?? recordingMode;
   },
@@ -113,6 +119,14 @@ export const standIn = {
     nextRecordingBytes = 0;
     recorder.uri = null;
     recorder.isRecording = false;
+    permissionFailure = undefined;
+    stopFailure = undefined;
+  },
+  failPermissionRequests: () => {
+    permissionFailure = new Error("The permission request failed");
+  },
+  failStops: () => {
+    stopFailure = new Error("The recorder couldn't stop");
   },
   putFile: (uri: string, sizeBytes: number) => sizesByUri.set(uri, sizeBytes),
   filesOnDevice: () => [...sizesByUri.keys()],
