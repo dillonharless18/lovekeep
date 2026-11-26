@@ -60,9 +60,11 @@ describe("startDispatchingReminders", () => {
     const { reminders, pushNotifier } = await setUp(dueAt);
     const startingSoon = { ...meetingSoon, body: "Your meeting starts soon." };
     const stop = startDispatchingReminders(reminders, {
-      scheduleBeforeEachDispatch: async () => {
-        await reminders.schedule(alexAndSam, { key: "starting-soon", for: { kind: "household" }, dueAt, notification: startingSoon });
-      },
+      scheduleBeforeEachDispatch: [
+        async () => {
+          await reminders.schedule(alexAndSam, { key: "starting-soon", for: { kind: "household" }, dueAt, notification: startingSoon });
+        },
+      ],
     });
 
     await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
@@ -71,18 +73,24 @@ describe("startDispatchingReminders", () => {
     await stop();
   });
 
-  it("still dispatches when scheduling fails first, logging only the error's name", async () => {
+  it("still runs the later passes and dispatches when a scheduling pass fails, logging only the error's name", async () => {
     const { reminders, pushNotifier } = await setUp(dueAt);
+    const startingSoon = { ...meetingSoon, body: "Your meeting starts soon." };
     const stop = startDispatchingReminders(reminders, {
-      scheduleBeforeEachDispatch: async () => {
-        throw new TypeError("connection to Postgres lost: kin-db.internal");
-      },
+      scheduleBeforeEachDispatch: [
+        async () => {
+          throw new TypeError("connection to Postgres lost: kin-db.internal");
+        },
+        async () => {
+          await reminders.schedule(alexAndSam, { key: "starting-soon", for: { kind: "household" }, dueAt, notification: startingSoon });
+        },
+      ],
     });
 
     await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
 
     expect(vi.mocked(console.error).mock.calls).toEqual([["Scheduling reminders failed: TypeError"]]);
-    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(samId)).toEqual(expect.arrayContaining([meetingSoon, startingSoon]));
     await stop();
   });
 

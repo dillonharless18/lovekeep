@@ -1,4 +1,4 @@
-import { err, ImportantDateView, ok } from "@kin/shared";
+import { err, HouseholdId, ImportantDateView, ok } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import type { ImportantDate, ImportantDateWriteOutcome } from "./core";
@@ -90,5 +90,10 @@ export const makePostgresImportantDatesRepository = (
 
   deleteHouseholdImportantDates: async (householdId) => {
     await db.deleteFrom("important_dates").where("household_id", "=", householdId).execute();
+  },
+
+  householdsHoldingImportantDates: async () => {
+    const rows = await db.selectFrom("important_dates").select("household_id").distinct().execute();
+    return rows.map((row) => HouseholdId.parse(row.household_id));
   },
 });

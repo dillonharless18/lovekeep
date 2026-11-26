@@ -1,11 +1,13 @@
 import { ImportantDateId, MAX_IMPORTANT_DATES, type NewImportantDate, type TimeZone } from "@kin/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { DISPATCH_INTERVAL_MS, startDispatchingReminders } from "../reminders/dispatch-timer";
 import { makeReminders } from "../reminders/shell";
 import {
   alexAndSam as alexAndUnlinkedSam,
@@ -42,7 +44,11 @@ const onMomsBirthday = new Date("2027-03-03T14:00:00.000Z");
 const momsBirthdayComingUp = { title: "Mom", body: "Birthday in 2 weeks, on Wednesday, March 3." };
 const momsBirthdayToday = { title: "Mom", body: "Birthday today." };
 
-const makeTestImportantDates = () => {
+const makeTestImportantDates = (
+  findingHouseholds: (
+    households: ReturnType<typeof makeFakeHouseholdsRepository>,
+  ) => Pick<HouseholdsRepository, "findByIdentity" | "findById"> = (households) => households,
+) => {
   const clock = makeFakeClock(now);
   const idGenerator = makeFakeIdGenerator();
   const importantDatesRepository = makeFakeImportantDatesRepository();
@@ -51,7 +57,7 @@ const makeTestImportantDates = () => {
   const pushNotifier = makeFakePushNotifier({ clock });
   const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator, clock });
   const importantDates = makeImportantDates({
-    households,
+    households: findingHouseholds(households),
     importantDatesRepository,
     reminders,
     idGenerator,
@@ -86,6 +92,8 @@ const makeTestImportantDates = () => {
 
   return {
     importantDates,
+    reminders,
+    clock,
     households,
     importantDatesRepository,
     remindersRepository,
@@ -413,5 +421,163 @@ describe("ImportantDate reminders", () => {
 
     expect(pushNotifier.inboxOf(alexId)).toEqual([]);
     expect(pushNotifier.inboxOf(jordanId)).toEqual([momsBirthdayComingUp]);
+  });
+});
+
+describe("topUpReminders", () => {
+  const threeYearsOn = new Date("2029-11-20T09:30:00.000Z");
+  const anHourLater = new Date("2029-11-20T10:30:00.000Z");
+  const aDayLater = new Date("2029-11-21T09:30:00.000Z");
+  const dueTimesOf = async (pending: Promise<readonly { readonly dueAt: string }[]>) =>
+    (await pending).map(({ dueAt }) => dueAt);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a date added three years ago reminded for its next two occurrences", async () => {
+    const { importantDates, add, dispatchAt, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await dispatchAt(threeYearsOn);
+
+    await importantDates.topUpReminders();
+
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([
+      { dueAt: "2030-02-17T14:00:00.000Z", body: "Birthday in 2 weeks, on Sunday, March 3." },
+      { dueAt: "2030-03-03T14:00:00.000Z", body: momsBirthdayToday.body },
+      { dueAt: "2031-02-17T14:00:00.000Z", body: "Birthday in 2 weeks, on Monday, March 3." },
+      { dueAt: "2031-03-03T14:00:00.000Z", body: momsBirthdayToday.body },
+    ]);
+  });
+
+  it("sends each reminder once, however often it runs", async () => {
+    const { importantDates, add, clock, dispatchAt, pushNotifier } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+
+    for (const day of ["2027-02-16", "2027-02-17", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"]) {
+      for (const time of ["13:00", "14:00", "15:00"]) {
+        clock.set(new Date(`${day}T${time}:00.000Z`));
+        await importantDates.topUpReminders();
+        await dispatchAt(new Date(`${day}T${time}:30.000Z`));
+      }
+    }
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([momsBirthdayComingUp, momsBirthdayToday]);
+  });
+
+  it("sweeps at most once a day", async () => {
+    const { importantDates, importantDatesRepository, clock, pendingRemindersOf } = makeTestImportantDates();
+    clock.set(threeYearsOn);
+    await importantDates.topUpReminders();
+    await importantDatesRepository.add(alexAndSam.id, {
+      importantDate: { ...momsBirthday, id: missingId, addedAt: threeYearsOn },
+      householdHoldsAtMost: MAX_IMPORTANT_DATES,
+    });
+
+    clock.set(anHourLater);
+    await importantDates.topUpReminders();
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([]);
+
+    clock.set(aDayLater);
+    await importantDates.topUpReminders();
+    expect(await pendingRemindersOf(alexAndSam)).toHaveLength(4);
+  });
+
+  it("moves reminders left at another zone's 9:00 to the Household's own", async () => {
+    const { importantDates, households, add, clock, pendingRemindersOf } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await households.setTimeZone(alexAndSam.id, "Europe/Berlin");
+
+    clock.set(new Date("2026-11-20T10:30:00.000Z"));
+    await importantDates.topUpReminders();
+
+    expect(await dueTimesOf(pendingRemindersOf(alexAndSam))).toEqual([
+      "2027-02-17T08:00:00.000Z",
+      "2027-03-03T08:00:00.000Z",
+      "2028-02-18T08:00:00.000Z",
+      "2028-03-03T08:00:00.000Z",
+    ]);
+  });
+
+  it("still tops up the other Households when one can't be read, and logs only its id and the error's name", async () => {
+    const { importantDates, add, dispatchAt, pendingRemindersOf } = makeTestImportantDates((households) => ({
+      ...households,
+      findById: async (householdId) => {
+        if (householdId === alexAndSam.id) throw new RangeError("Invalid time zone: Mars/Olympus_Mons");
+        return households.findById(householdId);
+      },
+    }));
+    await add(alex, momsBirthday);
+    await add(jordan, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    // Spy: the log line is the only trace a skipped Household leaves.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await importantDates.topUpReminders();
+
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([]);
+    expect(await pendingRemindersOf(jordanAndRiley)).toHaveLength(4);
+    expect(logged.mock.calls).toEqual([
+      [`ImportantDate reminders not topped up: household ${alexAndSam.id}, RangeError`],
+    ]);
+  });
+
+  it("passes over a Household that is gone", async () => {
+    const { importantDates, households, add, remindersRepository, dispatchAt, pendingRemindersOf } =
+      makeTestImportantDates();
+    await add(alex, momsBirthday);
+    await add(jordan, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    await remindersRepository.deleteFor(alexAndSam.id);
+    await households.deleteHousehold(alexAndSam.id);
+    // Spy: the log line is the only trace a skipped Household leaves.
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await importantDates.topUpReminders();
+
+    expect(await pendingRemindersOf(alexAndSam)).toEqual([]);
+    expect(await pendingRemindersOf(jordanAndRiley)).toHaveLength(4);
+    expect(logged.mock.calls).toEqual([
+      [`ImportantDate reminders not topped up: household ${alexAndSam.id} not found or not set up`],
+    ]);
+  });
+
+  it("runs from the dispatch timer, so a date nobody edits is reminded year after year", async () => {
+    vi.useFakeTimers();
+    // Spy: the timer reports each dispatch in the log, which stays out of the test output.
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { importantDates, reminders, add, clock, pushNotifier } = makeTestImportantDates();
+    await add(alex, momsBirthday);
+    const stop = startDispatchingReminders(reminders, { scheduleBeforeEachDispatch: [importantDates.topUpReminders] });
+
+    for (const year of [2027, 2028, 2029, 2030]) {
+      clock.set(new Date(`${year}-03-03T14:00:30.000Z`));
+      await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
+    }
+    await stop();
+    vi.useRealTimers();
+
+    expect(pushNotifier.inboxOf(samId).filter(({ body }) => body === momsBirthdayToday.body)).toHaveLength(4);
+  });
+
+  it("reschedules a date edited during the sweep from what was stored", async () => {
+    const { importantDates, add, remindersRepository, dispatchAt, pendingRemindersOf } = makeTestImportantDates();
+    const mom = await add(alex, momsBirthday);
+    await dispatchAt(threeYearsOn);
+    let letTheSweepSave = () => {};
+    remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheSweepSave = resolve)));
+
+    const sweeping = importantDates.topUpReminders();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
+    letTheSweepSave();
+    await sweeping;
+
+    expect(await dueTimesOf(pendingRemindersOf(alexAndSam))).toEqual([
+      "2030-03-20T13:00:00.000Z",
+      "2030-04-03T13:00:00.000Z",
+      "2031-03-20T13:00:00.000Z",
+      "2031-04-03T13:00:00.000Z",
+    ]);
   });
 });

@@ -183,6 +183,17 @@ export const describeImportantDatesRepository = (
       expect(await repository.importantDatesOf(alexAndSam.id)).toHaveLength(2);
     });
 
+    it("names each Household holding a date once, and none whose dates are all gone", async () => {
+      const repository = await withImportantDates(
+        [alexAndSam, momsBirthday],
+        [alexAndSam, wedding],
+        [jordanAndRiley, jordansMovingDay],
+      );
+      await repository.remove(jordanAndRiley.id, jordansMovingDay.id);
+
+      expect(await repository.householdsHoldingImportantDates()).toEqual([alexAndSam.id]);
+    });
+
     it("deletes every date of a Household, leaving other Households' alone, and again without complaint", async () => {
       const repository = await withImportantDates(
         [alexAndSam, momsBirthday],

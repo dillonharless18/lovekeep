@@ -17,7 +17,10 @@ const server = buildServer(
 );
 await server.listen({ host: config.host, port: config.port });
 const stopDispatching = startDispatchingReminders(composition.reminders, {
-  scheduleBeforeEachDispatch: composition.scheduling.remindBeforeNextMeetings,
+  scheduleBeforeEachDispatch: [
+    composition.scheduling.remindBeforeNextMeetings,
+    composition.importantDates.topUpReminders,
+  ],
 });
 process.once("SIGTERM", async () => {
   await Promise.race([
