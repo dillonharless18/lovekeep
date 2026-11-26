@@ -2,6 +2,7 @@ import { MeetingId, type MeetingView } from "@kin/shared";
 import {
   afterStartChecked,
   afterStartOnceLeft,
+  afterStopFailed,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
@@ -97,6 +98,16 @@ describe("afterStartOnceLeft", () => {
   it("stops and removes a recording that started after the screen went, and has nothing to do for one that didn't", () => {
     expect(afterStartOnceLeft({ ok: true, value: undefined })).toBe("stop-and-discard");
     expect(afterStartOnceLeft({ ok: false, error: "microphone-denied" })).toBe("nothing-held");
+  });
+});
+
+describe("afterStopFailed", () => {
+  it("clears what a failed stop left, and says so only while the screen is still there", () => {
+    expect(afterStopFailed("unavailable", "on-screen")).toEqual({
+      clearLeftovers: true,
+      show: { kind: "ready", notice: "record.cantRecord" },
+    });
+    expect(afterStopFailed("unavailable", "left")).toEqual({ clearLeftovers: true, show: undefined });
   });
 });
 
