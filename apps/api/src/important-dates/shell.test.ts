@@ -659,4 +659,52 @@ describe("topUpReminders", () => {
     expect(await pendingRemindersOf(alexAndSam)).toHaveLength(4);
     expect(await pendingRemindersOf(jordanAndRiley)).toEqual([]);
   });
+
+  describe("re-reading the Household after an edit during the sweep", () => {
+    const sweepingAroundAnEdit = async (reread: () => Promise<Household | undefined>) => {
+      let readsOfAlexAndSam = 0;
+      const test = makeTestImportantDates((households) => ({
+        ...households,
+        findById: async (householdId) => {
+          if (householdId === alexAndSam.id && readsOfAlexAndSam++ > 0) return reread();
+          return households.findById(householdId);
+        },
+      }));
+      const mom = await test.add(alex, momsBirthday);
+      await test.dispatchAt(threeYearsOn);
+      let letTheSweepSave = () => {};
+      test.remindersRepository.nextSaveWaitsFor(new Promise<void>((resolve) => (letTheSweepSave = resolve)));
+
+      const sweeping = test.importantDates.topUpReminders();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await test.importantDates.editImportantDateFor(sam, mom.id, { ...momsBirthday, month: 4 });
+      letTheSweepSave();
+      await sweeping;
+      return dueTimesOf(test.pendingRemindersOf(alexAndSam));
+    };
+    const fromWhatWasStored = [
+      "2030-03-20T13:00:00.000Z",
+      "2030-04-03T13:00:00.000Z",
+      "2031-03-20T13:00:00.000Z",
+      "2031-04-03T13:00:00.000Z",
+    ];
+
+    it("still reschedules from what was stored when the Household is no longer found", async () => {
+      expect(await sweepingAroundAnEdit(async () => undefined)).toEqual(fromWhatWasStored);
+    });
+
+    it("still reschedules from what was stored when the re-read fails", async () => {
+      // Spy: the log line is the only trace the failed re-read leaves.
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      expect(
+        await sweepingAroundAnEdit(async () => {
+          throw new TypeError("connection to Postgres lost: kin-db.internal");
+        }),
+      ).toEqual(fromWhatWasStored);
+      expect(logged.mock.calls).toEqual([
+        [`ImportantDate reminders not topped up: household ${alexAndSam.id}, TypeError`],
+      ]);
+    });
+  });
 });

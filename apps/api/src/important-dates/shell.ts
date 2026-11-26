@@ -90,14 +90,24 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     }
   };
 
-  const scheduleThenRedo = async (household: Household, planned: PendingPlanner): Promise<void> => {
+  const followZoneChangedThenRedo = async (household: Household, importantDates: readonly ImportantDate[]) => {
+    let current = household;
+    try {
+      current = (await deps.households.findById(household.id)) ?? household;
+      if (current.timeZone !== household.timeZone) {
+        await schedulePlanned(current, importantDates, remindersFollowingZone);
+      }
+    } finally {
+      await redoRemindersOfDatesChanged(current, importantDates);
+    }
+  };
+
+  const scheduleThenRedo = async (household: Household, planned: PendingPlanner) => {
     const importantDates = await repository.importantDatesOf(household.id);
     try {
       await schedulePlanned(household, importantDates, planned);
     } finally {
-      const current = (await deps.households.findById(household.id)) ?? household;
-      if (current.timeZone !== household.timeZone) await scheduleThenRedo(current, remindersFollowingZone);
-      await redoRemindersOfDatesChanged(current, importantDates);
+      await followZoneChangedThenRedo(household, importantDates);
     }
   };
 
