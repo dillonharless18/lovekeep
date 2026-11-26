@@ -21,6 +21,7 @@ import {
 import {
   afterStartChecked,
   afterStartOnceLeft,
+  afterStopFailed,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
@@ -203,8 +204,9 @@ export const RecordScreen = () => {
     setStage({ kind: "stopping", startedAt });
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
-    await recorder.clearLeftovers();
-    if (!left.current) setStage(stageAfterRecorderFailed(stopped.error));
+    const failed = afterStopFailed(stopped.error, left.current ? "left" : "on-screen");
+    if (failed.clearLeftovers) await recorder.clearLeftovers();
+    if (failed.show) setStage(failed.show);
   };
 
   const discard = async (recording: Recording) => {
