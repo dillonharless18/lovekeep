@@ -8,15 +8,13 @@ import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
 import { ui } from "../ui/styles";
-import { afterMeetingLoaded, afterMeetingStarted, type MeetingStartShown } from "./core";
+import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown, type MeetingStartShown } from "./core";
 
 const openConsent = (meetingId: MeetingId) =>
   router.push({ pathname: "/consent", params: { meeting: meetingId } });
 const openRecorder = (meetingId: MeetingId) =>
   router.push({ pathname: "/record", params: { meeting: meetingId } });
 
-const meetingIdShown = (shown: MeetingStartShown | undefined) =>
-  shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
 
 export const HomeScreen = () => {
   const { t } = useTranslation();

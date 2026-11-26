@@ -15,6 +15,9 @@ const meetingShown = (meeting: MeetingView): MeetingStartShown => {
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
+export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined =>
+  shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+
 export const afterMeetingLoaded = (result: Result<MeetingView, GetMeetingError>): MeetingStartShown | undefined =>
   result.ok ? meetingShown(result.value) : undefined;
 

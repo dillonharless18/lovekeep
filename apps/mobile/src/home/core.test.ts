@@ -1,5 +1,5 @@
 import { err, MeetingId, MemberId, ok, type MeetingView } from "@kin/shared";
-import { afterMeetingLoaded, afterMeetingStarted } from "./core";
+import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown } from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -43,5 +43,14 @@ describe("afterMeetingLoaded", () => {
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
     expect(afterMeetingLoaded(err(error))).toBeUndefined();
+  });
+});
+
+describe("meetingIdShown", () => {
+  it("names the Meeting home shows while it can still change, and none once it's uploaded or nothing is shown", () => {
+    expect(meetingIdShown({ kind: "needs-consent", meetingId: meeting.id })).toBe(meeting.id);
+    expect(meetingIdShown({ kind: "started", meetingId: meeting.id })).toBe(meeting.id);
+    expect(meetingIdShown({ kind: "uploaded" })).toBeUndefined();
+    expect(meetingIdShown(undefined)).toBeUndefined();
   });
 });
