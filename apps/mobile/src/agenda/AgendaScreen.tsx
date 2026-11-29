@@ -1,6 +1,7 @@
 import { UPCOMING_IMPORTANT_DATES_DAYS } from "@kin/shared";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useHousehold } from "../session/SessionProvider";
 import { ui } from "../ui/styles";
 import { AgendaSections, useAgenda } from "./AgendaSections";
@@ -15,37 +16,43 @@ export const AgendaScreen = () => {
 
   if (loaded.kind === "unreachable") {
     return (
-      <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
-        <Text accessibilityRole="header" style={ui.title}>
-          {t("agenda.title")}
-        </Text>
-        <Text style={ui.body}>{t("common.unreachable")}</Text>
-        <Pressable accessibilityRole="button" onPress={load} style={ui.button}>
-          <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
-        </Pressable>
-      </ScrollView>
+      <SafeAreaView style={ui.screen}>
+        <ScrollView contentContainerStyle={ui.content}>
+          <Text accessibilityRole="header" style={ui.title}>
+            {t("agenda.title")}
+          </Text>
+          <Text style={ui.body}>{t("common.unreachable")}</Text>
+          <Pressable accessibilityRole="button" onPress={load} style={ui.button}>
+            <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
   const comingUp = importantDatesComingUp(loaded.agenda);
 
   return (
-    <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
-      <Text accessibilityRole="header" style={ui.title}>
-        {t(agendaTitle(loaded.agenda))}
-      </Text>
-      <AgendaSections agenda={loaded.agenda} />
+    <SafeAreaView style={ui.screen}>
+      <ScrollView contentContainerStyle={ui.content}>
+        <Text accessibilityRole="header" style={ui.title}>
+          {t(agendaTitle(loaded.agenda))}
+        </Text>
+        <AgendaSections agenda={loaded.agenda} />
 
-      <Text accessibilityRole="header" style={ui.heading}>
-        {t("agenda.importantDates")}
-      </Text>
-      {comingUp.length === 0 && <Text style={ui.hint}>{t("agenda.noImportantDates", { days: UPCOMING_IMPORTANT_DATES_DAYS })}</Text>}
-      {comingUp.map((upcoming) => (
-        <View key={upcoming.importantDate.id} style={ui.listRow}>
-          <Text style={ui.body}>{upcoming.importantDate.title}</Text>
-          <Text style={ui.hint}>{whenItComesUp(upcoming, language, t)}</Text>
-        </View>
-      ))}
-    </ScrollView>
+        <Text accessibilityRole="header" style={ui.heading}>
+          {t("agenda.importantDates")}
+        </Text>
+        {comingUp.length === 0 && (
+          <Text style={ui.hint}>{t("agenda.noImportantDates", { days: UPCOMING_IMPORTANT_DATES_DAYS })}</Text>
+        )}
+        {comingUp.map((upcoming) => (
+          <View key={upcoming.importantDate.id} style={ui.listRow}>
+            <Text style={ui.body}>{upcoming.importantDate.title}</Text>
+            <Text style={ui.hint}>{whenItComesUp(upcoming, language, t)}</Text>
+          </View>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
   );
 };

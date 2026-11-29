@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 import { ui } from "../ui/styles";
@@ -222,100 +223,102 @@ export const MeetingScheduleScreen = () => {
   if (loaded.kind === "loading") return null;
 
   return (
-    <ScrollView style={ui.screen} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={ui.title}>
-        {t("schedule.title")}
-      </Text>
-
-      {loaded.kind === "unreachable" ? (
-        <>
-          <Text style={ui.body}>{t("common.unreachable")}</Text>
-          <Pressable accessibilityRole="button" onPress={load} style={ui.button}>
-            <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
-          </Pressable>
-        </>
-      ) : !schedule || editing ? (
-        <>
-          {!schedule && <Text style={ui.body}>{t("schedule.intro")}</Text>}
-          <ScheduleForm
-            language={language}
-            initial={formValuesFor(schedule)}
-            saving={busy}
-            onSave={save}
-            {...(schedule ? { onCancel: () => setEditing(false) } : {})}
-          />
-        </>
-      ) : (
-        <>
-          <Text style={ui.heading}>{cadenceDescription(schedule, language, t)}</Text>
-          <Text style={ui.hint}>{t("schedule.timeZone", { timeZone: schedule.timeZone })}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setEditing(true)}>
-            <Text style={ui.link}>{t("schedule.change")}</Text>
-          </Pressable>
-
-          <Text accessibilityRole="header" style={ui.heading}>
-            {t("schedule.upcoming")}
-          </Text>
-          {schedule.upcoming.map((meeting) => {
-            const when = formatDateTime(new Date(meeting.startsAt), { language, timeZone: schedule.timeZone });
-            return (
-              <View key={meeting.occurrence} style={ui.listRow}>
-                <Text style={[ui.body, meeting.status === "skipped" && styles.skipped]}>{when}</Text>
-                {meeting.status !== "scheduled" && (
-                  <Text style={ui.hint}>{t(`schedule.${meeting.status}`)}</Text>
-                )}
-                {moving === meeting.occurrence ? (
-                  <MoveForm
-                    meeting={meeting}
-                    busy={busy}
-                    onMove={(date, time) => moveOne(meeting, date, time)}
-                    onCancel={() => setMoving(undefined)}
-                  />
-                ) : (
-                  <View style={styles.actions}>
-                    {meeting.status === "scheduled" ? (
-                      <>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t("schedule.skipLabel", { when })}
-                          disabled={busy}
-                          onPress={() => changeOne(meeting, { kind: "skip" })}
-                        >
-                          <Text style={ui.link}>{t("schedule.skip")}</Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t("schedule.moveLabel", { when })}
-                          disabled={busy}
-                          onPress={() => setMoving(meeting.occurrence)}
-                        >
-                          <Text style={ui.link}>{t("schedule.move")}</Text>
-                        </Pressable>
-                      </>
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t("schedule.putBackLabel", { when })}
-                        disabled={busy}
-                        onPress={() => changeOne(meeting, { kind: "as-scheduled" })}
-                      >
-                        <Text style={ui.link}>{t("schedule.putBack")}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </>
-      )}
-
-      {message && (
-        <Text accessibilityRole={message.problem ? "alert" : "text"} style={message.problem ? ui.error : ui.hint}>
-          {t(message.key)}
+    <SafeAreaView style={ui.screen}>
+      <ScrollView contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={ui.title}>
+          {t("schedule.title")}
         </Text>
-      )}
-    </ScrollView>
+
+        {loaded.kind === "unreachable" ? (
+          <>
+            <Text style={ui.body}>{t("common.unreachable")}</Text>
+            <Pressable accessibilityRole="button" onPress={load} style={ui.button}>
+              <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
+            </Pressable>
+          </>
+        ) : !schedule || editing ? (
+          <>
+            {!schedule && <Text style={ui.body}>{t("schedule.intro")}</Text>}
+            <ScheduleForm
+              language={language}
+              initial={formValuesFor(schedule)}
+              saving={busy}
+              onSave={save}
+              {...(schedule ? { onCancel: () => setEditing(false) } : {})}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={ui.heading}>{cadenceDescription(schedule, language, t)}</Text>
+            <Text style={ui.hint}>{t("schedule.timeZone", { timeZone: schedule.timeZone })}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setEditing(true)}>
+              <Text style={ui.link}>{t("schedule.change")}</Text>
+            </Pressable>
+
+            <Text accessibilityRole="header" style={ui.heading}>
+              {t("schedule.upcoming")}
+            </Text>
+            {schedule.upcoming.map((meeting) => {
+              const when = formatDateTime(new Date(meeting.startsAt), { language, timeZone: schedule.timeZone });
+              return (
+                <View key={meeting.occurrence} style={ui.listRow}>
+                  <Text style={[ui.body, meeting.status === "skipped" && styles.skipped]}>{when}</Text>
+                  {meeting.status !== "scheduled" && (
+                    <Text style={ui.hint}>{t(`schedule.${meeting.status}`)}</Text>
+                  )}
+                  {moving === meeting.occurrence ? (
+                    <MoveForm
+                      meeting={meeting}
+                      busy={busy}
+                      onMove={(date, time) => moveOne(meeting, date, time)}
+                      onCancel={() => setMoving(undefined)}
+                    />
+                  ) : (
+                    <View style={styles.actions}>
+                      {meeting.status === "scheduled" ? (
+                        <>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t("schedule.skipLabel", { when })}
+                            disabled={busy}
+                            onPress={() => changeOne(meeting, { kind: "skip" })}
+                          >
+                            <Text style={ui.link}>{t("schedule.skip")}</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t("schedule.moveLabel", { when })}
+                            disabled={busy}
+                            onPress={() => setMoving(meeting.occurrence)}
+                          >
+                            <Text style={ui.link}>{t("schedule.move")}</Text>
+                          </Pressable>
+                        </>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t("schedule.putBackLabel", { when })}
+                          disabled={busy}
+                          onPress={() => changeOne(meeting, { kind: "as-scheduled" })}
+                        >
+                          <Text style={ui.link}>{t("schedule.putBack")}</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </>
+        )}
+
+        {message && (
+          <Text accessibilityRole={message.problem ? "alert" : "text"} style={message.problem ? ui.error : ui.hint}>
+            {t(message.key)}
+          </Text>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 };
 
