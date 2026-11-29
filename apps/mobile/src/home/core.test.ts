@@ -1,5 +1,5 @@
 import { err, MeetingId, MemberId, ok, type MeetingView } from "@kin/shared";
-import { afterMeetingStarted } from "./core";
+import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown } from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -20,7 +20,11 @@ describe("afterMeetingStarted", () => {
       consent: { givenAt: "2026-11-01T09:31:00.000Z", recordingMemberId: alex.id, members: [alex] },
     };
 
-    expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started" });
+    expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started", meetingId: meeting.id });
+  });
+
+  it("says the Meeting is uploaded once it is", () => {
+    expect(afterMeetingStarted(ok({ ...meeting, status: "uploaded" }))).toEqual({ kind: "uploaded" });
   });
 
   it("says Kin couldn't be reached", () => {
@@ -29,5 +33,24 @@ describe("afterMeetingStarted", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(afterMeetingStarted(err(error))).toBeUndefined();
+  });
+});
+
+describe("afterMeetingLoaded", () => {
+  it("shows the Meeting as it is now", () => {
+    expect(afterMeetingLoaded(ok({ ...meeting, status: "uploaded" }))).toEqual({ kind: "uploaded" });
+  });
+
+  it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
+    expect(afterMeetingLoaded(err(error))).toBeUndefined();
+  });
+});
+
+describe("meetingIdShown", () => {
+  it("names the Meeting home shows while it can still change, and none once it's uploaded or nothing is shown", () => {
+    expect(meetingIdShown({ kind: "needs-consent", meetingId: meeting.id })).toBe(meeting.id);
+    expect(meetingIdShown({ kind: "started", meetingId: meeting.id })).toBe(meeting.id);
+    expect(meetingIdShown({ kind: "uploaded" })).toBeUndefined();
+    expect(meetingIdShown(undefined)).toBeUndefined();
   });
 });
