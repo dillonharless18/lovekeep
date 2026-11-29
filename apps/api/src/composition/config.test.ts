@@ -26,18 +26,40 @@ describe("readConfig", () => {
     expect(() => readConfig({})).toThrow(/KIN_ADAPTERS/);
   });
 
-  it("keeps the all-fakes API on this computer by default", () => {
+  it("keeps the all-fakes API on this computer by default, taking audio uploads there too", () => {
     expect(readConfig({ KIN_ADAPTERS: "fakes" })).toEqual({
       adapters: "fakes",
       host: "127.0.0.1",
       port: 3000,
+      audioUploadOrigin: "http://127.0.0.1:3000",
     });
   });
 
-  it("opens the all-fakes API to the local network only when asked, for a phone", () => {
-    expect(readConfig({ KIN_ADAPTERS: "fakes", KIN_LISTEN_ON_NETWORK: "1" })).toMatchObject({
-      host: "0.0.0.0",
-    });
+  it("opens the all-fakes API to the local network only when asked, for a phone, taking uploads at this computer's address", () => {
+    expect(
+      readConfig({ KIN_ADAPTERS: "fakes", KIN_LISTEN_ON_NETWORK: "1", PORT: "3001" }, { networkAddress: () => "192.168.1.20" }),
+    ).toMatchObject({ host: "0.0.0.0", audioUploadOrigin: "http://192.168.1.20:3001" });
+  });
+
+  it("takes the all-fakes API's audio uploads at the origin it's told", () => {
+    expect(
+      readConfig({ KIN_ADAPTERS: "fakes", KIN_FAKE_AUDIO_UPLOAD_ORIGIN: "http://kin-dev.local:3000" }),
+    ).toMatchObject({ audioUploadOrigin: "http://kin-dev.local:3000" });
+  });
+
+  it.each(["kin-dev.local", "ftp://kin-dev.local", "http://kin-dev.local:3000/uploads"])(
+    "refuses an audio upload origin of %s",
+    (origin) => {
+      expect(() => readConfig({ KIN_ADAPTERS: "fakes", KIN_FAKE_AUDIO_UPLOAD_ORIGIN: origin })).toThrow(
+        /KIN_FAKE_AUDIO_UPLOAD_ORIGIN/,
+      );
+    },
+  );
+
+  it("asks for the audio upload origin when this computer has no network address to offer a phone", () => {
+    expect(() =>
+      readConfig({ KIN_ADAPTERS: "fakes", KIN_LISTEN_ON_NETWORK: "1" }, { networkAddress: () => undefined }),
+    ).toThrow(/KIN_FAKE_AUDIO_UPLOAD_ORIGIN/);
   });
 
   it.each(["abc", "0", "70000", "8080.5"])("refuses a PORT of %s", (port) => {

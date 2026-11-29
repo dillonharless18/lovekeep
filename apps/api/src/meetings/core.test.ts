@@ -128,6 +128,12 @@ describe("decideUploadConfirmation", () => {
     });
   });
 
+  it("refuses empty audio as not uploaded", () => {
+    expect(
+      decideUploadConfirmation({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes: 0 } }),
+    ).toEqual({ kind: "refused", reason: "audio-not-uploaded" });
+  });
+
   it("answers a Meeting already uploaded as it is", () => {
     expect(
       decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),

@@ -34,7 +34,7 @@ import {
   type MeetingScheduleErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
-import Fastify, { type FastifyRequest } from "fastify";
+import Fastify, { type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
@@ -134,7 +134,7 @@ const ImportantDateParams = z.object({ id: ImportantDateId });
 
 export const buildServer = (
   deps: ServerDeps,
-  options: { readonly trustedProxies?: readonly string[] } = {},
+  options: { readonly trustedProxies?: readonly string[]; readonly extraRoutes?: FastifyPluginAsync | undefined } = {},
 ) => {
   const server = Fastify(
     options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
@@ -151,6 +151,8 @@ export const buildServer = (
     console.error(error);
     return reply.code(500).send({ error: "internal" });
   });
+
+  if (options.extraRoutes) server.register(options.extraRoutes);
 
   // Fastify applies the plugin's hooks only to routes registered after it.
   server.register(rateLimit, { global: false });
@@ -316,6 +318,15 @@ export const buildServer = (
       const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
+    });
+
+    signedIn.get("/meetings/:id", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.meetingFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(404).send({ error: result.error });
+      return MeetingView.parse(result.value);
     });
 
     signedIn.put("/meetings/:id/consent", async (request, reply) => {

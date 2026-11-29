@@ -109,6 +109,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       return ok(startedAs(afterConflict));
     },
 
+    meetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["get"]>> => {
+      const loaded = await loadMeeting(identity, meetingId);
+      return loaded.ok ? ok(toMeetingView(loaded.value.meeting)) : loaded;
+    },
+
     recordConsentFor: async (
       identity: Identity,
       meetingId: MeetingId,

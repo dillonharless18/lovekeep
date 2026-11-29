@@ -1,12 +1,13 @@
-import type {
-  ConsentView,
-  HouseholdId,
-  JsonValue,
-  MeetingId,
-  MeetingStatus,
-  MeetingView,
-  MemberId,
-  RecordingMemberError,
+import {
+  MAX_AUDIO_BYTES,
+  type ConsentView,
+  type HouseholdId,
+  type JsonValue,
+  type MeetingId,
+  type MeetingStatus,
+  type MeetingView,
+  type MemberId,
+  type RecordingMemberError,
 } from "@kin/shared";
 
 export type ConsentingMember = {
@@ -71,13 +72,6 @@ export const recordConsent = (input: {
 
 export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
 
-const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
-const RECORDING_BITS_PER_SECOND = 128_000;
-const CONTAINER_HEADROOM = 1.25;
-export const MAX_AUDIO_BYTES = Math.ceil(
-  ((LONGEST_MEETING_SECONDS * RECORDING_BITS_PER_SECOND) / 8) * CONTAINER_HEADROOM,
-);
-
 export const MAX_MEETINGS_PER_DAY = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
 
@@ -125,7 +119,7 @@ export const decideUploadConfirmation = (input: {
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.status !== "in-progress") return { kind: "already-uploaded" };
-  if (!stored) return { kind: "refused", reason: "audio-not-uploaded" };
+  if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   return {
     kind: "mark-uploaded",
