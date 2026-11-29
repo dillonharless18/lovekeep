@@ -12,6 +12,7 @@ import {
   SignInResponse,
   TopicInbox,
   TopicView,
+  UploadSlotView,
   type Result,
 } from "@kin/shared";
 import type { z } from "zod";
@@ -22,6 +23,8 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 // A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
 // 404; reading theirs as Kin's would end the session on a Household that remains.
 const KIN_NAMES_ITS_404 = [404];
+// Signing out on a stranger's 401 would delete the recording the phone still holds.
+const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
 
@@ -68,8 +71,9 @@ const request = async <T, E extends string>(
   init: RequestInit,
   schema: z.ZodType<T>,
   errorsByStatus: ErrorsByStatus<E>,
+  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
 ): Promise<Result<T, E | "unreachable">> => {
-  const sent = await send(url, init, errorsByStatus);
+  const sent = await send(url, init, errorsByStatus, statusesKinMustName);
   if (!sent.ok) return sent;
   try {
     const body = schema.safeParse(await sent.value.json());
@@ -223,6 +227,42 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       withoutBody("PUT", sessionToken),
       MeetingView,
       { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"], 409: "meeting-not-in-progress" },
+    ),
+
+  getMeeting: (sessionToken, meetingId) =>
+    request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}`, withSession(sessionToken), MeetingView, {
+      401: "signed-out",
+      404: ["household-not-set-up", "meeting-not-found"],
+    }),
+
+  requestUploadSlot: (sessionToken, meetingId) =>
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
+      withoutBody("POST", sessionToken),
+      UploadSlotView,
+      {
+        401: "signed-out",
+        403: "not-recording-member",
+        404: ["household-not-set-up", "meeting-not-found"],
+        409: ["consent-missing", "meeting-not-in-progress"],
+        429: "too-many-meetings-today",
+      },
+      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+    ),
+
+  confirmUpload: (sessionToken, meetingId) =>
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload`,
+      withoutBody("PUT", sessionToken),
+      MeetingView,
+      {
+        401: "signed-out",
+        403: "not-recording-member",
+        404: ["household-not-set-up", "meeting-not-found"],
+        409: ["audio-not-uploaded", "consent-missing"],
+        422: "audio-too-large",
+      },
+      KIN_NAMES_ITS_UPLOAD_REFUSALS,
     ),
 
   getAgenda: (sessionToken) =>

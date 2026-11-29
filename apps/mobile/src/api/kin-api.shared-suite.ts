@@ -11,6 +11,7 @@ import {
   TopicId,
   type HouseholdSetup,
   type IdentityProvider,
+  type UploadSlotView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
 
@@ -20,7 +21,10 @@ export type KinApiSubject = {
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
+  readonly uploadThrough: (slot: UploadSlotView, audio: Uint8Array) => Promise<"stored" | "refused">;
 };
+
+const someAudio = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
 
 const alexAndSam: HouseholdSetup = {
   yourName: "Alex",
@@ -426,6 +430,112 @@ export const describeKinApi = (
           error: "meeting-not-in-progress",
         });
       });
+
+      const consentedMeeting = async (sessionToken: string) => {
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+        await subject.api.recordConsent(sessionToken, started.value.id);
+        return started.value;
+      };
+
+      const slotFor = async (sessionToken: string, meetingId: MeetingId) => {
+        const slot = await subject.api.requestUploadSlot(sessionToken, meetingId);
+        if (!slot.ok) throw new Error(slot.error);
+        return slot.value;
+      };
+
+      it("uploads a recording through a slot and confirms it, after which the Meeting reads as uploaded", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await consentedMeeting(sessionToken);
+        const before = await subject.api.getMeeting(sessionToken, meeting.id);
+
+        const slot = await slotFor(sessionToken, meeting.id);
+        const uploaded = await subject.uploadThrough(slot, someAudio);
+        const confirmed = await subject.api.confirmUpload(sessionToken, meeting.id);
+
+        expect(before.ok && before.value.status).toBe("in-progress");
+        expect(slot).toMatchObject({ method: "PUT", url: expect.any(String), expiresAt: expect.any(String) });
+        expect(uploaded).toBe("stored");
+        expect(confirmed.ok && confirmed.value).toMatchObject({ id: meeting.id, status: "uploaded" });
+        expect(await subject.api.getMeeting(sessionToken, meeting.id)).toEqual(confirmed);
+        expect(await subject.api.confirmUpload(sessionToken, meeting.id)).toEqual(confirmed);
+        expect(await subject.api.requestUploadSlot(sessionToken, meeting.id)).toEqual({
+          ok: false,
+          error: "meeting-not-in-progress",
+        });
+        expect(await subject.api.recordConsent(sessionToken, meeting.id)).toEqual(confirmed);
+      });
+
+      it("refuses an upload slot for a Meeting without Consent", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+
+        expect(await subject.api.requestUploadSlot(sessionToken, started.value.id)).toEqual({
+          ok: false,
+          error: "consent-missing",
+        });
+        expect(await subject.api.confirmUpload(sessionToken, started.value.id)).toEqual({
+          ok: false,
+          error: "consent-missing",
+        });
+      });
+
+      it("won't confirm an upload before audio arrives, or when the audio is empty", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await consentedMeeting(sessionToken);
+
+        const beforeAudio = await subject.api.confirmUpload(sessionToken, meeting.id);
+        await subject.uploadThrough(await slotFor(sessionToken, meeting.id), new Uint8Array());
+        const afterEmptyAudio = await subject.api.confirmUpload(sessionToken, meeting.id);
+
+        expect(beforeAudio).toEqual({ ok: false, error: "audio-not-uploaded" });
+        expect(afterEmptyAudio).toEqual({ ok: false, error: "audio-not-uploaded" });
+        const stillRecording = await subject.api.getMeeting(sessionToken, meeting.id);
+        expect(stillRecording.ok && stillRecording.value.status).toBe("in-progress");
+      });
+
+      it("refuses an upload through a slot it never handed out", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const slot = await slotFor(sessionToken, (await consentedMeeting(sessionToken)).id);
+
+        expect(await subject.uploadThrough({ ...slot, url: slot.url.replace(/slot=\d+/, "slot=999") }, someAudio)).toBe(
+          "refused",
+        );
+      });
+
+      it("refuses an upload slot once the Household has started more than five Meetings in a day", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        for (let started = 0; started < 5; started += 1) {
+          const meeting = await consentedMeeting(sessionToken);
+          await subject.uploadThrough(await slotFor(sessionToken, meeting.id), someAudio);
+          await subject.api.confirmUpload(sessionToken, meeting.id);
+        }
+        const sixth = await consentedMeeting(sessionToken);
+
+        expect(await subject.api.requestUploadSlot(sessionToken, sixth.id)).toEqual({
+          ok: false,
+          error: "too-many-meetings-today",
+        });
+      });
+
+      it.each(["getMeeting", "requestUploadSlot", "confirmUpload"] as const)(
+        "can't %s for a Meeting the Household doesn't hold, or before setup",
+        async (call) => {
+          const beforeSetup = await subject.api[call](await signIn(), someMeetingId);
+          const sessionToken = await signIn();
+          await setUpAlexAndSam(sessionToken);
+
+          expect(beforeSetup).toEqual({ ok: false, error: "household-not-set-up" });
+          expect(await subject.api[call](sessionToken, someMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+          expect(await subject.api[call]("made-up", someMeetingId)).toEqual({ ok: false, error: "signed-out" });
+        },
+      );
 
       it("can't record Consent for a Meeting the Household doesn't hold", async () => {
         const sessionToken = await signIn();
