@@ -34,10 +34,17 @@ const toMessage = (invite: CalendarInvite, senderAddress: string): EmailMessage 
 const isTimeout = (error: unknown) =>
   error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 
-// @azure/core-lro reports an operation Azure failed as a plain Error whose
-// message starts this way, followed by the service's code and message.
+const CORE_LRO_FAILED_OPERATION_PREFIX = "The long-running operation has failed";
+
 const isFailedOperation = (error: unknown) =>
-  error instanceof Error && error.message.startsWith("The long-running operation has failed");
+  error instanceof Error && error.message.startsWith(CORE_LRO_FAILED_OPERATION_PREFIX);
+
+const notSentCodeOf = (error: unknown, aborted: boolean): string | undefined => {
+  if (isRestError(error)) return error.code ?? String(error.statusCode ?? "");
+  if (isTimeout(error) || aborted) return "timeout";
+  if (isFailedOperation(error)) return "operation-failed";
+  return undefined;
+};
 
 const notSent = (code: string | undefined) => {
   console.error(`Calendar invite not sent: ${code ?? "unknown"}`);
@@ -62,10 +69,9 @@ export const makeAzureCalendarInviteSender = (config: AzureCalendarInviteSenderC
         const result = await poller.pollUntilDone({ abortSignal });
         return result.status === KnownEmailSendStatus.Succeeded ? ok(undefined) : notSent(result.error?.code);
       } catch (error) {
-        if (isRestError(error)) return notSent(error.code ?? String(error.statusCode ?? ""));
-        if (isTimeout(error) || abortSignal.aborted) return notSent("timeout");
-        if (isFailedOperation(error)) return notSent("operation-failed");
-        throw error;
+        const code = notSentCodeOf(error, abortSignal.aborted);
+        if (code === undefined) throw error;
+        return notSent(code);
       }
     },
   };
