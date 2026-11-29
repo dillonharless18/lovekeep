@@ -194,6 +194,9 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     [json(409, '{"error":"consent-missing"}'), "consent-missing"],
     [json(409, '{"error":"meeting-not-in-progress"}'), "meeting-not-in-progress"],
     [json(403, '{"error":"not-recording-member"}'), "not-recording-member"],
+    [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
+    [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
+    [json(401, '{"error":"not-signed-in"}'), "signed-out"],
   ])("reads an upload slot's %j as %s", async (answer, error) => {
     expect(await stranger.apiAnswering(answer).requestUploadSlot("any", someMeetingId)).toEqual({ ok: false, error });
   });
@@ -206,6 +209,9 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     [{ status: 403, contentType: "text/html", body: "<h1>Forbidden</h1>" }, "unreachable"],
     [{ status: 422, contentType: "text/plain", body: "" }, "unreachable"],
     [{ status: 429, contentType: "text/plain", body: "" }, "unreachable"],
+    [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
+    [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
+    [json(401, '{"error":"not-signed-in"}'), "signed-out"],
   ])("reads a confirm's %j as %s", async (answer, error) => {
     expect(await stranger.apiAnswering(answer).confirmUpload("any", someMeetingId)).toEqual({ ok: false, error });
   });

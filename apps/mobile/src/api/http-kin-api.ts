@@ -23,7 +23,8 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 // A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
 // 404; reading theirs as Kin's would end the session on a Household that remains.
 const KIN_NAMES_ITS_404 = [404];
-const KIN_NAMES_ITS_UPLOAD_REFUSALS = [403, 404, 422, 429];
+// Signing out on a stranger's 401 would delete the recording the phone still holds.
+const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
 
