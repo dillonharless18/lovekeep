@@ -216,6 +216,14 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await stranger.apiAnswering(answer).confirmUpload("any", someMeetingId)).toEqual({ ok: false, error });
   });
 
+  it.each([
+    [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
+    [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
+    [json(401, '{"error":"not-signed-in"}'), "signed-out"],
+  ])("reads the Agenda's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).getAgenda("any")).toEqual({ ok: false, error });
+  });
+
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
     const api = stranger.apiAnswering({
       status: 409,
