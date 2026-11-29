@@ -1014,6 +1014,15 @@ describe("recording a Meeting", () => {
     return { ...device, audioRecorder, recordingUploader };
   };
 
+  const recordingWithStorageUnreachable = async () => {
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    recordingUploader.setReachable(false);
+    return { api, audioRecorder, recordingUploader };
+  };
+
   it("records with the Agenda and the elapsed time on screen, and uploads on Stop", async () => {
     const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
@@ -1104,11 +1113,7 @@ describe("recording a Meeting", () => {
   });
 
   it("discards a recording it couldn't upload when asked, leaving nothing on the phone", async () => {
-    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    recordingUploader.setReachable(false);
+    const { audioRecorder } = await recordingWithStorageUnreachable();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
@@ -1148,11 +1153,7 @@ describe("recording a Meeting", () => {
   });
 
   it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
-    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    recordingUploader.setReachable(false);
+    const { audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
     const release = recordingUploader.holdPuts();
     const stopping = fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await new Promise((settled) => realSetImmediate(settled));
@@ -1196,11 +1197,7 @@ describe("recording a Meeting", () => {
   });
 
   it("keeps the recording when storage can't be reached, and uploads it on a retry", async () => {
-    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    recordingUploader.setReachable(false);
+    const { api, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
 
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
