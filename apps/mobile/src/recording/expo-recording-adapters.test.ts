@@ -10,7 +10,7 @@ import type * as InMemoryExpoRecordingModules from "./in-memory-expo-recording-m
 jest.mock("expo-audio", () => jest.requireActual("./in-memory-expo-recording-modules").audio);
 jest.mock("expo-file-system", () => jest.requireActual("./in-memory-expo-recording-modules").fileSystem);
 
-const { standIn } = jest.requireActual<typeof InMemoryExpoRecordingModules>("./in-memory-expo-recording-modules");
+const { audio: expoAudio, standIn } = jest.requireActual<typeof InMemoryExpoRecordingModules>("./in-memory-expo-recording-modules");
 
 const slot: UploadSlotView = {
   url: "https://kinaudio.blob.core.windows.net/meeting-audio-h/m?sig=s",
@@ -69,6 +69,23 @@ describe("useExpoAudioRecorder", () => {
     standIn.failStops();
 
     expect(await audio.stop()).toEqual({ ok: false, error: "unavailable" });
+    expect(standIn.inRecordingMode()).toBe(false);
+  });
+
+  it("leaves the recording audio mode when the system has paused the recording", async () => {
+    const audio = await recorder();
+    await audio.start();
+    standIn.pauseForSystem();
+
+    await audio.stop();
+
+    expect(standIn.inRecordingMode()).toBe(false);
+  });
+
+  it("leaves the recording audio mode even with nothing to stop", async () => {
+    await expoAudio.setAudioModeAsync({ allowsRecording: true });
+
+    expect(await (await recorder()).stop()).toEqual({ ok: false, error: "unavailable" });
     expect(standIn.inRecordingMode()).toBe(false);
   });
 

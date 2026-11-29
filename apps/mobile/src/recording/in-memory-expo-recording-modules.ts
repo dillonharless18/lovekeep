@@ -125,6 +125,9 @@ export const standIn = {
     stopFailure = undefined;
     prepareFailure = undefined;
   },
+  pauseForSystem: () => {
+    recorder.isRecording = false;
+  },
   failPreparing: () => {
     prepareFailure = new Error("The recorder couldn't prepare");
   },

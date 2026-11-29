@@ -57,8 +57,8 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         }
       },
       stop: async () => {
-        if (!recorder.isRecording) return err("unavailable");
         try {
+          if (!recorder.isRecording) return err("unavailable");
           await recorder.stop();
           return recorder.uri ? ok({ uri: recorder.uri, sizeBytes: new File(recorder.uri).size }) : err("unavailable");
         } catch {
