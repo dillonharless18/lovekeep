@@ -18,6 +18,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
+import type { AudioRecorder } from "./ports";
 import {
   afterStartChecked,
   afterStartOnceLeft,
@@ -109,6 +110,82 @@ const AgendaWhileRecording = () => {
   );
 };
 
+const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage) => {
+  switch (leavingTheRecorder(stage)) {
+    case "stop-and-discard":
+      recorder.stop().then(() => recorder.clearLeftovers());
+      return;
+    case "discard-held":
+      if (stage.kind === "finished" && stage.held) recorder.discard(stage.held);
+      return;
+    case "cancel-start":
+    case "discard-when-upload-ends":
+    case "nothing-held":
+      return;
+  }
+};
+
+const OpenedView = ({
+  opening,
+  onGiveConsent,
+  onRetry,
+}: {
+  readonly opening: Extract<RecorderStage, { kind: "opened" }>["opening"];
+  readonly onGiveConsent: () => void;
+  readonly onRetry: () => void;
+}) => {
+  const { t } = useTranslation();
+  switch (opening.kind) {
+    case "needs-consent":
+      return (
+        <>
+          <Text style={ui.body}>{t("record.consentNeeded")}</Text>
+          <Button label={t("record.giveConsent")} onPress={onGiveConsent} />
+        </>
+      );
+    case "unreachable":
+      return (
+        <>
+          <Text style={ui.body}>{t("common.unreachable")}</Text>
+          <Button label={t("common.retry")} onPress={onRetry} />
+        </>
+      );
+    case "uploaded":
+      return <Text style={ui.body}>{t("record.uploaded")}</Text>;
+    case "meeting-not-found":
+      return <Text style={ui.body}>{t("consent.meetingNotFound")}</Text>;
+  }
+};
+
+const FinishedView = ({
+  stage: { end, held },
+  message,
+  onGiveConsent,
+  onRetryUpload,
+  onDiscard,
+}: {
+  readonly stage: Extract<RecorderStage, { kind: "finished" }>;
+  readonly message: string;
+  readonly onGiveConsent: () => void;
+  readonly onRetryUpload: (recording: Recording) => void;
+  readonly onDiscard: (recording: Recording) => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Text accessibilityRole={end.kind === "uploaded" ? "text" : "alert"} style={ui.body}>
+        {message}
+      </Text>
+      {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
+      {held && canTryAgainAfter(end) && (
+        <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />
+      )}
+      {held && <Button label={t("record.discard")} onPress={() => onDiscard(held)} />}
+      {held && <Text style={ui.body}>{t("record.leavingDiscards")}</Text>}
+    </>
+  );
+};
+
 export const RecordScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
@@ -131,20 +208,7 @@ export const RecordScreen = () => {
     const leaving = left;
     return () => {
       leaving.current = true;
-      switch (leavingTheRecorder(stageNow.current)) {
-        case "stop-and-discard":
-          recorder.stop().then(() => recorder.clearLeftovers());
-          return;
-        case "discard-held": {
-          const { current } = stageNow;
-          if (current.kind === "finished" && current.held) recorder.discard(current.held);
-          return;
-        }
-        case "cancel-start":
-        case "discard-when-upload-ends":
-        case "nothing-held":
-          return;
-      }
+      releaseOnLeaving(recorder, stageNow.current);
     };
   }, [recorder]);
 
@@ -215,27 +279,14 @@ export const RecordScreen = () => {
   };
 
   const backHome = <Button label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
+  const giveConsent = () => openConsent(meeting);
   const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
 
   switch (stage.kind) {
     case "opened":
       return (
         <Layout>
-          {stage.opening.kind === "needs-consent" ? (
-            <>
-              <Text style={ui.body}>{t("record.consentNeeded")}</Text>
-              <Button label={t("record.giveConsent")} onPress={() => openConsent(meeting)} />
-            </>
-          ) : stage.opening.kind === "unreachable" ? (
-            <>
-              <Text style={ui.body}>{t("common.unreachable")}</Text>
-              <Button label={t("common.retry")} onPress={open} />
-            </>
-          ) : (
-            <Text style={ui.body}>
-              {t(stage.opening.kind === "uploaded" ? "record.uploaded" : "consent.meetingNotFound")}
-            </Text>
-          )}
+          <OpenedView opening={stage.opening} onGiveConsent={giveConsent} onRetry={open} />
           {backHome}
         </Layout>
       );
@@ -276,17 +327,13 @@ export const RecordScreen = () => {
     case "finished":
       return (
         <Layout>
-          <Text accessibilityRole={stage.end.kind === "uploaded" ? "text" : "alert"} style={ui.body}>
-            {message(uploadEndMessage(stage.end))}
-          </Text>
-          {stage.end.kind === "consent-needed" && (
-            <Button label={t("record.giveConsent")} onPress={() => openConsent(meeting)} />
-          )}
-          {stage.held && canTryAgainAfter(stage.end) && (
-            <Button label={t("record.retryUpload")} onPress={() => stage.held && upload(stage.held)} />
-          )}
-          {stage.held && <Button label={t("record.discard")} onPress={() => stage.held && discard(stage.held)} />}
-          {stage.held && <Text style={ui.body}>{t("record.leavingDiscards")}</Text>}
+          <FinishedView
+            stage={stage}
+            message={message(uploadEndMessage(stage.end))}
+            onGiveConsent={giveConsent}
+            onRetryUpload={upload}
+            onDiscard={discard}
+          />
           {backHome}
         </Layout>
       );
