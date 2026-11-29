@@ -266,10 +266,14 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     ),
 
   getAgenda: (sessionToken) =>
-    request(`${baseUrl}/agenda`, withSession(sessionToken), AgendaViewWithLaterSections, {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    request(
+      `${baseUrl}/agenda`,
+      withSession(sessionToken),
+      AgendaViewWithLaterSections,
+      { 401: "signed-out", 404: "household-not-set-up" },
+      // The recorder loads the Agenda: signing out on a stranger's 401 would end the recording.
+      [401, 404],
+    ),
   listImportantDates: (sessionToken) =>
     request(`${baseUrl}/important-dates`, withSession(sessionToken), ImportantDateList, {
       401: "signed-out",

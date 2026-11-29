@@ -4,7 +4,7 @@ import type { KinApi } from "./api/ports";
 import type { Clock } from "./clock/ports";
 import type { ExportSharer } from "./household-data/ports";
 import type { PushRegistration } from "./push/ports";
-import type { AudioRecorder } from "./recording/ports";
+import type { AudioRecorder, RecordingUploader } from "./recording/ports";
 import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
 
@@ -17,6 +17,8 @@ export type Deps = {
   readonly deviceTimeZone: () => string;
   readonly clock: Clock;
   readonly recordingLeftovers: Pick<AudioRecorder, "clearLeftovers">;
+  readonly useAudioRecorder: () => AudioRecorder;
+  readonly recordingUploader: RecordingUploader;
 };
 
 const DepsContext = createContext<Deps | undefined>(undefined);

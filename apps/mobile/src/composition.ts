@@ -7,7 +7,8 @@ import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
 import type { PushRegistration } from "./push/ports";
-import { clearRecordingLeftovers } from "./recording/expo-audio-recorder";
+import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
+import { makeExpoRecordingUploader } from "./recording/expo-recording-uploader";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -64,4 +65,6 @@ export const deps: Deps = {
     getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   clock: { now: () => new Date() },
   recordingLeftovers: { clearLeftovers: clearRecordingLeftovers },
+  useAudioRecorder: useExpoAudioRecorder,
+  recordingUploader: makeExpoRecordingUploader({ development: __DEV__ }),
 };

@@ -12,6 +12,8 @@ import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
+import RecordRoute from "./app/record";
+import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
 import { makeFakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
@@ -34,10 +36,15 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
+// expo-router's renderRouter fakes timers, so letting a held call finish needs a real turn of the event loop.
+const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
+
 const alexSignsIn = makeFakeSignIn("apple", {
   outcomes: [ok({ identityToken: "alex-apple-token", givenName: "Alex" })],
 });
 const googleUnavailable = makeFakeSignIn("google", { available: false });
+
+type OptionalDeps = "exportSharer" | "deviceTimeZone" | "clock" | "pushRegistration" | "recordingUploader";
 
 const renderApp = ({
   exportSharer = makeFakeExportSharer(),
@@ -45,10 +52,11 @@ const renderApp = ({
   clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
   pushRegistration = makeFakePushRegistration(),
   audioRecorder = makeFakeAudioRecorder(),
+  recordingUploader = makeFakeRecordingUploader(() => "refused"),
   signInWith,
   ...deps
-}: Omit<Deps, "exportSharer" | "signInWith" | "deviceTimeZone" | "clock" | "pushRegistration" | "recordingLeftovers"> &
-  Partial<Pick<Deps, "exportSharer" | "deviceTimeZone" | "clock" | "pushRegistration">> & {
+}: Omit<Deps, OptionalDeps | "signInWith" | "useAudioRecorder" | "recordingLeftovers"> &
+  Partial<Pick<Deps, OptionalDeps>> & {
     readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
     readonly audioRecorder?: FakeAudioRecorder;
   }) =>
@@ -62,6 +70,8 @@ const renderApp = ({
           clock,
           pushRegistration,
           recordingLeftovers: audioRecorder,
+          useAudioRecorder: () => audioRecorder,
+          recordingUploader,
           signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
         }}
       />
@@ -74,6 +84,7 @@ const renderApp = ({
     schedule: ScheduleRoute,
     agenda: AgendaRoute,
     consent: ConsentRoute,
+    record: RecordRoute,
     "your-data": YourDataRoute,
     "important-dates": ImportantDatesRoute,
   });
@@ -983,6 +994,233 @@ describe("Consent", () => {
   });
 });
 
+describe("recording a Meeting", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const consentedFromHome = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "Alex is OK recording this meeting" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
+    await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
+    await screen.findByText("Consent recorded. Recording happens on Alex's phone.");
+  };
+
+  const recordingSetUp = async () => {
+    const device = await signedInDevice({ withHousehold: true });
+    const audioRecorder = makeFakeAudioRecorder();
+    const recordingUploader = makeFakeRecordingUploader(device.api.receiveUpload);
+    return { ...device, audioRecorder, recordingUploader };
+  };
+
+  const recordingWithStorageUnreachable = async () => {
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    recordingUploader.setReachable(false);
+    return { api, audioRecorder, recordingUploader };
+  };
+
+  it("records with the Agenda and the elapsed time on screen, and uploads on Stop", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByText("Recording")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(true);
+    expect(screen.getByLabelText("Recording for 00:00")).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "This meeting's agenda" })).toBeOnTheScreen();
+    expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
+    const meeting = api.meetingInProgress("alex-apple-token");
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
+  });
+
+  it("moves the elapsed time on while recording", async () => {
+    jest.useFakeTimers();
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    await renderApp({ api, sessionStore, audioRecorder, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByLabelText("Recording for 00:00");
+
+    now = new Date(now.getTime() + 65_000);
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(screen.getByLabelText("Recording for 01:05")).toBeOnTheScreen();
+  });
+
+  it("can't start recording a Meeting without Consent, and offers Consent instead", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await renderApp({ api, sessionStore, audioRecorder });
+    await screen.findByRole("button", { name: "Start a meeting now" });
+
+    await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
+
+    expect(await screen.findByText("Kin records only once you've both agreed.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(false);
+  });
+
+  it("tells a sixth Meeting in a day before anything is recorded", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
+    for (let held = 0; held < 5; held += 1) {
+      const meeting = await api.startMeeting(sessionToken);
+      if (!meeting.ok) throw new Error(meeting.error);
+      await api.recordConsent(sessionToken, meeting.value.id);
+      const slot = await api.requestUploadSlot(sessionToken, meeting.value.id);
+      if (!slot.ok) throw new Error(slot.error);
+      api.receiveUpload(slot.value, 48_000);
+      await api.confirmUpload(sessionToken, meeting.value.id);
+    }
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByText("Kin takes up to 5 meetings a day. Try again tomorrow.")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(false);
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("says when the microphone is refused, and records nothing", async () => {
+    const { api, sessionStore } = await recordingSetUp();
+    const audioRecorder = makeFakeAudioRecorder({ refuse: "microphone-denied" });
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't use the microphone/);
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+  });
+
+  it("discards a recording it couldn't upload when asked, leaving nothing on the phone", async () => {
+    const { audioRecorder } = await recordingWithStorageUnreachable();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
+
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+  });
+
+  it("says that leaving discards a recording it still holds, and discards it on Back to home", async () => {
+    const { audioRecorder } = await recordingWithStorageUnreachable();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    expect(await screen.findByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+
+    await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
+  });
+
+  it("stops and removes the recording when leaving the screen mid-recording", async () => {
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+
+    await act(() => router.back());
+
+    await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("never opens the microphone when the screen goes while the recording is starting", async () => {
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    const release = audioRecorder.holdStart();
+    const starting = fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await new Promise((settled) => realSetImmediate(settled));
+
+    await act(() => router.back());
+    release();
+    await starting;
+    await new Promise((settled) => realSetImmediate(settled));
+
+    expect(audioRecorder.isRecording()).toBe(false);
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
+    const { audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    const release = recordingUploader.holdPuts();
+    const stopping = fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await new Promise((settled) => realSetImmediate(settled));
+
+    await act(() => router.back());
+    release();
+    await stopping;
+    await new Promise((settled) => realSetImmediate(settled));
+
+    expect(audioRecorder.isRecording()).toBe(false);
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("removes what a failed stop left on the phone, and offers recording again", async () => {
+    const { api, sessionStore } = await recordingSetUp();
+    const audioRecorder = makeFakeAudioRecorder({ failToStop: true });
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This phone couldn't record. Please try again.");
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("says when the Agenda can't be loaded while recording, and loads it on a retry", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    api.setUnreachable(new Set(["getAgenda"]));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Plan a weekend away")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(true);
+  });
+
+  it("keeps the recording when storage can't be reached, and uploads it on a retry", async () => {
+    const { api, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    recordingUploader.setReachable(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+});
+
 describe("the Agenda preview", () => {
   const openAgenda = async () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Next meeting's agenda" }));
@@ -1065,6 +1303,8 @@ describe("the Agenda preview", () => {
     await openAgenda();
 
     expect(await screen.findByText("Your meeting is under way.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "This meeting's agenda" })).toBeOnTheScreen();
+    expect(screen.queryByText("Next meeting's agenda")).not.toBeOnTheScreen();
   });
 
   it("offers a retry when Kin can't be reached", async () => {
