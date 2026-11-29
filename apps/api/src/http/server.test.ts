@@ -75,7 +75,6 @@ const makeTestServer = (
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register("alex-apple-token", { provider: "apple", subject: "apple-alex" });
   identityVerifier.register("jordan-apple-token", { provider: "apple", subject: "apple-jordan" });
-  // Google mints a new ID token on every sign-in; its subject stays the same.
   identityVerifier.register("alex-google-token", { provider: "google", subject: "google-alex" });
   identityVerifier.register("alex-google-token-later", {
     provider: "google",

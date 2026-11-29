@@ -37,7 +37,6 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-// expo-router's renderRouter fakes timers, so letting a held call finish needs a real turn of the event loop.
 const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
 
 const alexSignsIn = makeFakeSignIn("apple", {
@@ -173,8 +172,7 @@ describe("a new user", () => {
 
   it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
     const api = apiKnowingAlex();
-    // Apple shares the name on the first sign-in only.
-    const appleSignIn = makeFakeSignIn("apple", {
+    const appleNamesAlexOnTheFirstSignInOnly = makeFakeSignIn("apple", {
       outcomes: [
         ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
         ok({ identityToken: "alex-apple-token" }),
@@ -182,7 +180,7 @@ describe("a new user", () => {
     });
     await renderApp({
       api,
-      signInWith: { apple: appleSignIn },
+      signInWith: { apple: appleNamesAlexOnTheFirstSignInOnly },
       sessionStore: makeFakeSessionStore(),
     });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));

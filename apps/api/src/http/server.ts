@@ -145,8 +145,6 @@ export const buildServer = (
     options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
   );
 
-  // Callers learn only that something failed: an error's detail stays in the
-  // server's log.
   server.setErrorHandler((error, _request, reply) => {
     const status = (error as { statusCode?: number }).statusCode;
     if (status === 429) return reply.code(429).send({ error: "rate-limited" });
@@ -159,7 +157,6 @@ export const buildServer = (
 
   if (options.extraRoutes) server.register(options.extraRoutes);
 
-  // Fastify applies the plugin's hooks only to routes registered after it.
   server.register(rateLimit, { global: false });
 
   server.register(async (signIn) => {
@@ -177,16 +174,9 @@ export const buildServer = (
     );
   });
 
-  // The Household always comes from the signed-in identity, never from the
-  // request, so no route can name another Household's data.
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
 
-    // Before the session check, so callers with invalid tokens are limited too.
-    // @fastify/rate-limit then marks each request as checked, so a route here
-    // can't set a tighter `config.rateLimit` and a child scope's rateLimit() hook
-    // is skipped. A tighter limit needs a child scope whose hook checks a
-    // `createRateLimit()` limiter, as the export route does.
     signedIn.addHook(
       "onRequest",
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
@@ -420,8 +410,6 @@ export const buildServer = (
       return reply.code(204).send();
     });
 
-    // Keyed by identity, which the session check has set by now, so people
-    // sharing an address don't use up each other's exports.
     signedIn.register(async (exporting) => {
       const exportLimit = exporting.createRateLimit({
         max: EXPORTS_PER_MINUTE,

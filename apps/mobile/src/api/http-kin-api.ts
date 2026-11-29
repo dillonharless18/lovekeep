@@ -20,11 +20,9 @@ import type { KinApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
-// A stopped Container App, a wrong base URL or a gateway mid-deploy also answers
-// 404; reading theirs as Kin's would end the session on a Household that remains.
 const KIN_NAMES_ITS_404 = [404];
 const KIN_NAMES_ITS_404_AND_429 = [404, 429];
-// Signing out on a stranger's 401 would delete the recording the phone still holds.
+const KIN_NAMES_ITS_401_AND_404 = [401, 404];
 const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
@@ -108,7 +106,6 @@ const withSession = (sessionToken: string): RequestInit => ({
   headers: { authorization: `Bearer ${sessionToken}` },
 });
 
-// No content-type: the API refuses a JSON content-type with an empty body.
 const withoutBody = (method: string, sessionToken: string): RequestInit => ({
   ...withSession(sessionToken),
   method,
@@ -275,8 +272,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       withSession(sessionToken),
       AgendaViewWithLaterSections,
       { 401: "signed-out", 404: "household-not-set-up" },
-      // The recorder loads the Agenda: signing out on a stranger's 401 would end the recording.
-      [401, 404],
+      KIN_NAMES_ITS_401_AND_404,
     ),
   listImportantDates: (sessionToken) =>
     request(`${baseUrl}/important-dates`, withSession(sessionToken), ImportantDateList, {
@@ -318,7 +314,6 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       `${baseUrl}/device-tokens/unregister`,
       withJsonBody("POST", { token }, sessionToken),
       { 401: "signed-out", 404: "household-not-set-up", 429: "rate-limited" },
-      // Signing out on a stranger's 401 would leave this phone getting the person's reminders.
-      [401, 404],
+      KIN_NAMES_ITS_401_AND_404,
     ),
 });
