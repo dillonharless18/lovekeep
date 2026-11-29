@@ -150,7 +150,7 @@ export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
 export type RecordingMemberError = "consent-missing" | "not-recording-member";
 
 export type MeetingErrors = {
-  readonly start: "household-not-set-up";
+  readonly start: "household-not-set-up" | "too-many-meetings-today";
   readonly get: MeetingLookupError;
   readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
   readonly requestUploadSlot:

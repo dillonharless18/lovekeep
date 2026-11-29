@@ -70,7 +70,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const audioByMeeting = new Map<MeetingId, number>();
   const meetingsStartedInADay = (identity: IdentityToken) =>
     meetingsOf(identity).filter(
-      (meeting) => new Date(meeting.startedAt).getTime() > now().getTime() - A_DAY_MS,
+      (meeting) => new Date(meeting.startedAt).getTime() >= now().getTime() - A_DAY_MS,
     ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
@@ -378,6 +378,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity } = found.value;
       const inProgress = meetingInProgressOf(identity);
       if (inProgress) return ok(inProgress);
+      if (meetingsStartedInADay(identity) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
         status: "in-progress",

@@ -179,6 +179,13 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
   const json = (status: number, body: string) => ({ status, contentType: "application/json", body });
 
+  it.each([
+    [json(429, '{"error":"too-many-meetings-today"}'), "too-many-meetings-today"],
+    [json(429, '{"error":"rate-limited"}'), "unreachable"],
+  ])("reads starting a Meeting's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).startMeeting("any")).toEqual({ ok: false, error });
+  });
+
   it("reads a 409 on recording Consent as a Meeting that's already over", async () => {
     const api = stranger.apiAnswering(json(409, '{"error":"meeting-not-in-progress"}'));
 

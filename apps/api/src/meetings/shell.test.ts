@@ -1,4 +1,5 @@
-import { MAX_AUDIO_BYTES, MeetingId } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
@@ -9,6 +10,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
+import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -75,7 +77,101 @@ describe("startUnscheduledMeetingFor", () => {
 
     expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
   });
+
+  it("refuses a start that lost a race to a Meeting uploaded meanwhile as the day's sixth, rather than failing", async () => {
+    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+    const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
+    const racing = makeMeetings({
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      meetingsRepository: {
+        ...meetingsRepository,
+        add: async (meeting) => {
+          await meetingsRepository.add(otherPhones);
+          const added = await meetingsRepository.add(meeting);
+          await meetingsRepository.markUploaded(alexAndSam.id, otherPhones.id, recordingVersion);
+          return added;
+        },
+      },
+      audioStore,
+      idGenerator: makeFakeIdGenerator(),
+      clock,
+    });
+
+    expect(await racing.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
+    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
+  });
+
+  it.each([
+    { read: "looked for one in progress", racedRead: "inProgressFor" },
+    { read: "counted the day's Meetings", racedRead: "countStartedSince" },
+  ] as const)(
+    "joins the day's fifth Meeting when another phone starts it right after this start $read",
+    async ({ racedRead }) => {
+      const { meetings, meetingsRepository, audioStore, clock } = setUp();
+      await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+      const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
+      let otherPhoneHasStarted = false;
+      const thenTheOtherPhoneStarts = async <Seen>(read: Promise<Seen>): Promise<Seen> => {
+        const seen = await read;
+        if (!otherPhoneHasStarted) {
+          otherPhoneHasStarted = true;
+          await meetingsRepository.add(otherPhones);
+        }
+        return seen;
+      };
+      const racedReads: Pick<MeetingsRepository, typeof racedRead> = {
+        inProgressFor: (householdId) => thenTheOtherPhoneStarts(meetingsRepository.inProgressFor(householdId)),
+        countStartedSince: (householdId, since) =>
+          thenTheOtherPhoneStarts(meetingsRepository.countStartedSince(householdId, since)),
+      };
+      const racing = makeMeetings({
+        householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+        meetingsRepository: { ...meetingsRepository, [racedRead]: racedReads[racedRead] },
+        audioStore,
+        idGenerator: makeFakeIdGenerator(),
+        clock,
+      });
+
+      const started = await racing.startUnscheduledMeetingFor(alex);
+
+      expect(started).toEqual({ ok: true, value: { meeting: expect.objectContaining({ id: otherPhones.id }), joined: true } });
+      expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
+    },
+  );
+
+  it("refuses a sixth Meeting in a day, starting none, and starts one once a day has passed", async () => {
+    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
+
+    expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
+    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
+    clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
+    expect((await meetings.startUnscheduledMeetingFor(alex)).ok).toBe(true);
+  });
+
+  it("still joins the fifth Meeting while it's in progress", async () => {
+    const { meetings, audioStore, clock } = setUp();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+    await consentedMeetingId(meetings, alex);
+
+    const joined = await meetings.startUnscheduledMeetingFor(alex);
+
+    expect(joined.ok && joined.value.joined).toBe(true);
+  });
 });
+
+const holdUploadedMeetings = async (
+  count: number,
+  { meetings, audioStore, clock }: { meetings: Meetings; audioStore: FakeAudioStore; clock: ReturnType<typeof makeFakeClock> },
+) => {
+  for (let held = 0; held < count; held += 1) {
+    clock.set(new Date(now.getTime() + held * 30 * 60_000));
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+    await meetings.confirmUploadFor(alex, meetingId);
+  }
+};
 
 const [alexMember, samMember] = alexAndSam.members;
 const consentTime = new Date("2026-11-20T17:02:00Z");
@@ -223,15 +319,12 @@ describe("requestUploadSlotFor", () => {
     expect(await meetings.requestUploadSlotFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
   });
 
-  it("refuses a slot once the Household has started more than five Meetings in a day", async () => {
-    const { meetings, audioStore, clock } = setUp();
-    for (const minutes of [0, 30, 60, 90, 120]) {
-      clock.set(new Date(now.getTime() + minutes * 60_000));
-      const meetingId = await consentedMeetingId(meetings, alex);
-      await uploadAudio(meetings, audioStore, meetingId);
-      await meetings.confirmUploadFor(alex, meetingId);
-    }
-    const sixth = await consentedMeetingId(meetings, alex);
+  it("still refuses a slot for a Meeting beyond the day's five, however it came to be stored", async () => {
+    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
+    const sixth = MeetingId.parse(randomUUID());
+    await meetingsRepository.add({ id: sixth, householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() });
+    await meetings.recordConsentFor(alex, sixth);
 
     expect(await meetings.requestUploadSlotFor(alex, sixth)).toEqual({ ok: false, error: "too-many-meetings-today" });
     clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));

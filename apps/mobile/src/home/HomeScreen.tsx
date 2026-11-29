@@ -1,4 +1,4 @@
-import type { MeetingId } from "@kin/shared";
+import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -67,6 +67,11 @@ export const HomeScreen = () => {
           </>
         )}
         {start?.kind === "uploaded" && <Text style={ui.body}>{t("home.meetingUploaded")}</Text>}
+        {start?.kind === "too-many-meetings-today" && (
+          <Text accessibilityRole="alert" style={ui.error}>
+            {t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })}
+          </Text>
+        )}
         {start?.kind === "needs-consent" && (
           <>
             <Text style={ui.body}>{t("home.consentNeeded")}</Text>

@@ -27,6 +27,10 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(ok({ ...meeting, status: "uploaded" }))).toEqual({ kind: "uploaded" });
   });
 
+  it("says a sixth Meeting in a day can't start", () => {
+    expect(afterMeetingStarted(err("too-many-meetings-today"))).toEqual({ kind: "too-many-meetings-today" });
+  });
+
   it("says Kin couldn't be reached", () => {
     expect(afterMeetingStarted(err("unreachable"))).toEqual({ kind: "unreachable" });
   });

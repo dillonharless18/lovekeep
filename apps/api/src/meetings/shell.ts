@@ -42,7 +42,7 @@ export type StartedMeeting = {
   readonly joined: boolean;
 };
 
-const startedAs = ({ kind, meeting }: MeetingStart): StartedMeeting => ({
+const startedAs = ({ kind, meeting }: Exclude<MeetingStart, { kind: "refused" }>): StartedMeeting => ({
   meeting: toMeetingView(meeting),
   joined: kind === "join",
 });
@@ -65,13 +65,21 @@ const consentAnswer = (
 export const makeMeetings = (deps: MeetingsDeps) => {
   const { householdsRepository, meetingsRepository, audioStore, idGenerator, clock } = deps;
 
-  const decideStart = async (household: Household) =>
-    startUnscheduledMeeting({
-      inProgress: await meetingsRepository.inProgressFor(household.id),
+  const decideStart = async (household: Household) => {
+    const now = clock.now();
+    const otherMeetingsStartedInADay = await meetingsRepository.countStartedSince(
+      household.id,
+      dailyMeetingsWindowStart(now),
+    );
+    const inProgress = await meetingsRepository.inProgressFor(household.id);
+    return startUnscheduledMeeting({
+      inProgress,
+      otherMeetingsStartedInADay,
       id: idGenerator.newMeetingId(),
       householdId: household.id,
-      now: clock.now(),
+      now,
     });
+  };
 
   const meetingAfterConflict = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
     const meeting = await meetingsRepository.find(householdId, meetingId);
@@ -100,12 +108,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!household) return err("household-not-set-up");
 
       const start = await decideStart(household);
+      if (start.kind === "refused") return err(start.reason);
       if (start.kind === "join") return ok(startedAs(start));
       const added = await meetingsRepository.add(start.meeting);
       if (added.ok) return ok(startedAs(start));
 
       const afterConflict = await decideStart(household);
-      if (afterConflict.kind !== "join") throw new Error("A Meeting was in progress, then wasn't");
+      if (afterConflict.kind === "refused") return err(afterConflict.reason);
+      if (afterConflict.kind === "start") throw new Error("A Meeting was in progress, then wasn't");
       return ok(startedAs(afterConflict));
     },
 
@@ -147,11 +157,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const { meeting, member } = loaded.value;
 
       const now = clock.now();
-      const meetingsStartedInADay = await meetingsRepository.countStartedSince(
+      const meetingsInADayCountingThisOne = await meetingsRepository.countStartedSince(
         meeting.householdId,
         dailyMeetingsWindowStart(now),
       );
-      const decision = decideUploadSlot({ meeting, member, meetingsStartedInADay, now });
+      const decision = decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, now });
       if (decision.kind === "refused") return err(decision.reason);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },

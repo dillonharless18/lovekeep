@@ -10,7 +10,9 @@ import {
   ImportantDateView,
   MAX_AUDIO_BYTES,
   MAX_IMPORTANT_DATES,
+  MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
+  MeetingId,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
@@ -22,6 +24,7 @@ import {
   UploadSlotView,
   type IdentityProvider,
 } from "@kin/shared";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { recording, recordingVersion } from "../testing/recording";
@@ -1335,6 +1338,17 @@ describe("POST /meetings", () => {
     expect(again.json()).toEqual(started.json());
   });
 
+  it("returns 429 too-many-meetings-today for a sixth Meeting in a day, starting none", async () => {
+    const test = await alexAndSamSignedIn();
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, test);
+
+    const response = await test.server.inject({ method: "POST", url: "/meetings", headers: test.headers });
+
+    expect(response.statusCode).toBe(429);
+    expect(response.json()).toEqual({ error: "too-many-meetings-today" });
+    expect(await test.meetingsRepository.allFor(test.householdId)).toHaveLength(MAX_MEETINGS_PER_DAY);
+  });
+
   it("returns 404 household-not-set-up before setup", async () => {
     const { server, signIn } = makeTestServer();
 
@@ -1462,6 +1476,13 @@ const uploadedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedI
   return meeting;
 };
 
+const holdUploadedMeetings = async (count: number, test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  for (let held = 0; held < count; held += 1) {
+    const meeting = await uploadedMeeting(test);
+    await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
+  }
+};
+
 describe("GET /meetings/:id", () => {
   it("tells the Meeting's status, uploaded once the upload is confirmed", async () => {
     const test = await alexAndSamSignedIn();
@@ -1548,14 +1569,13 @@ describe("POST /meetings/:id/upload-slot", () => {
     expect(response.json()).toEqual({ error: "meeting-not-found" });
   });
 
-  it("returns 429 too-many-meetings-today once the Household has started more than five Meetings in a day", async () => {
+  it("returns 429 too-many-meetings-today for a Meeting beyond the day's five, however it came to be stored", async () => {
     const test = await alexAndSamSignedIn();
     const { server, headers } = test;
-    for (let started = 0; started < 5; started += 1) {
-      const meeting = await uploadedMeeting(test);
-      await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers });
-    }
-    const sixth = await consentedMeeting(server, headers);
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, test);
+    const sixth = { id: MeetingId.parse(randomUUID()) };
+    await test.meetingsRepository.add({ id: sixth.id, householdId: test.householdId, status: "in-progress", startedAt: now });
+    await server.inject({ method: "PUT", url: `/meetings/${sixth.id}/consent`, headers });
 
     const response = await server.inject({ method: "POST", url: `/meetings/${sixth.id}/upload-slot`, headers });
 
