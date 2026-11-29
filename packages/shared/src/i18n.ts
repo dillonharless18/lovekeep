@@ -182,7 +182,7 @@ export const translations = {
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Kin has your recording.",
       nothingRecorded: "Nothing was recorded. Start recording again when you're ready.",
-      tooLarge: "This recording is longer than the three hours Kin can take.",
+      tooLarge: "This recording is too long for Kin to take.",
       consentNeeded: "Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day. Try again tomorrow.",
