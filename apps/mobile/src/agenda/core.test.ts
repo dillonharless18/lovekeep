@@ -1,6 +1,7 @@
 import { err, ImportantDateId, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
 import {
   agendaMeetingLine,
+  agendaTitle,
   importantDatesComingUp,
   privateTopicsHint,
   screenAfterLoading,
@@ -31,6 +32,15 @@ describe("screenAfterLoading", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(screenAfterLoading(err(error))).toBeUndefined();
+  });
+});
+
+describe("agendaTitle", () => {
+  it("calls it this meeting's Agenda once the Meeting is under way, and the next one's before", () => {
+    const underWay: AgendaView = { ...sundayEvening, meeting: { kind: "in-progress", startedAt: "2026-11-22T23:00:00.000Z" } };
+
+    expect(agendaTitle(sundayEvening)).toBe("agenda.title");
+    expect(agendaTitle(underWay)).toBe("agenda.titleDuringMeeting");
   });
 });
 

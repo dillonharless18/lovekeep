@@ -53,6 +53,9 @@ export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): A
 
 const meetingInProgress = (agenda: AgendaView) => agenda.meeting.kind === "in-progress";
 
+export const agendaTitle = (agenda: AgendaView): "agenda.title" | "agenda.titleDuringMeeting" =>
+  meetingInProgress(agenda) ? "agenda.titleDuringMeeting" : "agenda.title";
+
 export const topicsToPreview = (agenda: AgendaView): readonly TopicView[] =>
   agenda.sections
     .flatMap((section) => (section.kind === "new-topics" ? section.topics : []))

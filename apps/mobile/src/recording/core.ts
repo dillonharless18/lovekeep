@@ -1,4 +1,11 @@
-import { MAX_AUDIO_BYTES, type MeetingErrors, type MeetingView, type Result, type UploadSlotView } from "@kin/shared";
+import {
+  MAX_AUDIO_BYTES,
+  type MeetingErrors,
+  type MeetingView,
+  type MemberId,
+  type Result,
+  type UploadSlotView,
+} from "@kin/shared";
 import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
@@ -112,9 +119,81 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
 
 export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
 
-export const discardsRecording = (outcome: UploadOutcome): boolean => outcome.kind !== "unreachable";
+export const discardsRecording = (outcome: UploadOutcome): boolean =>
+  outcome.kind === "session-ended" || !canTryAgainAfter(outcome);
 
 export const slotUrlIsSafe = (url: string, build: { readonly development: boolean }): boolean => {
   const protocol = URL.parse(url)?.protocol;
   return protocol === "https:" || (build.development && protocol === "http:");
+};
+
+export type RecorderOpening =
+  | { readonly kind: "ready"; readonly recordingMember: string }
+  | { readonly kind: "needs-consent" }
+  | { readonly kind: "uploaded" }
+  | { readonly kind: "meeting-not-found" }
+  | { readonly kind: "unreachable" };
+
+export const recorderOpening = (
+  result: Result<MeetingView, GetMeetingError>,
+  you: MemberId,
+): RecorderOpening | undefined => {
+  if (!result.ok) {
+    switch (result.error) {
+      case "meeting-not-found":
+        return { kind: "meeting-not-found" };
+      case "unreachable":
+        return { kind: "unreachable" };
+      case "signed-out":
+      case "household-not-set-up":
+        return undefined;
+    }
+  }
+  const { status, consent } = result.value;
+  if (status === "uploaded") return { kind: "uploaded" };
+  const recordingMember = consent?.members.find((member) => member.id === consent.recordingMemberId);
+  if (!consent || consent.recordingMemberId !== you || !recordingMember) return { kind: "needs-consent" };
+  return { kind: "ready", recordingMember: recordingMember.name };
+};
+
+export type UploadEndMessage =
+  | "record.uploaded"
+  | "record.nothingRecorded"
+  | "record.tooLarge"
+  | "record.consentNeeded"
+  | "record.tooManyMeetingsToday"
+  | "consent.meetingNotFound"
+  | "common.unreachable";
+
+export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => {
+  switch (end.kind) {
+    case "uploaded":
+    case "already-uploaded":
+      return "record.uploaded";
+    case "nothing-recorded":
+      return "record.nothingRecorded";
+    case "too-large":
+      return "record.tooLarge";
+    case "consent-needed":
+      return "record.consentNeeded";
+    case "too-many-meetings-today":
+      return "record.tooManyMeetingsToday";
+    case "meeting-not-found":
+      return "consent.meetingNotFound";
+    case "unreachable":
+      return "common.unreachable";
+  }
+};
+
+export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
+export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable";
+
+const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+export const elapsedClock = (elapsedMs: number): string => {
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const clock = `${twoDigits(minutes)}:${twoDigits(seconds % 60)}`;
+  return hours > 0 ? `${hours}:${clock}` : clock;
 };

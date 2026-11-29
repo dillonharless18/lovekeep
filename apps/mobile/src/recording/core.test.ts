@@ -1,12 +1,17 @@
-import { err, MAX_AUDIO_BYTES, MeetingId, ok, type MeetingView, type UploadSlotView } from "@kin/shared";
+import { err, MAX_AUDIO_BYTES, MeetingId, MemberId, ok, type MeetingView, type UploadSlotView } from "@kin/shared";
 import {
   afterConfirm,
   afterPut,
   afterSlot,
   beforeUpload,
+  canRecordAgainAfter,
+  canTryAgainAfter,
   discardsRecording,
+  elapsedClock,
+  recorderOpening,
   recordingStartAfterSlot,
   slotUrlIsSafe,
+  uploadEndMessage,
 } from "./core";
 
 const slot: UploadSlotView = {
@@ -136,5 +141,63 @@ describe("slotUrlIsSafe", () => {
     expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: false })).toBe(false);
     expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: true })).toBe(true);
     expect(slotUrlIsSafe("ftp://kinaudio.example/a", { development: true })).toBe(false);
+  });
+});
+
+describe("recorderOpening", () => {
+  const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+  const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+  const consented = (recordingMemberId: MemberId): MeetingView => ({
+    ...uploaded,
+    status: "in-progress",
+    consent: {
+      givenAt: "2026-11-21T15:01:00.000Z",
+      recordingMemberId,
+      members: [
+        { id: alex, name: "Alex" },
+        { id: sam, name: "Sam" },
+      ],
+    },
+  });
+
+  it("offers recording on the Recording Member's phone once Consent is given", () => {
+    expect(recorderOpening(ok(consented(alex)), alex)).toEqual({ kind: "ready", recordingMember: "Alex" });
+  });
+
+  it("asks for Consent first, on a Meeting without it or one whose Consent names another phone", () => {
+    expect(recorderOpening(ok({ ...uploaded, status: "in-progress" }), alex)).toEqual({ kind: "needs-consent" });
+    expect(recorderOpening(ok(consented(sam)), alex)).toEqual({ kind: "needs-consent" });
+  });
+
+  it("says an uploaded Meeting is uploaded", () => {
+    expect(recorderOpening(ok(uploaded), alex)).toEqual({ kind: "uploaded" });
+  });
+
+  it("tells a Meeting that can't be found or reached, and leaves a lost session to the session", () => {
+    expect(recorderOpening(err("meeting-not-found"), alex)).toEqual({ kind: "meeting-not-found" });
+    expect(recorderOpening(err("unreachable"), alex)).toEqual({ kind: "unreachable" });
+    expect(recorderOpening(err("signed-out"), alex)).toBeUndefined();
+  });
+});
+
+describe("what follows an upload", () => {
+  it("says the Meeting is uploaded, whether this upload or an earlier one did it", () => {
+    expect(uploadEndMessage({ kind: "uploaded", meeting: uploaded })).toBe("record.uploaded");
+    expect(uploadEndMessage({ kind: "already-uploaded" })).toBe("record.uploaded");
+  });
+
+  it("offers recording again after an empty recording, and the upload again when storage can't be reached", () => {
+    expect(canRecordAgainAfter({ kind: "nothing-recorded" })).toBe(true);
+    expect(canTryAgainAfter({ kind: "unreachable" })).toBe(true);
+    expect(canTryAgainAfter({ kind: "too-many-meetings-today" })).toBe(false);
+    expect(uploadEndMessage({ kind: "too-many-meetings-today" })).toBe("record.tooManyMeetingsToday");
+  });
+});
+
+describe("elapsedClock", () => {
+  it("shows minutes and seconds, and hours once there are any", () => {
+    expect(elapsedClock(0)).toBe("00:00");
+    expect(elapsedClock(65_999)).toBe("01:05");
+    expect(elapsedClock(3_723_000)).toBe("1:02:03");
   });
 });
