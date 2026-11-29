@@ -10,6 +10,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
+import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -100,6 +101,44 @@ describe("startUnscheduledMeetingFor", () => {
     expect(await racing.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
     expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
   });
+
+  it.each([
+    { read: "looked for one in progress", racedRead: "inProgressFor" },
+    { read: "counted the day's Meetings", racedRead: "countStartedSince" },
+  ] as const)(
+    "joins the day's fifth Meeting when another phone starts it right after this start $read",
+    async ({ racedRead }) => {
+      const { meetings, meetingsRepository, audioStore, clock } = setUp();
+      await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+      const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
+      let otherPhoneHasStarted = false;
+      const thenTheOtherPhoneStarts = async <Seen>(read: Promise<Seen>): Promise<Seen> => {
+        const seen = await read;
+        if (!otherPhoneHasStarted) {
+          otherPhoneHasStarted = true;
+          await meetingsRepository.add(otherPhones);
+        }
+        return seen;
+      };
+      const racedReads: Pick<MeetingsRepository, typeof racedRead> = {
+        inProgressFor: (householdId) => thenTheOtherPhoneStarts(meetingsRepository.inProgressFor(householdId)),
+        countStartedSince: (householdId, since) =>
+          thenTheOtherPhoneStarts(meetingsRepository.countStartedSince(householdId, since)),
+      };
+      const racing = makeMeetings({
+        householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+        meetingsRepository: { ...meetingsRepository, [racedRead]: racedReads[racedRead] },
+        audioStore,
+        idGenerator: makeFakeIdGenerator(),
+        clock,
+      });
+
+      const started = await racing.startUnscheduledMeetingFor(alex);
+
+      expect(started).toEqual({ ok: true, value: { meeting: expect.objectContaining({ id: otherPhones.id }), joined: true } });
+      expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
+    },
+  );
 
   it("refuses a sixth Meeting in a day, starting none, and starts one once a day has passed", async () => {
     const { meetings, meetingsRepository, audioStore, clock } = setUp();

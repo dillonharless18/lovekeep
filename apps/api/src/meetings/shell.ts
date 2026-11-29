@@ -67,9 +67,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
   const decideStart = async (household: Household) => {
     const now = clock.now();
+    const otherMeetingsStartedInADay = await meetingsRepository.countStartedSince(
+      household.id,
+      dailyMeetingsWindowStart(now),
+    );
+    const inProgress = await meetingsRepository.inProgressFor(household.id);
     return startUnscheduledMeeting({
-      inProgress: await meetingsRepository.inProgressFor(household.id),
-      otherMeetingsStartedInADay: await meetingsRepository.countStartedSince(household.id, dailyMeetingsWindowStart(now)),
+      inProgress,
+      otherMeetingsStartedInADay,
       id: idGenerator.newMeetingId(),
       householdId: household.id,
       now,
