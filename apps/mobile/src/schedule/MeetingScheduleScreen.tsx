@@ -5,6 +5,7 @@ import {
   WeekOfMonth,
   type Language,
   type MeetingScheduleSaved,
+  type MeetingScheduleView,
   type OccurrenceChange,
   type Result,
   type UpcomingMeeting,
@@ -155,6 +156,92 @@ const MoveForm = (props: {
   );
 };
 
+const MeetingActions = (props: {
+  readonly meeting: UpcomingMeeting;
+  readonly when: string;
+  readonly busy: boolean;
+  readonly onChange: (change: OccurrenceChange) => void;
+  readonly onStartMove: () => void;
+}) => {
+  const { t } = useTranslation();
+  if (props.meeting.status !== "scheduled") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("schedule.putBackLabel", { when: props.when })}
+        disabled={props.busy}
+        onPress={() => props.onChange({ kind: "as-scheduled" })}
+      >
+        <Text style={ui.link}>{t("schedule.putBack")}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("schedule.skipLabel", { when: props.when })}
+        disabled={props.busy}
+        onPress={() => props.onChange({ kind: "skip" })}
+      >
+        <Text style={ui.link}>{t("schedule.skip")}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("schedule.moveLabel", { when: props.when })}
+        disabled={props.busy}
+        onPress={props.onStartMove}
+      >
+        <Text style={ui.link}>{t("schedule.move")}</Text>
+      </Pressable>
+    </>
+  );
+};
+
+const UpcomingMeetingRow = (props: {
+  readonly meeting: UpcomingMeeting;
+  readonly language: Language;
+  readonly timeZone: MeetingScheduleView["timeZone"];
+  readonly busy: boolean;
+  readonly moving: boolean;
+  readonly onChange: (change: OccurrenceChange) => void;
+  readonly onMove: (date: string, time: string) => void;
+  readonly onStartMove: () => void;
+  readonly onCancelMove: () => void;
+}) => {
+  const { t } = useTranslation();
+  const { meeting, busy } = props;
+  const when = formatDateTime(new Date(meeting.startsAt), { language: props.language, timeZone: props.timeZone });
+  return (
+    <View style={ui.listRow}>
+      <Text style={[ui.body, meeting.status === "skipped" && styles.skipped]}>{when}</Text>
+      {meeting.status !== "scheduled" && <Text style={ui.hint}>{t(`schedule.${meeting.status}`)}</Text>}
+      {props.moving ? (
+        <MoveForm meeting={meeting} busy={busy} onMove={props.onMove} onCancel={props.onCancelMove} />
+      ) : (
+        <View style={styles.actions}>
+          <MeetingActions
+            meeting={meeting}
+            when={when}
+            busy={busy}
+            onChange={props.onChange}
+            onStartMove={props.onStartMove}
+          />
+        </View>
+      )}
+    </View>
+  );
+};
+
+const ScheduleNotice = ({ message }: { readonly message: ScheduleMessage }) => {
+  const { t } = useTranslation();
+  return (
+    <Text accessibilityRole={message.problem ? "alert" : "text"} style={message.problem ? ui.error : ui.hint}>
+      {t(message.key)}
+    </Text>
+  );
+};
+
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
@@ -258,65 +345,24 @@ export const MeetingScheduleScreen = () => {
             <Text accessibilityRole="header" style={ui.heading}>
               {t("schedule.upcoming")}
             </Text>
-            {schedule.upcoming.map((meeting) => {
-              const when = formatDateTime(new Date(meeting.startsAt), { language, timeZone: schedule.timeZone });
-              return (
-                <View key={meeting.occurrence} style={ui.listRow}>
-                  <Text style={[ui.body, meeting.status === "skipped" && styles.skipped]}>{when}</Text>
-                  {meeting.status !== "scheduled" && (
-                    <Text style={ui.hint}>{t(`schedule.${meeting.status}`)}</Text>
-                  )}
-                  {moving === meeting.occurrence ? (
-                    <MoveForm
-                      meeting={meeting}
-                      busy={busy}
-                      onMove={(date, time) => moveOne(meeting, date, time)}
-                      onCancel={() => setMoving(undefined)}
-                    />
-                  ) : (
-                    <View style={styles.actions}>
-                      {meeting.status === "scheduled" ? (
-                        <>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={t("schedule.skipLabel", { when })}
-                            disabled={busy}
-                            onPress={() => changeOne(meeting, { kind: "skip" })}
-                          >
-                            <Text style={ui.link}>{t("schedule.skip")}</Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={t("schedule.moveLabel", { when })}
-                            disabled={busy}
-                            onPress={() => setMoving(meeting.occurrence)}
-                          >
-                            <Text style={ui.link}>{t("schedule.move")}</Text>
-                          </Pressable>
-                        </>
-                      ) : (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t("schedule.putBackLabel", { when })}
-                          disabled={busy}
-                          onPress={() => changeOne(meeting, { kind: "as-scheduled" })}
-                        >
-                          <Text style={ui.link}>{t("schedule.putBack")}</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  )}
-                </View>
-              );
-            })}
+            {schedule.upcoming.map((meeting) => (
+              <UpcomingMeetingRow
+                key={meeting.occurrence}
+                meeting={meeting}
+                language={language}
+                timeZone={schedule.timeZone}
+                busy={busy}
+                moving={moving === meeting.occurrence}
+                onChange={(occurrenceChange) => changeOne(meeting, occurrenceChange)}
+                onMove={(date, time) => moveOne(meeting, date, time)}
+                onStartMove={() => setMoving(meeting.occurrence)}
+                onCancelMove={() => setMoving(undefined)}
+              />
+            ))}
           </>
         )}
 
-        {message && (
-          <Text accessibilityRole={message.problem ? "alert" : "text"} style={message.problem ? ui.error : ui.hint}>
-            {t(message.key)}
-          </Text>
-        )}
+        {message && <ScheduleNotice message={message} />}
       </ScrollView>
     </SafeAreaView>
   );

@@ -90,12 +90,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   const loadMeeting = async (
     identity: Identity,
     meetingId: MeetingId,
-  ): Promise<Result<{ readonly meeting: Meeting; readonly member: MemberId }, MeetingLookupError>> => {
+  ): Promise<
+    Result<{ readonly household: Household; readonly meeting: Meeting; readonly member: MemberId }, MeetingLookupError>
+  > => {
     const household = await householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const meeting = await meetingsRepository.find(household.id, meetingId);
     if (!meeting) return err("meeting-not-found");
-    return ok({ meeting, member: linkedMemberOf(household, identity) });
+    return ok({ household, meeting, member: linkedMemberOf(household, identity) });
   };
 
   const audioOf = (meeting: Meeting) => ({ householdId: meeting.householdId, meetingId: meeting.id });
@@ -128,12 +130,9 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       identity: Identity,
       meetingId: MeetingId,
     ): Promise<Result<MeetingView, MeetingErrors["recordConsent"]>> => {
-      const household = await householdsRepository.findByIdentity(identity);
-      if (!household) return err("household-not-set-up");
-      const meeting = await meetingsRepository.find(household.id, meetingId);
-      if (!meeting) return err("meeting-not-found");
-
-      const recordingMemberId = linkedMemberOf(household, identity);
+      const loaded = await loadMeeting(identity, meetingId);
+      if (!loaded.ok) return loaded;
+      const { household, meeting, member: recordingMemberId } = loaded.value;
       const decideConsent = (current: Meeting) =>
         recordConsent({ meeting: current, members: household.members, recordingMemberId, now: clock.now() });
 

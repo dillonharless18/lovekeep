@@ -37,7 +37,6 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-// expo-router's renderRouter fakes timers, so letting a held call finish needs a real turn of the event loop.
 const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
 
 const alexSignsIn = makeFakeSignIn("apple", {
@@ -173,8 +172,7 @@ describe("a new user", () => {
 
   it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
     const api = apiKnowingAlex();
-    // Apple shares the name on the first sign-in only.
-    const appleSignIn = makeFakeSignIn("apple", {
+    const appleNamesAlexOnTheFirstSignInOnly = makeFakeSignIn("apple", {
       outcomes: [
         ok({ identityToken: "alex-apple-token", givenName: "Alex" }),
         ok({ identityToken: "alex-apple-token" }),
@@ -182,7 +180,7 @@ describe("a new user", () => {
     });
     await renderApp({
       api,
-      signInWith: { apple: appleSignIn },
+      signInWith: { apple: appleNamesAlexOnTheFirstSignInOnly },
       sessionStore: makeFakeSessionStore(),
     });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
@@ -1097,6 +1095,37 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
     expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
+  });
+
+  const recorderOpenedOn = async (prepare: (device: Awaited<ReturnType<typeof recordingSetUp>>) => void) => {
+    const device = await recordingSetUp();
+    const started = await device.api.startMeeting(device.sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await renderApp({ api: device.api, sessionStore: device.sessionStore, audioRecorder: device.audioRecorder });
+    await screen.findByRole("button", { name: "Start a meeting now" });
+    prepare(device);
+    await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
+    return device;
+  };
+
+  it("offers a retry when the Meeting can't be loaded, then asks for Consent once Kin answers", async () => {
+    const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Kin records only once you've both agreed.")).toBeOnTheScreen();
+  });
+
+  it("says the Meeting is already uploaded when the recorder opens on one", async () => {
+    await recorderOpenedOn(({ api }) => {
+      const meeting = api.meetingInProgress("alex-apple-token");
+      if (meeting) api.uploadMeeting("alex-apple-token", meeting.id);
+    });
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back to home" })).toBeOnTheScreen();
   });
 
   it("shows home the Meeting as started once Consent is recorded, then as uploaded", async () => {

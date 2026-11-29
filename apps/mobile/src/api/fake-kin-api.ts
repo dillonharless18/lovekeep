@@ -207,8 +207,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (changes.members.some(({ id }) => !memberIds.has(id))) {
         return err("member-not-in-household");
       }
-      // The API's email-owned-by-member rule needs a second linked Member, which
-      // v1 can't create, so the fake leaves it out.
       const edit = (member: MemberView): MemberView => {
         const change = changes.members.find(({ id }) => id === member.id);
         if (!change) return member;
@@ -242,8 +240,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
       meetingsByIdentityToken.delete(identity);
-      // v1's fake Households have one linked Member, the caller, so ending
-      // their sessions ends every Member's.
       for (const [token, owner] of [...sessions]) {
         if (owner === identity) sessions.delete(token);
       }
@@ -254,7 +250,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("exportHousehold", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      // Like the API's per-minute limit, without the minute: tests are short.
       const exported = (exportsByIdentityToken.get(identity) ?? 0) + 1;
       exportsByIdentityToken.set(identity, exported);
       if (exported > EXPORTS_PER_MINUTE) return err("rate-limited");

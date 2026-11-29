@@ -1,4 +1,3 @@
-// Runs in plain Node (see jest.integration.config.js), so it uses Node APIs.
 /// <reference types="node" />
 import { DEV_IDENTITY_TOKENS, DeviceToken, type UploadSlotView } from "@kin/shared";
 import { spawn } from "node:child_process";
