@@ -28,6 +28,8 @@ import {
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterUpload,
+  type FinishedStage,
+  type OpenedStage,
   type RecorderNotice,
   type RecorderStage,
 } from "./stages";
@@ -130,7 +132,7 @@ const OpenedView = ({
   onGiveConsent,
   onRetry,
 }: {
-  readonly opening: Extract<RecorderStage, { kind: "opened" }>["opening"];
+  readonly opening: OpenedStage["opening"];
   readonly onGiveConsent: () => void;
   readonly onRetry: () => void;
 }) => {
@@ -164,7 +166,7 @@ const FinishedView = ({
   onRetryUpload,
   onDiscard,
 }: {
-  readonly stage: Extract<RecorderStage, { kind: "finished" }>;
+  readonly stage: FinishedStage;
   readonly message: string;
   readonly onGiveConsent: () => void;
   readonly onRetryUpload: (recording: Recording) => void;

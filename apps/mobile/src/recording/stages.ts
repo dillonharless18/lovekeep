@@ -25,6 +25,9 @@ export type RecorderStage =
   | { readonly kind: "uploading"; readonly recording: Recording }
   | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording };
 
+export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
+export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
+
 export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
 

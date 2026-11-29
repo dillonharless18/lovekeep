@@ -92,7 +92,7 @@ const keyNamesOf = (connectionString: string) =>
     .split(";")
     .flatMap((part) => (part.includes("=") ? [part.slice(0, part.indexOf("=")).trim().toLowerCase()] : []));
 
-const namesTheAccountOnce = (connectionString: string, parts: ReadonlyMap<string, string>) => {
+const namesProtocolAccountAndKeyOnce = (connectionString: string, parts: ReadonlyMap<string, string>) => {
   const keys = keyNamesOf(connectionString);
   return (
     new Set(keys).size === keys.length &&
@@ -117,7 +117,7 @@ const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig =
   const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
   if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
   const parts = connectionStringParts(connectionString);
-  if (!namesTheAccountOnce(connectionString, parts) || (servesOverHttp(parts) && !emulator)) {
+  if (!namesProtocolAccountAndKeyOnce(connectionString, parts) || (servesOverHttp(parts) && !emulator)) {
     throw new Error(
       `${name} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
@@ -177,21 +177,24 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
 
 type Machine = { readonly networkAddress: () => string | undefined };
 
-type EveryAdapterSet = {
+type SettingsEveryAdapterSetReads = {
   readonly env: Env;
   readonly production: boolean;
   readonly port: number;
-  readonly trustedProxies: Pick<Config, "trustedProxies">;
+  readonly trustedProxySetting: Pick<Config, "trustedProxies">;
 };
 
-const fakesConfigFrom = ({ env, production, port, trustedProxies }: EveryAdapterSet, machine: Machine): Config => {
+const fakesConfigFrom = (
+  { env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads,
+  machine: Machine,
+): Config => {
   if (production) throw new Error("The all-fakes API can't run in production");
   const host = env.KIN_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
-  return { adapters: "fakes", host, port, audioUploadOrigin, ...trustedProxies };
+  return { adapters: "fakes", host, port, audioUploadOrigin, ...trustedProxySetting };
 };
 
-const postgresConfigFrom = ({ env, production, port, trustedProxies }: EveryAdapterSet): Config => {
+const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads): Config => {
   const databaseUrl = required(env, "DATABASE_URL");
   const appleAudiences = appleAudiencesFrom(env, production);
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
@@ -202,7 +205,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxies }: EveryAdap
     adapters: "postgres",
     host: "0.0.0.0",
     port,
-    ...trustedProxies,
+    ...trustedProxySetting,
     databaseUrl,
     appleAudiences,
     googleAudiences,
@@ -213,14 +216,14 @@ const postgresConfigFrom = ({ env, production, port, trustedProxies }: EveryAdap
 };
 
 export const readConfig = (env: Env, machine: Machine = { networkAddress: () => undefined }): Config => {
-  const everyAdapterSet: EveryAdapterSet = {
+  const shared: SettingsEveryAdapterSetReads = {
     env,
     production: env.NODE_ENV === "production",
     port: env.PORT === undefined ? 3000 : parse(env, "PORT", Port),
-    trustedProxies:
+    trustedProxySetting:
       env.KIN_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.KIN_TRUSTED_PROXIES) },
   };
-  if (env.KIN_ADAPTERS === "fakes") return fakesConfigFrom(everyAdapterSet, machine);
-  if (env.KIN_ADAPTERS === "postgres") return postgresConfigFrom(everyAdapterSet);
+  if (env.KIN_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
+  if (env.KIN_ADAPTERS === "postgres") return postgresConfigFrom(shared);
   throw new Error("KIN_ADAPTERS is required: fakes or postgres");
 };

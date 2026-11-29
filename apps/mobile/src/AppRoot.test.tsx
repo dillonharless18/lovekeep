@@ -1108,7 +1108,7 @@ describe("recording a Meeting", () => {
     return device;
   };
 
-  it("offers a retry when the Meeting can't be loaded, and opens the recorder on it", async () => {
+  it("offers a retry when the Meeting can't be loaded, then asks for Consent once Kin answers", async () => {
     const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
 
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
