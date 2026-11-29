@@ -190,6 +190,7 @@ export const translations = {
       cantRecord: "This phone couldn't record. Please try again.",
       retryUpload: "Try the upload again",
       discard: "Discard the recording",
+      leavingDiscards: "Leaving this screen discards the recording.",
     },
     importantDates: {
       title: "Important dates",

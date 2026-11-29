@@ -286,6 +286,7 @@ export const RecordScreen = () => {
             <Button label={t("record.retryUpload")} onPress={() => stage.held && upload(stage.held)} />
           )}
           {stage.held && <Button label={t("record.discard")} onPress={() => stage.held && discard(stage.held)} />}
+          {stage.held && <Text style={ui.body}>{t("record.leavingDiscards")}</Text>}
           {backHome}
         </Layout>
       );

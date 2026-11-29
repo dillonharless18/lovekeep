@@ -1122,6 +1122,16 @@ describe("recording a Meeting", () => {
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
   });
 
+  it("says that leaving discards a recording it still holds, and discards it on Back to home", async () => {
+    const { audioRecorder } = await recordingWithStorageUnreachable();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    expect(await screen.findByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+
+    await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
+  });
+
   it("stops and removes the recording when leaving the screen mid-recording", async () => {
     const { api, sessionStore, audioRecorder } = await recordingSetUp();
     await renderApp({ api, sessionStore, audioRecorder });
