@@ -1,19 +1,25 @@
 import { translations } from "@kin/shared";
-import type { ConfigContext } from "expo/config";
+import type { ConfigContext, ExpoConfig } from "expo/config";
 import appConfig from "../app.config";
+import appJson from "../app.json";
 
-const configured = () =>
-  appConfig({ config: { name: "Kin", slug: "kin", plugins: ["expo-router"] } } as ConfigContext);
+type Plugin = NonNullable<ExpoConfig["plugins"]>[number];
+
+const configured = () => appConfig({ config: appJson.expo } as ConfigContext);
+
+const pluginName = (plugin: Plugin) => (Array.isArray(plugin) ? plugin[0] : plugin);
 
 describe("app.config", () => {
-  it("records with expo-audio in the foreground only, asking for the microphone in the catalog's words", () => {
-    expect(configured().plugins).toContainEqual([
-      "expo-audio",
-      {
-        microphonePermission: translations.en.permissions.microphone,
-        enableBackgroundPlayback: false,
-        enableBackgroundRecording: false,
-      },
+  it("holds one expo-audio plugin entry: foreground only, asking for the microphone in the catalog's words", () => {
+    expect(configured().plugins?.filter((plugin) => pluginName(plugin) === "expo-audio")).toEqual([
+      [
+        "expo-audio",
+        {
+          microphonePermission: translations.en.permissions.microphone,
+          enableBackgroundPlayback: false,
+          enableBackgroundRecording: false,
+        },
+      ],
     ]);
   });
 
