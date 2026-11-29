@@ -15,8 +15,10 @@ let recordingsMade = 0;
 let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
 let prepareFailure: Error | undefined;
+let pausedBySystem = false;
 
 const CACHE = "file:///cache/";
+const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
 
 class Directory {
   readonly uri: string;
@@ -77,7 +79,7 @@ class UploadTask {
 }
 
 const recorder = {
-  uri: null as string | null,
+  uri: URI_BEFORE_RECORDING,
   isRecording: false,
   prepareToRecordAsync: async () => {
     if (prepareFailure) throw prepareFailure;
@@ -85,11 +87,13 @@ const recorder = {
   },
   record: () => {
     recorder.isRecording = true;
+    pausedBySystem = false;
   },
   stop: async () => {
-    if (!recorder.isRecording) throw new Error("Not recording");
     if (stopFailure) throw stopFailure;
+    if (!recorder.isRecording && !pausedBySystem) return;
     recorder.isRecording = false;
+    pausedBySystem = false;
     recordingsMade += 1;
     recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
     sizesByUri.set(recorder.uri, nextRecordingBytes);
@@ -119,13 +123,15 @@ export const standIn = {
     uploadAnswer = 201;
     recordingMode = false;
     nextRecordingBytes = 0;
-    recorder.uri = null;
+    recorder.uri = URI_BEFORE_RECORDING;
     recorder.isRecording = false;
+    pausedBySystem = false;
     permissionFailure = undefined;
     stopFailure = undefined;
     prepareFailure = undefined;
   },
   pauseForSystem: () => {
+    pausedBySystem = recorder.isRecording;
     recorder.isRecording = false;
   },
   failPreparing: () => {

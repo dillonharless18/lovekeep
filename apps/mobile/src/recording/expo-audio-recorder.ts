@@ -8,7 +8,7 @@ import {
   type RecordingOptions,
 } from "expo-audio";
 import { Directory, File, Paths } from "expo-file-system";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { AudioRecorder } from "./ports";
 
 const SPEECH_BITS_PER_SECOND = 64_000;
@@ -41,6 +41,7 @@ export const clearRecordingLeftovers = async () => {
 
 export const useExpoAudioRecorder = (): AudioRecorder => {
   const recorder = useAudioRecorder(speechRecording);
+  const started = useRef(false);
   return useMemo(
     () => ({
       start: async () => {
@@ -50,6 +51,7 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
           await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           recorder.record();
+          started.current = true;
           return ok(undefined);
         } catch {
           await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
@@ -58,7 +60,8 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
       },
       stop: async () => {
         try {
-          if (!recorder.isRecording) return err("unavailable");
+          if (!started.current) return err("unavailable");
+          started.current = false;
           await recorder.stop();
           return recorder.uri ? ok({ uri: recorder.uri, sizeBytes: new File(recorder.uri).size }) : err("unavailable");
         } catch {

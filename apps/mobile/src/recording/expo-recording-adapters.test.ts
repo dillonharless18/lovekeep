@@ -72,13 +72,17 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.inRecordingMode()).toBe(false);
   });
 
-  it("leaves the recording audio mode when the system has paused the recording", async () => {
+  it("stops a recording the system has paused, and hands back its file", async () => {
     const audio = await recorder();
+    standIn.recordBytes(48_000);
     await audio.start();
     standIn.pauseForSystem();
 
-    await audio.stop();
+    const stopped = await audio.stop();
 
+    expect(standIn.filesOnDevice()).toHaveLength(1);
+    expect(stopped).toEqual({ ok: true, value: { uri: standIn.filesOnDevice()[0], sizeBytes: 48_000 } });
+    expect(standIn.isRecording()).toBe(false);
     expect(standIn.inRecordingMode()).toBe(false);
   });
 
