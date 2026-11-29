@@ -1099,6 +1099,37 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.isRecording()).toBe(false);
   });
 
+  const recorderOpenedOn = async (prepare: (device: Awaited<ReturnType<typeof recordingSetUp>>) => void) => {
+    const device = await recordingSetUp();
+    const started = await device.api.startMeeting(device.sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await renderApp({ api: device.api, sessionStore: device.sessionStore, audioRecorder: device.audioRecorder });
+    await screen.findByRole("button", { name: "Start a meeting now" });
+    prepare(device);
+    await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
+    return device;
+  };
+
+  it("offers a retry when the Meeting can't be loaded, and opens the recorder on it", async () => {
+    const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Kin records only once you've both agreed.")).toBeOnTheScreen();
+  });
+
+  it("says the Meeting is already uploaded when the recorder opens on one", async () => {
+    await recorderOpenedOn(({ api }) => {
+      const meeting = api.meetingInProgress("alex-apple-token");
+      if (meeting) api.uploadMeeting("alex-apple-token", meeting.id);
+    });
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back to home" })).toBeOnTheScreen();
+  });
+
   it("shows home the Meeting as started once Consent is recorded, then as uploaded", async () => {
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
