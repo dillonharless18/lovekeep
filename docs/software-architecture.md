@@ -185,7 +185,7 @@ Reminders owns every time-based notification, and is the only module that sends 
 
 `apps/mobile/src/`
 
-The app uses the same pattern, with four outside capabilities.
+The app uses the same pattern: each outside capability is a port below.
 
 - **Ports, each with an adapter and a fake:**
   - `KinApi`: HTTP, validated with the shared schemas
@@ -194,6 +194,9 @@ The app uses the same pattern, with four outside capabilities.
     - Google: `@react-native-google-signin/google-signin`, Google's native SDK. It can't run in Expo Go, so it's offered only in a development or production build for iOS with `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` set; elsewhere Google is `unavailableSignIn`. `app.config.ts` adds the library's config plugin (the reversed iOS client ID as URL scheme) only when that client ID is set.
   - `SessionStore`: `expo-secure-store`, so the token sits in the Keychain
   - `ExportSharer`: `expo-file-system` and `expo-sharing`, which hand the export to the share sheet, and `clearLeftovers`, which removes any copy an earlier share left in the cache. The fake keeps the files it was handed and the copies still on the device. The adapter is tested over in-memory stand-ins for both Expo modules (`household-data/in-memory-expo-modules.ts`).
+  - `AudioRecorder` (`recording/ports.ts`): start, stop, discard and `clearLeftovers`, which removes every recording left on the phone. The fake keeps the recordings still on the phone. One shared suite (`recording/audio-recorder.shared-suite.ts`) says what any recorder must do. The Expo adapter follows in the next slice.
+  - `RecordingUploader`: `put(recording, slot)` sends the whole file straight to the upload slot, with exactly the slot's method and headers, never through the API; Blob Storage's 403 reads as `slot-refused`. `slotUrlIsSafe` (`recording/core.ts`) decides that a recording goes only to an https slot, or to an http one from a development build. The fake hands the size to a storage function, the fake KinApi's `receiveUpload` in tests. The Expo adapter follows in the next slice.
+- **Uploading a recording:** `recording/upload-recording.ts` sequences what `recording/core.ts` decides: nothing for an empty recording or one over `MAX_AUDIO_BYTES`, then a slot, the upload, a fresh slot once after a 403 (an expired slot), and the confirm. Each refusal ends as data (`UploadEnd`: Consent needed, already uploaded, a sixth Meeting today, unreachable and so on), and the recording stays on the phone only when its upload can be tried again (`unreachable`); after every other end, the session's end included (`session-ended`, returned as data), it is removed. `recordingStartAfterSlot` decides from a slot asked for before recording whether recording may start.
 - **Composition:** `composition.ts` builds the real deps. `EXPO_PUBLIC_FAKE_SIGN_IN=1` swaps in fake Apple and Google sign-ins that send `DEV_IDENTITY_TOKENS`. `app/_layout.tsx` initialises i18n and renders `AppRoot` with those deps.
 - **Sign-in screen:** `sign-in/core.ts` decides which buttons to offer: the available providers with Apple first (Apple's rule that its button be no less prominent), Google never without Apple (App Store guideline 4.8), or a message when nothing can be offered. A provider whose availability check fails counts as unavailable.
 - **Session:** `session/core.ts` decides what follows each event (launch, a loaded Household, a save, a deletion, a failed export, a failed sign-in with either provider) and returns that decision as data. `SessionProvider` is its shell: it holds where the session stands (signed out, needs setup, ready, or unreachable), calls the ports, and carries out each decision.
