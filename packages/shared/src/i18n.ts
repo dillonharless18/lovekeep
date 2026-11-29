@@ -57,6 +57,9 @@ export const translations = {
       timeZoneUnknown:
         "Kin can't tell which time zone your phone is set to. Check Settings › General › Date & Time, then try again.",
     },
+    permissions: {
+      microphone: "Kin records your meeting once everyone has agreed, so it can write your summary.",
+    },
     home: {
       welcome: "Welcome, {{you}} & {{partner}}",
       editHousehold: "Edit names",

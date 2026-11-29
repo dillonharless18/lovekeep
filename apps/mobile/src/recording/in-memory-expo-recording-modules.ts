@@ -1,0 +1,160 @@
+type Upload = {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Record<string, string>;
+  readonly sizeBytes: number;
+};
+
+const sizesByUri = new Map<string, number>();
+const uploads: Upload[] = [];
+let microphoneGranted = true;
+let uploadAnswer: number | Error = 201;
+let recordingMode = false;
+let nextRecordingBytes = 0;
+let recordingsMade = 0;
+let permissionFailure: Error | undefined;
+let stopFailure: Error | undefined;
+let prepareFailure: Error | undefined;
+let pausedBySystem = false;
+
+const CACHE = "file:///cache/";
+const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
+
+class Directory {
+  readonly uri: string;
+
+  constructor(parent: { readonly uri: string }, name: string) {
+    this.uri = `${parent.uri}${name}/`;
+  }
+
+  private files() {
+    return [...sizesByUri.keys()].filter((uri) => uri.startsWith(this.uri));
+  }
+
+  get exists() {
+    return this.files().length > 0;
+  }
+
+  delete() {
+    if (!this.exists) throw new Error(`${this.uri} doesn't exist`);
+    for (const uri of this.files()) sizesByUri.delete(uri);
+  }
+}
+
+class File {
+  readonly uri: string;
+
+  constructor(uri: string) {
+    this.uri = uri;
+  }
+
+  get exists() {
+    return sizesByUri.has(this.uri);
+  }
+
+  get size() {
+    return sizesByUri.get(this.uri) ?? 0;
+  }
+
+  delete() {
+    if (!sizesByUri.delete(this.uri)) throw new Error(`${this.uri} doesn't exist`);
+  }
+}
+
+class UploadTask {
+  constructor(
+    private readonly file: File,
+    private readonly url: string,
+    private readonly options: { readonly httpMethod: string; readonly headers: Record<string, string> },
+  ) {}
+
+  async uploadAsync() {
+    if (uploadAnswer instanceof Error) throw uploadAnswer;
+    if (!this.file.exists) throw new Error(`${this.file.uri} can't be read`);
+    uploads.push({ url: this.url, method: this.options.httpMethod, headers: this.options.headers, sizeBytes: this.file.size });
+    return { status: uploadAnswer, body: "", headers: {} };
+  }
+
+  release() {}
+}
+
+const recorder = {
+  uri: URI_BEFORE_RECORDING,
+  isRecording: false,
+  prepareToRecordAsync: async () => {
+    if (prepareFailure) throw prepareFailure;
+    if (!recordingMode) throw new Error("iOS refuses to record outside a recording audio mode");
+  },
+  record: () => {
+    recorder.isRecording = true;
+    pausedBySystem = false;
+  },
+  stop: async () => {
+    if (stopFailure) throw stopFailure;
+    if (!recorder.isRecording && !pausedBySystem) return;
+    recorder.isRecording = false;
+    pausedBySystem = false;
+    recordingsMade += 1;
+    recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
+    sizesByUri.set(recorder.uri, nextRecordingBytes);
+  },
+};
+
+export const fileSystem = { Directory, File, Paths: { cache: { uri: CACHE } }, UploadTask, UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 } };
+
+export const audio = {
+  AudioQuality: { MEDIUM: 64 },
+  IOSOutputFormat: { MPEG4AAC: "aac " },
+  requestRecordingPermissionsAsync: async () => {
+    if (permissionFailure) throw permissionFailure;
+    return { granted: microphoneGranted };
+  },
+  setAudioModeAsync: async (mode: { readonly allowsRecording?: boolean }) => {
+    recordingMode = mode.allowsRecording ?? recordingMode;
+  },
+  useAudioRecorder: () => recorder,
+};
+
+export const standIn = {
+  reset: () => {
+    sizesByUri.clear();
+    uploads.length = 0;
+    microphoneGranted = true;
+    uploadAnswer = 201;
+    recordingMode = false;
+    nextRecordingBytes = 0;
+    recorder.uri = URI_BEFORE_RECORDING;
+    recorder.isRecording = false;
+    pausedBySystem = false;
+    permissionFailure = undefined;
+    stopFailure = undefined;
+    prepareFailure = undefined;
+  },
+  pauseForSystem: () => {
+    pausedBySystem = recorder.isRecording;
+    recorder.isRecording = false;
+  },
+  failPreparing: () => {
+    prepareFailure = new Error("The recorder couldn't prepare");
+  },
+  failPermissionRequests: () => {
+    permissionFailure = new Error("The permission request failed");
+  },
+  failStops: () => {
+    stopFailure = new Error("The recorder couldn't stop");
+  },
+  putFile: (uri: string, sizeBytes: number) => sizesByUri.set(uri, sizeBytes),
+  filesOnDevice: () => [...sizesByUri.keys()],
+  denyMicrophone: () => {
+    microphoneGranted = false;
+  },
+  recordBytes: (sizeBytes: number) => {
+    nextRecordingBytes = sizeBytes;
+  },
+  answerUploadsWith: (answer: number | Error) => {
+    uploadAnswer = answer;
+  },
+  isRecording: () => recorder.isRecording,
+  inRecordingMode: () => recordingMode,
+  uploads: () => [...uploads],
+};

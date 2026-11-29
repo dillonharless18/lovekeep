@@ -1,0 +1,78 @@
+import { err, ok } from "@kin/shared";
+import {
+  AudioQuality,
+  IOSOutputFormat,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  type RecordingOptions,
+} from "expo-audio";
+import { Directory, File, Paths } from "expo-file-system";
+import { useMemo, useRef } from "react";
+import type { AudioRecorder } from "./ports";
+
+const SPEECH_BITS_PER_SECOND = 64_000;
+
+export const speechRecording: RecordingOptions = {
+  extension: ".m4a",
+  sampleRate: 44_100,
+  numberOfChannels: 1,
+  bitRate: SPEECH_BITS_PER_SECOND,
+  directory: "cache",
+  android: { outputFormat: "mpeg4", audioEncoder: "aac" },
+  ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
+  web: { mimeType: "audio/webm", bitsPerSecond: SPEECH_BITS_PER_SECOND },
+};
+
+// expo-audio writes each recording into <directory>/ExpoAudio on iOS and <directory>/Audio on Android.
+const RECORDING_DIRECTORIES = ["ExpoAudio", "Audio"];
+
+const removeQuietly = (entry: File | Directory) => {
+  try {
+    if (entry.exists) entry.delete();
+  } catch {
+    return;
+  }
+};
+
+export const clearRecordingLeftovers = async () => {
+  for (const name of RECORDING_DIRECTORIES) removeQuietly(new Directory(Paths.cache, name));
+};
+
+export const useExpoAudioRecorder = (): AudioRecorder => {
+  const recorder = useAudioRecorder(speechRecording);
+  const started = useRef(false);
+  return useMemo(
+    () => ({
+      start: async () => {
+        try {
+          const permission = await requestRecordingPermissionsAsync();
+          if (!permission.granted) return err("microphone-denied");
+          await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+          await recorder.prepareToRecordAsync();
+          recorder.record();
+          started.current = true;
+          return ok(undefined);
+        } catch {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+          return err("unavailable");
+        }
+      },
+      stop: async () => {
+        try {
+          if (!started.current) return err("unavailable");
+          started.current = false;
+          await recorder.stop();
+          return recorder.uri ? ok({ uri: recorder.uri, sizeBytes: new File(recorder.uri).size }) : err("unavailable");
+        } catch {
+          return err("unavailable");
+        } finally {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+        }
+      },
+      discard: async ({ uri }) => removeQuietly(new File(uri)),
+      clearLeftovers: clearRecordingLeftovers,
+    }),
+    [recorder],
+  );
+};
