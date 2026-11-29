@@ -16,4 +16,5 @@ export type ImportantDatesRepository = {
     id: ImportantDateId,
   ) => Promise<ImportantDateWriteOutcome>;
   readonly deleteHouseholdImportantDates: (householdId: HouseholdId) => Promise<void>;
+  readonly householdsHoldingImportantDates: () => Promise<readonly HouseholdId[]>;
 };

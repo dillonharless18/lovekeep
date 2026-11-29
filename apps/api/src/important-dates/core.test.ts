@@ -11,6 +11,8 @@ import {
   importantDateReminderKeyPrefix,
   remindersFollowingZone,
   remindersToRedo,
+  remindersToTopUp,
+  topUpIsDue,
   importantDateReminders,
   importantDatesExport,
   removeImportantDate,
@@ -425,6 +427,101 @@ describe("remindersFollowingZone", () => {
       momsKey("2027-03-03", "day-of"),
       eightInTheEveningBeforeInHonolulu.toISOString(),
     ]);
+  });
+});
+
+describe("remindersToTopUp", () => {
+  const threeYearsOn = new Date("2029-11-20T09:30:00.000Z");
+  const heldAsPlanned = (importantDate: ImportantDate, household: typeof alexAndSam, at: Date) =>
+    importantDateReminders(importantDate, household, at).schedule;
+  const toppingUp = (pending: ReturnType<typeof heldAsPlanned>, at: Date) =>
+    remindersToTopUp({ importantDates: [momsBirthday, wedding], pending, household: alexAndSam, now: at });
+
+  it("schedules the next two occurrences of a date whose reminders have run out", () => {
+    const momsReminders = toppingUp([], threeYearsOn).filter(({ key }) =>
+      key.startsWith(importantDateReminderKeyPrefix(momsBirthday.id)),
+    );
+
+    expect(momsReminders.map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2030-03-03", "lead-time"), "2030-02-17T14:00:00.000Z"],
+      [momsKey("2030-03-03", "day-of"), "2030-03-03T14:00:00.000Z"],
+      [momsKey("2031-03-03", "lead-time"), "2031-02-17T14:00:00.000Z"],
+      [momsKey("2031-03-03", "day-of"), "2031-03-03T14:00:00.000Z"],
+    ]);
+  });
+
+  it("writes nothing while every date's next two occurrences are held as planned", () => {
+    const pending = [...heldAsPlanned(momsBirthday, alexAndSam, now), ...heldAsPlanned(wedding, alexAndSam, now)];
+
+    expect(toppingUp(pending, now)).toEqual([]);
+  });
+
+  it("adds only the occurrence that has come into reach once one has passed", () => {
+    const dayAfterMomsBirthday = new Date("2027-03-04T12:00:00.000Z");
+    const pending = [...heldAsPlanned(momsBirthday, alexAndSam, now), ...heldAsPlanned(wedding, alexAndSam, now)];
+    const stillPending = pending.filter(({ dueAt }) => dueAt.getTime() > dayAfterMomsBirthday.getTime());
+
+    expect(toppingUp(stillPending, dayAfterMomsBirthday).map(({ key }) => key)).toEqual([
+      momsKey("2029-03-03", "lead-time"),
+      momsKey("2029-03-03", "day-of"),
+    ]);
+  });
+
+  it("moves a pending reminder left at another zone's 9:00 back to the Household's", () => {
+    const pending = [
+      ...heldAsPlanned(momsBirthday, { ...alexAndSam, timeZone: "Europe/Berlin" }, now),
+      ...heldAsPlanned(wedding, alexAndSam, now),
+    ];
+
+    expect(toppingUp(pending, now).map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2027-03-03", "lead-time"), "2027-02-17T14:00:00.000Z"],
+      [momsKey("2027-03-03", "day-of"), "2027-03-03T14:00:00.000Z"],
+      [momsKey("2028-03-03", "lead-time"), "2028-02-18T14:00:00.000Z"],
+      [momsKey("2028-03-03", "day-of"), "2028-03-03T14:00:00.000Z"],
+    ]);
+  });
+
+  it("makes a pending reminder left at another zone's 9:00 due now once the Household's 9:00 has passed", () => {
+    const honolulu = { ...alexAndSam, timeZone: "Pacific/Honolulu" };
+    const auckland = { ...alexAndSam, timeZone: "Pacific/Auckland" };
+    const eightInTheEveningBeforeInHonolulu = new Date("2027-03-03T06:00:00.000Z");
+
+    const toppedUp = remindersToTopUp({
+      importantDates: [momsBirthday],
+      pending: heldAsPlanned(momsBirthday, honolulu, eightInTheEveningBeforeInHonolulu),
+      household: auckland,
+      now: eightInTheEveningBeforeInHonolulu,
+    });
+
+    expect(toppedUp.map(({ key, dueAt }) => [key, dueAt.toISOString()])).toEqual([
+      [momsKey("2027-03-03", "day-of"), eightInTheEveningBeforeInHonolulu.toISOString()],
+      [momsKey("2028-03-03", "lead-time"), "2028-02-17T20:00:00.000Z"],
+      [momsKey("2028-03-03", "day-of"), "2028-03-02T20:00:00.000Z"],
+    ]);
+  });
+
+  it("rewords a pending reminder whose date has been renamed", () => {
+    const pending = [...heldAsPlanned(momsBirthday, alexAndSam, now), ...heldAsPlanned(wedding, alexAndSam, now)];
+
+    const reworded = remindersToTopUp({
+      importantDates: [{ ...momsBirthday, title: "Mum" }, wedding],
+      pending,
+      household: alexAndSam,
+      now,
+    });
+
+    expect(reworded.map(({ notification }) => notification.title)).toEqual(["Mum", "Mum", "Mum", "Mum"]);
+  });
+});
+
+describe("topUpIsDue", () => {
+  it("is due on the first sweep, then again only once a day has passed", () => {
+    const aMinuteShortOfADay = new Date("2026-11-21T09:29:00.000Z");
+    const aDayOn = new Date("2026-11-21T09:30:00.000Z");
+
+    expect(topUpIsDue(undefined, now)).toBe(true);
+    expect(topUpIsDue(now, aMinuteShortOfADay)).toBe(false);
+    expect(topUpIsDue(now, aDayOn)).toBe(true);
   });
 });
 

@@ -1,34 +1,40 @@
+import { errorNameOf } from "../logging/error-name";
 import { countsOf, didAnything } from "./core";
 import type { Reminders } from "./shell";
 
 export const DISPATCH_INTERVAL_MS = 60_000;
 
-const nameOf = (error: unknown) => (error instanceof Error ? error.name : "unknown");
+export type SchedulingPass = {
+  readonly name: string;
+  readonly run: (stopping: AbortSignal) => Promise<void>;
+};
 
 export type DispatchOptions = {
-  readonly scheduleBeforeEachDispatch?: () => Promise<void>;
+  readonly scheduleBeforeEachDispatch?: readonly SchedulingPass[];
 };
 
 export const startDispatchingReminders = (reminders: Reminders, options: DispatchOptions = {}) => {
   let inFlight: Promise<void> | undefined;
   const stopping = new AbortController();
   const dispatch = async () => {
-    try {
-      await options.scheduleBeforeEachDispatch?.();
-    } catch (error) {
-      console.error(`Scheduling reminders failed: ${nameOf(error)}`);
+    for (const pass of options.scheduleBeforeEachDispatch ?? []) {
+      try {
+        await pass.run(stopping.signal);
+      } catch (error) {
+        console.error(`Scheduling reminders failed: ${pass.name}, ${errorNameOf(error)}`);
+      }
     }
     try {
       const report = await reminders.dispatchDue(stopping.signal);
       if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);
     } catch (error) {
-      console.error(`Reminder dispatch failed: ${nameOf(error)}`);
+      console.error(`Reminder dispatch failed: ${errorNameOf(error)}`);
     }
     if (stopping.signal.aborted) return;
     try {
       await reminders.checkDeliveries(stopping.signal);
     } catch (error) {
-      console.error(`Push receipt check failed: ${nameOf(error)}`);
+      console.error(`Push receipt check failed: ${errorNameOf(error)}`);
     }
   };
   const timer = setInterval(() => {

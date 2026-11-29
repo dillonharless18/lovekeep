@@ -1,5 +1,6 @@
 import {
   addDays,
+  DAY_MS,
   err,
   fillTemplate,
   formatWeekdayAndDay,
@@ -239,6 +240,39 @@ export const remindersFollowingZone = (input: {
   input.importantDates.flatMap((importantDate) =>
     followingZone(importantDate, input.pending, input.household, input.now),
   );
+
+type HeldReminder = Pick<Reminder, "key" | "dueAt" | "notification" | "sendsOnceUntil">;
+
+const sameInstant = (a: Date | undefined, b: Date | undefined) => a?.getTime() === b?.getTime();
+
+const heldAsPlanned = (pending: readonly HeldReminder[]) => (request: ReminderRequest) =>
+  pending.some(
+    (held) =>
+      held.key === request.key &&
+      sameInstant(held.dueAt, request.dueAt) &&
+      sameInstant(held.sendsOnceUntil, request.sendsOnceUntil) &&
+      held.notification.title === request.notification.title &&
+      held.notification.body === request.notification.body,
+  );
+
+export const remindersToTopUp = (input: {
+  readonly importantDates: readonly ImportantDate[];
+  readonly pending: readonly HeldReminder[];
+  readonly household: RemindedHousehold;
+  readonly now: Date;
+}): readonly ReminderRequest[] => {
+  const moved = remindersFollowingZone(input);
+  const isMoved = (request: ReminderRequest) => moved.some(({ key }) => key === request.key);
+  const missing = input.importantDates
+    .flatMap((importantDate) => importantDateReminders(importantDate, input.household, input.now).schedule)
+    .filter((request) => !heldAsPlanned(input.pending)(request) && !isMoved(request));
+  return [...moved, ...missing];
+};
+
+export const TOP_UP_EVERY_MS = DAY_MS;
+
+export const topUpIsDue = (lastToppedUpAt: Date | undefined, now: Date) =>
+  lastToppedUpAt === undefined || now.getTime() - lastToppedUpAt.getTime() >= TOP_UP_EVERY_MS;
 
 const WHAT_A_MEMBER_CHANGES: Record<keyof NewImportantDate, true> = {
   kind: true,

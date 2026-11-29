@@ -34,5 +34,7 @@ export const makeFakeImportantDatesRepository = (): ImportantDatesRepository => 
     deleteHouseholdImportantDates: async (householdId) => {
       households.delete(householdId);
     },
+    householdsHoldingImportantDates: async () =>
+      [...households].filter(([, importantDates]) => importantDates.size > 0).map(([householdId]) => householdId),
   };
 };
