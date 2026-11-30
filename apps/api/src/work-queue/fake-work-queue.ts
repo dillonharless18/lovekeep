@@ -25,4 +25,6 @@ export const makeFakeWorkQueue = (runJob: JobRunner, log: (line: string) => void
   };
 };
 
+export const makeIdleWorkQueue = () => makeFakeWorkQueue(async () => {});
+
 export type FakeWorkQueue = ReturnType<typeof makeFakeWorkQueue>;

@@ -113,8 +113,12 @@ const servesOverHttp = (parts: ReadonlyMap<string, string>) => {
   );
 };
 
-const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig => {
-  const name = "AZURE_STORAGE_CONNECTION_STRING";
+export const STORAGE_CONNECTION_SETTING = "AZURE_STORAGE_CONNECTION_STRING";
+
+type StorageAccountConfig = Pick<BlobAudioStoreConfig, "connectionString" | "emulator">;
+
+const storageAccountFrom = (env: Env, production: boolean): StorageAccountConfig => {
+  const name = STORAGE_CONNECTION_SETTING;
   const connectionString = required(env, name);
   const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
   if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
@@ -124,13 +128,17 @@ const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig =
       `${name} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
-  return { connectionString, containerPrefix: AUDIO_CONTAINER_PREFIX, ...(emulator ? { emulator: true } : {}) };
+  return { connectionString, ...(emulator ? { emulator: true } : {}) };
 };
 
-const workQueueIn = ({ connectionString, emulator }: BlobAudioStoreConfig): StorageQueueWorkQueueConfig => ({
-  connectionString,
+const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig => ({
+  ...storageAccountFrom(env, production),
+  containerPrefix: AUDIO_CONTAINER_PREFIX,
+});
+
+const workQueueFrom = (env: Env, production: boolean): StorageQueueWorkQueueConfig => ({
+  ...storageAccountFrom(env, production),
   queueName: WORK_QUEUE_NAME,
-  ...(emulator ? { emulator } : {}),
 });
 
 const MIN_LEDGER_KEY_BYTES = 32;
@@ -208,7 +216,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
   const calendarInvites = calendarInvitesFrom(env, production);
   const audioStorage = audioStorageFrom(env, production);
-  const workQueue = workQueueIn(audioStorage);
+  const workQueue = workQueueFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
   return {
     adapters: "postgres",

@@ -134,6 +134,7 @@ describe("decideUploadConfirmation", () => {
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
       audioVersion: storedRecording.version,
+      enqueue: [{ kind: "process-meeting", householdId: consented.householdId, meetingId: consented.id }],
     });
   });
 
@@ -161,7 +162,10 @@ describe("decideUploadConfirmation", () => {
   it("answers a Meeting already uploaded as it is", () => {
     expect(
       decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
-    ).toEqual({ kind: "already-uploaded" });
+    ).toEqual({
+      kind: "already-uploaded",
+      enqueue: [{ kind: "process-meeting", householdId: consented.householdId, meetingId: consented.id }],
+    });
   });
 
   it("refuses without Consent, even with audio stored", () => {

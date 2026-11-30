@@ -20,8 +20,8 @@ import type { Identity } from "../sessions/core";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
+import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeAgenda } from "./shell";
-import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 
 const alex: Identity = { provider: "apple", subject: "apple-alex" };
 const sam: Identity = { provider: "apple", subject: "apple-sam" };
@@ -49,7 +49,7 @@ const setUp = (household = alexAndSam) => {
   const clock = makeFakeClock(fridayMorning);
 
   const topics = makeTopics({ householdsRepository, topicsRepository, meetingsRepository, idGenerator, clock });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), workQueue: makeFakeWorkQueue(async () => {}), idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), workQueue: makeIdleWorkQueue(), idGenerator, clock });
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,

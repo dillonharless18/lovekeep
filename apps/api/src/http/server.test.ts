@@ -54,8 +54,8 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
+import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { buildServer, HOUSEHOLD_EDITS_PER_MINUTE, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
-import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -112,7 +112,7 @@ const makeTestServer = (
     reminders,
     clock,
   });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeFakeWorkQueue(async () => {}), idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), idGenerator, clock });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
@@ -282,6 +282,25 @@ describe("unexpected failures", () => {
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "internal" });
     expect(logged.mock.calls).toEqual([["Request failed: Error"]]);
+    logged.mockRestore();
+  });
+
+  it("answer 500 to an adapter's failure that carries a 4xx status of its own, logging only the error's name", async () => {
+    // A spy, because the log line is the handler's only report of the failure and no state holds it.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sessionsRepository = makeFakeSessionsRepository();
+    sessionsRepository.simulateOutage(Object.assign(new Error("The specified queue does not exist."), { name: "RestError", statusCode: 404 }));
+    const { server } = makeTestServer({ sessionsRepository });
+
+    const response = await server.inject({
+      method: "GET",
+      url: "/household",
+      headers: { authorization: "Bearer session-token-1" },
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "internal" });
+    expect(logged.mock.calls).toEqual([["Request failed: RestError"]]);
     logged.mockRestore();
   });
 
