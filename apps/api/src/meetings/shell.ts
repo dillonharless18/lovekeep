@@ -18,6 +18,7 @@ import type { Identity } from "../sessions/core";
 import type { Job } from "../work-queue/job";
 import type { WorkQueue } from "../work-queue/ports";
 import {
+  audioWithoutHousehold,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
@@ -32,7 +33,7 @@ import {
 import type { MeetingsRepository } from "./ports";
 
 export type MeetingsDeps = {
-  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "findById">;
   readonly meetingsRepository: MeetingsRepository;
   readonly audioStore: AudioStore;
   readonly workQueue: WorkQueue;
@@ -203,6 +204,18 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
       if (afterConflict.kind === "refused") return err(afterConflict.reason);
       throw new Error("A Meeting was uploaded, then wasn't");
+    },
+
+    sweepAudioWithoutHousehold: async (): Promise<number> => {
+      const holdingAudio = await audioStore.householdsHoldingAudio();
+      const found: Household[] = [];
+      for (const householdId of holdingAudio) {
+        const household = await householdsRepository.findById(householdId);
+        if (household) found.push(household);
+      }
+      const gone = audioWithoutHousehold(holdingAudio, found);
+      for (const householdId of gone) await audioStore.deleteFor(householdId);
+      return gone.length;
     },
 
     householdData: {

@@ -2,6 +2,7 @@ import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import {
+  audioWithoutHousehold,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
@@ -197,5 +198,15 @@ describe("toMeetingView", () => {
       recordingMemberId: alex.id,
       members: [alex, sam],
     });
+  });
+});
+
+describe("audioWithoutHousehold", () => {
+  it("names the Households holding audio that no longer exist", () => {
+    const kept = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const gone = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+
+    expect(audioWithoutHousehold([kept, gone], [{ id: kept }])).toEqual([gone]);
+    expect(audioWithoutHousehold([], [])).toEqual([]);
   });
 });

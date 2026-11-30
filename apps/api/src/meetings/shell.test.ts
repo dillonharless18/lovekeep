@@ -541,6 +541,32 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
   });
 });
 
+describe("sweepAudioWithoutHousehold", () => {
+  it("deletes the audio of a Household that's gone, such as a slot recreated during its deletion, and keeps the rest", async () => {
+    const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+    const clock = makeFakeClock(now);
+    const audioStore = makeFakeAudioStore(clock);
+    const meetings = makeMeetings({
+      householdsRepository: households,
+      meetingsRepository: makeFakeMeetingsRepository(),
+      audioStore,
+      workQueue: queueThatRunsNothing,
+      idGenerator: makeFakeIdGenerator(),
+      clock,
+    });
+    const alexsMeeting = await meetingWithAudioUploaded(meetings, audioStore);
+    const jordansMeeting = await consentedMeetingId(meetings, jordan);
+    await meetings.requestUploadSlotFor(jordan, jordansMeeting);
+    await households.deleteHousehold(alexAndSam.id);
+
+    const swept = await meetings.sweepAudioWithoutHousehold();
+
+    expect(swept).toBe(1);
+    expect(await audioStore.householdsHoldingAudio()).toEqual([jordanAndRiley.id]);
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: alexsMeeting })).toBeUndefined();
+  });
+});
+
 describe("meetingFor", () => {
   it("tells the Meeting's status, in progress until its upload is confirmed", async () => {
     const { meetings, audioStore } = setUp();

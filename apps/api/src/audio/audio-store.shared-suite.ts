@@ -180,6 +180,19 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.inspect(secondMeeting)).toBeDefined();
     });
 
+    it("names each Household holding audio once, one with only a slot handed out included, until its audio is deleted", async () => {
+      const subject = await makeSubject();
+      await kept(subject, firstMeeting);
+      await uploaded(subject, secondMeeting);
+      await subject.store.uploadSlotFor(otherHouseholdsMeeting, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
+      const holdingBefore = await subject.store.householdsHoldingAudio();
+
+      await subject.store.deleteFor(alexAndSamsId);
+
+      expect(holdingBefore.toSorted()).toEqual([alexAndSamsId, jordanAndRileysId].toSorted());
+      expect(await subject.store.householdsHoldingAudio()).toEqual([jordanAndRileysId]);
+    });
+
     it("deletes all of a Household's audio, again without complaint, and no other Household's", async () => {
       const subject = await makeSubject();
       await kept(subject, firstMeeting);

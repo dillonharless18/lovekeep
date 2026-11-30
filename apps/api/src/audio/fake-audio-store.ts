@@ -1,5 +1,5 @@
 import type { Clock } from "../clock/ports";
-import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
+import { containerNameOf, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
@@ -7,7 +7,8 @@ type StoredBlob = { readonly bytes: Uint8Array | undefined; readonly sizeBytes: 
 type Blobs = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
 type Container = { readonly uploads: Blobs; readonly kept: Blobs };
 
-const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf("fake-audio", householdId);
+const CONTAINER_PREFIX = "fake-audio";
+const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf(CONTAINER_PREFIX, householdId);
 
 export const FAKE_AUDIO_UPLOAD_PATH = "/fake-audio-uploads";
 
@@ -89,6 +90,8 @@ export const makeFakeAudioStore = (
     deleteFor: async (householdId) => {
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
     },
+    householdsHoldingAudio: async () =>
+      [...containers.keys()].flatMap((name) => householdIdIn(CONTAINER_PREFIX, name) ?? []),
   };
 
   const openSlotAt = (slot: Pick<UploadSlot, "url">) => {

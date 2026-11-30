@@ -7,7 +7,7 @@ import {
 } from "@azure/storage-blob";
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
-import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
+import { containerNameOf, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & { readonly containerPrefix: string };
@@ -116,6 +116,15 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();
+    },
+
+    householdsHoldingAudio: async () => {
+      const held: MeetingAudio["householdId"][] = [];
+      for await (const container of service.listContainers({ prefix: `${config.containerPrefix}-` })) {
+        const householdId = householdIdIn(config.containerPrefix, container.name);
+        if (householdId) held.push(householdId);
+      }
+      return held;
     },
   };
 };

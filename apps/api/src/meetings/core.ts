@@ -158,3 +158,8 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
 
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
   meetings.map(toMeetingView);
+
+export const audioWithoutHousehold = (
+  holdingAudio: readonly HouseholdId[],
+  found: readonly { readonly id: HouseholdId }[],
+): readonly HouseholdId[] => holdingAudio.filter((householdId) => !found.some(({ id }) => id === householdId));
