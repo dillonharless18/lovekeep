@@ -18,6 +18,7 @@ export type BlobAudioStoreConfig = {
 
 const NOT_FOUND = 404;
 const VERSION_CHANGED = 412;
+const ALREADY_KEPT = 409;
 
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
@@ -88,11 +89,14 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       try {
         const copying = await keptOf(audio).beginCopyFromURL(uploadOf(audio).url, {
           sourceConditions: { ifMatch: version },
+          conditions: { ifNoneMatch: "*" },
           intervalInMs: COPY_POLL_INTERVAL_MS,
         });
         await copying.pollUntilDone();
       } catch (error) {
-        if (isAnswered(error, NOT_FOUND) || isAnswered(error, VERSION_CHANGED)) return undefined;
+        if ([NOT_FOUND, VERSION_CHANGED, ALREADY_KEPT].some((status) => isAnswered(error, status))) {
+          return storedAt(keptOf(audio));
+        }
         throw error;
       }
       await deleteBlob(uploadOf(audio));
@@ -112,15 +116,14 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     clearUploads: async (householdId) => {
       const container = containerOf(householdId);
       if (!(await container.exists())) return;
-      for await (const upload of container.listBlobsFlat({ prefix: UPLOADS })) {
-        await deleteBlob(container.getBlockBlobClient(upload.name));
+      for await (const upload of container.listBlobsFlat({ prefix: UPLOADS, includeUncommitedBlobs: true })) {
+        const blob = container.getBlockBlobClient(upload.name);
+        await blob.upload(new Uint8Array(), 0);
+        await deleteBlob(blob);
       }
     },
 
-    delete: async (audio) => {
-      await deleteBlob(uploadOf(audio));
-      await deleteBlob(keptOf(audio));
-    },
+    delete: async (audio) => deleteBlob(uploadOf(audio)),
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();

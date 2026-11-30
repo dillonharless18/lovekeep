@@ -147,13 +147,13 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(second?.version).not.toBe(first?.version);
     });
 
-    it("gives the kept audio at a version only while it's still that version", async () => {
+    it("keeps a Meeting's audio once: keeping again changes neither the audio nor its version", async () => {
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
 
+      expect(await kept(subject, firstMeeting, retriedRecording)).toEqual(confirmed);
       expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
-      await kept(subject, firstMeeting, retriedRecording);
-      expect(await subject.store.get(firstMeeting, confirmed.version)).toBeUndefined();
+      expect(await subject.store.get(firstMeeting, `${confirmed.version}-other`)).toBeUndefined();
     });
 
     it("refuses an upload through a slot handed out before the Household's audio was deleted", async () => {
@@ -166,18 +166,18 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
     });
 
-    it("deletes one Meeting's upload and kept audio, again without complaint, and no other's", async () => {
+    it("deletes one Meeting's upload, again without complaint, leaving kept audio and other uploads", async () => {
       const subject = await makeSubject();
       await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting);
-      await kept(subject, secondMeeting);
+      await uploaded(subject, secondMeeting);
 
       await subject.store.delete(firstMeeting);
       await subject.store.delete(firstMeeting);
 
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
-      expect(await subject.store.get(firstMeeting)).toBeUndefined();
-      expect(await subject.store.get(secondMeeting)).toEqual(recording);
+      expect(await subject.store.get(firstMeeting)).toEqual(recording);
+      expect(await subject.store.inspect(secondMeeting)).toBeDefined();
     });
 
     it("deletes all of a Household's audio, again without complaint, and no other Household's", async () => {

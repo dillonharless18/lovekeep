@@ -59,6 +59,8 @@ export const makeFakeAudioStore = (
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
       const upload = container?.uploads.get(audio.meetingId);
+      const alreadyKept = container?.kept.get(audio.meetingId);
+      if (alreadyKept) return { sizeBytes: alreadyKept.sizeBytes, version: alreadyKept.version };
       if (!container || upload?.version !== version) return undefined;
       const kept = { ...upload, version: nextVersion() };
       withContainer(name, {
@@ -82,10 +84,7 @@ export const makeFakeAudioStore = (
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
       if (!container) return;
-      withContainer(name, {
-        uploads: without(container.uploads, audio.meetingId),
-        kept: without(container.kept, audio.meetingId),
-      });
+      withContainer(name, { ...container, uploads: without(container.uploads, audio.meetingId) });
     },
     deleteFor: async (householdId) => {
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));

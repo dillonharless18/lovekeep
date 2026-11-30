@@ -389,7 +389,8 @@ describe("confirmUploadFor", () => {
 
     const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
     const audio = { householdId: alexAndSam.id, meetingId };
-    expect(confirmed.ok ? await audioStore.get(audio, stored?.audioVersion) : recording).toEqual(recording);
+    if (confirmed.ok) expect(await audioStore.get(audio, stored?.audioVersion)).toEqual(recording);
+    else expect(confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
   });
 
   it("clears what earlier slots stored once the Household's next slot is handed out", async () => {
