@@ -167,8 +167,7 @@ const holdUploadedMeetings = async (
 ) => {
   for (let held = 0; held < count; held += 1) {
     clock.set(new Date(now.getTime() + held * 30 * 60_000));
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
     await meetings.confirmUploadFor(alex, meetingId);
   }
 };
@@ -333,8 +332,7 @@ describe("requestUploadSlotFor", () => {
 
   it("refuses a slot once the Meeting is uploaded", async () => {
     const { meetings, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
     await meetings.confirmUploadFor(alex, meetingId);
 
     expect(await meetings.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
@@ -347,11 +345,16 @@ const uploadAudio = async (meetings: Meetings, audioStore: FakeAudioStore, meeti
   audioStore.receive(slot.value, recording);
 };
 
+const meetingWithAudioUploaded = async (meetings: Meetings, audioStore: FakeAudioStore) => {
+  const meetingId = await consentedMeetingId(meetings, alex);
+  await uploadAudio(meetings, audioStore, meetingId);
+  return meetingId;
+};
+
 describe("confirmUploadFor", () => {
   it("marks the Meeting uploaded once its audio is in the Audio store, and lets the next Meeting start", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
 
     const confirmed = await meetings.confirmUploadFor(alex, meetingId);
 
@@ -378,8 +381,7 @@ describe("confirmUploadFor", () => {
 
   it("keeps the confirmed audio when a slot is asked for during the confirm", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
 
     const [confirmed, racing] = await Promise.all([
       meetings.confirmUploadFor(alex, meetingId),
@@ -413,8 +415,7 @@ describe("confirmUploadFor", () => {
 
   it("starts each new slot from no audio, so nothing an earlier slot stored is kept", async () => {
     const { meetings, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
 
     await meetings.requestUploadSlotFor(alex, meetingId);
 
@@ -435,8 +436,7 @@ describe("confirmUploadFor", () => {
 
   it("answers both of two confirms at once with the uploaded Meeting", async () => {
     const { meetings, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
 
     const [one, other] = await Promise.all([
       meetings.confirmUploadFor(alex, meetingId),
@@ -449,8 +449,7 @@ describe("confirmUploadFor", () => {
 
   it("answers the same when the upload is confirmed again", async () => {
     const { meetings, audioStore } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
     const first = await meetings.confirmUploadFor(alex, meetingId);
 
     expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual(first);
@@ -466,8 +465,7 @@ describe("confirmUploadFor", () => {
 
   it("refuses a Member other than the Recording Member", async () => {
     const { meetings, audioStore, meetingsRepository } = setUp([alexAndLinkedSam]);
-    const meetingId = await consentedMeetingId(meetings, alex);
-    await uploadAudio(meetings, audioStore, meetingId);
+    const meetingId = await meetingWithAudioUploaded(meetings, audioStore);
 
     expect(await meetings.confirmUploadFor(sam, meetingId)).toEqual({ ok: false, error: "not-recording-member" });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
