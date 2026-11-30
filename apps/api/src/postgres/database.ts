@@ -27,6 +27,7 @@ import * as importantDateLeadTime from "./migrations/202611240450-important-date
 import * as rememberedReminderSends from "./migrations/202611241000-remembered-reminder-sends";
 import * as meetingAudioVersion from "./migrations/202611241200-meeting-audio-version";
 import * as pushReceiptRegistration from "./migrations/202611291200-push-receipt-registration";
+import * as sentRemindersIndex from "./migrations/202611291210-sent-reminders-index";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -186,6 +187,7 @@ export const migrations: Record<string, Migration> = {
   "202611241000-remembered-reminder-sends": rememberedReminderSends,
   "202611241200-meeting-audio-version": meetingAudioVersion,
   "202611291200-push-receipt-registration": pushReceiptRegistration,
+  "202611291210-sent-reminders-index": sentRemindersIndex,
 };
 
 export const makeMigrator = (

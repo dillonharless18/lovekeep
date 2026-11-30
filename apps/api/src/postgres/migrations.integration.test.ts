@@ -303,6 +303,26 @@ describe("migration 202611291200-push-receipt-registration", () => {
   });
 });
 
+describe("migration 202611291210-sent-reminders-index", () => {
+  it("indexes sent reminders by when their key may be sent again, and takes the index away going down", async () => {
+    const db = await freshDatabase();
+    const definitions = async () =>
+      (
+        await sql<{ indexdef: string }>`select indexdef from pg_indexes where indexname = 'reminders_sent_sends_once_until'`.execute(db)
+      ).rows.map(({ indexdef }) => indexdef);
+
+    await migrateTo(db, "202611291210-sent-reminders-index");
+    const created = await definitions();
+    await migrateTo(db, "202611291200-push-receipt-registration");
+    const afterDown = await definitions();
+    await migrateTo(db, "202611291210-sent-reminders-index");
+
+    expect(created).toEqual([expect.stringContaining("(sends_once_until) WHERE (sent_at IS NOT NULL)")]);
+    expect(afterDown).toEqual([]);
+    expect(await definitions()).toEqual(created);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {
