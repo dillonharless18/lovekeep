@@ -22,6 +22,7 @@ export const makeFakeAudioStore = (
   const uploadOrigin = options.uploadOrigin ?? "https://audio.fake.invalid";
   let containers: ReadonlyMap<string, Container> = new Map();
   let issued: ReadonlyMap<string, IssuedSlot> = new Map();
+  let openSlotsIn: ReadonlyMap<string, MeetingAudio["meetingId"]> = new Map();
   let slotsIssued = 0;
   let versionsWritten = 0;
 
@@ -40,8 +41,15 @@ export const makeFakeAudioStore = (
       slotsIssued += 1;
       const path = `${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
       issued = new Map([...issued, [path, { container, audio, expiresAt }]]);
+      openSlotsIn = new Map([...openSlotsIn, [container, audio.meetingId]]);
       const url = `${uploadOrigin}${path}`;
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
+    },
+    closeUploadSlots: async (audio) => {
+      const container = containerOf(audio.householdId);
+      if (openSlotsIn.get(container) === audio.meetingId) {
+        openSlotsIn = new Map([...openSlotsIn].filter(([name]) => name !== container));
+      }
     },
     inspect: async (audio) => {
       const blob = blobOf(audio);
@@ -61,12 +69,14 @@ export const makeFakeAudioStore = (
     },
     deleteFor: async (householdId) => {
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
+      openSlotsIn = new Map([...openSlotsIn].filter(([name]) => name !== containerOf(householdId)));
     },
   };
 
   const openSlotAt = (slot: Pick<UploadSlot, "url">) => {
     const known = issued.get(slotPathOf(slot.url));
-    return known && known.expiresAt > clock.now() ? known : undefined;
+    const open = known && known.expiresAt > clock.now() && openSlotsIn.get(known.container) === known.audio.meetingId;
+    return open ? known : undefined;
   };
 
   const receiveAs = (

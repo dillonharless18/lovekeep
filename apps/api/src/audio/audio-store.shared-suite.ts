@@ -29,7 +29,11 @@ const retriedRecording = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x7
 
 const FIFTEEN_MINUTES = 15 * 60_000;
 
-export const describeAudioStore = (name: string, makeSubject: () => Promise<AudioStoreSubject>) => {
+export const describeAudioStore = (
+  name: string,
+  makeSubject: () => Promise<AudioStoreSubject>,
+  options: { readonly storeChecksSlotExpiry?: false } = {},
+) => {
   describe(`AudioStore: ${name}`, () => {
     const uploaded = async (subject: AudioStoreSubject, audio: MeetingAudio, bytes = recording) => {
       const slot = await subject.store.uploadSlotFor(audio, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
@@ -71,7 +75,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await expect(subject.store.uploadSlotFor(firstMeeting, new Date(Number.NaN))).rejects.toThrow();
     });
 
-    it("refuses an upload through a slot that has expired", async () => {
+    it.skipIf(options.storeChecksSlotExpiry === false)("refuses an upload through a slot that has expired", async () => {
       const subject = await makeSubject();
       const slot = await subject.store.uploadSlotFor(firstMeeting, new Date(subject.now().getTime() - 60_000));
 
@@ -110,6 +114,36 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
       await uploaded(subject, firstMeeting, retriedRecording);
       expect(await subject.store.get(firstMeeting, confirmed.version)).toBeUndefined();
+    });
+
+    it("refuses an upload through a slot once that Meeting's slots are closed", async () => {
+      const subject = await makeSubject();
+      const slot = await subject.store.uploadSlotFor(firstMeeting, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
+
+      await subject.store.closeUploadSlots(firstMeeting);
+
+      expect(await subject.upload(slot, recording)).toBe("refused");
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+    });
+
+    it("hands out a working slot again for a Meeting whose slots were closed", async () => {
+      const subject = await makeSubject();
+      await subject.store.uploadSlotFor(firstMeeting, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
+      await subject.store.closeUploadSlots(firstMeeting);
+
+      await uploaded(subject, firstMeeting);
+
+      expect(await subject.store.get(firstMeeting)).toEqual(recording);
+    });
+
+    it("keeps a Meeting's slots open when another Meeting's slots are closed", async () => {
+      const subject = await makeSubject();
+      const slot = await subject.store.uploadSlotFor(firstMeeting, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
+
+      await subject.store.closeUploadSlots(secondMeeting);
+      await subject.store.closeUploadSlots(otherHouseholdsMeeting);
+
+      expect(await subject.upload(slot, recording)).toBe("stored");
     });
 
     it("refuses an upload through a slot handed out before the Household's audio was deleted", async () => {

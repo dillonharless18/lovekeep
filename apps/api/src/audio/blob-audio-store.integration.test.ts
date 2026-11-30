@@ -30,14 +30,19 @@ const upload = async (slot: UploadSlot, audio: Uint8Array) => {
   return response.ok ? "stored" : "refused";
 };
 
-describeAudioStore("Azure Blob Storage on Azurite", async () => ({
-  store: makeBlobAudioStore(
-    { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
-    systemClock,
-  ),
-  now: systemClock.now,
-  upload,
-}));
+describeAudioStore(
+  "Azure Blob Storage on Azurite",
+  async () => ({
+    store: makeBlobAudioStore(
+      { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+      systemClock,
+    ),
+    now: systemClock.now,
+    upload,
+  }),
+  // Azurite ignores a SAS's own expiry once it names a stored access policy; Azure honours it (Create a service SAS, "signedExpiry").
+  { storeChecksSlotExpiry: false },
+);
 
 describe("an upload slot from the Blob audio store", () => {
   const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
@@ -50,13 +55,15 @@ describe("an upload slot from the Blob audio store", () => {
       { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
       systemClock,
     );
-    const slot = await store.uploadSlotFor(firstMeeting, new Date(Date.now() + 15 * 60_000));
+    const expiresAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 15 * 60_000);
+    const slot = await store.uploadSlotFor(firstMeeting, expiresAt);
     const signed = new URL(slot.url);
     const otherMeetingsUrl = new URL(signed);
     otherMeetingsUrl.pathname = signed.pathname.replace(firstMeeting.meetingId, secondMeeting.meetingId);
 
     expect(signed.searchParams.get("sr")).toBe("b");
-    expect(signed.searchParams.get("sp")).toBe("cw");
+    expect(signed.searchParams.get("si")).toBe(firstMeeting.meetingId);
+    expect(signed.searchParams.get("se")).toBe(expiresAt.toISOString().replace(".000Z", "Z"));
     expect(await upload(slot, audio)).toBe("stored");
     expect((await fetch(slot.url)).status).toBe(403);
     expect((await fetch(slot.url, { method: "DELETE" })).status).toBe(403);

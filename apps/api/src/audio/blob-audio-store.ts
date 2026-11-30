@@ -1,4 +1,4 @@
-import { BlobSASPermissions, BlobServiceClient, RestError, SASProtocol } from "@azure/storage-blob";
+import { BlobServiceClient, RestError, SASProtocol, type ContainerClient } from "@azure/storage-blob";
 import type { Clock } from "../clock/ports";
 import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio } from "./ports";
@@ -14,6 +14,15 @@ const NOT_FOUND = 404;
 const VERSION_CHANGED = 412;
 
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
+
+const SLOT_PERMISSIONS = "cw";
+
+const openSlotsOnly = async (container: ContainerClient, audio: MeetingAudio) => {
+  const { signedIdentifiers } = await container.getAccessPolicy();
+  const [only, ...others] = signedIdentifiers;
+  if (others.length === 0 && only?.id === audio.meetingId) return;
+  await container.setAccessPolicy(undefined, [{ id: audio.meetingId, accessPolicy: { permissions: SLOT_PERMISSIONS } }]);
+};
 
 const serviceFrom = (config: BlobAudioStoreConfig) => {
   const unusable = new Error(
@@ -43,13 +52,22 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       if (isUnfitSlotExpiry(expiresAt, clock.now())) {
         throw new Error("An upload slot expires at a real time, within the ceiling");
       }
-      await containerOf(audio.householdId).createIfNotExists();
-      const url = await blobOf(audio).generateSasUrl({
-        permissions: BlobSASPermissions.parse("cw"),
-        expiresOn: expiresAt,
-        protocol,
-      });
+      const container = containerOf(audio.householdId);
+      await container.createIfNotExists();
+      await openSlotsOnly(container, audio);
+      const url = await blobOf(audio).generateSasUrl({ identifier: audio.meetingId, expiresOn: expiresAt, protocol });
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
+    },
+
+    closeUploadSlots: async (audio) => {
+      const container = containerOf(audio.householdId);
+      try {
+        const { signedIdentifiers } = await container.getAccessPolicy();
+        const others = signedIdentifiers.filter(({ id }) => id !== audio.meetingId);
+        if (others.length !== signedIdentifiers.length) await container.setAccessPolicy(undefined, others);
+      } catch (error) {
+        if (!isAnswered(error, NOT_FOUND)) throw error;
+      }
     },
 
     inspect: async (audio) => {
