@@ -1574,7 +1574,7 @@ describe("POST /meetings/:id/upload-slot", () => {
     const slot = UploadSlotView.parse(response.json());
     expect(slot).toMatchObject({ method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: "2026-11-01T09:45:00.000Z" });
     expect(audioStore.receive(slot, recording)).toBe("stored");
-    expect(await audioStore.get({ householdId, meetingId: meeting.id })).toEqual(recording);
+    expect((await audioStore.inspect({ householdId, meetingId: meeting.id }))?.sizeBytes).toBe(recording.byteLength);
   });
 
   it("returns 409 consent-missing for a Meeting without Consent", async () => {

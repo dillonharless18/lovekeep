@@ -19,9 +19,10 @@ export type StoredAudio = {
 
 export type AudioStore = {
   readonly uploadSlotFor: (audio: MeetingAudio, expiresAt: Date) => Promise<UploadSlot>;
-  readonly closeUploadSlots: (audio: MeetingAudio) => Promise<void>;
   readonly inspect: (audio: MeetingAudio) => Promise<StoredAudio | undefined>;
+  readonly keep: (audio: MeetingAudio, version: string) => Promise<StoredAudio | undefined>;
   readonly get: (audio: MeetingAudio, version?: string) => Promise<Uint8Array | undefined>;
+  readonly clearUploads: (householdId: HouseholdId) => Promise<void>;
   readonly delete: (audio: MeetingAudio) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

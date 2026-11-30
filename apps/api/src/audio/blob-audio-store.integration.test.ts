@@ -30,19 +30,14 @@ const upload = async (slot: UploadSlot, audio: Uint8Array) => {
   return response.ok ? "stored" : "refused";
 };
 
-describeAudioStore(
-  "Azure Blob Storage on Azurite",
-  async () => ({
-    store: makeBlobAudioStore(
-      { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
-      systemClock,
-    ),
-    now: systemClock.now,
-    upload,
-  }),
-  // Azurite ignores a SAS's own expiry once it names a stored access policy; Azure honours it (Create a service SAS, "signedExpiry").
-  { storeChecksSlotExpiry: false },
-);
+describeAudioStore("Azure Blob Storage on Azurite", async () => ({
+  store: makeBlobAudioStore(
+    { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+    systemClock,
+  ),
+  now: systemClock.now,
+  upload,
+}));
 
 describe("an upload slot from the Blob audio store", () => {
   const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
@@ -50,25 +45,28 @@ describe("an upload slot from the Blob audio store", () => {
   const secondMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f") };
   const audio = new Uint8Array([1, 2, 3]);
 
-  it("can only create and write its own blob: it can't read or delete it, or reach another Meeting's", async () => {
+  it("can only create and write its own upload: it can't read or delete it, or reach kept audio or another Meeting's", async () => {
     const store = makeBlobAudioStore(
       { connectionString: azurite.getConnectionString(), containerPrefix: nextPrefix(), emulator: true },
       systemClock,
     );
-    const expiresAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 15 * 60_000);
-    const slot = await store.uploadSlotFor(firstMeeting, expiresAt);
+    const slot = await store.uploadSlotFor(firstMeeting, new Date(Date.now() + 15 * 60_000));
     const signed = new URL(slot.url);
     const otherMeetingsUrl = new URL(signed);
     otherMeetingsUrl.pathname = signed.pathname.replace(firstMeeting.meetingId, secondMeeting.meetingId);
+    const keptAudioUrl = new URL(signed);
+    keptAudioUrl.pathname = signed.pathname.replace(`/uploads/${firstMeeting.meetingId}`, `/${firstMeeting.meetingId}`);
 
     expect(signed.searchParams.get("sr")).toBe("b");
-    expect(signed.searchParams.get("si")).toBe(firstMeeting.meetingId);
-    expect(signed.searchParams.get("se")).toBe(expiresAt.toISOString().replace(".000Z", "Z"));
+    expect(signed.searchParams.get("sp")).toBe("cw");
     expect(await upload(slot, audio)).toBe("stored");
     expect((await fetch(slot.url)).status).toBe(403);
     expect((await fetch(slot.url, { method: "DELETE" })).status).toBe(403);
     expect(await upload({ ...slot, url: otherMeetingsUrl.toString() }, audio)).toBe("refused");
-    expect(await store.get(firstMeeting)).toEqual(audio);
+    expect(await upload({ ...slot, url: keptAudioUrl.toString() }, audio)).toBe("refused");
+    expect(keptAudioUrl.pathname).not.toBe(signed.pathname);
+    expect((await store.inspect(firstMeeting))?.sizeBytes).toBe(audio.byteLength);
+    expect(await store.get(firstMeeting)).toBeUndefined();
     expect(await store.inspect(secondMeeting)).toBeUndefined();
   });
 });

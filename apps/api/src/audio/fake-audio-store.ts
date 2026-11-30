@@ -4,7 +4,8 @@ import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
 type StoredBlob = { readonly bytes: Uint8Array | undefined; readonly sizeBytes: number; readonly version: string };
-type Container = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
+type Blobs = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
+type Container = { readonly uploads: Blobs; readonly kept: Blobs };
 
 const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf("fake-audio", householdId);
 
@@ -15,6 +16,9 @@ const slotPathOf = (url: string) => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
+const without = (blobs: Blobs, meetingId: MeetingAudio["meetingId"]): Blobs =>
+  new Map([...blobs].filter(([id]) => id !== meetingId));
+
 export const makeFakeAudioStore = (
   clock: Clock,
   options: { readonly uploadOrigin?: string } = {},
@@ -22,13 +26,16 @@ export const makeFakeAudioStore = (
   const uploadOrigin = options.uploadOrigin ?? "https://audio.fake.invalid";
   let containers: ReadonlyMap<string, Container> = new Map();
   let issued: ReadonlyMap<string, IssuedSlot> = new Map();
-  let openSlotsIn: ReadonlyMap<string, MeetingAudio["meetingId"]> = new Map();
   let slotsIssued = 0;
   let versionsWritten = 0;
 
-  const blobOf = (audio: MeetingAudio) => containers.get(containerOf(audio.householdId))?.get(audio.meetingId);
+  const containerFor = (audio: MeetingAudio) => containers.get(containerOf(audio.householdId));
   const withContainer = (name: string, container: Container) => {
     containers = new Map([...containers, [name, container]]);
+  };
+  const nextVersion = () => {
+    versionsWritten += 1;
+    return `"fake-${versionsWritten}"`;
   };
 
   const store: AudioStore = {
@@ -37,46 +44,57 @@ export const makeFakeAudioStore = (
         throw new Error("An upload slot expires at a real time, within the ceiling");
       }
       const container = containerOf(audio.householdId);
-      if (!containers.has(container)) withContainer(container, new Map());
+      if (!containers.has(container)) withContainer(container, { uploads: new Map(), kept: new Map() });
       slotsIssued += 1;
       const path = `${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
       issued = new Map([...issued, [path, { container, audio, expiresAt }]]);
-      openSlotsIn = new Map([...openSlotsIn, [container, audio.meetingId]]);
       const url = `${uploadOrigin}${path}`;
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
-    closeUploadSlots: async (audio) => {
-      const container = containerOf(audio.householdId);
-      if (openSlotsIn.get(container) === audio.meetingId) {
-        openSlotsIn = new Map([...openSlotsIn].filter(([name]) => name !== container));
-      }
-    },
     inspect: async (audio) => {
-      const blob = blobOf(audio);
-      return blob && { sizeBytes: blob.sizeBytes, version: blob.version };
+      const upload = containerFor(audio)?.uploads.get(audio.meetingId);
+      return upload && { sizeBytes: upload.sizeBytes, version: upload.version };
+    },
+    keep: async (audio, version) => {
+      const name = containerOf(audio.householdId);
+      const container = containers.get(name);
+      const upload = container?.uploads.get(audio.meetingId);
+      if (!container || upload?.version !== version) return undefined;
+      const kept = { ...upload, version: nextVersion() };
+      withContainer(name, {
+        uploads: without(container.uploads, audio.meetingId),
+        kept: new Map([...container.kept, [audio.meetingId, kept]]),
+      });
+      return { sizeBytes: kept.sizeBytes, version: kept.version };
     },
     get: async (audio, version) => {
-      const blob = blobOf(audio);
-      if (!blob || (version !== undefined && blob.version !== version)) return undefined;
-      if (!blob.bytes) throw new Error("Only a size was uploaded for this audio, through receiveOfSize");
-      return blob.bytes;
+      const kept = containerFor(audio)?.kept.get(audio.meetingId);
+      if (!kept || (version !== undefined && kept.version !== version)) return undefined;
+      if (!kept.bytes) throw new Error("Only a size was uploaded for this audio, through receiveOfSize");
+      return kept.bytes;
+    },
+    clearUploads: async (householdId) => {
+      const name = containerOf(householdId);
+      const container = containers.get(name);
+      if (container) withContainer(name, { ...container, uploads: new Map() });
     },
     delete: async (audio) => {
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
       if (!container) return;
-      withContainer(name, new Map([...container].filter(([meetingId]) => meetingId !== audio.meetingId)));
+      withContainer(name, {
+        uploads: without(container.uploads, audio.meetingId),
+        kept: without(container.kept, audio.meetingId),
+      });
     },
     deleteFor: async (householdId) => {
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
-      openSlotsIn = new Map([...openSlotsIn].filter(([name]) => name !== containerOf(householdId)));
     },
   };
 
   const openSlotAt = (slot: Pick<UploadSlot, "url">) => {
     const known = issued.get(slotPathOf(slot.url));
-    const open = known && known.expiresAt > clock.now() && openSlotsIn.get(known.container) === known.audio.meetingId;
-    return open ? known : undefined;
+    return known && known.expiresAt > clock.now() ? known : undefined;
   };
 
   const receiveAs = (
@@ -88,9 +106,11 @@ export const makeFakeAudioStore = (
     if (!known) return "refused";
     const container = containers.get(known.container);
     if (!container) return "refused";
-    versionsWritten += 1;
-    const blob: StoredBlob = { bytes, sizeBytes, version: `"fake-${versionsWritten}"` };
-    withContainer(known.container, new Map([...container, [known.audio.meetingId, blob]]));
+    const upload: StoredBlob = { bytes, sizeBytes, version: nextVersion() };
+    withContainer(known.container, {
+      ...container,
+      uploads: new Map([...container.uploads, [known.audio.meetingId, upload]]),
+    });
     return "stored";
   };
 

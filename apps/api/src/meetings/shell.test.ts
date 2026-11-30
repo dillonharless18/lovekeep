@@ -295,7 +295,7 @@ describe("requestUploadSlotFor", () => {
 
     expect(slot.value).toMatchObject({ method: "PUT", expiresAt: "2026-11-20T17:15:00.000Z" });
     expect(audioStore.receive(slot.value, recording)).toBe("stored");
-    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+    expect((await audioStore.inspect({ householdId: alexAndSam.id, meetingId }))?.sizeBytes).toBe(recording.byteLength);
   });
 
   it("refuses a slot without Consent", async () => {
@@ -360,7 +360,7 @@ describe("confirmUploadFor", () => {
     expect(await meetingsRepository.inProgressFor(alexAndSam.id)).toBeUndefined();
   });
 
-  it("keeps the confirmed audio, which a slot handed out before the confirm can no longer change", async () => {
+  it("keeps the confirmed audio, which no slot handed out before the confirm can change", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
     const earlier = await meetings.requestUploadSlotFor(alex, meetingId);
@@ -370,21 +370,44 @@ describe("confirmUploadFor", () => {
     const audio = { householdId: alexAndSam.id, meetingId };
     const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
 
-    expect(confirmedVersion).toBe((await audioStore.inspect(audio))?.version);
-    expect(audioStore.receive(earlier.value, new Uint8Array([0x00]))).toBe("refused");
+    audioStore.receive(earlier.value, new Uint8Array([0x00]));
+
+    expect(confirmedVersion).toBeDefined();
     expect(await audioStore.get(audio, confirmedVersion)).toEqual(recording);
   });
 
-  it("stores nothing more through the slot of audio refused as too large", async () => {
-    const { meetings, audioStore } = setUp();
+  it("keeps the confirmed audio when a slot is asked for during the confirm", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
-    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
-    if (!slot.ok) throw new Error(slot.error);
-    audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1);
-    await meetings.confirmUploadFor(alex, meetingId);
+    await uploadAudio(meetings, audioStore, meetingId);
 
-    expect(audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1)).toBe("refused");
-    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    const [confirmed, racing] = await Promise.all([
+      meetings.confirmUploadFor(alex, meetingId),
+      meetings.requestUploadSlotFor(alex, meetingId),
+    ]);
+    if (racing.ok) audioStore.receive(racing.value, new Uint8Array([0x00]));
+
+    const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
+    const audio = { householdId: alexAndSam.id, meetingId };
+    expect(confirmed.ok ? await audioStore.get(audio, stored?.audioVersion) : recording).toEqual(recording);
+  });
+
+  it("clears what earlier slots stored once the Household's next slot is handed out", async () => {
+    const { meetings, audioStore } = setUp();
+    const first = await consentedMeetingId(meetings, alex);
+    const earlier = await meetings.requestUploadSlotFor(alex, first);
+    if (!earlier.ok) throw new Error(earlier.error);
+    audioStore.receiveOfSize(earlier.value, MAX_AUDIO_BYTES + 1);
+    await meetings.confirmUploadFor(alex, first);
+    await uploadAudio(meetings, audioStore, first);
+    await meetings.confirmUploadFor(alex, first);
+    audioStore.receiveOfSize(earlier.value, MAX_AUDIO_BYTES + 1);
+    const second = await consentedMeetingId(meetings, alex);
+
+    await meetings.requestUploadSlotFor(alex, second);
+
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
+    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
   });
 
   it("starts each new slot from no audio, so nothing an earlier slot stored is kept", async () => {
