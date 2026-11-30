@@ -7,6 +7,7 @@ export * from "./household-export";
 export * from "./topics";
 export * from "./time-zones";
 export * from "./meeting-schedule";
+export * from "./meetings";
 export * from "./meeting-schedule-rules";
 export * from "./household-today";
 export * from "./reminders";
