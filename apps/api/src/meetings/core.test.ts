@@ -1,5 +1,6 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { processMeetingJob } from "../testing/meetings";
 import {
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
@@ -134,7 +135,7 @@ describe("decideUploadConfirmation", () => {
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
       audioVersion: storedRecording.version,
-      enqueue: [{ kind: "process-meeting", householdId: consented.householdId, meetingId: consented.id }],
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
 
@@ -164,7 +165,7 @@ describe("decideUploadConfirmation", () => {
       decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
     ).toEqual({
       kind: "already-uploaded",
-      enqueue: [{ kind: "process-meeting", householdId: consented.householdId, meetingId: consented.id }],
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
 

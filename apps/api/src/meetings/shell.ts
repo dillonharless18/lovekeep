@@ -186,7 +186,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
       const confirmation = await decideFor(meeting);
       if (confirmation.kind === "refused") return err(confirmation.reason);
-      if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.enqueue);
+      if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
       if (confirmation.kind === "discard-too-large") {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
@@ -195,12 +195,12 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
       if (keeping.kind === "mark-uploaded") {
         const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
-        if (marked.ok) return answerUploaded(keeping.uploaded, keeping.enqueue);
+        if (marked.ok) return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
       }
 
       const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
       const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
-      if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.enqueue);
+      if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
       if (afterConflict.kind === "refused") return err(afterConflict.reason);
       throw new Error("A Meeting was uploaded, then wasn't");
     },

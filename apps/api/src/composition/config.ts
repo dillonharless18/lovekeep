@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
+import type { StorageAccountConfig } from "../azure-storage/https-client";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
@@ -115,17 +116,14 @@ const servesOverHttp = (parts: ReadonlyMap<string, string>) => {
 
 export const STORAGE_CONNECTION_SETTING = "AZURE_STORAGE_CONNECTION_STRING";
 
-type StorageAccountConfig = Pick<BlobAudioStoreConfig, "connectionString" | "emulator">;
-
 const storageAccountFrom = (env: Env, production: boolean): StorageAccountConfig => {
-  const name = STORAGE_CONNECTION_SETTING;
-  const connectionString = required(env, name);
-  const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
-  if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
+  const connectionString = required(env, STORAGE_CONNECTION_SETTING);
+  const emulator = env.KIN_STORAGE_EMULATOR === "1";
+  if (emulator && production) throw new Error("KIN_STORAGE_EMULATOR can't be set in production");
   const parts = connectionStringParts(connectionString);
   if (!namesProtocolAccountAndKeyOnce(connectionString, parts) || (servesOverHttp(parts) && !emulator)) {
     throw new Error(
-      `${name} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
+      `${STORAGE_CONNECTION_SETTING} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
   return { connectionString, ...(emulator ? { emulator: true } : {}) };

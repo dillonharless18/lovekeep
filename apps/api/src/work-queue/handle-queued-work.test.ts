@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
+import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { handleQueuedWork } from "./handle-queued-work";
 import type { Job } from "./job";
-
-const firstMeetingId = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 const handlerThatRecords = () => {
   const ran: Job[] = [];
@@ -17,9 +16,9 @@ describe("handleQueuedWork, as the queue trigger hands it a message", () => {
   it("runs the job the message holds", async () => {
     const { handle, ran } = handlerThatRecords();
 
-    await handle({ kind: "process-meeting", householdId: alexAndSam.id, meetingId: firstMeetingId });
+    await handle(processMeetingJob(alexAndSam.id, firstMeetingId));
 
-    expect(ran).toEqual([{ kind: "process-meeting", householdId: alexAndSam.id, meetingId: firstMeetingId }]);
+    expect(ran).toEqual([processMeetingJob(alexAndSam.id, firstMeetingId)]);
   });
 
   it.each([

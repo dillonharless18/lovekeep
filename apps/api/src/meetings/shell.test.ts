@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { processMeetingJob } from "../testing/meetings";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -16,7 +17,6 @@ import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
-
 
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -37,7 +37,7 @@ const setUp = (households: readonly Household[] = [alexAndSam]) => {
   return { meetings, meetingsRepository, audioStore, clock, ranJobs, workQueue };
 };
 
-const processMeetingJob = (meetingId: MeetingId): Job => ({ kind: "process-meeting", householdId: alexAndSam.id, meetingId });
+const processAlexAndSamsMeeting = (meetingId: MeetingId) => processMeetingJob(alexAndSam.id, meetingId);
 
 describe("startUnscheduledMeetingFor", () => {
   it("starts a Meeting now, with no schedule needed", async () => {
@@ -458,7 +458,7 @@ describe("confirmUploadFor", () => {
 
     expect(one).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "uploaded" }) });
     expect(other).toEqual(one);
-    expect(ranJobs).toEqual([processMeetingJob(meetingId), processMeetingJob(meetingId)]);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId), processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("answers the same when the upload is confirmed again", async () => {
@@ -500,7 +500,7 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
 
     await meetings.confirmUploadFor(alex, meetingId);
 
-    expect(ranJobs).toEqual([processMeetingJob(meetingId)]);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("queues it again each time the upload is confirmed again", async () => {
@@ -510,7 +510,7 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
     await meetings.confirmUploadFor(alex, meetingId);
     await meetings.confirmUploadFor(alex, meetingId);
 
-    expect(ranJobs).toEqual([processMeetingJob(meetingId), processMeetingJob(meetingId)]);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId), processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("queues the Meeting when the confirm is retried after the queue failed, though it was already marked uploaded", async () => {
@@ -524,7 +524,7 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
 
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
     expect(retried.ok).toBe(true);
-    expect(ranJobs).toEqual([processMeetingJob(meetingId)]);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("queues nothing for a confirm it refuses", async () => {

@@ -187,7 +187,7 @@ describe("readConfig", () => {
 
     it("accepts Azurite's http endpoint only when told it's the emulator", () => {
       expect(
-        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_AUDIO_STORAGE_EMULATOR: "1" }),
+        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_STORAGE_EMULATOR: "1" }),
       ).toMatchObject({
         audioStorage: { connectionString: azurite, emulator: true },
         workQueue: { connectionString: azurite, emulator: true },
@@ -210,9 +210,9 @@ describe("readConfig", () => {
           NODE_ENV: "production",
           EXPO_ACCESS_TOKEN: "expo",
           AZURE_STORAGE_CONNECTION_STRING: azurite,
-          KIN_AUDIO_STORAGE_EMULATOR: "1",
+          KIN_STORAGE_EMULATOR: "1",
         }),
-      ).toThrow("KIN_AUDIO_STORAGE_EMULATOR");
+      ).toThrow("KIN_STORAGE_EMULATOR");
     });
   });
 

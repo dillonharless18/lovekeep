@@ -114,7 +114,7 @@ export const decideUploadSlot = (input: {
 
 const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
 
-const processingOf = (meeting: Meeting): readonly Job[] =>
+const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
 
 export type UploadConfirmation =
@@ -122,9 +122,9 @@ export type UploadConfirmation =
       readonly kind: "mark-uploaded";
       readonly uploaded: Meeting;
       readonly audioVersion: string;
-      readonly enqueue: readonly Job[];
+      readonly jobsToEnqueue: readonly Job[];
     }
-  | { readonly kind: "already-uploaded"; readonly enqueue: readonly Job[] }
+  | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
 
@@ -136,11 +136,11 @@ export const decideUploadConfirmation = (input: {
   const { meeting, member, stored } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "already-uploaded", enqueue: processingOf(meeting) };
+  if (meeting.status !== "in-progress") return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
-  return { kind: "mark-uploaded", uploaded, audioVersion: stored.version, enqueue: processingOf(uploaded) };
+  return { kind: "mark-uploaded", uploaded, audioVersion: stored.version, jobsToEnqueue: jobsAfterUpload(uploaded) };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({
