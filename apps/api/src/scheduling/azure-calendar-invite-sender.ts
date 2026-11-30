@@ -1,7 +1,7 @@
 import { EmailClient, KnownEmailSendStatus, type EmailMessage } from "@azure/communication-email";
 import { isRestError, type HttpClient } from "@azure/core-rest-pipeline";
 import { err, ok } from "@kin/shared";
-import type { CalendarInvite } from "./core";
+import type { CalendarInvite, InviteRecipient } from "./core";
 import { toICalendar } from "./icalendar";
 import { inviteEmail } from "./invite-email";
 import type { CalendarInviteSender } from "./ports";
@@ -17,13 +17,14 @@ export type AzureCalendarInviteSenderConfig = {
   readonly pollIntervalMs?: number;
 };
 
-const toMessage = (invite: CalendarInvite, senderAddress: string): EmailMessage => {
-  const { subject, plainText } = inviteEmail(invite);
-  const ics = toICalendar(invite, { organizer: senderAddress });
+const toMessage = (invite: CalendarInvite, recipient: InviteRecipient, senderAddress: string): EmailMessage => {
+  const own = { ...invite, to: [recipient] };
+  const { subject, plainText } = inviteEmail(own);
+  const ics = toICalendar(own, { organizer: senderAddress });
   return {
     senderAddress,
     content: { subject, plainText },
-    recipients: { to: invite.to.map(({ address, name }) => ({ address, displayName: name })) },
+    recipients: { to: [{ address: recipient.address }] },
     attachments: [
       { name: "kin-meetings.ics", contentType: "text/calendar", contentInBase64: Buffer.from(ics).toString("base64") },
     ],
@@ -61,13 +62,17 @@ export const makeAzureCalendarInviteSender = (config: AzureCalendarInviteSenderC
   return {
     send: async (invite) => {
       const abortSignal = AbortSignal.timeout(timeoutMs);
-      try {
-        const poller = await client.beginSend(toMessage(invite, config.senderAddress), {
+      const sendTo = async (recipient: InviteRecipient) => {
+        const poller = await client.beginSend(toMessage(invite, recipient, config.senderAddress), {
           abortSignal,
           updateIntervalInMs: pollIntervalMs,
         });
-        const result = await poller.pollUntilDone({ abortSignal });
-        return result.status === KnownEmailSendStatus.Succeeded ? ok(undefined) : notSent(result.error?.code);
+        return poller.pollUntilDone({ abortSignal });
+      };
+      try {
+        const results = await Promise.all(invite.to.map(sendTo));
+        const failed = results.find(({ status }) => status !== KnownEmailSendStatus.Succeeded);
+        return failed ? notSent(failed.error?.code) : ok(undefined);
       } catch (error) {
         const code = notSentCodeOf(error, abortSignal.aborted);
         if (code === undefined) throw error;

@@ -295,7 +295,7 @@ describe("requestUploadSlotFor", () => {
 
     expect(slot.value).toMatchObject({ method: "PUT", expiresAt: "2026-11-20T17:15:00.000Z" });
     expect(audioStore.receive(slot.value, recording)).toBe("stored");
-    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+    expect((await audioStore.inspect({ householdId: alexAndSam.id, meetingId }))?.sizeBytes).toBe(recording.byteLength);
   });
 
   it("refuses a slot without Consent", async () => {
@@ -360,7 +360,7 @@ describe("confirmUploadFor", () => {
     expect(await meetingsRepository.inProgressFor(alexAndSam.id)).toBeUndefined();
   });
 
-  it("keeps the confirmed audio's version, so a later upload through an earlier slot can't pass for it", async () => {
+  it("keeps the confirmed audio, which no slot handed out before the confirm can change", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
     const earlier = await meetings.requestUploadSlotFor(alex, meetingId);
@@ -370,9 +370,55 @@ describe("confirmUploadFor", () => {
     const audio = { householdId: alexAndSam.id, meetingId };
     const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
 
-    expect(confirmedVersion).toBe((await audioStore.inspect(audio))?.version);
     audioStore.receive(earlier.value, new Uint8Array([0x00]));
-    expect(await audioStore.get(audio, confirmedVersion)).toBeUndefined();
+
+    expect(confirmedVersion).toBeDefined();
+    expect(await audioStore.get(audio, confirmedVersion)).toEqual(recording);
+  });
+
+  it("keeps the confirmed audio when a slot is asked for during the confirm", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    const [confirmed, racing] = await Promise.all([
+      meetings.confirmUploadFor(alex, meetingId),
+      meetings.requestUploadSlotFor(alex, meetingId),
+    ]);
+    if (racing.ok) audioStore.receive(racing.value, new Uint8Array([0x00]));
+
+    const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
+    const audio = { householdId: alexAndSam.id, meetingId };
+    if (confirmed.ok) expect(await audioStore.get(audio, stored?.audioVersion)).toEqual(recording);
+    else expect(confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
+  });
+
+  it("clears what earlier slots stored once the Household's next slot is handed out", async () => {
+    const { meetings, audioStore } = setUp();
+    const first = await consentedMeetingId(meetings, alex);
+    const earlier = await meetings.requestUploadSlotFor(alex, first);
+    if (!earlier.ok) throw new Error(earlier.error);
+    audioStore.receiveOfSize(earlier.value, MAX_AUDIO_BYTES + 1);
+    await meetings.confirmUploadFor(alex, first);
+    await uploadAudio(meetings, audioStore, first);
+    await meetings.confirmUploadFor(alex, first);
+    audioStore.receiveOfSize(earlier.value, MAX_AUDIO_BYTES + 1);
+    const second = await consentedMeetingId(meetings, alex);
+
+    await meetings.requestUploadSlotFor(alex, second);
+
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
+    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
+  });
+
+  it("starts each new slot from no audio, so nothing an earlier slot stored is kept", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    await meetings.requestUploadSlotFor(alex, meetingId);
+
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
   });
 
   it("refuses audio over the cap, and takes it out of the Audio store", async () => {

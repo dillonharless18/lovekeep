@@ -1013,6 +1013,8 @@ describe("Consent", () => {
 });
 
 describe("recording a Meeting", () => {
+  const anotherMeeting = "11111111-2222-4333-8444-555555555555";
+
   afterEach(() => {
     jest.useRealTimers();
   });
@@ -1206,6 +1208,40 @@ describe("recording a Meeting", () => {
     await consentedFromHome();
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
     await screen.findByRole("button", { name: "Stop and upload" });
+
+    await act(() => router.back());
+
+    await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("keeps recording the same Meeting when the recorder is sent to another one, and uploads it on Stop", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    const meeting = api.meetingInProgress("alex-apple-token");
+
+    await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
+    await act(() => router.navigate({ pathname: "/record" }));
+
+    expect(screen.getByRole("button", { name: "Stop and upload" })).toBeOnTheScreen();
+    expect(screen.queryByText("This meeting can't be found. Start it again from home.")).not.toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
+
+  it("stops and removes the recording when leaving after the recorder was sent to another Meeting", async () => {
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
 
     await act(() => router.back());
 

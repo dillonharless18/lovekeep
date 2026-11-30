@@ -195,8 +195,10 @@ export const RecordScreen = () => {
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
-  const meeting = meetingId.success ? meetingId.data : undefined;
+  const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState<RecorderStage>({ kind: "opening" });
+  const [startedFor, setStartedFor] = useState<MeetingId>();
+  const meeting = startedFor ?? linked;
   const [recordingMember, setRecordingMember] = useState("");
   const stageNow = useRef(stage);
   const left = useRef(false);
@@ -252,6 +254,7 @@ export const RecordScreen = () => {
   };
 
   const start = async () => {
+    setStartedFor(meeting);
     setStage({ kind: "starting" });
     const checked = afterStartChecked(
       recordingStartAfterSlot(await call((api, token) => api.requestUploadSlot(token, meeting))),

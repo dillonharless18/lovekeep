@@ -27,7 +27,6 @@ export const deviceTokensExport = (
 ): JsonValue => {
   const viewerId = memberIdOf(household, viewer);
   return newestFirst(devices.filter((device) => device.memberId === viewerId)).map((device) => ({
-    token: device.token,
     registeredAt: device.registeredAt.toISOString(),
   }));
 };

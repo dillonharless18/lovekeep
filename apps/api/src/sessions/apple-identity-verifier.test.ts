@@ -93,6 +93,14 @@ describe("Apple identity verifier", () => {
     }
   });
 
+  it("refuses a token whose header demands an extension Kin doesn't support", async () => {
+    const header = Buffer.from(
+      JSON.stringify({ alg: "RS256", kid: "apple-key", crit: ["x-kin-extension"], "x-kin-extension": 1 }),
+    ).toString("base64url");
+
+    expect(await verifier.verify("apple", `${header}.e30.AA`)).toEqual(refused);
+  });
+
   it("refuses something that isn't a token at all", async () => {
     expect(await verifier.verify("apple", "not-a-jwt")).toEqual(refused);
   });

@@ -34,12 +34,13 @@ import {
   type MeetingScheduleErrors,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
-import Fastify, { type FastifyPluginAsync, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
 import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
+import { errorNameOf } from "../logging/error-name";
 import type { Meetings } from "../meetings/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
@@ -62,6 +63,7 @@ const bearerToken = (authorization: string | undefined) =>
 
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
+export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,
@@ -151,7 +153,7 @@ export const buildServer = (
     if (status !== undefined && status >= 400 && status < 500) {
       return reply.code(status).send({ error: "invalid-request" });
     }
-    console.error(error);
+    console.error(`Request failed: ${errorNameOf(error)}`);
     return reply.code(500).send({ error: "internal" });
   });
 
@@ -195,6 +197,23 @@ export const buildServer = (
       return identity;
     };
 
+    const limitPerIdentity = (scope: FastifyInstance, name: string, max: number) => {
+      const limit = scope.createRateLimit({
+        max,
+        timeWindow: "1 minute",
+        keyGenerator: (request) => {
+          const { provider, subject } = identityOf(request);
+          return `${name}:${provider}:${subject}`;
+        },
+      });
+      scope.addHook("onRequest", async (request, reply) => {
+        const answer = await limit(request);
+        if (!answer.isAllowed && answer.isExceeded) {
+          return reply.code(429).header("retry-after", answer.ttlInSeconds).send({ error: "rate-limited" });
+        }
+      });
+    };
+
     signedIn.get("/household", async (request, reply) => {
       const result = await deps.households.getHouseholdFor(identityOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
@@ -210,15 +229,19 @@ export const buildServer = (
       return reply.code(201).send(HouseholdView.parse(result.value));
     });
 
-    signedIn.patch("/household", async (request, reply) => {
-      const body = HouseholdChanges.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+    signedIn.register(async (editing) => {
+      limitPerIdentity(editing, "household-edit", HOUSEHOLD_EDITS_PER_MINUTE);
 
-      const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
-      if (!result.ok) {
-        return reply.code(updateHouseholdStatus[result.error]).send({ error: result.error });
-      }
-      return HouseholdView.parse(result.value);
+      editing.patch("/household", async (request, reply) => {
+        const body = HouseholdChanges.safeParse(request.body);
+        if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+        const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
+        if (!result.ok) {
+          return reply.code(updateHouseholdStatus[result.error]).send({ error: result.error });
+        }
+        return HouseholdView.parse(result.value);
+      });
     });
 
     signedIn.delete("/household", async (request, reply) => {
@@ -411,23 +434,7 @@ export const buildServer = (
     });
 
     signedIn.register(async (exporting) => {
-      const exportLimit = exporting.createRateLimit({
-        max: EXPORTS_PER_MINUTE,
-        timeWindow: "1 minute",
-        keyGenerator: (request) => {
-          const { provider, subject } = identityOf(request);
-          return `export:${provider}:${subject}`;
-        },
-      });
-      exporting.addHook("onRequest", async (request, reply) => {
-        const limit = await exportLimit(request);
-        if (!limit.isAllowed && limit.isExceeded) {
-          return reply
-            .code(429)
-            .header("retry-after", limit.ttlInSeconds)
-            .send({ error: "rate-limited" });
-        }
-      });
+      limitPerIdentity(exporting, "export", EXPORTS_PER_MINUTE);
 
       exporting.get("/household/export", async (request, reply) => {
         const result = await deps.households.exportHouseholdFor(identityOf(request));

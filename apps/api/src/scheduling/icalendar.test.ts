@@ -81,8 +81,8 @@ describe("toICalendar", () => {
       "STATUS:CONFIRMED",
       "TRANSP:OPAQUE",
       `ORGANIZER;CN=Kin:mailto:${organizer}`,
-      "ATTENDEE;CN=Alex;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:alex@example.com",
-      "ATTENDEE;CN=\"Sam, the 'best'; partner\";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:sam@example.com",
+      "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:alex@example.com",
+      "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:sam@example.com",
     ]);
   });
 
@@ -174,19 +174,17 @@ describe("toICalendar", () => {
     const [event] = components(ics, "VEVENT");
     expect(event).toEqual(expect.arrayContaining(["STATUS:CANCELLED", "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU"]));
     expect(event?.filter((line) => line.startsWith("ATTENDEE"))).toEqual([
-      "ATTENDEE;CN=Sam;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:sam@example.com",
+      "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:sam@example.com",
     ]);
   });
 
   it("folds long lines at 75 octets without splitting a character", () => {
-    const ics = toICalendar(
-      inviteFor(recurrenceOf(everyOtherTuesday), { to: [{ address: "zoe@example.com", name: "Zoë ".repeat(30).trim() }] }),
-      { organizer },
-    );
+    const address = `${"zoë.".repeat(30)}x@example.com`;
+    const ics = toICalendar(inviteFor(recurrenceOf(everyOtherTuesday), { to: [{ address, name: "Zoë" }] }), { organizer });
 
     for (const line of ics.split("\r\n")) {
       expect(Buffer.byteLength(line, "utf8")).toBeLessThanOrEqual(75);
     }
-    expect(linesOf(ics)).toContainEqual(expect.stringContaining(`CN=${"Zoë ".repeat(30).trim()};`));
+    expect(linesOf(ics)).toContainEqual(expect.stringContaining(`mailto:${address}`));
   });
 });

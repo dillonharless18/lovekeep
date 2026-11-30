@@ -54,7 +54,7 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
-import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+import { buildServer, HOUSEHOLD_EDITS_PER_MINUTE, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -265,7 +265,9 @@ describe("POST /sessions", () => {
 });
 
 describe("unexpected failures", () => {
-  it("answer 500 with a generic error, revealing nothing about the cause", async () => {
+  it("answer 500 with a generic error, revealing nothing about the cause, and log only the error's name", async () => {
+    // A spy, because the log line is the handler's only report of the failure and no state holds it.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const sessionsRepository = makeFakeSessionsRepository();
     sessionsRepository.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
     const { server } = makeTestServer({ sessionsRepository });
@@ -278,6 +280,8 @@ describe("unexpected failures", () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "internal" });
+    expect(logged.mock.calls).toEqual([["Request failed: Error"]]);
+    logged.mockRestore();
   });
 
   it("answer a body that isn't JSON with 400 invalid-request", async () => {
@@ -1108,6 +1112,33 @@ describe("changing the Household's time zone", () => {
     ]);
   });
 
+  it("limits how often one person can edit their Household, from any address, leaving other people alone", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    await setUp(server, jordan, jordanAndRiley);
+    const editAs = (headers: { readonly authorization: string }, remoteAddress: string) =>
+      server.inject({
+        method: "PATCH",
+        url: "/household",
+        headers,
+        remoteAddress,
+        payload: { members: [], timeZone: "Europe/London" },
+      });
+
+    for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE; i++) {
+      expect((await editAs(alex, `198.51.100.${(i % 2) + 1}`)).statusCode).toBe(200);
+    }
+    const limited = await editAs(alex, "198.51.100.3");
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: "rate-limited" });
+    const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
+    expect(loaded.statusCode).toBe(200);
+    expect((await editAs(jordan, "198.51.100.3")).statusCode).toBe(200);
+  });
+
   it("treats another spelling of the Household's zone as no change: keeps its spelling and sends no invite", async () => {
     const { server, headers, calendars } = await alexAndSamSignedIn();
     const setZone = (timeZone: string) =>
@@ -1543,7 +1574,7 @@ describe("POST /meetings/:id/upload-slot", () => {
     const slot = UploadSlotView.parse(response.json());
     expect(slot).toMatchObject({ method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: "2026-11-01T09:45:00.000Z" });
     expect(audioStore.receive(slot, recording)).toBe("stored");
-    expect(await audioStore.get({ householdId, meetingId: meeting.id })).toEqual(recording);
+    expect((await audioStore.inspect({ householdId, meetingId: meeting.id }))?.sizeBytes).toBe(recording.byteLength);
   });
 
   it("returns 409 consent-missing for a Meeting without Consent", async () => {
@@ -1963,7 +1994,7 @@ describe("/device-tokens", () => {
   const unregister = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
     test.server.inject({ method: "POST", url: "/device-tokens/unregister", headers: test.headers, payload: { token } });
 
-  it("registers the signed-in Member's device, which the export then holds", async () => {
+  it("registers the signed-in Member's device, which the export then lists without its token", async () => {
     const test = await alexAndSamSignedIn();
 
     const registered = await register(test, alexsPhone);
@@ -1972,7 +2003,7 @@ describe("/device-tokens", () => {
     expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([alexsPhone]);
     const exported = await test.server.inject({ method: "GET", url: "/household/export", headers: test.headers });
     expect(HouseholdExport.parse(exported.json()).sections["devices"]).toEqual([
-      { token: alexsPhone, registeredAt: now.toISOString() },
+      { registeredAt: now.toISOString() },
     ]);
   });
 

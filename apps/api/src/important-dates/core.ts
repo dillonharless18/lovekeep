@@ -8,6 +8,7 @@ import {
   MAX_IMPORTANT_DATES,
   nextOccurrence,
   ok,
+  onePerLanguage,
   todayFor,
   translations,
   type ExportedImportantDate,
@@ -146,8 +147,10 @@ export const importantDateReminderKeyPrefix = (id: ImportantDateId) => `${IMPORT
 const remindedOn = (importantDate: ImportantDate, on: LocalDate, moment: ReminderMoment): LocalDate =>
   moment === "day-of" ? on : addDays(on, -importantDate.leadTimeDays);
 
+const relativeTimeFormatIn = onePerLanguage((language) => new Intl.RelativeTimeFormat(language, { numeric: "always" }));
+
 const leadTimeIn = (days: number, language: Language) => {
-  const relative = new Intl.RelativeTimeFormat(language, { numeric: "always" });
+  const relative = relativeTimeFormatIn(language);
   return days % 7 === 0 ? relative.format(days / 7, "week") : relative.format(days, "day");
 };
 

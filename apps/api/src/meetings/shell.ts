@@ -162,6 +162,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       );
       const decision = decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, now });
       if (decision.kind === "refused") return err(decision.reason);
+      await audioStore.clearUploads(meeting.householdId);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
 
@@ -182,14 +183,18 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
       }
-      const { uploaded, audioVersion } = confirmation;
-      const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, audioVersion);
-      if (marked.ok) return ok(toMeetingView(uploaded));
+      const kept = await audioStore.keep(audioOf(meeting), confirmation.audioVersion);
+      const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
+      if (keeping.kind === "mark-uploaded") {
+        const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
+        if (marked.ok) return ok(toMeetingView(keeping.uploaded));
+      }
 
       const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-      const afterConflict = await decideFor(reloaded);
-      if (afterConflict.kind !== "already-uploaded") throw new Error("A Meeting was uploaded, then wasn't");
-      return ok(toMeetingView(reloaded));
+      const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
+      if (afterConflict.kind === "already-uploaded") return ok(toMeetingView(reloaded));
+      if (afterConflict.kind === "refused") return err(afterConflict.reason);
+      throw new Error("A Meeting was uploaded, then wasn't");
     },
 
     householdData: {

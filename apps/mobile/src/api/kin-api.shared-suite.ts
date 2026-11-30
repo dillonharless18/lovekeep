@@ -955,12 +955,12 @@ export const describeKinApi = (
         return exported.value.sections["devices"];
       };
 
-      it("registers this phone, which the export then holds, and unregisters it", async () => {
+      it("registers this phone, which the export then lists without its token, and unregisters it", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
 
         expect(await subject.api.registerDeviceToken(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
-        expect(await devicesExported(sessionToken)).toEqual([{ token: thisPhone, registeredAt: expect.any(String) }]);
+        expect(await devicesExported(sessionToken)).toEqual([{ registeredAt: expect.any(String) }]);
 
         expect(await subject.api.unregisterDeviceToken(sessionToken, thisPhone)).toEqual({ ok: true, value: undefined });
         expect(await devicesExported(sessionToken)).toEqual([]);
@@ -976,7 +976,7 @@ export const describeKinApi = (
         await subject.api.registerDeviceToken(google, thisPhone);
 
         expect(await devicesExported(apple)).toEqual([]);
-        expect(await devicesExported(google)).toEqual([{ token: thisPhone, registeredAt: expect.any(String) }]);
+        expect(await devicesExported(google)).toEqual([{ registeredAt: expect.any(String) }]);
       });
 
       it("answers done when unregistering a token this Member doesn't hold", async () => {

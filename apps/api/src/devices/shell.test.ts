@@ -92,16 +92,26 @@ describe("Devices", () => {
     await devices.registerDeviceFor(sam, samsPhone);
 
     expect(await devices.householdData.exportHouseholdData(alexAndSam, alex)).toEqual([
-      { token: alexsPhone, registeredAt: "2026-11-21T12:00:00.000Z" },
+      { registeredAt: "2026-11-21T12:00:00.000Z" },
     ]);
     expect(await devices.householdData.exportHouseholdData(alexAndSam, sam)).toEqual([
-      { token: samsPhone, registeredAt: "2026-11-21T12:00:00.000Z" },
+      { registeredAt: "2026-11-21T12:00:00.000Z" },
     ]);
 
     await devices.householdData.deleteHouseholdData(alexAndSam);
 
     expect(await devices.householdData.exportHouseholdData(alexAndSam, alex)).toEqual([]);
     expect(await devices.householdData.exportHouseholdData(alexAndSam, sam)).toEqual([]);
+  });
+
+  it("exports a Member's devices without anything that could register them again", async () => {
+    const { devices } = makeTestDevices();
+    await devices.registerDeviceFor(alex, alexsPhone);
+
+    const exported = JSON.stringify(await devices.householdData.exportHouseholdData(alexAndSam, alex));
+
+    expect(exported).not.toContain("alexs-phone");
+    expect(exported).not.toContain("ExponentPushToken");
   });
 
   it("registers and unregisters nothing for someone without a Household", async () => {
