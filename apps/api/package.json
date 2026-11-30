@@ -25,6 +25,7 @@
     "@azure/communication-email": "^1.1.0",
     "@azure/core-rest-pipeline": "^1.25.1",
     "@azure/storage-blob": "^12.34.0",
+    "@azure/storage-queue": "^12.32.0",
     "@fastify/rate-limit": "^11.2.1",
     "@kin/shared": "*",
     "fastify": "^5.12.7",
