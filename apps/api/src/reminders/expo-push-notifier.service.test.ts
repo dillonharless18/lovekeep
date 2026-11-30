@@ -5,6 +5,7 @@ import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
+import { tokensOf } from "../testing/device-tokens";
 
 const registeredDevice = process.env.KIN_EXPO_TEST_DEVICE_TOKEN;
 const accessToken = process.env.EXPO_ACCESS_TOKEN;
@@ -27,7 +28,7 @@ describe("Expo push notifier against Expo's push service", () => {
     const { deviceTokens, notifier } = await samHolds(DeviceToken.parse(registeredDevice));
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("sent");
-    expect((await deviceTokens.tokensOf(samId)).length).toBe(1);
+    expect((await tokensOf(deviceTokens, samId)).length).toBe(1);
     expect((await deviceTokens.awaitingReceipts(new Date(Date.now() + 60_000), 10)).length).toBe(1);
   });
 
@@ -35,14 +36,15 @@ describe("Expo push notifier against Expo's push service", () => {
     const { deviceTokens, notifier } = await samHolds(DeviceToken.parse("ExponentPushToken[kin-test-never-issued]"));
 
     expect(await notifier.send(samId, fromKinsTests)).toBe("not-sent");
-    expect((await deviceTokens.tokensOf(samId)).length).toBe(0);
+    expect((await tokensOf(deviceTokens, samId)).length).toBe(0);
   });
 
   it("asks Expo for a receipt it never issued, and keeps awaiting it", async () => {
     const neverIssued = DeviceToken.parse("ExponentPushToken[kin-test-never-issued]");
     const sentAt = new Date(Date.now() - 16 * 60_000);
-    const { deviceTokens, notifier } = await samHolds(neverIssued, new Date(sentAt.getTime() - 60_000));
-    await deviceTokens.awaitReceipts([{ receiptId: randomUUID(), token: neverIssued, memberId: samId, sentAt }]);
+    const registeredAt = new Date(sentAt.getTime() - 60_000);
+    const { deviceTokens, notifier } = await samHolds(neverIssued, registeredAt);
+    await deviceTokens.awaitReceipts([{ receiptId: randomUUID(), token: neverIssued, memberId: samId, registeredAt, sentAt }]);
     // A spy: the log is the only place a failed receipt check shows.
     const errors = vi.spyOn(console, "error");
 

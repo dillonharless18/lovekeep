@@ -51,6 +51,7 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
+import { tokensOf } from "../testing/device-tokens";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
@@ -2020,7 +2021,7 @@ describe("/device-tokens", () => {
     const registered = await register(test, alexsPhone);
 
     expect(registered.statusCode).toBe(204);
-    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([alexsPhone]);
+    expect(await tokensOf(test.deviceTokensRepository, await alexId(test))).toEqual([alexsPhone]);
     const exported = await test.server.inject({ method: "GET", url: "/household/export", headers: test.headers });
     expect(HouseholdExport.parse(exported.json()).sections["devices"]).toEqual([
       { registeredAt: now.toISOString() },
@@ -2034,17 +2035,17 @@ describe("/device-tokens", () => {
     const unregistered = await unregister(test, alexsPhone);
 
     expect(unregistered.statusCode).toBe(204);
-    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
+    expect(await tokensOf(test.deviceTokensRepository, await alexId(test))).toEqual([]);
   });
 
   it("unregisters the longest token it registers", async () => {
     const test = await alexAndSamSignedIn();
     const longest = DeviceToken.parse(`ExponentPushToken[${"a".repeat(256)}]`);
     expect((await register(test, longest)).statusCode).toBe(204);
-    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([longest]);
+    expect(await tokensOf(test.deviceTokensRepository, await alexId(test))).toEqual([longest]);
 
     expect((await unregister(test, longest)).statusCode).toBe(204);
-    expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([]);
+    expect(await tokensOf(test.deviceTokensRepository, await alexId(test))).toEqual([]);
   });
 
   it.each(["fcm-device-token", "ExponentPushToken[has space]"])("refuses a token of %j, which Expo doesn't issue", async (token) => {
@@ -2064,7 +2065,7 @@ describe("/device-tokens", () => {
 
     await test.server.inject({ method: "DELETE", url: "/household", headers: test.headers });
 
-    expect(await test.deviceTokensRepository.tokensOf(memberId)).toEqual([]);
+    expect(await tokensOf(test.deviceTokensRepository, memberId)).toEqual([]);
   });
 
   it("registers nothing before the Household is set up", async () => {

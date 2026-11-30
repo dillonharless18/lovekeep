@@ -161,9 +161,11 @@ export const countsOf = ({ expired, deliveries }: DispatchReport) =>
 export const PUSH_RECEIPTS_READY_AFTER_MS = 15 * MINUTE_MS;
 export const PUSH_RECEIPTS_KEPT_FOR_MS = 24 * 60 * MINUTE_MS;
 
+type AnsweringDevice = { readonly token: DeviceToken; readonly registeredAt: Date };
+
 export type DeviceAnswer =
-  | { readonly token: DeviceToken; readonly answer: "accepted"; readonly receiptId: string }
-  | { readonly token: DeviceToken; readonly answer: "device-gone" | "refused" };
+  | (AnsweringDevice & { readonly answer: "accepted"; readonly receiptId: string })
+  | (AnsweringDevice & { readonly answer: "device-gone" | "refused" });
 
 export type ReceiptAnswer = "delivered" | "device-gone" | "failed";
 
@@ -175,10 +177,18 @@ export const afterPush = (
 ): { readonly forget: readonly PushedDevice[]; readonly awaitReceipts: readonly AwaitedReceipt[] } => ({
   forget: answers
     .filter(({ answer }) => answer === "device-gone")
-    .map(({ token }) => ({ token, memberId: push.memberId, sentAt: push.sentAt })),
+    .map(({ token, registeredAt }) => ({ token, memberId: push.memberId, registeredAt })),
   awaitReceipts: answers.flatMap((each) =>
     each.answer === "accepted"
-      ? [{ receiptId: each.receiptId, token: each.token, memberId: push.memberId, sentAt: push.sentAt }]
+      ? [
+          {
+            receiptId: each.receiptId,
+            token: each.token,
+            memberId: push.memberId,
+            registeredAt: each.registeredAt,
+            sentAt: push.sentAt,
+          },
+        ]
       : [],
   ),
 });
@@ -197,6 +207,6 @@ export const receiptsAnswered = (
 ): { readonly forget: readonly PushedDevice[]; readonly settle: readonly string[] } => ({
   forget: asked
     .filter(({ receiptId }) => answers.get(receiptId) === "device-gone")
-    .map(({ token, memberId, sentAt }) => ({ token, memberId, sentAt })),
+    .map(({ token, memberId, registeredAt }) => ({ token, memberId, registeredAt })),
   settle: asked.filter(({ receiptId }) => answers.has(receiptId)).map(({ receiptId }) => receiptId),
 });

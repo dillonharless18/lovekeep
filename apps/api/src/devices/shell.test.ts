@@ -6,6 +6,7 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { alexAndSam as aloneAlexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import { makeFakeDeviceTokensRepository } from "./fake-device-tokens-repository";
 import { makeDevices } from "./shell";
+import { tokensOf } from "../testing/device-tokens";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const sam = { provider: "apple", subject: "apple-sam" } as const;
@@ -37,8 +38,8 @@ describe("Devices", () => {
     expect(await devices.registerDeviceFor(alex, alexsPhone)).toEqual({ ok: true, value: undefined });
     await devices.registerDeviceFor(sam, samsPhone);
 
-    expect(await deviceTokensRepository.tokensOf(alexId)).toEqual([alexsPhone]);
-    expect(await deviceTokensRepository.tokensOf(samId)).toEqual([samsPhone]);
+    expect(await tokensOf(deviceTokensRepository, alexId)).toEqual([alexsPhone]);
+    expect(await tokensOf(deviceTokensRepository, samId)).toEqual([samsPhone]);
   });
 
   it("registers the same device again without holding it twice", async () => {
@@ -47,7 +48,7 @@ describe("Devices", () => {
     await devices.registerDeviceFor(alex, alexsPhone);
     await devices.registerDeviceFor(alex, alexsPhone);
 
-    expect(await deviceTokensRepository.tokensOf(alexId)).toEqual([alexsPhone]);
+    expect(await tokensOf(deviceTokensRepository, alexId)).toEqual([alexsPhone]);
   });
 
   it("moves a device to whoever signs in on it next, so the last owner's reminders stop reaching it", async () => {
@@ -56,8 +57,8 @@ describe("Devices", () => {
 
     await devices.registerDeviceFor(jordan, alexsPhone);
 
-    expect(await deviceTokensRepository.tokensOf(alexId)).toEqual([]);
-    expect(await deviceTokensRepository.tokensOf(jordanId)).toEqual([alexsPhone]);
+    expect(await tokensOf(deviceTokensRepository, alexId)).toEqual([]);
+    expect(await tokensOf(deviceTokensRepository, jordanId)).toEqual([alexsPhone]);
   });
 
   it(`keeps only a Member's ${MAX_DEVICE_TOKENS_PER_MEMBER} newest devices`, async () => {
@@ -68,7 +69,7 @@ describe("Devices", () => {
       await devices.registerDeviceFor(alex, token);
     }
 
-    const kept = await deviceTokensRepository.tokensOf(alexId);
+    const kept = await tokensOf(deviceTokensRepository, alexId);
 
     expect(kept).toHaveLength(MAX_DEVICE_TOKENS_PER_MEMBER);
     expect(kept).not.toContain(tokens[0]);
@@ -82,8 +83,8 @@ describe("Devices", () => {
     expect(await devices.unregisterDeviceFor(alex, alexsPhone)).toEqual({ ok: true, value: undefined });
     expect(await devices.unregisterDeviceFor(alex, samsPhone)).toEqual({ ok: true, value: undefined });
 
-    expect(await deviceTokensRepository.tokensOf(alexId)).toEqual([]);
-    expect(await deviceTokensRepository.tokensOf(samId)).toEqual([samsPhone]);
+    expect(await tokensOf(deviceTokensRepository, alexId)).toEqual([]);
+    expect(await tokensOf(deviceTokensRepository, samId)).toEqual([samsPhone]);
   });
 
   it("exports each Member only their own devices, and deletes them all with the Household", async () => {
@@ -126,6 +127,6 @@ describe("Devices", () => {
     deviceTokensRepository.householdDeleted(alexAndSam.id);
 
     expect(await devices.registerDeviceFor(alex, alexsPhone)).toEqual({ ok: false, error: "household-not-set-up" });
-    expect(await deviceTokensRepository.tokensOf(alexId)).toEqual([]);
+    expect(await tokensOf(deviceTokensRepository, alexId)).toEqual([]);
   });
 });

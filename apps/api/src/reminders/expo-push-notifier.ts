@@ -1,6 +1,7 @@
-import type { DeviceToken, MemberId } from "@kin/shared";
+import type { MemberId } from "@kin/shared";
 import { z } from "zod";
 import type { Clock } from "../clock/ports";
+import type { RegisteredDevice } from "../devices/core";
 import type { DeviceTokensRepository } from "../devices/ports";
 import {
   afterPush,
@@ -31,7 +32,7 @@ const DEVICE_NOT_REGISTERED = "DeviceNotRegistered";
 export type ExpoPushNotifierConfig = {
   readonly deviceTokens: Pick<
     DeviceTokensRepository,
-    "tokensOf" | "forget" | "awaitReceipts" | "awaitingReceipts" | "settleReceipts"
+    "devicesOf" | "forget" | "awaitReceipts" | "awaitingReceipts" | "settleReceipts"
   >;
   readonly clock: Clock;
   readonly accessToken?: string;
@@ -55,9 +56,9 @@ type PushReceipt = z.infer<typeof PushReceipts>["data"][string];
 
 const isDeviceNotRegistered = (answer: ExpoError) => answer.details?.error === DEVICE_NOT_REGISTERED;
 
-const answerTo = (token: DeviceToken, ticket: PushTicket): DeviceAnswer => {
-  if (ticket.status === "ok") return { token, answer: "accepted", receiptId: ticket.id };
-  return { token, answer: isDeviceNotRegistered(ticket) ? "device-gone" : "refused" };
+const answerTo = ({ token, registeredAt }: RegisteredDevice, ticket: PushTicket): DeviceAnswer => {
+  if (ticket.status === "ok") return { token, registeredAt, answer: "accepted", receiptId: ticket.id };
+  return { token, registeredAt, answer: isDeviceNotRegistered(ticket) ? "device-gone" : "refused" };
 };
 
 const receiptAnswerTo = (receipt: PushReceipt): ReceiptAnswer => {
@@ -135,8 +136,8 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
     }
   };
 
-  const ticketsFor = async (devices: readonly DeviceToken[], notification: PushNotification) => {
-    const messages = devices.map((to) => ({ to, title: notification.title, body: notification.body, sound: "default" }));
+  const ticketsFor = async (devices: readonly RegisteredDevice[], notification: PushNotification) => {
+    const messages = devices.map(({ token: to }) => ({ to, title: notification.title, body: notification.body, sound: "default" }));
     const { data } = await askExpo(EXPO_PUSH_URL, messages, PushTickets);
     if (data.length !== devices.length) throw new NotSent("unreadable-response");
     return data;
@@ -144,15 +145,15 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
 
   const deliver = async (
     push: { readonly memberId: MemberId; readonly sentAt: Date },
-    devices: readonly DeviceToken[],
+    devices: readonly RegisteredDevice[],
     notification: PushNotification,
   ): Promise<PushDelivery> => {
     const tickets = (
       await Promise.all(batchesOf(devices, MESSAGES_PER_REQUEST).map((chunk) => ticketsFor(chunk, notification)))
     ).flat();
     const answers = tickets.flatMap((ticket, i) => {
-      const token = devices[i];
-      return token ? [answerTo(token, ticket)] : [];
+      const device = devices[i];
+      return device ? [answerTo(device, ticket)] : [];
     });
     const followUp = afterPush(push, answers);
     await Promise.all([
@@ -190,7 +191,7 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
     send: async (memberId, notification) => {
       const sentAt = clock.now();
       try {
-        const devices = await inDeviceStore(() => deviceTokens.tokensOf(memberId));
+        const devices = await inDeviceStore(() => deviceTokens.devicesOf(memberId));
         if (devices.length === 0) return "no-devices";
         return await deliver({ memberId, sentAt }, devices, notification);
       } catch (error) {

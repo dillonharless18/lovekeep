@@ -194,10 +194,13 @@ describe("push follow-up", () => {
   const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
   const samsWatch = DeviceToken.parse("ExponentPushToken[sams-watch]");
   const sentAt = new Date("2026-11-21T17:00:00.000Z");
+  const phoneRegisteredAt = new Date("2026-11-21T12:00:00.000Z");
+  const tabletRegisteredAt = new Date("2026-11-21T12:01:00.000Z");
   const awaiting = (receiptId: string, token: DeviceToken, at: Date = sentAt) => ({
     receiptId,
     token,
     memberId: samId,
+    registeredAt: phoneRegisteredAt,
     sentAt: at,
   });
 
@@ -205,13 +208,13 @@ describe("push follow-up", () => {
     it("forgets the Devices the push service says are gone, and awaits a receipt for each it accepted", () => {
       expect(
         afterPush({ memberId: samId, sentAt }, [
-          { token: samsPhone, answer: "device-gone" },
-          { token: samsTablet, answer: "accepted", receiptId: "receipt-tablet" },
-          { token: samsWatch, answer: "refused" },
+          { token: samsPhone, registeredAt: phoneRegisteredAt, answer: "device-gone" },
+          { token: samsTablet, registeredAt: tabletRegisteredAt, answer: "accepted", receiptId: "receipt-tablet" },
+          { token: samsWatch, registeredAt: phoneRegisteredAt, answer: "refused" },
         ]),
       ).toEqual({
-        forget: [{ token: samsPhone, memberId: samId, sentAt }],
-        awaitReceipts: [awaiting("receipt-tablet", samsTablet)],
+        forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
+        awaitReceipts: [{ ...awaiting("receipt-tablet", samsTablet), registeredAt: tabletRegisteredAt }],
       });
     });
   });
@@ -241,7 +244,7 @@ describe("push follow-up", () => {
       ] as const);
 
       expect(receiptsAnswered(asked, answers)).toEqual({
-        forget: [{ token: samsPhone, memberId: samId, sentAt }],
+        forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
         settle: ["receipt-phone", "receipt-tablet", "receipt-watch"],
       });
     });

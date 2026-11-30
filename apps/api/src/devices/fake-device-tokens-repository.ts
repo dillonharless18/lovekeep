@@ -12,7 +12,13 @@ const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevi
   registeredAt,
 });
 
-const receiptOf = ({ receiptId, token, memberId, sentAt }: HeldReceipt): AwaitedReceipt => ({ receiptId, token, memberId, sentAt });
+const receiptOf = ({ receiptId, token, memberId, registeredAt, sentAt }: HeldReceipt): AwaitedReceipt => ({
+  receiptId,
+  token,
+  memberId,
+  registeredAt,
+  sentAt,
+});
 
 export const makeFakeDeviceTokensRepository = () => {
   let devices: readonly HeldDevice[] = [];
@@ -25,7 +31,7 @@ export const makeFakeDeviceTokensRepository = () => {
   const heldAsPushed = (pushed: PushedDevice) => (held: HeldDevice) =>
     pushed.token === held.token &&
     pushed.memberId === held.memberId &&
-    held.registeredAt.getTime() <= pushed.sentAt.getTime();
+    held.registeredAt.getTime() === pushed.registeredAt.getTime();
   const devicesOf = (memberId: HeldDevice["memberId"]) =>
     newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
 
@@ -46,7 +52,7 @@ export const makeFakeDeviceTokensRepository = () => {
     unregister: async (memberId, token) => {
       without((held) => held.memberId === memberId && held.token === token);
     },
-    tokensOf: async (memberId) => devicesOf(memberId).map(({ token }) => token),
+    devicesOf: async (memberId) => devicesOf(memberId),
     devicesIn: async (householdId) =>
       newestFirst(devices.filter((held) => held.householdId === householdId).map(deviceOf)),
     deleteFor: async (householdId) => {
