@@ -54,7 +54,7 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
-import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+import { buildServer, HOUSEHOLD_EDITS_PER_MINUTE, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -1106,6 +1106,33 @@ describe("changing the Household's time zone", () => {
     expect(calendars.calendarOf("sam@example.com")).toEqual([
       expect.objectContaining({ sequence: 1, timeZone: "Europe/London" }),
     ]);
+  });
+
+  it("limits how often one person can edit their Household, from any address, leaving other people alone", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    await setUp(server, jordan, jordanAndRiley);
+    const editAs = (headers: { readonly authorization: string }, remoteAddress: string) =>
+      server.inject({
+        method: "PATCH",
+        url: "/household",
+        headers,
+        remoteAddress,
+        payload: { members: [], timeZone: "Europe/London" },
+      });
+
+    for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE; i++) {
+      expect((await editAs(alex, `198.51.100.${(i % 2) + 1}`)).statusCode).toBe(200);
+    }
+    const limited = await editAs(alex, "198.51.100.3");
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: "rate-limited" });
+    const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
+    expect(loaded.statusCode).toBe(200);
+    expect((await editAs(jordan, "198.51.100.3")).statusCode).toBe(200);
   });
 
   it("treats another spelling of the Household's zone as no change: keeps its spelling and sends no invite", async () => {
