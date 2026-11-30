@@ -2,6 +2,7 @@ import { networkInterfaces } from "node:os";
 import { readConfig } from "./composition/config";
 import { composeWithFakes } from "./composition/fakes";
 import { composeWithPostgres } from "./composition/postgres";
+import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { buildServer } from "./http/server";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
 
@@ -25,12 +26,10 @@ const server = buildServer(composition, {
   extraRoutes: composition.extraRoutes,
 });
 await server.listen({ host: config.host, port: config.port });
-const stopDispatching = startDispatchingReminders(composition.reminders, {
-  scheduleBeforeEachDispatch: [
-    { name: "remindBeforeNextMeetings", run: composition.scheduling.remindBeforeNextMeetings },
-    { name: "topUpReminders", run: composition.importantDates.topUpReminders },
-  ],
-});
+const stopDispatching =
+  composition.dispatchesRemindersInProcess
+    ? startDispatchingReminders(composition.reminders, reminderDispatchOf(composition))
+    : async () => {};
 process.once("SIGTERM", async () => {
   await Promise.race([
     Promise.all([stopDispatching(), server.close()]),

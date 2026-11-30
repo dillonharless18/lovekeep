@@ -1,6 +1,7 @@
 import type { MemberId } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import { systemClock } from "../clock/system-clock";
+import { hold } from "../testing/hold";
 import { PUSH_RECEIPTS_READY_AFTER_MS, type PushNotification } from "./core";
 import type { PushNotifier } from "./ports";
 
@@ -13,6 +14,7 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
   let unconfirmed: ReadonlyMap<MemberId, Date> = new Map();
   let checksFail = false;
   let sendsGate: Promise<void> = Promise.resolve();
+  let checksGate: Promise<void> = Promise.resolve();
 
   const notifier: PushNotifier = {
     send: async (memberId, notification) => {
@@ -27,6 +29,7 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
       return "sent";
     },
     checkDeliveries: async (stopping) => {
+      await checksGate;
       if (stopping?.aborted) return;
       if (checksFail) throw new Error("delivery check failed");
       const readyBy = clock.now().getTime() - PUSH_RECEIPTS_READY_AFTER_MS;
@@ -43,11 +46,14 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
       unreachable = new Set([...unreachable, memberId]);
     },
     holdSends: () => {
-      let release = () => {};
-      sendsGate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return release;
+      const held = hold();
+      sendsGate = held.released;
+      return held.release;
+    },
+    holdChecks: () => {
+      const held = hold();
+      checksGate = held.released;
+      return held.release;
     },
     hasNoDevices: (memberId: MemberId) => {
       withoutDevices = new Set([...withoutDevices, memberId]);

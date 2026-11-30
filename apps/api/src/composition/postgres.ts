@@ -9,19 +9,11 @@ import type { Composition } from "./composition";
 import type { CalendarInvitesConfig } from "./config";
 import { householdDataOwners } from "./household-data-owners";
 import { householdTimeZoneFollowers } from "./household-time-zone-followers";
+import { composeRemindersOnPostgres } from "./postgres-reminders";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
-import { makePostgresImportantDatesRepository } from "../important-dates/postgres-important-dates-repository";
-import { makeImportantDates } from "../important-dates/shell";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
-import { makeExpoPushNotifier } from "../reminders/expo-push-notifier";
-import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
-import { makeReminders } from "../reminders/shell";
-import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
-import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
-import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
-import { makeScheduling } from "../scheduling/shell";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier";
@@ -56,25 +48,8 @@ export const composeWithPostgres = async (config: {
   const idGenerator = makeCryptoIdGenerator();
   const clock = systemClock;
   const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
-  const reminders = makeReminders({
-    remindersRepository: makePostgresRemindersRepository(db),
-    pushNotifier: makeExpoPushNotifier({
-      deviceTokens: deviceTokensRepository,
-      clock,
-      ...(config.expoAccessToken ? { accessToken: config.expoAccessToken } : {}),
-    }),
-    idGenerator,
-    clock,
-  });
-  const meetingSchedulesRepository = makePostgresMeetingSchedulesRepository(db);
-  const scheduling = makeScheduling({
-    householdsRepository,
-    meetingSchedulesRepository,
-    calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
-    inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
-    reminders,
-    clock,
-  });
+  const { reminders, scheduling, importantDates, meetingSchedulesRepository, importantDatesRepository } =
+    composeRemindersOnPostgres(db, config, { householdsRepository, deviceTokensRepository, idGenerator, clock });
   const meetingsRepository = makePostgresMeetingsRepository(db);
   const meetings = makeMeetings({
     householdsRepository,
@@ -94,18 +69,10 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
-  const importantDatesRepository = makePostgresImportantDatesRepository(db);
-  const importantDates = makeImportantDates({
-    households: householdsRepository,
-    importantDatesRepository,
-    reminders,
-    idGenerator,
-    clock,
-  });
-
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
 
   return {
+    dispatchesRemindersInProcess: false,
     sessions,
     households: makeHouseholds({
       householdsRepository,

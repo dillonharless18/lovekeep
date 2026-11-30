@@ -100,6 +100,7 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
   });
 
   return {
+    dispatchesRemindersInProcess: true,
     sessions,
     households: makeHouseholds({
       householdsRepository,
