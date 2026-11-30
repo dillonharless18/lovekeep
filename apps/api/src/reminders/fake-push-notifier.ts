@@ -13,6 +13,7 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
   let unconfirmed: ReadonlyMap<MemberId, Date> = new Map();
   let checksFail = false;
   let sendsGate: Promise<void> = Promise.resolve();
+  let checksGate: Promise<void> = Promise.resolve();
 
   const notifier: PushNotifier = {
     send: async (memberId, notification) => {
@@ -27,6 +28,7 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
       return "sent";
     },
     checkDeliveries: async (stopping) => {
+      await checksGate;
       if (stopping?.aborted) return;
       if (checksFail) throw new Error("delivery check failed");
       const readyBy = clock.now().getTime() - PUSH_RECEIPTS_READY_AFTER_MS;
@@ -45,6 +47,13 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
     holdSends: () => {
       let release = () => {};
       sendsGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    holdChecks: () => {
+      let release = () => {};
+      checksGate = new Promise<void>((resolve) => {
         release = resolve;
       });
       return release;

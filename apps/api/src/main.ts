@@ -3,6 +3,7 @@ import { readConfig } from "./composition/config";
 import { composeWithFakes } from "./composition/fakes";
 import { composeWithPostgres } from "./composition/postgres";
 import { buildServer } from "./http/server";
+import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
 
 // Azure Container Apps sends SIGKILL 30 s after SIGTERM unless terminationGracePeriodSeconds says otherwise:
@@ -25,12 +26,10 @@ const server = buildServer(composition, {
   extraRoutes: composition.extraRoutes,
 });
 await server.listen({ host: config.host, port: config.port });
-const stopDispatching = startDispatchingReminders(composition.reminders, {
-  scheduleBeforeEachDispatch: [
-    { name: "remindBeforeNextMeetings", run: composition.scheduling.remindBeforeNextMeetings },
-    { name: "topUpReminders", run: composition.importantDates.topUpReminders },
-  ],
-});
+const stopDispatching =
+  config.adapters === "fakes"
+    ? startDispatchingReminders(composition.reminders, reminderDispatchOf(composition))
+    : async () => {};
 process.once("SIGTERM", async () => {
   await Promise.race([
     Promise.all([stopDispatching(), server.close()]),
