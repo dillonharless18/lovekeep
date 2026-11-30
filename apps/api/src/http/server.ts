@@ -39,6 +39,7 @@ import { z } from "zod";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
 import type { Households } from "../households/shell";
+import { errorNameOf } from "../logging/error-name";
 import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
 import type { Scheduling } from "../scheduling/shell";
@@ -152,7 +153,7 @@ export const buildServer = (
     if (status !== undefined && status >= 400 && status < 500) {
       return reply.code(status).send({ error: "invalid-request" });
     }
-    console.error(error);
+    console.error(`Request failed: ${errorNameOf(error)}`);
     return reply.code(500).send({ error: "internal" });
   });
 

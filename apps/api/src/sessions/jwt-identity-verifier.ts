@@ -11,6 +11,7 @@ const joseErrorsForBadTokens = [
   errors.JWKSNoMatchingKey,
   errors.JWKSMultipleMatchingKeys,
   errors.JOSEAlgNotAllowed,
+  errors.JOSENotSupported,
 ];
 
 type JwtVerifierConfig = {

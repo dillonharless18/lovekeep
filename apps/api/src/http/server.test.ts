@@ -265,7 +265,9 @@ describe("POST /sessions", () => {
 });
 
 describe("unexpected failures", () => {
-  it("answer 500 with a generic error, revealing nothing about the cause", async () => {
+  it("answer 500 with a generic error, revealing nothing about the cause, and log only the error's name", async () => {
+    // A spy, because the log line is the handler's only report of the failure and no state holds it.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const sessionsRepository = makeFakeSessionsRepository();
     sessionsRepository.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
     const { server } = makeTestServer({ sessionsRepository });
@@ -278,6 +280,8 @@ describe("unexpected failures", () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "internal" });
+    expect(logged.mock.calls).toEqual([["Request failed: Error"]]);
+    logged.mockRestore();
   });
 
   it("answer a body that isn't JSON with 400 invalid-request", async () => {
