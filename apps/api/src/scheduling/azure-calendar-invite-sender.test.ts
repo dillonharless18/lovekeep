@@ -39,14 +39,19 @@ type Reply = { readonly status: number; readonly body?: object; readonly headers
 
 const makeStandInEmailService = (replies: (operation: string) => readonly Reply[]) => {
   const received: { method: string; url: string; body: unknown }[] = [];
-  let next = 0;
+  let sends = 0;
+  let answered: ReadonlyMap<string, number> = new Map();
 
   const httpClient: HttpClient = {
     sendRequest: async (request: PipelineRequest): Promise<PipelineResponse> => {
       const body = typeof request.body === "string" ? JSON.parse(request.body) : undefined;
       received.push({ method: request.method, url: request.url, body });
-      const operation = request.headers.get("operation-id") ?? "operation-1";
-      const reply = replies(operation)[next++] ?? { status: 500 };
+      const polled = /\/emails\/operations\/([^?]+)/.exec(request.url)?.[1];
+      sends += polled ? 0 : 1;
+      const operation = polled ?? `operation-${sends}`;
+      const index = answered.get(operation) ?? 0;
+      answered = new Map([...answered, [operation, index + 1]]);
+      const reply = replies(operation)[index] ?? { status: 500 };
       return {
         request,
         status: reply.status,
@@ -70,12 +75,7 @@ const settled = (operation: string, status: string): Reply => ({
   body: { id: operation, status, ...(status === "Failed" ? { error: { code: "InvalidRecipient", message: "No" } } : {}) },
 });
 
-const succeedingTwice = (operation: string) => [
-  accepted(operation),
-  settled(operation, "Succeeded"),
-  accepted(operation),
-  settled(operation, "Succeeded"),
-];
+const succeeding = (operation: string) => [accepted(operation), settled(operation, "Succeeded")];
 
 type SentEmail = {
   readonly senderAddress: string;
@@ -104,7 +104,7 @@ afterEach(() => {
 
 describe("Azure calendar invite sender", () => {
   it("sends each recipient their own email, with Kin's .ics invite attached", async () => {
-    const service = makeStandInEmailService(succeedingTwice);
+    const service = makeStandInEmailService(succeeding);
 
     const sent = await senderOver(service.httpClient).send(invite);
 
@@ -131,7 +131,7 @@ describe("Azure calendar invite sender", () => {
   });
 
   it("puts no Member's name, and no other recipient's address, in what each recipient gets", async () => {
-    const service = makeStandInEmailService(succeedingTwice);
+    const service = makeStandInEmailService(succeeding);
     const named = {
       ...invite,
       to: [
@@ -159,6 +159,17 @@ describe("Azure calendar invite sender", () => {
         `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${own}`,
       ]);
     }
+  });
+
+  it("sends to every recipient at once, and is not-sent when any one of them fails", async () => {
+    const service = makeStandInEmailService((operation) => [
+      accepted(operation),
+      settled(operation, operation === "operation-2" ? "Failed" : "Succeeded"),
+    ]);
+
+    expect(await senderOver(service.httpClient).send(invite)).toEqual({ ok: false, error: "not-sent" });
+    expect(sentEmails(service.received())).toHaveLength(2);
+    expect(service.received().slice(0, 2).map(({ method }) => method)).toEqual(["POST", "POST"]);
   });
 
   it("is not-sent when the email service fails the send", async () => {

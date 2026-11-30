@@ -70,11 +70,9 @@ export const makeAzureCalendarInviteSender = (config: AzureCalendarInviteSenderC
         return poller.pollUntilDone({ abortSignal });
       };
       try {
-        for (const recipient of invite.to) {
-          const result = await sendTo(recipient);
-          if (result.status !== KnownEmailSendStatus.Succeeded) return notSent(result.error?.code);
-        }
-        return ok(undefined);
+        const results = await Promise.all(invite.to.map(sendTo));
+        const failed = results.find(({ status }) => status !== KnownEmailSendStatus.Succeeded);
+        return failed ? notSent(failed.error?.code) : ok(undefined);
       } catch (error) {
         const code = notSentCodeOf(error, abortSignal.aborted);
         if (code === undefined) throw error;
