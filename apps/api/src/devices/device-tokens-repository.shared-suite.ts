@@ -248,7 +248,7 @@ export const describeDeviceTokensRepository = (
         const afterUnregister = await repository.awaitingReceipts(registeredAt(30), 10);
         expect(afterUnregister.toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt, alexsTabletReceipt]);
         await repository.forget([{ token: alexsTablet, memberId: alexId, sentAt: registeredAt(10) }]);
-        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toHaveLength(2);
+        expect((await repository.awaitingReceipts(registeredAt(30), 10)).toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt]);
         await subject.deleteHousehold(alexAndSam);
 
         expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([jordansReceipt]);

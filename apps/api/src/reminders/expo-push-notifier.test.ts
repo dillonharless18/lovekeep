@@ -34,6 +34,7 @@ const ticketsFor = (messages: readonly Message[], ticket: (message: Message) => 
 const allAccepted = (messages: readonly Message[]) =>
   ticketsFor(messages, ({ to }) => ({ status: "ok", id: receiptIdFor(to) }));
 const notRegistered = { status: "error", message: "not registered", details: { error: "DeviceNotRegistered" } };
+const asJson = { headers: { "content-type": "application/json" } };
 const answerWhoseBodyBreaksOnAbort = (signal?: AbortSignal) =>
   new Response(
     new ReadableStream({
@@ -41,14 +42,14 @@ const answerWhoseBodyBreaksOnAbort = (signal?: AbortSignal) =>
         signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
       },
     }),
-    { headers: { "content-type": "application/json" } },
+    asJson,
   );
 const answerThatBreaksOff = () =>
   new Response(
     new ReadableStream({
       start: (controller) => controller.error(new TypeError("terminated")),
     }),
-    { headers: { "content-type": "application/json" } },
+    asJson,
   );
 const answerThatStopsOnceRead = (answer: unknown, stopping: AbortController) =>
   new Response(
@@ -62,7 +63,7 @@ const answerThatStopsOnceRead = (answer: unknown, stopping: AbortController) =>
       },
       { highWaterMark: 0 },
     ),
-    { headers: { "content-type": "application/json" } },
+    asJson,
   );
 const receiptsAllOk = (ids: readonly string[]) =>
   Response.json({ data: Object.fromEntries(ids.map((id) => [id, { status: "ok" }])) });
@@ -93,14 +94,14 @@ const makeStandInExpoService = (replies: Replies = {}) => {
   };
 };
 
-const failingOnce = <Args extends readonly unknown[]>(work: (...args: Args) => Promise<void>) => {
+const failingFirstNonEmptyCall = <Item>(work: (items: readonly Item[]) => Promise<void>, failure: Error) => {
   let failed = false;
-  return async (...args: Args) => {
-    if (!failed) {
+  return async (items: readonly Item[]) => {
+    if (!failed && items.length > 0) {
       failed = true;
-      throw new TypeError("connection to Postgres lost");
+      throw failure;
     }
-    await work(...args);
+    await work(items);
   };
 };
 
@@ -116,9 +117,7 @@ const setUp = async (
   options: {
     readonly replies?: Replies;
     readonly devices?: readonly DeviceToken[];
-    readonly breakDeviceStore?:
-      | Partial<DeviceTokensRepository>
-      | ((store: DeviceTokensRepository) => Partial<DeviceTokensRepository>);
+    readonly breakDeviceStore?: (store: DeviceTokensRepository) => Partial<DeviceTokensRepository>;
     readonly timeoutMs?: number;
   } = {},
 ) => {
@@ -128,7 +127,7 @@ const setUp = async (
   const notifier = makeExpoPushNotifier({
     deviceTokens: {
       ...deviceTokens,
-      ...(typeof options.breakDeviceStore === "function" ? options.breakDeviceStore(deviceTokens) : options.breakDeviceStore),
+      ...options.breakDeviceStore?.(deviceTokens),
     },
     clock,
     accessToken: "expo-access-token",
@@ -151,7 +150,7 @@ afterEach(() => {
 const failures: readonly [string, (answering: unknown, signal?: AbortSignal) => Answer, string][] = [
   ["an error status", () => new Response("Service unavailable", { status: 503 }), "503"],
   ["a body it can't read", () => Response.json({ unexpected: true }), "unreadable-response"],
-  ["a body that isn't JSON", () => new Response("<html>", { headers: { "content-type": "application/json" } }), "unreadable-response"],
+  ["a body that isn't JSON", () => new Response("<html>", asJson), "unreadable-response"],
   ["a failed connection", () => Promise.reject(new TypeError("fetch failed")), "unreachable"],
   ["an answer that breaks off", answerThatBreaksOff, "unreachable"],
   ["no answer in time", () => new Promise<Response>(() => {}), "timeout"],
@@ -193,7 +192,7 @@ describe("Expo push notifier", () => {
     ],
     ["never answers", () => new Promise(() => {})],
   ])("is not sent when looking up the Member's devices %s, and logs only that", async (_, tokensOf) => {
-    const { service, sendToSam } = await setUp({ breakDeviceStore: { tokensOf } });
+    const { service, sendToSam } = await setUp({ breakDeviceStore: () => ({ tokensOf }) });
 
     expect(await sendToSam()).toBe("not-sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: devices-unavailable"]]);
@@ -236,7 +235,7 @@ describe("Expo push notifier", () => {
   it("still counts as sent when the gone Devices can't be forgotten, and logs only that", async () => {
     const { sendToSam } = await setUp({
       replies: { send: (messages) => ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: receiptIdFor(to) })) },
-      breakDeviceStore: { forget: async () => Promise.reject(new Error("devices store down")) },
+      breakDeviceStore: () => ({ forget: async () => Promise.reject(new Error("devices store down")) }),
     });
 
     expect(await sendToSam()).toBe("sent");
@@ -246,8 +245,8 @@ describe("Expo push notifier", () => {
   it("still awaits the receipts when the gone Devices can't be forgotten, and forgets them when the receipts can't be awaited", async () => {
     const oneGone = (messages: readonly Message[]) =>
       ticketsFor(messages, ({ to }) => (to === samsPhone ? notRegistered : { status: "ok", id: receiptIdFor(to) }));
-    const forgetBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: { forget: async () => Promise.reject(new Error("down")) } });
-    const awaitBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: { awaitReceipts: async () => Promise.reject(new Error("down")) } });
+    const forgetBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: () => ({ forget: async () => Promise.reject(new Error("down")) }) });
+    const awaitBroken = await setUp({ replies: { send: oneGone }, breakDeviceStore: () => ({ awaitReceipts: async () => Promise.reject(new Error("down")) }) });
 
     await forgetBroken.sendToSam();
     await awaitBroken.sendToSam();
@@ -383,7 +382,7 @@ describe("Expo push notifier", () => {
     });
 
     it("checks no receipts while the device store is unavailable, and logs only that", async () => {
-      const { service, clock, notifier, sendToSam } = await setUp({ breakDeviceStore: { awaitingReceipts: () => new Promise(() => {}) } });
+      const { service, clock, notifier, sendToSam } = await setUp({ breakDeviceStore: () => ({ awaitingReceipts: () => new Promise(() => {}) }) });
       await sendToSam();
 
       clock.set(receiptsReady);
@@ -405,12 +404,14 @@ describe("Expo push notifier", () => {
     });
 
     it("keeps a gone Device's receipt awaited until the Device is forgotten, so a failed forget is tried again", async () => {
-      const { clock, deviceTokens, notifier, awaited } = await setUp({
+      const { clock, deviceTokens, notifier, awaited, sendToSam } = await setUp({
         devices: [samsPhone],
         replies: { receipts: (ids) => Response.json({ data: Object.fromEntries(ids.map((id) => [id, notRegistered])) }) },
-        breakDeviceStore: (store) => ({ forget: failingOnce(store.forget) }),
+        breakDeviceStore: (store) => ({
+          forget: failingFirstNonEmptyCall(store.forget, new TypeError("connection to Postgres lost")),
+        }),
       });
-      await deviceTokens.awaitReceipts([{ receiptId: receiptIdFor(samsPhone), token: samsPhone, memberId: samId, sentAt }]);
+      await sendToSam();
       clock.set(receiptsReady);
 
       await notifier.checkDeliveries();
