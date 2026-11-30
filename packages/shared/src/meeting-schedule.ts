@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { MemberId } from "./households";
 import { TimeZone } from "./time-zones";
 
 export const WEEKDAYS = [
@@ -105,58 +104,4 @@ export type MeetingScheduleErrors = {
   readonly get: "household-not-set-up" | "no-meeting-schedule";
   readonly set: "household-not-set-up" | "too-far-ahead";
   readonly changeOccurrence: "household-not-set-up" | "no-meeting-schedule" | OccurrenceChangeError;
-};
-
-export const MeetingId = z.uuid().brand<"MeetingId">();
-export type MeetingId = z.infer<typeof MeetingId>;
-
-export const ConsentView = z.object({
-  givenAt: z.iso.datetime(),
-  recordingMemberId: MemberId,
-  members: z.array(z.object({ id: MemberId, name: z.string() })),
-});
-export type ConsentView = z.infer<typeof ConsentView>;
-
-export const MeetingStatus = z.enum(["in-progress", "uploaded"]);
-export type MeetingStatus = z.infer<typeof MeetingStatus>;
-
-export const MeetingView = z.object({
-  id: MeetingId,
-  status: MeetingStatus,
-  startedAt: z.iso.datetime(),
-  consent: ConsentView.nullable(),
-});
-export type MeetingView = z.infer<typeof MeetingView>;
-
-export const UploadSlotView = z.object({
-  url: z.url(),
-  method: z.literal("PUT"),
-  headers: z.record(z.string(), z.string()),
-  expiresAt: z.iso.datetime(),
-});
-export type UploadSlotView = z.infer<typeof UploadSlotView>;
-
-export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
-export const MAX_MEETINGS_PER_DAY = 5;
-
-const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
-export const RECORDING_BITS_PER_SECOND = 128_000;
-const CONTAINER_HEADROOM = 1.25;
-export const MAX_AUDIO_BYTES = Math.ceil(
-  ((LONGEST_MEETING_SECONDS * RECORDING_BITS_PER_SECOND) / 8) * CONTAINER_HEADROOM,
-);
-
-export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
-export type RecordingMemberError = "consent-missing" | "not-recording-member";
-
-export type MeetingErrors = {
-  readonly start: "household-not-set-up" | "too-many-meetings-today";
-  readonly get: MeetingLookupError;
-  readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
-  readonly requestUploadSlot:
-    | MeetingLookupError
-    | RecordingMemberError
-    | "meeting-not-in-progress"
-    | "too-many-meetings-today";
-  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
 };
