@@ -265,3 +265,17 @@ export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig =
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
   return { databaseUrl, calendarInvites, ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}) };
 };
+
+export type AudioSweepFunctionConfig = {
+  readonly databaseUrl: string;
+  readonly audioStorage: BlobAudioStoreConfig;
+};
+
+export const readAudioSweepFunctionConfig = (env: Env): AudioSweepFunctionConfig => {
+  assertFunctionsEnvironment(env);
+  const production = env.NODE_ENV === "production";
+  return {
+    databaseUrl: required(env, "DATABASE_URL"),
+    audioStorage: audioStorageFrom(env, production),
+  };
+};

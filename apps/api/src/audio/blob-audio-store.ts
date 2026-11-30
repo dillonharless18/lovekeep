@@ -4,10 +4,17 @@ import {
   RestError,
   SASProtocol,
   type BlockBlobClient,
+  type ContainerClient,
 } from "@azure/storage-blob";
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
-import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
+import {
+  containerNameOf,
+  containerNamesStartWith,
+  householdIdIn,
+  isUnfitSlotExpiry,
+  type HouseholdHoldingAudio,
+} from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & { readonly containerPrefix: string };
@@ -19,7 +26,18 @@ const ALREADY_KEPT = 409;
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
 const UPLOADS = "uploads/";
+
 const COPY_POLL_INTERVAL_MS = 500;
+
+const audioHeldIn = async (container: ContainerClient, createdAt: Date) => {
+  let holdsKeptAudio = false;
+  let lastWrittenAt: Date | undefined;
+  for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) {
+    holdsKeptAudio ||= !blob.name.startsWith(UPLOADS);
+    if (!lastWrittenAt || blob.properties.lastModified > lastWrittenAt) lastWrittenAt = blob.properties.lastModified;
+  }
+  return { holdsKeptAudio, lastWrittenAt: lastWrittenAt ?? createdAt };
+};
 
 const serviceFrom = (config: BlobAudioStoreConfig) =>
   httpsStorageClient({
@@ -116,6 +134,17 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();
+    },
+
+    householdsHoldingAudio: async () => {
+      const holding: HouseholdHoldingAudio[] = [];
+      for await (const container of service.listContainers({ prefix: containerNamesStartWith(config.containerPrefix) })) {
+        const householdId = householdIdIn(config.containerPrefix, container.name);
+        if (householdId) {
+          holding.push({ householdId, ...(await audioHeldIn(containerOf(householdId), container.properties.lastModified)) });
+        }
+      }
+      return holding;
     },
   };
 };

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assertFunctionsEnvironment, readConfig, readRemindersFunctionConfig } from "./config";
+import {
+  assertFunctionsEnvironment,
+  readAudioSweepFunctionConfig,
+  readConfig,
+  readRemindersFunctionConfig,
+} from "./config";
 
 const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const kinSender = "meetings@kin.app";
@@ -317,5 +322,19 @@ describe("the Functions' configuration", () => {
     expect(readRemindersFunctionConfig({ ...inAzure, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
       expoAccessToken: "expo-access-token",
     });
+  });
+});
+
+describe("the audio-sweep Function's configuration", () => {
+  it("reads the database and the storage account, refusing the emulator in production", () => {
+    const sweep = { DATABASE_URL: "postgres://localhost/kin", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
+
+    expect(readAudioSweepFunctionConfig(sweep)).toEqual({
+      databaseUrl: "postgres://localhost/kin",
+      audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
+    });
+    expect(() =>
+      readAudioSweepFunctionConfig({ ...sweep, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" }),
+    ).toThrow("KIN_STORAGE_EMULATOR");
   });
 });

@@ -1,4 +1,5 @@
 import type { HouseholdId, MeetingId } from "@kin/shared";
+import type { HouseholdHoldingAudio } from "./meeting-audio";
 
 export type MeetingAudio = {
   readonly householdId: HouseholdId;
@@ -25,4 +26,5 @@ export type AudioStore = {
   readonly clearUploads: (householdId: HouseholdId) => Promise<void>;
   readonly delete: (audio: MeetingAudio) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
+  readonly householdsHoldingAudio: () => Promise<readonly HouseholdHoldingAudio[]>;
 };

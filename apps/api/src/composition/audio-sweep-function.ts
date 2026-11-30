@@ -1,0 +1,17 @@
+import { makeBlobAudioStore } from "../audio/blob-audio-store";
+import { systemClock } from "../clock/system-clock";
+import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { makeAudioSweep } from "../meetings/audio-sweep";
+import { makeAudioSweepFunction } from "../meetings/audio-sweep-function";
+import { connectDatabase } from "../postgres/database";
+import type { AudioSweepFunctionConfig } from "./config";
+
+export const composeAudioSweepFunction = (config: AudioSweepFunctionConfig) => {
+  const db = connectDatabase(config.databaseUrl);
+  const sweep = makeAudioSweep({
+    audioStore: makeBlobAudioStore(config.audioStorage, systemClock),
+    householdsRepository: makePostgresHouseholdsRepository(db),
+    clock: systemClock,
+  });
+  return { ...makeAudioSweepFunction(sweep), close: () => db.destroy() };
+};

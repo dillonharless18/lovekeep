@@ -11,6 +11,7 @@ import {
   type MemberId,
   type RecordingMemberError,
 } from "@kin/shared";
+import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
 import type { Job } from "../work-queue/job";
 
 export type ConsentingMember = {
@@ -158,3 +159,28 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
 
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
   meetings.map(toMeetingView);
+
+export type AudioSweep =
+  | { readonly kind: "refused"; readonly reason: "every-household-gone" }
+  | { readonly kind: "sweep"; readonly delete: readonly HouseholdId[]; readonly goneWithKeptAudio: number };
+
+export const AUDIO_ABANDONED_AFTER_MS = 24 * 60 * 60_000;
+
+export const decideAudioSweep = (
+  holdingAudio: readonly HouseholdHoldingAudio[],
+  existing: readonly HouseholdId[],
+  now: Date,
+): AudioSweep => {
+  const gone = holdingAudio.filter(({ householdId }) => !existing.includes(householdId));
+  if (holdingAudio.length >= 2 && gone.length === holdingAudio.length) {
+    return { kind: "refused", reason: "every-household-gone" };
+  }
+  const abandonedBefore = now.getTime() - AUDIO_ABANDONED_AFTER_MS;
+  return {
+    kind: "sweep",
+    delete: gone
+      .filter(({ holdsKeptAudio, lastWrittenAt }) => !holdsKeptAudio && lastWrittenAt.getTime() < abandonedBefore)
+      .map(({ householdId }) => householdId),
+    goneWithKeptAudio: gone.filter(({ holdsKeptAudio }) => holdsKeptAudio).length,
+  };
+};
