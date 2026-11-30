@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
+import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
   readonly host: string;
@@ -14,6 +15,7 @@ export type Config = {
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
       readonly audioStorage: BlobAudioStoreConfig;
+      readonly workQueue: StorageQueueWorkQueueConfig;
       readonly expoAccessToken?: string;
     }
 );
@@ -125,6 +127,12 @@ const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig =
   return { connectionString, containerPrefix: AUDIO_CONTAINER_PREFIX, ...(emulator ? { emulator: true } : {}) };
 };
 
+const workQueueIn = ({ connectionString, emulator }: BlobAudioStoreConfig): StorageQueueWorkQueueConfig => ({
+  connectionString,
+  queueName: WORK_QUEUE_NAME,
+  ...(emulator ? { emulator } : {}),
+});
+
 const MIN_LEDGER_KEY_BYTES = 32;
 
 const ledgerKeyFrom = (env: Env) => {
@@ -200,6 +208,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
   const calendarInvites = calendarInvitesFrom(env, production);
   const audioStorage = audioStorageFrom(env, production);
+  const workQueue = workQueueIn(audioStorage);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
   return {
     adapters: "postgres",
@@ -211,6 +220,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
     googleAudiences,
     calendarInvites,
     audioStorage,
+    workQueue,
     ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}),
   };
 };

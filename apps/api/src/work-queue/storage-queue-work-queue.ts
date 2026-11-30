@@ -3,6 +3,8 @@ import { httpsStorageClient } from "../azure-storage/https-client";
 import { Job } from "./job";
 import type { WorkQueue } from "./ports";
 
+export const WORK_QUEUE_NAME = "work";
+
 export type StorageQueueWorkQueueConfig = {
   // Holds the storage account's key: never logged or repeated in an error.
   readonly connectionString: string;

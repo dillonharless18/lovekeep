@@ -12,6 +12,7 @@ import { recording } from "../testing/recording";
 import { signedInMemberOf } from "../testing/signed-in-member";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings } from "./shell";
+import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 
 export const meetingsExportSection: ExportSectionContract = { empty: [] };
 
@@ -27,6 +28,7 @@ export const meetingsOwnerSubject = (repositories: {
     householdsRepository,
     meetingsRepository,
     audioStore,
+    workQueue: makeFakeWorkQueue(async () => {}),
     idGenerator: makeFakeIdGenerator(),
     clock,
   });

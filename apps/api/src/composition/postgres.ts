@@ -30,6 +30,7 @@ import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-re
 import { makeSessions } from "../sessions/shell";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makeTopics } from "../topics/shell";
+import { makeStorageQueueWorkQueue, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export const composeWithPostgres = async (config: {
   readonly databaseUrl: string;
@@ -37,6 +38,7 @@ export const composeWithPostgres = async (config: {
   readonly googleAudiences: readonly string[];
   readonly calendarInvites: CalendarInvitesConfig;
   readonly audioStorage: BlobAudioStoreConfig;
+  readonly workQueue: StorageQueueWorkQueueConfig;
   readonly expoAccessToken?: string;
 }): Promise<Composition> => {
   const db = connectDatabase(config.databaseUrl);
@@ -78,6 +80,7 @@ export const composeWithPostgres = async (config: {
     householdsRepository,
     meetingsRepository,
     audioStore: makeBlobAudioStore(config.audioStorage, clock),
+    workQueue: makeStorageQueueWorkQueue(config.workQueue),
     idGenerator,
     clock,
   });

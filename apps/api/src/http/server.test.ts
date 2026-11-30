@@ -55,6 +55,7 @@ import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { buildServer, HOUSEHOLD_EDITS_PER_MINUTE, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -111,7 +112,7 @@ const makeTestServer = (
     reminders,
     clock,
   });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeFakeWorkQueue(async () => {}), idGenerator, clock });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
