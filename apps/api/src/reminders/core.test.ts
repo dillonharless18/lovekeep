@@ -1,5 +1,6 @@
 import { DeviceToken, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { awaiting } from "../testing/device-tokens";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   batchesOf,
@@ -194,24 +195,20 @@ describe("push follow-up", () => {
   const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
   const samsWatch = DeviceToken.parse("ExponentPushToken[sams-watch]");
   const sentAt = new Date("2026-11-21T17:00:00.000Z");
-  const awaiting = (receiptId: string, token: DeviceToken, at: Date = sentAt) => ({
-    receiptId,
-    token,
-    memberId: samId,
-    sentAt: at,
-  });
+  const phoneRegisteredAt = new Date("2026-11-21T12:00:00.000Z");
+  const tabletRegisteredAt = new Date("2026-11-21T12:01:00.000Z");
 
   describe("afterPush", () => {
     it("forgets the Devices the push service says are gone, and awaits a receipt for each it accepted", () => {
       expect(
         afterPush({ memberId: samId, sentAt }, [
-          { token: samsPhone, answer: "device-gone" },
-          { token: samsTablet, answer: "accepted", receiptId: "receipt-tablet" },
-          { token: samsWatch, answer: "refused" },
+          { token: samsPhone, registeredAt: phoneRegisteredAt, answer: "device-gone" },
+          { token: samsTablet, registeredAt: tabletRegisteredAt, answer: "accepted", receiptId: "receipt-tablet" },
+          { token: samsWatch, registeredAt: phoneRegisteredAt, answer: "refused" },
         ]),
       ).toEqual({
-        forget: [{ token: samsPhone, memberId: samId, sentAt }],
-        awaitReceipts: [awaiting("receipt-tablet", samsTablet)],
+        forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
+        awaitReceipts: [awaiting("receipt-tablet", samsTablet, tabletRegisteredAt, sentAt)],
       });
     });
   });
@@ -219,8 +216,8 @@ describe("push follow-up", () => {
   describe("receiptsToCheck", () => {
     it("drops receipts the push service no longer keeps, and asks for the rest", () => {
       const discardedBy = new Date("2026-11-21T18:00:00.000Z");
-      const old = awaiting("receipt-old", samsPhone, new Date(discardedBy.getTime() - 1));
-      const fresh = awaiting("receipt-fresh", samsTablet, discardedBy);
+      const old = awaiting("receipt-old", samsPhone, phoneRegisteredAt, new Date(discardedBy.getTime() - 1));
+      const fresh = awaiting("receipt-fresh", samsTablet, tabletRegisteredAt, discardedBy);
 
       expect(receiptsToCheck([old, fresh], discardedBy)).toEqual({ expired: ["receipt-old"], ask: [fresh] });
     });
@@ -229,10 +226,10 @@ describe("push follow-up", () => {
   describe("receiptsAnswered", () => {
     it("forgets a Device a receipt says is gone, settles every receipt answered, and keeps awaiting the rest", () => {
       const asked = [
-        awaiting("receipt-phone", samsPhone),
-        awaiting("receipt-tablet", samsTablet),
-        awaiting("receipt-watch", samsWatch),
-        awaiting("receipt-unanswered", samsPhone),
+        awaiting("receipt-phone", samsPhone, phoneRegisteredAt, sentAt),
+        awaiting("receipt-tablet", samsTablet, tabletRegisteredAt, sentAt),
+        awaiting("receipt-watch", samsWatch, phoneRegisteredAt, sentAt),
+        awaiting("receipt-unanswered", samsPhone, phoneRegisteredAt, sentAt),
       ];
       const answers = new Map([
         ["receipt-phone", "device-gone"],
@@ -241,7 +238,7 @@ describe("push follow-up", () => {
       ] as const);
 
       expect(receiptsAnswered(asked, answers)).toEqual({
-        forget: [{ token: samsPhone, memberId: samId, sentAt }],
+        forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
         settle: ["receipt-phone", "receipt-tablet", "receipt-watch"],
       });
     });

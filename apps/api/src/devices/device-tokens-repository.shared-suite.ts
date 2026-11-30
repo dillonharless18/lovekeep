@@ -1,6 +1,7 @@
 import { DeviceToken, type MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
+import { tokensOf } from "../testing/device-tokens";
 import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import type { RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
@@ -60,9 +61,9 @@ export const describeDeviceTokensRepository = (
         jordansPhoneAt(4),
       );
 
-      expect(await repository.tokensOf(alexId)).toEqual([alexsTablet, alexsPhone]);
-      expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
-      expect(await repository.tokensOf(jordanId)).toEqual([jordansPhone]);
+      expect(await tokensOf(repository, alexId)).toEqual([alexsTablet, alexsPhone]);
+      expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
+      expect(await tokensOf(repository, jordanId)).toEqual([jordansPhone]);
     });
 
     it("registers a Member's token again as one device, with its new time", async () => {
@@ -77,13 +78,13 @@ export const describeDeviceTokensRepository = (
       const repository = await makeRepository();
 
       await expect(repository.register(alexAndSam, { token: jordansPhone, memberId: jordanId, registeredAt: registeredAt(1) })).rejects.toThrow();
-      expect(await repository.tokensOf(jordanId)).toEqual([]);
+      expect(await tokensOf(repository, jordanId)).toEqual([]);
     });
 
     it("holds no tokens for a Member who registered none", async () => {
       const repository = await registered(await makeRepository(), alexsPhoneAt(1));
 
-      expect(await repository.tokensOf(samId)).toEqual([]);
+      expect(await tokensOf(repository, samId)).toEqual([]);
     });
 
     it("lists a Household's devices with what they carry, newest first, and only that Household's", async () => {
@@ -101,8 +102,8 @@ export const describeDeviceTokensRepository = (
         token: alexsPhone,
       });
 
-      expect(await repository.tokensOf(alexId)).toEqual([]);
-      expect(await repository.tokensOf(jordanId)).toEqual([alexsPhone]);
+      expect(await tokensOf(repository, alexId)).toEqual([]);
+      expect(await tokensOf(repository, jordanId)).toEqual([alexsPhone]);
       expect(await repository.devicesIn(alexAndSam.id)).toEqual([]);
       expect(await repository.devicesIn(jordanAndRiley.id)).toEqual([
         { token: alexsPhone, memberId: jordanId, registeredAt: registeredAt(5) },
@@ -114,8 +115,8 @@ export const describeDeviceTokensRepository = (
 
       await repository.keepNewest(alexId, 1);
 
-      expect(await repository.tokensOf(alexId)).toEqual([alexsTablet]);
-      expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
+      expect(await tokensOf(repository, alexId)).toEqual([alexsTablet]);
+      expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
     });
 
     it("unregisters a Member's own token, and leaves a token alone for anyone else", async () => {
@@ -125,8 +126,8 @@ export const describeDeviceTokensRepository = (
       await repository.unregister(alexId, samsPhone);
       await repository.unregister(alexId, alexsPhone);
 
-      expect(await repository.tokensOf(alexId)).toEqual([]);
-      expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
+      expect(await tokensOf(repository, alexId)).toEqual([]);
+      expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
     });
 
     it("deletes a Household's devices, again without complaint, and leaves other Households' alone", async () => {
@@ -136,15 +137,15 @@ export const describeDeviceTokensRepository = (
       await repository.deleteFor(alexAndSam.id);
 
       expect(await repository.devicesIn(alexAndSam.id)).toEqual([]);
-      expect(await repository.tokensOf(alexId)).toEqual([]);
-      expect(await repository.tokensOf(jordanId)).toEqual([jordansPhone]);
+      expect(await tokensOf(repository, alexId)).toEqual([]);
+      expect(await tokensOf(repository, jordanId)).toEqual([jordansPhone]);
     });
 
     describe("forgetting a Device a push found gone", () => {
-      const pushed = (token: DeviceToken, memberId: MemberId, minute: number) => ({
+      const pushed = (token: DeviceToken, memberId: MemberId, registeredMinute: number) => ({
         token,
         memberId,
-        sentAt: registeredAt(minute),
+        registeredAt: registeredAt(registeredMinute),
       });
 
       it("forgets a Device still held by the Member it was pushed for, as registered then, and leaves the rest", async () => {
@@ -152,22 +153,30 @@ export const describeDeviceTokensRepository = (
 
         await repository.forget([
           pushed(alexsPhone, alexId, 5),
-          pushed(jordansPhone, jordanId, 5),
+          pushed(jordansPhone, jordanId, 3),
           pushed(tokenFor("never-registered"), alexId, 5),
         ]);
         await repository.forget([]);
 
-        expect(await repository.tokensOf(alexId)).toEqual([alexsTablet]);
-        expect(await repository.tokensOf(samId)).toEqual([samsPhone]);
-        expect(await repository.tokensOf(jordanId)).toEqual([]);
+        expect(await tokensOf(repository, alexId)).toEqual([alexsTablet]);
+        expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
+        expect(await tokensOf(repository, jordanId)).toEqual([]);
       });
 
       it("keeps a Device registered again since the push", async () => {
         const repository = await registered(await makeRepository(), alexsPhoneAt(1), alexsPhoneAt(10));
 
+        await repository.forget([pushed(alexsPhone, alexId, 1)]);
+
+        expect(await tokensOf(repository, alexId)).toEqual([alexsPhone]);
+      });
+
+      it("keeps a Device registered again since the push even when the new registration's time reads earlier", async () => {
+        const repository = await registered(await makeRepository(), alexsPhoneAt(5), alexsPhoneAt(4));
+
         await repository.forget([pushed(alexsPhone, alexId, 5)]);
 
-        expect(await repository.tokensOf(alexId)).toEqual([alexsPhone]);
+        expect(await repository.devicesOf(alexId)).toEqual([{ token: alexsPhone, memberId: alexId, registeredAt: registeredAt(4) }]);
       });
 
       it("keeps a Device that moved to another Member since the push", async () => {
@@ -176,18 +185,22 @@ export const describeDeviceTokensRepository = (
           token: alexsPhone,
         });
 
-        await repository.forget([pushed(alexsPhone, alexId, 5)]);
+        await repository.forget([pushed(alexsPhone, alexId, 1)]);
 
-        expect(await repository.tokensOf(jordanId)).toEqual([alexsPhone]);
+        expect(await tokensOf(repository, jordanId)).toEqual([alexsPhone]);
       });
     });
 
     describe("push receipts", () => {
-      const receipt = (receiptId: string, token: DeviceToken, memberId: MemberId, minute: number) => ({ receiptId, token, memberId, sentAt: registeredAt(minute) });
+      const receipt = (
+        receiptId: string,
+        { token, memberId, registeredAt: deviceRegisteredAt }: RegisteredDevice,
+        sentMinute: number,
+      ) => ({ receiptId, token, memberId, registeredAt: deviceRegisteredAt, sentAt: registeredAt(sentMinute) });
       const byReceiptId = (one: { receiptId: string }, other: { receiptId: string }) =>
         one.receiptId.localeCompare(other.receiptId);
-      const alexsPhoneReceipt = receipt("receipt-alex", alexsPhone, alexId, 10);
-      const samsPhoneReceipt = receipt("receipt-sam", samsPhone, samId, 20);
+      const alexsPhoneReceipt = receipt("receipt-alex", alexsPhoneAt(1), 10);
+      const samsPhoneReceipt = receipt("receipt-sam", samsPhoneAt(2), 20);
 
       it("awaits receipts for the Devices pushed to, oldest first, up to a time and a limit", async () => {
         const repository = await registered(await makeRepository(), alexsPhoneAt(1), samsPhoneAt(2));
@@ -195,8 +208,8 @@ export const describeDeviceTokensRepository = (
         await repository.awaitReceipts([
           samsPhoneReceipt,
           alexsPhoneReceipt,
-          receipt("receipt-later", alexsPhone, alexId, 40),
-          receipt("receipt-unknown-device", tokenFor("never-registered"), alexId, 10),
+          receipt("receipt-later", alexsPhoneAt(1), 40),
+          receipt("receipt-unknown-device", { ...alexsPhoneAt(1), token: tokenFor("never-registered") }, 10),
         ]);
         await repository.awaitReceipts([]);
 
@@ -230,7 +243,7 @@ export const describeDeviceTokensRepository = (
           token: samsPhone,
         });
 
-        await repository.awaitReceipts([alexsPhoneReceipt, samsPhoneReceipt]);
+        await repository.awaitReceipts([alexsPhoneReceipt, samsPhoneReceipt, receipt("receipt-earlier", alexsPhoneAt(13), 20)]);
 
         expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([]);
       });
@@ -238,16 +251,16 @@ export const describeDeviceTokensRepository = (
       it("stops awaiting receipts for a Device that's gone, or for a Member whose Household is gone, however it went", async () => {
         const subject = await makeSubject([alexAndSam, jordanAndRiley]);
         const repository = await registered(subject.repository, alexsPhoneAt(1), alexsTabletAt(2), samsPhoneAt(3), jordansPhoneAt(4));
-        const jordansReceipt = receipt("receipt-jordan", jordansPhone, jordanId, 10);
-        const alexsTabletReceipt = receipt("receipt-tablet", alexsTablet, alexId, 10);
-        const samsReceipt = receipt("receipt-sam", samsPhone, samId, 10);
+        const jordansReceipt = receipt("receipt-jordan", jordansPhoneAt(4), 10);
+        const alexsTabletReceipt = receipt("receipt-tablet", alexsTabletAt(2), 10);
+        const samsReceipt = receipt("receipt-sam", samsPhoneAt(3), 10);
         await repository.awaitReceipts([alexsPhoneReceipt, alexsTabletReceipt, samsReceipt, jordansReceipt]);
         await registered(repository, { ...jordansPhoneAt(5), token: samsPhone });
 
         await repository.unregister(alexId, alexsPhone);
         const afterUnregister = await repository.awaitingReceipts(registeredAt(30), 10);
         expect(afterUnregister.toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt, alexsTabletReceipt]);
-        await repository.forget([{ token: alexsTablet, memberId: alexId, sentAt: registeredAt(10) }]);
+        await repository.forget([{ token: alexsTablet, memberId: alexId, registeredAt: registeredAt(2) }]);
         expect((await repository.awaitingReceipts(registeredAt(30), 10)).toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt]);
         await subject.deleteHousehold(alexAndSam);
 
@@ -264,7 +277,7 @@ export const describeDeviceTokensRepository = (
 
       expect(await subject.repository.register(household, device)).toEqual({ ok: false, error: "household-gone" });
       expect(await subject.repository.devicesIn(alexAndSam.id)).toEqual([]);
-      expect(await subject.repository.tokensOf(jordanId)).toEqual([jordansPhone]);
+      expect(await tokensOf(subject.repository, jordanId)).toEqual([jordansPhone]);
     });
   });
 };

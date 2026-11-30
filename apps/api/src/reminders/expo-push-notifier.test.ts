@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import type { DeviceTokensRepository } from "../devices/ports";
+import { awaiting, tokensOf } from "../testing/device-tokens";
 import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
@@ -10,6 +11,7 @@ const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 const sentAt = new Date("2026-11-21T17:00:00.000Z");
+const registeredAtMinute = (minute: number) => new Date(Date.UTC(2026, 10, 21, 12, minute));
 const receiptsReady = new Date(sentAt.getTime() + 15 * MINUTE_MS);
 const receiptsDiscarded = new Date(sentAt.getTime() + 24 * 60 * MINUTE_MS + 1);
 const sendUrl = "https://exp.host/--/api/v2/push/send";
@@ -107,10 +109,16 @@ const failingFirstNonEmptyCall = <Item>(work: (items: readonly Item[]) => Promis
 
 const samHolds = async (newestLast: readonly DeviceToken[]) => {
   const deviceTokens = makeFakeDeviceTokensRepository();
-  for (const [minute, token] of newestLast.entries()) {
-    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: new Date(Date.UTC(2026, 10, 21, 12, minute)) });
+  const registrations = new Map(newestLast.map((token, minute) => [token, registeredAtMinute(minute)]));
+  for (const [token, registeredAt] of registrations) {
+    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt });
   }
-  return deviceTokens;
+  const registeredAt = (token: DeviceToken) => {
+    const at = registrations.get(token);
+    if (!at) throw new Error("Sam doesn't hold that Device");
+    return at;
+  };
+  return { deviceTokens, registeredAt };
 };
 
 const setUp = async (
@@ -122,7 +130,7 @@ const setUp = async (
   } = {},
 ) => {
   const service = makeStandInExpoService(options.replies);
-  const deviceTokens = await samHolds(options.devices ?? [samsTablet, samsPhone]);
+  const { deviceTokens, registeredAt } = await samHolds(options.devices ?? [samsTablet, samsPhone]);
   const clock = makeFakeClock(sentAt);
   const notifier = makeExpoPushNotifier({
     deviceTokens: {
@@ -136,7 +144,7 @@ const setUp = async (
     lookupTimeoutMs: 50,
   });
   const awaited = () => deviceTokens.awaitingReceipts(receiptsDiscarded, 10_000);
-  return { service, deviceTokens, clock, notifier, awaited, sendToSam: () => notifier.send(samId, meetingSoon) };
+  return { service, deviceTokens, registeredAt, clock, notifier, awaited, sendToSam: () => notifier.send(samId, meetingSoon) };
 };
 
 // A spy: the log is the only place the adapter reports Expo's error code, and it stays out of the test output.
@@ -182,7 +190,7 @@ describe("Expo push notifier", () => {
     expect(service.received).toEqual([]);
   });
 
-  it.each<[string, DeviceTokensRepository["tokensOf"]]>([
+  it.each<[string, DeviceTokensRepository["devicesOf"]]>([
     ["fails", async () => Promise.reject(new Error("devices store down: kin-db.internal"))],
     [
       "throws before it starts",
@@ -191,8 +199,8 @@ describe("Expo push notifier", () => {
       },
     ],
     ["never answers", () => new Promise(() => {})],
-  ])("is not sent when looking up the Member's devices %s, and logs only that", async (_, tokensOf) => {
-    const { service, sendToSam } = await setUp({ breakDeviceStore: () => ({ tokensOf }) });
+  ])("is not sent when looking up the Member's devices %s, and logs only that", async (_, devicesOf) => {
+    const { service, sendToSam } = await setUp({ breakDeviceStore: () => ({ devicesOf }) });
 
     expect(await sendToSam()).toBe("not-sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: devices-unavailable"]]);
@@ -213,7 +221,7 @@ describe("Expo push notifier", () => {
     });
 
     expect(await sendToSam()).toBe("sent");
-    expect(await deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
+    expect(await tokensOf(deviceTokens, samId)).toEqual([samsTablet]);
   });
 
   it("keeps a Device registered again while the push was under way", async () => {
@@ -229,7 +237,23 @@ describe("Expo push notifier", () => {
 
     await sendToSam();
 
-    expect(await deviceTokens.tokensOf(samId)).toContain(samsPhone);
+    expect(await tokensOf(deviceTokens, samId)).toContain(samsPhone);
+  });
+
+  it("keeps a Device registered again while the push was under way by a process whose clock reads earlier", async () => {
+    const { deviceTokens, sendToSam } = await setUp({
+      replies: {
+        send: async (messages) => {
+          const behindBySeconds = new Date(sentAt.getTime() - 2_000);
+          await deviceTokens.register(alexAndSam, { token: samsPhone, memberId: samId, registeredAt: behindBySeconds });
+          return ticketsFor(messages, () => notRegistered);
+        },
+      },
+    });
+
+    await sendToSam();
+
+    expect(await tokensOf(deviceTokens, samId)).toContain(samsPhone);
   });
 
   it("still counts as sent when the gone Devices can't be forgotten, and logs only that", async () => {
@@ -252,7 +276,7 @@ describe("Expo push notifier", () => {
     await awaitBroken.sendToSam();
 
     expect((await forgetBroken.awaited()).map(({ receiptId }) => receiptId)).toEqual([receiptIdFor(samsTablet)]);
-    expect(await awaitBroken.deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
+    expect(await tokensOf(awaitBroken.deviceTokens, samId)).toEqual([samsTablet]);
     expect(console.error).toHaveBeenCalledWith("Push receipts not awaited: devices-unavailable");
   });
 
@@ -273,7 +297,7 @@ describe("Expo push notifier", () => {
 
     expect(await sendToSam()).toBe("not-sent");
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push not sent: MessageRateExceeded"]]);
-    expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone, samsTablet]);
+    expect(await tokensOf(deviceTokens, samId)).toEqual([samsPhone, samsTablet]);
   });
 
   it.each([
@@ -288,13 +312,13 @@ describe("Expo push notifier", () => {
 
   describe("receipts", () => {
     it("awaits a receipt for each message Expo accepted, as of the send's start", async () => {
-      const { awaited, sendToSam } = await setUp();
+      const { awaited, sendToSam, registeredAt } = await setUp();
 
       await sendToSam();
 
       expect(await awaited()).toEqual([
-        { receiptId: receiptIdFor(samsPhone), token: samsPhone, memberId: samId, sentAt },
-        { receiptId: receiptIdFor(samsTablet), token: samsTablet, memberId: samId, sentAt },
+        awaiting(receiptIdFor(samsPhone), samsPhone, registeredAt(samsPhone), sentAt),
+        awaiting(receiptIdFor(samsTablet), samsTablet, registeredAt(samsTablet), sentAt),
       ]);
     });
 
@@ -324,7 +348,7 @@ describe("Expo push notifier", () => {
       expect(request?.headers.get("authorization")).toBe("Bearer expo-access-token");
       expect(request?.redirect).toBe("error");
       expect(request?.body).toEqual({ ids: [receiptIdFor(samsPhone), receiptIdFor(samsTablet)] });
-      expect(await deviceTokens.tokensOf(samId)).toEqual([samsTablet]);
+      expect(await tokensOf(deviceTokens, samId)).toEqual([samsTablet]);
       expect(await awaited()).toEqual([]);
       expect(console.error).not.toHaveBeenCalled();
     });
@@ -340,13 +364,13 @@ describe("Expo push notifier", () => {
       await notifier.checkDeliveries();
 
       expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt errors: InvalidCredentials, failed"]]);
-      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone, samsTablet]);
+      expect(await tokensOf(deviceTokens, samId)).toEqual([samsPhone, samsTablet]);
     });
 
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
-      const { service, clock, deviceTokens, notifier } = await setUp();
+      const { service, clock, deviceTokens, notifier, registeredAt } = await setUp();
       await deviceTokens.awaitReceipts(
-        Array.from({ length: 1_001 }, (_, i) => ({ receiptId: `receipt-${i}`, token: samsPhone, memberId: samId, sentAt })),
+        Array.from({ length: 1_001 }, (_, i) => awaiting(`receipt-${i}`, samsPhone, registeredAt(samsPhone), sentAt)),
       );
 
       clock.set(receiptsReady);
@@ -368,11 +392,11 @@ describe("Expo push notifier", () => {
     });
 
     it("settles receipts Expo no longer keeps without asking for them, even while Expo fails", async () => {
-      const { service, clock, deviceTokens, notifier, awaited } = await setUp({
+      const { service, clock, deviceTokens, notifier, awaited, registeredAt } = await setUp({
         replies: { receipts: () => new Response("Service unavailable", { status: 503 }) },
       });
-      const fresh = { receiptId: "receipt-fresh", token: samsPhone, memberId: samId, sentAt: new Date(sentAt.getTime() + 1) };
-      await deviceTokens.awaitReceipts([{ receiptId: "receipt-expired", token: samsPhone, memberId: samId, sentAt }, fresh]);
+      const fresh = awaiting("receipt-fresh", samsPhone, registeredAt(samsPhone), new Date(sentAt.getTime() + 1));
+      await deviceTokens.awaitReceipts([awaiting("receipt-expired", samsPhone, registeredAt(samsPhone), sentAt), fresh]);
 
       clock.set(receiptsDiscarded);
       await notifier.checkDeliveries();
@@ -416,10 +440,10 @@ describe("Expo push notifier", () => {
 
       await notifier.checkDeliveries();
       expect(await awaited()).toHaveLength(1);
-      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone]);
+      expect(await tokensOf(deviceTokens, samId)).toEqual([samsPhone]);
 
       await notifier.checkDeliveries();
-      expect(await deviceTokens.tokensOf(samId)).toEqual([]);
+      expect(await tokensOf(deviceTokens, samId)).toEqual([]);
       expect(await awaited()).toEqual([]);
     });
 
@@ -437,7 +461,7 @@ describe("Expo push notifier", () => {
 
       await notifier.checkDeliveries(stopping.signal);
 
-      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone]);
+      expect(await tokensOf(deviceTokens, samId)).toEqual([samsPhone]);
       expect(await awaited()).toHaveLength(1);
       expect(console.error).not.toHaveBeenCalled();
     });

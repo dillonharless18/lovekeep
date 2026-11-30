@@ -9,13 +9,15 @@ export type RegisteredDevice = {
   readonly registeredAt: Date;
 };
 
-export type PushedDevice = {
-  readonly token: DeviceToken;
-  readonly memberId: MemberId;
-  readonly sentAt: Date;
-};
+export type PushedDevice = RegisteredDevice;
 
-export type AwaitedReceipt = PushedDevice & { readonly receiptId: string };
+export const registrationOf = ({ token, memberId, registeredAt }: RegisteredDevice): RegisteredDevice => ({
+  token,
+  memberId,
+  registeredAt,
+});
+
+export type AwaitedReceipt = PushedDevice & { readonly receiptId: string; readonly sentAt: Date };
 
 export const newestFirst = (devices: readonly RegisteredDevice[]): readonly RegisteredDevice[] =>
   devices.toSorted((a, b) => b.registeredAt.getTime() - a.registeredAt.getTime());

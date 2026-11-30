@@ -1,18 +1,16 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
 import { isMemberOf } from "../households/core";
-import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
+import { newestFirst, registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
 type HeldReceipt = AwaitedReceipt & { readonly householdId: HouseholdId };
 
-const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevice => ({
-  token,
-  memberId,
-  registeredAt,
+const receiptOf = (held: HeldReceipt): AwaitedReceipt => ({
+  ...registrationOf(held),
+  receiptId: held.receiptId,
+  sentAt: held.sentAt,
 });
-
-const receiptOf = ({ receiptId, token, memberId, sentAt }: HeldReceipt): AwaitedReceipt => ({ receiptId, token, memberId, sentAt });
 
 export const makeFakeDeviceTokensRepository = () => {
   let devices: readonly HeldDevice[] = [];
@@ -25,9 +23,9 @@ export const makeFakeDeviceTokensRepository = () => {
   const heldAsPushed = (pushed: PushedDevice) => (held: HeldDevice) =>
     pushed.token === held.token &&
     pushed.memberId === held.memberId &&
-    held.registeredAt.getTime() <= pushed.sentAt.getTime();
+    held.registeredAt.getTime() === pushed.registeredAt.getTime();
   const devicesOf = (memberId: HeldDevice["memberId"]) =>
-    newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
+    newestFirst(devices.filter((held) => held.memberId === memberId).map(registrationOf));
 
   const repository: DeviceTokensRepository = {
     register: async (household, device) => {
@@ -46,9 +44,9 @@ export const makeFakeDeviceTokensRepository = () => {
     unregister: async (memberId, token) => {
       without((held) => held.memberId === memberId && held.token === token);
     },
-    tokensOf: async (memberId) => devicesOf(memberId).map(({ token }) => token),
+    devicesOf: async (memberId) => devicesOf(memberId),
     devicesIn: async (householdId) =>
-      newestFirst(devices.filter((held) => held.householdId === householdId).map(deviceOf)),
+      newestFirst(devices.filter((held) => held.householdId === householdId).map(registrationOf)),
     deleteFor: async (householdId) => {
       without((held) => held.householdId === householdId);
     },

@@ -61,15 +61,15 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
     await db.deleteFrom("device_tokens").where("member_id", "=", memberId).where("token", "=", token).execute();
   },
 
-  tokensOf: async (memberId) =>
+  devicesOf: async (memberId) =>
     (
       await db
         .selectFrom("device_tokens")
-        .select("token")
+        .selectAll()
         .where("member_id", "=", memberId)
         .orderBy("registered_at", "desc")
         .execute()
-    ).map(({ token }) => DeviceToken.parse(token)),
+    ).map(toDevice),
 
   devicesIn: async (householdId) =>
     (
@@ -89,13 +89,14 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
     if (pushed.length === 0) return;
     const tokens = pushed.map(({ token }) => token);
     const memberIds = pushed.map(({ memberId }) => memberId);
-    const sentAts = pushed.map(({ sentAt }) => sentAt);
+    const registeredAts = pushed.map(({ registeredAt }) => registeredAt);
     await sql`
       delete from device_tokens
-      using unnest(${tokens}::text[], ${memberIds}::uuid[], ${sentAts}::timestamptz[]) as gone(token, member_id, sent_at)
+      using unnest(${tokens}::text[], ${memberIds}::uuid[], ${registeredAts}::timestamptz[])
+        as gone(token, member_id, registered_at)
       where device_tokens.token = gone.token
         and device_tokens.member_id = gone.member_id
-        and device_tokens.registered_at <= gone.sent_at
+        and device_tokens.registered_at = gone.registered_at
     `.execute(db);
   },
 
@@ -104,16 +105,18 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
     const receiptIds = receipts.map(({ receiptId }) => receiptId);
     const tokens = receipts.map(({ token }) => token);
     const memberIds = receipts.map(({ memberId }) => memberId);
+    const registeredAts = receipts.map(({ registeredAt }) => registeredAt);
     const sentAts = receipts.map(({ sentAt }) => sentAt);
     try {
       await sql`
-        insert into push_receipts (receipt_id, token, member_id, sent_at)
-        select awaited.receipt_id, awaited.token, awaited.member_id, awaited.sent_at
-        from unnest(${receiptIds}::text[], ${tokens}::text[], ${memberIds}::uuid[], ${sentAts}::timestamptz[])
-          as awaited(receipt_id, token, member_id, sent_at)
+        insert into push_receipts (receipt_id, token, member_id, registered_at, sent_at)
+        select awaited.receipt_id, awaited.token, awaited.member_id, awaited.registered_at, awaited.sent_at
+        from unnest(
+          ${receiptIds}::text[], ${tokens}::text[], ${memberIds}::uuid[], ${registeredAts}::timestamptz[], ${sentAts}::timestamptz[]
+        ) as awaited(receipt_id, token, member_id, registered_at, sent_at)
         where exists (
           select 1 from device_tokens d
-          where d.token = awaited.token and d.member_id = awaited.member_id and d.registered_at <= awaited.sent_at
+          where d.token = awaited.token and d.member_id = awaited.member_id and d.registered_at = awaited.registered_at
         )
         on conflict (receipt_id) do nothing
       `.execute(db);
@@ -136,6 +139,7 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
         receiptId: row.receipt_id,
         token: DeviceToken.parse(row.token),
         memberId: MemberId.parse(row.member_id),
+        registeredAt: row.registered_at,
         sentAt: row.sent_at,
       }),
     ),
