@@ -1,6 +1,7 @@
 import type { MemberId } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import { systemClock } from "../clock/system-clock";
+import { hold } from "../testing/hold";
 import { PUSH_RECEIPTS_READY_AFTER_MS, type PushNotification } from "./core";
 import type { PushNotifier } from "./ports";
 
@@ -45,18 +46,14 @@ export const makeFakePushNotifier = (options: { readonly clock?: Clock } = {}) =
       unreachable = new Set([...unreachable, memberId]);
     },
     holdSends: () => {
-      let release = () => {};
-      sendsGate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return release;
+      const held = hold();
+      sendsGate = held.released;
+      return held.release;
     },
     holdChecks: () => {
-      let release = () => {};
-      checksGate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return release;
+      const held = hold();
+      checksGate = held.released;
+      return held.release;
     },
     hasNoDevices: (memberId: MemberId) => {
       withoutDevices = new Set([...withoutDevices, memberId]);

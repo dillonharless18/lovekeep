@@ -1,29 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeFakeClock } from "../clock/fake-clock";
-import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam } from "../testing/households";
 import { PUSH_RECEIPTS_READY_AFTER_MS } from "./core";
 import { makeDispatchFunction, TERMINATION_BUDGET_MS } from "./dispatch-function";
-import { makeFakePushNotifier } from "./fake-push-notifier";
-import { makeFakeRemindersRepository } from "./fake-reminders-repository";
-import { makeReminders, REMINDERS_AT_ONCE } from "./shell";
+import { BOTH_MEMBERS_REMINDED, dueAt, meetingSoon, remindersWithOneDue } from "./dispatch-test-subject";
+import { REMINDERS_AT_ONCE } from "./shell";
 
 const [{ id: alexId }, { id: samId }] = alexAndSam.members;
-const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
-const dueAt = new Date("2026-11-21T17:00:00.000Z");
 
-const setUp = async () => {
-  const clock = makeFakeClock(dueAt);
-  const pushNotifier = makeFakePushNotifier({ clock });
-  const remindersRepository = makeFakeRemindersRepository();
-  const reminders = makeReminders({ remindersRepository, pushNotifier, idGenerator: makeFakeIdGenerator(), clock });
-  await reminders.schedule(alexAndSam, { key: "meeting-soon", for: { kind: "household" }, dueAt, notification: meetingSoon });
-  return { reminders, clock, pushNotifier, remindersRepository };
-};
-
-const nextTurns = async (turns = 10) => {
-  for (let turn = 0; turn < turns; turn++) await new Promise((resolve) => setImmediate(resolve));
-};
+const setUp = () => remindersWithOneDue(dueAt);
 
 const withAlexsPushAwaitingItsReceipt = async ({ clock, pushNotifier }: Awaited<ReturnType<typeof setUp>>) => {
   pushNotifier.uninstallsApp(alexId);
@@ -50,7 +34,7 @@ describe("makeDispatchFunction", () => {
     await dispatch.run();
 
     expect(subject.pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
-    expect(console.log).toHaveBeenCalledWith("Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0");
+    expect(console.log).toHaveBeenCalledWith(BOTH_MEMBERS_REMINDED);
     expect(await subject.pushNotifier.send(alexId, meetingSoon)).toBe("no-devices");
   });
 
@@ -77,6 +61,20 @@ describe("makeDispatchFunction", () => {
     expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
   });
 
+  it("logs the dispatch's report before it checks deliveries", async () => {
+    const subject = await setUp();
+    await withAlexsPushAwaitingItsReceipt(subject);
+    const release = subject.pushNotifier.holdChecks();
+    const dispatch = makeDispatchFunction(subject.reminders);
+    const running = dispatch.run();
+
+    await vi.waitFor(() => expect(console.log).toHaveBeenCalledWith(BOTH_MEMBERS_REMINDED));
+    release();
+    await running;
+
+    expect(await subject.pushNotifier.send(alexId, meetingSoon)).toBe("no-devices");
+  });
+
   it("still logs the report when the delivery check fails, and logs only the check's error name", async () => {
     const { reminders, pushNotifier } = await setUp();
     pushNotifier.failsDeliveryChecks();
@@ -84,7 +82,7 @@ describe("makeDispatchFunction", () => {
 
     await dispatch.run();
 
-    expect(console.log).toHaveBeenCalledWith("Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0");
+    expect(console.log).toHaveBeenCalledWith(BOTH_MEMBERS_REMINDED);
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt check failed: Error"]]);
   });
 
@@ -96,7 +94,7 @@ describe("makeDispatchFunction", () => {
     const release = pushNotifier.holdSends();
     const dispatch = makeDispatchFunction(reminders);
     const running = dispatch.run();
-    await nextTurns();
+    await vi.waitFor(async () => expect(await remindersRepository.allFor(alexAndSam.id)).toHaveLength(1));
 
     const terminating = dispatch.terminate();
     release();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readConfig } from "./config";
+import { readConfig, readFunctionsProduction, readRemindersFunctionConfig } from "./config";
 
 const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const kinSender = "meetings@kin.app";
@@ -286,5 +286,36 @@ describe("readConfig", () => {
         NODE_ENV: "production",
       }),
     ).toThrow(/host\.exp\.Exponent/);
+  });
+});
+
+describe("the Functions' configuration", () => {
+  const reminders = {
+    DATABASE_URL: "postgres://localhost/kin",
+    AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
+    KIN_INVITE_SENDER_ADDRESS: kinSender,
+    KIN_INVITE_LEDGER_KEY: ledgerKey,
+  };
+
+  it("refuses to start in Azure unless NODE_ENV says production", () => {
+    expect(() => readFunctionsProduction({ WEBSITE_SITE_NAME: "kin-functions" })).toThrow("NODE_ENV=production");
+    expect(readFunctionsProduction({ WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" })).toBe(true);
+    expect(readFunctionsProduction({})).toBe(false);
+  });
+
+  it("reads only what the reminders Function needs, with no sign-in audiences or storage account", () => {
+    expect(readRemindersFunctionConfig(reminders)).toEqual({
+      databaseUrl: "postgres://localhost/kin",
+      calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
+    });
+  });
+
+  it("requires an Expo access token for the reminders Function in production", () => {
+    const inAzure = { ...reminders, WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" };
+
+    expect(() => readRemindersFunctionConfig(inAzure)).toThrow("EXPO_ACCESS_TOKEN");
+    expect(readRemindersFunctionConfig({ ...inAzure, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
+      expoAccessToken: "expo-access-token",
+    });
   });
 });

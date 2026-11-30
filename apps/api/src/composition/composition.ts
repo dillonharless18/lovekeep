@@ -4,5 +4,6 @@ import type { Reminders } from "../reminders/shell";
 
 export type Composition = ServerDeps & {
   readonly reminders: Reminders;
+  readonly dispatchesRemindersInProcess: boolean;
   readonly extraRoutes?: FastifyPluginAsync;
 };

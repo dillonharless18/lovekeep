@@ -243,3 +243,28 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
   if (env.KIN_ADAPTERS === "postgres") return postgresConfigFrom(shared);
   throw new Error("KIN_ADAPTERS is required: fakes or postgres");
 };
+
+export type RemindersFunctionConfig = {
+  readonly databaseUrl: string;
+  readonly calendarInvites: CalendarInvitesConfig;
+  readonly expoAccessToken?: string;
+};
+
+// App Service sets WEBSITE_SITE_NAME, read-only, on every app it hosts, and Core Tools doesn't:
+// https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings
+const isHostedInAzure = (env: Env) => env.WEBSITE_SITE_NAME !== undefined;
+
+export const readFunctionsProduction = (env: Env): boolean => {
+  if (isHostedInAzure(env) && env.NODE_ENV !== "production") {
+    throw new Error("NODE_ENV=production is required for the Functions in Azure");
+  }
+  return env.NODE_ENV === "production";
+};
+
+export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig => {
+  const production = readFunctionsProduction(env);
+  const databaseUrl = required(env, "DATABASE_URL");
+  const calendarInvites = calendarInvitesFrom(env, production);
+  if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
+  return { databaseUrl, calendarInvites, ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}) };
+};
