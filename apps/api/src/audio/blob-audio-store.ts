@@ -5,6 +5,7 @@ import {
   SASProtocol,
   type BlockBlobClient,
 } from "@azure/storage-blob";
+import { httpsStorageClient } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
 import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
@@ -25,19 +26,12 @@ const isAnswered = (error: unknown, status: number) => error instanceof RestErro
 const UPLOADS = "uploads/";
 const COPY_POLL_INTERVAL_MS = 500;
 
-const serviceFrom = (config: BlobAudioStoreConfig) => {
-  const unusable = new Error(
-    "The audio storage connection string doesn't give an https account-key client (the value isn't shown: it holds a secret)",
-  );
-  let service: BlobServiceClient;
-  try {
-    service = BlobServiceClient.fromConnectionString(config.connectionString);
-  } catch {
-    throw unusable;
-  }
-  if (!config.emulator && new URL(service.url).protocol !== "https:") throw unusable;
-  return service;
-};
+const serviceFrom = (config: BlobAudioStoreConfig) =>
+  httpsStorageClient({
+    purpose: "audio storage",
+    connect: () => BlobServiceClient.fromConnectionString(config.connectionString),
+    ...(config.emulator ? { emulator: config.emulator } : {}),
+  });
 
 export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): AudioStore => {
   const service = serviceFrom(config);

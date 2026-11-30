@@ -29,4 +29,6 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Resurfacing**: bringing an old Memory or promise back at the right time (for example "3 weeks ago: plan a weekend away").
 - **ImportantDate**: a birthday, an anniversary or a custom date, with lead-time reminders.
 - **Date Idea**: a date-night suggestion derived from the Household's Memories, never from a generic list.
+- **Job**: one piece of background work, such as "process meeting" for a Meeting. Running a Job again gives the same result, so a Job queued twice is harmless.
+- **Work queue**: where Kin puts Jobs to run in the background, after the request that asked for them has answered.
 - **Entitlement**: whether the Household may process new Meetings. The first Meeting is free; after that a subscription is needed.

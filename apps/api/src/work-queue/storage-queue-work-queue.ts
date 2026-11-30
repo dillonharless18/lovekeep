@@ -1,4 +1,5 @@
 import { QueueServiceClient, type QueueClient } from "@azure/storage-queue";
+import { httpsStorageClient } from "../azure-storage/https-client";
 import { Job } from "./job";
 import type { WorkQueue } from "./ports";
 
@@ -9,19 +10,12 @@ export type StorageQueueWorkQueueConfig = {
   readonly emulator?: true;
 };
 
-const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient => {
-  const unusable = new Error(
-    "The work queue connection string doesn't give an https account-key client (the value isn't shown: it holds a secret)",
-  );
-  let queue: QueueClient;
-  try {
-    queue = QueueServiceClient.fromConnectionString(config.connectionString).getQueueClient(config.queueName);
-  } catch {
-    throw unusable;
-  }
-  if (!config.emulator && new URL(queue.url).protocol !== "https:") throw unusable;
-  return queue;
-};
+const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient =>
+  httpsStorageClient({
+    purpose: "work queue",
+    connect: () => QueueServiceClient.fromConnectionString(config.connectionString).getQueueClient(config.queueName),
+    ...(config.emulator ? { emulator: config.emulator } : {}),
+  });
 
 // The Functions queue trigger decodes base64 message text unless host.json sets another messageEncoding:
 // https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-queue#host-json
