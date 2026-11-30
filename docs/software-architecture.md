@@ -4,7 +4,7 @@ A map of Kin's layers and a short tour of the code. The modules so far are House
 
 ## Map
 
-- **Shared types and rules:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `meeting-schedule.ts`, `meeting-schedule-rules.ts`, `reminders.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
+- **Shared types and rules:** `packages/shared/src/` → [`households.ts`, `household-export.ts`, `sessions.ts`, `topics.ts`, `meeting-schedule.ts`, `meeting-schedule-rules.ts`, `meetings.ts`, `reminders.ts`, `result.ts`, `dates.ts`, `i18n.ts`]
 - **Core:** `apps/api/src/` → [`households/core.ts`, `sessions/core.ts`, `topics/core.ts`, `scheduling/core.ts`, `scheduling/icalendar.ts`, `scheduling/invite-email.ts`, `scheduling/pre-meeting-reminder.ts`, `meetings/core.ts`, `reminders/core.ts`], plus `apps/mobile/src/` → [`session/core.ts`, `household/core.ts`, `household-data/core.ts`, `topics/core.ts`, `schedule/core.ts`, `home/core.ts`]
 - **Shell:** `apps/api/src/` → [`households/shell.ts`, `sessions/shell.ts`, `topics/shell.ts`, `scheduling/shell.ts`, `meetings/shell.ts`, `reminders/shell.ts`]
 - **Ports:** `apps/api/src/` → [`households/ports.ts`, `sessions/ports.ts`, `topics/ports.ts`, `scheduling/ports.ts`, `meetings/ports.ts`, `reminders/ports.ts`, `audio/ports.ts`, `ids/ports.ts`, `clock/ports.ts`], plus `apps/mobile/src/` → [`api/ports.ts`, `sign-in/ports.ts`, `session/ports.ts`, `household-data/ports.ts`]
