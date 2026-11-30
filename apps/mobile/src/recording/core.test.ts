@@ -52,12 +52,15 @@ describe("afterSlot", () => {
   it.each([
     ["consent-missing", "consent-needed"],
     ["not-recording-member", "consent-needed"],
-    ["meeting-not-in-progress", "already-uploaded"],
     ["too-many-meetings-today", "too-many-meetings-today"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
   ] as const)("ends a refused slot's %s as %s", (error, kind) => {
     expect(afterSlot(err(error), 1)).toEqual({ kind: "done", end: { kind } });
+  });
+
+  it("confirms a Meeting that is no longer in progress, since an earlier try may have stored its audio", () => {
+    expect(afterSlot(err("meeting-not-in-progress"), 1)).toEqual({ kind: "confirm" });
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
@@ -108,6 +111,13 @@ describe("recordingStartAfterSlot", () => {
     expect(recordingStartAfterSlot(err("too-many-meetings-today"))).toEqual({
       kind: "refused",
       end: { kind: "too-many-meetings-today" },
+    });
+  });
+
+  it("refuses to start for a Meeting that is already uploaded", () => {
+    expect(recordingStartAfterSlot(err("meeting-not-in-progress"))).toEqual({
+      kind: "refused",
+      end: { kind: "already-uploaded" },
     });
   });
 

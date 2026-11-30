@@ -5,17 +5,12 @@ import {
   SASProtocol,
   type BlockBlobClient,
 } from "@azure/storage-blob";
-import { httpsStorageClient } from "../azure-storage/https-client";
+import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
 import { containerNameOf, isUnfitSlotExpiry } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
 
-export type BlobAudioStoreConfig = {
-  // Holds the storage account's key, which signs every upload slot: never logged or repeated in an error.
-  readonly connectionString: string;
-  readonly containerPrefix: string;
-  readonly emulator?: true;
-};
+export type BlobAudioStoreConfig = StorageAccountConfig & { readonly containerPrefix: string };
 
 const NOT_FOUND = 404;
 const VERSION_CHANGED = 412;

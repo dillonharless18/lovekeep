@@ -15,6 +15,8 @@ import { linkedMemberOf, type Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
+import type { Job } from "../work-queue/job";
+import type { WorkQueue } from "../work-queue/ports";
 import {
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
@@ -33,6 +35,7 @@ export type MeetingsDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly meetingsRepository: MeetingsRepository;
   readonly audioStore: AudioStore;
+  readonly workQueue: WorkQueue;
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
@@ -63,7 +66,7 @@ const consentAnswer = (
     : ok(toMeetingView({ ...meeting, consent: recording.consent }));
 
 export const makeMeetings = (deps: MeetingsDeps) => {
-  const { householdsRepository, meetingsRepository, audioStore, idGenerator, clock } = deps;
+  const { householdsRepository, meetingsRepository, audioStore, workQueue, idGenerator, clock } = deps;
 
   const decideStart = async (household: Household) => {
     const now = clock.now();
@@ -101,6 +104,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   };
 
   const audioOf = (meeting: Meeting) => ({ householdId: meeting.householdId, meetingId: meeting.id });
+
+  const answerUploaded = async (uploaded: Meeting, enqueue: readonly Job[]) => {
+    for (const job of enqueue) await workQueue.enqueue(job);
+    return ok(toMeetingView(uploaded));
+  };
 
   return {
     startUnscheduledMeetingFor: async (
@@ -178,7 +186,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
       const confirmation = await decideFor(meeting);
       if (confirmation.kind === "refused") return err(confirmation.reason);
-      if (confirmation.kind === "already-uploaded") return ok(toMeetingView(meeting));
+      if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
       if (confirmation.kind === "discard-too-large") {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
@@ -187,12 +195,12 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
       if (keeping.kind === "mark-uploaded") {
         const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
-        if (marked.ok) return ok(toMeetingView(keeping.uploaded));
+        if (marked.ok) return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
       }
 
       const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
       const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
-      if (afterConflict.kind === "already-uploaded") return ok(toMeetingView(reloaded));
+      if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
       if (afterConflict.kind === "refused") return err(afterConflict.reason);
       throw new Error("A Meeting was uploaded, then wasn't");
     },

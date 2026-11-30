@@ -9,6 +9,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
+import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
 import { makeTopics } from "./shell";
 
@@ -39,7 +40,7 @@ const makeTestTopics = () => {
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
   const topics = makeTopics({ householdsRepository, topicsRepository, meetingsRepository, idGenerator, clock });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), workQueue: makeIdleWorkQueue(), idGenerator, clock });
 
   const add = async (identity: typeof alex | typeof sam | typeof jordan, text: string, isPrivate = false) => {
     const added = await topics.addTopicFor(identity, { text, private: isPrivate });

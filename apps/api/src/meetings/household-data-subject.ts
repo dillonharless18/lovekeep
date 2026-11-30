@@ -10,6 +10,7 @@ import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { recording } from "../testing/recording";
 import { signedInMemberOf } from "../testing/signed-in-member";
+import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings } from "./shell";
 
@@ -27,6 +28,7 @@ export const meetingsOwnerSubject = (repositories: {
     householdsRepository,
     meetingsRepository,
     audioStore,
+    workQueue: makeIdleWorkQueue(),
     idGenerator: makeFakeIdGenerator(),
     clock,
   });

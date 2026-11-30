@@ -3,12 +3,15 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { processMeetingJob } from "../testing/meetings";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
+import { makeFakeWorkQueue, makeIdleWorkQueue } from "../work-queue/fake-work-queue";
+import type { Job } from "../work-queue/job";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
@@ -19,15 +22,22 @@ const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
   const clock = makeFakeClock(now);
   const audioStore = makeFakeAudioStore(clock);
+  const ranJobs: Job[] = [];
+  const workQueue = makeFakeWorkQueue(async (job) => {
+    ranJobs.push(job);
+  });
   const meetings = makeMeetings({
     householdsRepository: makeFakeHouseholdsRepository(households),
     meetingsRepository,
     audioStore,
+    workQueue,
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
-  return { meetings, meetingsRepository, audioStore, clock };
+  return { meetings, meetingsRepository, audioStore, clock, ranJobs, workQueue };
 };
+
+const processAlexAndSamsMeeting = (meetingId: MeetingId) => processMeetingJob(alexAndSam.id, meetingId);
 
 describe("startUnscheduledMeetingFor", () => {
   it("starts a Meeting now, with no schedule needed", async () => {
@@ -94,6 +104,7 @@ describe("startUnscheduledMeetingFor", () => {
         },
       },
       audioStore,
+      workQueue: makeIdleWorkQueue(),
       idGenerator: makeFakeIdGenerator(),
       clock,
     });
@@ -129,6 +140,7 @@ describe("startUnscheduledMeetingFor", () => {
         householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
         meetingsRepository: { ...meetingsRepository, [racedRead]: racedReads[racedRead] },
         audioStore,
+        workQueue: makeIdleWorkQueue(),
         idGenerator: makeFakeIdGenerator(),
         clock,
       });
@@ -228,6 +240,7 @@ describe("recordConsentFor", () => {
         householdsRepository,
         meetingsRepository,
         audioStore: makeFakeAudioStore(makeFakeClock(time)),
+        workQueue: makeIdleWorkQueue(),
         idGenerator: makeFakeIdGenerator(),
         clock: makeFakeClock(time),
       });
@@ -434,8 +447,8 @@ describe("confirmUploadFor", () => {
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
   });
 
-  it("answers both of two confirms at once with the uploaded Meeting", async () => {
-    const { meetings, audioStore } = setUp();
+  it("answers both of two confirms at once with the uploaded Meeting, and queues it for each", async () => {
+    const { meetings, audioStore, ranJobs } = setUp();
     const meetingId = await uploadedMeetingId(meetings, audioStore);
 
     const [one, other] = await Promise.all([
@@ -445,6 +458,7 @@ describe("confirmUploadFor", () => {
 
     expect(one).toEqual({ ok: true, value: expect.objectContaining({ id: meetingId, status: "uploaded" }) });
     expect(other).toEqual(one);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId), processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("answers the same when the upload is confirmed again", async () => {
@@ -476,6 +490,54 @@ describe("confirmUploadFor", () => {
     const jordansMeetingId = await consentedMeetingId(meetings, jordan);
 
     expect(await meetings.confirmUploadFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+  });
+});
+
+describe("confirmUploadFor, queueing the Meeting for processing", () => {
+  it("queues the uploaded Meeting for processing", async () => {
+    const { meetings, audioStore, ranJobs } = setUp();
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("queues it again each time the upload is confirmed again", async () => {
+    const { meetings, audioStore, ranJobs } = setUp();
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+
+    await meetings.confirmUploadFor(alex, meetingId);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId), processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("queues the Meeting when the confirm is retried after the queue failed, though it was already marked uploaded", async () => {
+    const { meetings, meetingsRepository, audioStore, workQueue, ranJobs } = setUp();
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+
+    workQueue.goesDown();
+    await expect(meetings.confirmUploadFor(alex, meetingId)).rejects.toThrow("down");
+    workQueue.comesBack();
+    const slotForTheRetry = await meetings.requestUploadSlotFor(alex, meetingId);
+    const retried = await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(slotForTheRetry).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
+    expect(retried.ok).toBe(true);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("queues nothing for a confirm it refuses", async () => {
+    const { meetings, audioStore, ranJobs } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const beforeTheAudio = await meetings.confirmUploadFor(alex, meetingId);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    expect(beforeTheAudio).toEqual({ ok: false, error: "audio-not-uploaded" });
+    expect(await meetings.confirmUploadFor(sam, meetingId)).toEqual({ ok: false, error: "not-recording-member" });
+    expect(ranJobs).toEqual([]);
   });
 });
 

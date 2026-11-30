@@ -1,14 +1,11 @@
 import { QueueServiceClient, type QueueClient } from "@azure/storage-queue";
-import { httpsStorageClient } from "../azure-storage/https-client";
+import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import { Job } from "./job";
 import type { WorkQueue } from "./ports";
 
-export type StorageQueueWorkQueueConfig = {
-  // Holds the storage account's key: never logged or repeated in an error.
-  readonly connectionString: string;
-  readonly queueName: string;
-  readonly emulator?: true;
-};
+export const WORK_QUEUE_NAME = "work";
+
+export type StorageQueueWorkQueueConfig = StorageAccountConfig & { readonly queueName: string };
 
 const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient =>
   httpsStorageClient({
@@ -17,7 +14,7 @@ const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient =>
     emulator: config.emulator,
   });
 
-// The Functions queue trigger decodes base64 message text unless host.json sets another messageEncoding:
+// The Functions queue trigger reads message text as host.json's extensions.queues.messageEncoding, pinned to base64:
 // https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-queue#host-json
 const messageTextOf = (job: Job) => Buffer.from(JSON.stringify(Job.parse(job)), "utf8").toString("base64");
 

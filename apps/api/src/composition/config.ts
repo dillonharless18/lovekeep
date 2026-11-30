@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
+import type { StorageAccountConfig } from "../azure-storage/https-client";
+import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
   readonly host: string;
@@ -14,6 +16,7 @@ export type Config = {
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
       readonly audioStorage: BlobAudioStoreConfig;
+      readonly workQueue: StorageQueueWorkQueueConfig;
       readonly expoAccessToken?: string;
     }
 );
@@ -111,19 +114,30 @@ const servesOverHttp = (parts: ReadonlyMap<string, string>) => {
   );
 };
 
-const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig => {
-  const name = "AZURE_STORAGE_CONNECTION_STRING";
-  const connectionString = required(env, name);
-  const emulator = env.KIN_AUDIO_STORAGE_EMULATOR === "1";
-  if (emulator && production) throw new Error("KIN_AUDIO_STORAGE_EMULATOR can't be set in production");
+export const STORAGE_CONNECTION_SETTING = "AZURE_STORAGE_CONNECTION_STRING";
+
+const storageAccountFrom = (env: Env, production: boolean): StorageAccountConfig => {
+  const connectionString = required(env, STORAGE_CONNECTION_SETTING);
+  const emulator = env.KIN_STORAGE_EMULATOR === "1";
+  if (emulator && production) throw new Error("KIN_STORAGE_EMULATOR can't be set in production");
   const parts = connectionStringParts(connectionString);
   if (!namesProtocolAccountAndKeyOnce(connectionString, parts) || (servesOverHttp(parts) && !emulator)) {
     throw new Error(
-      `${name} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_AUDIO_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
+      `${STORAGE_CONNECTION_SETTING} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
-  return { connectionString, containerPrefix: AUDIO_CONTAINER_PREFIX, ...(emulator ? { emulator: true } : {}) };
+  return { connectionString, ...(emulator ? { emulator: true } : {}) };
 };
+
+const audioStorageFrom = (env: Env, production: boolean): BlobAudioStoreConfig => ({
+  ...storageAccountFrom(env, production),
+  containerPrefix: AUDIO_CONTAINER_PREFIX,
+});
+
+const workQueueFrom = (env: Env, production: boolean): StorageQueueWorkQueueConfig => ({
+  ...storageAccountFrom(env, production),
+  queueName: WORK_QUEUE_NAME,
+});
 
 const MIN_LEDGER_KEY_BYTES = 32;
 
@@ -200,6 +214,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
   const calendarInvites = calendarInvitesFrom(env, production);
   const audioStorage = audioStorageFrom(env, production);
+  const workQueue = workQueueFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
   return {
     adapters: "postgres",
@@ -211,6 +226,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
     googleAudiences,
     calendarInvites,
     audioStorage,
+    workQueue,
     ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}),
   };
 };

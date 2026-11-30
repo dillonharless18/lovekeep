@@ -28,6 +28,8 @@ import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeSessions } from "../sessions/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
+import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
+import { logJob } from "../work-queue/log-job";
 
 export const composeWithFakes = (options: { readonly audioUploadOrigin: string }): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -68,6 +70,7 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     householdsRepository,
     meetingsRepository,
     audioStore,
+    workQueue: makeFakeWorkQueue(logJob),
     idGenerator,
     clock,
   });

@@ -11,6 +11,7 @@ import {
   type MemberId,
   type RecordingMemberError,
 } from "@kin/shared";
+import type { Job } from "../work-queue/job";
 
 export type ConsentingMember = {
   readonly id: MemberId;
@@ -111,9 +112,19 @@ export const decideUploadSlot = (input: {
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 
+const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
+
+const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
+  awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
+
 export type UploadConfirmation =
-  | { readonly kind: "mark-uploaded"; readonly uploaded: Meeting; readonly audioVersion: string }
-  | { readonly kind: "already-uploaded" }
+  | {
+      readonly kind: "mark-uploaded";
+      readonly uploaded: Meeting;
+      readonly audioVersion: string;
+      readonly jobsToEnqueue: readonly Job[];
+    }
+  | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
 
@@ -125,14 +136,11 @@ export const decideUploadConfirmation = (input: {
   const { meeting, member, stored } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "already-uploaded" };
+  if (meeting.status !== "in-progress") return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
-  return {
-    kind: "mark-uploaded",
-    uploaded: { ...meeting, status: "uploaded", audioVersion: stored.version },
-    audioVersion: stored.version,
-  };
+  const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
+  return { kind: "mark-uploaded", uploaded, audioVersion: stored.version, jobsToEnqueue: jobsAfterUpload(uploaded) };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({

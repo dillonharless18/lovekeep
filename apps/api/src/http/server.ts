@@ -139,6 +139,14 @@ const importantDateStatus: Readonly<
 
 const ImportantDateParams = z.object({ id: ImportantDateId });
 
+class RateLimited extends Error {}
+
+const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
+  const { code, statusCode } = error as { readonly code?: unknown; readonly statusCode?: unknown };
+  const isFastifys = typeof code === "string" && code.startsWith("FST_");
+  return isFastifys && typeof statusCode === "number" && statusCode >= 400 && statusCode < 500 ? statusCode : undefined;
+};
+
 export const buildServer = (
   deps: ServerDeps,
   options: { readonly trustedProxies?: readonly string[]; readonly extraRoutes?: FastifyPluginAsync | undefined } = {},
@@ -148,18 +156,16 @@ export const buildServer = (
   );
 
   server.setErrorHandler((error, _request, reply) => {
-    const status = (error as { statusCode?: number }).statusCode;
-    if (status === 429) return reply.code(429).send({ error: "rate-limited" });
-    if (status !== undefined && status >= 400 && status < 500) {
-      return reply.code(status).send({ error: "invalid-request" });
-    }
+    if (error instanceof RateLimited) return reply.code(429).send({ error: "rate-limited" });
+    const status = fastifyClientErrorStatusOf(error);
+    if (status !== undefined) return reply.code(status).send({ error: "invalid-request" });
     console.error(`Request failed: ${errorNameOf(error)}`);
     return reply.code(500).send({ error: "internal" });
   });
 
   if (options.extraRoutes) server.register(options.extraRoutes);
 
-  server.register(rateLimit, { global: false });
+  server.register(rateLimit, { global: false, errorResponseBuilder: () => new RateLimited() });
 
   server.register(async (signIn) => {
     signIn.post(

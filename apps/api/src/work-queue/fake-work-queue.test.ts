@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
-import { firstMeetingId } from "../testing/meetings";
+import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { makeFakeJobRunner } from "./fake-job-runner";
 import { makeFakeWorkQueue } from "./fake-work-queue";
-import type { Job } from "./job";
 import { describeWorkQueue } from "./work-queue.shared-suite";
 
 const ignoreLog = () => {};
@@ -14,7 +13,7 @@ describeWorkQueue("in-memory fake that runs each job inline", async (runJob) => 
 }));
 
 describe("the fake work queue", () => {
-  const job: Job = { kind: "process-meeting", householdId: alexAndSam.id, meetingId: firstMeetingId };
+  const job = processMeetingJob(alexAndSam.id, firstMeetingId);
 
   it("refuses jobs while it's down, and runs none of them until it comes back", async () => {
     const runner = makeFakeJobRunner();

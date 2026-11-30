@@ -101,6 +101,7 @@ describe("readConfig", () => {
       googleAudiences: [],
       calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
+      workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
   });
 
@@ -186,9 +187,13 @@ describe("readConfig", () => {
 
     it("accepts Azurite's http endpoint only when told it's the emulator", () => {
       expect(
-        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_AUDIO_STORAGE_EMULATOR: "1" }),
-      ).toMatchObject({ audioStorage: { connectionString: azurite, emulator: true } });
+        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_STORAGE_EMULATOR: "1" }),
+      ).toMatchObject({
+        audioStorage: { connectionString: azurite, emulator: true },
+        workQueue: { connectionString: azurite, emulator: true },
+      });
       expect(readConfig(postgres)).not.toHaveProperty("audioStorage.emulator");
+      expect(readConfig(postgres)).not.toHaveProperty("workQueue.emulator");
     });
 
     it("refuses an endpoint without TLS unless told it's the emulator, without repeating the secret", () => {
@@ -205,9 +210,9 @@ describe("readConfig", () => {
           NODE_ENV: "production",
           EXPO_ACCESS_TOKEN: "expo",
           AZURE_STORAGE_CONNECTION_STRING: azurite,
-          KIN_AUDIO_STORAGE_EMULATOR: "1",
+          KIN_STORAGE_EMULATOR: "1",
         }),
-      ).toThrow("KIN_AUDIO_STORAGE_EMULATOR");
+      ).toThrow("KIN_STORAGE_EMULATOR");
     });
   });
 

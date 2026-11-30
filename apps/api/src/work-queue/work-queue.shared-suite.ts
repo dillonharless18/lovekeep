@@ -1,7 +1,7 @@
 import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
-import { firstMeetingId } from "../testing/meetings";
+import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { makeFakeJobRunner } from "./fake-job-runner";
 import type { Job } from "./job";
 import type { JobRunner, WorkQueue } from "./ports";
@@ -11,12 +11,8 @@ export type WorkQueueSubject = {
   readonly runQueued: () => Promise<void>;
 };
 
-const processFirstMeeting: Job = { kind: "process-meeting", householdId: alexAndSam.id, meetingId: firstMeetingId };
-const processSecondMeeting: Job = {
-  kind: "process-meeting",
-  householdId: alexAndSam.id,
-  meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"),
-};
+const processFirstMeeting = processMeetingJob(alexAndSam.id, firstMeetingId);
+const processSecondMeeting = processMeetingJob(alexAndSam.id, MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"));
 
 const inMeetingOrder = (jobs: readonly Job[]) =>
   [...jobs].sort((one, other) => one.meetingId.localeCompare(other.meetingId));

@@ -52,7 +52,15 @@ const setUp = async (
     const meeting = await api.getMeeting(sessionToken, started.value.id);
     return meeting.ok && meeting.value.status;
   };
-  return { recorder, uploader, upload, status, endSession: () => api.endSession(sessionToken) };
+  return {
+    recorder,
+    uploader,
+    upload,
+    status,
+    endSession: () => api.endSession(sessionToken),
+    markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
+    setConfirmReachable: (reachable: boolean) => api.setUnreachable(new Set(reachable ? [] : ["confirmUpload"])),
+  };
 };
 
 describe("uploadRecording", () => {
@@ -87,6 +95,29 @@ describe("uploadRecording", () => {
     expect(await upload()).toEqual({ kind: "unreachable" });
     expect(await status()).toBe("in-progress");
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("confirms a Meeting that is already uploaded, ending with the confirm's view and removing the recording", async () => {
+    const { upload, recorder, markUploaded } = await setUp();
+    markUploaded();
+
+    const end = await upload();
+
+    expect(end).toEqual({ kind: "uploaded", meeting: expect.objectContaining({ status: "uploaded" }) });
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("keeps the recording for another try when the confirm of an already uploaded Meeting can't be reached", async () => {
+    const { upload, recorder, markUploaded, setConfirmReachable } = await setUp();
+    markUploaded();
+    setConfirmReachable(false);
+    const firstTry = await upload();
+    setConfirmReachable(true);
+
+    expect(firstTry).toEqual({ kind: "unreachable" });
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
+    expect((await upload()).kind).toBe("uploaded");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("removes the recording when the session has ended", async () => {

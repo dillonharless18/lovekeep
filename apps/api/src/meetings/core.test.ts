@@ -1,5 +1,6 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { processMeetingJob } from "../testing/meetings";
 import {
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
@@ -134,6 +135,7 @@ describe("decideUploadConfirmation", () => {
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
       audioVersion: storedRecording.version,
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
 
@@ -161,7 +163,10 @@ describe("decideUploadConfirmation", () => {
   it("answers a Meeting already uploaded as it is", () => {
     expect(
       decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
-    ).toEqual({ kind: "already-uploaded" });
+    ).toEqual({
+      kind: "already-uploaded",
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
+    });
   });
 
   it("refuses without Consent, even with audio stored", () => {
