@@ -27,6 +27,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { tokensOf } from "../testing/device-tokens";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
 import { alexAndSam as alexAndSamFixture, jordanMember } from "../testing/households";
@@ -51,7 +52,6 @@ import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
-import { tokensOf } from "../testing/device-tokens";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";

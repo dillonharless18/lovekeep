@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import type { DeviceTokensRepository } from "../devices/ports";
+import { awaiting, tokensOf } from "../testing/device-tokens";
 import { alexAndSam, samId } from "../testing/households";
-import { tokensOf } from "../testing/device-tokens";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
@@ -12,15 +12,6 @@ const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 const sentAt = new Date("2026-11-21T17:00:00.000Z");
 const registeredAtMinute = (minute: number) => new Date(Date.UTC(2026, 10, 21, 12, minute));
-const tabletRegisteredAt = registeredAtMinute(0);
-const phoneRegisteredAt = registeredAtMinute(1);
-const awaiting = (receiptId: string, token: DeviceToken, registeredAt: Date, at: Date = sentAt) => ({
-  receiptId,
-  token,
-  memberId: samId,
-  registeredAt,
-  sentAt: at,
-});
 const receiptsReady = new Date(sentAt.getTime() + 15 * MINUTE_MS);
 const receiptsDiscarded = new Date(sentAt.getTime() + 24 * 60 * MINUTE_MS + 1);
 const sendUrl = "https://exp.host/--/api/v2/push/send";
@@ -118,10 +109,16 @@ const failingFirstNonEmptyCall = <Item>(work: (items: readonly Item[]) => Promis
 
 const samHolds = async (newestLast: readonly DeviceToken[]) => {
   const deviceTokens = makeFakeDeviceTokensRepository();
-  for (const [minute, token] of newestLast.entries()) {
-    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: registeredAtMinute(minute) });
+  const registrations = new Map(newestLast.map((token, minute) => [token, registeredAtMinute(minute)]));
+  for (const [token, registeredAt] of registrations) {
+    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt });
   }
-  return deviceTokens;
+  const registeredAt = (token: DeviceToken) => {
+    const at = registrations.get(token);
+    if (!at) throw new Error("Sam doesn't hold that Device");
+    return at;
+  };
+  return { deviceTokens, registeredAt };
 };
 
 const setUp = async (
@@ -133,7 +130,7 @@ const setUp = async (
   } = {},
 ) => {
   const service = makeStandInExpoService(options.replies);
-  const deviceTokens = await samHolds(options.devices ?? [samsTablet, samsPhone]);
+  const { deviceTokens, registeredAt } = await samHolds(options.devices ?? [samsTablet, samsPhone]);
   const clock = makeFakeClock(sentAt);
   const notifier = makeExpoPushNotifier({
     deviceTokens: {
@@ -147,7 +144,7 @@ const setUp = async (
     lookupTimeoutMs: 50,
   });
   const awaited = () => deviceTokens.awaitingReceipts(receiptsDiscarded, 10_000);
-  return { service, deviceTokens, clock, notifier, awaited, sendToSam: () => notifier.send(samId, meetingSoon) };
+  return { service, deviceTokens, registeredAt, clock, notifier, awaited, sendToSam: () => notifier.send(samId, meetingSoon) };
 };
 
 // A spy: the log is the only place the adapter reports Expo's error code, and it stays out of the test output.
@@ -315,13 +312,13 @@ describe("Expo push notifier", () => {
 
   describe("receipts", () => {
     it("awaits a receipt for each message Expo accepted, as of the send's start", async () => {
-      const { awaited, sendToSam } = await setUp();
+      const { awaited, sendToSam, registeredAt } = await setUp();
 
       await sendToSam();
 
       expect(await awaited()).toEqual([
-        awaiting(receiptIdFor(samsPhone), samsPhone, phoneRegisteredAt),
-        awaiting(receiptIdFor(samsTablet), samsTablet, tabletRegisteredAt),
+        awaiting(receiptIdFor(samsPhone), samsPhone, registeredAt(samsPhone), sentAt),
+        awaiting(receiptIdFor(samsTablet), samsTablet, registeredAt(samsTablet), sentAt),
       ]);
     });
 
@@ -371,9 +368,9 @@ describe("Expo push notifier", () => {
     });
 
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
-      const { service, clock, deviceTokens, notifier } = await setUp();
+      const { service, clock, deviceTokens, notifier, registeredAt } = await setUp();
       await deviceTokens.awaitReceipts(
-        Array.from({ length: 1_001 }, (_, i) => awaiting(`receipt-${i}`, samsPhone, phoneRegisteredAt)),
+        Array.from({ length: 1_001 }, (_, i) => awaiting(`receipt-${i}`, samsPhone, registeredAt(samsPhone), sentAt)),
       );
 
       clock.set(receiptsReady);
@@ -395,11 +392,11 @@ describe("Expo push notifier", () => {
     });
 
     it("settles receipts Expo no longer keeps without asking for them, even while Expo fails", async () => {
-      const { service, clock, deviceTokens, notifier, awaited } = await setUp({
+      const { service, clock, deviceTokens, notifier, awaited, registeredAt } = await setUp({
         replies: { receipts: () => new Response("Service unavailable", { status: 503 }) },
       });
-      const fresh = awaiting("receipt-fresh", samsPhone, phoneRegisteredAt, new Date(sentAt.getTime() + 1));
-      await deviceTokens.awaitReceipts([awaiting("receipt-expired", samsPhone, phoneRegisteredAt), fresh]);
+      const fresh = awaiting("receipt-fresh", samsPhone, registeredAt(samsPhone), new Date(sentAt.getTime() + 1));
+      await deviceTokens.awaitReceipts([awaiting("receipt-expired", samsPhone, registeredAt(samsPhone), sentAt), fresh]);
 
       clock.set(receiptsDiscarded);
       await notifier.checkDeliveries();

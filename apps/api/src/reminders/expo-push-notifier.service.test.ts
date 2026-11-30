@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
-import { alexAndSam, samId } from "../testing/households";
 import { tokensOf } from "../testing/device-tokens";
+import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
 const registeredDevice = process.env.KIN_EXPO_TEST_DEVICE_TOKEN;

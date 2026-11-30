@@ -6,8 +6,6 @@ import type { DeviceTokensRepository } from "./ports";
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
 type HeldReceipt = AwaitedReceipt & { readonly householdId: HouseholdId };
 
-const deviceOf = (held: HeldDevice): RegisteredDevice => registrationOf(held);
-
 const receiptOf = (held: HeldReceipt): AwaitedReceipt => ({
   ...registrationOf(held),
   receiptId: held.receiptId,
@@ -27,7 +25,7 @@ export const makeFakeDeviceTokensRepository = () => {
     pushed.memberId === held.memberId &&
     held.registeredAt.getTime() === pushed.registeredAt.getTime();
   const devicesOf = (memberId: HeldDevice["memberId"]) =>
-    newestFirst(devices.filter((held) => held.memberId === memberId).map(deviceOf));
+    newestFirst(devices.filter((held) => held.memberId === memberId).map(registrationOf));
 
   const repository: DeviceTokensRepository = {
     register: async (household, device) => {
@@ -48,7 +46,7 @@ export const makeFakeDeviceTokensRepository = () => {
     },
     devicesOf: async (memberId) => devicesOf(memberId),
     devicesIn: async (householdId) =>
-      newestFirst(devices.filter((held) => held.householdId === householdId).map(deviceOf)),
+      newestFirst(devices.filter((held) => held.householdId === householdId).map(registrationOf)),
     deleteFor: async (householdId) => {
       without((held) => held.householdId === householdId);
     },

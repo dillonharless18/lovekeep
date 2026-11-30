@@ -1,8 +1,8 @@
 import { DeviceToken, type MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
-import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import { tokensOf } from "../testing/device-tokens";
+import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import type { RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 

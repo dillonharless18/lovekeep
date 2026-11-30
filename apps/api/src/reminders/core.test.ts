@@ -1,5 +1,6 @@
 import { DeviceToken, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { awaiting } from "../testing/device-tokens";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   batchesOf,
@@ -196,13 +197,6 @@ describe("push follow-up", () => {
   const sentAt = new Date("2026-11-21T17:00:00.000Z");
   const phoneRegisteredAt = new Date("2026-11-21T12:00:00.000Z");
   const tabletRegisteredAt = new Date("2026-11-21T12:01:00.000Z");
-  const awaiting = (receiptId: string, token: DeviceToken, registeredAt: Date, at: Date = sentAt) => ({
-    receiptId,
-    token,
-    memberId: samId,
-    registeredAt,
-    sentAt: at,
-  });
 
   describe("afterPush", () => {
     it("forgets the Devices the push service says are gone, and awaits a receipt for each it accepted", () => {
@@ -214,7 +208,7 @@ describe("push follow-up", () => {
         ]),
       ).toEqual({
         forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
-        awaitReceipts: [awaiting("receipt-tablet", samsTablet, tabletRegisteredAt)],
+        awaitReceipts: [awaiting("receipt-tablet", samsTablet, tabletRegisteredAt, sentAt)],
       });
     });
   });
@@ -232,10 +226,10 @@ describe("push follow-up", () => {
   describe("receiptsAnswered", () => {
     it("forgets a Device a receipt says is gone, settles every receipt answered, and keeps awaiting the rest", () => {
       const asked = [
-        awaiting("receipt-phone", samsPhone, phoneRegisteredAt),
-        awaiting("receipt-tablet", samsTablet, tabletRegisteredAt),
-        awaiting("receipt-watch", samsWatch, phoneRegisteredAt),
-        awaiting("receipt-unanswered", samsPhone, phoneRegisteredAt),
+        awaiting("receipt-phone", samsPhone, phoneRegisteredAt, sentAt),
+        awaiting("receipt-tablet", samsTablet, tabletRegisteredAt, sentAt),
+        awaiting("receipt-watch", samsWatch, phoneRegisteredAt, sentAt),
+        awaiting("receipt-unanswered", samsPhone, phoneRegisteredAt, sentAt),
       ];
       const answers = new Map([
         ["receipt-phone", "device-gone"],

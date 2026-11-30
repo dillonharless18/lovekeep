@@ -9,7 +9,7 @@ import {
   type ReminderId,
   type Result,
 } from "@kin/shared";
-import { registrationOf, type AwaitedReceipt, type PushedDevice } from "../devices/core";
+import { registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "../devices/core";
 import { memberIdOf, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 
@@ -161,7 +161,7 @@ export const countsOf = ({ expired, deliveries }: DispatchReport) =>
 export const PUSH_RECEIPTS_READY_AFTER_MS = 15 * MINUTE_MS;
 export const PUSH_RECEIPTS_KEPT_FOR_MS = 24 * 60 * MINUTE_MS;
 
-type AnsweringDevice = { readonly token: DeviceToken; readonly registeredAt: Date };
+type AnsweringDevice = Pick<RegisteredDevice, "token" | "registeredAt">;
 
 export type DeviceAnswer =
   | (AnsweringDevice & { readonly answer: "accepted"; readonly receiptId: string })

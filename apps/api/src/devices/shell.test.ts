@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
-import { alexAndSam as aloneAlexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import { tokensOf } from "../testing/device-tokens";
+import { alexAndSam as aloneAlexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import { makeFakeDeviceTokensRepository } from "./fake-device-tokens-repository";
 import { makeDevices } from "./shell";
 

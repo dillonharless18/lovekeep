@@ -282,24 +282,39 @@ describe("migration 202611211620-rule-without-time-zone", () => {
 });
 
 describe("migration 202611291200-push-receipt-registration", () => {
-  it("gives each awaited receipt its Device's registration, and drops one whose Device registered again after the send", async () => {
+  it("gives each awaited receipt its Device's registration, dropping one whose Device registered after the send less the assumed skew", async () => {
     const db = await freshDatabase();
     await migrateTo(db, "202611241200-meeting-audio-version");
-    await sql`insert into households (id, language, time_zone) values ('3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 'en', 'UTC')`.execute(db);
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const alex = "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const sentAt = "2026-11-21T17:00:00Z";
+    const assumedClockSkewBeforeTheSend = "2026-11-21T16:55:00Z";
+    const withinTheSkew = "2026-11-21T16:58:00Z";
+    const registrations = [
+      ["phone", "2026-11-21T12:00:00Z"],
+      ["watch", assumedClockSkewBeforeTheSend],
+      ["laptop", withinTheSkew],
+      ["tablet", "2026-11-21T18:00:00Z"],
+    ] as const;
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
     await sql`insert into members (id, household_id, position, name, identity_provider, identity_subject) values
-      ('5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', 0, 'Alex', 'apple', 'apple-alex')`.execute(db);
-    await sql`insert into device_tokens (token, household_id, member_id, registered_at) values
-      ('ExponentPushToken[alexs-phone]', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', '5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '2026-11-21T12:00:00Z'),
-      ('ExponentPushToken[alexs-tablet]', '3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f', '5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '2026-11-21T18:00:00Z')`.execute(db);
-    await sql`insert into push_receipts (receipt_id, token, member_id, sent_at) values
-      ('receipt-phone', 'ExponentPushToken[alexs-phone]', '5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '2026-11-21T17:00:00Z'),
-      ('receipt-tablet', 'ExponentPushToken[alexs-tablet]', '5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d', '2026-11-21T17:00:00Z')`.execute(db);
+      (${alex}, ${alexAndSams}, 0, 'Alex', 'apple', 'apple-alex')`.execute(db);
+    for (const [device, registeredAt] of registrations) {
+      const token = `ExponentPushToken[alexs-${device}]`;
+      await sql`insert into device_tokens (token, household_id, member_id, registered_at)
+        values (${token}, ${alexAndSams}, ${alex}, ${registeredAt})`.execute(db);
+      await sql`insert into push_receipts (receipt_id, token, member_id, sent_at)
+        values (${`receipt-${device}`}, ${token}, ${alex}, ${sentAt})`.execute(db);
+    }
 
     await migrateTo(db, "202611291200-push-receipt-registration");
 
     const { rows } = await sql<{ receipt_id: string; registered_at: Date }>`
-      select receipt_id, registered_at from push_receipts`.execute(db);
-    expect(rows).toEqual([{ receipt_id: "receipt-phone", registered_at: new Date("2026-11-21T12:00:00Z") }]);
+      select receipt_id, registered_at from push_receipts order by receipt_id`.execute(db);
+    expect(rows).toEqual([
+      { receipt_id: "receipt-phone", registered_at: new Date("2026-11-21T12:00:00Z") },
+      { receipt_id: "receipt-watch", registered_at: new Date(assumedClockSkewBeforeTheSend) },
+    ]);
   });
 
   it("going down takes the registration away again, and coming back up gives it again", async () => {
