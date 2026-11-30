@@ -6,6 +6,7 @@ import {
   formatMonth,
   formatWeekday,
   formatWeekdayAndDay,
+  onePerLanguage,
 } from "./dates";
 
 describe("formatDateTime", () => {
@@ -59,5 +60,20 @@ describe("formatMonth", () => {
 describe("formatWeekdayAndDay", () => {
   it("names the weekday and the day of a local date", () => {
     expect(formatWeekdayAndDay("2027-03-03", "en")).toBe("Wednesday, March 3");
+  });
+});
+
+describe("onePerLanguage", () => {
+  it("makes each language's value once, and gives the same one every time", () => {
+    const made: string[] = [];
+    const formatIn = onePerLanguage((language) => {
+      made.push(language);
+      return { language };
+    });
+
+    const first = formatIn("en");
+
+    expect(formatIn("en")).toBe(first);
+    expect(made).toEqual(["en"]);
   });
 });

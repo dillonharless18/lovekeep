@@ -1013,6 +1013,8 @@ describe("Consent", () => {
 });
 
 describe("recording a Meeting", () => {
+  const anotherMeeting = "11111111-2222-4333-8444-555555555555";
+
   afterEach(() => {
     jest.useRealTimers();
   });
@@ -1212,8 +1214,6 @@ describe("recording a Meeting", () => {
     await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
-
-  const anotherMeeting = "11111111-2222-4333-8444-555555555555";
 
   it("keeps recording the same Meeting when the recorder is sent to another one, and uploads it on Stop", async () => {
     const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
