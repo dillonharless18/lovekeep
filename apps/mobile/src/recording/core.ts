@@ -69,7 +69,7 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":
-      return doneAs("already-uploaded");
+      return { kind: "confirm" };
     case "too-many-meetings-today":
       return doneAs("too-many-meetings-today");
     default:
@@ -110,6 +110,8 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
   switch (step.kind) {
     case "put":
       return { kind: "may-record" };
+    case "confirm":
+      return { kind: "refused", end: { kind: "already-uploaded" } };
     case "done":
       return { kind: "refused", end: step.end };
     default:

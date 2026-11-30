@@ -520,8 +520,10 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
     workQueue.goesDown();
     await expect(meetings.confirmUploadFor(alex, meetingId)).rejects.toThrow("down");
     workQueue.comesBack();
+    const slotForTheRetry = await meetings.requestUploadSlotFor(alex, meetingId);
     const retried = await meetings.confirmUploadFor(alex, meetingId);
 
+    expect(slotForTheRetry).toEqual({ ok: false, error: "meeting-not-in-progress" });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
     expect(retried.ok).toBe(true);
     expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
