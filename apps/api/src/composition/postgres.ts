@@ -69,7 +69,6 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
-
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
 
   return {

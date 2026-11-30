@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import type { StorageAccountConfig } from "../azure-storage/https-client";
+import type { RemindersOnPostgresConfig } from "./postgres-reminders";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
@@ -244,25 +245,21 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
   throw new Error("KIN_ADAPTERS is required: fakes or postgres");
 };
 
-export type RemindersFunctionConfig = {
-  readonly databaseUrl: string;
-  readonly calendarInvites: CalendarInvitesConfig;
-  readonly expoAccessToken?: string;
-};
+export type RemindersFunctionConfig = RemindersOnPostgresConfig & { readonly databaseUrl: string };
 
 // App Service sets WEBSITE_SITE_NAME, read-only, on every app it hosts, and Core Tools doesn't:
 // https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings
 const isHostedInAzure = (env: Env) => env.WEBSITE_SITE_NAME !== undefined;
 
-export const readFunctionsProduction = (env: Env): boolean => {
+export const assertFunctionsEnvironment = (env: Env): void => {
   if (isHostedInAzure(env) && env.NODE_ENV !== "production") {
     throw new Error("NODE_ENV=production is required for the Functions in Azure");
   }
-  return env.NODE_ENV === "production";
 };
 
 export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig => {
-  const production = readFunctionsProduction(env);
+  assertFunctionsEnvironment(env);
+  const production = env.NODE_ENV === "production";
   const databaseUrl = required(env, "DATABASE_URL");
   const calendarInvites = calendarInvitesFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");

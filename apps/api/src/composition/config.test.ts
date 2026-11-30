@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readConfig, readFunctionsProduction, readRemindersFunctionConfig } from "./config";
+import { assertFunctionsEnvironment, readConfig, readRemindersFunctionConfig } from "./config";
 
 const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const kinSender = "meetings@kin.app";
@@ -298,9 +298,9 @@ describe("the Functions' configuration", () => {
   };
 
   it("refuses to start in Azure unless NODE_ENV says production", () => {
-    expect(() => readFunctionsProduction({ WEBSITE_SITE_NAME: "kin-functions" })).toThrow("NODE_ENV=production");
-    expect(readFunctionsProduction({ WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" })).toBe(true);
-    expect(readFunctionsProduction({})).toBe(false);
+    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "kin-functions" })).toThrow("NODE_ENV=production");
+    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" })).not.toThrow();
+    expect(() => assertFunctionsEnvironment({})).not.toThrow();
   });
 
   it("reads only what the reminders Function needs, with no sign-in audiences or storage account", () => {

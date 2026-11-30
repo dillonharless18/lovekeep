@@ -4,7 +4,6 @@ import type { Reminders } from "./shell";
 // The Node.js model gives an invocation no cancellation signal. appTerminate hooks get a limited
 // time, which the docs don't state, and don't run in every scenario:
 // https://learn.microsoft.com/en-us/azure/azure-functions/functions-reference-node#hooks
-// So the hook stops the run and waits for it no longer than the API waits on SIGTERM.
 export const TERMINATION_BUDGET_MS = 20_000;
 
 const budgetElapsed = () => {
