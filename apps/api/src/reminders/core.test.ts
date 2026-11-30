@@ -196,11 +196,11 @@ describe("push follow-up", () => {
   const sentAt = new Date("2026-11-21T17:00:00.000Z");
   const phoneRegisteredAt = new Date("2026-11-21T12:00:00.000Z");
   const tabletRegisteredAt = new Date("2026-11-21T12:01:00.000Z");
-  const awaiting = (receiptId: string, token: DeviceToken, at: Date = sentAt) => ({
+  const awaiting = (receiptId: string, token: DeviceToken, registeredAt: Date, at: Date = sentAt) => ({
     receiptId,
     token,
     memberId: samId,
-    registeredAt: phoneRegisteredAt,
+    registeredAt,
     sentAt: at,
   });
 
@@ -214,7 +214,7 @@ describe("push follow-up", () => {
         ]),
       ).toEqual({
         forget: [{ token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt }],
-        awaitReceipts: [{ ...awaiting("receipt-tablet", samsTablet), registeredAt: tabletRegisteredAt }],
+        awaitReceipts: [awaiting("receipt-tablet", samsTablet, tabletRegisteredAt)],
       });
     });
   });
@@ -222,8 +222,8 @@ describe("push follow-up", () => {
   describe("receiptsToCheck", () => {
     it("drops receipts the push service no longer keeps, and asks for the rest", () => {
       const discardedBy = new Date("2026-11-21T18:00:00.000Z");
-      const old = awaiting("receipt-old", samsPhone, new Date(discardedBy.getTime() - 1));
-      const fresh = awaiting("receipt-fresh", samsTablet, discardedBy);
+      const old = awaiting("receipt-old", samsPhone, phoneRegisteredAt, new Date(discardedBy.getTime() - 1));
+      const fresh = awaiting("receipt-fresh", samsTablet, tabletRegisteredAt, discardedBy);
 
       expect(receiptsToCheck([old, fresh], discardedBy)).toEqual({ expired: ["receipt-old"], ask: [fresh] });
     });
@@ -232,10 +232,10 @@ describe("push follow-up", () => {
   describe("receiptsAnswered", () => {
     it("forgets a Device a receipt says is gone, settles every receipt answered, and keeps awaiting the rest", () => {
       const asked = [
-        awaiting("receipt-phone", samsPhone),
-        awaiting("receipt-tablet", samsTablet),
-        awaiting("receipt-watch", samsWatch),
-        awaiting("receipt-unanswered", samsPhone),
+        awaiting("receipt-phone", samsPhone, phoneRegisteredAt),
+        awaiting("receipt-tablet", samsTablet, tabletRegisteredAt),
+        awaiting("receipt-watch", samsWatch, phoneRegisteredAt),
+        awaiting("receipt-unanswered", samsPhone, phoneRegisteredAt),
       ];
       const answers = new Map([
         ["receipt-phone", "device-gone"],

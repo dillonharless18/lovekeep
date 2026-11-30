@@ -1,23 +1,17 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
 import { isMemberOf } from "../households/core";
-import { newestFirst, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
+import { newestFirst, registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
 type HeldReceipt = AwaitedReceipt & { readonly householdId: HouseholdId };
 
-const deviceOf = ({ token, memberId, registeredAt }: HeldDevice): RegisteredDevice => ({
-  token,
-  memberId,
-  registeredAt,
-});
+const deviceOf = (held: HeldDevice): RegisteredDevice => registrationOf(held);
 
-const receiptOf = ({ receiptId, token, memberId, registeredAt, sentAt }: HeldReceipt): AwaitedReceipt => ({
-  receiptId,
-  token,
-  memberId,
-  registeredAt,
-  sentAt,
+const receiptOf = (held: HeldReceipt): AwaitedReceipt => ({
+  ...registrationOf(held),
+  receiptId: held.receiptId,
+  sentAt: held.sentAt,
 });
 
 export const makeFakeDeviceTokensRepository = () => {

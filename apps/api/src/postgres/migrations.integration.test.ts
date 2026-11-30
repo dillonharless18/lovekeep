@@ -301,6 +301,23 @@ describe("migration 202611291200-push-receipt-registration", () => {
       select receipt_id, registered_at from push_receipts`.execute(db);
     expect(rows).toEqual([{ receipt_id: "receipt-phone", registered_at: new Date("2026-11-21T12:00:00Z") }]);
   });
+
+  it("going down takes the registration away again, and coming back up gives it again", async () => {
+    const db = await freshDatabase();
+    const columns = async () =>
+      (
+        await sql<{ column_name: string }>`
+          select column_name from information_schema.columns where table_name = 'push_receipts' and column_name = 'registered_at'`.execute(db)
+      ).rows.length;
+
+    await migrateTo(db, "202611291200-push-receipt-registration");
+    await migrateTo(db, "202611241200-meeting-audio-version");
+    const afterDown = await columns();
+    await migrateTo(db, "202611291200-push-receipt-registration");
+
+    expect(afterDown).toBe(0);
+    expect(await columns()).toBe(1);
+  });
 });
 
 describe("migration 202611291210-sent-reminders-index", () => {

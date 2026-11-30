@@ -9,7 +9,7 @@ import {
   type ReminderId,
   type Result,
 } from "@kin/shared";
-import type { AwaitedReceipt, PushedDevice } from "../devices/core";
+import { registrationOf, type AwaitedReceipt, type PushedDevice } from "../devices/core";
 import { memberIdOf, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 
@@ -171,25 +171,21 @@ export type ReceiptAnswer = "delivered" | "device-gone" | "failed";
 
 type Push = { readonly memberId: MemberId; readonly sentAt: Date };
 
+const pushedTo = (push: Push, { token, registeredAt }: AnsweringDevice): PushedDevice => ({
+  token,
+  memberId: push.memberId,
+  registeredAt,
+});
+
 export const afterPush = (
   push: Push,
   answers: readonly DeviceAnswer[],
 ): { readonly forget: readonly PushedDevice[]; readonly awaitReceipts: readonly AwaitedReceipt[] } => ({
   forget: answers
     .filter(({ answer }) => answer === "device-gone")
-    .map(({ token, registeredAt }) => ({ token, memberId: push.memberId, registeredAt })),
+    .map((gone) => pushedTo(push, gone)),
   awaitReceipts: answers.flatMap((each) =>
-    each.answer === "accepted"
-      ? [
-          {
-            receiptId: each.receiptId,
-            token: each.token,
-            memberId: push.memberId,
-            registeredAt: each.registeredAt,
-            sentAt: push.sentAt,
-          },
-        ]
-      : [],
+    each.answer === "accepted" ? [{ ...pushedTo(push, each), receiptId: each.receiptId, sentAt: push.sentAt }] : [],
   ),
 });
 
@@ -207,6 +203,6 @@ export const receiptsAnswered = (
 ): { readonly forget: readonly PushedDevice[]; readonly settle: readonly string[] } => ({
   forget: asked
     .filter(({ receiptId }) => answers.get(receiptId) === "device-gone")
-    .map(({ token, memberId, registeredAt }) => ({ token, memberId, registeredAt })),
+    .map(registrationOf),
   settle: asked.filter(({ receiptId }) => answers.has(receiptId)).map(({ receiptId }) => receiptId),
 });

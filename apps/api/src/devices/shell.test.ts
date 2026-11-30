@@ -4,9 +4,9 @@ import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam as aloneAlexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
+import { tokensOf } from "../testing/device-tokens";
 import { makeFakeDeviceTokensRepository } from "./fake-device-tokens-repository";
 import { makeDevices } from "./shell";
-import { tokensOf } from "../testing/device-tokens";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const sam = { provider: "apple", subject: "apple-sam" } as const;

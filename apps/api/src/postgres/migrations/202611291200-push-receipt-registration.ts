@@ -9,7 +9,7 @@ export const up = async (db: Kysely<unknown>) => {
     where device_tokens.token = push_receipts.token and device_tokens.member_id = push_receipts.member_id
   `.execute(db);
   await sql`
-    delete from push_receipts where registered_at is null or registered_at > sent_at
+    delete from push_receipts where registered_at is null or registered_at > sent_at - interval '5 minutes'
   `.execute(db);
   await db.schema.alterTable("push_receipts").alterColumn("registered_at", (column) => column.setNotNull()).execute();
 };

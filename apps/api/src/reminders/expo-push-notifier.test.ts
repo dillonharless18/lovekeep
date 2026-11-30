@@ -4,15 +4,23 @@ import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import type { DeviceTokensRepository } from "../devices/ports";
 import { alexAndSam, samId } from "../testing/households";
-import { makeExpoPushNotifier } from "./expo-push-notifier";
 import { tokensOf } from "../testing/device-tokens";
+import { makeExpoPushNotifier } from "./expo-push-notifier";
 
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 const sentAt = new Date("2026-11-21T17:00:00.000Z");
-const tabletRegisteredAt = new Date("2026-11-21T12:00:00.000Z");
-const phoneRegisteredAt = new Date("2026-11-21T12:01:00.000Z");
+const registeredAtMinute = (minute: number) => new Date(Date.UTC(2026, 10, 21, 12, minute));
+const tabletRegisteredAt = registeredAtMinute(0);
+const phoneRegisteredAt = registeredAtMinute(1);
+const awaiting = (receiptId: string, token: DeviceToken, registeredAt: Date, at: Date = sentAt) => ({
+  receiptId,
+  token,
+  memberId: samId,
+  registeredAt,
+  sentAt: at,
+});
 const receiptsReady = new Date(sentAt.getTime() + 15 * MINUTE_MS);
 const receiptsDiscarded = new Date(sentAt.getTime() + 24 * 60 * MINUTE_MS + 1);
 const sendUrl = "https://exp.host/--/api/v2/push/send";
@@ -111,7 +119,7 @@ const failingFirstNonEmptyCall = <Item>(work: (items: readonly Item[]) => Promis
 const samHolds = async (newestLast: readonly DeviceToken[]) => {
   const deviceTokens = makeFakeDeviceTokensRepository();
   for (const [minute, token] of newestLast.entries()) {
-    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: new Date(Date.UTC(2026, 10, 21, 12, minute)) });
+    await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt: registeredAtMinute(minute) });
   }
   return deviceTokens;
 };
@@ -312,8 +320,8 @@ describe("Expo push notifier", () => {
       await sendToSam();
 
       expect(await awaited()).toEqual([
-        { receiptId: receiptIdFor(samsPhone), token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt, sentAt },
-        { receiptId: receiptIdFor(samsTablet), token: samsTablet, memberId: samId, registeredAt: tabletRegisteredAt, sentAt },
+        awaiting(receiptIdFor(samsPhone), samsPhone, phoneRegisteredAt),
+        awaiting(receiptIdFor(samsTablet), samsTablet, tabletRegisteredAt),
       ]);
     });
 
@@ -365,7 +373,7 @@ describe("Expo push notifier", () => {
     it("asks for at most 1,000 receipts at once, as Expo allows", async () => {
       const { service, clock, deviceTokens, notifier } = await setUp();
       await deviceTokens.awaitReceipts(
-        Array.from({ length: 1_001 }, (_, i) => ({ receiptId: `receipt-${i}`, token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt, sentAt })),
+        Array.from({ length: 1_001 }, (_, i) => awaiting(`receipt-${i}`, samsPhone, phoneRegisteredAt)),
       );
 
       clock.set(receiptsReady);
@@ -390,8 +398,8 @@ describe("Expo push notifier", () => {
       const { service, clock, deviceTokens, notifier, awaited } = await setUp({
         replies: { receipts: () => new Response("Service unavailable", { status: 503 }) },
       });
-      const fresh = { receiptId: "receipt-fresh", token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt, sentAt: new Date(sentAt.getTime() + 1) };
-      await deviceTokens.awaitReceipts([{ receiptId: "receipt-expired", token: samsPhone, memberId: samId, registeredAt: phoneRegisteredAt, sentAt }, fresh]);
+      const fresh = awaiting("receipt-fresh", samsPhone, phoneRegisteredAt, new Date(sentAt.getTime() + 1));
+      await deviceTokens.awaitReceipts([awaiting("receipt-expired", samsPhone, phoneRegisteredAt), fresh]);
 
       clock.set(receiptsDiscarded);
       await notifier.checkDeliveries();

@@ -9,7 +9,13 @@ export type RegisteredDevice = {
   readonly registeredAt: Date;
 };
 
-export type PushedDevice = Pick<RegisteredDevice, "token" | "memberId" | "registeredAt">;
+export type PushedDevice = RegisteredDevice;
+
+export const registrationOf = ({ token, memberId, registeredAt }: RegisteredDevice): RegisteredDevice => ({
+  token,
+  memberId,
+  registeredAt,
+});
 
 export type AwaitedReceipt = PushedDevice & { readonly receiptId: string; readonly sentAt: Date };
 
