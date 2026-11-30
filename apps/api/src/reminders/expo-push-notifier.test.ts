@@ -25,7 +25,7 @@ type Received = {
 type Answer = Response | Promise<Response>;
 type Replies = {
   readonly send?: (messages: readonly Message[]) => Answer;
-  readonly receipts?: (ids: readonly string[]) => Answer;
+  readonly receipts?: (ids: readonly string[], signal?: AbortSignal) => Answer;
 };
 
 const receiptIdFor = (token: string) => `receipt:${token}`;
@@ -34,14 +34,23 @@ const ticketsFor = (messages: readonly Message[], ticket: (message: Message) => 
 const allAccepted = (messages: readonly Message[]) =>
   ticketsFor(messages, ({ to }) => ({ status: "ok", id: receiptIdFor(to) }));
 const notRegistered = { status: "error", message: "not registered", details: { error: "DeviceNotRegistered" } };
+const answerWhoseBodyBreaksOnAbort = (signal?: AbortSignal) =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      },
+    }),
+    { headers: { "content-type": "application/json" } },
+  );
 const receiptsAllOk = (ids: readonly string[]) =>
   Response.json({ data: Object.fromEntries(ids.map((id) => [id, { status: "ok" }])) });
 
 const makeStandInExpoService = (replies: Replies = {}) => {
   const received: Received[] = [];
-  const replyTo = (url: string, body: unknown): Answer =>
+  const replyTo = (url: string, body: unknown, signal?: AbortSignal): Answer =>
     url === receiptsUrl
-      ? (replies.receipts ?? receiptsAllOk)((body as { ids: string[] }).ids)
+      ? (replies.receipts ?? receiptsAllOk)((body as { ids: string[] }).ids, signal)
       : (replies.send ?? allAccepted)(body as Message[]);
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -53,7 +62,7 @@ const makeStandInExpoService = (replies: Replies = {}) => {
     const aborted = new Promise<never>((_, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
-    return Promise.race([replyTo(url, body), aborted]);
+    return Promise.race([replyTo(url, body, signal), aborted]);
   };
   return {
     fetch: fetch as typeof globalThis.fetch,
@@ -352,6 +361,103 @@ describe("Expo push notifier", () => {
       await notifier.checkDeliveries(AbortSignal.abort());
 
       expect(service.receiptRequests()).toEqual([]);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("ends the check quietly when stopped while reading Expo's answer, and keeps the receipts awaited", async () => {
+      const stopping = new AbortController();
+      const { clock, notifier, awaited, sendToSam } = await setUp({
+        timeoutMs: 60_000,
+        replies: {
+          receipts: (_, signal) => {
+            setTimeout(() => stopping.abort(), 0);
+            return answerWhoseBodyBreaksOnAbort(signal);
+          },
+        },
+      });
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries(stopping.signal);
+
+      expect(await awaited()).toHaveLength(2);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("logs a timeout when Expo's answer is still arriving after the time limit, and keeps the receipts awaited", async () => {
+      const { clock, notifier, awaited, sendToSam } = await setUp({
+        replies: { receipts: (_, signal) => answerWhoseBodyBreaksOnAbort(signal) },
+      });
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries(new AbortController().signal);
+
+      expect(await awaited()).toHaveLength(2);
+      expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipts not checked: timeout"]]);
+    });
+
+    it("logs an answer that isn't JSON as unreadable", async () => {
+      const { clock, notifier, sendToSam } = await setUp({
+        replies: { receipts: () => new Response("<html>", { headers: { "content-type": "application/json" } }) },
+      });
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries();
+
+      expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipts not checked: unreadable-response"]]);
+    });
+
+    it("keeps a gone Device's receipt awaited until the Device is forgotten, so a failed forget is tried again", async () => {
+      let forgetting: "fails" | "works" = "fails";
+      const { clock, deviceTokens, notifier, awaited, sendToSam } = await setUp({
+        devices: [samsPhone],
+        replies: { receipts: (ids) => Response.json({ data: Object.fromEntries(ids.map((id) => [id, notRegistered])) }) },
+        breakDeviceStore: {
+          forget: async (pushed) => {
+            if (forgetting === "fails") throw new TypeError("connection to Postgres lost");
+            await forgetFor(pushed);
+          },
+        },
+      });
+      const forgetFor = deviceTokens.forget;
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries();
+      expect(await awaited()).toHaveLength(1);
+      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone]);
+
+      forgetting = "works";
+      await notifier.checkDeliveries();
+      expect(await deviceTokens.tokensOf(samId)).toEqual([]);
+      expect(await awaited()).toEqual([]);
+    });
+
+    it("forgets and settles nothing when stopped as Expo's answer is read", async () => {
+      const stopping = new AbortController();
+      const { clock, deviceTokens, notifier, awaited, sendToSam } = await setUp({
+        devices: [samsPhone],
+        replies: {
+          receipts: (ids) => {
+            const answer = { data: Object.fromEntries(ids.map((id) => [id, notRegistered])) };
+            return Object.defineProperty(Response.json(answer), "json", {
+              value: async () => {
+                stopping.abort();
+                return answer;
+              },
+            });
+          },
+        },
+      });
+      await sendToSam();
+      clock.set(receiptsReady);
+
+      await notifier.checkDeliveries(stopping.signal);
+
+      expect(await deviceTokens.tokensOf(samId)).toEqual([samsPhone]);
+      expect(await awaited()).toHaveLength(1);
       expect(console.error).not.toHaveBeenCalled();
     });
 

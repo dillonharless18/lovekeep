@@ -102,18 +102,17 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
 
   const askExpo = async <T>(url: string, body: unknown, answer: z.ZodType<T>, stopping?: AbortSignal): Promise<T> => {
     const timeout = AbortSignal.timeout(timeoutMs);
-    const response = await fetchFrom(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      redirect: "error",
-      signal: stopping ? AbortSignal.any([timeout, stopping]) : timeout,
-    }).catch((error: unknown) => {
+    const signal = stopping ? AbortSignal.any([timeout, stopping]) : timeout;
+    const failedFor = (cause: string) => (error: unknown) => {
       if (stopping?.aborted) throw new Stopped();
-      throw new NotSent(error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable");
-    });
+      if (error instanceof Error && error.name === "TimeoutError") throw new NotSent("timeout");
+      throw new NotSent(cause);
+    };
+    const response = await fetchFrom(url, { method: "POST", headers, body: JSON.stringify(body), redirect: "error", signal }).catch(
+      failedFor("unreachable"),
+    );
     if (!response.ok) throw new NotSent(String(response.status));
-    const parsed = answer.safeParse(await response.json().catch(() => undefined));
+    const parsed = answer.safeParse(await response.json().catch(failedFor("unreadable-response")));
     if (!parsed.success) throw new NotSent("unreadable-response");
     return parsed.data;
   };
