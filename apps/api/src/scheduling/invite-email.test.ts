@@ -32,15 +32,20 @@ const requestFor = () => {
 };
 
 describe("inviteEmail", () => {
-  it("greets the Members and gives the next Meeting on the Household's clock", () => {
+  it("greets without naming anyone and gives the next Meeting on the Household's clock", () => {
     const email = inviteEmail(requestFor());
 
     expect(email.subject).toBe("Your Kin meetings");
-    expect(email.plainText).toContain("Hi Alex and Sam,");
+    expect(email.plainText).toMatch(/^Hello,\n/);
+    expect(email.plainText).not.toMatch(/Alex|Sam/);
     expect(email.plainText).toContain("The next one is Tuesday, November 24, 2026 at 7:00 PM.");
   });
 
-  it("says the Meetings are cancelled", () => {
-    expect(inviteEmail({ ...requestFor(), method: "cancel" }).subject).toBe("Your Kin meetings are cancelled");
+  it("says the Meetings are cancelled, without naming anyone", () => {
+    const email = inviteEmail({ ...requestFor(), method: "cancel" });
+
+    expect(email.subject).toBe("Your Kin meetings are cancelled");
+    expect(email.plainText).toMatch(/^Hello,\n/);
+    expect(email.plainText).not.toMatch(/Alex|Sam/);
   });
 });

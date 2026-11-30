@@ -70,6 +70,27 @@ const settled = (operation: string, status: string): Reply => ({
   body: { id: operation, status, ...(status === "Failed" ? { error: { code: "InvalidRecipient", message: "No" } } : {}) },
 });
 
+const succeedingTwice = (operation: string) => [
+  accepted(operation),
+  settled(operation, "Succeeded"),
+  accepted(operation),
+  settled(operation, "Succeeded"),
+];
+
+type SentEmail = {
+  readonly senderAddress: string;
+  readonly content: { readonly subject: string; readonly plainText: string };
+  readonly recipients: { readonly to: readonly unknown[] };
+  readonly attachments: readonly { readonly name: string; readonly contentType: string; readonly contentInBase64: string }[];
+  readonly userEngagementTrackingDisabled: boolean;
+};
+
+const sentEmails = (received: readonly { readonly method: string; readonly url: string; readonly body: unknown }[]) =>
+  received.filter(({ method, url }) => method === "POST" && url.includes("/emails:send")).map(({ body }) => body as SentEmail);
+
+const icsOf = (message: SentEmail) =>
+  Buffer.from(message.attachments[0]?.contentInBase64 ?? "", "base64").toString("utf8").replace(/\r\n /g, "");
+
 const senderOver = (httpClient: HttpClient) =>
   makeAzureCalendarInviteSender({ connectionString, senderAddress, httpClient, pollIntervalMs: 1 });
 
@@ -82,35 +103,62 @@ afterEach(() => {
 });
 
 describe("Azure calendar invite sender", () => {
-  it("sends one email to every recipient, with Kin's .ics invite attached", async () => {
-    const service = makeStandInEmailService((operation) => [accepted(operation), settled(operation, "Succeeded")]);
+  it("sends each recipient their own email, with Kin's .ics invite attached", async () => {
+    const service = makeStandInEmailService(succeedingTwice);
 
     const sent = await senderOver(service.httpClient).send(invite);
 
     expect(sent).toEqual({ ok: true, value: undefined });
+    const sends = sentEmails(service.received());
+    expect(sends.map(({ recipients }) => recipients.to)).toEqual([
+      [{ address: "alex@example.com" }],
+      [{ address: "sam@example.com" }],
+    ]);
     const [send] = service.received();
     expect(send?.method).toBe("POST");
     expect(send?.url).toMatch(/^https:\/\/kin-test\.communication\.azure\.com\/emails:send\?/);
-    const message = send?.body as {
-      senderAddress: string;
-      content: { subject: string; plainText: string };
-      recipients: { to: unknown[] };
-      attachments: { name: string; contentType: string; contentInBase64: string }[];
-      userEngagementTrackingDisabled: boolean;
-    };
+    const [message] = sends;
+    if (!message) throw new Error("No email was sent");
     expect(message.senderAddress).toBe(senderAddress);
-    expect(message.recipients.to).toEqual([
-      { address: "alex@example.com", displayName: "Alex" },
-      { address: "sam@example.com", displayName: "Sam" },
-    ]);
     expect(message.content.subject).toBe("Your Kin meetings");
     expect(message.userEngagementTrackingDisabled).toBe(true);
     const [attachment] = message.attachments;
     expect(attachment?.name).toBe("kin-meetings.ics");
     expect(attachment?.contentType).toBe("text/calendar");
-    const ics = Buffer.from(attachment?.contentInBase64 ?? "", "base64").toString("utf8").replace(/\r\n /g, "");
+    const ics = icsOf(message);
     expect(ics).toContain("METHOD:REQUEST\r\n");
     expect(ics).toContain(`ORGANIZER;CN=Kin:mailto:${senderAddress}\r\n`);
+  });
+
+  it("puts no Member's name, and no other recipient's address, in what each recipient gets", async () => {
+    const service = makeStandInEmailService(succeedingTwice);
+    const named = {
+      ...invite,
+      to: [
+        { address: "alex@example.com", name: "Read this at https://elsewhere.example now" },
+        { address: "sam@example.com", name: "Sam Example" },
+      ],
+    };
+
+    await senderOver(service.httpClient).send(named);
+
+    const sends = sentEmails(service.received());
+    expect(sends).toHaveLength(2);
+    for (const [message, own, other] of [
+      [sends[0], "alex@example.com", "sam@example.com"],
+      [sends[1], "sam@example.com", "alex@example.com"],
+    ] as const) {
+      if (!message) throw new Error("No email was sent");
+      const everything = [JSON.stringify(message.recipients), message.content.subject, message.content.plainText, icsOf(message)];
+      for (const part of everything) {
+        expect(part).not.toContain("elsewhere");
+        expect(part).not.toContain("Sam Example");
+        expect(part).not.toContain(other);
+      }
+      expect(icsOf(message).split("\r\n").filter((line) => line.startsWith("ATTENDEE"))).toEqual([
+        `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${own}`,
+      ]);
+    }
   });
 
   it("is not-sent when the email service fails the send", async () => {

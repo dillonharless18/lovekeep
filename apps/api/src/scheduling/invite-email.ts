@@ -8,18 +8,15 @@ export type InviteEmail = {
 
 export const inviteEmail = (invite: CalendarInvite): InviteEmail => {
   const strings = translations[invite.language].calendarInvite;
-  const names = new Intl.ListFormat(invite.language, { type: "conjunction" }).format(
-    invite.to.map(({ name }) => name),
-  );
   if (invite.method === "cancel") {
-    return { subject: strings.cancelSubject, plainText: fillTemplate(strings.cancelBody, { names }) };
+    return { subject: strings.cancelSubject, plainText: strings.cancelBody };
   }
   if (!invite.next) {
-    return { subject: strings.requestSubject, plainText: fillTemplate(strings.requestBodyNoNext, { names }) };
+    return { subject: strings.requestSubject, plainText: strings.requestBodyNoNext };
   }
   const next = formatDateTime(new Date(invite.next.startsAt), {
     language: invite.language,
     timeZone: invite.timeZone,
   });
-  return { subject: strings.requestSubject, plainText: fillTemplate(strings.requestBody, { names, next }) };
+  return { subject: strings.requestSubject, plainText: fillTemplate(strings.requestBody, { next }) };
 };

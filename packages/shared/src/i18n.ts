@@ -278,12 +278,12 @@ export const translations = {
       description: "Your Kin meeting. Open Kin to see what's on the agenda.",
       requestSubject: "Your Kin meetings",
       requestBody:
-        "Hi {{names}},\n\nYour Kin meetings are in the attached calendar invite. The next one is {{next}}.\n\nOpen the invite to add them to your calendar. When the schedule changes, a new invite updates it.",
+        "Hello,\n\nYour Kin meetings are in the attached calendar invite. The next one is {{next}}.\n\nOpen the invite to add them to your calendar. When the schedule changes, a new invite updates it.",
       requestBodyNoNext:
-        "Hi {{names}},\n\nYour Kin meetings are in the attached calendar invite.\n\nOpen the invite to add them to your calendar. When the schedule changes, a new invite updates it.",
+        "Hello,\n\nYour Kin meetings are in the attached calendar invite.\n\nOpen the invite to add them to your calendar. When the schedule changes, a new invite updates it.",
       cancelSubject: "Your Kin meetings are cancelled",
       cancelBody:
-        "Hi {{names}},\n\nYou won't get Kin meeting invites at this address any more. Open the attached invite to take the meetings off your calendar.",
+        "Hello,\n\nYou won't get Kin meeting invites at this address any more. Open the attached invite to take the meetings off your calendar.",
     },
   },
 } as const;

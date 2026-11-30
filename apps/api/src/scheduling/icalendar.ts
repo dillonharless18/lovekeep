@@ -51,8 +51,8 @@ const parameter = (value: string) => {
   return /[;:,]/.test(clean) ? `"${clean}"` : clean;
 };
 
-const attendee = ({ address, name }: InviteRecipient) =>
-  `ATTENDEE;CN=${parameter(name)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${address}`;
+const attendee = ({ address }: InviteRecipient) =>
+  `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${address}`;
 
 const offsetText = (minutes: number) => {
   const sign = minutes < 0 ? "-" : "+";
