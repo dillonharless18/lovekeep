@@ -19,8 +19,12 @@ assertFunctionsEnvironment(process.env);
 let dispatch: ReturnType<typeof composeRemindersFunction> | undefined;
 const remindersDispatch = () => (dispatch ??= composeRemindersFunction(readRemindersFunctionConfig(process.env)));
 
+let audioSweep: ReturnType<typeof composeAudioSweepFunction> | undefined;
+const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readAudioSweepFunctionConfig(process.env)));
+
 app.hook.appTerminate(async () => {
   await dispatch?.terminate();
+  await audioSweep?.close();
 });
 
 app.timer("reminders", {
@@ -30,7 +34,7 @@ app.timer("reminders", {
 
 app.timer("audio-sweep", {
   schedule: DAILY_AT_HALF_PAST_THREE_UTC,
-  handler: () => composeAudioSweepFunction(readAudioSweepFunctionConfig(process.env)).run(),
+  handler: () => audioSweepFunction().run(),
 });
 
 app.storageQueue("work", {

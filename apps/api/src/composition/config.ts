@@ -269,7 +269,6 @@ export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig =
 export type AudioSweepFunctionConfig = {
   readonly databaseUrl: string;
   readonly audioStorage: BlobAudioStoreConfig;
-  readonly workQueue: StorageQueueWorkQueueConfig;
 };
 
 export const readAudioSweepFunctionConfig = (env: Env): AudioSweepFunctionConfig => {
@@ -278,6 +277,5 @@ export const readAudioSweepFunctionConfig = (env: Env): AudioSweepFunctionConfig
   return {
     databaseUrl: required(env, "DATABASE_URL"),
     audioStorage: audioStorageFrom(env, production),
-    workQueue: workQueueFrom(env, production),
   };
 };

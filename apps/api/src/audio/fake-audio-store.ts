@@ -3,9 +3,17 @@ import { containerNameOf, householdIdIn, isUnfitSlotExpiry } from "./meeting-aud
 import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
-type StoredBlob = { readonly bytes: Uint8Array | undefined; readonly sizeBytes: number; readonly version: string };
+type StoredBlob = {
+  readonly bytes: Uint8Array | undefined;
+  readonly sizeBytes: number;
+  readonly version: string;
+  readonly writtenAt: Date;
+};
 type Blobs = ReadonlyMap<MeetingAudio["meetingId"], StoredBlob>;
-type Container = { readonly uploads: Blobs; readonly kept: Blobs };
+type Container = { readonly uploads: Blobs; readonly kept: Blobs; readonly createdAt: Date };
+
+const lastWrittenAtIn = (container: Container) =>
+  new Date(Math.max(container.createdAt.getTime(), ...[...container.uploads.values(), ...container.kept.values()].map(({ writtenAt }) => writtenAt.getTime())));
 
 const CONTAINER_PREFIX = "fake-audio";
 const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf(CONTAINER_PREFIX, householdId);
@@ -45,7 +53,7 @@ export const makeFakeAudioStore = (
         throw new Error("An upload slot expires at a real time, within the ceiling");
       }
       const container = containerOf(audio.householdId);
-      if (!containers.has(container)) withContainer(container, { uploads: new Map(), kept: new Map() });
+      if (!containers.has(container)) withContainer(container, { uploads: new Map(), kept: new Map(), createdAt: clock.now() });
       slotsIssued += 1;
       const path = `${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
       issued = new Map([...issued, [path, { container, audio, expiresAt }]]);
@@ -63,8 +71,9 @@ export const makeFakeAudioStore = (
       const alreadyKept = container?.kept.get(audio.meetingId);
       if (alreadyKept) return { sizeBytes: alreadyKept.sizeBytes, version: alreadyKept.version };
       if (!container || upload?.version !== version) return undefined;
-      const kept = { ...upload, version: nextVersion() };
+      const kept = { ...upload, version: nextVersion(), writtenAt: clock.now() };
       withContainer(name, {
+        ...container,
         uploads: without(container.uploads, audio.meetingId),
         kept: new Map([...container.kept, [audio.meetingId, kept]]),
       });
@@ -93,7 +102,9 @@ export const makeFakeAudioStore = (
     householdsHoldingAudio: async () =>
       [...containers].flatMap(([name, container]) => {
         const householdId = householdIdIn(CONTAINER_PREFIX, name);
-        return householdId ? [{ householdId, holdsKeptAudio: container.kept.size > 0 }] : [];
+        return householdId
+          ? [{ householdId, holdsKeptAudio: container.kept.size > 0, lastWrittenAt: lastWrittenAtIn(container) }]
+          : [];
       }),
   };
 
@@ -111,7 +122,7 @@ export const makeFakeAudioStore = (
     if (!known) return "refused";
     const container = containers.get(known.container);
     if (!container) return "refused";
-    const upload: StoredBlob = { bytes, sizeBytes, version: nextVersion() };
+    const upload: StoredBlob = { bytes, sizeBytes, version: nextVersion(), writtenAt: clock.now() };
     withContainer(known.container, {
       ...container,
       uploads: new Map([...container.uploads, [known.audio.meetingId, upload]]),

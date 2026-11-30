@@ -28,6 +28,7 @@ const otherHouseholdsMeeting: MeetingAudio = {
 const retriedRecording = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x4d]);
 
 const FIFTEEN_MINUTES = 15 * 60_000;
+const A_MINUTE_OF_CLOCK_DIFFERENCE = 60_000;
 
 export const describeAudioStore = (name: string, makeSubject: () => Promise<AudioStoreSubject>) => {
   describe(`AudioStore: ${name}`, () => {
@@ -188,10 +189,27 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
 
       const holding = await subject.store.householdsHoldingAudio();
 
-      expect(holding.toSorted((one, other) => one.householdId.localeCompare(other.householdId))).toEqual([
+      expect(
+        holding
+          .map(({ householdId, holdsKeptAudio }) => ({ householdId, holdsKeptAudio }))
+          .toSorted((one, other) => one.householdId.localeCompare(other.householdId)),
+      ).toEqual([
         { householdId: alexAndSamsId, holdsKeptAudio: true },
         { householdId: jordanAndRileysId, holdsKeptAudio: false },
       ]);
+    });
+
+    it("tells when each Household's audio, or only its slot, was last written", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+      await subject.store.uploadSlotFor(otherHouseholdsMeeting, new Date(subject.now().getTime() + FIFTEEN_MINUTES));
+
+      const holding = await subject.store.householdsHoldingAudio();
+
+      expect(holding).toHaveLength(2);
+      for (const { lastWrittenAt } of holding) {
+        expect(Math.abs(lastWrittenAt.getTime() - subject.now().getTime())).toBeLessThan(A_MINUTE_OF_CLOCK_DIFFERENCE);
+      }
     });
 
     it("no longer names a Household once its audio is deleted", async () => {
@@ -201,7 +219,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
 
       await subject.store.deleteFor(alexAndSamsId);
 
-      expect(await subject.store.householdsHoldingAudio()).toEqual([{ householdId: jordanAndRileysId, holdsKeptAudio: false }]);
+      expect((await subject.store.householdsHoldingAudio()).map(({ householdId }) => householdId)).toEqual([jordanAndRileysId]);
     });
 
     it("deletes all of a Household's audio, again without complaint, and no other Household's", async () => {

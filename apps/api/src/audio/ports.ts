@@ -1,4 +1,5 @@
 import type { HouseholdId, MeetingId } from "@kin/shared";
+import type { HouseholdHoldingAudio } from "./meeting-audio";
 
 export type MeetingAudio = {
   readonly householdId: HouseholdId;
@@ -15,11 +16,6 @@ export type UploadSlot = {
 export type StoredAudio = {
   readonly sizeBytes: number;
   readonly version: string;
-};
-
-export type HouseholdHoldingAudio = {
-  readonly householdId: HouseholdId;
-  readonly holdsKeptAudio: boolean;
 };
 
 export type AudioStore = {

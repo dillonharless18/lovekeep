@@ -22,7 +22,7 @@ const googleIdentityWithAlexsAppleSubject = { provider: "google", subject: "appl
 export const describeHouseholdsRepository = (
   name: string,
   makeRepository: () => Promise<HouseholdsRepository>,
-  storedOnly: {
+  hooksOfAStoreThatCanHoldFewerThanTwoMembers: {
     readonly leaveOnlyTheFirstMember?: (householdId: HouseholdId) => Promise<void>;
   } = {},
 ) => {
@@ -95,13 +95,13 @@ export const describeHouseholdsRepository = (
       expect(await repository.existingHouseholdIds([])).toEqual([]);
     });
 
-    it.runIf(storedOnly.leaveOnlyTheFirstMember !== undefined)(
+    it.runIf(hooksOfAStoreThatCanHoldFewerThanTwoMembers.leaveOnlyTheFirstMember !== undefined)(
       "still names a stored Household left with fewer than two Members as existing",
       async () => {
         const repository = await makeRepository();
         await repository.create(alexAndSam);
 
-        await storedOnly.leaveOnlyTheFirstMember?.(alexAndSamId);
+        await hooksOfAStoreThatCanHoldFewerThanTwoMembers.leaveOnlyTheFirstMember?.(alexAndSamId);
 
         expect(await repository.existingHouseholdIds([alexAndSamId])).toEqual([alexAndSamId]);
       },

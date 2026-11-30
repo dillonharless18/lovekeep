@@ -332,7 +332,6 @@ describe("the audio-sweep Function's configuration", () => {
     expect(readAudioSweepFunctionConfig(sweep)).toEqual({
       databaseUrl: "postgres://localhost/kin",
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
-      workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
     expect(() =>
       readAudioSweepFunctionConfig({ ...sweep, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" }),

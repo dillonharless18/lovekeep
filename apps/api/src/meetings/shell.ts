@@ -18,7 +18,6 @@ import type { Identity } from "../sessions/core";
 import type { Job } from "../work-queue/job";
 import type { WorkQueue } from "../work-queue/ports";
 import {
-  decideAudioSweep,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
@@ -26,7 +25,6 @@ import {
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
-  type AudioSweep,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
@@ -34,17 +32,13 @@ import {
 import type { MeetingsRepository } from "./ports";
 
 export type MeetingsDeps = {
-  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "existingHouseholdIds">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly meetingsRepository: MeetingsRepository;
   readonly audioStore: AudioStore;
   readonly workQueue: WorkQueue;
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
-
-export type AudioSweepReport =
-  | Extract<AudioSweep, { kind: "refused" }>
-  | { readonly kind: "swept"; readonly swept: number; readonly goneWithKeptAudio: number };
 
 export type StartedMeeting = {
   readonly meeting: MeetingView;
@@ -209,15 +203,6 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
       if (afterConflict.kind === "refused") return err(afterConflict.reason);
       throw new Error("A Meeting was uploaded, then wasn't");
-    },
-
-    sweepAudioWithoutHousehold: async (): Promise<AudioSweepReport> => {
-      const holdingAudio = await audioStore.householdsHoldingAudio();
-      const existing = await householdsRepository.existingHouseholdIds(holdingAudio.map(({ householdId }) => householdId));
-      const sweep = decideAudioSweep(holdingAudio, existing);
-      if (sweep.kind === "refused") return sweep;
-      for (const householdId of sweep.delete) await audioStore.deleteFor(householdId);
-      return { kind: "swept", swept: sweep.delete.length, goneWithKeptAudio: sweep.goneWithKeptAudio };
     },
 
     householdData: {

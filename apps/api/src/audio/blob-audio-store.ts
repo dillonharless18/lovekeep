@@ -8,8 +8,14 @@ import {
 } from "@azure/storage-blob";
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
-import { containerNameOf, containerNamesStartWith, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
-import type { AudioStore, HouseholdHoldingAudio, MeetingAudio, StoredAudio } from "./ports";
+import {
+  containerNameOf,
+  containerNamesStartWith,
+  householdIdIn,
+  isUnfitSlotExpiry,
+  type HouseholdHoldingAudio,
+} from "./meeting-audio";
+import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & { readonly containerPrefix: string };
 
@@ -21,13 +27,17 @@ const isAnswered = (error: unknown, status: number) => error instanceof RestErro
 
 const UPLOADS = "uploads/";
 
-const holdsKeptAudio = async (container: ContainerClient) => {
-  for await (const blob of container.listBlobsFlat()) {
-    if (!blob.name.startsWith(UPLOADS)) return true;
-  }
-  return false;
-};
 const COPY_POLL_INTERVAL_MS = 500;
+
+const audioHeldIn = async (container: ContainerClient, createdAt: Date) => {
+  let holdsKeptAudio = false;
+  let lastWrittenAt: Date | undefined;
+  for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) {
+    holdsKeptAudio ||= !blob.name.startsWith(UPLOADS);
+    if (!lastWrittenAt || blob.properties.lastModified > lastWrittenAt) lastWrittenAt = blob.properties.lastModified;
+  }
+  return { holdsKeptAudio, lastWrittenAt: lastWrittenAt ?? createdAt };
+};
 
 const serviceFrom = (config: BlobAudioStoreConfig) =>
   httpsStorageClient({
@@ -130,7 +140,9 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       const holding: HouseholdHoldingAudio[] = [];
       for await (const container of service.listContainers({ prefix: containerNamesStartWith(config.containerPrefix) })) {
         const householdId = householdIdIn(config.containerPrefix, container.name);
-        if (householdId) holding.push({ householdId, holdsKeptAudio: await holdsKeptAudio(containerOf(householdId)) });
+        if (householdId) {
+          holding.push({ householdId, ...(await audioHeldIn(containerOf(householdId), container.properties.lastModified)) });
+        }
       }
       return holding;
     },
