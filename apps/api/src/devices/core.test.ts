@@ -17,10 +17,10 @@ describe("deviceTokensExport", () => {
     { token: alexsTablet, memberId: alexId, registeredAt: new Date("2026-11-21T12:10:00.000Z") },
   ];
 
-  it("exports the asking Member's own devices, newest first, and no one else's", () => {
+  it("exports when the asking Member's own devices registered, newest first, and no one else's, without their tokens", () => {
     expect(deviceTokensExport(devices, alexAndSam, alex)).toEqual([
-      { token: alexsTablet, registeredAt: "2026-11-21T12:10:00.000Z" },
-      { token: alexsPhone, registeredAt: "2026-11-21T12:00:00.000Z" },
+      { registeredAt: "2026-11-21T12:10:00.000Z" },
+      { registeredAt: "2026-11-21T12:00:00.000Z" },
     ]);
   });
 

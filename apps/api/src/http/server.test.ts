@@ -1994,7 +1994,7 @@ describe("/device-tokens", () => {
   const unregister = (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, token: string) =>
     test.server.inject({ method: "POST", url: "/device-tokens/unregister", headers: test.headers, payload: { token } });
 
-  it("registers the signed-in Member's device, which the export then holds", async () => {
+  it("registers the signed-in Member's device, which the export then lists without its token", async () => {
     const test = await alexAndSamSignedIn();
 
     const registered = await register(test, alexsPhone);
@@ -2003,7 +2003,7 @@ describe("/device-tokens", () => {
     expect(await test.deviceTokensRepository.tokensOf(await alexId(test))).toEqual([alexsPhone]);
     const exported = await test.server.inject({ method: "GET", url: "/household/export", headers: test.headers });
     expect(HouseholdExport.parse(exported.json()).sections["devices"]).toEqual([
-      { token: alexsPhone, registeredAt: now.toISOString() },
+      { registeredAt: now.toISOString() },
     ]);
   });
 

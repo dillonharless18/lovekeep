@@ -269,7 +269,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         sections: {
           topics: (topicsByIdentityToken.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
           importantDates: datesOf(identity).map((date) => ({ ...date, addedAt: exportedAt })),
-          devices: devicesOf(identity).map((token) => ({ token, registeredAt: exportedAt })),
+          devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
       });
     },
