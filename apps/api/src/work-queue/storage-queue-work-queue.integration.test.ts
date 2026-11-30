@@ -17,8 +17,12 @@ const runQueuedAsTheTriggerDoes = async (queueName: string, runJob: JobRunner) =
     const { receivedMessageItems } = await queue.receiveMessages({ numberOfMessages: MOST_MESSAGES_A_RECEIVE_RETURNS });
     if (receivedMessageItems.length === 0) return;
     for (const message of receivedMessageItems) {
-      await runJob(Job.parse(JSON.parse(Buffer.from(message.messageText, "base64").toString("utf8"))));
-      await queue.deleteMessage(message.messageId, message.popReceipt);
+      try {
+        await runJob(Job.parse(JSON.parse(Buffer.from(message.messageText, "base64").toString("utf8"))));
+        await queue.deleteMessage(message.messageId, message.popReceipt);
+      } catch {
+        continue;
+      }
     }
   }
 };

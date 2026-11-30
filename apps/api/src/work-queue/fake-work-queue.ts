@@ -2,7 +2,7 @@ import { errorNameOf } from "../logging/error-name";
 import { Job } from "./job";
 import type { JobRunner, WorkQueue } from "./ports";
 
-export const makeFakeWorkQueue = (runJob: JobRunner) => {
+export const makeFakeWorkQueue = (runJob: JobRunner, log: (line: string) => void = (line) => console.error(line)) => {
   let down = false;
   const queue: WorkQueue = {
     enqueue: async (job) => {
@@ -10,7 +10,7 @@ export const makeFakeWorkQueue = (runJob: JobRunner) => {
       try {
         await runJob(Job.parse(job));
       } catch (error) {
-        console.error(`Job failed: ${errorNameOf(error)}`);
+        log(`Job failed: ${errorNameOf(error)}`);
       }
     },
   };

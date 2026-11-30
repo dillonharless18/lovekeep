@@ -14,7 +14,7 @@ const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient =>
   httpsStorageClient({
     purpose: "work queue",
     connect: () => QueueServiceClient.fromConnectionString(config.connectionString).getQueueClient(config.queueName),
-    ...(config.emulator ? { emulator: config.emulator } : {}),
+    emulator: config.emulator,
   });
 
 // The Functions queue trigger decodes base64 message text unless host.json sets another messageEncoding:

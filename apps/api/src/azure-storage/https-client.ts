@@ -1,7 +1,7 @@
 export const httpsStorageClient = <Client extends { readonly url: string }>(options: {
   readonly purpose: string;
   readonly connect: () => Client;
-  readonly emulator?: true;
+  readonly emulator?: true | undefined;
 }): Client => {
   const unusable = new Error(
     `The ${options.purpose} connection string doesn't give an https account-key client (the value isn't shown: it holds a secret)`,

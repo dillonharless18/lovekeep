@@ -30,7 +30,7 @@ const serviceFrom = (config: BlobAudioStoreConfig) =>
   httpsStorageClient({
     purpose: "audio storage",
     connect: () => BlobServiceClient.fromConnectionString(config.connectionString),
-    ...(config.emulator ? { emulator: config.emulator } : {}),
+    emulator: config.emulator,
   });
 
 export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): AudioStore => {

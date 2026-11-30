@@ -1,8 +1,9 @@
 import { BlobServiceClient } from "@azure/storage-blob";
-import { HouseholdId, MeetingId } from "@kin/shared";
+import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { useAzurite } from "../testing/azurite";
+import { alexAndSam } from "../testing/households";
 import { describeAudioStore } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
 import type { UploadSlot } from "./ports";
@@ -30,7 +31,7 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
 }));
 
 describe("an upload slot from the Blob audio store", () => {
-  const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+  const alexAndSamsId = alexAndSam.id;
   const firstMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
   const secondMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f") };
   const audio = new Uint8Array([1, 2, 3]);
@@ -65,7 +66,7 @@ describe("clearing a Household's uploads from the Blob audio store", () => {
   it("also clears blocks a slot staged without committing them", async () => {
     const prefix = nextPrefix();
     const store = makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix: prefix, emulator: true }, systemClock);
-    const meeting = { householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"), meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
     const slot = await store.uploadSlotFor(meeting, new Date(Date.now() + 15 * 60_000));
     const blockId = Buffer.from("block-1").toString("base64");
     await fetch(`${slot.url}&comp=block&blockid=${encodeURIComponent(blockId)}`, { method: "PUT", body: new Uint8Array([1, 2, 3]) });

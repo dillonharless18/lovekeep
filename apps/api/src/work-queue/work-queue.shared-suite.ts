@@ -1,6 +1,8 @@
 import { MeetingId } from "@kin/shared";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
+import { makeFakeJobRunner } from "./fake-job-runner";
 import type { Job } from "./job";
 import type { JobRunner, WorkQueue } from "./ports";
 
@@ -9,11 +11,7 @@ export type WorkQueueSubject = {
   readonly runQueued: () => Promise<void>;
 };
 
-const processFirstMeeting: Job = {
-  kind: "process-meeting",
-  householdId: alexAndSam.id,
-  meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
-};
+const processFirstMeeting: Job = { kind: "process-meeting", householdId: alexAndSam.id, meetingId: firstMeetingId };
 const processSecondMeeting: Job = {
   kind: "process-meeting",
   householdId: alexAndSam.id,
@@ -25,21 +23,14 @@ const inMeetingOrder = (jobs: readonly Job[]) =>
 
 export const describeWorkQueue = (name: string, makeSubject: (runJob: JobRunner) => Promise<WorkQueueSubject>) => {
   describe(`WorkQueue: ${name}`, () => {
-    const recording = async () => {
-      const ran: Job[] = [];
-      const subject = await makeSubject(async (job) => {
-        ran.push(job);
-      });
+    const recording = async (runner = makeFakeJobRunner()) => {
+      const subject = await makeSubject(runner.run);
       const ranJobs = async () => {
         await subject.runQueued();
-        return ran;
+        return runner.attempts();
       };
       return { queue: subject.queue, ranJobs };
     };
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
 
     it("runs nothing until a job is enqueued", async () => {
       const { ranJobs } = await recording();
@@ -65,14 +56,12 @@ export const describeWorkQueue = (name: string, makeSubject: (runJob: JobRunner)
       expect(inMeetingOrder(await ranJobs())).toEqual([processFirstMeeting, processFirstMeeting, processSecondMeeting]);
     });
 
-    it("enqueues a job even when running it fails", async () => {
-      // A spy: a fake that runs a job inline logs the job's failure, and that stays out of the test output.
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      const subject = await makeSubject(async () => {
-        throw new TypeError("connection to Postgres lost");
-      });
+    it("enqueues a job even when running it fails, and tries it once", async () => {
+      const { queue, ranJobs } = await recording(makeFakeJobRunner({ failsWith: new TypeError("connection to Postgres lost") }));
 
-      await expect(subject.queue.enqueue(processFirstMeeting)).resolves.toBeUndefined();
+      await expect(queue.enqueue(processFirstMeeting)).resolves.toBeUndefined();
+
+      expect(await ranJobs()).toEqual([processFirstMeeting]);
     });
   });
 };
