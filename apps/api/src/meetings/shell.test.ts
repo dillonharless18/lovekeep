@@ -360,7 +360,7 @@ describe("confirmUploadFor", () => {
     expect(await meetingsRepository.inProgressFor(alexAndSam.id)).toBeUndefined();
   });
 
-  it("keeps the confirmed audio's version, so a later upload through an earlier slot can't pass for it", async () => {
+  it("keeps the confirmed audio, which a slot handed out before the confirm can no longer change", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
     const earlier = await meetings.requestUploadSlotFor(alex, meetingId);
@@ -371,8 +371,30 @@ describe("confirmUploadFor", () => {
     const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
 
     expect(confirmedVersion).toBe((await audioStore.inspect(audio))?.version);
-    audioStore.receive(earlier.value, new Uint8Array([0x00]));
-    expect(await audioStore.get(audio, confirmedVersion)).toBeUndefined();
+    expect(audioStore.receive(earlier.value, new Uint8Array([0x00]))).toBe("refused");
+    expect(await audioStore.get(audio, confirmedVersion)).toEqual(recording);
+  });
+
+  it("stores nothing more through the slot of audio refused as too large", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1)).toBe("refused");
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+  });
+
+  it("starts each new slot from no audio, so nothing an earlier slot stored is kept", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    await meetings.requestUploadSlotFor(alex, meetingId);
+
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
   });
 
   it("refuses audio over the cap, and takes it out of the Audio store", async () => {

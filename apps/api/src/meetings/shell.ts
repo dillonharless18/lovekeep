@@ -162,6 +162,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       );
       const decision = decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, now });
       if (decision.kind === "refused") return err(decision.reason);
+      await audioStore.delete(audioOf(meeting));
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
 
@@ -179,10 +180,12 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return ok(toMeetingView(meeting));
       if (confirmation.kind === "discard-too-large") {
+        await audioStore.closeUploadSlots(audioOf(meeting));
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
       }
       const { uploaded, audioVersion } = confirmation;
+      await audioStore.closeUploadSlots(audioOf(meeting));
       const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, audioVersion);
       if (marked.ok) return ok(toMeetingView(uploaded));
 
