@@ -184,6 +184,8 @@ export const describeDeviceTokensRepository = (
 
     describe("push receipts", () => {
       const receipt = (receiptId: string, token: DeviceToken, memberId: MemberId, minute: number) => ({ receiptId, token, memberId, sentAt: registeredAt(minute) });
+      const byReceiptId = (one: { receiptId: string }, other: { receiptId: string }) =>
+        one.receiptId.localeCompare(other.receiptId);
       const alexsPhoneReceipt = receipt("receipt-alex", alexsPhone, alexId, 10);
       const samsPhoneReceipt = receipt("receipt-sam", samsPhone, samId, 20);
 
@@ -237,17 +239,16 @@ export const describeDeviceTokensRepository = (
         const subject = await makeSubject([alexAndSam, jordanAndRiley]);
         const repository = await registered(subject.repository, alexsPhoneAt(1), alexsTabletAt(2), samsPhoneAt(3), jordansPhoneAt(4));
         const jordansReceipt = receipt("receipt-jordan", jordansPhone, jordanId, 10);
-        await repository.awaitReceipts([
-          alexsPhoneReceipt,
-          receipt("receipt-tablet", alexsTablet, alexId, 10),
-          receipt("receipt-sam", samsPhone, samId, 10),
-          jordansReceipt,
-        ]);
+        const alexsTabletReceipt = receipt("receipt-tablet", alexsTablet, alexId, 10);
+        const samsReceipt = receipt("receipt-sam", samsPhone, samId, 10);
+        await repository.awaitReceipts([alexsPhoneReceipt, alexsTabletReceipt, samsReceipt, jordansReceipt]);
         await registered(repository, { ...jordansPhoneAt(5), token: samsPhone });
 
         await repository.unregister(alexId, alexsPhone);
+        const afterUnregister = await repository.awaitingReceipts(registeredAt(30), 10);
+        expect(afterUnregister.toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt, alexsTabletReceipt]);
         await repository.forget([{ token: alexsTablet, memberId: alexId, sentAt: registeredAt(10) }]);
-        expect(await repository.awaitingReceipts(registeredAt(30), 10)).toHaveLength(2);
+        expect((await repository.awaitingReceipts(registeredAt(30), 10)).toSorted(byReceiptId)).toEqual([jordansReceipt, samsReceipt]);
         await subject.deleteHousehold(alexAndSam);
 
         expect(await repository.awaitingReceipts(registeredAt(30), 10)).toEqual([jordansReceipt]);
