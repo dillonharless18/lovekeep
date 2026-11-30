@@ -19,7 +19,15 @@ afterAll(async () => {
   await container?.stop();
 });
 
-describeHouseholdsRepository("Postgres", async () => {
-  await db.deleteFrom("households").execute();
-  return makePostgresHouseholdsRepository(db);
-});
+describeHouseholdsRepository(
+  "Postgres",
+  async () => {
+    await db.deleteFrom("households").execute();
+    return makePostgresHouseholdsRepository(db);
+  },
+  {
+    leaveOnlyTheFirstMember: async (householdId) => {
+      await db.deleteFrom("members").where("household_id", "=", householdId).where("position", ">", 0).execute();
+    },
+  },
+);

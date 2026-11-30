@@ -4,11 +4,12 @@ import {
   RestError,
   SASProtocol,
   type BlockBlobClient,
+  type ContainerClient,
 } from "@azure/storage-blob";
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
-import { containerNameOf, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
-import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
+import { containerNameOf, containerNamesStartWith, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
+import type { AudioStore, HouseholdHoldingAudio, MeetingAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & { readonly containerPrefix: string };
 
@@ -19,6 +20,13 @@ const ALREADY_KEPT = 409;
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
 const UPLOADS = "uploads/";
+
+const holdsKeptAudio = async (container: ContainerClient) => {
+  for await (const blob of container.listBlobsFlat()) {
+    if (!blob.name.startsWith(UPLOADS)) return true;
+  }
+  return false;
+};
 const COPY_POLL_INTERVAL_MS = 500;
 
 const serviceFrom = (config: BlobAudioStoreConfig) =>
@@ -119,12 +127,12 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     householdsHoldingAudio: async () => {
-      const held: MeetingAudio["householdId"][] = [];
-      for await (const container of service.listContainers({ prefix: `${config.containerPrefix}-` })) {
+      const holding: HouseholdHoldingAudio[] = [];
+      for await (const container of service.listContainers({ prefix: containerNamesStartWith(config.containerPrefix) })) {
         const householdId = householdIdIn(config.containerPrefix, container.name);
-        if (householdId) held.push(householdId);
+        if (householdId) holding.push({ householdId, holdsKeptAudio: await holdsKeptAudio(containerOf(householdId)) });
       }
-      return held;
+      return holding;
     },
   };
 };

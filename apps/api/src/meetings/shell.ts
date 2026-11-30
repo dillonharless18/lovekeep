@@ -18,7 +18,7 @@ import type { Identity } from "../sessions/core";
 import type { Job } from "../work-queue/job";
 import type { WorkQueue } from "../work-queue/ports";
 import {
-  audioWithoutHousehold,
+  decideAudioSweep,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
@@ -26,6 +26,7 @@ import {
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
+  type AudioSweep,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
@@ -33,13 +34,17 @@ import {
 import type { MeetingsRepository } from "./ports";
 
 export type MeetingsDeps = {
-  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "findById">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "existingHouseholdIds">;
   readonly meetingsRepository: MeetingsRepository;
   readonly audioStore: AudioStore;
   readonly workQueue: WorkQueue;
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
+
+export type AudioSweepReport =
+  | Extract<AudioSweep, { kind: "refused" }>
+  | { readonly kind: "swept"; readonly swept: number; readonly goneWithKeptAudio: number };
 
 export type StartedMeeting = {
   readonly meeting: MeetingView;
@@ -206,16 +211,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       throw new Error("A Meeting was uploaded, then wasn't");
     },
 
-    sweepAudioWithoutHousehold: async (): Promise<number> => {
+    sweepAudioWithoutHousehold: async (): Promise<AudioSweepReport> => {
       const holdingAudio = await audioStore.householdsHoldingAudio();
-      const found: Household[] = [];
-      for (const householdId of holdingAudio) {
-        const household = await householdsRepository.findById(householdId);
-        if (household) found.push(household);
-      }
-      const gone = audioWithoutHousehold(holdingAudio, found);
-      for (const householdId of gone) await audioStore.deleteFor(householdId);
-      return gone.length;
+      const existing = await householdsRepository.existingHouseholdIds(holdingAudio.map(({ householdId }) => householdId));
+      const sweep = decideAudioSweep(holdingAudio, existing);
+      if (sweep.kind === "refused") return sweep;
+      for (const householdId of sweep.delete) await audioStore.deleteFor(householdId);
+      return { kind: "swept", swept: sweep.delete.length, goneWithKeptAudio: sweep.goneWithKeptAudio };
     },
 
     householdData: {

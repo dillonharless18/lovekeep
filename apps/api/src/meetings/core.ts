@@ -159,7 +159,19 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
   meetings.map(toMeetingView);
 
-export const audioWithoutHousehold = (
-  holdingAudio: readonly HouseholdId[],
-  found: readonly { readonly id: HouseholdId }[],
-): readonly HouseholdId[] => holdingAudio.filter((householdId) => !found.some(({ id }) => id === householdId));
+export type AudioSweep =
+  | { readonly kind: "refused"; readonly reason: "every-household-gone" }
+  | { readonly kind: "sweep"; readonly delete: readonly HouseholdId[]; readonly goneWithKeptAudio: number };
+
+export const decideAudioSweep = (
+  holdingAudio: readonly { readonly householdId: HouseholdId; readonly holdsKeptAudio: boolean }[],
+  existing: readonly HouseholdId[],
+): AudioSweep => {
+  const gone = holdingAudio.filter(({ householdId }) => !existing.includes(householdId));
+  if (gone.length > 0 && gone.length === holdingAudio.length) return { kind: "refused", reason: "every-household-gone" };
+  return {
+    kind: "sweep",
+    delete: gone.filter(({ holdsKeptAudio }) => !holdsKeptAudio).map(({ householdId }) => householdId),
+    goneWithKeptAudio: gone.filter(({ holdsKeptAudio }) => holdsKeptAudio).length,
+  };
+};

@@ -542,7 +542,7 @@ describe("confirmUploadFor, queueing the Meeting for processing", () => {
 });
 
 describe("sweepAudioWithoutHousehold", () => {
-  it("deletes the audio of a Household that's gone, such as a slot recreated during its deletion, and keeps the rest", async () => {
+  const twoHouseholds = () => {
     const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
     const clock = makeFakeClock(now);
     const audioStore = makeFakeAudioStore(clock);
@@ -550,20 +550,52 @@ describe("sweepAudioWithoutHousehold", () => {
       householdsRepository: households,
       meetingsRepository: makeFakeMeetingsRepository(),
       audioStore,
-      workQueue: queueThatRunsNothing,
+      workQueue: makeIdleWorkQueue(),
       idGenerator: makeFakeIdGenerator(),
       clock,
     });
-    const alexsMeeting = await meetingWithAudioUploaded(meetings, audioStore);
-    const jordansMeeting = await consentedMeetingId(meetings, jordan);
-    await meetings.requestUploadSlotFor(jordan, jordansMeeting);
+    const jordanHoldsASlot = async () => {
+      const jordansMeeting = await consentedMeetingId(meetings, jordan);
+      await meetings.requestUploadSlotFor(jordan, jordansMeeting);
+    };
+    return { households, audioStore, meetings, jordanHoldsASlot };
+  };
+
+  it("deletes the uploads of a Household that's gone, such as a slot recreated during its deletion, and keeps the rest", async () => {
+    const { households, audioStore, meetings, jordanHoldsASlot } = twoHouseholds();
+    const alexsMeeting = await uploadedMeetingId(meetings, audioStore);
+    await jordanHoldsASlot();
     await households.deleteHousehold(alexAndSam.id);
 
-    const swept = await meetings.sweepAudioWithoutHousehold();
+    const report = await meetings.sweepAudioWithoutHousehold();
 
-    expect(swept).toBe(1);
-    expect(await audioStore.householdsHoldingAudio()).toEqual([jordanAndRiley.id]);
+    expect(report).toEqual({ kind: "swept", swept: 1, goneWithKeptAudio: 0 });
+    expect(await audioStore.householdsHoldingAudio()).toEqual([{ householdId: jordanAndRiley.id, holdsKeptAudio: false }]);
     expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: alexsMeeting })).toBeUndefined();
+  });
+
+  it("leaves the kept audio of a Household that's gone, and counts it", async () => {
+    const { households, audioStore, meetings, jordanHoldsASlot } = twoHouseholds();
+    const alexsMeeting = await uploadedMeetingId(meetings, audioStore);
+    await meetings.confirmUploadFor(alex, alexsMeeting);
+    await jordanHoldsASlot();
+    await households.deleteHousehold(alexAndSam.id);
+
+    const report = await meetings.sweepAudioWithoutHousehold();
+
+    expect(report).toEqual({ kind: "swept", swept: 0, goneWithKeptAudio: 1 });
+    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId: alexsMeeting })).toEqual(recording);
+  });
+
+  it("refuses to sweep, deleting nothing, when every Household holding audio is gone", async () => {
+    const { households, audioStore, meetings } = twoHouseholds();
+    const alexsMeeting = await uploadedMeetingId(meetings, audioStore);
+    await households.deleteHousehold(alexAndSam.id);
+
+    const report = await meetings.sweepAudioWithoutHousehold();
+
+    expect(report).toEqual({ kind: "refused", reason: "every-household-gone" });
+    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: alexsMeeting })).toBeDefined();
   });
 });
 

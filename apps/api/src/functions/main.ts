@@ -1,5 +1,11 @@
 import { app } from "@azure/functions";
-import { assertFunctionsEnvironment, readRemindersFunctionConfig, STORAGE_CONNECTION_SETTING } from "../composition/config";
+import { composeAudioSweepFunction } from "../composition/audio-sweep-function";
+import {
+  assertFunctionsEnvironment,
+  readAudioSweepFunctionConfig,
+  readRemindersFunctionConfig,
+  STORAGE_CONNECTION_SETTING,
+} from "../composition/config";
 import { composeRemindersFunction } from "../composition/reminders-function";
 import { handleQueuedWork } from "../work-queue/handle-queued-work";
 import { logJob } from "../work-queue/log-job";
@@ -24,10 +30,7 @@ app.timer("reminders", {
 
 app.timer("audio-sweep", {
   schedule: DAILY_AT_HALF_PAST_THREE_UTC,
-  handler: async () => {
-    const swept = await composition.meetings.sweepAudioWithoutHousehold();
-    console.log(`Audio swept: ${swept} Households gone`);
-  },
+  handler: () => composeAudioSweepFunction(readAudioSweepFunctionConfig(process.env)).run(),
 });
 
 app.storageQueue("work", {

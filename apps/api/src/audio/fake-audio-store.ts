@@ -91,7 +91,10 @@ export const makeFakeAudioStore = (
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
     },
     householdsHoldingAudio: async () =>
-      [...containers.keys()].flatMap((name) => householdIdIn(CONTAINER_PREFIX, name) ?? []),
+      [...containers].flatMap(([name, container]) => {
+        const householdId = householdIdIn(CONTAINER_PREFIX, name);
+        return householdId ? [{ householdId, holdsKeptAudio: container.kept.size > 0 }] : [];
+      }),
   };
 
   const openSlotAt = (slot: Pick<UploadSlot, "url">) => {

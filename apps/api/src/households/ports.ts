@@ -5,6 +5,7 @@ import type { Household } from "./core";
 export type HouseholdsRepository = {
   readonly findByIdentity: (identity: Identity) => Promise<Household | undefined>;
   readonly findById: (householdId: HouseholdId) => Promise<Household | undefined>;
+  readonly existingHouseholdIds: (householdIds: readonly HouseholdId[]) => Promise<readonly HouseholdId[]>;
   readonly create: (household: Household) => Promise<Result<void, "identity-already-linked">>;
   readonly updateMembers: (
     householdId: HouseholdId,

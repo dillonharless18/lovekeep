@@ -27,6 +27,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
   const repository: HouseholdsRepository = {
     findByIdentity,
     findById: async (householdId) => households.get(householdId),
+    existingHouseholdIds: async (householdIds) => householdIds.filter((householdId) => households.has(householdId)),
     create: async (household) => {
       const created = identities(household);
       const sharedWithin = created.some((identity, index) =>

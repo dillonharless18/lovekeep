@@ -76,6 +76,12 @@ const householdWithMembers = async (db: Kysely<Database>, household: HouseholdRo
 export const makePostgresHouseholdsRepository = (
   db: Kysely<Database>,
 ): HouseholdsRepository => ({
+  existingHouseholdIds: async (householdIds) => {
+    if (householdIds.length === 0) return [];
+    const rows = await db.selectFrom("households").select("id").where("id", "in", householdIds).execute();
+    return householdIds.filter((householdId) => rows.some(({ id }) => id === householdId));
+  },
+
   findByIdentity: async (identity) =>
     householdWithMembers(
       db,

@@ -22,6 +22,9 @@ const googleIdentityWithAlexsAppleSubject = { provider: "google", subject: "appl
 export const describeHouseholdsRepository = (
   name: string,
   makeRepository: () => Promise<HouseholdsRepository>,
+  storedOnly: {
+    readonly leaveOnlyTheFirstMember?: (householdId: HouseholdId) => Promise<void>;
+  } = {},
 ) => {
   describe(`HouseholdsRepository: ${name}`, () => {
     const alexAndSam: Household = {
@@ -79,6 +82,30 @@ export const describeHouseholdsRepository = (
       expect(await repository.findById(jordanAndRileyId)).toEqual(jordanAndRiley);
       expect(await repository.findById(alexAndRobinId)).toBeUndefined();
     });
+
+    it("names which of the given Households exist, in the order given", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+
+      expect(await repository.existingHouseholdIds([jordanAndRileyId, alexAndRobinId, alexAndSamId])).toEqual([
+        jordanAndRileyId,
+        alexAndSamId,
+      ]);
+      expect(await repository.existingHouseholdIds([])).toEqual([]);
+    });
+
+    it.runIf(storedOnly.leaveOnlyTheFirstMember !== undefined)(
+      "still names a stored Household left with fewer than two Members as existing",
+      async () => {
+        const repository = await makeRepository();
+        await repository.create(alexAndSam);
+
+        await storedOnly.leaveOnlyTheFirstMember?.(alexAndSamId);
+
+        expect(await repository.existingHouseholdIds([alexAndSamId])).toEqual([alexAndSamId]);
+      },
+    );
 
     it("finds nothing for an identity no Member has", async () => {
       const repository = await makeRepository();
