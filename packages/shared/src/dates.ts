@@ -44,13 +44,23 @@ export const formatDayOfYear = (
     timeZone: "UTC",
   }).format(new Date(Date.UTC(on.year ?? A_LEAP_YEAR, on.month - 1, on.day)));
 
+export const onePerLanguage = <T>(make: (language: Language) => T): ((language: Language) => T) => {
+  const made = new Map<Language, T>();
+  return (language) => {
+    const existing = made.get(language);
+    if (existing !== undefined) return existing;
+    const fresh = make(language);
+    made.set(language, fresh);
+    return fresh;
+  };
+};
+
+const weekdayAndDayFormatIn = onePerLanguage(
+  (language) => new Intl.DateTimeFormat(language, { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }),
+);
+
 export const formatWeekdayAndDay = (on: LocalDate, language: Language): string =>
-  new Intl.DateTimeFormat(language, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${on}T00:00:00.000Z`));
+  weekdayAndDayFormatIn(language).format(new Date(`${on}T00:00:00.000Z`));
 
 export const formatMonth = (month: number, language: Language): string =>
   new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(
