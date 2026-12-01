@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { Dimensions, Text as NativeText } from "react-native";
+import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -14,6 +14,15 @@ import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
 
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
+
+const backgroundsAround = (element: ReturnType<typeof screen.getByText>) => {
+  const backgrounds: string[] = [];
+  for (let node = element.parent; node; node = node.parent) {
+    const background = StyleSheet.flatten(node.props.style)?.backgroundColor;
+    if (typeof background === "string" && typeof node.type === "string") backgrounds.push(background);
+  }
+  return backgrounds;
+};
 
 const pressLog = () => {
   const presses: string[] = [];
@@ -92,7 +101,7 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
     expect(screen.getByRole("radio", { name: "Every week" })).toHaveStyle({ borderColor: colours.outline });
   });
 
-  it("lays a screen on the ground colour", async () => {
+  it("lays a screen on the ground and a highlight card on the sand", async () => {
     await renderIn(
       scheme,
       <Screen>
@@ -102,20 +111,27 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
       </Screen>,
     );
 
-    expect(screen.getByText("Worth remembering")).toHaveStyle({ color: colours.ink });
+    expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
   });
 });
 
-describe("Avatar", () => {
+describe("at twice the system text size", () => {
   const usualWindow = Dimensions.get("window");
+  beforeEach(() => Dimensions.set({ window: { ...usualWindow, fontScale: 2 }, screen: Dimensions.get("screen") }));
   afterEach(() => Dimensions.set({ window: usualWindow, screen: Dimensions.get("screen") }));
 
-  it("grows with the system text size", async () => {
-    Dimensions.set({ window: { ...usualWindow, fontScale: 2 }, screen: Dimensions.get("screen") });
-
+  it("grows an Avatar", async () => {
     await render(<Avatar name="Alex" colour="coral" size="large" />);
 
     expect(screen.getByRole("image", { name: "Alex" })).toHaveStyle({ width: 88, height: 88 });
+  });
+
+  it("grows a checkbox so its tick still fits inside the border", async () => {
+    await render(<Checkbox label="Alex agrees" checked disabled={false} onPress={() => {}} />);
+
+    const tick = screen.getByText("✓");
+    expect(tick.parent).toHaveStyle({ width: 48, height: 48, borderWidth: 2 });
+    expect(StyleSheet.flatten(tick.props.style).lineHeight * 2).toBeLessThanOrEqual(48 - 2 * 2);
   });
 });
 
