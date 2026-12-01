@@ -263,12 +263,12 @@ export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig =
   return { databaseUrl, ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}) };
 };
 
-export type AudioSweepFunctionConfig = {
+export type StoredAudioFunctionConfig = {
   readonly databaseUrl: string;
   readonly audioStorage: BlobAudioStoreConfig;
 };
 
-export const readAudioSweepFunctionConfig = (env: Env): AudioSweepFunctionConfig => {
+export const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConfig => {
   assertFunctionsEnvironment(env);
   const production = env.NODE_ENV === "production";
   return {

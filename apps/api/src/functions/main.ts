@@ -2,13 +2,12 @@ import { app } from "@azure/functions";
 import { composeAudioSweepFunction } from "../composition/audio-sweep-function";
 import {
   assertFunctionsEnvironment,
-  readAudioSweepFunctionConfig,
   readRemindersFunctionConfig,
+  readStoredAudioFunctionConfig,
   STORAGE_CONNECTION_SETTING,
 } from "../composition/config";
 import { composeRemindersFunction } from "../composition/reminders-function";
-import { handleQueuedWork } from "../work-queue/handle-queued-work";
-import { logJob } from "../work-queue/log-job";
+import { composeWorkFunction } from "../composition/work-function";
 import { WORK_QUEUE_NAME } from "../work-queue/storage-queue-work-queue";
 
 const EVERY_MINUTE = "0 * * * * *";
@@ -20,11 +19,15 @@ let dispatch: ReturnType<typeof composeRemindersFunction> | undefined;
 const remindersDispatch = () => (dispatch ??= composeRemindersFunction(readRemindersFunctionConfig(process.env)));
 
 let audioSweep: ReturnType<typeof composeAudioSweepFunction> | undefined;
-const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readAudioSweepFunctionConfig(process.env)));
+const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
+
+let work: ReturnType<typeof composeWorkFunction> | undefined;
+const workFunction = () => (work ??= composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
 
 app.hook.appTerminate(async () => {
   await dispatch?.terminate();
   await audioSweep?.close();
+  await work?.close();
 });
 
 app.timer("reminders", {
@@ -40,5 +43,5 @@ app.timer("audio-sweep", {
 app.storageQueue("work", {
   queueName: WORK_QUEUE_NAME,
   connection: STORAGE_CONNECTION_SETTING,
-  handler: handleQueuedWork(logJob),
+  handler: (message: unknown) => workFunction().handle(message),
 });
