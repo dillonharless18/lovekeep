@@ -32,4 +32,24 @@ describe("the fake Meeting analyzer", () => {
 
     expect((await analyzer.analyze({ transcript, members, language: "en" })).ok).toBe(false);
   });
+
+  it("holds each analysis until released", async () => {
+    const analyzer = makeFakeMeetingAnalyzer();
+    analyzer.answers("en", analysis);
+    const release = analyzer.holdAnalyses();
+    let answered = false;
+    const analyzed = analyzer.analyze({ transcript, members, language: "en" }).then((result) => {
+      answered = true;
+      return result;
+    });
+    await Promise.resolve();
+    const answeredWhileHeld = answered;
+
+    release();
+
+    expect({ answeredWhileHeld, result: await analyzed }).toEqual({
+      answeredWhileHeld: false,
+      result: { ok: true, value: analysis },
+    });
+  });
 });

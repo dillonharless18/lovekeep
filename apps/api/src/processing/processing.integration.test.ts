@@ -20,6 +20,7 @@ import { storeHouseholds } from "../testing/postgres-households";
 import { recording } from "../testing/recording";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeMeetingAnalyzer } from "./fake-meeting-analyzer";
+import { summaryReadyReminderKey } from "./core";
 import { makeFakeTranscriber } from "./fake-transcriber";
 import { makeProcessing } from "./shell";
 
@@ -118,7 +119,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     expect((await test.meeting())?.status).toBe("summarized");
     expect(await test.audio()).toBeUndefined();
     expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([
-      expect.objectContaining({ key: `summary-ready:${test.meetingId}`, memberIds: [alexId, samId] }),
+      expect.objectContaining({ key: summaryReadyReminderKey(test.meetingId), memberIds: [alexId, samId] }),
     ]);
   });
 

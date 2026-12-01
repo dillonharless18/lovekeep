@@ -8,13 +8,14 @@ import {
   type MemberName,
   type MemoryId,
   type ProcessingFailureReason,
+  type Language,
   type MeetingId,
   type Transcript,
   translations,
 } from "@kin/shared";
 import type { Household } from "../households/core";
 import type { Meeting } from "../meetings/core";
-import type { HouseholdReminderRequest } from "../reminders/core";
+import type { HouseholdReminderRequest, PushNotification } from "../reminders/core";
 import type { MeetingSummary } from "../summaries/core";
 
 export const AUDIO_READ_LIFETIME_MS = 15 * 60_000;
@@ -114,15 +115,19 @@ export const summaryOf = (input: {
   };
 };
 
+export const summaryReadyReminderKey = (meetingId: MeetingId) => `summary-ready:${meetingId}`;
+
+export const summaryReadyNotification = (language: Language): PushNotification => {
+  const strings = translations[language].notifications;
+  return { title: strings.summaryReadyTitle, body: strings.summaryReadyBody };
+};
+
 export const summaryReadyReminder = (input: {
   readonly household: Household;
   readonly meetingId: MeetingId;
   readonly now: Date;
-}): HouseholdReminderRequest => {
-  const strings = translations[input.household.language].notifications;
-  return {
-    key: `summary-ready:${input.meetingId}`,
-    dueAt: input.now,
-    notification: { title: strings.summaryReadyTitle, body: strings.summaryReadyBody },
-  };
-};
+}): HouseholdReminderRequest => ({
+  key: summaryReadyReminderKey(input.meetingId),
+  dueAt: input.now,
+  notification: summaryReadyNotification(input.household.language),
+});

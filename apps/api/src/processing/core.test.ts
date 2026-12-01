@@ -18,7 +18,9 @@ import {
   decideProcessingStart,
   processingFailure,
   summaryOf,
+  summaryReadyNotification,
   summaryReadyReminder,
+  summaryReadyReminderKey,
 } from "./core";
 
 const now = new Date("2026-11-20T18:00:00.000Z");
@@ -139,13 +141,19 @@ describe("summaryOf", () => {
 });
 
 describe("summaryReadyReminder", () => {
-  it("is due now, once per Meeting, and says only that the Summary is ready, in the Household's language", () => {
-    const strings = translations[alexAndSam.language].notifications;
-
+  it("is due now, keyed to its Meeting, with the summary-ready notification in the Household's language", () => {
     expect(summaryReadyReminder({ household: alexAndSam, meetingId: firstMeetingId, now })).toEqual({
-      key: `summary-ready:${firstMeetingId}`,
+      key: summaryReadyReminderKey(firstMeetingId),
       dueAt: now,
-      notification: { title: strings.summaryReadyTitle, body: strings.summaryReadyBody },
+      notification: summaryReadyNotification(alexAndSam.language),
     });
+  });
+});
+
+describe("summaryReadyNotification", () => {
+  it("says only that the Summary is ready, from the translation catalog", () => {
+    const strings = translations.en.notifications;
+
+    expect(summaryReadyNotification("en")).toEqual({ title: strings.summaryReadyTitle, body: strings.summaryReadyBody });
   });
 });

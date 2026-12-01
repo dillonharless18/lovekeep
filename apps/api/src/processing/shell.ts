@@ -1,7 +1,7 @@
 import type { AudioStore, MeetingAudio } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { HouseholdsRepository } from "../households/ports";
-import type { MeetingAnalysis } from "@kin/shared";
+import { err, type HouseholdId, type MeetingAnalysis, type MeetingId, type Result } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { ReminderSchedule } from "../reminders/shell";
@@ -54,6 +54,16 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     await meetingsRepository.endProcessing(audio.householdId, audio.meetingId, { status: "failed", reason: failure.reason });
   };
 
+  const notifySummaryReady = async (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+    now: Date,
+  ): Promise<Result<void, "household-gone">> => {
+    const household = await householdsRepository.findById(householdId);
+    if (!household) return err("household-gone");
+    return reminders.scheduleForHousehold(household, summaryReadyReminder({ household, meetingId, now }));
+  };
+
   const processMeeting: JobRunner = async (job) => {
     const now = clock.now();
     const start = decideProcessingStart({
@@ -82,7 +92,7 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     await audioStore.delete(audio);
     const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
     if (!summarized.ok) return;
-    await reminders.scheduleForHousehold(household, summaryReadyReminder({ household, meetingId: meeting.id, now }));
+    await notifySummaryReady(meeting.householdId, meeting.id, now);
   };
 
   return { processMeeting };
