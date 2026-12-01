@@ -121,8 +121,16 @@ describe("recordingStartAfterSlot", () => {
     });
   });
 
-  it("leaves a lost session to the session", () => {
-    expect(recordingStartAfterSlot(err("signed-out"))).toEqual({ kind: "session-ended" });
+  it.each([
+    ["not-recording-member", "consent-needed"],
+    ["meeting-not-found", "meeting-not-found"],
+    ["unreachable", "unreachable"],
+  ] as const)("refuses to start on %s, ending as %s", (error, kind) => {
+    expect(recordingStartAfterSlot(err(error))).toEqual({ kind: "refused", end: { kind } });
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves a lost session to the session on %s", (error) => {
+    expect(recordingStartAfterSlot(err(error))).toEqual({ kind: "session-ended" });
   });
 });
 
