@@ -64,7 +64,7 @@ const bearerToken = (authorization: string | undefined) =>
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
 export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
-export const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
@@ -161,7 +161,7 @@ export const buildServer = (
   options: {
     readonly trustedProxies?: readonly string[];
     readonly extraRoutes?: FastifyPluginAsync | undefined;
-    readonly requestTimeoutMs?: number;
+    readonly requestTimeoutMs?: number | undefined;
   } = {},
 ) => {
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -170,7 +170,9 @@ export const buildServer = (
     bodyLimit: BODY_LIMIT_BYTES,
     requestTimeout: requestTimeoutMs,
     http: {
-      // Node drops a request that outlasts requestTimeout only when headersTimeout is no longer than it.
+      // Node enforces requestTimeout only while headersTimeout is no longer than it, and checks that when the
+      // server is created, before Fastify sets its own requestTimeout.
+      requestTimeout: requestTimeoutMs,
       headersTimeout: requestTimeoutMs,
       connectionsCheckingInterval: Math.ceil(requestTimeoutMs / TIMEOUT_CHECKS_PER_TIMEOUT),
     },

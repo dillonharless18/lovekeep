@@ -24,6 +24,7 @@ const composition =
 const server = buildServer(composition, {
   ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
   extraRoutes: composition.extraRoutes,
+  requestTimeoutMs: composition.requestTimeoutMs,
 });
 await server.listen({ host: config.host, port: config.port });
 const stopDispatching =

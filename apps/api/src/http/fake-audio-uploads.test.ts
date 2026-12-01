@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, MeetingView, UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, MeetingView, UPLOAD_SLOT_LIFETIME_MS, UploadSlotView } from "@kin/shared";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { composeWithFakes } from "../composition/fakes";
@@ -35,6 +35,17 @@ const pathOf = (url: string) => {
 };
 
 describe("the all-fakes server's audio uploads", () => {
+  it("waits as long as an upload slot lasts for the audio to arrive", () => {
+    const composition = composeWithFakes({ audioUploadOrigin: origin });
+
+    const server = buildServer(composition, {
+      extraRoutes: composition.extraRoutes,
+      requestTimeoutMs: composition.requestTimeoutMs,
+    });
+
+    expect(server.server.requestTimeout).toBe(UPLOAD_SLOT_LIFETIME_MS);
+  });
+
   it("hands out slots on its own address, and takes the audio there so the upload can be confirmed", async () => {
     const { server, headers, meeting, slot } = await signedInOnFakes();
 
