@@ -1,25 +1,8 @@
 import { z } from "zod";
 import { MemberId } from "./households";
 import { LocalDate } from "./meeting-schedule";
+import { SpeakerLabel } from "./transcript";
 import { visibleText } from "./visible-text";
-
-const MAX_SPEAKER_LABEL_LENGTH = 40;
-const MAX_SEGMENT_LENGTH = 10_000;
-const MAX_SEGMENTS = 20_000;
-
-export const SpeakerLabel = z.string().trim().min(1).max(MAX_SPEAKER_LABEL_LENGTH);
-export type SpeakerLabel = z.infer<typeof SpeakerLabel>;
-
-export const TranscriptSegment = z.strictObject({
-  speaker: SpeakerLabel,
-  text: z.string().trim().min(1).max(MAX_SEGMENT_LENGTH),
-});
-export type TranscriptSegment = z.infer<typeof TranscriptSegment>;
-
-export const Transcript = z.strictObject({
-  segments: z.array(TranscriptSegment).max(MAX_SEGMENTS).readonly(),
-});
-export type Transcript = z.infer<typeof Transcript>;
 
 export const MAX_SUMMARY_ITEM_LENGTH = 500;
 export const MAX_SUMMARY_ITEMS = 50;

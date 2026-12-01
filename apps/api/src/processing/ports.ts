@@ -1,4 +1,4 @@
-import type { Language, MeetingAnalysis, MemberId, Result, Transcript } from "@kin/shared";
+import type { Language, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@kin/shared";
 import type { ReadSlot } from "../audio/ports";
 
 export type TranscriptionRequest = {
@@ -12,7 +12,7 @@ export type Transcriber = {
 
 export type AnalyzedMember = {
   readonly id: MemberId;
-  readonly name: string;
+  readonly name: MemberName;
 };
 
 export type AnalysisRequest = {

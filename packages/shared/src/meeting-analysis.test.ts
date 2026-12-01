@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SUMMARY_ITEM_LENGTH, MAX_SUMMARY_ITEMS, MeetingAnalysis, Transcript } from "./summaries";
+import { MAX_SUMMARY_ITEM_LENGTH, MAX_SUMMARY_ITEMS, MeetingAnalysis } from "./meeting-analysis";
 
 const alexsId = "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -35,27 +35,8 @@ describe("MeetingAnalysis", () => {
     ["an owner that's neither a speaker nor a Member", actionItem({ owner: { kind: "member", memberId: "Alex" } })],
     ["a due date that isn't a date", actionItem({ dueOn: "next Friday" })],
     ["a control character in a Memory", { ...analysis, memories: [{ text: "Likes\u0007 hiking", kind: "preference" }] }],
+    ["a speaker owner with a control character", actionItem({ owner: { kind: "speaker", speaker: "Speaker\u202E 1" } })],
   ])("refuses %s", (_, input) => {
     expect(MeetingAnalysis.safeParse(input).success).toBe(false);
-  });
-});
-
-describe("Transcript", () => {
-  it("reads segments, each labelled with its speaker", () => {
-    const transcript = {
-      segments: [
-        { speaker: "Speaker 1", text: "Should we go to Asheville?" },
-        { speaker: "Speaker 2", text: "Yes!" },
-      ],
-    };
-    expect(Transcript.parse(transcript)).toEqual(transcript);
-  });
-
-  it.each([
-    ["a segment without a speaker", { segments: [{ speaker: "", text: "Hello" }] }],
-    ["a segment without text", { segments: [{ speaker: "Speaker 1", text: "" }] }],
-    ["a field it doesn't know", { segments: [], audioUrl: "https://audio.invalid" }],
-  ])("refuses %s", (_, input) => {
-    expect(Transcript.safeParse(input).success).toBe(false);
   });
 });

@@ -16,4 +16,5 @@ export * from "./important-dates";
 export * from "./important-date-rules";
 export * from "./agenda";
 export * from "./visible-text";
-export * from "./summaries";
+export * from "./transcript";
+export * from "./meeting-analysis";
