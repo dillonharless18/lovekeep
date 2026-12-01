@@ -1,4 +1,5 @@
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { checkboxColoursOf } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, opacities, radii, spacing, typeScale } from "./tokens";
 
@@ -11,7 +12,8 @@ export const Checkbox = (props: {
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) => {
-  const { colours } = useTheme();
+  const theme = useTheme();
+  const box = checkboxColoursOf(theme, props.checked);
   const boxSize = BOX_SIZE * useWindowDimensions().fontScale;
   return (
     <Pressable
@@ -33,18 +35,18 @@ export const Checkbox = (props: {
           width: boxSize,
           height: boxSize,
           borderWidth: borderWidths.thick,
-          borderColor: props.checked ? colours.primary : colours.outline,
+          borderColor: box.border,
           borderRadius: radii.box,
-          backgroundColor: props.checked ? colours.primary : colours.surface,
+          backgroundColor: box.background,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
         {props.checked && (
-          <Text style={[typeScale.bodyStrong, { lineHeight: TICK_LINE_HEIGHT, color: colours.onPrimary }]}>✓</Text>
+          <Text style={[typeScale.bodyStrong, { lineHeight: TICK_LINE_HEIGHT, color: box.text }]}>✓</Text>
         )}
       </View>
-      <Text style={[typeScale.body, { flex: 1, color: colours.ink }]}>{props.label}</Text>
+      <Text style={[typeScale.body, { flex: 1, color: theme.colours.ink }]}>{props.label}</Text>
     </Pressable>
   );
 };

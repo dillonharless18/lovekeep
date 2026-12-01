@@ -1,4 +1,5 @@
 import { Text, TextInput, View, type TextInputProps } from "react-native";
+import { fieldBorderOf } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, radii, spacing, typeScale } from "./tokens";
 
@@ -11,7 +12,8 @@ export const TextField = (
     readonly error?: string;
   },
 ) => {
-  const { colours } = useTheme();
+  const theme = useTheme();
+  const { colours } = theme;
   const { label, error, ...input } = props;
   return (
     <View style={{ gap: spacing.xs }}>
@@ -27,7 +29,7 @@ export const TextField = (
             color: colours.ink,
             backgroundColor: colours.surface,
             borderWidth: borderWidths.thin,
-            borderColor: error ? colours.danger : colours.outline,
+            borderColor: fieldBorderOf(theme, Boolean(error)),
             borderRadius: radii.field,
             paddingHorizontal: spacing.lg,
             paddingVertical: spacing.md,

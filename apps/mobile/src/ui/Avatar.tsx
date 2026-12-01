@@ -1,5 +1,5 @@
 import { Text, useWindowDimensions, View } from "react-native";
-import { initialOf } from "./core";
+import { avatarColoursOf, initialOf } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { fonts, type MemberColour } from "./tokens";
 
@@ -11,10 +11,7 @@ export const Avatar = (props: {
   readonly colour: MemberColour | undefined;
   readonly size?: keyof typeof SIZES;
 }) => {
-  const { colours, member } = useTheme();
-  const { background, text } = props.colour
-    ? { background: member[props.colour].solid, text: member[props.colour].onSolid }
-    : { background: colours.fill, text: colours.ink };
+  const { background, text } = avatarColoursOf(useTheme(), props.colour);
   const baseSize = SIZES[props.size ?? "small"];
   const size = baseSize * useWindowDimensions().fontScale;
   return (
