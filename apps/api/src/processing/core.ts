@@ -1,0 +1,112 @@
+import {
+  MAX_AUDIO_BYTES,
+  type ActionItemId,
+  type ActionItemOwner,
+  type DecisionId,
+  type MeetingAnalysis,
+  type MemberId,
+  type MemberName,
+  type MemoryId,
+  type ProcessingFailureReason,
+  type Transcript,
+} from "@kin/shared";
+import type { Household } from "../households/core";
+import type { Meeting } from "../meetings/core";
+import type { MeetingSummary } from "../summaries/core";
+
+export const AUDIO_READ_LIFETIME_MS = 15 * 60_000;
+
+export type ProcessingStart =
+  | { readonly kind: "skip" }
+  | {
+      readonly kind: "start";
+      readonly household: Household;
+      readonly meeting: Meeting;
+      readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
+      readonly audioVersion: string;
+      readonly readSlotExpiresAt: Date;
+    };
+
+export const decideProcessingStart = (input: {
+  readonly household: Household | undefined;
+  readonly meeting: Meeting | undefined;
+  readonly now: Date;
+}): ProcessingStart => {
+  const { household, meeting, now } = input;
+  if (!household || meeting?.status !== "uploaded") return { kind: "skip" };
+  if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
+  return {
+    kind: "start",
+    household,
+    meeting,
+    members: household.members.map(({ id, name }) => ({ id, name })),
+    audioVersion: meeting.audioVersion,
+    readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
+  };
+};
+
+export type ProcessingFailure = {
+  readonly reason: ProcessingFailureReason;
+  readonly audio: "keep" | "delete";
+};
+
+const AUDIO_UNFIT_TO_KEEP: readonly ProcessingFailureReason[] = ["audio-missing", "audio-empty", "audio-too-large"];
+
+export const processingFailure = (reason: ProcessingFailureReason): ProcessingFailure => ({
+  reason,
+  audio: AUDIO_UNFIT_TO_KEEP.includes(reason) ? "delete" : "keep",
+});
+
+type SizedAudio = { readonly sizeBytes: number };
+
+export type AudioCheck<Audio extends SizedAudio> =
+  | { readonly kind: "transcribe"; readonly audio: Audio }
+  | { readonly kind: "fail"; readonly failure: ProcessingFailure };
+
+const failingWith = (reason: ProcessingFailureReason) => ({ kind: "fail", failure: processingFailure(reason) }) as const;
+
+export const checkAudio = <Audio extends SizedAudio>(audio: Audio | undefined): AudioCheck<Audio> => {
+  if (!audio) return failingWith("audio-missing");
+  if (audio.sizeBytes === 0) return failingWith("audio-empty");
+  if (audio.sizeBytes > MAX_AUDIO_BYTES) return failingWith("audio-too-large");
+  return { kind: "transcribe", audio };
+};
+
+export type SummaryItemIds = {
+  readonly decisions: readonly DecisionId[];
+  readonly actionItems: readonly ActionItemId[];
+  readonly memories: readonly MemoryId[];
+};
+
+const withIds = <T, Id>(items: readonly T[], ids: readonly Id[]) =>
+  items.map((item, index) => {
+    const id = ids[index];
+    if (id === undefined) throw new Error("Each Summary item has an id");
+    return { id, ...item };
+  });
+
+const ownerAmong = (household: Household, owner: ActionItemOwner | null): ActionItemOwner | null =>
+  owner?.kind === "member" && !household.members.some(({ id }) => id === owner.memberId) ? null : owner;
+
+export const summaryOf = (input: {
+  readonly meeting: Meeting;
+  readonly household: Household;
+  readonly transcript: Transcript;
+  readonly analysis: MeetingAnalysis;
+  readonly ids: SummaryItemIds;
+  readonly now: Date;
+}): MeetingSummary => {
+  const { meeting, household, transcript, analysis, ids, now } = input;
+  return {
+    householdId: meeting.householdId,
+    meetingId: meeting.id,
+    summarizedAt: now,
+    transcript,
+    decisions: withIds(analysis.decisions, ids.decisions),
+    actionItems: withIds(analysis.actionItems, ids.actionItems).map((item) => ({
+      ...item,
+      owner: ownerAmong(household, item.owner),
+    })),
+    memories: withIds(analysis.memories, ids.memories),
+  };
+};

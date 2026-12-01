@@ -1,0 +1,219 @@
+import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
+import type { UploadSlot } from "../audio/ports";
+import { describe, expect, it } from "vitest";
+import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeMeetings } from "../meetings/shell";
+import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
+import { alexAndSam, alexIdentity as alex, samId } from "../testing/households";
+import { firstMeetingId, processMeetingJob } from "../testing/meetings";
+import { recording } from "../testing/recording";
+import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
+import { makeFakeMeetingAnalyzer } from "./fake-meeting-analyzer";
+import { makeFakeTranscriber } from "./fake-transcriber";
+import { makeProcessing } from "./shell";
+
+const now = new Date("2026-11-20T18:00:00.000Z");
+
+const transcript = {
+  segments: [
+    { speaker: "Speaker 1", text: "Let's go to Asheville in the spring." },
+    { speaker: "Speaker 2", text: "Yes, and I'll ask about daycare hours." },
+  ],
+};
+
+const analysis: MeetingAnalysis = {
+  decisions: [{ text: "Visit Asheville in the spring" }],
+  actionItems: [{ text: "Ask about daycare hours", owner: { kind: "member", memberId: samId }, dueOn: "2026-12-04" }],
+  memories: [{ text: "Wants to visit Asheville", kind: "intention" }],
+};
+
+const setUp = () => {
+  const clock = makeFakeClock(now);
+  const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
+  const meetingsRepository = makeFakeMeetingsRepository();
+  const summariesRepository = makeFakeSummariesRepository();
+  const audioStore = makeFakeAudioStore(clock);
+  const transcriber = makeFakeTranscriber(audioStore.readThrough);
+  const meetingAnalyzer = makeFakeMeetingAnalyzer();
+  transcriber.answers(alexAndSam.language, transcript);
+  meetingAnalyzer.answers(alexAndSam.language, analysis);
+  const idGenerator = makeFakeIdGenerator();
+  const meetings = makeMeetings({
+    householdsRepository,
+    meetingsRepository,
+    audioStore,
+    workQueue: makeIdleWorkQueue(),
+    idGenerator,
+    clock,
+  });
+  const processing = makeProcessing({
+    householdsRepository,
+    meetingsRepository,
+    summariesRepository,
+    audioStore,
+    transcriber,
+    meetingAnalyzer,
+    idGenerator,
+    clock,
+  });
+
+  const recordedMeeting = async () => {
+    const started = await meetings.startUnscheduledMeetingFor(alex);
+    if (!started.ok) throw new Error(started.error);
+    const meetingId = started.value.meeting.id;
+    await meetings.recordConsentFor(alex, meetingId);
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receive(UploadSlotView.parse(slot.value), recording);
+    return meetingId;
+  };
+  const uploadedMeeting = async () => {
+    const meetingId = await recordedMeeting();
+    const confirmed = await meetings.confirmUploadFor(alex, meetingId);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    return meetingId;
+  };
+  const process = (meetingId: MeetingId) => processing.processMeeting(processMeetingJob(alexAndSam.id, meetingId));
+  const meetingOf = (meetingId: MeetingId) => meetingsRepository.find(alexAndSam.id, meetingId);
+  const summaryOf = (meetingId: MeetingId) => summariesRepository.find(alexAndSam.id, meetingId);
+  const audioOf = (meetingId: MeetingId) => audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId });
+  const meetingKeeping = async (receive: (slot: UploadSlot) => void, confirmed: (keptVersion: string) => string) => {
+    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId };
+    receive(await audioStore.uploadSlotFor(audio, new Date(now.getTime() + 60_000)));
+    const upload = await audioStore.inspect(audio);
+    const kept = upload && (await audioStore.keep(audio, upload.version));
+    if (!kept) throw new Error("The audio was kept");
+    const audioVersion = confirmed(kept.version);
+    await meetingsRepository.add({ id: firstMeetingId, householdId: alexAndSam.id, status: "uploaded", startedAt: now, audioVersion });
+    return firstMeetingId;
+  };
+
+  return {
+    process,
+    uploadedMeeting,
+    recordedMeeting,
+    meetingKeeping,
+    meetingOf,
+    summaryOf,
+    audioOf,
+    audioStore,
+    meetingsRepository,
+    transcriber,
+    meetingAnalyzer,
+  };
+};
+
+describe("processMeeting", () => {
+  it("transcribes and analyzes an uploaded Meeting in the Household's language, and saves its Summary and Transcript", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+
+    await test.process(meetingId);
+
+    expect(await test.summaryOf(meetingId)).toEqual({
+      householdId: alexAndSam.id,
+      meetingId,
+      summarizedAt: now,
+      transcript,
+      decisions: [{ id: expect.any(String), text: "Visit Asheville in the spring" }],
+      actionItems: [
+        {
+          id: expect.any(String),
+          text: "Ask about daycare hours",
+          owner: { kind: "member", memberId: samId },
+          dueOn: "2026-12-04",
+        },
+      ],
+      memories: [{ id: expect.any(String), text: "Wants to visit Asheville", kind: "intention" }],
+    });
+    expect((await test.meetingOf(meetingId))?.status).toBe("summarized");
+  });
+
+  it("deletes the audio once the Summary is saved", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+
+    await test.process(meetingId);
+
+    expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+
+  it("gives the same result when run twice, without transcribing again", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.process(meetingId);
+    const first = { meeting: await test.meetingOf(meetingId), summary: await test.summaryOf(meetingId) };
+    test.transcriber.fails();
+
+    await test.process(meetingId);
+
+    expect({ meeting: await test.meetingOf(meetingId), summary: await test.summaryOf(meetingId) }).toEqual(first);
+  });
+
+  it("does nothing for a Meeting another run is already processing", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId);
+
+    await test.process(meetingId);
+
+    expect((await test.meetingOf(meetingId))?.status).toBe("processing");
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.audioOf(meetingId)).toEqual(recording);
+  });
+
+  it("does nothing for a Meeting whose upload isn't confirmed", async () => {
+    const test = setUp();
+    const meetingId = await test.recordedMeeting();
+
+    await test.process(meetingId);
+
+    expect((await test.meetingOf(meetingId))?.status).toBe("in-progress");
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+  });
+
+  it.each([
+    ["transcription", "transcription-failed", (test: ReturnType<typeof setUp>) => test.transcriber.fails()],
+    ["analysis", "analysis-failed", (test: ReturnType<typeof setUp>) => test.meetingAnalyzer.fails()],
+  ] as const)("fails the Meeting when %s fails, saving nothing and keeping the audio", async (_, reason, failing) => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    failing(test);
+
+    await test.process(meetingId);
+
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: reason });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.audioOf(meetingId)).toEqual(recording);
+  });
+
+  it("fails the Meeting when its audio is gone", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.audioStore.delete({ householdId: alexAndSam.id, meetingId });
+
+    await test.process(meetingId);
+
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "audio-missing" });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+  });
+
+  it.each([
+    ["isn't the version confirmed", "audio-missing", recording.byteLength, (version: string) => `${version}-earlier`],
+    ["is empty", "audio-empty", 0, (version: string) => version],
+    ["is over the size cap", "audio-too-large", MAX_AUDIO_BYTES + 1, (version: string) => version],
+  ] as const)("fails the Meeting when the audio kept %s, deleting it and saving no Summary", async (_, reason, size, confirmed) => {
+    const test = setUp();
+    const meetingId = await test.meetingKeeping((slot) => test.audioStore.receiveOfSize(slot, size), confirmed);
+
+    await test.process(meetingId);
+
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: reason });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+});
