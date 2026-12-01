@@ -28,8 +28,16 @@ export type ProcessingDeps = {
 };
 
 export const makeProcessing = (deps: ProcessingDeps) => {
-  const { householdsRepository, meetingsRepository, summariesRepository, audioStore, transcriber, meetingAnalyzer } = deps;
-  const { idGenerator, clock } = deps;
+  const {
+    householdsRepository,
+    meetingsRepository,
+    summariesRepository,
+    audioStore,
+    transcriber,
+    meetingAnalyzer,
+    idGenerator,
+    clock,
+  } = deps;
 
   const idsFor = (analysis: MeetingAnalysis): SummaryItemIds => ({
     decisions: analysis.decisions.map(() => idGenerator.newDecisionId()),

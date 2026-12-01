@@ -13,7 +13,7 @@ const pathOf = (url: string) => {
 };
 
 const uploadedMeetingOnFakes = async () => {
-  const composition = composeWithFakes({ audioUploadOrigin: origin });
+  const composition = composeWithFakes({ audioSlotOrigin: origin });
   const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
   const signedIn = await server.inject({
     method: "POST",

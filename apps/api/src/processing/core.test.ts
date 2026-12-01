@@ -49,7 +49,7 @@ describe("decideProcessingStart", () => {
 describe("checkAudio", () => {
   const slot = { url: "https://audio.fake.invalid/read", sizeBytes: 1_000, expiresAt: now };
 
-  it("transcribes audio at the confirmed version, within the size cap", () => {
+  it("transcribes audio whose read slot is present, within the size cap", () => {
     expect(checkAudio(slot)).toEqual({ kind: "transcribe", audio: slot });
     expect(checkAudio({ ...slot, sizeBytes: MAX_AUDIO_BYTES })).toEqual({
       kind: "transcribe",
@@ -58,7 +58,7 @@ describe("checkAudio", () => {
   });
 
   it.each([
-    ["missing, or at another version", undefined, "audio-missing"],
+    ["with no read slot", undefined, "audio-missing"],
     ["empty", { ...slot, sizeBytes: 0 }, "audio-empty"],
     ["over the size cap", { ...slot, sizeBytes: MAX_AUDIO_BYTES + 1 }, "audio-too-large"],
   ] as const)("fails audio %s before transcribing, and deletes whatever is stored", (_, audio, reason) => {
