@@ -1,4 +1,4 @@
-import type { Theme, MemberColour } from "./tokens";
+import type { Theme, MemberColour, MemberPalette } from "./tokens";
 
 export type ColourPair = { readonly background: string; readonly text: string };
 
@@ -17,11 +17,16 @@ export const buttonColoursOf = (theme: Theme, variant: ButtonVariant): ColourPai
   }
 };
 
-export const avatarColoursOf = (theme: Theme, colour: MemberColour | undefined): ColourPair =>
-  colour ? { background: theme.member[colour].solid, text: theme.member[colour].onSolid } : neutralColoursOf(theme);
+const paletteOf = (theme: Theme, colour: MemberColour | undefined): MemberPalette | undefined =>
+  colour ? theme.member[colour] : undefined;
+
+export const avatarColoursOf = (theme: Theme, colour: MemberColour | undefined): ColourPair => {
+  const palette = paletteOf(theme, colour);
+  return palette ? { background: palette.solid, text: palette.onSolid } : neutralColoursOf(theme);
+};
 
 export const meterColourOf = (theme: Theme, colour: MemberColour | undefined): string =>
-  colour ? theme.member[colour].solid : theme.colours.muted;
+  paletteOf(theme, colour)?.solid ?? theme.colours.muted;
 
 export type ChipTone = "neutral" | "highlight" | MemberColour;
 
