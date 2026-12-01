@@ -1,6 +1,6 @@
 import Svg, { Path, Rect } from "react-native-svg";
 import { useTheme } from "./ThemeProvider";
-import { borderWidths, sizes } from "./tokens";
+import { sizes } from "./tokens";
 
 export const ICON_NAMES = ["agenda", "toTalkAbout", "schedule", "importantDates"] as const;
 export type IconName = (typeof ICON_NAMES)[number];
@@ -15,7 +15,7 @@ const SHAPES: Readonly<Record<IconName, { readonly path: string; readonly frame?
 export const Icon = ({ name }: { readonly name: IconName }) => {
   const { colours } = useTheme();
   const { path, frame } = SHAPES[name];
-  const stroke = { fill: "none", stroke: colours.ink, strokeWidth: borderWidths.thick, strokeLinecap: "round" } as const;
+  const stroke = { fill: "none", stroke: colours.ink, strokeWidth: sizes.iconStroke, strokeLinecap: "round" } as const;
   return (
     <Svg testID={`icon-${name}`} width={sizes.icon} height={sizes.icon} viewBox="0 0 24 24">
       {frame && <Rect x={3} y={5} width={18} height={16} rx={3} {...stroke} />}
