@@ -57,6 +57,49 @@ const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
   );
 };
 
+const TopicEditor = (props: {
+  readonly topic: TopicView;
+  readonly you: MemberId;
+  readonly inbox: TopicInboxState;
+  readonly onDone: () => void;
+}) => {
+  const { topic, inbox } = props;
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState({ text: topic.text, isPrivate: topic.private });
+
+  const save = async () => {
+    if (await inbox.edit(topic, editing.text, editing.isPrivate)) props.onDone();
+  };
+  return (
+    <View style={styles.row}>
+      <TextInput
+        accessibilityLabel={t("topics.editTopic")}
+        style={ui.input}
+        value={editing.text}
+        onChangeText={(text) => setEditing({ ...editing, text })}
+        maxLength={MAX_TOPIC_LENGTH}
+        autoFocus
+      />
+      {canChangePrivacy(topic, props.you) && (
+        <PrivateSwitch
+          label={t("topics.private")}
+          value={editing.isPrivate}
+          onValueChange={(isPrivate) => setEditing({ ...editing, isPrivate })}
+        />
+      )}
+      <View style={styles.actions}>
+        <RowButton label={t("topics.save")} accessibilityLabel={t("topics.save")} disabled={inbox.busy} onPress={save} />
+        <RowButton
+          label={t("topics.cancel")}
+          accessibilityLabel={t("topics.cancel")}
+          disabled={inbox.busy}
+          onPress={props.onDone}
+        />
+      </View>
+    </View>
+  );
+};
+
 const TopicRow = (props: {
   readonly topic: TopicView;
   readonly you: MemberId;
@@ -66,47 +109,10 @@ const TopicRow = (props: {
 }) => {
   const { topic, inbox } = props;
   const { t } = useTranslation();
-  const [editing, setEditing] = useState<{ text: string; isPrivate: boolean }>();
+  const [editing, setEditing] = useState(false);
   const named = { topic: topic.text };
 
-  if (editing) {
-    const save = async () => {
-      if (await inbox.edit(topic, editing.text, editing.isPrivate)) setEditing(undefined);
-    };
-    return (
-      <View style={styles.row}>
-        <TextInput
-          accessibilityLabel={t("topics.editTopic")}
-          style={ui.input}
-          value={editing.text}
-          onChangeText={(text) => setEditing({ ...editing, text })}
-          maxLength={MAX_TOPIC_LENGTH}
-          autoFocus
-        />
-        {canChangePrivacy(topic, props.you) && (
-          <PrivateSwitch
-            label={t("topics.private")}
-            value={editing.isPrivate}
-            onValueChange={(isPrivate) => setEditing({ ...editing, isPrivate })}
-          />
-        )}
-        <View style={styles.actions}>
-          <RowButton
-            label={t("topics.save")}
-            accessibilityLabel={t("topics.save")}
-            disabled={inbox.busy}
-            onPress={save}
-          />
-          <RowButton
-            label={t("topics.cancel")}
-            accessibilityLabel={t("topics.cancel")}
-            disabled={inbox.busy}
-            onPress={() => setEditing(undefined)}
-          />
-        </View>
-      </View>
-    );
-  }
+  if (editing) return <TopicEditor topic={topic} you={props.you} inbox={inbox} onDone={() => setEditing(false)} />;
 
   return (
     <View style={styles.row}>
@@ -135,7 +141,7 @@ const TopicRow = (props: {
           label={t("topics.edit")}
           accessibilityLabel={t("topics.editLabel", named)}
           disabled={inbox.busy}
-          onPress={() => setEditing({ text: topic.text, isPrivate: topic.private })}
+          onPress={() => setEditing(true)}
         />
         <RowButton
           label={t("topics.remove")}
