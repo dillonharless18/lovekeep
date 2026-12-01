@@ -5,7 +5,15 @@ import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type Noti
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 
-export const Screen = ({ children, ref }: { readonly children: ReactNode; readonly ref?: Ref<ScrollViewInstance> }) => {
+export const Screen = ({
+  children,
+  footer,
+  ref,
+}: {
+  readonly children: ReactNode;
+  readonly footer?: ReactNode;
+  readonly ref?: Ref<ScrollViewInstance>;
+}) => {
   const { colours } = useTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.ground }}>
@@ -16,6 +24,7 @@ export const Screen = ({ children, ref }: { readonly children: ReactNode; readon
       >
         {children}
       </ScrollView>
+      {footer && <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxl }}>{footer}</View>}
     </SafeAreaView>
   );
 };

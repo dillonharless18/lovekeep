@@ -21,6 +21,12 @@ beforeAll(async () => {
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
 
+const hostTypesAround = (element: ReturnType<typeof screen.getByText>) => {
+  const types: string[] = [];
+  for (let node = element.parent; node; node = node.parent) if (typeof node.type === "string") types.push(node.type);
+  return types;
+};
+
 const pressLog = () => {
   const presses: string[] = [];
   return { presses, record: (name: string) => () => presses.push(name) };
@@ -116,6 +122,20 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
     );
 
     expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
+  });
+
+  it("keeps a screen's footer on the ground, outside the scrolling content", async () => {
+    await renderIn(
+      scheme,
+      <Screen footer={<Button label="Stop and upload" onPress={() => {}} />}>
+        <Text>This meeting&apos;s agenda</Text>
+      </Screen>,
+    );
+
+    const stop = screen.getByRole("button", { name: "Stop and upload" });
+    expect(hostTypesAround(screen.getByText("This meeting's agenda"))).toContain("RCTScrollView");
+    expect(hostTypesAround(stop)).not.toContain("RCTScrollView");
+    expect(backgroundsAround(stop)).toEqual([colours.ground]);
   });
 });
 
