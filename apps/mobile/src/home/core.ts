@@ -5,6 +5,7 @@ import {
   type AgendaMeeting,
   type AgendaView,
   type HouseholdView,
+  type ImportantDateKind,
   type Language,
   type MeetingErrors,
   type MeetingId,
@@ -75,7 +76,7 @@ export type NextMeetingCard = {
   readonly when: NextMeetingWhen;
   readonly startsAt?: string;
   readonly topicCounts: readonly MemberTopicCount[];
-  readonly importantDateSoon?: string;
+  readonly importantDateSoon?: ImportantDateKind;
 };
 
 const calendarDaysBetween = (from: Date, to: Date, timeZone: TimeZone) =>
@@ -113,7 +114,7 @@ export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, no
       tone: memberColourOf(household, member.id) ?? "neutral",
       count: topics.filter(({ author }) => author === member.id).length,
     })),
-    importantDateSoon: soonest?.importantDate.title,
+    importantDateSoon: soonest?.importantDate.kind,
   };
 };
 

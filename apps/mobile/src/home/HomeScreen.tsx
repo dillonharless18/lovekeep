@@ -69,7 +69,10 @@ const NextMeetingDetails = ({ card }: { readonly card: NextMeetingCard }) => {
           <Chip key={memberId} tone={tone} label={t("home.topicsFrom", { count, name })} />
         ))}
         {card.importantDateSoon && (
-          <Chip tone="highlight" label={t("home.importantDateSoon", { title: card.importantDateSoon })} />
+          <Chip
+            tone="highlight"
+            label={t("home.importantDateSoon", { kind: t(`importantDates.kinds.${card.importantDateSoon}`) })}
+          />
         )}
       </Row>
     </>

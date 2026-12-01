@@ -246,7 +246,7 @@ describe("a returning user", () => {
 
     expect(await screen.findByText("2 from Alex")).toBeOnTheScreen();
     expect(screen.getByText("0 from Sam")).toBeOnTheScreen();
-    expect(screen.getByText("Mum soon")).toBeOnTheScreen();
+    expect(screen.getByText("Birthday soon")).toBeOnTheScreen();
     expect(screen.getByText("No meeting scheduled yet")).toBeOnTheScreen();
   });
 

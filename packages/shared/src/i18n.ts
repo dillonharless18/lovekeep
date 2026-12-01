@@ -82,7 +82,7 @@ export const translations = {
       meetingUnderWay: "Meeting under way",
       noMeetingScheduled: "No meeting scheduled yet",
       topicsFrom: "{{count}} from {{name}}",
-      importantDateSoon: "{{title}} soon",
+      importantDateSoon: "{{kind}} soon",
     },
     schedule: {
       title: "Meeting schedule",

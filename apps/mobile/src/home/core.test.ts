@@ -96,9 +96,9 @@ describe("nextMeetingCard", () => {
     author,
   });
 
-  const importantDate = (n: number, title: string): ImportantDateView => ({
+  const importantDate = (n: number, kind: "birthday" | "anniversary", title: string): ImportantDateView => ({
     id: ImportantDateId.parse(`2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6${n}`),
-    kind: "birthday",
+    kind,
     title,
     month: 12,
     day: 14,
@@ -155,20 +155,20 @@ describe("nextMeetingCard", () => {
     expect(nextMeetingCard(unscheduled, household, mondayMorning).startsAt).toBeUndefined();
   });
 
-  it("names the soonest Important date coming up, and none when nothing is", () => {
+  it("names the kind of the soonest Important date coming up, and none when nothing is", () => {
     const comingUp = agendaWith({
       sections: [
         {
           kind: "important-dates",
           importantDates: [
-            { importantDate: importantDate(1, "Mum's birthday"), on: "2026-12-14" },
-            { importantDate: importantDate(2, "Jo's birthday"), on: "2026-12-02" },
+            { importantDate: importantDate(1, "birthday", "Mum"), on: "2026-12-14" },
+            { importantDate: importantDate(2, "anniversary", "Wedding"), on: "2026-12-02" },
           ],
         },
       ],
     });
 
-    expect(nextMeetingCard(comingUp, household, mondayMorning).importantDateSoon).toBe("Jo's birthday");
+    expect(nextMeetingCard(comingUp, household, mondayMorning).importantDateSoon).toBe("anniversary");
     expect(nextMeetingCard(agendaWith({}), household, mondayMorning).importantDateSoon).toBeUndefined();
   });
 });
