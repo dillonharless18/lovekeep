@@ -1,19 +1,27 @@
 import { getLocales } from "expo-localization";
+import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { AppRoot } from "../AppRoot";
 import { deps } from "../composition";
 import { initI18n } from "../i18n";
-import { useKinFonts } from "../ui/fonts";
+import { useFontsSettled } from "../ui/fonts";
+
+SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
-  const fontsSettled = useKinFonts();
+  const fontsSettled = useFontsSettled();
+  const ready = i18nReady && fontsSettled;
 
   useEffect(() => {
     initI18n(getLocales()[0]?.languageCode).then(() => setI18nReady(true));
   }, []);
 
-  if (!i18nReady || !fontsSettled) return null;
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  if (!ready) return null;
 
   return <AppRoot deps={deps} />;
 }

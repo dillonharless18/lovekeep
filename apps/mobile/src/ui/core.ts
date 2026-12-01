@@ -6,7 +6,9 @@ export const memberColourOf = (household: HouseholdView, memberId: MemberId): Me
   return position === -1 ? undefined : MEMBER_COLOURS[position % MEMBER_COLOURS.length];
 };
 
-export const themeFor = (appearance: string | null | undefined): Theme =>
+export type SystemAppearance = "light" | "dark" | "unspecified" | null | undefined;
+
+export const themeFor = (appearance: SystemAppearance): Theme =>
   appearance === "dark" ? themes.dark : themes.light;
 
 type MemberToken = `${MemberColour}.${keyof MemberPalette}`;
@@ -55,25 +57,28 @@ export const contrastShortfalls = <Token extends string>(
 const TEXT = 4.5;
 const NON_TEXT = 3;
 
-const textOn = (foreground: ThemeToken, backgrounds: readonly ThemeToken[]) =>
-  backgrounds.map((background) => ({ foreground, background, minimum: TEXT }));
-
-const memberPairs = (colour: MemberColour): readonly ContrastPair<ThemeToken>[] => [
-  { foreground: `${colour}.onSolid`, background: `${colour}.solid`, minimum: TEXT },
-  { foreground: `${colour}.onTint`, background: `${colour}.tint`, minimum: TEXT },
-  { foreground: `${colour}.solid`, background: "surface", minimum: NON_TEXT },
-  { foreground: `${colour}.solid`, background: "ground", minimum: NON_TEXT },
+const SURFACES: readonly ColourToken[] = ["ground", "surface", "fill", "highlight", "dangerTint"];
+const TEXT_ON_SURFACES: readonly ThemeToken[] = ["ink", "muted", "danger"];
+const CONTROLS_ON_SURFACES: readonly ThemeToken[] = [
+  "outline",
+  "primary",
+  ...MEMBER_COLOURS.map((colour) => `${colour}.solid` as const),
 ];
 
+const onEverySurface = (foregrounds: readonly ThemeToken[], minimum: number) =>
+  foregrounds.flatMap((foreground) => SURFACES.map((background) => ({ foreground, background, minimum })));
+
+const textOnItsFill = (foreground: ThemeToken, background: ThemeToken) => ({ foreground, background, minimum: TEXT });
+
 export const CONTRAST_PAIRS: readonly ContrastPair<ThemeToken>[] = [
-  ...textOn("ink", ["ground", "surface", "fill", "highlight", "dangerTint"]),
-  ...textOn("muted", ["ground", "surface", "fill"]),
-  ...textOn("onHighlight", ["highlight", "surface"]),
-  ...textOn("onPrimary", ["primary"]),
-  ...textOn("onDestructive", ["destructive"]),
-  ...textOn("danger", ["ground", "surface", "dangerTint"]),
-  { foreground: "outline", background: "surface", minimum: NON_TEXT },
-  { foreground: "outline", background: "ground", minimum: NON_TEXT },
-  { foreground: "primary", background: "ground", minimum: NON_TEXT },
-  ...MEMBER_COLOURS.flatMap(memberPairs),
+  ...onEverySurface(TEXT_ON_SURFACES, TEXT),
+  ...onEverySurface(CONTROLS_ON_SURFACES, NON_TEXT),
+  textOnItsFill("onPrimary", "primary"),
+  textOnItsFill("onDestructive", "destructive"),
+  textOnItsFill("onHighlight", "highlight"),
+  textOnItsFill("onHighlight", "surface"),
+  ...MEMBER_COLOURS.flatMap((colour) => [
+    textOnItsFill(`${colour}.onSolid`, `${colour}.solid`),
+    textOnItsFill(`${colour}.onTint`, `${colour}.tint`),
+  ]),
 ];

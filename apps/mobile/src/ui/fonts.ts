@@ -14,7 +14,7 @@ const FONT_FILES = {
   [fonts.bodySemiBold]: DMSans_600SemiBold,
 };
 
-export const useKinFonts = (): boolean => {
+export const useFontsSettled = (): boolean => {
   const [loaded, error] = useFonts(FONT_FILES);
   return loaded || error !== null;
 };

@@ -86,6 +86,12 @@ describe.each(["light", "dark"] as const)("the %s theme", (scheme) => {
     }
   });
 
+  it("flattens every colour token and every Member colour part for the contrast check", () => {
+    const memberParts = ["solid", "onSolid", "tint", "onTint"].flatMap((part) => [`coral.${part}`, `teal.${part}`]);
+
+    expect(Object.keys(flatColoursOf(theme)).sort()).toEqual([...COLOUR_TOKENS, ...memberParts].sort());
+  });
+
   it("meets WCAG 2.1 AA contrast for every text and control pair", () => {
     expect(contrastShortfalls(flatColoursOf(theme), CONTRAST_PAIRS)).toEqual([]);
   });
