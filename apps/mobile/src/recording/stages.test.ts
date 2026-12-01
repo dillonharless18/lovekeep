@@ -2,12 +2,13 @@ import { MeetingId, type MeetingView } from "@kin/shared";
 import {
   afterStartChecked,
   afterStartOnceLeft,
-  afterStopFailed,
   followsOutsideLinks,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
   stageAfterRecorderFailed,
+  stageAfterRecorderStarted,
+  stageAfterStopFailed,
   stageAfterUpload,
 } from "./stages";
 
@@ -51,6 +52,21 @@ describe("stageAfterRecorderFailed", () => {
   it("says whether the microphone was refused or the phone couldn't record", () => {
     expect(stageAfterRecorderFailed("microphone-denied")).toEqual({ kind: "ready", notice: "record.microphoneDenied" });
     expect(stageAfterRecorderFailed("unavailable")).toEqual({ kind: "ready", notice: "record.cantRecord" });
+  });
+});
+
+describe("stageAfterRecorderStarted", () => {
+  const now = new Date("2026-11-21T15:00:00.000Z");
+
+  it("records from now once the recorder starts", () => {
+    expect(stageAfterRecorderStarted({ ok: true, value: undefined }, now)).toEqual({ kind: "recording", startedAt: now });
+  });
+
+  it("goes back to ready, saying why, when the recorder can't start", () => {
+    expect(stageAfterRecorderStarted({ ok: false, error: "microphone-denied" }, now)).toEqual({
+      kind: "ready",
+      notice: "record.microphoneDenied",
+    });
   });
 });
 
@@ -120,13 +136,10 @@ describe("afterStartOnceLeft", () => {
   });
 });
 
-describe("afterStopFailed", () => {
-  it("clears what a failed stop left, and says so only while the screen is still there", () => {
-    expect(afterStopFailed("unavailable", "on-screen")).toEqual({
-      clearLeftovers: true,
-      show: { kind: "ready", notice: "record.cantRecord" },
-    });
-    expect(afterStopFailed("unavailable", "left")).toEqual({ clearLeftovers: true, show: undefined });
+describe("stageAfterStopFailed", () => {
+  it("says a stop failed only while the screen is still there", () => {
+    expect(stageAfterStopFailed("unavailable", "on-screen")).toEqual({ kind: "ready", notice: "record.cantRecord" });
+    expect(stageAfterStopFailed("unavailable", "left")).toBeUndefined();
   });
 });
 

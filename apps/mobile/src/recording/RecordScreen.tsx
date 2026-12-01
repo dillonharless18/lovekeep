@@ -31,11 +31,11 @@ import type { AudioRecorder } from "./ports";
 import {
   afterStartChecked,
   afterStartOnceLeft,
-  afterStopFailed,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
-  stageAfterRecorderFailed,
+  stageAfterRecorderStarted,
+  stageAfterStopFailed,
   stageAfterUpload,
   type FinishedStage,
   type OpenedStage,
@@ -151,10 +151,12 @@ const AgendaWhileRecording = () => {
   );
 };
 
+const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
+
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage) => {
   switch (leavingTheRecorder(stage)) {
     case "stop-and-discard":
-      recorder.stop().then(() => recorder.clearLeftovers());
+      stopAndDiscard(recorder);
       return;
     case "discard-held":
       if (stage.kind === "finished" && stage.held) recorder.discard(stage.held);
@@ -164,6 +166,49 @@ const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage) => {
     case "nothing-held":
       return;
   }
+};
+
+type StartableStage = Extract<RecorderStage, { kind: "ready" | "starting" }>;
+
+const ReadyView = ({
+  stage,
+  recordingMember,
+  message,
+  onStart,
+}: {
+  readonly stage: StartableStage;
+  readonly recordingMember: string;
+  readonly message: (key: RecorderNotice) => string;
+  readonly onStart: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Text>{t("record.ready", { name: recordingMember })}</Text>
+      <Button label={t("record.start")} onPress={onStart} disabled={stage.kind === "starting"} />
+      {stage.kind === "ready" && stage.notice && <Notice tone="error" message={message(stage.notice)} />}
+    </>
+  );
+};
+
+const RecordingView = ({
+  startedAt,
+  recorder,
+  meterColour,
+}: {
+  readonly startedAt: Date;
+  readonly recorder: AudioRecorder;
+  readonly meterColour: MemberColour | undefined;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <RecorderState label={t("record.recording")} meter={<LevelMeter recorder={recorder} colour={meterColour} />}>
+        <Elapsed startedAt={startedAt} />
+      </RecorderState>
+      <AgendaWhileRecording />
+    </>
+  );
 };
 
 const OpenedView = ({
@@ -225,6 +270,87 @@ const FinishedView = ({
   );
 };
 
+type RecorderActions = {
+  readonly onOpen: () => void;
+  readonly onGiveConsent: () => void;
+  readonly onStart: () => void;
+  readonly onStop: (startedAt: Date) => void;
+  readonly onRetryUpload: (recording: Recording) => void;
+  readonly onDiscard: (recording: Recording) => void;
+};
+
+const RecorderStageView = ({
+  stage,
+  recorder,
+  recordingMember,
+  meterColour,
+  actions,
+}: {
+  readonly stage: RecorderStage;
+  readonly recorder: AudioRecorder;
+  readonly recordingMember: string;
+  readonly meterColour: MemberColour | undefined;
+  readonly actions: RecorderActions;
+}) => {
+  const { t } = useTranslation();
+  const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
+  const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
+
+  switch (stage.kind) {
+    case "opening":
+      return <Layout>{null}</Layout>;
+    case "opened":
+      return (
+        <Layout>
+          <OpenedView opening={stage.opening} onGiveConsent={actions.onGiveConsent} onRetry={actions.onOpen} />
+          {backHome}
+        </Layout>
+      );
+    case "ready":
+    case "starting":
+      return (
+        <Layout>
+          <ReadyView stage={stage} recordingMember={recordingMember} message={message} onStart={actions.onStart} />
+          {backHome}
+        </Layout>
+      );
+    case "recording":
+    case "stopping":
+      return (
+        <Layout
+          footer={
+            <Button
+              label={t("record.stop")}
+              onPress={() => actions.onStop(stage.startedAt)}
+              disabled={stage.kind === "stopping"}
+            />
+          }
+        >
+          <RecordingView startedAt={stage.startedAt} recorder={recorder} meterColour={meterColour} />
+        </Layout>
+      );
+    case "uploading":
+      return (
+        <Layout>
+          <Text>{t("record.uploading")}</Text>
+        </Layout>
+      );
+    case "finished":
+      return (
+        <Layout>
+          <FinishedView
+            stage={stage}
+            message={message(uploadEndMessage(stage.end))}
+            onGiveConsent={actions.onGiveConsent}
+            onRetryUpload={actions.onRetryUpload}
+            onDiscard={actions.onDiscard}
+          />
+          {backHome}
+        </Layout>
+      );
+  }
+};
+
 export const RecordScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
@@ -278,8 +404,6 @@ export const RecordScreen = () => {
       </Layout>
     );
   }
-  if (stage.kind === "opening") return <Layout>{null}</Layout>;
-
   const upload = async (recording: Recording) => {
     setStage({ kind: "uploading", recording });
     const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder }, meeting, recording);
@@ -302,19 +426,19 @@ export const RecordScreen = () => {
     if (checked.kind === "show") return setStage(checked.stage);
     const started = await recorder.start();
     if (left.current) {
-      if (afterStartOnceLeft(started) === "stop-and-discard") await recorder.stop().then(() => recorder.clearLeftovers());
+      if (afterStartOnceLeft(started) === "stop-and-discard") await stopAndDiscard(recorder);
       return;
     }
-    setStage(started.ok ? { kind: "recording", startedAt: clock.now() } : stageAfterRecorderFailed(started.error));
+    setStage(stageAfterRecorderStarted(started, clock.now()));
   };
 
   const stop = async (startedAt: Date) => {
     setStage({ kind: "stopping", startedAt });
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
-    const failed = afterStopFailed(stopped.error, left.current ? "left" : "on-screen");
-    if (failed.clearLeftovers) await recorder.clearLeftovers();
-    if (failed.show) setStage(failed.show);
+    const failed = stageAfterStopFailed(stopped.error, left.current ? "left" : "on-screen");
+    await recorder.clearLeftovers();
+    if (failed) setStage(failed);
   };
 
   const discard = async (recording: Recording) => {
@@ -322,68 +446,20 @@ export const RecordScreen = () => {
     setStage({ kind: "ready" });
   };
 
-  const meterColour = you && memberColourOf(household, you);
-  const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
-  const giveConsent = () => openConsent(meeting);
-  const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
-
-  switch (stage.kind) {
-    case "opened":
-      return (
-        <Layout>
-          <OpenedView opening={stage.opening} onGiveConsent={giveConsent} onRetry={open} />
-          {backHome}
-        </Layout>
-      );
-    case "ready":
-    case "starting":
-      return (
-        <Layout>
-          <Text>{t("record.ready", { name: recordingMember })}</Text>
-          <Button label={t("record.start")} onPress={start} disabled={stage.kind === "starting"} />
-          {stage.kind === "ready" && stage.notice && <Notice tone="error" message={message(stage.notice)} />}
-          {backHome}
-        </Layout>
-      );
-    case "recording":
-    case "stopping":
-      return (
-        <Layout
-          footer={
-            <Button
-              label={t("record.stop")}
-              onPress={() => stop(stage.startedAt)}
-              disabled={stage.kind === "stopping"}
-            />
-          }
-        >
-          <RecorderState
-            label={t("record.recording")}
-            meter={<LevelMeter recorder={recorder} colour={meterColour} />}
-          >
-            <Elapsed startedAt={stage.startedAt} />
-          </RecorderState>
-          <AgendaWhileRecording />
-        </Layout>
-      );
-    case "uploading":
-      return (
-        <Layout>
-          <Text>{t("record.uploading")}</Text>
-        </Layout>
-      );
-    case "finished":
-      return (
-        <Layout>
-          <FinishedView
-            stage={stage}
-            message={message(uploadEndMessage(stage.end))}
-            onGiveConsent={giveConsent}
-            onRetryUpload={upload}
-            onDiscard={discard}
-          />
-          {backHome}
-        </Layout>
-      );
-  }
+  return (
+    <RecorderStageView
+      stage={stage}
+      recorder={recorder}
+      recordingMember={recordingMember}
+      meterColour={you && memberColourOf(household, you)}
+      actions={{
+        onOpen: open,
+        onGiveConsent: () => openConsent(meeting),
+        onStart: start,
+        onStop: stop,
+        onRetryUpload: upload,
+        onDiscard: discard,
+      }}
+    />
+  );
 };

@@ -25,8 +25,7 @@ export const speechRecording: RecordingOptions = {
   web: { mimeType: "audio/webm", bitsPerSecond: SPEECH_BITS_PER_SECOND },
 };
 
-// expo-audio writes each recording into <directory>/ExpoAudio on iOS and <directory>/Audio on Android.
-const RECORDING_DIRECTORIES = ["ExpoAudio", "Audio"];
+const EXPO_AUDIO_RECORDING_DIRECTORY = { ios: "ExpoAudio", android: "Audio" } as const;
 
 const removeQuietly = (entry: File | Directory) => {
   try {
@@ -37,7 +36,7 @@ const removeQuietly = (entry: File | Directory) => {
 };
 
 export const clearRecordingLeftovers = async () => {
-  for (const name of RECORDING_DIRECTORIES) removeQuietly(new Directory(Paths.cache, name));
+  for (const name of Object.values(EXPO_AUDIO_RECORDING_DIRECTORY)) removeQuietly(new Directory(Paths.cache, name));
 };
 
 export const useExpoAudioRecorder = (): AudioRecorder => {

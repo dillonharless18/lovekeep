@@ -1,8 +1,10 @@
-import type { AudioStore, MeetingAudio } from "../audio/ports";
+import type { AudioStore, MeetingAudio, ReadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
+import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
-import { err, type MeetingAnalysis, type Result } from "@kin/shared";
+import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
+import type { Meeting } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { ReminderSchedule } from "../reminders/shell";
 import type { SummariesRepository } from "../summaries/ports";
@@ -16,7 +18,7 @@ import {
   type ProcessingFailure,
   type SummaryItemIds,
 } from "./core";
-import type { MeetingAnalyzer, Transcriber } from "./ports";
+import type { AnalyzedMember, MeetingAnalyzer, Transcriber } from "./ports";
 
 export type ProcessingDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findById">;
@@ -29,6 +31,8 @@ export type ProcessingDeps = {
   readonly idGenerator: Pick<IdGenerator, "newDecisionId" | "newActionItemId" | "newMemoryId">;
   readonly clock: Clock;
 };
+
+type TranscriptAndAnalysis = { readonly transcript: Transcript; readonly analysis: MeetingAnalysis };
 
 export const makeProcessing = (deps: ProcessingDeps) => {
   const {
@@ -60,6 +64,31 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     return reminders.scheduleForHousehold(household, summaryReadyReminder({ household, meetingId: audio.meetingId, now }));
   };
 
+  const transcribeAndAnalyze = async (
+    audio: ReadSlot,
+    household: Household,
+    members: readonly AnalyzedMember[],
+  ): Promise<Result<TranscriptAndAnalysis, "transcription-failed" | "analysis-failed">> => {
+    const { language } = household;
+    const transcribed = await transcriber.transcribe({ audio, language });
+    if (!transcribed.ok) return transcribed;
+    const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language });
+    return analyzed.ok ? ok({ transcript: transcribed.value, analysis: analyzed.value }) : analyzed;
+  };
+
+  const finishWithSummary = async (
+    audio: MeetingAudio,
+    meeting: Meeting,
+    household: Household,
+    { transcript, analysis }: TranscriptAndAnalysis,
+    now: Date,
+  ) => {
+    await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
+    await audioStore.delete(audio);
+    const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
+    if (summarized.ok) await notifySummaryReady(audio, now);
+  };
+
   const processMeeting: JobRunner = async (job) => {
     const now = clock.now();
     const start = decideProcessingStart({
@@ -76,19 +105,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     const check = checkAudio(await audioStore.readSlotFor(audio, start.audioVersion, start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, check.failure);
 
-    const { language } = household;
-    const transcribed = await transcriber.transcribe({ audio: check.audio, language });
-    if (!transcribed.ok) return endInFailure(audio, processingFailure(transcribed.error));
-    const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language });
-    if (!analyzed.ok) return endInFailure(audio, processingFailure(analyzed.error));
-
-    const { value: transcript } = transcribed;
-    const { value: analysis } = analyzed;
-    await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
-    await audioStore.delete(audio);
-    const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
-    if (!summarized.ok) return;
-    await notifySummaryReady(audio, now);
+    const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);
+    if (!transcriptAndAnalysis.ok) return endInFailure(audio, processingFailure(transcriptAndAnalysis.error));
+    await finishWithSummary(audio, meeting, household, transcriptAndAnalysis.value, now);
   };
 
   return { processMeeting };

@@ -6,6 +6,7 @@ import {
   readStoredAudioFunctionConfig,
   STORAGE_CONNECTION_SETTING,
 } from "../composition/config";
+import { madeOnFirstUse } from "../composition/made-on-first-use";
 import { composeRemindersFunction } from "../composition/reminders-function";
 import { composeWorkFunction } from "../composition/work-function";
 import { WORK_QUEUE_NAME } from "../work-queue/storage-queue-work-queue";
@@ -15,33 +16,28 @@ const DAILY_AT_HALF_PAST_THREE_UTC = "0 30 3 * * *";
 
 assertFunctionsEnvironment(process.env);
 
-let dispatch: ReturnType<typeof composeRemindersFunction> | undefined;
-const remindersDispatch = () => (dispatch ??= composeRemindersFunction(readRemindersFunctionConfig(process.env)));
-
-let audioSweep: ReturnType<typeof composeAudioSweepFunction> | undefined;
-const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
-
-let work: ReturnType<typeof composeWorkFunction> | undefined;
-const workFunction = () => (work ??= composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
+const reminders = madeOnFirstUse(() => composeRemindersFunction(readRemindersFunctionConfig(process.env)));
+const audioSweep = madeOnFirstUse(() => composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
+const work = madeOnFirstUse(() => composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
 
 app.hook.appTerminate(async () => {
-  await dispatch?.terminate();
-  await audioSweep?.close();
-  await work?.close();
+  await reminders.ifMade((dispatch) => dispatch.terminate());
+  await audioSweep.ifMade((sweep) => sweep.close());
+  await work.ifMade((queued) => queued.close());
 });
 
 app.timer("reminders", {
   schedule: EVERY_MINUTE,
-  handler: () => remindersDispatch().run(),
+  handler: () => reminders.get().run(),
 });
 
 app.timer("audio-sweep", {
   schedule: DAILY_AT_HALF_PAST_THREE_UTC,
-  handler: () => audioSweepFunction().run(),
+  handler: () => audioSweep.get().run(),
 });
 
 app.storageQueue("work", {
   queueName: WORK_QUEUE_NAME,
   connection: STORAGE_CONNECTION_SETTING,
-  handler: (message: unknown) => workFunction().handle(message),
+  handler: (message: unknown) => work.get().handle(message),
 });

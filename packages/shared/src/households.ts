@@ -25,7 +25,6 @@ export const MemberView = z.object({
 });
 export type MemberView = z.infer<typeof MemberView>;
 
-// The cap bounds one request's input; what the API sends back isn't capped.
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 10;
 
