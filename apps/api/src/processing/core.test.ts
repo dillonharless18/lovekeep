@@ -1,10 +1,25 @@
-import { ActionItemId, DecisionId, MAX_AUDIO_BYTES, MemberId, MemoryId, type MeetingAnalysis } from "@kin/shared";
+import {
+  ActionItemId,
+  DecisionId,
+  MAX_AUDIO_BYTES,
+  MemberId,
+  MemoryId,
+  translations,
+  type MeetingAnalysis,
+} from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Meeting } from "../meetings/core";
 import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
-import { AUDIO_READ_LIFETIME_MS, checkAudio, decideProcessingStart, processingFailure, summaryOf } from "./core";
+import {
+  AUDIO_READ_LIFETIME_MS,
+  checkAudio,
+  decideProcessingStart,
+  processingFailure,
+  summaryOf,
+  summaryReadyReminder,
+} from "./core";
 
 const now = new Date("2026-11-20T18:00:00.000Z");
 
@@ -119,6 +134,18 @@ describe("summaryOf", () => {
         { id: "00000000-0000-4000-8000-000000000004", text: "Find a babysitter", owner: null, dueOn: null },
       ],
       memories: [{ id: "00000000-0000-4000-8000-000000000005", text: "Wants to visit Asheville", kind: "intention" }],
+    });
+  });
+});
+
+describe("summaryReadyReminder", () => {
+  it("is due now, once per Meeting, and says only that the Summary is ready, in the Household's language", () => {
+    const strings = translations[alexAndSam.language].notifications;
+
+    expect(summaryReadyReminder({ household: alexAndSam, meetingId: firstMeetingId, now })).toEqual({
+      key: `summary-ready:${firstMeetingId}`,
+      dueAt: now,
+      notification: { title: strings.summaryReadyTitle, body: strings.summaryReadyBody },
     });
   });
 });

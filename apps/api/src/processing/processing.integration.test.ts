@@ -9,10 +9,12 @@ import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
+import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { useAzurite } from "../testing/azurite";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
-import { alexAndSam, alexIdentity as alex, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { processMeetingJob } from "../testing/meetings";
 import { storeHouseholds } from "../testing/postgres-households";
 import { recording } from "../testing/recording";
@@ -77,6 +79,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
   if (!confirmedVersion) throw new Error("The confirm stored the audio's version");
 
   return {
+    meetingId,
     job: processMeetingJob(alexAndSam.id, meetingId),
     audioStorage,
     householdsRepository,
@@ -96,7 +99,10 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     transcriber.answers(alexAndSam.language, transcript);
     const meetingAnalyzer = makeFakeMeetingAnalyzer();
     meetingAnalyzer.answers(alexAndSam.language, analysis);
-    const processing = makeProcessing({ ...test, transcriber, meetingAnalyzer, idGenerator: makeCryptoIdGenerator(), clock: systemClock });
+    const remindersRepository = makePostgresRemindersRepository(db);
+    const idGenerator = makeCryptoIdGenerator();
+    const reminders = makeReminderSchedule({ remindersRepository, idGenerator });
+    const processing = makeProcessing({ ...test, transcriber, meetingAnalyzer, reminders, idGenerator, clock: systemClock });
 
     await processing.processMeeting(test.job);
     const summarized = await test.summary();
@@ -111,6 +117,9 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     expect(await test.summary()).toEqual(summarized);
     expect((await test.meeting())?.status).toBe("summarized");
     expect(await test.audio()).toBeUndefined();
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([
+      expect.objectContaining({ key: `summary-ready:${test.meetingId}`, memberIds: [alexId, samId] }),
+    ]);
   });
 
   it("fails the Meeting in the work Function, keeping its audio, while transcription isn't available", async () => {

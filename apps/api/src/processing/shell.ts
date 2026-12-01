@@ -4,6 +4,7 @@ import type { HouseholdsRepository } from "../households/ports";
 import type { MeetingAnalysis } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
 import type { MeetingsRepository } from "../meetings/ports";
+import type { ReminderSchedule } from "../reminders/shell";
 import type { SummariesRepository } from "../summaries/ports";
 import type { JobRunner } from "../work-queue/ports";
 import {
@@ -11,6 +12,7 @@ import {
   decideProcessingStart,
   processingFailure,
   summaryOf,
+  summaryReadyReminder,
   type ProcessingFailure,
   type SummaryItemIds,
 } from "./core";
@@ -23,6 +25,7 @@ export type ProcessingDeps = {
   readonly audioStore: AudioStore;
   readonly transcriber: Transcriber;
   readonly meetingAnalyzer: MeetingAnalyzer;
+  readonly reminders: Pick<ReminderSchedule, "scheduleForHousehold">;
   readonly idGenerator: Pick<IdGenerator, "newDecisionId" | "newActionItemId" | "newMemoryId">;
   readonly clock: Clock;
 };
@@ -35,6 +38,7 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     audioStore,
     transcriber,
     meetingAnalyzer,
+    reminders,
     idGenerator,
     clock,
   } = deps;
@@ -76,7 +80,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     const { value: analysis } = analyzed;
     await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
     await audioStore.delete(audio);
-    await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
+    const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
+    if (!summarized.ok) return;
+    await reminders.scheduleForHousehold(household, summaryReadyReminder({ household, meetingId: meeting.id, now }));
   };
 
   return { processMeeting };
