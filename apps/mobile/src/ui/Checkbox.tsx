@@ -1,7 +1,8 @@
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { checkboxColoursOf } from "./colourRoles";
+import { pressableOpacityOf } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, borderWidths, opacities, radii, sizes, spacing, typeScale } from "./tokens";
+import { MIN_TOUCH_TARGET, borderWidths, radii, sizes, spacing, typeScale } from "./tokens";
 
 const TICK_LINE_HEIGHT = sizes.checkbox - 2 * borderWidths.thick;
 
@@ -26,7 +27,7 @@ export const Checkbox = (props: {
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.md,
-        opacity: props.disabled ? opacities.disabled : 1,
+        opacity: pressableOpacityOf({ disabled: props.disabled }),
       }}
     >
       <View

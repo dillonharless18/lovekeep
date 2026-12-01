@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { pressableOpacityOf } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, opacities, radii, sizes, spacing, typeScale } from "./tokens";
+import { MIN_TOUCH_TARGET, radii, sizes, spacing, typeScale } from "./tokens";
 
 export const Tile = (props: { readonly label: string; readonly icon: ReactNode; readonly onPress: () => void }) => {
   const { colours } = useTheme();
@@ -17,7 +18,7 @@ export const Tile = (props: { readonly label: string; readonly icon: ReactNode; 
         borderRadius: radii.tile,
         padding: spacing.lg,
         justifyContent: "space-between",
-        opacity: pressed ? opacities.pressed : 1,
+        opacity: pressableOpacityOf({ pressed }),
       })}
     >
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>

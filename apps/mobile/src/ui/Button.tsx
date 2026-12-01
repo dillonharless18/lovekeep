@@ -1,9 +1,11 @@
+import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 import { buttonColoursOf, type ButtonVariant } from "./colourRoles";
+import { pressableOpacityOf } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale } from "./tokens";
+import { MIN_TOUCH_TARGET, radii, spacing, typeScale } from "./tokens";
 
 type ButtonContent =
   | {
@@ -19,6 +21,11 @@ type ButtonContent =
       readonly context?: undefined;
     };
 
+const spokenNameOf = (content: ButtonContent, t: TFunction): string => {
+  if (content.label === undefined) return content.accessibilityLabel;
+  return content.context ? t("common.labelWithContext", { label: content.label, context: content.context }) : content.label;
+};
+
 export const Button = (
   props: ButtonContent & {
     readonly variant?: ButtonVariant;
@@ -29,16 +36,10 @@ export const Button = (
   const { background, text } = buttonColoursOf(useTheme(), props.variant ?? "primary");
   const { t } = useTranslation();
   const disabled = props.disabled ?? false;
-  const spokenName =
-    props.label === undefined
-      ? props.accessibilityLabel
-      : props.context
-        ? t("common.labelWithContext", { label: props.label, context: props.context })
-        : props.label;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={spokenName}
+      accessibilityLabel={spokenNameOf(props, t)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={props.onPress}
@@ -51,7 +52,7 @@ export const Button = (
         paddingVertical: spacing.md,
         alignItems: "center",
         justifyContent: "center",
-        opacity: disabled ? opacities.disabled : pressed ? opacities.pressed : 1,
+        opacity: pressableOpacityOf({ disabled, pressed }),
       })}
     >
       {props.icon ?? <Text style={[typeScale.bodyStrong, { color: text }]}>{props.label}</Text>}

@@ -1,5 +1,5 @@
 import type { HouseholdView, MemberId } from "@kin/shared";
-import { MEMBER_COLOURS, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
+import { MEMBER_COLOURS, opacities, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
 
 export const memberColourOf = (household: HouseholdView, memberId: MemberId): MemberColour | undefined => {
   const position = household.members.findIndex(({ id }) => id === memberId);
@@ -85,3 +85,8 @@ export const CONTRAST_PAIRS: readonly ContrastPair<ThemeToken>[] = [
     textOn("muted", `${colour}.tint`),
   ]),
 ];
+
+export const pressableOpacityOf = (state: { readonly disabled?: boolean; readonly pressed?: boolean }): number => {
+  if (state.disabled) return opacities.disabled;
+  return state.pressed ? opacities.pressed : 1;
+};

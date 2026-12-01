@@ -7,8 +7,9 @@ import {
   initialOf,
   memberColourOf,
   themeFor,
+  pressableOpacityOf,
 } from "./core";
-import { COLOUR_TOKENS, MEMBER_COLOURS } from "./tokens";
+import { COLOUR_TOKENS, MEMBER_COLOURS, opacities } from "./tokens";
 
 const member = (id: string, name: string, you = false): MemberView => ({
   id: MemberId.parse(id),
@@ -127,5 +128,16 @@ describe("themeFor", () => {
 
   it("uses the dark theme when the system is dark", () => {
     expect(themeFor("dark").scheme).toBe("dark");
+  });
+});
+
+describe("pressableOpacityOf", () => {
+  it.each([
+    ["idle", {}, 1],
+    ["pressed", { pressed: true }, opacities.pressed],
+    ["disabled", { disabled: true }, opacities.disabled],
+    ["disabled, even while pressed", { disabled: true, pressed: true }, opacities.disabled],
+  ])("dims a control that is %s as the design system says", (_, state, opacity) => {
+    expect(pressableOpacityOf(state)).toBe(opacity);
   });
 });
