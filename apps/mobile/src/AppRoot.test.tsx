@@ -250,6 +250,34 @@ describe("a returning user", () => {
     expect(screen.getByText("No meeting scheduled yet")).toBeOnTheScreen();
   });
 
+  it("keeps the newest Agenda on home when an older answer arrives after it", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await api.recordConsent(sessionToken, started.value.id);
+    let releaseFirst = () => {};
+    let answered = 0;
+    const firstAnswerLate: typeof api = {
+      ...api,
+      getAgenda: async (token) => {
+        const answer = await api.getAgenda(token);
+        answered += 1;
+        if (answered === 1) await new Promise<void>((release) => (releaseFirst = release));
+        return answer;
+      },
+    };
+    await renderApp({ api: firstAnswerLate, sessionStore });
+    await screen.findByRole("button", { name: "Start a meeting now" });
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start a meeting now" }));
+    expect(await screen.findByText("1 from Alex")).toBeOnTheScreen();
+    await act(async () => releaseFirst());
+
+    expect(screen.getByText("1 from Alex")).toBeOnTheScreen();
+    expect(screen.queryByText("0 from Alex")).not.toBeOnTheScreen();
+  });
+
   it("without a Household yet goes to setup", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: false });
     await renderApp({ api, sessionStore });
