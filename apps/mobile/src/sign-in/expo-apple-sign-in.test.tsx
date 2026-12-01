@@ -1,10 +1,12 @@
 import { err, ok } from "@kin/shared";
+import { render, screen } from "@testing-library/react-native";
+import { ThemeProvider } from "../ui/ThemeProvider";
 import { expoAppleSignIn } from "./expo-apple-sign-in";
 import type * as InMemorySignInModules from "./in-memory-sign-in-modules";
 
 jest.mock("expo-apple-authentication", () => jest.requireActual("./in-memory-sign-in-modules").apple);
 
-const { standIn } = jest.requireActual<typeof InMemorySignInModules>("./in-memory-sign-in-modules");
+const { apple, standIn } = jest.requireActual<typeof InMemorySignInModules>("./in-memory-sign-in-modules");
 
 const signsInAs = (identityToken: string | null, fullName: { readonly givenName: string | null } | null) =>
   standIn.appleAnswers({ resolves: { identityToken, fullName } });
@@ -38,5 +40,22 @@ describe("expoAppleSignIn, over a stand-in for Apple's native module, which Jest
     standIn.appleAnswers({ rejectsWithCode: code });
 
     expect(await expoAppleSignIn.signIn()).toEqual(err(error));
+  });
+
+  it.each([
+    ["light", "BLACK"],
+    ["dark", "WHITE"],
+  ] as const)("shows Apple's %s-theme button in %s", async (scheme, style) => {
+    const { Button } = expoAppleSignIn;
+    await render(
+      <ThemeProvider scheme={scheme}>
+        <Button onPress={() => {}} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId("apple-sign-in-button")).toHaveProp(
+      "buttonStyle",
+      apple.AppleAuthenticationButtonStyle[style],
+    );
   });
 });

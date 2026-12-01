@@ -6,14 +6,21 @@ import {
   isSuccessResponse,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
-import { StyleSheet } from "react-native";
+import { useTheme } from "../ui/ThemeProvider";
+import type { ThemeScheme } from "../ui/tokens";
 import type { ProviderSignIn } from "./ports";
+import { providerButtonSize } from "./provider-button";
 
 // ID tokens carry this client ID as their audience, so the API's
 // GOOGLE_AUDIENCES must list it.
 export type GoogleClient = {
   readonly iosClientId: string;
 };
+
+const buttonColours = {
+  light: GoogleSigninButton.Color.Dark,
+  dark: GoogleSigninButton.Color.Light,
+} as const satisfies Record<ThemeScheme, string>;
 
 // Importing this file in Expo Go throws, because Expo Go doesn't include
 // Google's native module.
@@ -39,18 +46,16 @@ export const makeNativeGoogleSignIn = (client: GoogleClient): ProviderSignIn => 
       }
     },
 
-    Button: ({ onPress }) => (
-      <GoogleSigninButton
-        size={GoogleSigninButton.Size.Wide}
-        color={GoogleSigninButton.Color.Dark}
-        style={styles.button}
-        onPress={onPress}
-      />
-    ),
+    Button: ({ onPress }) => {
+      const { scheme } = useTheme();
+      return (
+        <GoogleSigninButton
+          size={GoogleSigninButton.Size.Wide}
+          color={buttonColours[scheme]}
+          style={providerButtonSize}
+          onPress={onPress}
+        />
+      );
+    },
   };
 };
-
-const styles = StyleSheet.create({
-  // The same size as Apple's button, so neither is more prominent.
-  button: { width: "100%", height: 48 },
-});

@@ -1,0 +1,34 @@
+import type { IdentityProvider } from "@kin/shared";
+import { makeFakeKinApi } from "./api/fake-kin-api";
+import { makeFakeClock } from "./clock/fake-clock";
+import type { Deps } from "./deps";
+import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
+import { makeFakePushRegistration } from "./push/fake-push-registration";
+import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
+import { makeFakeSessionStore } from "./session/fake-session-store";
+import { makeFakeSignIn } from "./sign-in/fake-sign-in";
+import type { ProviderSignIn } from "./sign-in/ports";
+
+export type FakeDepsOverrides = Partial<Omit<Deps, "signInWith" | "useAudioRecorder" | "recordingLeftovers">> & {
+  readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
+  readonly audioRecorder?: FakeAudioRecorder;
+};
+
+export const makeFakeDeps = ({
+  audioRecorder = makeFakeAudioRecorder(),
+  signInWith,
+  ...overrides
+}: FakeDepsOverrides = {}): Deps => ({
+  api: makeFakeKinApi(),
+  sessionStore: makeFakeSessionStore(),
+  exportSharer: makeFakeExportSharer(),
+  deviceTimeZone: () => "America/New_York",
+  clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
+  pushRegistration: makeFakePushRegistration(),
+  recordingUploader: makeFakeRecordingUploader(() => "refused"),
+  ...overrides,
+  recordingLeftovers: audioRecorder,
+  useAudioRecorder: () => audioRecorder,
+  signInWith: { apple: makeFakeSignIn("apple"), google: makeFakeSignIn("google"), ...signInWith },
+});

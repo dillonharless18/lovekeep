@@ -1,10 +1,12 @@
 import { err, ok } from "@kin/shared";
+import { render, screen } from "@testing-library/react-native";
+import { ThemeProvider } from "../ui/ThemeProvider";
 import type * as InMemorySignInModules from "./in-memory-sign-in-modules";
 import { makeNativeGoogleSignIn } from "./native-google-sign-in";
 
 jest.mock("@react-native-google-signin/google-signin", () => jest.requireActual("./in-memory-sign-in-modules").google);
 
-const { standIn } = jest.requireActual<typeof InMemorySignInModules>("./in-memory-sign-in-modules");
+const { google, standIn } = jest.requireActual<typeof InMemorySignInModules>("./in-memory-sign-in-modules");
 
 const signIn = () => makeNativeGoogleSignIn({ iosClientId: "kin-ios-client" }).signIn();
 
@@ -43,5 +45,19 @@ describe("makeNativeGoogleSignIn, over a stand-in for Google's native module, wh
     standIn.googleAnswers({ rejectsWithCode: code });
 
     expect(await signIn()).toEqual(err(error));
+  });
+
+  it.each([
+    ["light", "Dark"],
+    ["dark", "Light"],
+  ] as const)("shows Google's %s-theme button in its %s colour", async (scheme, colour) => {
+    const { Button } = makeNativeGoogleSignIn({ iosClientId: "kin-ios-client" });
+    await render(
+      <ThemeProvider scheme={scheme}>
+        <Button onPress={() => {}} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId("google-sign-in-button")).toHaveProp("color", google.GoogleSigninButton.Color[colour]);
   });
 });

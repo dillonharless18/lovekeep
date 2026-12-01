@@ -1,9 +1,13 @@
 import { Language, MAX_NAME_LENGTH } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ui } from "../ui/styles";
+import { View } from "react-native";
+import { Button } from "../ui/Button";
+import { Choice, Choices } from "../ui/Choice";
+import { Card, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
+import { TextField } from "../ui/TextField";
+import { spacing } from "../ui/tokens";
 import type { HouseholdFormProblem, HouseholdFormValues } from "./core";
 
 export const HouseholdForm = (props: {
@@ -19,18 +23,14 @@ export const HouseholdForm = (props: {
   const [saving, setSaving] = useState(false);
 
   const field = (name: "yourName" | "yourEmail" | "partnerName" | "partnerEmail", email = false) => (
-    <View style={{ gap: 6 }}>
-      <Text style={ui.label}>{t(`household.${name}`)}</Text>
-      <TextInput
-        accessibilityLabel={t(`household.${name}`)}
-        style={ui.input}
-        value={values[name]}
-        onChangeText={(text) => setValues((current) => ({ ...current, [name]: text }))}
-        autoCapitalize={email ? "none" : "words"}
-        autoComplete={email ? "email" : "name"}
-        keyboardType={email ? "email-address" : "default"}
-      />
-    </View>
+    <TextField
+      label={t(`household.${name}`)}
+      value={values[name]}
+      onChangeText={(text) => setValues((current) => ({ ...current, [name]: text }))}
+      autoCapitalize={email ? "none" : "words"}
+      autoComplete={email ? "email" : "name"}
+      keyboardType={email ? "email-address" : "default"}
+    />
   );
 
   const submit = async () => {
@@ -40,45 +40,41 @@ export const HouseholdForm = (props: {
   };
 
   return (
-    <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
-        <Text style={ui.title}>{t(props.title)}</Text>
+    <Screen>
+      <Heading>{t(props.title)}</Heading>
+      <Card>
         {field("yourName")}
         {field("yourEmail", true)}
-        <Text style={ui.hint}>{t("household.yourEmailHint")}</Text>
+        <Text variant="small" tone="muted">
+          {t("household.yourEmailHint")}
+        </Text>
+      </Card>
+      <Card>
         {field("partnerName")}
         {field("partnerEmail", true)}
-        <Text style={ui.hint}>{t("household.partnerEmailHint")}</Text>
+        <Text variant="small" tone="muted">
+          {t("household.partnerEmailHint")}
+        </Text>
+      </Card>
 
-        {props.showLanguage && (
-          <View style={{ gap: 6 }}>
-            <Text style={ui.label}>{t("household.language")}</Text>
+      {props.showLanguage && (
+        <View style={{ gap: spacing.sm }}>
+          <Text variant="label">{t("household.language")}</Text>
+          <Choices>
             {Language.options.map((language) => (
-              <Pressable
+              <Choice
                 key={language}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: values.language === language }}
+                label={t(`household.languages.${language}`)}
+                selected={values.language === language}
                 onPress={() => setValues((current) => ({ ...current, language }))}
-              >
-                <Text style={ui.body}>
-                  {values.language === language ? "● " : "○ "}
-                  {t(`household.languages.${language}`)}
-                </Text>
-              </Pressable>
+              />
             ))}
-          </View>
-        )}
+          </Choices>
+        </View>
+      )}
 
-        {problem && <Text style={ui.error}>{t(problem, { max: MAX_NAME_LENGTH })}</Text>}
-        <Pressable
-          accessibilityRole="button"
-          disabled={saving}
-          style={ui.button}
-          onPress={submit}
-        >
-          <Text style={ui.buttonLabel}>{t(props.submitLabel)}</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+      {problem && <Notice tone="error" message={t(problem, { max: MAX_NAME_LENGTH })} />}
+      <Button label={t(props.submitLabel)} disabled={saving} onPress={submit} />
+    </Screen>
   );
 };
