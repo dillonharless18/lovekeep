@@ -90,7 +90,7 @@ export const makeFakeAudioStore = (
       const container = containers.get(name);
       if (container) withContainer(name, { ...container, uploads: new Map() });
     },
-    delete: async (audio) => {
+    deleteUpload: async (audio) => {
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
       if (!container) return;

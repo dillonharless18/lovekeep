@@ -173,8 +173,8 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await uploaded(subject, firstMeeting);
       await uploaded(subject, secondMeeting);
 
-      await subject.store.delete(firstMeeting);
-      await subject.store.delete(firstMeeting);
+      await subject.store.deleteUpload(firstMeeting);
+      await subject.store.deleteUpload(firstMeeting);
 
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
       expect(await subject.store.get(firstMeeting)).toEqual(recording);

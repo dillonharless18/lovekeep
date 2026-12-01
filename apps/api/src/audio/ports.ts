@@ -24,7 +24,7 @@ export type AudioStore = {
   readonly keep: (audio: MeetingAudio, version: string) => Promise<StoredAudio | undefined>;
   readonly get: (audio: MeetingAudio, version?: string) => Promise<Uint8Array | undefined>;
   readonly clearUploads: (householdId: HouseholdId) => Promise<void>;
-  readonly delete: (audio: MeetingAudio) => Promise<void>;
+  readonly deleteUpload: (audio: MeetingAudio) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
   readonly householdsHoldingAudio: () => Promise<readonly HouseholdHoldingAudio[]>;
 };

@@ -149,7 +149,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       }
     },
 
-    delete: async (audio) => deleteBlob(uploadOf(audio)),
+    deleteUpload: async (audio) => deleteBlob(uploadOf(audio)),
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();
