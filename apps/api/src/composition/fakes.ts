@@ -89,6 +89,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     audioStore,
     transcriber,
     meetingAnalyzer,
+    reminders,
     idGenerator,
     clock,
   });

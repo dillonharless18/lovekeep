@@ -1,6 +1,7 @@
 import { DEV_IDENTITY_TOKENS, HouseholdExport, MeetingView, UploadSlotView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../http/server";
+import { summaryReadyNotification, summaryReadyReminderKey } from "../processing/core";
 import { composeWithFakes } from "./fakes";
 import { sampleAnalysis, sampleTranscript } from "./sample-meeting";
 
@@ -55,6 +56,17 @@ describe("processing on the all-fakes server", () => {
         actionItems: sampleAnalysis.actionItems.map((item) => ({ id: expect.any(String), ...item })),
         memories: sampleAnalysis.memories.map((memory) => ({ id: expect.any(String), ...memory })),
       },
+    ]);
+  });
+
+  it("holds the summary-ready push for both Members", async () => {
+    const { meeting, exported } = await uploadedMeetingOnFakes();
+    expect((await exported()).sections.reminders).toEqual([
+      expect.objectContaining({
+        key: summaryReadyReminderKey(meeting.id),
+        memberIds: [expect.any(String), expect.any(String)],
+        ...summaryReadyNotification("en"),
+      }),
     ]);
   });
 });

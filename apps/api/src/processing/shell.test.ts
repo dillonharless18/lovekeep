@@ -7,12 +7,16 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
+import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
+import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
+import { makeReminders } from "../reminders/shell";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
-import { alexAndSam, alexIdentity as alex, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { recording } from "../testing/recording";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeMeetingAnalyzer } from "./fake-meeting-analyzer";
+import { summaryReadyNotification } from "./core";
 import { makeFakeTranscriber } from "./fake-transcriber";
 import { makeProcessing } from "./shell";
 
@@ -50,6 +54,8 @@ const setUp = () => {
     idGenerator,
     clock,
   });
+  const pushNotifier = makeFakePushNotifier({ clock });
+  const reminders = makeReminders({ remindersRepository: makeFakeRemindersRepository(), pushNotifier, idGenerator, clock });
   const processing = makeProcessing({
     householdsRepository,
     meetingsRepository,
@@ -57,6 +63,7 @@ const setUp = () => {
     audioStore,
     transcriber,
     meetingAnalyzer,
+    reminders,
     idGenerator,
     clock,
   });
@@ -92,8 +99,14 @@ const setUp = () => {
     return firstMeetingId;
   };
 
+  const inboxesAfterDispatch = async () => {
+    await reminders.dispatchDue();
+    return { alex: pushNotifier.inboxOf(alexId), sam: pushNotifier.inboxOf(samId) };
+  };
+
   return {
     process,
+    inboxesAfterDispatch,
     uploadedMeeting,
     recordedMeeting,
     meetingKeeping,
@@ -101,6 +114,7 @@ const setUp = () => {
     summaryOf,
     audioOf,
     audioStore,
+    householdsRepository,
     meetingsRepository,
     transcriber,
     meetingAnalyzer,
@@ -215,5 +229,69 @@ describe("processMeeting", () => {
     expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: reason });
     expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+});
+
+describe("the summary-ready push", () => {
+  const summaryReady = summaryReadyNotification(alexAndSam.language);
+  const placeAndErrandNamedInTheMeeting = ["Asheville", "daycare"];
+
+  it("reaches both Members once the Summary is saved", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+
+    await test.process(meetingId);
+
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+  });
+
+  it("carries none of the Summary's content", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+
+    await test.process(meetingId);
+
+    const inboxes = await test.inboxesAfterDispatch();
+    expect(inboxes).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+    const summaryTexts = [...analysis.decisions, ...analysis.actionItems, ...analysis.memories].map(({ text }) => text);
+    const transcriptTexts = transcript.segments.map(({ text }) => text);
+    const pushedText = [...inboxes.alex, ...inboxes.sam].map(({ title, body }) => `${title} ${body}`).join(" ");
+    expect(
+      [...summaryTexts, ...transcriptTexts, ...placeAndErrandNamedInTheMeeting].filter((text) => pushedText.includes(text)),
+    ).toEqual([]);
+  });
+
+  it("is sent once when the Meeting is processed twice", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.process(meetingId);
+    await test.inboxesAfterDispatch();
+
+    await test.process(meetingId);
+
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+  });
+
+  it("isn't sent for a Household deleted while its Meeting was processing", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    const releaseAnalysis = test.meetingAnalyzer.holdAnalyses();
+    const processed = test.process(meetingId);
+    await test.householdsRepository.deleteHousehold(alexAndSam.id);
+
+    releaseAnalysis();
+    await processed;
+
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
+  });
+
+  it("isn't sent when processing fails", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    test.transcriber.fails();
+
+    await test.process(meetingId);
+
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
   });
 });

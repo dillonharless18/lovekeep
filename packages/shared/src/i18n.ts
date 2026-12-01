@@ -268,6 +268,8 @@ export const translations = {
       remindersChannel: "Reminders",
       preMeetingTitle: "Your Kin meeting is soon",
       preMeetingBody: "It starts at {{time}}. Time to sit down together.",
+      summaryReadyTitle: "Your meeting summary is ready",
+      summaryReadyBody: "Open Kin to read it together.",
     },
     importantDateReminders: {
       leadTime: "{{kind}} {{when}}, on {{day}}.",
