@@ -1,0 +1,103 @@
+import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@kin/shared";
+import { CONTRAST_PAIRS, contrastRatio, contrastShortfalls, flatColoursOf, memberColourOf, themeFor } from "./core";
+import { COLOUR_TOKENS, MEMBER_COLOURS } from "./tokens";
+
+const member = (id: string, name: string, you = false): MemberView => ({
+  id: MemberId.parse(id),
+  name,
+  linked: true,
+  you,
+});
+
+const alex = member("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "Alex", true);
+const sam = member("6b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e", "Sam");
+const jo = member("7c3f4e5d-6071-4c8d-8e9f-1a2b3c4d5e6f", "Jo");
+
+const householdOf = (members: readonly MemberView[]): HouseholdView => ({
+  id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
+  language: "en",
+  timeZone: TimeZone.parse("Europe/London"),
+  members,
+});
+
+const HEX_COLOUR = /^#[0-9A-F]{6}$/;
+
+describe("memberColourOf", () => {
+  it("gives the first Member coral and the second teal", () => {
+    const household = householdOf([alex, sam]);
+
+    expect(memberColourOf(household, alex.id)).toBe("coral");
+    expect(memberColourOf(household, sam.id)).toBe("teal");
+  });
+
+  it("follows Member order, not who is signed in", () => {
+    const household = householdOf([sam, alex]);
+
+    expect(memberColourOf(household, sam.id)).toBe("coral");
+    expect(memberColourOf(household, alex.id)).toBe("teal");
+  });
+
+  it("starts the colours again for a third Member", () => {
+    expect(memberColourOf(householdOf([alex, sam, jo]), jo.id)).toBe("coral");
+  });
+
+  it("gives no colour to someone outside the Household", () => {
+    expect(memberColourOf(householdOf([alex, sam]), jo.id)).toBeUndefined();
+  });
+});
+
+describe("contrastRatio", () => {
+  it("measures black on white as 21:1", () => {
+    expect(contrastRatio("#000000", "#FFFFFF")).toBeCloseTo(21, 5);
+  });
+
+  it("measures the same either way round", () => {
+    expect(contrastRatio("#FFFFFF", "#767676")).toBeCloseTo(4.54, 2);
+    expect(contrastRatio("#767676", "#FFFFFF")).toBeCloseTo(4.54, 2);
+  });
+});
+
+describe("contrastShortfalls", () => {
+  const pairs = [{ foreground: "ink", background: "surface", minimum: 4.5 }] as const;
+
+  it("passes colours whose every pair meets its minimum", () => {
+    expect(contrastShortfalls({ ink: "#000000", surface: "#FFFFFF" }, pairs)).toEqual([]);
+  });
+
+  it("names a pair below its minimum", () => {
+    expect(contrastShortfalls({ ink: "#777777", surface: "#FFFFFF" }, pairs)).toEqual([
+      { foreground: "ink", background: "surface", minimum: 4.5, ratio: expect.closeTo(4.48, 2) },
+    ]);
+  });
+});
+
+describe.each(["light", "dark"] as const)("the %s theme", (scheme) => {
+  const theme = themeFor(scheme);
+
+  it("resolves every colour token to a colour", () => {
+    expect(Object.keys(theme.colours).sort()).toEqual([...COLOUR_TOKENS].sort());
+    for (const token of COLOUR_TOKENS) expect(theme.colours[token]).toMatch(HEX_COLOUR);
+  });
+
+  it("resolves every part of each Member colour", () => {
+    for (const colour of MEMBER_COLOURS) {
+      const { solid, onSolid, tint, onTint } = theme.member[colour];
+      for (const value of [solid, onSolid, tint, onTint]) expect(value).toMatch(HEX_COLOUR);
+    }
+  });
+
+  it("meets WCAG 2.1 AA contrast for every text and control pair", () => {
+    expect(contrastShortfalls(flatColoursOf(theme), CONTRAST_PAIRS)).toEqual([]);
+  });
+});
+
+describe("themeFor", () => {
+  it("uses the light theme when the system gives no appearance", () => {
+    expect(themeFor(null).scheme).toBe("light");
+    expect(themeFor("unspecified").scheme).toBe("light");
+  });
+
+  it("uses the dark theme when the system is dark", () => {
+    expect(themeFor("dark").scheme).toBe("dark");
+  });
+});
