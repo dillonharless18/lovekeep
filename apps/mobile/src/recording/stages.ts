@@ -57,6 +57,9 @@ export const stageAfterRecorderFailed = (failure: RecorderFailure): RecorderStag
   notice: failure === "microphone-denied" ? "record.microphoneDenied" : "record.cantRecord",
 });
 
+export const stageAfterRecorderStarted = (started: Result<void, RecorderFailure>, now: Date): RecorderStage =>
+  started.ok ? { kind: "recording", startedAt: now } : stageAfterRecorderFailed(started.error);
+
 export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): RecorderStage | undefined => {
   if (outcome.kind === "session-ended") return undefined;
   if (canRecordAgainAfter(outcome)) return { kind: "ready", notice: uploadEndMessage(outcome) };
@@ -95,12 +98,8 @@ export const afterStartOnceLeft = (
 ): Extract<LeavingTheRecorder, "stop-and-discard" | "nothing-held"> =>
   started.ok ? "stop-and-discard" : "nothing-held";
 
-export type FailedStop = { readonly clearLeftovers: true; readonly show: RecorderStage | undefined };
-
-export const afterStopFailed = (failure: RecorderFailure, screen: "on-screen" | "left"): FailedStop => ({
-  clearLeftovers: true,
-  show: screen === "on-screen" ? stageAfterRecorderFailed(failure) : undefined,
-});
+export const stageAfterStopFailed = (failure: RecorderFailure, screen: "on-screen" | "left"): RecorderStage | undefined =>
+  screen === "on-screen" ? stageAfterRecorderFailed(failure) : undefined;
 
 export const recordingToRemoveOnceLeft = (outcome: UploadOutcome, recording: Recording): Recording | undefined =>
   discardsRecording(outcome) ? undefined : recording;
