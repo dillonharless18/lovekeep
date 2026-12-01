@@ -1,24 +1,12 @@
 import type { ReactNode } from "react";
 import { Pressable, Text } from "react-native";
+import { buttonColoursOf, type ButtonVariant } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale, type Theme } from "./tokens";
-
-type ButtonVariant = "primary" | "secondary" | "destructive";
+import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale } from "./tokens";
 
 type ButtonContent =
   | { readonly label: string; readonly icon?: undefined; readonly accessibilityLabel?: undefined }
   | { readonly icon: ReactNode; readonly accessibilityLabel: string; readonly label?: undefined };
-
-const coloursFor = ({ colours }: Theme, variant: ButtonVariant) => {
-  switch (variant) {
-    case "primary":
-      return { background: colours.primary, text: colours.onPrimary };
-    case "secondary":
-      return { background: colours.fill, text: colours.ink };
-    case "destructive":
-      return { background: colours.destructive, text: colours.onDestructive };
-  }
-};
 
 export const Button = (
   props: ButtonContent & {
@@ -27,7 +15,7 @@ export const Button = (
     readonly onPress: () => void;
   },
 ) => {
-  const { background, text } = coloursFor(useTheme(), props.variant ?? "primary");
+  const { background, text } = buttonColoursOf(useTheme(), props.variant ?? "primary");
   const disabled = props.disabled ?? false;
   return (
     <Pressable

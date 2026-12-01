@@ -1,14 +1,19 @@
 import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@kin/shared";
 import {
   CONTRAST_PAIRS,
+  avatarColoursOf,
+  buttonColoursOf,
+  chipColoursOf,
   contrastRatio,
   contrastShortfalls,
   flatColoursOf,
   initialOf,
   memberColourOf,
+  noticeColoursOf,
+  noticeIsAlert,
   themeFor,
 } from "./core";
-import { COLOUR_TOKENS, MEMBER_COLOURS } from "./tokens";
+import { COLOUR_TOKENS, MEMBER_COLOURS, themes } from "./tokens";
 
 const member = (id: string, name: string, you = false): MemberView => ({
   id: MemberId.parse(id),
@@ -65,6 +70,55 @@ describe("initialOf", () => {
 
   it("keeps a letter made of two code units whole", () => {
     expect(initialOf("𝒜da")).toBe("𝒜");
+  });
+});
+
+describe("colour roles", () => {
+  const { light, dark } = themes;
+  const lightNeutral = { background: "#E7EFE4", text: "#1E2B24" };
+
+  it("fills a primary button with ink in light and with sage in dark", () => {
+    expect(buttonColoursOf(light, "primary")).toEqual({ background: "#1E2B24", text: "#FFFFFF" });
+    expect(buttonColoursOf(dark, "primary")).toEqual({ background: "#F1F5EF", text: "#1E2B24" });
+  });
+
+  it("puts a secondary button on the neutral fill", () => {
+    expect(buttonColoursOf(light, "secondary")).toEqual(lightNeutral);
+  });
+
+  it("fills a destructive button with the destructive colour", () => {
+    expect(buttonColoursOf(light, "destructive")).toEqual({ background: "#B3261E", text: "#FFFFFF" });
+    expect(buttonColoursOf(dark, "destructive")).toEqual({ background: "#F2B8B5", text: "#601410" });
+  });
+
+  it("puts a Member's initial on their solid colour", () => {
+    expect(avatarColoursOf(light, "teal")).toEqual({ background: "#1F7A6E", text: "#FFFFFF" });
+    expect(avatarColoursOf(dark, "coral")).toEqual({ background: "#E98A73", text: "#1E2B24" });
+  });
+
+  it("puts someone without a Member colour on the neutral fill", () => {
+    expect(avatarColoursOf(light, undefined)).toEqual(lightNeutral);
+  });
+
+  it("tints a chip with its Member's colour", () => {
+    expect(chipColoursOf(light, "coral")).toEqual({ background: "#FBE7E2", text: "#9A3B25" });
+    expect(chipColoursOf(dark, "teal")).toEqual({ background: "#1F3F3A", text: "#A9E0D7" });
+  });
+
+  it("puts a highlight chip on the sand", () => {
+    expect(chipColoursOf(light, "highlight")).toEqual({ background: "#F2EEDB", text: "#6A5513" });
+  });
+
+  it("colours each kind of notice", () => {
+    expect(noticeColoursOf(light, "info")).toEqual(lightNeutral);
+    expect(noticeColoursOf(light, "highlight")).toEqual({ background: "#F2EEDB", text: "#1E2B24" });
+    expect(noticeColoursOf(light, "error")).toEqual({ background: "#FBE4E2", text: "#B3261E" });
+  });
+
+  it("announces only an error notice", () => {
+    expect(noticeIsAlert("error")).toBe(true);
+    expect(noticeIsAlert("info")).toBe(false);
+    expect(noticeIsAlert("highlight")).toBe(false);
   });
 });
 

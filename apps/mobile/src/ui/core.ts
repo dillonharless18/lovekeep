@@ -13,6 +13,54 @@ export type SystemAppearance = "light" | "dark" | "unspecified" | null | undefin
 export const themeFor = (appearance: SystemAppearance): Theme =>
   appearance === "dark" ? themes.dark : themes.light;
 
+export type ColourPair = { readonly background: string; readonly text: string };
+
+const neutralColoursOf = ({ colours }: Theme): ColourPair => ({ background: colours.fill, text: colours.ink });
+
+export type ButtonVariant = "primary" | "secondary" | "destructive";
+
+export const buttonColoursOf = (theme: Theme, variant: ButtonVariant): ColourPair => {
+  switch (variant) {
+    case "primary":
+      return { background: theme.colours.primary, text: theme.colours.onPrimary };
+    case "secondary":
+      return neutralColoursOf(theme);
+    case "destructive":
+      return { background: theme.colours.destructive, text: theme.colours.onDestructive };
+  }
+};
+
+export const avatarColoursOf = (theme: Theme, colour: MemberColour | undefined): ColourPair =>
+  colour ? { background: theme.member[colour].solid, text: theme.member[colour].onSolid } : neutralColoursOf(theme);
+
+export type ChipTone = "neutral" | "highlight" | MemberColour;
+
+export const chipColoursOf = (theme: Theme, tone: ChipTone): ColourPair => {
+  switch (tone) {
+    case "neutral":
+      return neutralColoursOf(theme);
+    case "highlight":
+      return { background: theme.colours.highlight, text: theme.colours.onHighlight };
+    default:
+      return { background: theme.member[tone].tint, text: theme.member[tone].onTint };
+  }
+};
+
+export type NoticeTone = "info" | "highlight" | "error";
+
+export const noticeColoursOf = (theme: Theme, tone: NoticeTone): ColourPair => {
+  switch (tone) {
+    case "info":
+      return neutralColoursOf(theme);
+    case "highlight":
+      return { background: theme.colours.highlight, text: theme.colours.ink };
+    case "error":
+      return { background: theme.colours.dangerTint, text: theme.colours.danger };
+  }
+};
+
+export const noticeIsAlert = (tone: NoticeTone): boolean => tone === "error";
+
 type MemberToken = `${MemberColour}.${keyof MemberPalette}`;
 export type ThemeToken = ColourToken | MemberToken;
 
