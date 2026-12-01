@@ -22,15 +22,18 @@ import type { PushNotifier, RemindersRepository } from "./ports";
 export const DUE_REMINDERS_PER_DISPATCH = 1_000;
 export const REMINDERS_AT_ONCE = 5;
 
-export type RemindersDeps = {
+export type ReminderScheduleDeps = {
   readonly remindersRepository: RemindersRepository;
-  readonly pushNotifier: PushNotifier;
   readonly idGenerator: Pick<IdGenerator, "newReminderId">;
+};
+
+export type RemindersDeps = ReminderScheduleDeps & {
+  readonly pushNotifier: PushNotifier;
   readonly clock: Clock;
 };
 
-export const makeReminders = (deps: RemindersDeps) => {
-  const { remindersRepository, pushNotifier, idGenerator, clock } = deps;
+export const makeReminderSchedule = (deps: ReminderScheduleDeps) => {
+  const { remindersRepository, idGenerator } = deps;
 
   return {
     schedule: async (
@@ -63,6 +66,16 @@ export const makeReminders = (deps: RemindersDeps) => {
 
     pendingStartingWith: (household: Household, keyPrefix: string) =>
       remindersRepository.pendingStartingWith(household.id, keyPrefix),
+  };
+};
+
+export type ReminderSchedule = ReturnType<typeof makeReminderSchedule>;
+
+export const makeReminders = (deps: RemindersDeps) => {
+  const { remindersRepository, pushNotifier, clock } = deps;
+
+  return {
+    ...makeReminderSchedule(deps),
 
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
