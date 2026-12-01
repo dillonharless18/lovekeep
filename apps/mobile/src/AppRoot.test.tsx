@@ -9,6 +9,7 @@ import {
 } from "@kin/shared";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
+import * as ReactNative from "react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
@@ -33,6 +34,8 @@ import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-re
 import { makeFakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
+import { backgroundsAround } from "./ui/backgrounds-around";
+import { themes } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
 
 beforeAll(async () => {
@@ -892,6 +895,22 @@ describe("Consent", () => {
     await fireEvent.press(screen.getByRole("checkbox", { name: "Alex is OK recording this meeting" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
   };
+
+  it("follows the phone into the dark theme, its title in ink on the dark ground", async () => {
+    // Mock: the phone's colour scheme is native and jest-expo pins it to light.
+    const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
+    try {
+      const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+      await renderApp({ api, sessionStore });
+      await startFromHome();
+
+      const title = screen.getByRole("header", { name: "Are you both OK recording?" });
+      expect(title).toHaveStyle({ color: themes.dark.colours.ink });
+      expect(backgroundsAround(title)).toContain(themes.dark.colours.ground);
+    } finally {
+      systemScheme.mockRestore();
+    }
+  });
 
   it("names both Members and is recorded only once each of them confirms", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
