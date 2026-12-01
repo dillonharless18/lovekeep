@@ -1,6 +1,5 @@
+import { translations } from "@kin/shared";
 import { initI18n } from "./i18n";
-
-const CONSENT_TITLE = "Are you both OK recording?";
 
 describe("initI18n", () => {
   it.each([["a language Kin has no catalog for", "xx"], ["no language", undefined], ["a null language", null]])(
@@ -8,7 +7,7 @@ describe("initI18n", () => {
     async (_case, language) => {
       const t = await initI18n(language);
 
-      expect(t("consent.title")).toBe(CONSENT_TITLE);
+      expect(t("consent.title")).toBe(translations.en.consent.title);
     },
   );
 });
