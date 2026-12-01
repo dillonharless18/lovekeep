@@ -388,8 +388,7 @@ describe("confirmUploadFor", () => {
 
     audioStore.receive(earlier.value, new Uint8Array([0x00]));
 
-    expect(confirmedVersion).toBeDefined();
-    expect(await audioStore.get(audio, confirmedVersion)).toEqual(recording);
+    expect(confirmedVersion && (await audioStore.get(audio, confirmedVersion))).toEqual(recording);
   });
 
   it("keeps the confirmed audio when a slot is asked for during the confirm", async () => {
@@ -404,7 +403,7 @@ describe("confirmUploadFor", () => {
 
     const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
     const audio = { householdId: alexAndSam.id, meetingId };
-    if (confirmed.ok) expect(await audioStore.get(audio, stored?.audioVersion)).toEqual(recording);
+    if (confirmed.ok) expect(stored?.audioVersion && (await audioStore.get(audio, stored.audioVersion))).toEqual(recording);
     else expect(confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
   });
 
@@ -423,7 +422,7 @@ describe("confirmUploadFor", () => {
     await meetings.requestUploadSlotFor(alex, second);
 
     expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
-    expect(await audioStore.get({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
   });
 
   it("starts each new slot from no audio, so nothing an earlier slot stored is kept", async () => {

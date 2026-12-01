@@ -11,10 +11,10 @@ import {
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
 import {
+  assertFitSlotExpiry,
   containerNameOf,
   containerNamesStartWith,
   householdIdIn,
-  isUnfitSlotExpiry,
   type HouseholdHoldingAudio,
 } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
@@ -97,9 +97,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
-      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
-        throw new Error("An upload slot expires at a real time, within the ceiling");
-      }
+      assertFitSlotExpiry(expiresAt, clock.now());
       await containerOf(audio.householdId).createIfNotExists();
       const url = await uploadOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),
@@ -131,8 +129,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     get: async (audio, version) => {
       try {
-        const conditions = version === undefined ? {} : { conditions: { ifMatch: version } };
-        return new Uint8Array(await keptOf(audio).downloadToBuffer(0, undefined, conditions));
+        return new Uint8Array(await keptOf(audio).downloadToBuffer(0, undefined, { conditions: { ifMatch: version } }));
       } catch (error) {
         if (isAnswered(error, NOT_FOUND) || isAnswered(error, VERSION_CHANGED)) return undefined;
         throw error;
@@ -140,9 +137,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     readSlotFor: async (audio, version, expiresAt) => {
-      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
-        throw new Error("A read slot expires at a real time, within the ceiling");
-      }
+      assertFitSlotExpiry(expiresAt, clock.now());
       const kept = await storedAt(keptOf(audio));
       if (kept?.version !== version) return undefined;
       const url = await keptOf(audio).generateSasUrl({

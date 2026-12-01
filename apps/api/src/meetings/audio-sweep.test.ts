@@ -65,7 +65,7 @@ describe("sweepAudioWithoutHousehold", () => {
     clock.set(aDayAndAMinuteLater);
 
     expect(await sweep.sweepAudioWithoutHousehold()).toEqual({ kind: "swept", swept: 0, goneWithKeptAudio: 1 });
-    expect(await audioStore.get(alexAndSamsMeeting)).toEqual(recording);
+    expect(audioStore.keptAudioOf(alexAndSamsMeeting)).toEqual(recording);
   });
 
   it("refuses to sweep, deleting nothing, when two Households hold audio and both are gone", async () => {

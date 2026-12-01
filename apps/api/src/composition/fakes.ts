@@ -71,7 +71,7 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     clock,
   });
   const meetingsRepository = makeFakeMeetingsRepository();
-  const audioStore = makeFakeAudioStore(clock, { uploadOrigin: options.audioUploadOrigin });
+  const audioStore = makeFakeAudioStore(clock, { slotOrigin: options.audioUploadOrigin });
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,

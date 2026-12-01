@@ -1,6 +1,6 @@
 import { HouseholdId } from "@kin/shared";
 
-export const UPLOAD_SLOT_CEILING_MS = 60 * 60_000;
+export const SLOT_CEILING_MS = 60 * 60_000;
 
 export type HouseholdHoldingAudio = {
   readonly householdId: HouseholdId;
@@ -17,5 +17,9 @@ export const householdIdIn = (prefix: string, containerName: string): HouseholdI
   return containerName.startsWith(start) ? HouseholdId.safeParse(containerName.slice(start.length)).data : undefined;
 };
 
-export const isUnfitSlotExpiry = (expiresAt: Date, now: Date) =>
-  Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() - now.getTime() > UPLOAD_SLOT_CEILING_MS;
+const isFitSlotExpiry = (expiresAt: Date, now: Date) =>
+  expiresAt.getTime() > now.getTime() && expiresAt.getTime() - now.getTime() <= SLOT_CEILING_MS;
+
+export const assertFitSlotExpiry = (expiresAt: Date, now: Date) => {
+  if (!isFitSlotExpiry(expiresAt, now)) throw new Error("A slot expires at a time still to come, within the ceiling");
+};
