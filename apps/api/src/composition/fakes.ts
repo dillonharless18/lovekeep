@@ -32,7 +32,10 @@ import { makeSummaries } from "../summaries/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
-import { logJob } from "../work-queue/log-job";
+import { makeFakeMeetingAnalyzer } from "../processing/fake-meeting-analyzer";
+import { makeFakeTranscriber } from "../processing/fake-transcriber";
+import { makeProcessing } from "../processing/shell";
+import { sampleAnalysis, sampleTranscript } from "./sample-meeting";
 
 export const composeWithFakes = (options: { readonly audioSlotOrigin: string }): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -74,11 +77,26 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
   });
   const meetingsRepository = makeFakeMeetingsRepository();
   const audioStore = makeFakeAudioStore(clock, { slotOrigin: options.audioSlotOrigin });
+  const summariesRepository = makeFakeSummariesRepository();
+  const transcriber = makeFakeTranscriber(audioStore.readThrough);
+  transcriber.answers("en", sampleTranscript);
+  const meetingAnalyzer = makeFakeMeetingAnalyzer();
+  meetingAnalyzer.answers("en", sampleAnalysis);
+  const processing = makeProcessing({
+    householdsRepository,
+    meetingsRepository,
+    summariesRepository,
+    audioStore,
+    transcriber,
+    meetingAnalyzer,
+    idGenerator,
+    clock,
+  });
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,
     audioStore,
-    workQueue: makeFakeWorkQueue(logJob),
+    workQueue: makeFakeWorkQueue(processing.processMeeting),
     idGenerator,
     clock,
   });
@@ -118,7 +136,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
         sessions,
         topics,
         scheduling,
-        summaries: makeSummaries({ summariesRepository: makeFakeSummariesRepository() }),
+        summaries: makeSummaries({ summariesRepository }),
         meetings,
         reminders,
         importantDates,

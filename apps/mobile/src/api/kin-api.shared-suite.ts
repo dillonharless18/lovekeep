@@ -445,7 +445,7 @@ export const describeKinApi = (
         return slot.value;
       };
 
-      it("uploads a recording through a slot and confirms it, after which the Meeting reads as uploaded", async () => {
+      it("uploads a recording through a slot and confirms it, after which the Meeting is past recording", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
         const meeting = await consentedMeeting(sessionToken);
@@ -459,13 +459,14 @@ export const describeKinApi = (
         expect(slot).toMatchObject({ method: "PUT", url: expect.any(String), expiresAt: expect.any(String) });
         expect(uploaded).toBe("stored");
         expect(confirmed.ok && confirmed.value).toMatchObject({ id: meeting.id, status: "uploaded" });
-        expect(await subject.api.getMeeting(sessionToken, meeting.id)).toEqual(confirmed);
-        expect(await subject.api.confirmUpload(sessionToken, meeting.id)).toEqual(confirmed);
+        const after = await subject.api.getMeeting(sessionToken, meeting.id);
+        expect(after.ok && after.value).toMatchObject({ id: meeting.id, status: expect.not.stringMatching("in-progress") });
+        expect(await subject.api.confirmUpload(sessionToken, meeting.id)).toEqual(after);
         expect(await subject.api.requestUploadSlot(sessionToken, meeting.id)).toEqual({
           ok: false,
           error: "meeting-not-in-progress",
         });
-        expect(await subject.api.recordConsent(sessionToken, meeting.id)).toEqual(confirmed);
+        expect(await subject.api.recordConsent(sessionToken, meeting.id)).toEqual(after);
       });
 
       it("refuses an upload slot for a Meeting without Consent", async () => {
