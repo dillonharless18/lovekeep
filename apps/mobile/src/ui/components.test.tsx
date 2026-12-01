@@ -1,0 +1,221 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ReactElement } from "react";
+import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
+import { Avatar } from "./Avatar";
+import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
+import { Choice } from "./Choice";
+import { ListRow, Tile } from "./Rows";
+import { Card, Chip, Notice, Screen } from "./Surfaces";
+import { Heading, Text } from "./Text";
+import { TextField } from "./TextField";
+import { ThemeProvider } from "./ThemeProvider";
+import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
+
+const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
+  render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
+
+const backgroundsAround = (element: ReturnType<typeof screen.getByText>) => {
+  const backgrounds: string[] = [];
+  for (let node = element.parent; node; node = node.parent) {
+    const background = StyleSheet.flatten(node.props.style)?.backgroundColor;
+    if (typeof background === "string" && typeof node.type === "string") backgrounds.push(background);
+  }
+  return backgrounds;
+};
+
+const pressLog = () => {
+  const presses: string[] = [];
+  return { presses, record: (name: string) => () => presses.push(name) };
+};
+
+describe("Button", () => {
+  it("runs its action when pressed", async () => {
+    const { presses, record } = pressLog();
+    await render(<Button label="Start a meeting now" onPress={record("start")} />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start a meeting now" }));
+
+    expect(presses).toEqual(["start"]);
+  });
+
+  it("does nothing while disabled", async () => {
+    const { presses, record } = pressLog();
+    await render(<Button label="Save" disabled onPress={record("save")} />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(presses).toEqual([]);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("names an icon-only button by its label", async () => {
+    await render(<Button icon={<NativeText>×</NativeText>} accessibilityLabel="Close" onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  });
+
+  it.each(["primary", "secondary", "destructive"] as const)("gives a %s button a full-size touch target", async (variant) => {
+    await render(<Button label="Go" variant={variant} onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Go" })).toHaveStyle({
+      minHeight: MIN_TOUCH_TARGET,
+      minWidth: MIN_TOUCH_TARGET,
+    });
+  });
+});
+
+describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) => {
+  const { colours, member } = themes[scheme];
+
+  it("marks a destructive button in the destructive colour", async () => {
+    await renderIn(scheme, <Button label="Delete" variant="destructive" onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveStyle({ backgroundColor: colours.destructive });
+    expect(screen.getByText("Delete")).toHaveStyle({ color: colours.onDestructive });
+  });
+
+  it("shows a Member's initial on their colour, named for them", async () => {
+    await renderIn(scheme, <Avatar name="Sam" colour="teal" />);
+
+    const avatar = screen.getByRole("image", { name: "Sam" });
+    expect(avatar).toHaveTextContent("S");
+    expect(avatar).toHaveStyle({ backgroundColor: member.teal.solid });
+  });
+
+  it("tints a Member's chip with their colour", async () => {
+    await renderIn(scheme, <Chip label="2 from Alex" tone="coral" />);
+
+    expect(screen.getByText("2 from Alex")).toHaveStyle({ color: member.coral.onTint });
+  });
+
+  it("writes muted text in the muted colour", async () => {
+    await renderIn(scheme, <Text tone="muted">Sunday 30 November</Text>);
+
+    expect(screen.getByText("Sunday 30 November")).toHaveStyle({ color: colours.muted });
+  });
+
+  it("outlines an unselected choice so it stands out from the ground", async () => {
+    await renderIn(scheme, <Choice label="Every week" selected={false} onPress={() => {}} />);
+
+    expect(screen.getByRole("radio", { name: "Every week" })).toHaveStyle({ borderColor: colours.outline });
+  });
+
+  it("lays a screen on the ground and a highlight card on the sand", async () => {
+    await renderIn(
+      scheme,
+      <Screen>
+        <Card tone="highlight">
+          <Text>Worth remembering</Text>
+        </Card>
+      </Screen>,
+    );
+
+    expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
+  });
+});
+
+describe("at twice the system text size", () => {
+  const usualWindow = Dimensions.get("window");
+  beforeEach(() => Dimensions.set({ window: { ...usualWindow, fontScale: 2 }, screen: Dimensions.get("screen") }));
+  afterEach(() => Dimensions.set({ window: usualWindow, screen: Dimensions.get("screen") }));
+
+  it("grows an Avatar", async () => {
+    await render(<Avatar name="Alex" colour="coral" size="large" />);
+
+    expect(screen.getByRole("image", { name: "Alex" })).toHaveStyle({ width: 88, height: 88 });
+  });
+
+  it("grows a checkbox so its tick still fits inside the border", async () => {
+    await render(<Checkbox label="Alex agrees" checked disabled={false} onPress={() => {}} />);
+
+    const tick = screen.getByText("✓");
+    expect(tick.parent).toHaveStyle({ width: 48, height: 48, borderWidth: 2 });
+    expect(StyleSheet.flatten(tick.props.style).lineHeight * 2).toBeLessThanOrEqual(48 - 2 * 2);
+  });
+});
+
+describe("Heading", () => {
+  it("announces itself as a header", async () => {
+    await render(<Heading>New topics</Heading>);
+
+    expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
+  });
+});
+
+describe("Notice", () => {
+  it("announces an error", async () => {
+    await render(<Notice tone="error" message="Kin can't be reached." />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Kin can't be reached.");
+  });
+
+  it("doesn't announce plain information", async () => {
+    await render(<Notice message="Your private topics appear here once your meeting starts." />);
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("Tile", () => {
+  it("is a button named by its label, with its icon hidden from assistive tech", async () => {
+    const { presses, record } = pressLog();
+    await render(<Tile label="Agenda" icon={<NativeText>≡</NativeText>} onPress={record("agenda")} />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Agenda" }));
+
+    expect(presses).toEqual(["agenda"]);
+    expect(screen.queryByText("≡")).toBeNull();
+  });
+});
+
+describe("ListRow", () => {
+  it("is a button when it has an action", async () => {
+    await render(<ListRow title="Car insurance renews in January" onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: /Car insurance/ })).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
+  });
+
+  it("is plain content without one", async () => {
+    await render(<ListRow title="Call the insurer" detail="by Friday" />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("by Friday")).toBeOnTheScreen();
+  });
+});
+
+describe("TextField", () => {
+  it("is found by its label and passes on what is typed", async () => {
+    const typed: string[] = [];
+    await render(<TextField label="Your name" value="" onChangeText={(text) => typed.push(text)} />);
+
+    await fireEvent.changeText(screen.getByLabelText("Your name"), "Alex");
+
+    expect(typed).toEqual(["Alex"]);
+    expect(screen.getByLabelText("Your name")).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
+  });
+
+  it("announces its error", async () => {
+    await render(<TextField label="Email" value="alex@" error="That email doesn't look right." />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("That email doesn't look right.");
+  });
+});
+
+describe("Checkbox and Choice", () => {
+  it("reports a checkbox's state and gives it a full-size target", async () => {
+    await render(<Checkbox label="Alex agrees" checked disabled={false} onPress={() => {}} />);
+
+    const checkbox = screen.getByRole("checkbox", { name: "Alex agrees" });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
+  });
+
+  it("reports a choice's selection and gives it a full-size target", async () => {
+    await render(<Choice label="Every week" selected onPress={() => {}} />);
+
+    const choice = screen.getByRole("radio", { name: "Every week" });
+    expect(choice).toBeSelected();
+    expect(choice).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
+  });
+});
