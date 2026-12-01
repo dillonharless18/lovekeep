@@ -14,8 +14,6 @@ const queueFrom = (config: StorageQueueWorkQueueConfig): QueueClient =>
     emulator: config.emulator,
   });
 
-// The Functions queue trigger reads message text as host.json's extensions.queues.messageEncoding, pinned to base64:
-// https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-queue#host-json
 const messageTextOf = (job: Job) => Buffer.from(JSON.stringify(Job.parse(job)), "utf8").toString("base64");
 
 export const makeStorageQueueWorkQueue = (config: StorageQueueWorkQueueConfig): WorkQueue => {

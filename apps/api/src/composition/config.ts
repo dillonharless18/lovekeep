@@ -247,8 +247,6 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
 
 export type RemindersFunctionConfig = RemindersOnPostgresConfig & { readonly databaseUrl: string };
 
-// App Service sets WEBSITE_SITE_NAME, read-only, on every app it hosts, and Core Tools doesn't:
-// https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings
 const isHostedInAzure = (env: Env) => env.WEBSITE_SITE_NAME !== undefined;
 
 export const assertFunctionsEnvironment = (env: Env): void => {

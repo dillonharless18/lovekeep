@@ -21,10 +21,6 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const SEND_TIMEOUT_MS = 15_000;
 const DEVICE_LOOKUP_TIMEOUT_MS = 5_000;
-// Expo's push service takes at most 100 messages per send request and 1,000
-// ids per receipts request, and answers DeviceNotRegistered for a token it will
-// no longer deliver to:
-// https://docs.expo.dev/push-notifications/sending-notifications/
 const MESSAGES_PER_REQUEST = 100;
 const RECEIPTS_PER_REQUEST = 1_000;
 const DEVICE_NOT_REGISTERED = "DeviceNotRegistered";

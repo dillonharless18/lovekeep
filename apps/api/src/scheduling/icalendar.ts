@@ -40,12 +40,9 @@ const onClock = (timeZone: TimeZone, date: LocalDate, time: LocalTime) =>
 const utcStamp = (instant: Date) =>
   `${instant.toISOString().slice(0, 19).replaceAll("-", "").replaceAll(":", "")}Z`;
 
-// RFC 5545 §3.3.11: TEXT escapes backslashes, semicolons, commas and line breaks.
 const text = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
-// RFC 5545 §3.2: a parameter value can't hold a double quote or a line break,
-// and is quoted when it holds a separator.
 const parameter = (value: string) => {
   const clean = value.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
   return /[;:,]/.test(clean) ? `"${clean}"` : clean;
@@ -82,8 +79,6 @@ const transitionsIn = (timeZone: TimeZone, year: number): readonly Transition[] 
   return found;
 };
 
-// Assumes each change repeats yearly on the same weekday of the month, true of
-// nearly every zone; calendars that know the IANA name use their own rules.
 const observance = ({ at, from, to }: Transition) => {
   const local = new Date(at + from * MINUTE_MS);
   const day = local.getUTCDate();
@@ -101,8 +96,6 @@ const observance = ({ at, from, to }: Transition) => {
   ];
 };
 
-// RFC 5545 §3.6.5: an observance applies only after its DTSTART, so the
-// observances start the year before the first Meeting.
 const timeZoneComponent = (rule: MeetingRule, timeZone: TimeZone) => {
   const year = Number(rule.firstOn.slice(0, 4)) - 1;
   const transitions = transitionsIn(timeZone, year);
@@ -120,8 +113,6 @@ const timeZoneComponent = (rule: MeetingRule, timeZone: TimeZone) => {
   return ["BEGIN:VTIMEZONE", `TZID:${timeZone}`, ...observances, "END:VTIMEZONE"];
 };
 
-// RFC 5545 §3.1: lines fold after 75 octets. Folding between characters keeps
-// UTF-8 whole.
 const fold = (line: string) => {
   const parts: string[] = [];
   let current = "";
@@ -143,7 +134,6 @@ const fold = (line: string) => {
 
 export const toICalendar = (invite: CalendarInvite, options: { readonly organizer: string }): string => {
   const { rule, changes } = invite.recurrence;
-  // TZID goes into the calendar unescaped, so only a listed zone may reach it.
   const timeZone = TimeZone.parse(invite.timeZone);
   const strings = translations[invite.language].calendarInvite;
   const cancelled = invite.method === "cancel";

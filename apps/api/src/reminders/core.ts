@@ -156,8 +156,6 @@ export const didAnything = ({ expired, deliveries }: DispatchReport) =>
 export const countsOf = ({ expired, deliveries }: DispatchReport) =>
   `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;
 
-// Expo has a push receipt ready about 15 minutes after the send, and keeps it
-// for 24 hours: https://docs.expo.dev/push-notifications/sending-notifications/
 export const PUSH_RECEIPTS_READY_AFTER_MS = 15 * MINUTE_MS;
 export const PUSH_RECEIPTS_KEPT_FOR_MS = 24 * 60 * MINUTE_MS;
 

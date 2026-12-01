@@ -170,8 +170,6 @@ export const buildServer = (
     bodyLimit: BODY_LIMIT_BYTES,
     requestTimeout: requestTimeoutMs,
     http: {
-      // Node enforces requestTimeout only while headersTimeout is no longer than it, and checks that when the
-      // server is created, before Fastify sets its own requestTimeout.
       requestTimeout: requestTimeoutMs,
       headersTimeout: requestTimeoutMs,
       connectionsCheckingInterval: Math.ceil(requestTimeoutMs / TIMEOUT_CHECKS_PER_TIMEOUT),

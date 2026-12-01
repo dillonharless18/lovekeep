@@ -55,8 +55,6 @@ export type Database = {
     position: number;
     added_at: Date;
   };
-  // pg sends a JavaScript array as a Postgres array, not JSON, so jsonb
-  // columns are written as JSON text.
   meeting_schedules: {
     household_id: string;
     rule: JSONColumnType<object, string, string>;
@@ -123,18 +121,14 @@ export type DatabaseTimeLimits = {
   readonly answerMs: number;
 };
 
-// Startup migrations run on this pool too: one that can run past statementMs (a backfill, or a wait on locks) needs its own connection.
 export const DATABASE_TIME_LIMITS: DatabaseTimeLimits = {
   connectMs: 5_000,
   statementMs: 10_000,
   answerMs: 12_000,
 };
 
-// pg gives the error of a statement that ran past query_timeout no code, only this message.
 const hitAnswerLimit = (error: unknown) => error instanceof Error && error.message === "Query read timeout";
 
-// pg leaves a statement that ran past query_timeout running on its connection, and pg-pool
-// would hand that connection to the next caller. Releasing it with `true` closes it instead.
 const closingWhatStoppedAnswering = (pool: pg.Pool): PostgresPool => ({
   options: pool.options,
   end: () => pool.end(),
@@ -197,8 +191,6 @@ export const makeMigrator = (
   new Migrator({
     db,
     provider: { getMigrations: async () => available },
-    // Branches built in parallel can land a migration after a later-named one
-    // has already run.
     allowUnorderedMigrations: true,
   });
 

@@ -1,5 +1,4 @@
 export type StorageAccountConfig = {
-  // Holds the storage account's key: never logged or repeated in an error.
   readonly connectionString: string;
   readonly emulator?: true;
 };

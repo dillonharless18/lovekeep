@@ -93,9 +93,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       if (!isAnswered(error, NOT_FOUND)) throw error;
     }
   };
-  // A slot signs a write credential into the URL, so it travels over TLS
-  // unless the composition root names the local emulator, which serves http.
-  const protocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
+  const writeCredentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
@@ -106,7 +104,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       const url = await uploadOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),
         expiresOn: expiresAt,
-        protocol,
+        protocol: writeCredentialProtocol,
       });
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
