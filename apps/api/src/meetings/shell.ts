@@ -9,7 +9,7 @@ import {
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
-import type { AudioStore, UploadSlot } from "../audio/ports";
+import type { AudioStore, StoredAudio, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import { linkedMemberOf, type Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
@@ -110,6 +110,23 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return ok(toMeetingView(uploaded));
   };
 
+  const answerAfterConflict = async (meeting: Meeting, member: MemberId, kept: StoredAudio | undefined) => {
+    const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
+    const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
+    if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
+    if (afterConflict.kind === "refused") return err(afterConflict.reason);
+    throw new Error("A Meeting was uploaded, then wasn't");
+  };
+
+  const keepUpload = async (meeting: Meeting, member: MemberId, audioVersion: string) => {
+    const kept = await audioStore.keep(audioOf(meeting), audioVersion);
+    const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
+    if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, kept);
+    const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
+    if (!marked.ok) return answerAfterConflict(meeting, member, kept);
+    return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
+  };
+
   return {
     startUnscheduledMeetingFor: async (
       identity: Identity,
@@ -181,28 +198,15 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const loaded = await loadMeeting(identity, meetingId);
       if (!loaded.ok) return loaded;
       const { meeting, member } = loaded.value;
-      const decideFor = async (current: Meeting) =>
-        decideUploadConfirmation({ meeting: current, member, stored: await audioStore.inspect(audioOf(current)) });
-
-      const confirmation = await decideFor(meeting);
+      const stored = await audioStore.inspect(audioOf(meeting));
+      const confirmation = decideUploadConfirmation({ meeting, member, stored });
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
       if (confirmation.kind === "discard-too-large") {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
       }
-      const kept = await audioStore.keep(audioOf(meeting), confirmation.audioVersion);
-      const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
-      if (keeping.kind === "mark-uploaded") {
-        const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
-        if (marked.ok) return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
-      }
-
-      const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-      const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
-      if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
-      if (afterConflict.kind === "refused") return err(afterConflict.reason);
-      throw new Error("A Meeting was uploaded, then wasn't");
+      return keepUpload(meeting, member, confirmation.audioVersion);
     },
 
     householdData: {
