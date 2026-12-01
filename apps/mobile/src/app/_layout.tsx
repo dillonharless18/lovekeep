@@ -6,7 +6,7 @@ import { deps } from "../composition";
 import { initI18n } from "../i18n";
 import { useFontsSettled } from "../ui/fonts";
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
@@ -14,7 +14,10 @@ export default function RootLayout() {
   const ready = i18nReady && fontsSettled;
 
   useEffect(() => {
-    initI18n(getLocales()[0]?.languageCode).then(() => setI18nReady(true));
+    initI18n(getLocales()[0]?.languageCode)
+      .catch(() => initI18n("en"))
+      .catch(() => undefined)
+      .then(() => setI18nReady(true));
   }, []);
 
   useEffect(() => {

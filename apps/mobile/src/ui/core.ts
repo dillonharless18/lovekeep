@@ -62,23 +62,26 @@ const TEXT_ON_SURFACES: readonly ThemeToken[] = ["ink", "muted", "danger"];
 const CONTROLS_ON_SURFACES: readonly ThemeToken[] = [
   "outline",
   "primary",
+  "destructive",
   ...MEMBER_COLOURS.map((colour) => `${colour}.solid` as const),
 ];
 
 const onEverySurface = (foregrounds: readonly ThemeToken[], minimum: number) =>
   foregrounds.flatMap((foreground) => SURFACES.map((background) => ({ foreground, background, minimum })));
 
-const textOnItsFill = (foreground: ThemeToken, background: ThemeToken) => ({ foreground, background, minimum: TEXT });
+const textOn = (foreground: ThemeToken, background: ThemeToken) => ({ foreground, background, minimum: TEXT });
 
 export const CONTRAST_PAIRS: readonly ContrastPair<ThemeToken>[] = [
   ...onEverySurface(TEXT_ON_SURFACES, TEXT),
   ...onEverySurface(CONTROLS_ON_SURFACES, NON_TEXT),
-  textOnItsFill("onPrimary", "primary"),
-  textOnItsFill("onDestructive", "destructive"),
-  textOnItsFill("onHighlight", "highlight"),
-  textOnItsFill("onHighlight", "surface"),
+  textOn("onPrimary", "primary"),
+  textOn("onDestructive", "destructive"),
+  textOn("onHighlight", "highlight"),
+  textOn("onHighlight", "surface"),
   ...MEMBER_COLOURS.flatMap((colour) => [
-    textOnItsFill(`${colour}.onSolid`, `${colour}.solid`),
-    textOnItsFill(`${colour}.onTint`, `${colour}.tint`),
+    textOn(`${colour}.onSolid`, `${colour}.solid`),
+    textOn(`${colour}.onTint`, `${colour}.tint`),
+    textOn("ink", `${colour}.tint`),
+    textOn("muted", `${colour}.tint`),
   ]),
 ];
