@@ -64,6 +64,10 @@ const bearerToken = (authorization: string | undefined) =>
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
 export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
+export const REQUEST_TIMEOUT_MS = 30_000;
+export const BODY_LIMIT_BYTES = 64 * 1024;
+
+const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,
@@ -149,11 +153,23 @@ const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
 
 export const buildServer = (
   deps: ServerDeps,
-  options: { readonly trustedProxies?: readonly string[]; readonly extraRoutes?: FastifyPluginAsync | undefined } = {},
+  options: {
+    readonly trustedProxies?: readonly string[];
+    readonly extraRoutes?: FastifyPluginAsync | undefined;
+    readonly requestTimeoutMs?: number;
+  } = {},
 ) => {
-  const server = Fastify(
-    options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {},
-  );
+  const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const server = Fastify({
+    ...(options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {}),
+    bodyLimit: BODY_LIMIT_BYTES,
+    requestTimeout: requestTimeoutMs,
+    http: {
+      // Node drops a request that outlasts requestTimeout only when headersTimeout is no longer than it.
+      headersTimeout: requestTimeoutMs,
+      connectionsCheckingInterval: Math.ceil(requestTimeoutMs / TIMEOUT_CHECKS_PER_TIMEOUT),
+    },
+  });
 
   server.setErrorHandler((error, _request, reply) => {
     if (error instanceof RateLimited) return reply.code(429).send({ error: "rate-limited" });

@@ -55,8 +55,15 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
+import { openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
-import { buildServer, HOUSEHOLD_EDITS_PER_MINUTE, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
+import {
+  BODY_LIMIT_BYTES,
+  buildServer,
+  HOUSEHOLD_EDITS_PER_MINUTE,
+  REQUESTS_PER_MINUTE,
+  SIGN_IN_ATTEMPTS_PER_MINUTE,
+} from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
@@ -72,6 +79,7 @@ const makeTestServer = (
     readonly sessionsRepository?: ReturnType<typeof makeFakeSessionsRepository>;
     readonly householdsRepository?: ReturnType<typeof makeFakeHouseholdsRepository>;
     readonly trustedProxies?: readonly string[];
+    readonly requestTimeoutMs?: number;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -146,7 +154,10 @@ const makeTestServer = (
     }),
     importantDates,
     devices,
-  }, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
+  }, {
+    ...(options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies }),
+    ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
+  });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
     const response = await server.inject({
@@ -316,6 +327,32 @@ describe("unexpected failures", () => {
     });
 
     expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+describe("request bodies", () => {
+  it("are dropped with 408 when they stop arriving before the request timeout", async () => {
+    const { server } = makeTestServer({ requestTimeoutMs: 200 });
+    await server.ready();
+    const connection = openRawConnection(server.server);
+
+    connection.send(stalledJsonRequest("/no-such-route"));
+
+    expect(await connection.closed).toMatch(/^HTTP\/1\.1 408 /);
+  });
+
+  it("are refused with 413 before being read when larger than any route takes", async () => {
+    const { server } = makeTestServer();
+
+    const response = await server.inject({
+      method: "POST",
+      url: "/no-such-route",
+      headers: { "content-type": "application/json" },
+      payload: JSON.stringify({ topic: "x".repeat(BODY_LIMIT_BYTES) }),
+    });
+
+    expect(response.statusCode).toBe(413);
     expect(response.json()).toEqual({ error: "invalid-request" });
   });
 });
