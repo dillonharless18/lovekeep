@@ -1,8 +1,10 @@
 import type { Clock } from "../clock/ports";
 import { containerNameOf, householdIdIn, isUnfitSlotExpiry } from "./meeting-audio";
-import type { AudioStore, MeetingAudio, UploadSlot } from "./ports";
+import type { AudioStore, MeetingAudio, ReadSlot, UploadSlot } from "./ports";
 
 type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
+type IssuedReadSlot = { readonly audio: MeetingAudio; readonly version: string; readonly expiresAt: Date };
+
 type StoredBlob = {
   readonly bytes: Uint8Array | undefined;
   readonly sizeBytes: number;
@@ -19,6 +21,7 @@ const CONTAINER_PREFIX = "fake-audio";
 const containerOf = (householdId: MeetingAudio["householdId"]) => containerNameOf(CONTAINER_PREFIX, householdId);
 
 export const FAKE_AUDIO_UPLOAD_PATH = "/fake-audio-uploads";
+const FAKE_AUDIO_READ_PATH = "/fake-audio-reads";
 
 const slotPathOf = (url: string) => {
   const parsed = new URL(url, "http://fake-audio.invalid");
@@ -35,10 +38,15 @@ export const makeFakeAudioStore = (
   const uploadOrigin = options.uploadOrigin ?? "https://audio.fake.invalid";
   let containers: ReadonlyMap<string, Container> = new Map();
   let issued: ReadonlyMap<string, IssuedSlot> = new Map();
+  let readSlots: ReadonlyMap<string, IssuedReadSlot> = new Map();
   let slotsIssued = 0;
   let versionsWritten = 0;
 
   const containerFor = (audio: MeetingAudio) => containers.get(containerOf(audio.householdId));
+  const keptAt = (audio: MeetingAudio, version: string) => {
+    const kept = containerFor(audio)?.kept.get(audio.meetingId);
+    return kept?.version === version ? kept : undefined;
+  };
   const withContainer = (name: string, container: Container) => {
     containers = new Map([...containers, [name, container]]);
   };
@@ -85,6 +93,17 @@ export const makeFakeAudioStore = (
       if (!kept.bytes) throw new Error("Only a size was uploaded for this audio, through receiveOfSize");
       return kept.bytes;
     },
+    readSlotFor: async (audio, version, expiresAt) => {
+      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
+        throw new Error("A read slot expires at a real time, within the ceiling");
+      }
+      const kept = keptAt(audio, version);
+      if (!kept) return undefined;
+      slotsIssued += 1;
+      const url = `${uploadOrigin}${FAKE_AUDIO_READ_PATH}/${containerOf(audio.householdId)}/${audio.meetingId}?slot=${slotsIssued}`;
+      readSlots = new Map([...readSlots, [url, { audio, version, expiresAt }]]);
+      return { url, sizeBytes: kept.sizeBytes, expiresAt };
+    },
     clearUploads: async (householdId) => {
       const name = containerOf(householdId);
       const container = containers.get(name);
@@ -95,6 +114,16 @@ export const makeFakeAudioStore = (
       const container = containers.get(name);
       if (!container) return;
       withContainer(name, { ...container, uploads: without(container.uploads, audio.meetingId) });
+    },
+    delete: async (audio) => {
+      const name = containerOf(audio.householdId);
+      const container = containers.get(name);
+      if (!container) return;
+      withContainer(name, {
+        ...container,
+        uploads: without(container.uploads, audio.meetingId),
+        kept: without(container.kept, audio.meetingId),
+      });
     },
     deleteFor: async (householdId) => {
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
@@ -130,8 +159,15 @@ export const makeFakeAudioStore = (
     return "stored";
   };
 
+  const readThrough = (slot: Pick<ReadSlot, "url">): Uint8Array | undefined => {
+    const known = readSlots.get(slot.url);
+    if (!known || known.expiresAt <= clock.now()) return undefined;
+    return keptAt(known.audio, known.version)?.bytes?.slice();
+  };
+
   return {
     ...store,
+    readThrough,
     isOpenSlot: (slot: Pick<UploadSlot, "url">) => openSlotAt(slot) !== undefined,
     receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array) => receiveAs(slot, audio.slice(), audio.byteLength),
     receiveOfSize: (slot: Pick<UploadSlot, "url">, sizeBytes: number) => receiveAs(slot, undefined, sizeBytes),

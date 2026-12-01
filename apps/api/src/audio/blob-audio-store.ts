@@ -93,7 +93,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       if (!isAnswered(error, NOT_FOUND)) throw error;
     }
   };
-  const writeCredentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
+  const credentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
@@ -104,7 +104,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       const url = await uploadOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),
         expiresOn: expiresAt,
-        protocol: writeCredentialProtocol,
+        protocol: credentialProtocol,
       });
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
@@ -139,6 +139,20 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       }
     },
 
+    readSlotFor: async (audio, version, expiresAt) => {
+      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
+        throw new Error("A read slot expires at a real time, within the ceiling");
+      }
+      const kept = await storedAt(keptOf(audio));
+      if (kept?.version !== version) return undefined;
+      const url = await keptOf(audio).generateSasUrl({
+        permissions: BlobSASPermissions.parse("r"),
+        expiresOn: expiresAt,
+        protocol: credentialProtocol,
+      });
+      return { url, sizeBytes: kept.sizeBytes, expiresAt };
+    },
+
     clearUploads: async (householdId) => {
       const container = containerOf(householdId);
       if (!(await container.exists())) return;
@@ -150,6 +164,11 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     deleteUpload: async (audio) => deleteBlob(uploadOf(audio)),
+
+    delete: async (audio) => {
+      await deleteBlob(keptOf(audio));
+      await deleteBlob(uploadOf(audio));
+    },
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();

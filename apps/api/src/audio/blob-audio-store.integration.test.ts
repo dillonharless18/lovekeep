@@ -28,6 +28,10 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
   ),
   now: systemClock.now,
   upload,
+  download: async (slot) => {
+    const response = await fetch(slot.url);
+    return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
+  },
 }));
 
 describe("an upload slot from the Blob audio store", () => {
@@ -59,6 +63,30 @@ describe("an upload slot from the Blob audio store", () => {
     expect((await store.inspect(firstMeeting))?.sizeBytes).toBe(audio.byteLength);
     expect(await store.get(firstMeeting)).toBeUndefined();
     expect(await store.inspect(secondMeeting)).toBeUndefined();
+  });
+});
+
+describe("a read slot from the Blob audio store", () => {
+  it("can only read the Meeting's kept audio: it can't write or delete it", async () => {
+    const store = makeBlobAudioStore(
+      { connectionString: azuriteConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+      systemClock,
+    );
+    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    const audio = new Uint8Array([1, 2, 3]);
+    const uploadSlot = await store.uploadSlotFor(meeting, new Date(Date.now() + 15 * 60_000));
+    await upload(uploadSlot, audio);
+    const uploadedVersion = (await store.inspect(meeting))?.version;
+    const kept = uploadedVersion === undefined ? undefined : await store.keep(meeting, uploadedVersion);
+    if (!kept) throw new Error("The upload wasn't kept");
+
+    const slot = await store.readSlotFor(meeting, kept.version, new Date(Date.now() + 15 * 60_000));
+    if (!slot) throw new Error("No read slot for the kept audio");
+
+    expect(new URL(slot.url).searchParams.get("sp")).toBe("r");
+    expect(await upload({ ...uploadSlot, url: slot.url }, new Uint8Array([9]))).toBe("refused");
+    expect((await fetch(slot.url, { method: "DELETE" })).status).toBe(403);
+    expect(await store.get(meeting, kept.version)).toEqual(audio);
   });
 });
 
