@@ -5,12 +5,8 @@ import { describeSummariesRepository, meetingsSummarized } from "./summaries-rep
 describeSummariesRepository("in-memory fake", async () => {
   const meetingsRepository = makeFakeMeetingsRepository();
   for (const meeting of meetingsSummarized) await meetingsRepository.add(meeting);
-  const repository = makeFakeSummariesRepository({ meetingsRepository });
   return {
-    repository,
-    deleteHousehold: async (household) => {
-      await repository.deleteFor(household.id);
-      await meetingsRepository.deleteFor(household.id);
-    },
+    repository: makeFakeSummariesRepository({ meetingsRepository }),
+    deleteHousehold: (household) => meetingsRepository.deleteFor(household.id),
   };
 });

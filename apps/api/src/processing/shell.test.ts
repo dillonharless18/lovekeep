@@ -127,6 +127,7 @@ const setUp = () => {
     audioOf,
     audioStore,
     households,
+    householdsRepository,
     meetingsRepository,
     transcriber,
     meetingAnalyzer,
@@ -296,6 +297,20 @@ describe("the summary-ready push", () => {
 
     expect(deleted).toEqual({ ok: true, value: undefined });
     expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
+  });
+
+  it("isn't sent for a Household whose record is gone once its Meeting is summarized", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    const releaseAnalysis = test.meetingAnalyzer.holdAnalyses();
+    const processed = test.process(meetingId);
+    await test.householdsRepository.deleteHousehold(alexAndSam.id);
+
+    releaseAnalysis();
+    await processed;
+
+    expect((await test.meetingOf(meetingId))?.status).toBe("summarized");
     expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
   });
 
