@@ -18,6 +18,8 @@ const jordanAndRileys = uploadedMeeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", 
 
 export const meetingsSummarized: readonly Meeting[] = [alexAndSamsFirst, alexAndSamsSecond, jordanAndRileys];
 
+const idNumbered = (prefix: string, n: number) => `${prefix}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
 const summaryOf = (meeting: Meeting, summarizedAt: string, n: number): MeetingSummary => ({
   householdId: meeting.householdId,
   meetingId: meeting.id,
@@ -28,22 +30,22 @@ const summaryOf = (meeting: Meeting, summarizedAt: string, n: number): MeetingSu
       { speaker: "Speaker 2", text: "Yes, and I'll book the cabin." },
     ],
   },
-  decisions: [{ id: DecisionId.parse(`1a000000-0000-4000-8000-00000000000${n}`), text: "Visit Asheville in the spring" }],
+  decisions: [{ id: DecisionId.parse(idNumbered("1a", n)), text: "Visit Asheville in the spring" }],
   actionItems: [
     {
-      id: ActionItemId.parse(`2a000000-0000-4000-8000-00000000000${n}`),
+      id: ActionItemId.parse(idNumbered("2a", n)),
       text: "Book the cabin",
       owner: { kind: "speaker", speaker: "Speaker 2" },
       dueOn: "2026-12-12",
     },
     {
-      id: ActionItemId.parse(`2b000000-0000-4000-8000-00000000000${n}`),
+      id: ActionItemId.parse(idNumbered("2b", n)),
       text: "Ask about daycare hours",
       owner: { kind: "member", memberId: alexId },
       dueOn: null,
     },
   ],
-  memories: [{ id: MemoryId.parse(`3a000000-0000-4000-8000-00000000000${n}`), text: "Wants to visit Asheville", kind: "intention" }],
+  memories: [{ id: MemoryId.parse(idNumbered("3a", n)), text: "Wants to visit Asheville", kind: "intention" }],
 });
 
 const firstSummary = summaryOf(alexAndSamsFirst, "2026-11-20T18:00:00.000Z", 1);

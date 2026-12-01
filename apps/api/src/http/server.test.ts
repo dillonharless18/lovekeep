@@ -54,9 +54,9 @@ import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
-import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import { makeSummaries } from "../summaries/shell";
+import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";

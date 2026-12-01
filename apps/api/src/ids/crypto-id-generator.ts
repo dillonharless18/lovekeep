@@ -19,7 +19,7 @@ export const makeCryptoIdGenerator = (): IdGenerator => ({
   newMeetingId: () => MeetingId.parse(randomUUID()),
   newReminderId: () => ReminderId.parse(randomUUID()),
   newImportantDateId: () => ImportantDateId.parse(randomUUID()),
-    newDecisionId: () => DecisionId.parse(randomUUID()),
-    newActionItemId: () => ActionItemId.parse(randomUUID()),
-    newMemoryId: () => MemoryId.parse(randomUUID()),
+  newDecisionId: () => DecisionId.parse(randomUUID()),
+  newActionItemId: () => ActionItemId.parse(randomUUID()),
+  newMemoryId: () => MemoryId.parse(randomUUID()),
 });

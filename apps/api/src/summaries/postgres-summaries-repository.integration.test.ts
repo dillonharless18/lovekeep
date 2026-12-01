@@ -1,6 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
@@ -30,6 +30,28 @@ describeSummariesRepository("Postgres", async () => {
   const meetingsRepository = makePostgresMeetingsRepository(db);
   for (const meeting of meetingsSummarized) await meetingsRepository.add(meeting);
   return makePostgresSummariesRepository(db);
+});
+
+describe("SummariesRepository: Postgres, keeping each Summary in its Meeting's Household", () => {
+  it("refuses a Summary that names a Meeting of another Household", async () => {
+    await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+    const meetingsRepository = makePostgresMeetingsRepository(db);
+    const [alexAndSamsMeeting] = meetingsSummarized;
+    if (!alexAndSamsMeeting) throw new Error("A Meeting to summarize");
+    await meetingsRepository.add(alexAndSamsMeeting);
+
+    const saving = makePostgresSummariesRepository(db).save({
+      householdId: jordanAndRiley.id,
+      meetingId: alexAndSamsMeeting.id,
+      summarizedAt: new Date("2026-11-20T18:00:00.000Z"),
+      transcript: { segments: [] },
+      decisions: [],
+      actionItems: [],
+      memories: [],
+    });
+
+    await expect(saving).rejects.toThrow();
+  });
 });
 
 describeHouseholdDataOwner(

@@ -23,9 +23,9 @@ import { makeSessions } from "../sessions/shell";
 import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
 import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
 import { makeScheduling } from "../scheduling/shell";
-import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { makeSummaries } from "../summaries/shell";
+import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeStorageQueueWorkQueue, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
