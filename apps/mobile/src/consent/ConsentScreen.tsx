@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Checkbox } from "../ui/Checkbox";
 import { ui } from "../ui/styles";
-import { afterConsent, confirmationToggled, everyoneConfirmed, type ConsentOutcome } from "./core";
+import { afterConsent, confirmationToggled, consentStage, everyoneConfirmed, type ConsentOutcome } from "./core";
 
 const Layout = ({ children }: { readonly children: ReactNode }) => (
   <SafeAreaView style={ui.screen}>
@@ -31,31 +31,26 @@ export const ConsentScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const { members } = useHousehold();
-  const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
+  const linkedMeetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting).data;
   const [confirmed, setConfirmed] = useState<ReadonlySet<MemberId>>(new Set());
   const [recording, setRecording] = useState(false);
   const recordingNow = useRef(false);
   const [outcome, setOutcome] = useState<ConsentOutcome | undefined>();
 
-  if (!meetingId.success || outcome?.kind === "meeting-not-found") {
-    return <EndState message={t("consent.meetingNotFound")} />;
+  const stage = consentStage(linkedMeetingId, outcome);
+  if (stage.kind === "ended") return <EndState message={t(stage.message)} />;
+  if (stage.kind === "recorded") {
+    return <Redirect href={{ pathname: "/record", params: { meeting: stage.meetingId } }} />;
   }
 
-  if (outcome?.kind === "meeting-not-in-progress") {
-    return <EndState message={t("consent.meetingNotInProgress")} />;
-  }
-
-  if (outcome?.kind === "recorded") {
-    return <Redirect href={{ pathname: "/record", params: { meeting: meetingId.data } }} />;
-  }
-
+  const { meetingId } = stage;
   const ready = everyoneConfirmed(members, confirmed) && !recording;
   const recordConsent = async () => {
     if (recordingNow.current) return;
     recordingNow.current = true;
     setRecording(true);
     try {
-      setOutcome(afterConsent(await call((api, token) => api.recordConsent(token, meetingId.data))));
+      setOutcome(afterConsent(await call((api, token) => api.recordConsent(token, meetingId))));
     } finally {
       recordingNow.current = false;
       setRecording(false);
@@ -86,7 +81,7 @@ export const ConsentScreen = () => {
       >
         <Text style={ui.buttonLabel}>{t("consent.confirm")}</Text>
       </Pressable>
-      {outcome?.kind === "unreachable" && (
+      {stage.unreachable && (
         <Text accessibilityRole="alert" style={ui.error}>
           {t("common.unreachable")}
         </Text>
