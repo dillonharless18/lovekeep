@@ -1,7 +1,8 @@
-import { err, ok } from "@kin/shared";
+import { err } from "@kin/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useTheme } from "../ui/ThemeProvider";
 import type { ThemeScheme } from "../ui/tokens";
+import { credentialFrom } from "./core";
 import type { ProviderSignIn } from "./ports";
 import { providerButtonSize } from "./provider-button";
 
@@ -24,12 +25,7 @@ export const expoAppleSignIn: ProviderSignIn = {
       const credential = await AppleAuthentication.signInAsync({
         requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME],
       });
-      if (!credential.identityToken) return err("failed");
-      const givenName = credential.fullName?.givenName;
-      return ok({
-        identityToken: credential.identityToken,
-        ...(givenName ? { givenName } : {}),
-      });
+      return credentialFrom(credential.identityToken, credential.fullName?.givenName);
     } catch (error) {
       return err(isCancellation(error) ? "cancelled" : "failed");
     }

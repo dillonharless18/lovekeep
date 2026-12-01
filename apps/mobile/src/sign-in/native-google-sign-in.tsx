@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err } from "@kin/shared";
 import {
   GoogleSignin,
   GoogleSigninButton,
@@ -8,6 +8,7 @@ import {
 } from "@react-native-google-signin/google-signin";
 import { useTheme } from "../ui/ThemeProvider";
 import type { ThemeScheme } from "../ui/tokens";
+import { credentialFrom } from "./core";
 import type { ProviderSignIn } from "./ports";
 import { providerButtonSize } from "./provider-button";
 
@@ -30,12 +31,7 @@ export const makeNativeGoogleSignIn = (client: GoogleClient): ProviderSignIn => 
       try {
         const response = await GoogleSignin.signIn();
         if (!isSuccessResponse(response)) return err("cancelled");
-        const { idToken, user } = response.data;
-        if (!idToken) return err("failed");
-        return ok({
-          identityToken: idToken,
-          ...(user.givenName ? { givenName: user.givenName } : {}),
-        });
+        return credentialFrom(response.data.idToken, response.data.user.givenName);
       } catch (error) {
         const cancelled = isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED;
         return err(cancelled ? "cancelled" : "failed");
