@@ -181,10 +181,10 @@ describe("homeAgendaAfterLoading", () => {
   });
 
   it("keeps what's shown, with no second alert, when Kin can't be reached", () => {
-    expect(homeAgendaAfterLoading(err("unreachable"))).toEqual({ kind: "keep-shown", because: "unreachable" });
+    expect(homeAgendaAfterLoading(err("unreachable"))).toEqual({ kind: "keep-shown" });
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
-    expect(homeAgendaAfterLoading(err(error))).toEqual({ kind: "keep-shown", because: "left-to-session" });
+    expect(homeAgendaAfterLoading(err(error))).toEqual({ kind: "keep-shown" });
   });
 });

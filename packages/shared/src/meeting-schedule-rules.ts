@@ -37,6 +37,8 @@ const dateOf = (days: number): LocalDate => new Date(days * DAY_MS).toISOString(
 
 export const addDays = (date: LocalDate, days: number): LocalDate => dateOf(daysOf(date) + days);
 
+export const daysBetween = (from: LocalDate, to: LocalDate): number => daysOf(to) - daysOf(from);
+
 export const weekdayOf = (date: LocalDate): Weekday => {
   const weekday = WEEKDAYS[new Date(daysOf(date) * DAY_MS).getUTCDay()];
   if (!weekday) throw new Error(`No weekday for ${date}`);

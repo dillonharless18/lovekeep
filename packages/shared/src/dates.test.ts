@@ -6,6 +6,7 @@ import {
   formatMonth,
   formatWeekday,
   formatWeekdayAndDay,
+  formatWeekdayDayAndTime,
   onePerLanguage,
 } from "./dates";
 
@@ -60,6 +61,19 @@ describe("formatMonth", () => {
 describe("formatWeekdayAndDay", () => {
   it("names the weekday and the day of a local date", () => {
     expect(formatWeekdayAndDay("2027-03-03", "en")).toBe("Wednesday, March 3");
+  });
+});
+
+describe("formatWeekdayDayAndTime", () => {
+  const sundayEveningInNewYork = new Date("2026-11-30T00:30:00.000Z");
+
+  it("names the weekday, day and time of an instant in its zone", () => {
+    expect(formatWeekdayDayAndTime(sundayEveningInNewYork, "America/New_York", "en")).toBe(
+      "Sunday, November 29 at 7:30 PM",
+    );
+    expect(formatWeekdayDayAndTime(sundayEveningInNewYork, "Europe/London", "en")).toBe(
+      "Monday, November 30 at 12:30 AM",
+    );
   });
 });
 

@@ -1,5 +1,6 @@
 import {
-  DAY_MS,
+  daysBetween,
+  formatWeekdayDayAndTime,
   localDateOf,
   type AgendaMeeting,
   type AgendaView,
@@ -12,7 +13,7 @@ import {
   type Result,
   type TimeZone,
 } from "@kin/shared";
-import { importantDatesComingUp, topicsToPreview, type LoadAgendaError } from "../agenda/core";
+import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
@@ -78,7 +79,7 @@ export type NextMeetingCard = {
 };
 
 const calendarDaysBetween = (from: Date, to: Date, timeZone: TimeZone) =>
-  (Date.parse(localDateOf(to, timeZone)) - Date.parse(localDateOf(from, timeZone))) / DAY_MS;
+  daysBetween(localDateOf(from, timeZone), localDateOf(to, timeZone));
 
 const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
   switch (meeting.kind) {
@@ -97,14 +98,7 @@ const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
 
 const startsAtOf = (meeting: AgendaMeeting, language: Language) =>
   meeting.kind === "scheduled"
-    ? new Intl.DateTimeFormat(language, {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone: meeting.timeZone,
-      }).format(new Date(meeting.startsAt))
+    ? formatWeekdayDayAndTime(new Date(meeting.startsAt), meeting.timeZone, language)
     : undefined;
 
 export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, now: Date): NextMeetingCard => {
@@ -123,17 +117,9 @@ export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, no
   };
 };
 
-export type HomeAgendaLoad =
-  | { readonly kind: "show"; readonly agenda: AgendaView }
-  | { readonly kind: "keep-shown"; readonly because: "unreachable" | "left-to-session" };
+export type HomeAgendaLoad = { readonly kind: "show"; readonly agenda: AgendaView } | { readonly kind: "keep-shown" };
 
 export const homeAgendaAfterLoading = (result: Result<AgendaView, LoadAgendaError>): HomeAgendaLoad => {
-  if (result.ok) return { kind: "show", agenda: result.value };
-  switch (result.error) {
-    case "unreachable":
-      return { kind: "keep-shown", because: "unreachable" };
-    case "signed-out":
-    case "household-not-set-up":
-      return { kind: "keep-shown", because: "left-to-session" };
-  }
+  const screen = screenAfterLoading(result);
+  return screen?.kind === "loaded" ? { kind: "show", agenda: screen.agenda } : { kind: "keep-shown" };
 };
