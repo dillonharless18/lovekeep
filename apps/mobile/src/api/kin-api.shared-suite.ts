@@ -460,7 +460,8 @@ export const describeKinApi = (
         expect(uploaded).toBe("stored");
         expect(confirmed.ok && confirmed.value).toMatchObject({ id: meeting.id, status: "uploaded" });
         const after = await subject.api.getMeeting(sessionToken, meeting.id);
-        expect(after.ok && after.value).toMatchObject({ id: meeting.id, status: expect.not.stringMatching("in-progress") });
+        expect(after.ok && after.value.id).toBe(meeting.id);
+        expect(["uploaded", "processing", "summarized", "failed"]).toContain(after.ok && after.value.status);
         expect(await subject.api.confirmUpload(sessionToken, meeting.id)).toEqual(after);
         expect(await subject.api.requestUploadSlot(sessionToken, meeting.id)).toEqual({
           ok: false,

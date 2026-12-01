@@ -1,11 +1,19 @@
 import type { AudioStore, MeetingAudio } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { HouseholdsRepository } from "../households/ports";
+import type { MeetingAnalysis } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { SummariesRepository } from "../summaries/ports";
 import type { JobRunner } from "../work-queue/ports";
-import { checkAudio, decideProcessingStart, failureKeepingAudio, summaryOf, type ProcessingFailure } from "./core";
+import {
+  checkAudio,
+  decideProcessingStart,
+  processingFailure,
+  summaryOf,
+  type ProcessingFailure,
+  type SummaryItemIds,
+} from "./core";
 import type { MeetingAnalyzer, Transcriber } from "./ports";
 
 export type ProcessingDeps = {
@@ -21,20 +29,28 @@ export type ProcessingDeps = {
 
 export const makeProcessing = (deps: ProcessingDeps) => {
   const { householdsRepository, meetingsRepository, summariesRepository, audioStore, transcriber, meetingAnalyzer } = deps;
+  const { idGenerator, clock } = deps;
+
+  const idsFor = (analysis: MeetingAnalysis): SummaryItemIds => ({
+    decisions: analysis.decisions.map(() => idGenerator.newDecisionId()),
+    actionItems: analysis.actionItems.map(() => idGenerator.newActionItemId()),
+    memories: analysis.memories.map(() => idGenerator.newMemoryId()),
+  });
 
   const endInFailure = async (audio: MeetingAudio, failure: ProcessingFailure) => {
-    if (failure.deleteAudio) await audioStore.delete(audio);
+    if (failure.audio === "delete") await audioStore.delete(audio);
     await meetingsRepository.endProcessing(audio.householdId, audio.meetingId, { status: "failed", reason: failure.reason });
   };
 
   const processMeeting: JobRunner = async (job) => {
+    const now = clock.now();
     const start = decideProcessingStart({
       household: await householdsRepository.findById(job.householdId),
       meeting: await meetingsRepository.find(job.householdId, job.meetingId),
-      now: deps.clock.now(),
+      now,
     });
     if (start.kind === "skip") return;
-    const { household, meeting } = start;
+    const { household, meeting, members } = start;
     const claimed = await meetingsRepository.startProcessing(meeting.householdId, meeting.id);
     if (!claimed.ok) return;
 
@@ -44,21 +60,13 @@ export const makeProcessing = (deps: ProcessingDeps) => {
 
     const { language } = household;
     const transcribed = await transcriber.transcribe({ audio: check.audio, language });
-    if (!transcribed.ok) return endInFailure(audio, failureKeepingAudio(transcribed.error));
-    const members = household.members.map(({ id, name }) => ({ id, name }));
+    if (!transcribed.ok) return endInFailure(audio, processingFailure(transcribed.error));
     const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language });
-    if (!analyzed.ok) return endInFailure(audio, failureKeepingAudio(analyzed.error));
+    if (!analyzed.ok) return endInFailure(audio, processingFailure(analyzed.error));
 
-    await summariesRepository.save(
-      summaryOf({
-        meeting,
-        household,
-        transcript: transcribed.value,
-        analysis: analyzed.value,
-        ids: deps.idGenerator,
-        now: deps.clock.now(),
-      }),
-    );
+    const { value: transcript } = transcribed;
+    const { value: analysis } = analyzed;
+    await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
     await audioStore.delete(audio);
     await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
   };

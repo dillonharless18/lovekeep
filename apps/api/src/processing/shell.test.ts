@@ -1,4 +1,5 @@
-import { UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
+import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
+import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
@@ -79,12 +80,23 @@ const setUp = () => {
   const process = (meetingId: MeetingId) => processing.processMeeting(processMeetingJob(alexAndSam.id, meetingId));
   const meetingOf = (meetingId: MeetingId) => meetingsRepository.find(alexAndSam.id, meetingId);
   const summaryOf = (meetingId: MeetingId) => summariesRepository.find(alexAndSam.id, meetingId);
-  const audioOf = (meetingId: MeetingId) => audioStore.get({ householdId: alexAndSam.id, meetingId });
+  const audioOf = (meetingId: MeetingId) => audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId });
+  const meetingKeeping = async (receive: (slot: UploadSlot) => void, confirmed: (keptVersion: string) => string) => {
+    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId };
+    receive(await audioStore.uploadSlotFor(audio, new Date(now.getTime() + 60_000)));
+    const upload = await audioStore.inspect(audio);
+    const kept = upload && (await audioStore.keep(audio, upload.version));
+    if (!kept) throw new Error("The audio was kept");
+    const audioVersion = confirmed(kept.version);
+    await meetingsRepository.add({ id: firstMeetingId, householdId: alexAndSam.id, status: "uploaded", startedAt: now, audioVersion });
+    return firstMeetingId;
+  };
 
   return {
     process,
     uploadedMeeting,
     recordedMeeting,
+    meetingKeeping,
     meetingOf,
     summaryOf,
     audioOf,
@@ -190,25 +202,18 @@ describe("processMeeting", () => {
     expect(await test.summaryOf(meetingId)).toBeUndefined();
   });
 
-  it("fails the Meeting, and deletes its audio, when the audio stored isn't the version confirmed", async () => {
+  it.each([
+    ["isn't the version confirmed", "audio-missing", recording.byteLength, (version: string) => `${version}-earlier`],
+    ["is empty", "audio-empty", 0, (version: string) => version],
+    ["is over the size cap", "audio-too-large", MAX_AUDIO_BYTES + 1, (version: string) => version],
+  ] as const)("fails the Meeting when the audio kept %s, deleting it and saving no Summary", async (_, reason, size, confirmed) => {
     const test = setUp();
-    const meetingId = firstMeetingId;
-    const audio = { householdId: alexAndSam.id, meetingId };
-    test.audioStore.receive(await test.audioStore.uploadSlotFor(audio, new Date(now.getTime() + 60_000)), recording);
-    const upload = await test.audioStore.inspect(audio);
-    if (!upload) throw new Error("The audio was uploaded");
-    await test.audioStore.keep(audio, upload.version);
-    await test.meetingsRepository.add({
-      id: meetingId,
-      householdId: alexAndSam.id,
-      status: "uploaded",
-      startedAt: now,
-      audioVersion: `${upload.version}-confirmed-earlier`,
-    });
+    const meetingId = await test.meetingKeeping((slot) => test.audioStore.receiveOfSize(slot, size), confirmed);
 
     await test.process(meetingId);
 
-    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "audio-missing" });
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: reason });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toBeUndefined();
   });
 });

@@ -1,11 +1,10 @@
-import { MAX_AUDIO_BYTES, MemberId, type MeetingAnalysis } from "@kin/shared";
+import { ActionItemId, DecisionId, MAX_AUDIO_BYTES, MemberId, MemoryId, type MeetingAnalysis } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Meeting } from "../meetings/core";
-import { alexAndSam, samId } from "../testing/households";
+import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
-import { AUDIO_READ_LIFETIME_MS, checkAudio, decideProcessingStart, summaryOf } from "./core";
+import { AUDIO_READ_LIFETIME_MS, checkAudio, decideProcessingStart, processingFailure, summaryOf } from "./core";
 
 const now = new Date("2026-11-20T18:00:00.000Z");
 
@@ -23,6 +22,10 @@ describe("decideProcessingStart", () => {
       kind: "start",
       household: alexAndSam,
       meeting: uploaded,
+      members: [
+        { id: alexId, name: "Alex" },
+        { id: samId, name: "Sam" },
+      ],
       audioVersion: recordingVersion,
       readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
     });
@@ -59,7 +62,13 @@ describe("checkAudio", () => {
     ["empty", { ...slot, sizeBytes: 0 }, "audio-empty"],
     ["over the size cap", { ...slot, sizeBytes: MAX_AUDIO_BYTES + 1 }, "audio-too-large"],
   ] as const)("fails audio %s before transcribing, and deletes whatever is stored", (_, audio, reason) => {
-    expect(checkAudio(audio)).toEqual({ kind: "fail", failure: { reason, deleteAudio: true } });
+    expect(checkAudio(audio)).toEqual({ kind: "fail", failure: { reason, audio: "delete" } });
+  });
+});
+
+describe("processingFailure", () => {
+  it.each(["transcription-failed", "analysis-failed"] as const)("keeps the audio when %s, so a retry can use it", (reason) => {
+    expect(processingFailure(reason)).toEqual({ reason, audio: "keep" });
   });
 });
 
@@ -80,7 +89,13 @@ describe("summaryOf", () => {
   };
 
   it("keeps the Transcript and every item with its own id, naming as owner only a Member of the Household", () => {
-    const summary = summaryOf({ meeting: uploaded, household: alexAndSam, transcript, analysis, ids: makeFakeIdGenerator(), now });
+    const ids = {
+      decisions: [DecisionId.parse("00000000-0000-4000-8000-000000000001")],
+      actionItems: ["2", "3", "4"].map((n) => ActionItemId.parse(`00000000-0000-4000-8000-00000000000${n}`)),
+      memories: [MemoryId.parse("00000000-0000-4000-8000-000000000005")],
+    };
+
+    const summary = summaryOf({ meeting: uploaded, household: alexAndSam, transcript, analysis, ids, now });
 
     expect(summary).toEqual({
       householdId: alexAndSam.id,
