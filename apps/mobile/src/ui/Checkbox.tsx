@@ -1,5 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, ui } from "./styles";
+import { ui } from "./styles";
+import { themes } from "./tokens";
+
+const ink = themes.light.colours.ink;
 
 export const Checkbox = (props: {
   readonly label: string;
@@ -29,12 +32,12 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: ink,
     borderRadius: 4,
     alignItems: "center",
     justifyContent: "center",
   },
-  checked: { backgroundColor: colors.ink },
+  checked: { backgroundColor: ink },
   tick: { color: "#fff", fontSize: 16, fontWeight: "700" },
   label: { flex: 1 },
 });

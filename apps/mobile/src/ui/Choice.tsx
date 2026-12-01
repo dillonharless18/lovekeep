@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors } from "./styles";
+import { themes } from "./tokens";
+
+const ink = themes.light.colours.ink;
 
 export const Choice = (props: {
   readonly label: string;
@@ -25,7 +28,7 @@ export const Choices = ({ children }: { readonly children: ReactNode }) => (
 const styles = StyleSheet.create({
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chosen: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chosen: { backgroundColor: ink, borderColor: ink },
   choiceLabel: { fontSize: 15 },
   chosenLabel: { color: "#fff" },
 });

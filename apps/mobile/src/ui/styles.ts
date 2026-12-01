@@ -4,7 +4,6 @@ import { themes } from "./tokens";
 const light = themes.light.colours;
 
 export const colors = {
-  ink: light.ink,
   border: light.outline,
   destructive: light.danger,
 } as const;
