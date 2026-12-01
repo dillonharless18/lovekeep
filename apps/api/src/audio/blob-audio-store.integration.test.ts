@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { useAzurite } from "../testing/azurite";
 import { alexAndSam } from "../testing/households";
-import { describeAudioStore, fifteenMinutesFrom, kept } from "./audio-store.shared-suite";
+import { describeAudioStore, fifteenMinutesFrom, kept, readSlotOrThrow } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
 import type { UploadSlot } from "./ports";
 
@@ -78,8 +78,7 @@ describe("a read slot from the Blob audio store", () => {
     const audio = new Uint8Array([1, 2, 3]);
     const confirmed = await kept({ store, now: systemClock.now, upload }, meeting, audio);
 
-    const slot = await store.readSlotFor(meeting, confirmed.version, fifteenMinutesFrom(systemClock));
-    if (!slot) throw new Error("No read slot for the kept audio");
+    const slot = await readSlotOrThrow(store, meeting, confirmed.version, fifteenMinutesFrom(systemClock));
 
     expect(new URL(slot.url).searchParams.get("sp")).toBe("r");
     expect(await upload({ url: slot.url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: slot.expiresAt }, new Uint8Array([9]))).toBe("refused");

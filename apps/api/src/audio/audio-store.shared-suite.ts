@@ -1,5 +1,6 @@
 import { HouseholdId, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { Clock } from "../clock/ports";
 import { recording } from "../testing/recording";
 import { SLOT_CEILING_MS } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, ReadSlot, UploadSlot } from "./ports";
@@ -30,15 +31,21 @@ const otherHouseholdsMeeting: MeetingAudio = {
 
 const retriedRecording = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x4d]);
 
-export const FIFTEEN_MINUTES = 15 * 60_000;
-const A_MINUTE_OF_CLOCK_DIFFERENCE = 60_000;
+const A_MINUTE = 60_000;
+const FIFTEEN_MINUTES = 15 * A_MINUTE;
+const A_MINUTE_OF_CLOCK_DIFFERENCE = A_MINUTE;
 const A_SECOND = 1_000;
-const PAST_THE_CEILING = SLOT_CEILING_MS + 60_000;
+const PAST_THE_CEILING = SLOT_CEILING_MS + A_MINUTE;
 
 type StoreThroughSlots = Pick<AudioStoreSubject, "store" | "now" | "upload">;
 
-export const fifteenMinutesFrom = (subject: Pick<AudioStoreSubject, "now">): Date =>
-  new Date(subject.now().getTime() + FIFTEEN_MINUTES);
+export const fifteenMinutesFrom = (clock: Pick<Clock, "now">): Date => new Date(clock.now().getTime() + FIFTEEN_MINUTES);
+
+export const readSlotOrThrow = async (store: AudioStore, audio: MeetingAudio, version: string, expiresAt: Date) => {
+  const slot = await store.readSlotFor(audio, version, expiresAt);
+  if (!slot) throw new Error("No read slot for the kept audio");
+  return slot;
+};
 
 const uploaded = async (subject: StoreThroughSlots, audio: MeetingAudio, bytes = recording) => {
   const slot = await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
@@ -134,7 +141,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
     it("refuses to hand out a slot whose expiry has passed", async () => {
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
-      const aMinuteAgo = new Date(subject.now().getTime() - 60_000);
+      const aMinuteAgo = new Date(subject.now().getTime() - A_MINUTE);
 
       await expect(subject.store.uploadSlotFor(secondMeeting, aMinuteAgo)).rejects.toThrow();
       await expect(subject.store.readSlotFor(firstMeeting, confirmed.version, aMinuteAgo)).rejects.toThrow();
@@ -229,8 +236,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
       const shortLived = new Date(subject.now().getTime() + A_SECOND);
-      const slot = await subject.store.readSlotFor(firstMeeting, confirmed.version, shortLived);
-      if (!slot) throw new Error("No read slot for the kept audio");
+      const slot = await readSlotOrThrow(subject.store, firstMeeting, confirmed.version, shortLived);
 
       await subject.waitUntil(new Date(slot.expiresAt.getTime() + A_SECOND));
 
@@ -240,8 +246,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
     it("reads the Meeting's kept audio as it is now: nothing once deleted, and the audio kept afterwards", async () => {
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
-      const slot = await subject.store.readSlotFor(firstMeeting, confirmed.version, fifteenMinutesFrom(subject));
-      if (!slot) throw new Error("No read slot for the kept audio");
+      const slot = await readSlotOrThrow(subject.store, firstMeeting, confirmed.version, fifteenMinutesFrom(subject));
 
       await subject.store.delete(firstMeeting);
       const afterDelete = await subject.download(slot);

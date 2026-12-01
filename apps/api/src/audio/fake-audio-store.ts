@@ -2,7 +2,7 @@ import type { Clock } from "../clock/ports";
 import { assertFitSlotExpiry, containerNameOf, householdIdIn } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, ReadSlot, UploadSlot } from "./ports";
 
-type IssuedSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
+type IssuedUploadSlot = { readonly container: string; readonly audio: MeetingAudio; readonly expiresAt: Date };
 type IssuedReadSlot = { readonly audio: MeetingAudio; readonly expiresAt: Date };
 
 type StoredBlob = {
@@ -37,7 +37,7 @@ export const makeFakeAudioStore = (
 ) => {
   const slotOrigin = options.slotOrigin ?? "https://audio.fake.invalid";
   let containers: ReadonlyMap<string, Container> = new Map();
-  let uploadSlots: ReadonlyMap<string, IssuedSlot> = new Map();
+  let uploadSlots: ReadonlyMap<string, IssuedUploadSlot> = new Map();
   let readSlots: ReadonlyMap<string, IssuedReadSlot> = new Map();
   let slotsIssued = 0;
   let versionsWritten = 0;
@@ -65,13 +65,17 @@ export const makeFakeAudioStore = (
     return `"fake-${versionsWritten}"`;
   };
 
+  const issueSlotPath = (base: string, audio: MeetingAudio) => {
+    slotsIssued += 1;
+    return `${base}/${containerOf(audio.householdId)}/${audio.meetingId}?slot=${slotsIssued}`;
+  };
+
   const store: AudioStore = {
     uploadSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
       const container = containerOf(audio.householdId);
       if (!containers.has(container)) withContainer(container, { uploads: new Map(), kept: new Map(), createdAt: clock.now() });
-      slotsIssued += 1;
-      const path = `${FAKE_AUDIO_UPLOAD_PATH}/${container}/${audio.meetingId}?slot=${slotsIssued}`;
+      const path = issueSlotPath(FAKE_AUDIO_UPLOAD_PATH, audio);
       uploadSlots = new Map([...uploadSlots, [path, { container, audio, expiresAt }]]);
       const url = `${slotOrigin}${path}`;
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
@@ -100,8 +104,7 @@ export const makeFakeAudioStore = (
       assertFitSlotExpiry(expiresAt, clock.now());
       const kept = keptAt(audio, version);
       if (!kept) return undefined;
-      slotsIssued += 1;
-      const path = `${FAKE_AUDIO_READ_PATH}/${containerOf(audio.householdId)}/${audio.meetingId}?slot=${slotsIssued}`;
+      const path = issueSlotPath(FAKE_AUDIO_READ_PATH, audio);
       readSlots = new Map([...readSlots, [path, { audio, expiresAt }]]);
       return { url: `${slotOrigin}${path}`, sizeBytes: kept.sizeBytes, expiresAt };
     },

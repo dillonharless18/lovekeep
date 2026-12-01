@@ -3,6 +3,7 @@ import type { HttpHeaders, HttpOperationResponse, IHttpClient, WebResource } fro
 import { HouseholdId, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
+import { fifteenMinutesFrom } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
 
 const key = "c3RvcmFnZS1rZXk=";
@@ -144,7 +145,7 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
     const asking = storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).readSlotFor(
       audio,
       '"0x8DD0C0FFEE00001"',
-      new Date(clock.now().getTime() + 15 * 60_000),
+      fifteenMinutesFrom(clock),
     );
 
     await expect(asking).rejects.toMatchObject({ statusCode: 403 });
@@ -166,7 +167,7 @@ describe("an upload slot's write credential", () => {
       { connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient: answeringEveryRequest(201), ...(emulator ? { emulator } : {}) },
       clock,
     );
-    const slot = await store.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
+    const slot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
     return new URL(slot.url).searchParams.get("spr");
   };
 
