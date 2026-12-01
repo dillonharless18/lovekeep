@@ -22,7 +22,7 @@ const answered = <T>(answer: Answer<T>): Promise<T> =>
 
 export const google = {
   GoogleSignin: { configure: () => undefined, signIn: () => answered(googleAnswer) },
-  GoogleSigninButton: Object.assign(() => null, { Size: { Wide: 1 }, Color: { Dark: "dark" } }),
+  GoogleSigninButton: Object.assign(() => null, { Size: { Wide: 1 }, Color: { Dark: "dark", Light: "light" } }),
   statusCodes: { SIGN_IN_CANCELLED: "SIGN_IN_CANCELLED" },
   isSuccessResponse: (response: GoogleResponse) => response.type === "success",
   isErrorWithCode: (error: unknown) => typeof error === "object" && error !== null && "code" in error,
@@ -31,7 +31,7 @@ export const google = {
 export const apple = {
   AppleAuthenticationScope: { FULL_NAME: 0 },
   AppleAuthenticationButtonType: { SIGN_IN: 0 },
-  AppleAuthenticationButtonStyle: { BLACK: 2 },
+  AppleAuthenticationButtonStyle: { WHITE: 0, BLACK: 2 },
   AppleAuthenticationButton: () => null,
   isAvailableAsync: async () => true,
   signInAsync: () => answered(appleAnswer),

@@ -1,5 +1,7 @@
 import { err, ok } from "@kin/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
+import { useTheme } from "../ui/ThemeProvider";
+import type { ThemeScheme } from "../ui/tokens";
 import type { ProviderSignIn } from "./ports";
 import { providerButtonSize } from "./provider-button";
 
@@ -8,6 +10,12 @@ const isCancellation = (error: unknown) =>
   error !== null &&
   "code" in error &&
   error.code === "ERR_REQUEST_CANCELED";
+
+// Apple's Human Interface Guidelines ask for the white button on dark backgrounds.
+const buttonStyles = {
+  light: AppleAuthentication.AppleAuthenticationButtonStyle.BLACK,
+  dark: AppleAuthentication.AppleAuthenticationButtonStyle.WHITE,
+} as const satisfies Record<ThemeScheme, AppleAuthentication.AppleAuthenticationButtonStyle>;
 
 export const expoAppleSignIn: ProviderSignIn = {
   isAvailable: () => AppleAuthentication.isAvailableAsync(),
@@ -28,13 +36,16 @@ export const expoAppleSignIn: ProviderSignIn = {
     }
   },
 
-  Button: ({ onPress }) => (
-    <AppleAuthentication.AppleAuthenticationButton
-      buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-      cornerRadius={8}
-      style={providerButtonSize}
-      onPress={onPress}
-    />
-  ),
+  Button: ({ onPress }) => {
+    const { scheme } = useTheme();
+    return (
+      <AppleAuthentication.AppleAuthenticationButton
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+        buttonStyle={buttonStyles[scheme]}
+        cornerRadius={providerButtonSize.height / 2}
+        style={providerButtonSize}
+        onPress={onPress}
+      />
+    );
+  },
 };

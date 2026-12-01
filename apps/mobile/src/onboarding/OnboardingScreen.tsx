@@ -1,8 +1,8 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ui } from "../ui/styles";
+import { Button } from "../ui/Button";
+import { Card, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
 
 const steps = ["topics", "meet", "summary", "agenda"] as const;
 const promises = ["consent", "deletion", "training"] as const;
@@ -11,34 +11,30 @@ export const OnboardingScreen = () => {
   const { t } = useTranslation();
 
   return (
-    <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.content}>
-        <Text style={ui.title}>{t("onboarding.title")}</Text>
-        <Text style={ui.body}>{t("onboarding.tagline")}</Text>
+    <Screen>
+      <Heading level="display">{t("onboarding.title")}</Heading>
+      <Text variant="bodyStrong" tone="muted">
+        {t("onboarding.tagline")}
+      </Text>
 
-        <Text style={ui.heading}>{t("onboarding.howItWorks")}</Text>
+      <Card>
+        <Heading level="heading">{t("onboarding.howItWorks")}</Heading>
         {steps.map((step) => (
-          <Text key={step} style={ui.body}>
-            {t(`onboarding.steps.${step}`)}
-          </Text>
+          <Text key={step}>{t(`onboarding.steps.${step}`)}</Text>
         ))}
+      </Card>
 
-        <Text style={ui.heading}>{t("onboarding.privacyTitle")}</Text>
+      <Card tone="highlight">
+        <Heading level="heading">{t("onboarding.privacyTitle")}</Heading>
         {promises.map((promise) => (
-          <Text key={promise} style={ui.body}>
-            {t(`onboarding.privacy.${promise}`)}
-          </Text>
+          <Text key={promise}>{t(`onboarding.privacy.${promise}`)}</Text>
         ))}
+      </Card>
 
-        <Text style={ui.hint}>{t("onboarding.notTherapy")}</Text>
-        <Pressable
-          accessibilityRole="button"
-          style={ui.button}
-          onPress={() => router.push("/sign-in")}
-        >
-          <Text style={ui.buttonLabel}>{t("onboarding.getStarted")}</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+      <Text variant="small" tone="muted">
+        {t("onboarding.notTherapy")}
+      </Text>
+      <Button label={t("onboarding.getStarted")} onPress={() => router.push("/sign-in")} />
+    </Screen>
   );
 };
