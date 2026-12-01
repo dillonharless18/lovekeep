@@ -225,7 +225,7 @@ describe("offsetMinutesAt", () => {
     ["Kolkata, half an hour past the hour", "Asia/Kolkata", "2026-12-01T12:00:00Z", 330],
     ["UTC, which Intl names a bare GMT", "UTC", "2026-12-01T12:00:00Z", 0],
   ])("reads %s", (_, timeZone, instant, minutes) => {
-    expect(offsetMinutesAt(timeZone as TimeZone, new Date(instant))).toBe(minutes);
+    expect(offsetMinutesAt(timeZone, new Date(instant))).toBe(minutes);
   });
 });
 

@@ -2,7 +2,8 @@ import { err, type IdentityProvider, type Result } from "@kin/shared";
 import { useTranslation } from "react-i18next";
 import type { ProviderSignInError } from "../session/core";
 import { Button } from "../ui/Button";
-import type { ProviderCredential, ProviderSignIn } from "./ports";
+import type { ProviderCredential } from "./core";
+import type { ProviderSignIn } from "./ports";
 
 const labels = {
   apple: "signIn.withApple",

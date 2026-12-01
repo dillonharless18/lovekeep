@@ -1,5 +1,4 @@
 import { err, ok, type IdentityProvider, type Result } from "@kin/shared";
-import type { ProviderCredential } from "./ports";
 
 const DISPLAY_ORDER: readonly IdentityProvider[] = ["apple", "google"];
 
@@ -17,6 +16,11 @@ export const providersToOffer = (
   if (!availability.apple) return { kind: "none" };
   const providers = DISPLAY_ORDER.filter((provider) => availability[provider]);
   return { kind: "offer", providers };
+};
+
+export type ProviderCredential = {
+  readonly identityToken: string;
+  readonly givenName?: string;
 };
 
 export const credentialFrom = (

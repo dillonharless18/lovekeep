@@ -137,7 +137,7 @@ describe("pressableOpacityOf", () => {
     ["pressed", { pressed: true }, opacities.pressed],
     ["disabled", { disabled: true }, opacities.disabled],
     ["disabled, even while pressed", { disabled: true, pressed: true }, opacities.disabled],
-  ])("dims a control that is %s as the design system says", (_, state, opacity) => {
+  ])("shows a control that is %s at the design system's opacity for it", (_, state, opacity) => {
     expect(pressableOpacityOf(state)).toBe(opacity);
   });
 });

@@ -6,7 +6,9 @@ import {
   afterSlot,
   beforeUpload,
   discardsRecording,
+  isFinished,
   type Recording,
+  type FinishedStep,
   type UploadOutcome,
   type UploadStep,
 } from "./core";
@@ -17,10 +19,6 @@ export type UploadRecordingDeps = {
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
 };
-
-type FinishedStep = Extract<UploadStep, { kind: "done" | "session-ended" }>;
-
-const isFinished = (step: UploadStep): step is FinishedStep => step.kind === "done" || step.kind === "session-ended";
 
 export const uploadRecording = async (
   deps: UploadRecordingDeps,

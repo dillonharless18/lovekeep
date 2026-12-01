@@ -37,6 +37,11 @@ export type UploadStep =
   | { readonly kind: "done"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
+export type FinishedStep = Extract<UploadStep, { kind: "done" | "session-ended" }>;
+
+export const isFinished = (step: UploadStep): step is FinishedStep =>
+  step.kind === "done" || step.kind === "session-ended";
+
 const SLOT_ATTEMPTS = 2;
 
 const done = (end: UploadEnd): UploadStep => ({ kind: "done", end });

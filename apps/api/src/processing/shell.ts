@@ -32,7 +32,7 @@ export type ProcessingDeps = {
   readonly clock: Clock;
 };
 
-type UnderstoodMeeting = { readonly transcript: Transcript; readonly analysis: MeetingAnalysis };
+type TranscriptAndAnalysis = { readonly transcript: Transcript; readonly analysis: MeetingAnalysis };
 
 export const makeProcessing = (deps: ProcessingDeps) => {
   const {
@@ -64,11 +64,11 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     return reminders.scheduleForHousehold(household, summaryReadyReminder({ household, meetingId: audio.meetingId, now }));
   };
 
-  const understand = async (
+  const transcribeAndAnalyze = async (
     audio: ReadSlot,
     household: Household,
     members: readonly AnalyzedMember[],
-  ): Promise<Result<UnderstoodMeeting, "transcription-failed" | "analysis-failed">> => {
+  ): Promise<Result<TranscriptAndAnalysis, "transcription-failed" | "analysis-failed">> => {
     const { language } = household;
     const transcribed = await transcriber.transcribe({ audio, language });
     if (!transcribed.ok) return transcribed;
@@ -80,11 +80,10 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     audio: MeetingAudio,
     meeting: Meeting,
     household: Household,
-    understood: UnderstoodMeeting,
+    { transcript, analysis }: TranscriptAndAnalysis,
     now: Date,
   ) => {
-    const { analysis } = understood;
-    await summariesRepository.save(summaryOf({ meeting, household, ...understood, ids: idsFor(analysis), now }));
+    await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
     await audioStore.delete(audio);
     const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
     if (summarized.ok) await notifySummaryReady(audio, now);
@@ -106,9 +105,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     const check = checkAudio(await audioStore.readSlotFor(audio, start.audioVersion, start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, check.failure);
 
-    const understood = await understand(check.audio, household, members);
-    if (!understood.ok) return endInFailure(audio, processingFailure(understood.error));
-    await finishWithSummary(audio, meeting, household, understood.value, now);
+    const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);
+    if (!transcriptAndAnalysis.ok) return endInFailure(audio, processingFailure(transcriptAndAnalysis.error));
+    await finishWithSummary(audio, meeting, household, transcriptAndAnalysis.value, now);
   };
 
   return { processMeeting };
