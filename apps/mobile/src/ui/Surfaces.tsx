@@ -20,6 +20,10 @@ export const Screen = ({ children, ref }: { readonly children: ReactNode; readon
   );
 };
 
+export const ScrollAnchor = (props: { readonly children: ReactNode; readonly onPlaced: (y: number) => void }) => (
+  <View onLayout={({ nativeEvent }) => props.onPlaced(nativeEvent.layout.y)}>{props.children}</View>
+);
+
 type CardTone = "surface" | "fill" | "highlight";
 
 const CARD_SHAPES = {

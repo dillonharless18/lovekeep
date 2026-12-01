@@ -2,7 +2,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { avatarColoursOf } from "./colourRoles";
 import { initialOf } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { fonts, sizes, type AvatarSize, type MemberColour } from "./tokens";
+import { fonts, sizes, spacing, type AvatarSize, type MemberColour } from "./tokens";
 
 export const Avatar = (props: {
   readonly name: string;
@@ -32,3 +32,18 @@ export const Avatar = (props: {
     </View>
   );
 };
+
+export const AvatarGroup = (props: {
+  readonly members: readonly { readonly name: string; readonly colour: MemberColour | undefined }[];
+  readonly size?: AvatarSize;
+}) => (
+  <View
+    importantForAccessibility="no-hide-descendants"
+    accessibilityElementsHidden
+    style={{ flexDirection: "row", gap: spacing.sm }}
+  >
+    {props.members.map(({ name, colour }, position) => (
+      <Avatar key={position} name={name} colour={colour} size={props.size} />
+    ))}
+  </View>
+);

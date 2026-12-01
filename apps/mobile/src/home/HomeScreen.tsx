@@ -2,17 +2,17 @@ import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View, type ScrollViewInstance } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
-import { Avatar } from "../ui/Avatar";
+import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
 import { Icon } from "../ui/Icon";
-import { Row, Tile } from "../ui/Rows";
-import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { Fill, Row, Tile } from "../ui/Rows";
+import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading } from "../ui/Text";
 import {
   afterMeetingLoaded,
@@ -116,15 +116,13 @@ export const HomeScreen = () => {
   return (
     <Screen ref={scroll}>
       <Row>
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Row>
-            <Avatar name={you.name} colour={memberColourOf(household, you.id)} size="large" />
-            <Avatar name={partner.name} colour={memberColourOf(household, partner.id)} size="large" />
-          </Row>
-        </View>
-        <View style={{ flex: 1 }}>
+        <AvatarGroup
+          size="large"
+          members={[you, partner].map(({ id, name }) => ({ name, colour: memberColourOf(household, id) }))}
+        />
+        <Fill>
           <Heading level="title">{t("home.welcome", { you: you.name, partner: partner.name })}</Heading>
-        </View>
+        </Fill>
       </Row>
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
@@ -143,9 +141,9 @@ export const HomeScreen = () => {
           onPress={() => open("/important-dates")}
         />
       </Row>
-      <View onLayout={({ nativeEvent }) => (topicInboxAt.current = nativeEvent.layout.y)}>
+      <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
         <TopicInbox you={you.id} />
-      </View>
+      </ScrollAnchor>
       <Row spread>
         <Button variant="secondary" label={t("home.editHousehold")} onPress={() => open("/household")} />
         <Button variant="secondary" label={t("home.yourData")} onPress={() => open("/your-data")} />
