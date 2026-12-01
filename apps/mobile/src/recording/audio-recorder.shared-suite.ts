@@ -30,11 +30,11 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       const subject = await makeSubject();
       subject.meterAt(-24);
 
-      expect(subject.recorder.level()).toBeUndefined();
+      expect(subject.recorder.decibels()).toBeUndefined();
       await subject.recorder.start();
-      expect(subject.recorder.level()).toBe(-24);
+      expect(subject.recorder.decibels()).toBe(-24);
       await subject.recorder.stop();
-      expect(subject.recorder.level()).toBeUndefined();
+      expect(subject.recorder.decibels()).toBeUndefined();
     });
 
     it("can't stop a recording it never started", async () => {

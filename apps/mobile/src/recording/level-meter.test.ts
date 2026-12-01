@@ -21,8 +21,8 @@ describe("meterAfter", () => {
     expect(meterAfter([0.2], -30)).toEqual([0.2, 0.5]);
   });
 
-  it("keeps the bars it has when a reading reports no level", () => {
-    expect(meterAfter([0.2, 0.5], undefined)).toEqual([0.2, 0.5]);
+  it("clears the bars when a reading reports no level", () => {
+    expect(meterAfter([0.2, 0.5], undefined)).toEqual([]);
   });
 
   it("drops the oldest bar once the meter is full", () => {

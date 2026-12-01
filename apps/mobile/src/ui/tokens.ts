@@ -103,6 +103,7 @@ export const sizes = {
   iconStroke: 2,
   avatar: { small: 32, large: 44 },
   avatarInitialRatio: 0.42,
+  levelMeter: { height: 72, barWidth: 8, barMinHeight: 8 },
 } as const;
 export type AvatarSize = keyof typeof sizes.avatar;
 

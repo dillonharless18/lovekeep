@@ -6,7 +6,7 @@ export type AudioRecorder = {
   readonly stop: () => Promise<Result<Recording, "unavailable">>;
   readonly discard: (recording: Recording) => Promise<void>;
   readonly clearLeftovers: () => Promise<void>;
-  readonly level: () => number | undefined;
+  readonly decibels: () => number | undefined;
 };
 
 export type RecordingUploader = {

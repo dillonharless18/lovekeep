@@ -50,6 +50,16 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.inRecordingMode()).toBe(false);
   });
 
+  it("reads a status that throws as no level, and keeps recording", async () => {
+    const audio = await recorder();
+    standIn.meterAt(-24);
+    await audio.start();
+    standIn.failStatusReads();
+
+    expect(audio.decibels()).toBeUndefined();
+    expect(standIn.isRecording()).toBe(true);
+  });
+
   it("reads a permission request that throws as unavailable, and records nothing", async () => {
     standIn.failPermissionRequests();
 

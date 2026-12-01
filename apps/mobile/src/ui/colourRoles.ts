@@ -20,6 +20,9 @@ export const buttonColoursOf = (theme: Theme, variant: ButtonVariant): ColourPai
 export const avatarColoursOf = (theme: Theme, colour: MemberColour | undefined): ColourPair =>
   colour ? { background: theme.member[colour].solid, text: theme.member[colour].onSolid } : neutralColoursOf(theme);
 
+export const meterColourOf = (theme: Theme, colour: MemberColour | undefined): string =>
+  colour ? theme.member[colour].solid : theme.colours.muted;
+
 export type ChipTone = "neutral" | "highlight" | MemberColour;
 
 export const chipColoursOf = (theme: Theme, tone: ChipTone): ColourPair => {

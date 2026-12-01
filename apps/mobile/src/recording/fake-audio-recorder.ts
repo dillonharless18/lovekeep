@@ -38,7 +38,7 @@ export const makeFakeAudioRecorder = (
     clearLeftovers: async () => {
       onDevice.clear();
     },
-    level: () => (recording ? decibels : undefined),
+    decibels: () => (recording ? decibels : undefined),
   };
 
   return {

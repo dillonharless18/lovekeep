@@ -73,9 +73,13 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
       },
       discard: async ({ uri }) => removeQuietly(new File(uri)),
       clearLeftovers: clearRecordingLeftovers,
-      level: () => {
-        const status = recorder.getStatus();
-        return status.isRecording ? status.metering : undefined;
+      decibels: () => {
+        try {
+          const status = recorder.getStatus();
+          return status.isRecording ? status.metering : undefined;
+        } catch {
+          return undefined;
+        }
       },
     }),
     [recorder],
