@@ -16,6 +16,9 @@ let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
 let prepareFailure: Error | undefined;
 let pausedBySystem = false;
+let metering: number | undefined;
+let meteringEnabled = false;
+let statusFailure: Error | undefined;
 
 const CACHE = "file:///cache/";
 const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
@@ -85,6 +88,10 @@ const recorder = {
     if (prepareFailure) throw prepareFailure;
     if (!recordingMode) throw new Error("iOS refuses to record outside a recording audio mode");
   },
+  getStatus: () => {
+    if (statusFailure) throw statusFailure;
+    return { isRecording: recorder.isRecording, metering: meteringEnabled ? metering : undefined };
+  },
   record: () => {
     recorder.isRecording = true;
     pausedBySystem = false;
@@ -112,7 +119,10 @@ export const audio = {
   setAudioModeAsync: async (mode: { readonly allowsRecording?: boolean }) => {
     recordingMode = mode.allowsRecording ?? recordingMode;
   },
-  useAudioRecorder: () => recorder,
+  useAudioRecorder: (options: { readonly isMeteringEnabled?: boolean }) => {
+    meteringEnabled = options.isMeteringEnabled ?? false;
+    return recorder;
+  },
 };
 
 export const standIn = {
@@ -129,6 +139,9 @@ export const standIn = {
     permissionFailure = undefined;
     stopFailure = undefined;
     prepareFailure = undefined;
+    metering = undefined;
+    meteringEnabled = false;
+    statusFailure = undefined;
   },
   pauseForSystem: () => {
     pausedBySystem = recorder.isRecording;
@@ -147,6 +160,12 @@ export const standIn = {
   filesOnDevice: () => [...sizesByUri.keys()],
   denyMicrophone: () => {
     microphoneGranted = false;
+  },
+  failStatusReads: () => {
+    statusFailure = new Error("The recorder couldn't read its status");
+  },
+  meterAt: (decibels: number) => {
+    metering = decibels;
   },
   recordBytes: (sizeBytes: number) => {
     nextRecordingBytes = sizeBytes;

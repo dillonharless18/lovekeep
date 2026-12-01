@@ -9,10 +9,12 @@ import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
+import { meterColourOf } from "../ui/colourRoles";
+import { memberColourOf } from "../ui/core";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { ThemeProvider } from "../ui/ThemeProvider";
-import { spacing } from "../ui/tokens";
+import { ThemeProvider, useTheme } from "../ui/ThemeProvider";
+import { radii, sizes, spacing, type MemberColour } from "../ui/tokens";
 import {
   canTryAgainAfter,
   elapsedClock,
@@ -23,6 +25,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
+import { METER_SAMPLE_MILLISECONDS, meterAfter, type MeterBars } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
@@ -73,8 +76,56 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   );
 };
 
-const RecorderState = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+const LevelMeter = ({
+  recorder,
+  colour,
+}: {
+  readonly recorder: AudioRecorder;
+  readonly colour: MemberColour | undefined;
+}) => {
+  const barColour = meterColourOf(useTheme(), colour);
+  const [bars, setBars] = useState<MeterBars>([]);
+  useEffect(() => {
+    const sampling = setInterval(() => {
+      const decibels = recorder.decibels();
+      setBars((current) => meterAfter(current, decibels));
+    }, METER_SAMPLE_MILLISECONDS);
+    return () => clearInterval(sampling);
+  }, [recorder]);
+  if (bars.length === 0) return null;
+  return (
+    <View
+      testID="level-meter"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ height: sizes.levelMeter.height, flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}
+    >
+      {bars.map((level, position) => (
+        <View
+          key={position}
+          style={{
+            width: sizes.levelMeter.barWidth,
+            height: Math.max(sizes.levelMeter.barMinHeight, level * sizes.levelMeter.height),
+            borderRadius: radii.pill,
+            backgroundColor: barColour,
+          }}
+        />
+      ))}
+    </View>
+  );
+};
+
+const RecorderState = ({
+  label,
+  meter,
+  children,
+}: {
+  readonly label: string;
+  readonly meter: ReactNode;
+  readonly children: ReactNode;
+}) => (
   <View style={{ alignItems: "center", gap: spacing.md, paddingVertical: spacing.xxl }}>
+    {meter}
     <Chip label={label} align="center" />
     {children}
   </View>
@@ -271,6 +322,7 @@ export const RecordScreen = () => {
     setStage({ kind: "ready" });
   };
 
+  const meterColour = you && memberColourOf(household, you);
   const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
   const giveConsent = () => openConsent(meeting);
   const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
@@ -305,7 +357,10 @@ export const RecordScreen = () => {
             />
           }
         >
-          <RecorderState label={t("record.recording")}>
+          <RecorderState
+            label={t("record.recording")}
+            meter={<LevelMeter recorder={recorder} colour={meterColour} />}
+          >
             <Elapsed startedAt={stage.startedAt} />
           </RecorderState>
           <AgendaWhileRecording />

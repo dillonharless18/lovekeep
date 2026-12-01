@@ -19,6 +19,7 @@ export const speechRecording: RecordingOptions = {
   numberOfChannels: 1,
   bitRate: SPEECH_BITS_PER_SECOND,
   directory: "cache",
+  isMeteringEnabled: true,
   android: { outputFormat: "mpeg4", audioEncoder: "aac" },
   ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
   web: { mimeType: "audio/webm", bitsPerSecond: SPEECH_BITS_PER_SECOND },
@@ -72,6 +73,14 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
       },
       discard: async ({ uri }) => removeQuietly(new File(uri)),
       clearLeftovers: clearRecordingLeftovers,
+      decibels: () => {
+        try {
+          const status = recorder.getStatus();
+          return status.isRecording ? status.metering : undefined;
+        } catch {
+          return undefined;
+        }
+      },
     }),
     [recorder],
   );

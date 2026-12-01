@@ -5,6 +5,7 @@ import {
   chipColoursOf,
   choiceColoursOf,
   fieldBorderOf,
+  meterColourOf,
   noticeColoursOf,
   noticeIsAlert,
   switchColoursOf,
@@ -61,6 +62,16 @@ const COLOUR_ROLES = {
 describe.each(["light", "dark"] as const)("colour roles in the %s theme", (scheme) => {
   it.each(Object.entries(COLOUR_ROLES[scheme]))("%s", (_, [colourRoleOf, input, expected]) => {
     expect((colourRoleOf as (theme: Theme, input: unknown) => unknown)(themes[scheme], input)).toEqual(expected);
+  });
+});
+
+describe("meterColourOf", () => {
+  it("draws the meter in the Recording Member's colour", () => {
+    expect(meterColourOf(themes.dark, "teal")).toBe(themes.dark.member.teal.solid);
+  });
+
+  it("falls back to the meter's neutral, the muted ink, because the neutral fill is too faint on the dark ground", () => {
+    expect(meterColourOf(themes.dark, undefined)).toBe(themes.dark.colours.muted);
   });
 });
 

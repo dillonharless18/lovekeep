@@ -31,7 +31,7 @@ import { makeFakeDeps, type FakeDepsOverrides } from "./fake-deps";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
-import { makeFakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { backgroundsAround } from "./ui/backgrounds-around";
@@ -1162,6 +1162,35 @@ describe("recording a Meeting", () => {
     });
 
     expect(screen.getByLabelText("Recording for 01:05")).toBeOnTheScreen();
+  });
+
+  const levelMeter = () => screen.queryByTestId("level-meter", { includeHiddenElements: true });
+
+  const recordingFor = async (audioRecorder: FakeAudioRecorder, milliseconds: number) => {
+    jest.useFakeTimers();
+    const { api, sessionStore } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    await act(async () => {
+      jest.advanceTimersByTime(milliseconds);
+    });
+  };
+
+  it("shows the level the recorder meters while recording", async () => {
+    const audioRecorder = makeFakeAudioRecorder();
+    audioRecorder.meterAt(-12);
+
+    await recordingFor(audioRecorder, 1000);
+
+    expect(levelMeter()).toBeOnTheScreen();
+  });
+
+  it("shows no level meter when the recorder meters nothing", async () => {
+    await recordingFor(makeFakeAudioRecorder(), 1000);
+
+    expect(levelMeter()).not.toBeOnTheScreen();
   });
 
   it("can't start recording a Meeting without Consent, and offers Consent instead", async () => {
