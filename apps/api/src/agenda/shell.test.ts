@@ -15,6 +15,7 @@ import { makeFakeRemindersRepository } from "../reminders/fake-reminders-reposit
 import { makeReminders } from "../reminders/shell";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
+import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
 import { remindersOnFakes } from "../testing/reminders";
@@ -55,7 +56,12 @@ const setUp = (household = alexAndSam) => {
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders: remindersOnFakes(clock).reminders,
+    preMeetingReminders: makePreMeetingReminders({
+      householdsRepository,
+      meetingSchedulesRepository,
+      reminders: remindersOnFakes(clock).reminders,
+      clock,
+    }),
     clock,
   });
   const importantDates = makeImportantDates({

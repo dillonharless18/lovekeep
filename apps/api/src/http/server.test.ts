@@ -47,6 +47,7 @@ import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
+import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
@@ -118,7 +119,12 @@ const makeTestServer = (
     meetingSchedulesRepository,
     calendarInviteSender: calendars,
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders,
+    preMeetingReminders: makePreMeetingReminders({
+      householdsRepository,
+      meetingSchedulesRepository,
+      reminders,
+      clock,
+    }),
     clock,
   });
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), idGenerator, clock });

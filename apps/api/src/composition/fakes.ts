@@ -21,6 +21,7 @@ import { makeReminders } from "../reminders/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
+import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
@@ -55,12 +56,18 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     clock,
   });
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
+  const preMeetingReminders = makePreMeetingReminders({
+    householdsRepository,
+    meetingSchedulesRepository,
+    reminders,
+    clock,
+  });
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders,
+    preMeetingReminders,
     clock,
   });
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -112,6 +119,7 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     scheduling,
     meetings,
     reminders,
+    preMeetingReminders,
     agenda: makeAgenda({
       householdsRepository,
       topicsRepository,

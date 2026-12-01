@@ -48,8 +48,14 @@ export const composeWithPostgres = async (config: {
   const idGenerator = makeCryptoIdGenerator();
   const clock = systemClock;
   const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
-  const { reminders, scheduling, importantDates, meetingSchedulesRepository, importantDatesRepository } =
-    composeRemindersOnPostgres(db, config, { householdsRepository, deviceTokensRepository, idGenerator, clock });
+  const {
+    reminders,
+    preMeetingReminders,
+    scheduling,
+    importantDates,
+    meetingSchedulesRepository,
+    importantDatesRepository,
+  } = composeRemindersOnPostgres(db, config, { householdsRepository, deviceTokensRepository, idGenerator, clock });
   const meetingsRepository = makePostgresMeetingsRepository(db);
   const meetings = makeMeetings({
     householdsRepository,
@@ -85,6 +91,7 @@ export const composeWithPostgres = async (config: {
     scheduling,
     meetings,
     reminders,
+    preMeetingReminders,
     agenda: makeAgenda({
       householdsRepository,
       topicsRepository,

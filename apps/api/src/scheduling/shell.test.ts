@@ -17,6 +17,7 @@ import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { CalendarInviteSender } from "./ports";
 import { recipientsOf, type CalendarInvite } from "./core";
 import { makeFakeMeetingSchedulesRepository } from "./fake-meeting-schedules-repository";
+import { makePreMeetingReminders } from "./pre-meeting-reminders";
 import { makeScheduling } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
@@ -75,7 +76,12 @@ const setUp = (
     meetingSchedulesRepository,
     calendarInviteSender: sendingThrough(calendars, meetingSchedulesRepository),
     inviteSendLedger,
-    reminders: remindersOnFakes(clock).reminders,
+    preMeetingReminders: makePreMeetingReminders({
+      householdsRepository,
+      meetingSchedulesRepository,
+      reminders: remindersOnFakes(clock).reminders,
+      clock,
+    }),
     clock,
   });
   return { scheduling, calendars, clock, meetingSchedulesRepository, householdsRepository, inviteSendLedger };
