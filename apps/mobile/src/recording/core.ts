@@ -48,22 +48,26 @@ export const beforeUpload = (recording: Recording): UploadStep => {
   return { kind: "request-slot", attempt: 1 };
 };
 
-const afterRecordingMemberError = (
+export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
+
+const outcomeAfterRecordingMemberError = (
   error: RequestFailure | MeetingErrors["get"] | "consent-missing" | "not-recording-member",
-): UploadStep => {
+): UploadOutcome => {
   switch (error) {
     case "consent-missing":
     case "not-recording-member":
-      return doneAs("consent-needed");
+      return { kind: "consent-needed" };
     case "meeting-not-found":
-      return doneAs("meeting-not-found");
+      return { kind: "meeting-not-found" };
     case "unreachable":
-      return doneAs("unreachable");
+      return { kind: "unreachable" };
     case "signed-out":
     case "household-not-set-up":
       return { kind: "session-ended" };
   }
 };
+
+const stepAfter = (outcome: UploadOutcome): UploadStep => (outcome.kind === "session-ended" ? outcome : done(outcome));
 
 export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attempt: number): UploadStep => {
   if (result.ok) return { kind: "put", slot: result.value, attempt };
@@ -73,7 +77,7 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
     case "too-many-meetings-today":
       return doneAs("too-many-meetings-today");
     default:
-      return afterRecordingMemberError(result.error);
+      return stepAfter(outcomeAfterRecordingMemberError(result.error));
   }
 };
 
@@ -96,7 +100,7 @@ export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>): U
     case "audio-not-uploaded":
       return doneAs("unreachable");
     default:
-      return afterRecordingMemberError(result.error);
+      return stepAfter(outcomeAfterRecordingMemberError(result.error));
   }
 };
 
@@ -105,21 +109,20 @@ export type RecordingStart =
   | { readonly kind: "refused"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
+const startAfter = (outcome: UploadOutcome): RecordingStart =>
+  outcome.kind === "session-ended" ? outcome : { kind: "refused", end: outcome };
+
 export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>): RecordingStart => {
-  const step = afterSlot(result, 1);
-  switch (step.kind) {
-    case "put":
-      return { kind: "may-record" };
-    case "confirm":
+  if (result.ok) return { kind: "may-record" };
+  switch (result.error) {
+    case "meeting-not-in-progress":
       return { kind: "refused", end: { kind: "already-uploaded" } };
-    case "done":
-      return { kind: "refused", end: step.end };
+    case "too-many-meetings-today":
+      return { kind: "refused", end: { kind: "too-many-meetings-today" } };
     default:
-      return { kind: "session-ended" };
+      return startAfter(outcomeAfterRecordingMemberError(result.error));
   }
 };
-
-export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
 
 export const discardsRecording = (outcome: UploadOutcome): boolean =>
   outcome.kind === "session-ended" || !canTryAgainAfter(outcome);

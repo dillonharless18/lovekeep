@@ -9,6 +9,7 @@ import { signedInMemberOf } from "../testing/signed-in-member";
 import { makeFakeCalendarInviteSender } from "./fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "./fake-invite-send-ledger";
 import type { MeetingSchedulesRepository } from "./ports";
+import { makePreMeetingReminders } from "./pre-meeting-reminders";
 import { makeScheduling } from "./shell";
 
 export const meetingScheduleExportSection: ExportSectionContract = { empty: null };
@@ -24,7 +25,12 @@ export const meetingScheduleOwnerSubject = (repositories: {
     meetingSchedulesRepository,
     calendarInviteSender: makeFakeCalendarInviteSender(),
     inviteSendLedger: makeFakeInviteSendLedger(),
-    reminders: remindersOnFakes(clock).reminders,
+    preMeetingReminders: makePreMeetingReminders({
+      householdsRepository,
+      meetingSchedulesRepository,
+      reminders: remindersOnFakes(clock).reminders,
+      clock,
+    }),
     clock,
   });
 
