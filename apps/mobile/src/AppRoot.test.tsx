@@ -237,6 +237,19 @@ describe("a returning user", () => {
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
+  it("sees on home how many new Topics each Member added and an Important date coming up", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await api.addTopic(sessionToken, { text: "Car insurance renews", private: false });
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Mum", month: 11, day: 5, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByText("2 from Alex")).toBeOnTheScreen();
+    expect(screen.getByText("0 from Sam")).toBeOnTheScreen();
+    expect(screen.getByText("Mum soon")).toBeOnTheScreen();
+    expect(screen.getByText("No meeting scheduled yet")).toBeOnTheScreen();
+  });
+
   it("without a Household yet goes to setup", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: false });
     await renderApp({ api, sessionStore });

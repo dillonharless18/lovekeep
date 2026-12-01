@@ -1,5 +1,19 @@
-import { err, MeetingId, MemberId, ok, type MeetingView } from "@kin/shared";
-import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown } from "./core";
+import {
+  err,
+  HouseholdId,
+  ImportantDateId,
+  MeetingId,
+  MemberId,
+  ok,
+  TimeZone,
+  TopicId,
+  type AgendaView,
+  type HouseholdView,
+  type ImportantDateView,
+  type MeetingView,
+  type TopicView,
+} from "@kin/shared";
+import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown, nextMeetingCard } from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -56,5 +70,99 @@ describe("meetingIdShown", () => {
     expect(meetingIdShown({ kind: "started", meetingId: meeting.id })).toBe(meeting.id);
     expect(meetingIdShown({ kind: "uploaded" })).toBeUndefined();
     expect(meetingIdShown(undefined)).toBeUndefined();
+  });
+});
+
+describe("nextMeetingCard", () => {
+  const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true };
+  const sam = { id: MemberId.parse("6b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", linked: true, you: false };
+  const household: HouseholdView = {
+    id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
+    language: "en",
+    timeZone: TimeZone.parse("America/New_York"),
+    members: [alex, sam],
+  };
+
+  const topic = (n: number, author: MemberId, isPrivate = false): TopicView => ({
+    id: TopicId.parse(`1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f${n}`),
+    text: `Topic ${n}`,
+    private: isPrivate,
+    author,
+  });
+
+  const importantDate = (n: number, title: string): ImportantDateView => ({
+    id: ImportantDateId.parse(`2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6${n}`),
+    kind: "birthday",
+    title,
+    month: 12,
+    day: 14,
+    leadTimeDays: 7,
+  });
+
+  const sundayEveningInNewYork = "2026-11-30T00:30:00.000Z";
+  const scheduled: AgendaView["meeting"] = {
+    kind: "scheduled",
+    startsAt: sundayEveningInNewYork,
+    timeZone: TimeZone.parse("America/New_York"),
+  };
+  const agendaWith = (overrides: Partial<AgendaView>): AgendaView => ({ meeting: scheduled, sections: [], ...overrides });
+  const mondayMorning = new Date("2026-11-23T14:00:00.000Z");
+
+  it("counts each Member's new Topics in their colour, in Household order, including a Member with none", () => {
+    const agenda = agendaWith({
+      sections: [{ kind: "new-topics", topics: [topic(1, sam.id), topic(2, alex.id), topic(3, sam.id)] }],
+    });
+
+    expect(nextMeetingCard(agenda, household, mondayMorning).topicCounts).toEqual([
+      { memberId: alex.id, name: "Alex", colour: "coral", count: 1 },
+      { memberId: sam.id, name: "Sam", colour: "teal", count: 2 },
+    ]);
+  });
+
+  it("leaves private Topics out of the counts until the Meeting is under way", () => {
+    const topics = [topic(1, alex.id, true), topic(2, alex.id)];
+    const before = agendaWith({ sections: [{ kind: "new-topics", topics }] });
+    const during = { ...before, meeting: { kind: "in-progress", startedAt: "2026-11-23T13:00:00.000Z" } as const };
+
+    expect(nextMeetingCard(before, household, mondayMorning).topicCounts[0]?.count).toBe(1);
+    expect(nextMeetingCard(during, household, mondayMorning).topicCounts[0]?.count).toBe(2);
+  });
+
+  it.each([
+    ["the Monday before", "2026-11-23T14:00:00.000Z", { key: "home.nextMeetingInDays", values: { count: 6 } }],
+    ["late on the Saturday before, in the Meeting's zone", "2026-11-29T04:30:00.000Z", { key: "home.nextMeetingTomorrow" }],
+    ["on the Sunday morning", "2026-11-29T15:00:00.000Z", { key: "home.nextMeetingToday" }],
+  ])("says how many calendar days away a scheduled Meeting is, %s", (_, now, when) => {
+    expect(nextMeetingCard(agendaWith({}), household, new Date(now)).when).toEqual(when);
+  });
+
+  it("gives a scheduled Meeting's day and time in its zone and the Household's language", () => {
+    expect(nextMeetingCard(agendaWith({}), household, mondayMorning).startsAt).toBe("Sunday, November 29 at 7:30 PM");
+  });
+
+  it("says when the Meeting is under way or not scheduled, with no time", () => {
+    const underWay = agendaWith({ meeting: { kind: "in-progress", startedAt: "2026-11-23T13:00:00.000Z" } });
+    const unscheduled = agendaWith({ meeting: { kind: "unscheduled" } });
+
+    expect(nextMeetingCard(underWay, household, mondayMorning)).toMatchObject({ when: { key: "home.meetingUnderWay" } });
+    expect(nextMeetingCard(unscheduled, household, mondayMorning)).toMatchObject({ when: { key: "home.noMeetingScheduled" } });
+    expect(nextMeetingCard(unscheduled, household, mondayMorning).startsAt).toBeUndefined();
+  });
+
+  it("names the soonest Important date coming up, and none when nothing is", () => {
+    const comingUp = agendaWith({
+      sections: [
+        {
+          kind: "important-dates",
+          importantDates: [
+            { importantDate: importantDate(1, "Mum's birthday"), on: "2026-12-14" },
+            { importantDate: importantDate(2, "Jo's birthday"), on: "2026-12-02" },
+          ],
+        },
+      ],
+    });
+
+    expect(nextMeetingCard(comingUp, household, mondayMorning).importantDateSoon).toBe("Jo's birthday");
+    expect(nextMeetingCard(agendaWith({}), household, mondayMorning).importantDateSoon).toBeUndefined();
   });
 });
