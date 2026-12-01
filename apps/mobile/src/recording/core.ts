@@ -141,27 +141,31 @@ export type RecorderOpening =
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "unreachable" };
 
+const openingAfterFailedGet = (error: GetMeetingError): RecorderOpening | undefined => {
+  switch (error) {
+    case "meeting-not-found":
+      return { kind: "meeting-not-found" };
+    case "unreachable":
+      return { kind: "unreachable" };
+    case "signed-out":
+    case "household-not-set-up":
+      return undefined;
+  }
+};
+
+const youRecordingIn = ({ consent }: MeetingView, you: MemberId) =>
+  consent?.recordingMemberId === you ? consent.members.find((member) => member.id === you) : undefined;
+
+const openingOf = (meeting: MeetingView, you: MemberId): RecorderOpening => {
+  if (isUploadedOrLater(meeting.status)) return { kind: "uploaded" };
+  const recordingMember = youRecordingIn(meeting, you);
+  return recordingMember ? { kind: "ready", recordingMember: recordingMember.name } : { kind: "needs-consent" };
+};
+
 export const recorderOpening = (
   result: Result<MeetingView, GetMeetingError>,
   you: MemberId,
-): RecorderOpening | undefined => {
-  if (!result.ok) {
-    switch (result.error) {
-      case "meeting-not-found":
-        return { kind: "meeting-not-found" };
-      case "unreachable":
-        return { kind: "unreachable" };
-      case "signed-out":
-      case "household-not-set-up":
-        return undefined;
-    }
-  }
-  const { status, consent } = result.value;
-  if (isUploadedOrLater(status)) return { kind: "uploaded" };
-  const recordingMember = consent?.members.find((member) => member.id === consent.recordingMemberId);
-  if (!consent || consent.recordingMemberId !== you || !recordingMember) return { kind: "needs-consent" };
-  return { kind: "ready", recordingMember: recordingMember.name };
-};
+): RecorderOpening | undefined => (result.ok ? openingOf(result.value, you) : openingAfterFailedGet(result.error));
 
 export type UploadEndMessage =
   | "record.uploaded"
