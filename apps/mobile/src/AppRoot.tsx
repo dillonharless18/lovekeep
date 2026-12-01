@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DepsProvider, type Deps } from "./deps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { ui } from "./ui/styles";
+import { ThemeProvider } from "./ui/ThemeProvider";
 
 export type { Deps };
 
@@ -56,10 +57,12 @@ const Screens = () => {
 
 export const AppRoot = ({ deps }: { deps: Deps }) => (
   <DepsProvider deps={deps}>
-    <SessionProvider>
-      <Screens />
-      <StatusBar style="auto" />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <Screens />
+        <StatusBar style="auto" />
+      </SessionProvider>
+    </ThemeProvider>
   </DepsProvider>
 );
 
