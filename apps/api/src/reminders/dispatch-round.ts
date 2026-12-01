@@ -11,24 +11,31 @@ export type DispatchOptions = {
   readonly scheduleBeforeEachDispatch?: readonly SchedulingPass[];
 };
 
+const carryingOnAfter = async (work: () => Promise<void>, failure: (errorName: string) => string) => {
+  try {
+    await work();
+  } catch (error) {
+    console.error(failure(errorNameOf(error)));
+  }
+};
+
 export const dispatchRound = async (reminders: Reminders, options: DispatchOptions, stopping: AbortSignal) => {
   for (const pass of options.scheduleBeforeEachDispatch ?? []) {
-    try {
-      await pass.run(stopping);
-    } catch (error) {
-      console.error(`Scheduling reminders failed: ${pass.name}, ${errorNameOf(error)}`);
-    }
+    await carryingOnAfter(
+      () => pass.run(stopping),
+      (errorName) => `Scheduling reminders failed: ${pass.name}, ${errorName}`,
+    );
   }
-  try {
-    const report = await reminders.dispatchDue(stopping);
-    if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);
-  } catch (error) {
-    console.error(`Reminder dispatch failed: ${errorNameOf(error)}`);
-  }
+  await carryingOnAfter(
+    async () => {
+      const report = await reminders.dispatchDue(stopping);
+      if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);
+    },
+    (errorName) => `Reminder dispatch failed: ${errorName}`,
+  );
   if (stopping.aborted) return;
-  try {
-    await reminders.checkDeliveries(stopping);
-  } catch (error) {
-    console.error(`Push receipt check failed: ${errorNameOf(error)}`);
-  }
+  await carryingOnAfter(
+    () => reminders.checkDeliveries(stopping),
+    (errorName) => `Push receipt check failed: ${errorName}`,
+  );
 };
