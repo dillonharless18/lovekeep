@@ -30,7 +30,10 @@ const answered = <T>(answer: Answer<T>): Promise<T> =>
 
 export const google = {
   GoogleSignin: { configure: () => undefined, signIn: () => answered(googleAnswer) },
-  GoogleSigninButton: Object.assign(nativeButton("google-sign-in-button"), { Size: { Wide: 1 }, Color: { Dark: "dark", Light: "light" } }),
+  GoogleSigninButton: Object.assign(nativeButton("google-sign-in-button"), {
+    Size: { Wide: 1 },
+    Color: { Dark: "dark", Light: "light" },
+  }),
   statusCodes: { SIGN_IN_CANCELLED: "SIGN_IN_CANCELLED" },
   isSuccessResponse: (response: GoogleResponse) => response.type === "success",
   isErrorWithCode: (error: unknown) => typeof error === "object" && error !== null && "code" in error,

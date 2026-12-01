@@ -7,7 +7,7 @@ import { initI18n } from "./i18n";
 import { OnboardingScreen } from "./onboarding/OnboardingScreen";
 import { SessionProvider } from "./session/SessionProvider";
 import { SignInScreen } from "./sign-in/SignInScreen";
-import { backgroundsAround } from "./ui/testing";
+import { backgroundsAround } from "./ui/backgrounds-around";
 import { ThemeProvider } from "./ui/ThemeProvider";
 import { themes, type ThemeScheme } from "./ui/tokens";
 

@@ -9,7 +9,7 @@ import { Choice } from "./Choice";
 import { ListRow, Tile } from "./Rows";
 import { Card, Chip, Notice, Screen } from "./Surfaces";
 import { Heading, Text } from "./Text";
-import { backgroundsAround } from "./testing";
+import { backgroundsAround } from "./backgrounds-around";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
