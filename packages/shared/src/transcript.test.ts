@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TRANSCRIPT_LENGTH, Transcript } from "./transcript";
+import { MAX_SEGMENT_LENGTH, MAX_TRANSCRIPT_LENGTH, Transcript } from "./transcript";
 
-const LONGEST_SEGMENT = 10_000;
+const SPEAKER = "S";
+
+const segmentsTotalling = (total: number) => {
+  const segments: { speaker: string; text: string }[] = [];
+  for (let remaining = total; remaining > 0; ) {
+    const text = "a".repeat(Math.min(MAX_SEGMENT_LENGTH, remaining - SPEAKER.length));
+    segments.push({ speaker: SPEAKER, text });
+    remaining -= SPEAKER.length + text.length;
+  }
+  return segments;
+};
 
 describe("Transcript", () => {
   it("reads segments, each labelled with its speaker", () => {
@@ -14,12 +24,8 @@ describe("Transcript", () => {
     expect(Transcript.parse(transcript)).toEqual(transcript);
   });
 
-  it("reads text up to the most the longest recording could hold", () => {
-    const segments = Array.from({ length: Math.floor(MAX_TRANSCRIPT_LENGTH / LONGEST_SEGMENT) }, () => ({
-      speaker: "Speaker 1",
-      text: "a".repeat(LONGEST_SEGMENT),
-    }));
-    expect(Transcript.safeParse({ segments }).success).toBe(true);
+  it("reads speaker labels and text up to the most the longest recording could hold", () => {
+    expect(Transcript.safeParse({ segments: segmentsTotalling(MAX_TRANSCRIPT_LENGTH) }).success).toBe(true);
   });
 
   it.each([
@@ -29,13 +35,8 @@ describe("Transcript", () => {
     ["a bidi override in a speaker label", { segments: [{ speaker: "Speaker‮ 1", text: "Hello" }] }],
     ["a field it doesn't know", { segments: [], audioUrl: "https://audio.invalid" }],
     [
-      "more text than the longest recording could hold",
-      {
-        segments: Array.from({ length: Math.ceil(MAX_TRANSCRIPT_LENGTH / LONGEST_SEGMENT) + 1 }, () => ({
-          speaker: "Speaker 1",
-          text: "a".repeat(LONGEST_SEGMENT),
-        })),
-      },
+      "one character more than the longest recording could hold",
+      { segments: segmentsTotalling(MAX_TRANSCRIPT_LENGTH + 1) },
     ],
   ])("refuses %s", (_, input) => {
     expect(Transcript.safeParse(input).success).toBe(false);

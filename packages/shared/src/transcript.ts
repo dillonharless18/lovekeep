@@ -3,7 +3,7 @@ import { MAX_AUDIO_BYTES, RECORDING_BITS_PER_SECOND } from "./meetings";
 import { visibleText } from "./visible-text";
 
 const MAX_SPEAKER_LABEL_LENGTH = 40;
-const MAX_SEGMENT_LENGTH = 10_000;
+export const MAX_SEGMENT_LENGTH = 10_000;
 const MAX_SEGMENTS = 20_000;
 
 const LONGEST_RECORDING_SECONDS = (MAX_AUDIO_BYTES * 8) / RECORDING_BITS_PER_SECOND;
@@ -19,7 +19,8 @@ export const TranscriptSegment = z.strictObject({
 });
 export type TranscriptSegment = z.infer<typeof TranscriptSegment>;
 
-const lengthOf = (segments: readonly TranscriptSegment[]) => segments.reduce((total, { text }) => total + text.length, 0);
+const lengthOf = (segments: readonly TranscriptSegment[]) =>
+  segments.reduce((total, { speaker, text }) => total + speaker.length + text.length, 0);
 
 export const Transcript = z.strictObject({
   segments: z

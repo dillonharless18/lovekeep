@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SUMMARY_ITEM_LENGTH, MAX_SUMMARY_ITEMS, MeetingAnalysis } from "./meeting-analysis";
+import { MAX_ANALYSIS_ITEM_LENGTH, MAX_ANALYSIS_ITEMS, MeetingAnalysis } from "./meeting-analysis";
 
 const alexsId = "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -29,8 +29,8 @@ describe("MeetingAnalysis", () => {
     ["a field it doesn't know", { ...analysis, sentiment: "warm" }],
     ["no Memories", { decisions: analysis.decisions, actionItems: analysis.actionItems }],
     ["a blank Decision", { ...analysis, decisions: [{ text: "  " }] }],
-    ["an item past the length limit", { ...analysis, decisions: [{ text: "a".repeat(MAX_SUMMARY_ITEM_LENGTH + 1) }] }],
-    ["more items than the limit", { ...analysis, decisions: Array.from({ length: MAX_SUMMARY_ITEMS + 1 }, () => ({ text: "Agreed" })) }],
+    ["an item past the length limit", { ...analysis, decisions: [{ text: "a".repeat(MAX_ANALYSIS_ITEM_LENGTH + 1) }] }],
+    ["more items than the limit", { ...analysis, decisions: Array.from({ length: MAX_ANALYSIS_ITEMS + 1 }, () => ({ text: "Agreed" })) }],
     ["a Memory kind it doesn't know", { ...analysis, memories: [{ text: "Likes hiking", kind: "secret" }] }],
     ["an owner that's neither a speaker nor a Member", actionItem({ owner: { kind: "member", memberId: "Alex" } })],
     ["a due date that isn't a date", actionItem({ dueOn: "next Friday" })],
