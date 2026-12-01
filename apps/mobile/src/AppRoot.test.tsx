@@ -1269,6 +1269,19 @@ describe("recording a Meeting", () => {
     expect(levelMeter()).toBeOnTheScreen();
   });
 
+  it("draws the level in the Recording Member's colour on the dark screen", async () => {
+    const audioRecorder = makeFakeAudioRecorder();
+    audioRecorder.meterAt(-12);
+
+    await recordingFor(audioRecorder, 1000);
+
+    const bars = levelMeter()?.children ?? [];
+    expect(bars.length).toBeGreaterThan(0);
+    for (const bar of bars) {
+      expect(bar).toHaveStyle({ backgroundColor: themes.dark.member.coral.solid });
+    }
+  });
+
   it("shows no level meter when the recorder meters nothing", async () => {
     await recordingFor(makeFakeAudioRecorder(), 1000);
 

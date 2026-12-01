@@ -3,18 +3,18 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
-import { meterColourOf } from "../ui/colourRoles";
 import { memberColourOf } from "../ui/core";
+import { LevelMeter } from "../ui/LevelMeter";
+import { Centred } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { ThemeProvider, useTheme } from "../ui/ThemeProvider";
-import { radii, sizes, spacing, type MemberColour } from "../ui/tokens";
+import { ThemeProvider } from "../ui/ThemeProvider";
+import type { MemberColour } from "../ui/tokens";
 import {
   canTryAgainAfter,
   elapsedClock,
@@ -76,14 +76,13 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   );
 };
 
-const LevelMeter = ({
+const RecorderLevel = ({
   recorder,
   colour,
 }: {
   readonly recorder: AudioRecorder;
   readonly colour: MemberColour | undefined;
 }) => {
-  const barColour = meterColourOf(useTheme(), colour);
   const [bars, setBars] = useState<MeterBars>([]);
   useEffect(() => {
     const sampling = setInterval(() => {
@@ -92,27 +91,7 @@ const LevelMeter = ({
     }, METER_SAMPLE_MILLISECONDS);
     return () => clearInterval(sampling);
   }, [recorder]);
-  if (bars.length === 0) return null;
-  return (
-    <View
-      testID="level-meter"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ height: sizes.levelMeter.height, flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}
-    >
-      {bars.map((level, position) => (
-        <View
-          key={position}
-          style={{
-            width: sizes.levelMeter.barWidth,
-            height: Math.max(sizes.levelMeter.barMinHeight, level * sizes.levelMeter.height),
-            borderRadius: radii.pill,
-            backgroundColor: barColour,
-          }}
-        />
-      ))}
-    </View>
-  );
+  return <LevelMeter bars={bars} colour={colour} />;
 };
 
 const RecorderState = ({
@@ -124,11 +103,11 @@ const RecorderState = ({
   readonly meter: ReactNode;
   readonly children: ReactNode;
 }) => (
-  <View style={{ alignItems: "center", gap: spacing.md, paddingVertical: spacing.xxl }}>
+  <Centred>
     {meter}
     <Chip label={label} align="center" />
     {children}
-  </View>
+  </Centred>
 );
 
 const AgendaWhileRecording = () => {
@@ -203,7 +182,7 @@ const RecordingView = ({
   const { t } = useTranslation();
   return (
     <>
-      <RecorderState label={t("record.recording")} meter={<LevelMeter recorder={recorder} colour={meterColour} />}>
+      <RecorderState label={t("record.recording")} meter={<RecorderLevel recorder={recorder} colour={meterColour} />}>
         <Elapsed startedAt={startedAt} />
       </RecorderState>
       <AgendaWhileRecording />

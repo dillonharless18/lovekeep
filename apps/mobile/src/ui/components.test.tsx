@@ -7,13 +7,14 @@ import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
-import { ListRow, Stack, Tile } from "./Rows";
+import { LevelMeter } from "./LevelMeter";
+import { Centred, ListRow, Stack, Tile } from "./Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, spacing, themes, type ThemeScheme } from "./tokens";
+import { MIN_TOUCH_TARGET, sizes, spacing, themes, type ThemeScheme } from "./tokens";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -359,5 +360,41 @@ describe("ScrollAnchor", () => {
     await fireEvent(screen.getByText("Topics").parent!, "layout", { nativeEvent: { layout: { x: 0, y: 420, width: 1, height: 1 } } });
 
     expect(placed).toEqual([420]);
+  });
+});
+
+describe("LevelMeter", () => {
+  const meter = () => screen.queryByTestId("level-meter", { includeHiddenElements: true });
+  const barHeights = () =>
+    (meter()?.children ?? []).map((bar) => (typeof bar === "string" ? bar : StyleSheet.flatten(bar.props.style).height));
+
+  it("draws one bar per level, from a floor for silence up to its full height", async () => {
+    await render(<LevelMeter bars={[0, 1]} colour="teal" />);
+
+    expect(barHeights()).toEqual([sizes.levelMeter.barMinHeight, sizes.levelMeter.height]);
+  });
+
+  it("draws nothing until there's a level", async () => {
+    await render(<LevelMeter bars={[]} colour="teal" />);
+
+    expect(meter()).toBeNull();
+  });
+
+  it.each(["light", "dark"] as const)("falls back to the muted colour without a Member in the %s theme", async (scheme) => {
+    await renderIn(scheme, <LevelMeter bars={[0.5]} colour={undefined} />);
+
+    expect(meter()?.children[0]).toHaveStyle({ backgroundColor: themes[scheme].colours.muted });
+  });
+});
+
+describe("Centred", () => {
+  it("centres what it holds", async () => {
+    await render(
+      <Centred>
+        <NativeText>Recording</NativeText>
+      </Centred>,
+    );
+
+    expect(screen.getByText("Recording").parent).toHaveStyle({ alignItems: "center" });
   });
 });
