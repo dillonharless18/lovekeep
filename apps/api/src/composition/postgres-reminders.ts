@@ -9,15 +9,10 @@ import type { Database } from "../postgres/database";
 import { makeExpoPushNotifier } from "../reminders/expo-push-notifier";
 import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
 import { makeReminders } from "../reminders/shell";
-import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
-import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
-import { makeScheduling } from "../scheduling/shell";
-import type { CalendarInvitesConfig } from "./config";
 
 export type RemindersOnPostgresConfig = {
-  readonly calendarInvites: CalendarInvitesConfig;
   readonly expoAccessToken?: string;
 };
 
@@ -49,14 +44,6 @@ export const composeRemindersOnPostgres = (
     reminders,
     clock,
   });
-  const scheduling = makeScheduling({
-    householdsRepository,
-    meetingSchedulesRepository,
-    calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
-    inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
-    preMeetingReminders,
-    clock,
-  });
   const importantDatesRepository = makePostgresImportantDatesRepository(db);
   const importantDates = makeImportantDates({
     households: householdsRepository,
@@ -65,12 +52,5 @@ export const composeRemindersOnPostgres = (
     idGenerator,
     clock,
   });
-  return {
-    reminders,
-    preMeetingReminders,
-    scheduling,
-    importantDates,
-    meetingSchedulesRepository,
-    importantDatesRepository,
-  };
+  return { reminders, preMeetingReminders, importantDates, meetingSchedulesRepository, importantDatesRepository };
 };

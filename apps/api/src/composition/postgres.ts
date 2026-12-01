@@ -20,6 +20,9 @@ import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier
 import { makeIdentityVerifierByProvider } from "../sessions/identity-verifier-by-provider";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { makeSessions } from "../sessions/shell";
+import { makeAzureCalendarInviteSender } from "../scheduling/azure-calendar-invite-sender";
+import { makePostgresInviteSendLedger } from "../scheduling/postgres-invite-send-ledger";
+import { makeScheduling } from "../scheduling/shell";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { makeStorageQueueWorkQueue, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
@@ -48,14 +51,16 @@ export const composeWithPostgres = async (config: {
   const idGenerator = makeCryptoIdGenerator();
   const clock = systemClock;
   const deviceTokensRepository = makePostgresDeviceTokensRepository(db);
-  const {
-    reminders,
-    preMeetingReminders,
-    scheduling,
-    importantDates,
+  const { reminders, preMeetingReminders, importantDates, meetingSchedulesRepository, importantDatesRepository } =
+    composeRemindersOnPostgres(db, config, { householdsRepository, deviceTokensRepository, idGenerator, clock });
+  const scheduling = makeScheduling({
+    householdsRepository,
     meetingSchedulesRepository,
-    importantDatesRepository,
-  } = composeRemindersOnPostgres(db, config, { householdsRepository, deviceTokensRepository, idGenerator, clock });
+    calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
+    inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
+    preMeetingReminders,
+    clock,
+  });
   const meetingsRepository = makePostgresMeetingsRepository(db);
   const meetings = makeMeetings({
     householdsRepository,

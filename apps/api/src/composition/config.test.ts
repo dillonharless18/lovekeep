@@ -308,10 +308,21 @@ describe("the Functions' configuration", () => {
     expect(() => assertFunctionsEnvironment({})).not.toThrow();
   });
 
-  it("reads only what the reminders Function needs, with no sign-in audiences or storage account", () => {
-    expect(readRemindersFunctionConfig(reminders)).toEqual({
+  it("reads only what the reminders Function needs, with no audiences, storage account or invite settings", () => {
+    expect(readRemindersFunctionConfig(reminders)).toEqual({ databaseUrl: "postgres://localhost/kin" });
+  });
+
+  it("reads the reminders Function's configuration without any invite setting, since it sends no invites", () => {
+    const inAzure = {
+      DATABASE_URL: "postgres://localhost/kin",
+      WEBSITE_SITE_NAME: "kin-functions",
+      NODE_ENV: "production",
+      EXPO_ACCESS_TOKEN: "expo-access-token",
+    };
+
+    expect(readRemindersFunctionConfig(inAzure)).toEqual({
       databaseUrl: "postgres://localhost/kin",
-      calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
+      expoAccessToken: "expo-access-token",
     });
   });
 

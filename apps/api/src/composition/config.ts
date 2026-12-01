@@ -259,9 +259,8 @@ export const readRemindersFunctionConfig = (env: Env): RemindersFunctionConfig =
   assertFunctionsEnvironment(env);
   const production = env.NODE_ENV === "production";
   const databaseUrl = required(env, "DATABASE_URL");
-  const calendarInvites = calendarInvitesFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
-  return { databaseUrl, calendarInvites, ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}) };
+  return { databaseUrl, ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}) };
 };
 
 export type AudioSweepFunctionConfig = {
