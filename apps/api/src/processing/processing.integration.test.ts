@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
+import { makeHouseholds } from "../households/shell";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
@@ -12,6 +13,7 @@ import { connectDatabase, migrateToLatest, type Database } from "../postgres/dat
 import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
 import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
+import { makeSummaries } from "../summaries/shell";
 import { useAzurite } from "../testing/azurite";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
@@ -87,6 +89,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
     meetingsRepository,
     summariesRepository,
     audioStore,
+    meetings,
     meeting: () => meetingsRepository.find(alexAndSam.id, meetingId),
     summary: () => summariesRepository.find(alexAndSam.id, meetingId),
     audio: () => audioStore.get({ householdId: alexAndSam.id, meetingId }, confirmedVersion),
@@ -126,6 +129,35 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([
       expect.objectContaining({ key: summaryReadyReminderKey(test.meetingId), memberIds: [alexId, samId] }),
     ]);
+  });
+
+  it("keeps no Summary and holds no push for a Household deleted while its Meeting was processing", async () => {
+    const test = await uploadedOnPostgresAndBlobStorage();
+    const { processing, meetingAnalyzer, remindersRepository, idGenerator } = processingOnPostgres(test);
+    const households = makeHouseholds({
+      householdsRepository: test.householdsRepository,
+      idGenerator,
+      clock: systemClock,
+      dataOwners: {
+        beforeHousehold: [
+          makeSummaries({ summariesRepository: test.summariesRepository }).householdData,
+          test.meetings.householdData,
+        ],
+        afterHousehold: [],
+      },
+      timeZoneFollowers: [],
+    });
+    const releaseAnalysis = meetingAnalyzer.holdAnalyses();
+    const processed = processing.processMeeting(test.job);
+    const deleted = await households.deleteHouseholdFor(alex);
+
+    releaseAnalysis();
+    await processed;
+
+    expect(deleted).toEqual({ ok: true, value: undefined });
+    expect(await test.summary()).toBeUndefined();
+    expect(await test.meeting()).toBeUndefined();
+    expect(await remindersRepository.allFor(alexAndSam.id)).toEqual([]);
   });
 
   it("fails the Meeting in the work Function, keeping its audio, while transcription isn't available", async () => {

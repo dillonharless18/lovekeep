@@ -1,7 +1,8 @@
-import { ActionItemView, DecisionView, HouseholdId, MeetingId, MemoryView, Transcript } from "@kin/shared";
+import { ActionItemView, DecisionView, err, HouseholdId, MeetingId, MemoryView, ok, Transcript } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
+import { isForeignKeyViolation } from "../postgres/errors";
 import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
 
@@ -21,17 +22,23 @@ const toSummary = (row: Selectable<Database["summaries"]>): MeetingSummary => ({
 
 export const makePostgresSummariesRepository = (db: Kysely<Database>): SummariesRepository => ({
   save: async ({ householdId, meetingId, summarizedAt, transcript, decisions, actionItems, memories }) => {
-    await db
-      .insertInto("summaries")
-      .values({
-        meeting_id: meetingId,
-        household_id: householdId,
-        summarized_at: summarizedAt,
-        transcript: JSON.stringify(transcript),
-        items: JSON.stringify({ decisions, actionItems, memories }),
-      })
-      .onConflict((conflict) => conflict.column("meeting_id").doNothing())
-      .execute();
+    try {
+      await db
+        .insertInto("summaries")
+        .values({
+          meeting_id: meetingId,
+          household_id: householdId,
+          summarized_at: summarizedAt,
+          transcript: JSON.stringify(transcript),
+          items: JSON.stringify({ decisions, actionItems, memories }),
+        })
+        .onConflict((conflict) => conflict.column("meeting_id").doNothing())
+        .execute();
+      return ok(undefined);
+    } catch (error) {
+      if (isForeignKeyViolation(error)) return err("household-gone");
+      throw error;
+    }
   },
 
   find: async (householdId, meetingId) => {

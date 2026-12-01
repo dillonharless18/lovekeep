@@ -150,7 +150,7 @@ const makeTestServer = (
         sessions,
         topics,
         scheduling,
-        summaries: makeSummaries({ summariesRepository: makeFakeSummariesRepository() }),
+        summaries: makeSummaries({ summariesRepository: makeFakeSummariesRepository({ meetingsRepository }) }),
         meetings,
         reminders,
         importantDates,

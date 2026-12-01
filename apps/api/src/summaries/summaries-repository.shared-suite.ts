@@ -1,5 +1,6 @@
 import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { Household } from "../households/core";
 import type { Meeting } from "../meetings/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { summaryFixture } from "../testing/summaries";
@@ -31,7 +32,14 @@ const emptySummary: MeetingSummary = {
   memories: [],
 };
 
-export const describeSummariesRepository = (name: string, makeRepository: () => Promise<SummariesRepository>) => {
+export type SummariesRepositorySubject = {
+  readonly repository: SummariesRepository;
+  readonly deleteHousehold: (household: Household) => Promise<void>;
+};
+
+export const describeSummariesRepository = (name: string, makeSubject: () => Promise<SummariesRepositorySubject>) => {
+  const makeRepository = async () => (await makeSubject()).repository;
+
   describe(`SummariesRepository: ${name}`, () => {
     it("finds a Meeting's saved Summary and Transcript, only within the Meeting's Household", async () => {
       const repository = await makeRepository();
@@ -80,6 +88,25 @@ export const describeSummariesRepository = (name: string, makeRepository: () => 
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([]);
       expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
+    });
+
+    it("refuses to keep a Summary for a Household that's gone", async () => {
+      const { repository, deleteHousehold } = await makeSubject();
+      await deleteHousehold(alexAndSam);
+
+      expect(await repository.save(firstSummary)).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.save(jordanAndRileysSummary)).toEqual({ ok: true, value: undefined });
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
+    });
+
+    it("refuses a Summary that names a Meeting of another Household", async () => {
+      const repository = await makeRepository();
+
+      const saved = await repository.save({ ...jordanAndRileysSummary, meetingId: alexAndSamsFirst.id });
+
+      expect(saved).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.allFor(jordanAndRiley.id)).toEqual([]);
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
     });
   });
 };

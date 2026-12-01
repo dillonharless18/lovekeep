@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
@@ -11,6 +12,7 @@ import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
 import { makeReminders } from "../reminders/shell";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
+import { makeSummaries } from "../summaries/shell";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { recording } from "../testing/recording";
@@ -39,7 +41,7 @@ const setUp = () => {
   const clock = makeFakeClock(now);
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
   const meetingsRepository = makeFakeMeetingsRepository();
-  const summariesRepository = makeFakeSummariesRepository();
+  const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const audioStore = makeFakeAudioStore(clock);
   const transcriber = makeFakeTranscriber(audioStore.readThrough);
   const meetingAnalyzer = makeFakeMeetingAnalyzer();
@@ -53,6 +55,16 @@ const setUp = () => {
     workQueue: makeIdleWorkQueue(),
     idGenerator,
     clock,
+  });
+  const households = makeHouseholds({
+    householdsRepository,
+    idGenerator,
+    clock,
+    dataOwners: {
+      beforeHousehold: [makeSummaries({ summariesRepository }).householdData, meetings.householdData],
+      afterHousehold: [],
+    },
+    timeZoneFollowers: [],
   });
   const pushNotifier = makeFakePushNotifier({ clock });
   const reminders = makeReminders({ remindersRepository: makeFakeRemindersRepository(), pushNotifier, idGenerator, clock });
@@ -114,7 +126,7 @@ const setUp = () => {
     summaryOf,
     audioOf,
     audioStore,
-    householdsRepository,
+    households,
     meetingsRepository,
     transcriber,
     meetingAnalyzer,
@@ -272,16 +284,18 @@ describe("the summary-ready push", () => {
     expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady], sam: [summaryReady] });
   });
 
-  it("isn't sent for a Household deleted while its Meeting was processing", async () => {
+  it("isn't sent, and no Summary is kept, for a Household deleted while its Meeting was processing", async () => {
     const test = setUp();
     const meetingId = await test.uploadedMeeting();
     const releaseAnalysis = test.meetingAnalyzer.holdAnalyses();
     const processed = test.process(meetingId);
-    await test.householdsRepository.deleteHousehold(alexAndSam.id);
+    const deleted = await test.households.deleteHouseholdFor(alex);
 
     releaseAnalysis();
     await processed;
 
+    expect(deleted).toEqual({ ok: true, value: undefined });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
   });
 
