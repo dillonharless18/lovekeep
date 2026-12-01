@@ -6,11 +6,13 @@ import { summariesExportSection, summariesOwnerSubject } from "./household-data-
 
 describeHouseholdDataOwner(
   "Summaries over the in-memory fakes",
-  async () =>
-    summariesOwnerSubject({
+  async () => {
+    const meetingsRepository = makeFakeMeetingsRepository();
+    return summariesOwnerSubject({
       householdsRepository: makeFakeHouseholdsRepository(),
-      meetingsRepository: makeFakeMeetingsRepository(),
-      summariesRepository: makeFakeSummariesRepository(),
-    }),
+      meetingsRepository,
+      summariesRepository: makeFakeSummariesRepository({ meetingsRepository }),
+    });
+  },
   summariesExportSection,
 );

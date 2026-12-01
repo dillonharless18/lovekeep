@@ -77,7 +77,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
   });
   const meetingsRepository = makeFakeMeetingsRepository();
   const audioStore = makeFakeAudioStore(clock, { slotOrigin: options.audioSlotOrigin });
-  const summariesRepository = makeFakeSummariesRepository();
+  const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const transcriber = makeFakeTranscriber(audioStore.readThrough);
   transcriber.answers("en", sampleTranscript);
   const meetingAnalyzer = makeFakeMeetingAnalyzer();

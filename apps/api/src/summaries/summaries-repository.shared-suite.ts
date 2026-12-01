@@ -1,5 +1,6 @@
 import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import type { Household } from "../households/core";
 import type { Meeting } from "../meetings/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { summaryFixture } from "../testing/summaries";
@@ -31,55 +32,95 @@ const emptySummary: MeetingSummary = {
   memories: [],
 };
 
-export const describeSummariesRepository = (name: string, makeRepository: () => Promise<SummariesRepository>) => {
+export type SummariesRepositorySubject = {
+  readonly repository: SummariesRepository;
+  readonly deleteHousehold: (household: Household) => Promise<void>;
+};
+
+export const describeSummariesRepository = (name: string, makeSubject: () => Promise<SummariesRepositorySubject>) => {
+  const makeRepository = async () => (await makeSubject()).repository;
+  const saved = async (repository: SummariesRepository, ...summaries: readonly MeetingSummary[]) => {
+    for (const summary of summaries) {
+      const result = await repository.save(summary);
+      if (!result.ok) throw new Error(result.error);
+    }
+    return repository;
+  };
+
   describe(`SummariesRepository: ${name}`, () => {
     it("finds a Meeting's saved Summary and Transcript, only within the Meeting's Household", async () => {
       const repository = await makeRepository();
 
-      await repository.save(firstSummary);
+      await saved(repository, firstSummary);
 
       expect(await repository.find(alexAndSam.id, alexAndSamsFirst.id)).toEqual(firstSummary);
       expect(await repository.find(jordanAndRiley.id, alexAndSamsFirst.id)).toBeUndefined();
       expect(await repository.find(alexAndSam.id, alexAndSamsSecond.id)).toBeUndefined();
     });
 
-    it("keeps the first Summary saved for a Meeting, so saving it again changes nothing", async () => {
-      const repository = await makeRepository();
+    it("keeps the first Summary saved for a Meeting, so saving it again, under any Household, changes nothing", async () => {
+      const repository = await saved(await makeRepository(), firstSummary);
 
-      await repository.save(firstSummary);
-      await repository.save(emptySummary);
-
+      expect(await repository.save(emptySummary)).toEqual({ ok: true, value: undefined });
+      const underAnotherHousehold = { ...emptySummary, householdId: jordanAndRiley.id };
+      expect(await repository.save(underAnotherHousehold)).toEqual({ ok: true, value: undefined });
       expect(await repository.find(alexAndSam.id, alexAndSamsFirst.id)).toEqual(firstSummary);
+      expect(await repository.allFor(jordanAndRiley.id)).toEqual([]);
     });
 
     it("saves a Summary with nothing in it", async () => {
       const repository = await makeRepository();
 
-      await repository.save(emptySummary);
+      await saved(repository, emptySummary);
 
       expect(await repository.find(alexAndSam.id, alexAndSamsFirst.id)).toEqual(emptySummary);
     });
 
     it("lists a Household's Summaries in the order they were made, and only its own", async () => {
-      const repository = await makeRepository();
-      await repository.save(secondSummary);
-      await repository.save(jordanAndRileysSummary);
-      await repository.save(firstSummary);
+      const repository = await saved(await makeRepository(), secondSummary, jordanAndRileysSummary, firstSummary);
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([firstSummary, secondSummary]);
       expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
     });
 
     it("deletes a Household's Summaries, again without complaint, and no other's", async () => {
-      const repository = await makeRepository();
-      await repository.save(firstSummary);
-      await repository.save(jordanAndRileysSummary);
+      const repository = await saved(await makeRepository(), firstSummary, jordanAndRileysSummary);
 
       await repository.deleteFor(alexAndSam.id);
       await repository.deleteFor(alexAndSam.id);
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([]);
       expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
+    });
+
+    it("drops a Household's Summaries along with the Household, and no other's", async () => {
+      const { repository, deleteHousehold } = await makeSubject();
+      await saved(repository, firstSummary, jordanAndRileysSummary);
+
+      await deleteHousehold(alexAndSam);
+
+      expect(await repository.find(alexAndSam.id, alexAndSamsFirst.id)).toBeUndefined();
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
+      expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
+    });
+
+    it("refuses to keep a Summary for a Household that's gone", async () => {
+      const { repository, deleteHousehold } = await makeSubject();
+      await deleteHousehold(alexAndSam);
+
+      expect(await repository.save(firstSummary)).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.save(jordanAndRileysSummary)).toEqual({ ok: true, value: undefined });
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
+    });
+
+    it("refuses a Summary that names a Meeting of another Household", async () => {
+      const repository = await makeRepository();
+
+      const saved = await repository.save({ ...jordanAndRileysSummary, meetingId: alexAndSamsFirst.id });
+
+      expect(saved).toEqual({ ok: false, error: "household-gone" });
+      expect(await repository.allFor(jordanAndRiley.id)).toEqual([]);
+      expect(await repository.allFor(alexAndSam.id)).toEqual([]);
     });
   });
 };

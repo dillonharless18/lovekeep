@@ -83,7 +83,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     { transcript, analysis }: TranscriptAndAnalysis,
     now: Date,
   ) => {
-    await summariesRepository.save(summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now }));
+    const summary = summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now });
+    const saved = await summariesRepository.save(summary);
+    if (!saved.ok) return;
     await audioStore.delete(audio);
     const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, { status: "summarized" });
     if (summarized.ok) await notifySummaryReady(audio, now);

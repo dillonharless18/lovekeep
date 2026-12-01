@@ -27,7 +27,7 @@ export const summariesOwnerSubject = (repositories: {
       await householdsRepository.create(household);
       const meetingId = idGenerator.newMeetingId();
       await meetingsRepository.add({ id: meetingId, householdId: household.id, status: "uploaded", startedAt: summarizedAt });
-      await summariesRepository.save({
+      const saved = await summariesRepository.save({
         householdId: household.id,
         meetingId,
         summarizedAt,
@@ -36,6 +36,7 @@ export const summariesOwnerSubject = (repositories: {
         actionItems: [{ id: idGenerator.newActionItemId(), text: "Book the cabin", owner: null, dueOn: null }],
         memories: [{ id: idGenerator.newMemoryId(), text: "Wants to visit Asheville", kind: "intention" }],
       });
+      if (!saved.ok) throw new Error(saved.error);
     },
     holdsDataFor: async (household) => (await summariesRepository.allFor(household.id)).length > 0,
   };

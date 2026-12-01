@@ -1,22 +1,35 @@
-import type { HouseholdId } from "@kin/shared";
+import { err, ok, type HouseholdId } from "@kin/shared";
+import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
 
-export const makeFakeSummariesRepository = (): SummariesRepository => {
+export const makeFakeSummariesRepository = (deps: {
+  readonly meetingsRepository: Pick<MeetingsRepository, "find">;
+}): SummariesRepository => {
   let summaries: readonly MeetingSummary[] = [];
-  const allFor = (householdId: HouseholdId) =>
-    summaries
+  const isOfStoredMeeting = async (summary: MeetingSummary) =>
+    (await deps.meetingsRepository.find(summary.householdId, summary.meetingId)) !== undefined;
+  const held = async () => {
+    const kept: MeetingSummary[] = [];
+    for (const summary of summaries) if (await isOfStoredMeeting(summary)) kept.push(summary);
+    summaries = kept;
+    return summaries;
+  };
+  const allFor = async (householdId: HouseholdId) =>
+    (await held())
       .filter((summary) => summary.householdId === householdId)
       .toSorted((one, other) => one.summarizedAt.getTime() - other.summarizedAt.getTime());
 
   return {
     save: async (summary) => {
-      if (summaries.some(({ meetingId }) => meetingId === summary.meetingId)) return;
+      if ((await held()).some(({ meetingId }) => meetingId === summary.meetingId)) return ok(undefined);
+      if (!(await isOfStoredMeeting(summary))) return err("household-gone");
       summaries = [...summaries, summary];
+      return ok(undefined);
     },
     find: async (householdId, meetingId) =>
-      summaries.find((summary) => summary.householdId === householdId && summary.meetingId === meetingId),
-    allFor: async (householdId) => allFor(householdId),
+      (await held()).find((summary) => summary.householdId === householdId && summary.meetingId === meetingId),
+    allFor,
     deleteFor: async (householdId) => {
       summaries = summaries.filter((summary) => summary.householdId !== householdId);
     },
