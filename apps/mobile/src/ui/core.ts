@@ -61,6 +61,25 @@ export const noticeColoursOf = (theme: Theme, tone: NoticeTone): ColourPair => {
 
 export const noticeIsAlert = (tone: NoticeTone): boolean => tone === "error";
 
+export type BorderedColours = ColourPair & { readonly border: string };
+
+const selectedColoursOf = ({ colours }: Theme): BorderedColours => ({
+  background: colours.primary,
+  text: colours.onPrimary,
+  border: colours.primary,
+});
+
+export const choiceColoursOf = (theme: Theme, selected: boolean): BorderedColours =>
+  selected ? selectedColoursOf(theme) : { ...neutralColoursOf(theme), border: theme.colours.outline };
+
+export const checkboxColoursOf = (theme: Theme, checked: boolean): BorderedColours =>
+  checked
+    ? selectedColoursOf(theme)
+    : { background: theme.colours.surface, text: theme.colours.ink, border: theme.colours.outline };
+
+export const fieldBorderOf = ({ colours }: Theme, hasError: boolean): string =>
+  hasError ? colours.danger : colours.outline;
+
 type MemberToken = `${MemberColour}.${keyof MemberPalette}`;
 export type ThemeToken = ColourToken | MemberToken;
 

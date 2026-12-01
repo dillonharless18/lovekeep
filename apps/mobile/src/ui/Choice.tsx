@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { choiceColoursOf } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, radii, spacing, typeScale } from "./tokens";
 
@@ -8,7 +9,7 @@ export const Choice = (props: {
   readonly selected: boolean;
   readonly onPress: () => void;
 }) => {
-  const { colours } = useTheme();
+  const { background, text, border } = choiceColoursOf(useTheme(), props.selected);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -20,12 +21,12 @@ export const Choice = (props: {
         justifyContent: "center",
         borderRadius: radii.pill,
         borderWidth: borderWidths.thin,
-        borderColor: props.selected ? colours.primary : colours.outline,
+        borderColor: border,
         paddingHorizontal: spacing.lg,
-        backgroundColor: props.selected ? colours.primary : colours.fill,
+        backgroundColor: background,
       }}
     >
-      <Text style={[typeScale.label, { color: props.selected ? colours.onPrimary : colours.ink }]}>
+      <Text style={[typeScale.label, { color: text }]}>
         {props.label}
       </Text>
     </Pressable>
