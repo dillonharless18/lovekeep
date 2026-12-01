@@ -8,6 +8,7 @@ export const makeFakeAudioRecorder = (
   let recording = false;
   let made = 0;
   let nextSizeBytes: number | undefined;
+  let decibels: number | undefined;
   let startHeld: Promise<void> | undefined;
   const onDevice = new Map<string, number>();
 
@@ -37,6 +38,7 @@ export const makeFakeAudioRecorder = (
     clearLeftovers: async () => {
       onDevice.clear();
     },
+    level: () => (recording ? decibels : undefined),
   };
 
   return {
@@ -53,6 +55,9 @@ export const makeFakeAudioRecorder = (
     recordingsOnDevice: () => [...onDevice.keys()],
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;
+    },
+    meterAt: (level: number) => {
+      decibels = level;
     },
   };
 };

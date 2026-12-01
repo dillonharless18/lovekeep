@@ -4,6 +4,7 @@ export type AudioRecorderSubject = {
   readonly recorder: AudioRecorder;
   readonly recordingsOnDevice: () => readonly string[];
   readonly nextRecordingHolds: (sizeBytes: number) => void;
+  readonly meterAt: (decibels: number) => void;
 };
 
 export const describeAudioRecorder = (name: string, makeSubject: () => Promise<AudioRecorderSubject>) => {
@@ -23,6 +24,17 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
 
       expect(recording.sizeBytes).toBe(48_000);
       expect(subject.recordingsOnDevice()).toEqual([recording.uri]);
+    });
+
+    it("reports the level it meters only while recording", async () => {
+      const subject = await makeSubject();
+      subject.meterAt(-24);
+
+      expect(subject.recorder.level()).toBeUndefined();
+      await subject.recorder.start();
+      expect(subject.recorder.level()).toBe(-24);
+      await subject.recorder.stop();
+      expect(subject.recorder.level()).toBeUndefined();
     });
 
     it("can't stop a recording it never started", async () => {
