@@ -1,29 +1,21 @@
 import { MeetingId, type MemberId } from "@kin/shared";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
-import { ui } from "../ui/styles";
+import { Card, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
 import { afterConsent, confirmationToggled, consentStage, everyoneConfirmed, type ConsentOutcome } from "./core";
-
-const Layout = ({ children }: { readonly children: ReactNode }) => (
-  <SafeAreaView style={ui.screen}>
-    <ScrollView contentContainerStyle={ui.content}>{children}</ScrollView>
-  </SafeAreaView>
-);
 
 const EndState = ({ message }: { readonly message: string }) => {
   const { t } = useTranslation();
   return (
-    <Layout>
-      <Text style={ui.body}>{message}</Text>
-      <Pressable accessibilityRole="button" onPress={() => router.dismissTo("/")} style={ui.button}>
-        <Text style={ui.buttonLabel}>{t("consent.backHome")}</Text>
-      </Pressable>
-    </Layout>
+    <Screen>
+      <Text>{message}</Text>
+      <Button label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />
+    </Screen>
   );
 };
 
@@ -58,38 +50,22 @@ export const ConsentScreen = () => {
   };
 
   return (
-    <Layout>
-      <Text accessibilityRole="header" style={ui.title}>
-        {t("consent.title")}
-      </Text>
-      <Text style={ui.body}>{t("consent.intro")}</Text>
-      {members.map((member) => (
-        <Checkbox
-          key={member.id}
-          label={t("consent.memberAgrees", { name: member.name })}
-          checked={confirmed.has(member.id)}
-          disabled={recording}
-          onPress={() => setConfirmed((current) => confirmationToggled(current, member.id))}
-        />
-      ))}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !ready }}
-        disabled={!ready}
-        onPress={recordConsent}
-        style={[ui.button, !ready && styles.waiting]}
-      >
-        <Text style={ui.buttonLabel}>{t("consent.confirm")}</Text>
-      </Pressable>
-      {stage.unreachable && (
-        <Text accessibilityRole="alert" style={ui.error}>
-          {t("common.unreachable")}
-        </Text>
-      )}
-    </Layout>
+    <Screen>
+      <Heading>{t("consent.title")}</Heading>
+      <Text tone="muted">{t("consent.intro")}</Text>
+      <Card>
+        {members.map((member) => (
+          <Checkbox
+            key={member.id}
+            label={t("consent.memberAgrees", { name: member.name })}
+            checked={confirmed.has(member.id)}
+            disabled={recording}
+            onPress={() => setConfirmed((current) => confirmationToggled(current, member.id))}
+          />
+        ))}
+      </Card>
+      <Button label={t("consent.confirm")} disabled={!ready} onPress={recordConsent} />
+      {stage.unreachable && <Notice tone="error" message={t("common.unreachable")} />}
+    </Screen>
   );
 };
-
-const styles = StyleSheet.create({
-  waiting: { opacity: 0.4 },
-});
