@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { makeFakeTranscriber } from "./fake-transcriber";
+import type { ReadSlot } from "../audio/ports";
+import { recording } from "../testing/recording";
+
+const expiresAt = new Date("2026-11-20T18:00:00Z");
+const readableSlot: ReadSlot = { url: "https://audio.fake.invalid/readable", sizeBytes: recording.byteLength, expiresAt };
+const unreadableSlot: ReadSlot = { ...readableSlot, url: "https://audio.fake.invalid/gone" };
+const readsOnlyTheReadableSlot = (slot: ReadSlot) => (slot.url === readableSlot.url ? recording : undefined);
+
+const transcript = { segments: [{ speaker: "Speaker 1", text: "Should we go to Asheville?" }] };
+
+describe("the fake Transcriber", () => {
+  it("returns the Transcript the test supplies for audio it can read, in the language asked for", async () => {
+    const transcriber = makeFakeTranscriber(readsOnlyTheReadableSlot);
+    transcriber.answers("en", transcript);
+
+    expect(await transcriber.transcribe({ audio: readableSlot, language: "en" })).toEqual({ ok: true, value: transcript });
+  });
+
+  it("fails when no Transcript was supplied for the language", async () => {
+    const transcriber = makeFakeTranscriber(readsOnlyTheReadableSlot);
+
+    expect(await transcriber.transcribe({ audio: readableSlot, language: "en" })).toEqual({
+      ok: false,
+      error: "transcription-failed",
+    });
+  });
+
+  it("fails for audio it can't read", async () => {
+    const transcriber = makeFakeTranscriber(readsOnlyTheReadableSlot);
+    transcriber.answers("en", transcript);
+
+    expect((await transcriber.transcribe({ audio: unreadableSlot, language: "en" })).ok).toBe(false);
+  });
+
+  it("fails on request, even with a Transcript supplied", async () => {
+    const transcriber = makeFakeTranscriber(readsOnlyTheReadableSlot);
+    transcriber.answers("en", transcript);
+    transcriber.fails();
+
+    expect((await transcriber.transcribe({ audio: readableSlot, language: "en" })).ok).toBe(false);
+  });
+});

@@ -22,10 +22,11 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Consent**: the explicit "we're both OK recording this" confirmation, stored on the Meeting. Every Member confirms on the Recording Member's phone, so the record states what that phone reported: the Members' names, the Recording Member and when it was given.
 - **Transcript**: the speaker-labelled text of a Meeting's recording.
 - **Speaker Mapping**: the link between the transcript's speaker labels (Speaker 1, Speaker 2) and Members.
+- **Meeting analysis**: what the Meeting analyzer reads from a Transcript, before it becomes a Summary: Decisions, ActionItems and Memories, each item's text in the Household's language. _Avoid_: LLM output, extraction.
 - **Summary**: the structured outcome of a Meeting: Decisions, ActionItems, Memories, detected dates and the Topics covered.
 - **Decision**: something the Members agreed on.
-- **ActionItem**: a task with an owner Member and an optional due date.
-- **Memory**: a durable fact worth keeping (for example "wants to visit Asheville" or "stressed about daycare costs"). The Memory store is the core asset, and resurfacing and Date Ideas read from it.
+- **ActionItem**: a task with an owner Member and an optional due date. Until the Speaker Mapping is confirmed, its owner may be only a **speaker label** (Speaker 1, Speaker 2), or no one when the analysis names no owner.
+- **Memory**: a durable fact worth keeping (for example "wants to visit Asheville" or "stressed about daycare costs"). The Memory store is the core asset, and resurfacing and Date Ideas read from it. Each Memory has a **Memory kind**: a fact, a preference, an intention or promise (`intention`), or a concern.
 - **Resurfacing**: bringing an old Memory or promise back at the right time (for example "3 weeks ago: plan a weekend away").
 - **ImportantDate**: a birthday, an anniversary or a custom date, with lead-time reminders.
 - **Date Idea**: a date-night suggestion derived from the Household's Memories, never from a generic list.

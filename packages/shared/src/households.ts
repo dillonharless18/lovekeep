@@ -11,6 +11,7 @@ export type MemberId = z.infer<typeof MemberId>;
 
 export const MAX_NAME_LENGTH = 50;
 export const MemberName = visibleText(MAX_NAME_LENGTH);
+export type MemberName = z.infer<typeof MemberName>;
 
 export const Email = z.string().trim().pipe(z.email().max(254));
 const EmailOrNullToRemove = Email.nullable();
