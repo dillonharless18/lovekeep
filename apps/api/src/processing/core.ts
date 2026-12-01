@@ -13,8 +13,8 @@ import {
   type Transcript,
   translations,
 } from "@kin/shared";
-import type { Household } from "../households/core";
-import type { Meeting } from "../meetings/core";
+import { isMemberOf, type Household } from "../households/core";
+import { awaitsProcessing, type Meeting } from "../meetings/core";
 import type { HouseholdReminderRequest, PushNotification } from "../reminders/core";
 import type { MeetingSummary } from "../summaries/core";
 
@@ -37,7 +37,7 @@ export const decideProcessingStart = (input: {
   readonly now: Date;
 }): ProcessingStart => {
   const { household, meeting, now } = input;
-  if (!household || meeting?.status !== "uploaded") return { kind: "skip" };
+  if (!household || !meeting || !awaitsProcessing(meeting)) return { kind: "skip" };
   if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
   return {
     kind: "start",
@@ -90,7 +90,7 @@ const withIds = <T, Id>(items: readonly T[], ids: readonly Id[]) =>
   });
 
 const ownerAmong = (household: Household, owner: ActionItemOwner | null): ActionItemOwner | null =>
-  owner?.kind === "member" && !household.members.some(({ id }) => id === owner.memberId) ? null : owner;
+  owner?.kind === "member" && !isMemberOf(household, owner.memberId) ? null : owner;
 
 export const summaryOf = (input: {
   readonly meeting: Meeting;
