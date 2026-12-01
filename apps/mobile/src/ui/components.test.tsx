@@ -2,12 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { initI18n } from "../i18n";
-import { Avatar } from "./Avatar";
+import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
 import { ListRow, Tile } from "./Rows";
-import { Card, Chip, Notice, Screen } from "./Surfaces";
+import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
 import { TextField } from "./TextField";
@@ -239,5 +239,37 @@ describe("Checkbox and Choice", () => {
     const choice = screen.getByRole("radio", { name: "Every week" });
     expect(choice).toBeSelected();
     expect(choice).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
+  });
+});
+
+describe("AvatarGroup", () => {
+  it("shows each Member's initial but leaves the names to the text beside it", async () => {
+    await render(
+      <AvatarGroup
+        members={[
+          { name: "Alex", colour: "coral" },
+          { name: "Sam", colour: "teal" },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("A", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByText("S", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByRole("image", { name: "Alex" })).not.toBeOnTheScreen();
+  });
+});
+
+describe("ScrollAnchor", () => {
+  it("reports where its content sits in the scroll view", async () => {
+    const placed: number[] = [];
+    await render(
+      <ScrollAnchor onPlaced={(y) => placed.push(y)}>
+        <NativeText>Topics</NativeText>
+      </ScrollAnchor>,
+    );
+
+    await fireEvent(screen.getByText("Topics").parent!, "layout", { nativeEvent: { layout: { x: 0, y: 420, width: 1, height: 1 } } });
+
+    expect(placed).toEqual([420]);
   });
 });

@@ -46,6 +46,8 @@ export const Row = (props: {
   </View>
 );
 
+export const Fill = ({ children }: { readonly children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;
+
 export const Stack = ({ children }: { readonly children: ReactNode }) => (
   <View style={{ gap: spacing.md, alignSelf: "stretch" }}>{children}</View>
 );

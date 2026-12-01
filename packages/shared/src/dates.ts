@@ -1,5 +1,6 @@
 import type { Language } from "./i18n";
 import { WEEKDAYS, type LocalDate, type LocalTime, type Weekday } from "./meeting-schedule";
+import type { TimeZone } from "./time-zones";
 
 export const formatDateTime = (
   date: Date,
@@ -61,6 +62,24 @@ const weekdayAndDayFormatIn = onePerLanguage(
 
 export const formatWeekdayAndDay = (on: LocalDate, language: Language): string =>
   weekdayAndDayFormatIn(language).format(new Date(`${on}T00:00:00.000Z`));
+
+const weekdayDayAndTimeFormatsIn = onePerLanguage(() => new Map<TimeZone, Intl.DateTimeFormat>());
+
+export const formatWeekdayDayAndTime = (instant: Date, timeZone: TimeZone, language: Language): string => {
+  const formats = weekdayDayAndTimeFormatsIn(language);
+  const format =
+    formats.get(timeZone) ??
+    new Intl.DateTimeFormat(language, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    });
+  formats.set(timeZone, format);
+  return format.format(instant);
+};
 
 export const formatMonth = (month: number, language: Language): string =>
   new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(

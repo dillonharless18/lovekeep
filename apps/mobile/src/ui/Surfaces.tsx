@@ -1,15 +1,16 @@
-import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import type { ReactNode, Ref } from "react";
+import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 
-export const Screen = ({ children }: { readonly children: ReactNode }) => {
+export const Screen = ({ children, ref }: { readonly children: ReactNode; readonly ref?: Ref<ScrollViewInstance> }) => {
   const { colours } = useTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.ground }}>
       <ScrollView
+        ref={ref}
         contentContainerStyle={{ padding: spacing.xxl, gap: spacing.lg }}
         keyboardShouldPersistTaps="handled"
       >
@@ -18,6 +19,10 @@ export const Screen = ({ children }: { readonly children: ReactNode }) => {
     </SafeAreaView>
   );
 };
+
+export const ScrollAnchor = (props: { readonly children: ReactNode; readonly onPlaced: (y: number) => void }) => (
+  <View onLayout={({ nativeEvent }) => props.onPlaced(nativeEvent.layout.y)}>{props.children}</View>
+);
 
 type CardTone = "surface" | "fill" | "highlight";
 

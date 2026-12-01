@@ -4,6 +4,7 @@ import type { MeetingCadence, MeetingScheduleSetting, Weekday, WeekOfMonth } fro
 import type { TimeZone } from "./time-zones";
 import {
   changeOccurrence,
+  daysBetween,
   instantOf,
   MAX_DAYS_AHEAD,
   MAX_OCCURRENCE_CHANGES,
@@ -214,6 +215,17 @@ describe("setRecurrence and upcomingMeetings", () => {
 
     expect(datesOf(recurrence, new Date("2026-11-25T00:30:00Z"))[0]).toBe("2026-11-24");
     expect(datesOf(recurrence, new Date("2026-11-25T01:00:00Z"))[0]).toBe("2026-12-08");
+  });
+});
+
+describe("daysBetween", () => {
+  it.each([
+    ["the same day", "2026-11-29", "2026-11-29", 0],
+    ["across a month end", "2026-11-23", "2026-12-02", 9],
+    ["across a leap day", "2028-02-28", "2028-03-01", 2],
+    ["backwards", "2026-11-29", "2026-11-28", -1],
+  ])("counts calendar days %s", (_, from, to, days) => {
+    expect(daysBetween(from, to)).toBe(days);
   });
 });
 
