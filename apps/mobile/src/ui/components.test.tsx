@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { initI18n } from "../i18n";
-import { ancestorsOf } from "../test-support/ancestors";
+import { ancestorsOf, type RenderedElement } from "../test-support/ancestors";
 import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -22,7 +22,7 @@ beforeAll(async () => {
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
 
-const hostTypesAround = (element: ReturnType<typeof screen.getByText>) =>
+const hostTypesAround = (element: RenderedElement) =>
   ancestorsOf(element)
     .filter((node) => typeof node.type === "string")
     .map((node) => node.type);

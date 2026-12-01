@@ -1,24 +1,22 @@
-import { MAX_MEETINGS_PER_DAY, MeetingId, type AgendaView } from "@kin/shared";
+import { MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { useAgenda } from "../agenda/AgendaSections";
-import { agendaMeetingLine, agendaTitle, privateTopicsHint, topicsToPreview } from "../agenda/core";
+import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
+import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
-import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { authorOf } from "../ui/core";
-import { ListRow } from "../ui/Rows";
-import { Chip, Notice, Screen } from "../ui/Surfaces";
+import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import { spacing } from "../ui/tokens";
 import {
   canTryAgainAfter,
   elapsedClock,
+  noticeToneOf,
   recorderOpening,
   recordingStartAfterSlot,
   uploadEndMessage,
@@ -82,30 +80,6 @@ const RecorderState = ({ label, children }: { readonly label: string; readonly c
   </View>
 );
 
-const AgendaTopics = ({ agenda }: { readonly agenda: AgendaView }) => {
-  const { t } = useTranslation();
-  const household = useHousehold();
-  const meetingLine = agendaMeetingLine(agenda.meeting, household.language);
-  const topics = topicsToPreview(agenda);
-  const hint = privateTopicsHint(agenda);
-  return (
-    <>
-      <Text tone="muted">{t(meetingLine.key, meetingLine.values)}</Text>
-      <Heading level="heading">{t("agenda.newTopics")}</Heading>
-      {topics.length === 0 && <Text tone="muted">{t("agenda.noNewTopics")}</Text>}
-      {topics.map((topic) => (
-        <ListRow
-          key={topic.id}
-          leading={<Avatar {...authorOf(household, topic.author)} />}
-          title={topic.text}
-          detail={topic.private ? t("topics.private") : undefined}
-        />
-      ))}
-      {hint && <Text tone="muted">{t(hint)}</Text>}
-    </>
-  );
-};
-
 const AgendaWhileRecording = () => {
   const { t } = useTranslation();
   const { loaded, load } = useAgenda();
@@ -119,10 +93,10 @@ const AgendaWhileRecording = () => {
     );
   }
   return (
-    <>
+    <Card tone="fill">
       <Heading level="heading">{t(agendaTitle(loaded.agenda))}</Heading>
-      <AgendaTopics agenda={loaded.agenda} />
-    </>
+      <AgendaSections agenda={loaded.agenda} />
+    </Card>
   );
 };
 
@@ -189,7 +163,7 @@ const FinishedView = ({
   const { t } = useTranslation();
   return (
     <>
-      <Notice tone={end.kind === "uploaded" ? "info" : "error"} message={message} />
+      <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
       {held && canTryAgainAfter(end) && (
         <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />

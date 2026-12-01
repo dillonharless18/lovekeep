@@ -6,14 +6,7 @@ export const memberColourOf = (household: HouseholdView, memberId: MemberId): Me
   return position === -1 ? undefined : MEMBER_COLOURS[position % MEMBER_COLOURS.length];
 };
 
-export type Author = { readonly name: string; readonly colour: MemberColour | undefined };
-
-export const authorOf = (household: HouseholdView, memberId: MemberId): Author => ({
-  name: household.members.find(({ id }) => id === memberId)?.name ?? "",
-  colour: memberColourOf(household, memberId),
-});
-
-export const initialOf =(name: string): string => (Array.from(name.trim())[0] ?? "").toLocaleUpperCase();
+export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? "").toLocaleUpperCase();
 
 export type SystemAppearance = "light" | "dark" | "unspecified" | null | undefined;
 

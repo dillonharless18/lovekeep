@@ -1137,6 +1137,11 @@ describe("recording a Meeting", () => {
     expect(await screen.findByRole("image", { name: "Alex" })).toBeOnTheScreen();
     expect(screen.getByText("Your meeting is under way.")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
+    expect(backgroundsAround(screen.getByText("Plan a weekend away")).slice(0, 3)).toEqual([
+      themes.dark.colours.surface,
+      themes.dark.colours.fill,
+      themes.dark.colours.ground,
+    ]);
     expect(backgroundsAround(screen.getByRole("button", { name: "Stop and upload" }))).toContain(
       themes.dark.colours.ground,
     );

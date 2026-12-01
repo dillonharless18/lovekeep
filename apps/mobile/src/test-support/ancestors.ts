@@ -1,6 +1,6 @@
 import type { screen } from "@testing-library/react-native";
 
-type RenderedElement = ReturnType<typeof screen.getByText>;
+export type RenderedElement = ReturnType<typeof screen.getByText>;
 
 export const ancestorsOf = (element: RenderedElement): readonly RenderedElement[] => {
   const ancestors: RenderedElement[] = [];
