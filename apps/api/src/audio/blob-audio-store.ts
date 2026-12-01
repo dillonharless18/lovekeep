@@ -3,6 +3,7 @@ import {
   BlobServiceClient,
   RestError,
   SASProtocol,
+  type BlobItem,
   type BlockBlobClient,
   type ContainerClient,
   type IHttpClient,
@@ -33,19 +34,29 @@ const UPLOADS = "uploads/";
 
 const COPY_POLL_INTERVAL_MS = 500;
 
+const later = (one: Date, other: Date) => (other > one ? other : one);
+
+const audioHeldAmong = (blobs: readonly BlobItem[], createdAt: Date) => {
+  const writtenAt = blobs.map(({ properties }) => properties.lastModified);
+  return {
+    holdsKeptAudio: blobs.some(({ name }) => !name.startsWith(UPLOADS)),
+    lastWrittenAt: writtenAt.length === 0 ? createdAt : writtenAt.reduce(later),
+  };
+};
+
+const blobsIn = async (container: ContainerClient) => {
+  const blobs: BlobItem[] = [];
+  for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) blobs.push(blob);
+  return blobs;
+};
+
 const audioHeldIn = async (container: ContainerClient, createdAt: Date) => {
-  let holdsKeptAudio = false;
-  let lastWrittenAt: Date | undefined;
   try {
-    for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) {
-      holdsKeptAudio ||= !blob.name.startsWith(UPLOADS);
-      if (!lastWrittenAt || blob.properties.lastModified > lastWrittenAt) lastWrittenAt = blob.properties.lastModified;
-    }
+    return audioHeldAmong(await blobsIn(container), createdAt);
   } catch (error) {
     if (isAnswered(error, NOT_FOUND)) return undefined;
     throw error;
   }
-  return { holdsKeptAudio, lastWrittenAt: lastWrittenAt ?? createdAt };
 };
 
 const serviceFrom = (config: BlobAudioStoreConfig) =>
