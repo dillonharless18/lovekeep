@@ -188,6 +188,9 @@ export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => UPLOAD_END
 export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
 export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable";
 
+export const noticeToneOf = (end: Pick<UploadEnd, "kind">): "info" | "error" =>
+  end.kind === "uploaded" ? "info" : "error";
+
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 export const elapsedClock = (elapsedMs: number): string => {

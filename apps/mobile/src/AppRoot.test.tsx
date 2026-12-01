@@ -1126,6 +1126,27 @@ describe("recording a Meeting", () => {
     expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
   });
 
+  it("records on the dark ink screen, marking each Topic on the Agenda with its author", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByRole("image", { name: "Alex" })).toBeOnTheScreen();
+    expect(screen.getByText("Your meeting is under way.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
+    expect(backgroundsAround(screen.getByText("Plan a weekend away")).slice(0, 3)).toEqual([
+      themes.dark.colours.surface,
+      themes.dark.colours.fill,
+      themes.dark.colours.ground,
+    ]);
+    expect(backgroundsAround(screen.getByRole("button", { name: "Stop and upload" }))).toContain(
+      themes.dark.colours.ground,
+    );
+  });
+
   it("moves the elapsed time on while recording", async () => {
     jest.useFakeTimers();
     const { api, sessionStore, audioRecorder } = await recordingSetUp();

@@ -7,15 +7,22 @@ type TextTone = "ink" | "muted" | "danger";
 
 export const Text = (props: {
   readonly children: ReactNode;
-  readonly variant?: "body" | "bodyStrong" | "label" | "small" | "caption";
+  readonly variant?: "display" | "body" | "bodyStrong" | "label" | "small" | "caption";
   readonly tone?: TextTone;
   readonly accessibilityRole?: AccessibilityRole;
+  readonly accessibilityLabel?: string;
+  readonly tabularNumbers?: boolean;
 }) => {
   const { colours } = useTheme();
   return (
     <NativeText
       accessibilityRole={props.accessibilityRole}
-      style={[typeScale[props.variant ?? "body"], { color: colours[props.tone ?? "ink"] }]}
+      accessibilityLabel={props.accessibilityLabel}
+      style={[
+        typeScale[props.variant ?? "body"],
+        { color: colours[props.tone ?? "ink"] },
+        props.tabularNumbers && { fontVariant: ["tabular-nums"] },
+      ]}
     >
       {props.children}
     </NativeText>

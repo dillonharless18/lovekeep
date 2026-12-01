@@ -1,17 +1,22 @@
 import { MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
 import { router, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
-import { ui } from "../ui/styles";
+import { Button } from "../ui/Button";
+import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
+import { ThemeProvider } from "../ui/ThemeProvider";
+import { spacing } from "../ui/tokens";
 import {
   canTryAgainAfter,
   elapsedClock,
+  noticeToneOf,
   recorderOpening,
   recordingStartAfterSlot,
   uploadEndMessage,
@@ -39,39 +44,18 @@ import { uploadRecording } from "./upload-recording";
 const openConsent = (meetingId: MeetingId) =>
   router.replace({ pathname: "/consent", params: { meeting: meetingId } });
 
-const Layout = ({ children }: { readonly children: ReactNode }) => {
+const Layout = ({ children, footer }: { readonly children: ReactNode; readonly footer?: ReactNode }) => {
   const { t } = useTranslation();
   return (
-    <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.content}>
-        <Text accessibilityRole="header" style={ui.title}>
-          {t("record.title")}
-        </Text>
+    <ThemeProvider scheme="dark">
+      <StatusBar style="light" />
+      <Screen footer={footer}>
+        <Heading>{t("record.title")}</Heading>
         {children}
-      </ScrollView>
-    </SafeAreaView>
+      </Screen>
+    </ThemeProvider>
   );
 };
-
-const Button = ({
-  label,
-  onPress,
-  disabled = false,
-}: {
-  readonly label: string;
-  readonly onPress: () => void;
-  readonly disabled?: boolean;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityState={{ disabled }}
-    disabled={disabled}
-    onPress={onPress}
-    style={ui.button}
-  >
-    <Text style={ui.buttonLabel}>{label}</Text>
-  </Pressable>
-);
 
 const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   const { t } = useTranslation();
@@ -83,11 +67,18 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   }, [clock]);
   const time = elapsedClock(now.getTime() - startedAt.getTime());
   return (
-    <Text accessibilityLabel={t("record.elapsed", { time })} style={ui.title}>
+    <Text variant="display" tabularNumbers accessibilityLabel={t("record.elapsed", { time })}>
       {time}
     </Text>
   );
 };
+
+const RecorderState = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+  <View style={{ alignItems: "center", gap: spacing.md, paddingVertical: spacing.xxl }}>
+    <Chip label={label} align="center" />
+    {children}
+  </View>
+);
 
 const AgendaWhileRecording = () => {
   const { t } = useTranslation();
@@ -96,20 +87,16 @@ const AgendaWhileRecording = () => {
   if (loaded.kind === "unreachable") {
     return (
       <>
-        <Text accessibilityRole="alert" style={ui.error}>
-          {t("common.unreachable")}
-        </Text>
-        <Button label={t("common.retry")} onPress={load} />
+        <Notice tone="error" message={t("common.unreachable")} />
+        <Button variant="secondary" label={t("common.retry")} onPress={load} />
       </>
     );
   }
   return (
-    <>
-      <Text accessibilityRole="header" style={ui.heading}>
-        {t(agendaTitle(loaded.agenda))}
-      </Text>
+    <Card tone="fill">
+      <Heading level="heading">{t(agendaTitle(loaded.agenda))}</Heading>
       <AgendaSections agenda={loaded.agenda} />
-    </>
+    </Card>
   );
 };
 
@@ -142,21 +129,21 @@ const OpenedView = ({
     case "needs-consent":
       return (
         <>
-          <Text style={ui.body}>{t("record.consentNeeded")}</Text>
+          <Text>{t("record.consentNeeded")}</Text>
           <Button label={t("record.giveConsent")} onPress={onGiveConsent} />
         </>
       );
     case "unreachable":
       return (
         <>
-          <Text style={ui.body}>{t("common.unreachable")}</Text>
+          <Text>{t("common.unreachable")}</Text>
           <Button label={t("common.retry")} onPress={onRetry} />
         </>
       );
     case "uploaded":
-      return <Text style={ui.body}>{t("record.uploaded")}</Text>;
+      return <Text>{t("record.uploaded")}</Text>;
     case "meeting-not-found":
-      return <Text style={ui.body}>{t("consent.meetingNotFound")}</Text>;
+      return <Text>{t("consent.meetingNotFound")}</Text>;
   }
 };
 
@@ -176,15 +163,13 @@ const FinishedView = ({
   const { t } = useTranslation();
   return (
     <>
-      <Text accessibilityRole={end.kind === "uploaded" ? "text" : "alert"} style={ui.body}>
-        {message}
-      </Text>
+      <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
       {held && canTryAgainAfter(end) && (
         <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />
       )}
-      {held && <Button label={t("record.discard")} onPress={() => onDiscard(held)} />}
-      {held && <Text style={ui.body}>{t("record.leavingDiscards")}</Text>}
+      {held && <Button variant="destructive" label={t("record.discard")} onPress={() => onDiscard(held)} />}
+      {held && <Text>{t("record.leavingDiscards")}</Text>}
     </>
   );
 };
@@ -238,7 +223,7 @@ export const RecordScreen = () => {
   if (!meeting) {
     return (
       <Layout>
-        <Text style={ui.body}>{t("consent.meetingNotFound")}</Text>
+        <Text>{t("consent.meetingNotFound")}</Text>
       </Layout>
     );
   }
@@ -286,7 +271,7 @@ export const RecordScreen = () => {
     setStage({ kind: "ready" });
   };
 
-  const backHome = <Button label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
+  const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
   const giveConsent = () => openConsent(meeting);
   const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
 
@@ -302,34 +287,34 @@ export const RecordScreen = () => {
     case "starting":
       return (
         <Layout>
-          <Text style={ui.body}>{t("record.ready", { name: recordingMember })}</Text>
+          <Text>{t("record.ready", { name: recordingMember })}</Text>
           <Button label={t("record.start")} onPress={start} disabled={stage.kind === "starting"} />
-          {stage.kind === "ready" && stage.notice && (
-            <Text accessibilityRole="alert" style={ui.error}>
-              {message(stage.notice)}
-            </Text>
-          )}
+          {stage.kind === "ready" && stage.notice && <Notice tone="error" message={message(stage.notice)} />}
           {backHome}
         </Layout>
       );
     case "recording":
     case "stopping":
       return (
-        <Layout>
-          <Text style={ui.body}>{t("record.recording")}</Text>
-          <Elapsed startedAt={stage.startedAt} />
-          <Button
-            label={t("record.stop")}
-            onPress={() => stop(stage.startedAt)}
-            disabled={stage.kind === "stopping"}
-          />
+        <Layout
+          footer={
+            <Button
+              label={t("record.stop")}
+              onPress={() => stop(stage.startedAt)}
+              disabled={stage.kind === "stopping"}
+            />
+          }
+        >
+          <RecorderState label={t("record.recording")}>
+            <Elapsed startedAt={stage.startedAt} />
+          </RecorderState>
           <AgendaWhileRecording />
         </Layout>
       );
     case "uploading":
       return (
         <Layout>
-          <Text style={ui.body}>{t("record.uploading")}</Text>
+          <Text>{t("record.uploading")}</Text>
         </Layout>
       );
     case "finished":

@@ -6,6 +6,7 @@ import {
   beforeUpload,
   canRecordAgainAfter,
   canTryAgainAfter,
+  noticeToneOf,
   discardsRecording,
   elapsedClock,
   recorderOpening,
@@ -219,6 +220,15 @@ describe("what follows an upload", () => {
     expect(canRecordAgainAfter({ kind: "nothing-recorded" })).toBe(true);
     expect(canTryAgainAfter({ kind: "unreachable" })).toBe(true);
     expect(canTryAgainAfter({ kind: "too-many-meetings-today" })).toBe(false);
+  });
+
+  it.each([
+    ["uploaded", "info"],
+    ["already-uploaded", "error"],
+    ["unreachable", "error"],
+    ["consent-needed", "error"],
+  ] as const)("tells a %s upload as %s", (kind, tone) => {
+    expect(noticeToneOf({ kind })).toBe(tone);
   });
 });
 

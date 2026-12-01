@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { initI18n } from "../i18n";
+import { ancestorsOf, type RenderedElement } from "../test-support/ancestors";
 import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -20,6 +21,11 @@ beforeAll(async () => {
 
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
+
+const hostTypesAround = (element: RenderedElement) =>
+  ancestorsOf(element)
+    .filter((node) => typeof node.type === "string")
+    .map((node) => node.type);
 
 const pressLog = () => {
   const presses: string[] = [];
@@ -117,6 +123,20 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
 
     expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
   });
+
+  it("keeps a screen's footer on the ground, outside the scrolling content", async () => {
+    await renderIn(
+      scheme,
+      <Screen footer={<Button label="Stop and upload" onPress={() => {}} />}>
+        <Text>This meeting&apos;s agenda</Text>
+      </Screen>,
+    );
+
+    const stop = screen.getByRole("button", { name: "Stop and upload" });
+    expect(hostTypesAround(screen.getByText("This meeting's agenda"))).toContain("RCTScrollView");
+    expect(hostTypesAround(stop)).not.toContain("RCTScrollView");
+    expect(backgroundsAround(stop)).toEqual([colours.ground]);
+  });
 });
 
 describe("at twice the system text size", () => {
@@ -144,6 +164,27 @@ describe("Heading", () => {
     await render(<Heading>New topics</Heading>);
 
     expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
+  });
+});
+
+describe("Text", () => {
+  it("shows a display number in even-width digits, read out by its own label", async () => {
+    await render(
+      <Text variant="display" tabularNumbers accessibilityLabel="Recording for 12:48">
+        12:48
+      </Text>,
+    );
+
+    expect(screen.getByLabelText("Recording for 12:48")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+    expect(screen.queryByRole("header")).not.toBeOnTheScreen();
+  });
+});
+
+describe("Chip", () => {
+  it("can sit centred under what it labels", async () => {
+    await render(<Chip label="Recording" align="center" />);
+
+    expect(screen.getByText("Recording").parent).toHaveStyle({ alignSelf: "center" });
   });
 });
 
