@@ -6,8 +6,8 @@ import {
   isSuccessResponse,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
-import { StyleSheet } from "react-native";
 import type { ProviderSignIn } from "./ports";
+import { providerButtonSize } from "./provider-button";
 
 // ID tokens carry this client ID as their audience, so the API's
 // GOOGLE_AUDIENCES must list it.
@@ -43,14 +43,9 @@ export const makeNativeGoogleSignIn = (client: GoogleClient): ProviderSignIn => 
       <GoogleSigninButton
         size={GoogleSigninButton.Size.Wide}
         color={GoogleSigninButton.Color.Dark}
-        style={styles.button}
+        style={providerButtonSize}
         onPress={onPress}
       />
     ),
   };
 };
-
-const styles = StyleSheet.create({
-  // The same size as Apple's button, so neither is more prominent.
-  button: { width: "100%", height: 48 },
-});

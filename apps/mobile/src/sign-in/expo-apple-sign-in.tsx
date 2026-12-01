@@ -1,7 +1,7 @@
 import { err, ok } from "@kin/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { StyleSheet } from "react-native";
 import type { ProviderSignIn } from "./ports";
+import { providerButtonSize } from "./provider-button";
 
 const isCancellation = (error: unknown) =>
   typeof error === "object" &&
@@ -33,13 +33,8 @@ export const expoAppleSignIn: ProviderSignIn = {
       buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
       buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
       cornerRadius={8}
-      style={styles.button}
+      style={providerButtonSize}
       onPress={onPress}
     />
   ),
 };
-
-const styles = StyleSheet.create({
-  // Apple's button doesn't render without an explicit size.
-  button: { width: "100%", height: 48 },
-});
