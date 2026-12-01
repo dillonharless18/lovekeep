@@ -14,10 +14,7 @@ export default function RootLayout() {
   const ready = i18nReady && fontsSettled;
 
   useEffect(() => {
-    initI18n(getLocales()[0]?.languageCode)
-      .catch(() => initI18n("en"))
-      .catch(() => undefined)
-      .then(() => setI18nReady(true));
+    initI18n(getLocales()[0]?.languageCode).then(() => setI18nReady(true));
   }, []);
 
   useEffect(() => {
