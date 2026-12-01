@@ -1,13 +1,12 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Switch, View } from "react-native";
+import { Switch } from "react-native";
 import { Button } from "../ui/Button";
-import { ListRow, Row } from "../ui/Rows";
+import { ListRow, Row, Stack } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
-import { spacing } from "../ui/tokens";
 import { canChangePrivacy } from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
 import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
@@ -71,7 +70,7 @@ const TopicEditor = (props: {
     if (await inbox.edit(topic, editing.text, editing.isPrivate)) props.onDone();
   };
   return (
-    <Card>
+    <Card shape="tile">
       <TextField
         label={t("topics.editTopic")}
         value={editing.text}
@@ -159,7 +158,7 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
   const inbox = useTopicInbox();
 
   return (
-    <View style={{ gap: spacing.md, alignSelf: "stretch" }}>
+    <Stack>
       <Heading level="heading">{t("topics.title")}</Heading>
       <QuickAdd inbox={inbox} />
       {inbox.problem && <Notice tone="error" message={t(inbox.problem, { max: MAX_TOPIC_LENGTH })} />}
@@ -184,6 +183,6 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
           inbox={inbox}
         />
       ))}
-    </View>
+    </Stack>
   );
 };

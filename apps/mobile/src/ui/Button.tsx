@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 import { buttonColoursOf, type ButtonVariant } from "./core";
 import { useTheme } from "./ThemeProvider";
@@ -18,9 +19,6 @@ type ButtonContent =
       readonly context?: undefined;
     };
 
-const spokenNameOf = ({ label, context, accessibilityLabel }: ButtonContent) =>
-  label === undefined ? accessibilityLabel : [label, context].filter(Boolean).join(" ");
-
 export const Button = (
   props: ButtonContent & {
     readonly variant?: ButtonVariant;
@@ -29,11 +27,18 @@ export const Button = (
   },
 ) => {
   const { background, text } = buttonColoursOf(useTheme(), props.variant ?? "primary");
+  const { t } = useTranslation();
   const disabled = props.disabled ?? false;
+  const spokenName =
+    props.label === undefined
+      ? props.accessibilityLabel
+      : props.context
+        ? t("common.labelWithContext", { label: props.label, context: props.context })
+        : props.label;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={spokenNameOf(props)}
+      accessibilityLabel={spokenName}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={props.onPress}

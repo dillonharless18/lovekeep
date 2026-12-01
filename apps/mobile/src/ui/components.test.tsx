@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
+import { initI18n } from "../i18n";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -11,6 +12,10 @@ import { Heading, Text } from "./Text";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
 
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
@@ -59,8 +64,7 @@ describe("Button", () => {
   it("starts a labelled button's spoken name with its visible label, then its context", async () => {
     await render(<Button label="Up" context="“Daycare costs”" onPress={() => {}} />);
 
-    const button = screen.getByRole("button", { name: "Up “Daycare costs”" });
-    expect(button.props.accessibilityLabel.startsWith(screen.getByText("Up").props.children)).toBe(true);
+    expect(screen.getByRole("button", { name: "Up “Daycare costs”" })).toHaveTextContent("Up");
   });
 
   it.each(["primary", "secondary", "destructive"] as const)("gives a %s button a full-size touch target", async (variant) => {

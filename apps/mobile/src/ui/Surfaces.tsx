@@ -21,14 +21,22 @@ export const Screen = ({ children }: { readonly children: ReactNode }) => {
 
 type CardTone = "surface" | "fill" | "highlight";
 
-export const Card = (props: { readonly children: ReactNode; readonly tone?: CardTone }) => {
+const CARD_SHAPES = {
+  card: { borderRadius: radii.card, padding: spacing.xl },
+  tile: { borderRadius: radii.tile, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+} as const;
+
+export const Card = (props: {
+  readonly children: ReactNode;
+  readonly tone?: CardTone;
+  readonly shape?: keyof typeof CARD_SHAPES;
+}) => {
   const { colours } = useTheme();
   return (
     <View
       style={{
+        ...CARD_SHAPES[props.shape ?? "card"],
         backgroundColor: colours[props.tone ?? "surface"],
-        borderRadius: radii.card,
-        padding: spacing.xl,
         gap: spacing.md,
       }}
     >

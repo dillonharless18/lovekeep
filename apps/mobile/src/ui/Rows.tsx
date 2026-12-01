@@ -48,6 +48,10 @@ export const Row = (props: {
   </View>
 );
 
+export const Stack = ({ children }: { readonly children: ReactNode }) => (
+  <View style={{ gap: spacing.md, alignSelf: "stretch" }}>{children}</View>
+);
+
 type ListRowUse =
   | { readonly onPress: () => void; readonly actions?: undefined }
   | { readonly onPress?: undefined; readonly actions?: ReactNode };
