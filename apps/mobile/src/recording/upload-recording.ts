@@ -18,13 +18,17 @@ export type UploadRecordingDeps = {
   readonly recorder: Pick<AudioRecorder, "discard">;
 };
 
+type FinishedStep = Extract<UploadStep, { kind: "done" | "session-ended" }>;
+
+const isFinished = (step: UploadStep): step is FinishedStep => step.kind === "done" || step.kind === "session-ended";
+
 export const uploadRecording = async (
   deps: UploadRecordingDeps,
   meetingId: MeetingId,
   recording: Recording,
 ): Promise<UploadOutcome> => {
   const { call, uploader, recorder } = deps;
-  const next = async (step: UploadStep): Promise<UploadStep> => {
+  const next = async (step: Exclude<UploadStep, FinishedStep>): Promise<UploadStep> => {
     switch (step.kind) {
       case "request-slot":
         return afterSlot(await call((api, token) => api.requestUploadSlot(token, meetingId)), step.attempt);
@@ -32,14 +36,11 @@ export const uploadRecording = async (
         return afterPut(await uploader.put(recording, step.slot), step.attempt);
       case "confirm":
         return afterConfirm(await call((api, token) => api.confirmUpload(token, meetingId)));
-      case "done":
-      case "session-ended":
-        return step;
     }
   };
 
   let step = beforeUpload(recording);
-  while (step.kind !== "done" && step.kind !== "session-ended") step = await next(step);
+  while (!isFinished(step)) step = await next(step);
   const outcome: UploadOutcome = step.kind === "done" ? step.end : { kind: "session-ended" };
   if (discardsRecording(outcome)) await recorder.discard(recording);
   return outcome;
