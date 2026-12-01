@@ -50,7 +50,7 @@ describe("SummariesRepository: Postgres, keeping each Summary in its Meeting's H
       memories: [],
     });
 
-    await expect(saving).rejects.toThrow();
+    await expect(saving).rejects.toThrow(/summaries_meeting_fkey/);
   });
 });
 

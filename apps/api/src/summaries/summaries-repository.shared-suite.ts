@@ -1,7 +1,8 @@
-import { ActionItemId, DecisionId, MeetingId, MemoryId } from "@kin/shared";
+import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Meeting } from "../meetings/core";
-import { alexAndSam, alexId, jordanAndRiley } from "../testing/households";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { summaryFixture } from "../testing/summaries";
 import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
 
@@ -18,39 +19,9 @@ const jordanAndRileys = uploadedMeeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", 
 
 export const meetingsSummarized: readonly Meeting[] = [alexAndSamsFirst, alexAndSamsSecond, jordanAndRileys];
 
-const idNumbered = (prefix: string, n: number) => `${prefix}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-const summaryOf = (meeting: Meeting, summarizedAt: string, n: number): MeetingSummary => ({
-  householdId: meeting.householdId,
-  meetingId: meeting.id,
-  summarizedAt: new Date(summarizedAt),
-  transcript: {
-    segments: [
-      { speaker: "Speaker 1", text: "Shall we go to Asheville in the spring?" },
-      { speaker: "Speaker 2", text: "Yes, and I'll book the cabin." },
-    ],
-  },
-  decisions: [{ id: DecisionId.parse(idNumbered("1a", n)), text: "Visit Asheville in the spring" }],
-  actionItems: [
-    {
-      id: ActionItemId.parse(idNumbered("2a", n)),
-      text: "Book the cabin",
-      owner: { kind: "speaker", speaker: "Speaker 2" },
-      dueOn: "2026-12-12",
-    },
-    {
-      id: ActionItemId.parse(idNumbered("2b", n)),
-      text: "Ask about daycare hours",
-      owner: { kind: "member", memberId: alexId },
-      dueOn: null,
-    },
-  ],
-  memories: [{ id: MemoryId.parse(idNumbered("3a", n)), text: "Wants to visit Asheville", kind: "intention" }],
-});
-
-const firstSummary = summaryOf(alexAndSamsFirst, "2026-11-20T18:00:00.000Z", 1);
-const secondSummary = summaryOf(alexAndSamsSecond, "2026-11-27T18:00:00.000Z", 2);
-const jordanAndRileysSummary = summaryOf(jordanAndRileys, "2026-11-20T17:00:00.000Z", 3);
+const firstSummary = summaryFixture(alexAndSamsFirst, "2026-11-20T18:00:00.000Z", 1);
+const secondSummary = summaryFixture(alexAndSamsSecond, "2026-11-27T18:00:00.000Z", 2);
+const jordanAndRileysSummary = summaryFixture(jordanAndRileys, "2026-11-20T17:00:00.000Z", 3);
 
 const emptySummary: MeetingSummary = {
   ...firstSummary,
