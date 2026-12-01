@@ -11,10 +11,10 @@ import {
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
 import {
+  assertFitSlotExpiry,
   containerNameOf,
   containerNamesStartWith,
   householdIdIn,
-  isUnfitSlotExpiry,
   type HouseholdHoldingAudio,
 } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
@@ -93,18 +93,16 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       if (!isAnswered(error, NOT_FOUND)) throw error;
     }
   };
-  const writeCredentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
+  const credentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
-      if (isUnfitSlotExpiry(expiresAt, clock.now())) {
-        throw new Error("An upload slot expires at a real time, within the ceiling");
-      }
+      assertFitSlotExpiry(expiresAt, clock.now());
       await containerOf(audio.householdId).createIfNotExists();
       const url = await uploadOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("cw"),
         expiresOn: expiresAt,
-        protocol: writeCredentialProtocol,
+        protocol: credentialProtocol,
       });
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
@@ -131,12 +129,23 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     get: async (audio, version) => {
       try {
-        const conditions = version === undefined ? {} : { conditions: { ifMatch: version } };
-        return new Uint8Array(await keptOf(audio).downloadToBuffer(0, undefined, conditions));
+        return new Uint8Array(await keptOf(audio).downloadToBuffer(0, undefined, { conditions: { ifMatch: version } }));
       } catch (error) {
         if (isAnswered(error, NOT_FOUND) || isAnswered(error, VERSION_CHANGED)) return undefined;
         throw error;
       }
+    },
+
+    readSlotFor: async (audio, version, expiresAt) => {
+      assertFitSlotExpiry(expiresAt, clock.now());
+      const kept = await storedAt(keptOf(audio));
+      if (kept?.version !== version) return undefined;
+      const url = await keptOf(audio).generateSasUrl({
+        permissions: BlobSASPermissions.parse("r"),
+        expiresOn: expiresAt,
+        protocol: credentialProtocol,
+      });
+      return { url, sizeBytes: kept.sizeBytes, expiresAt };
     },
 
     clearUploads: async (householdId) => {
@@ -149,7 +158,12 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       }
     },
 
-    delete: async (audio) => deleteBlob(uploadOf(audio)),
+    deleteUpload: async (audio) => deleteBlob(uploadOf(audio)),
+
+    delete: async (audio) => {
+      await deleteBlob(keptOf(audio));
+      await deleteBlob(uploadOf(audio));
+    },
 
     deleteFor: async (householdId) => {
       await containerOf(householdId).deleteIfExists();

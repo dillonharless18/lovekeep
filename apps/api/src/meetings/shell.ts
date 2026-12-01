@@ -203,7 +203,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
       if (confirmation.kind === "discard-too-large") {
-        await audioStore.delete(audioOf(meeting));
+        await audioStore.deleteUpload(audioOf(meeting));
         return err("audio-too-large");
       }
       return keepAndMarkUploaded(meeting, member, confirmation.audioVersion);

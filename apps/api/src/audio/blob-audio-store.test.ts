@@ -3,6 +3,7 @@ import type { HttpHeaders, HttpOperationResponse, IHttpClient, WebResource } fro
 import { HouseholdId, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
+import { fifteenMinutesFrom } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
 
 const key = "c3RvcmFnZS1rZXk=";
@@ -131,13 +132,24 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
     makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
 
   it("deletes an upload whose container is already gone without complaint", async () => {
-    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).delete(audio)).resolves.toBeUndefined();
+    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).deleteUpload(audio)).resolves.toBeUndefined();
   });
 
   it("rejects a delete Blob Storage refuses for any other reason", async () => {
-    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).delete(audio)).rejects.toMatchObject({
+    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).deleteUpload(audio)).rejects.toMatchObject({
       statusCode: 403,
     });
+  });
+
+  it("rejects a read slot Blob Storage refuses to describe the audio for, repeating no credential", async () => {
+    const asking = storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).readSlotFor(
+      audio,
+      '"0x8DD0C0FFEE00001"',
+      fifteenMinutesFrom(clock),
+    );
+
+    await expect(asking).rejects.toMatchObject({ statusCode: 403 });
+    await expect(asking).rejects.not.toThrow(new RegExp(`${key}|sig=`));
   });
 
   it("rejects an inspection Blob Storage answers without a size or an ETag", async () => {
@@ -155,7 +167,7 @@ describe("an upload slot's write credential", () => {
       { connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient: answeringEveryRequest(201), ...(emulator ? { emulator } : {}) },
       clock,
     );
-    const slot = await store.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
+    const slot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
     return new URL(slot.url).searchParams.get("spr");
   };
 

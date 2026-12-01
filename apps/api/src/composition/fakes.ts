@@ -32,7 +32,7 @@ import { makeTopics } from "../topics/shell";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import { logJob } from "../work-queue/log-job";
 
-export const composeWithFakes = (options: { readonly audioUploadOrigin: string }): Composition => {
+export const composeWithFakes = (options: { readonly audioSlotOrigin: string }): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
   identityVerifier.register(DEV_IDENTITY_TOKENS.google, {
@@ -71,7 +71,7 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     clock,
   });
   const meetingsRepository = makeFakeMeetingsRepository();
-  const audioStore = makeFakeAudioStore(clock, { uploadOrigin: options.audioUploadOrigin });
+  const audioStore = makeFakeAudioStore(clock, { slotOrigin: options.audioSlotOrigin });
   const meetings = makeMeetings({
     householdsRepository,
     meetingsRepository,

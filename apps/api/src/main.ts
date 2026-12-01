@@ -17,7 +17,7 @@ const config = readConfig(process.env, { networkAddress });
 
 const composition =
   config.adapters === "fakes"
-    ? composeWithFakes({ audioUploadOrigin: config.audioUploadOrigin })
+    ? composeWithFakes({ audioSlotOrigin: config.audioUploadOrigin })
     : await composeWithPostgres(config);
 const server = buildServer(composition, {
   ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
