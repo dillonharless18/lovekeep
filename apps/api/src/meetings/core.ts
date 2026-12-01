@@ -119,7 +119,14 @@ export const decideUploadSlot = (input: {
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 
-const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
+export const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
+
+export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
+
+export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting => {
+  const { failureReason: _earlierReason, ...rest } = meeting;
+  return end.status === "failed" ? { ...rest, status: "failed", failureReason: end.reason } : { ...rest, status: end.status };
+};
 
 const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];

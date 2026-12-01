@@ -158,6 +158,18 @@ export const describeMeetingsRepository = (
       expect(await statusOf(repository)).toBe("processing");
     });
 
+    it("starts processing once when two runs start it at the same time", async () => {
+      const repository = await uploaded();
+
+      const starts = await Promise.all([
+        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id),
+        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id),
+      ]);
+
+      expect(starts.filter(({ ok }) => ok)).toHaveLength(1);
+      expect(await statusOf(repository)).toBe("processing");
+    });
+
     it("starts processing no Meeting still in progress, and none of another Household's", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);

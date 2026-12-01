@@ -1,5 +1,5 @@
 import type { MeetingErrors, MeetingId, MeetingView, Result } from "@kin/shared";
-import type { GetMeetingError } from "../recording/core";
+import { isRecorded, type GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
 export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
@@ -12,7 +12,7 @@ export type MeetingStartShown =
   | { readonly kind: "unreachable" };
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (meeting.status !== "in-progress") return { kind: "uploaded" };
+  if (isRecorded(meeting.status)) return { kind: "uploaded" };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 

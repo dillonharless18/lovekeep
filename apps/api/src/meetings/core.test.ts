@@ -2,6 +2,7 @@ import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import {
+  afterProcessing,
   decideAudioSweep,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
@@ -126,6 +127,23 @@ describe("decideUploadSlot", () => {
     expect(decideUploadSlot({ meeting: { ...consented, status: "uploaded" }, member: alex.id, meetingsInADayCountingThisOne: 1, now })).toEqual({
       kind: "refused",
       reason: "meeting-not-in-progress",
+    });
+  });
+});
+
+describe("afterProcessing", () => {
+  const processing: Meeting = { ...meeting, status: "processing", failureReason: "transcription-failed" };
+
+  it("ends a Meeting summarized with no failure reason left from an earlier run", () => {
+    expect(afterProcessing(processing, { status: "summarized" })).toEqual({ ...meeting, status: "summarized" });
+    expect(afterProcessing(processing, { status: "summarized" })).not.toHaveProperty("failureReason");
+  });
+
+  it("ends a Meeting failed with the reason it failed for", () => {
+    expect(afterProcessing(processing, { status: "failed", reason: "analysis-failed" })).toEqual({
+      ...meeting,
+      status: "failed",
+      failureReason: "analysis-failed",
     });
   });
 });

@@ -1,5 +1,5 @@
 import { err, ok } from "@kin/shared";
-import type { Meeting } from "./core";
+import { afterProcessing, awaitsProcessing, isProcessing, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -43,14 +43,14 @@ export const makeFakeMeetingsRepository = () => {
     },
     startProcessing: async (householdId, meetingId) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (meeting?.status !== "uploaded") return err("not-awaiting-processing");
+      if (!meeting || !awaitsProcessing(meeting)) return err("not-awaiting-processing");
       replace(meeting, { ...meeting, status: "processing" });
       return ok(undefined);
     },
     endProcessing: async (householdId, meetingId, end) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (meeting?.status !== "processing") return err("not-processing");
-      replace(meeting, end.status === "failed" ? { ...meeting, status: "failed", failureReason: end.reason } : { ...meeting, status: end.status });
+      if (!meeting || !isProcessing(meeting)) return err("not-processing");
+      replace(meeting, afterProcessing(meeting, end));
       return ok(undefined);
     },
     countStartedSince: async (householdId, since) =>

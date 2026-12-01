@@ -90,7 +90,7 @@ export type Database = {
     started_at: Date;
     consent: JSONColumnType<object, string, string> | null;
     audio_version: string | null;
-    failure_reason: Generated<string | null>;
+    failure_reason: string | null;
   };
   summaries: {
     meeting_id: string;
