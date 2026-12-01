@@ -55,7 +55,7 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
-import { openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
+import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import {
   BODY_LIMIT_BYTES,
@@ -354,6 +354,29 @@ describe("request bodies", () => {
 
     expect(response.statusCode).toBe(413);
     expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  it("that the client abandons are answered as a client error, logging nothing", async () => {
+    // A spy, because the log line is the handler's only report of a failure and no state holds it.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { server } = makeTestServer();
+    const answered = new Promise<number>((resolve) => {
+      server.addHook("onSend", async (_request, reply, payload) => {
+        resolve(reply.statusCode);
+        return payload;
+      });
+    });
+    await server.ready();
+    const arrived = nextRequestTo(server.server);
+    const connection = openRawConnection(server.server);
+
+    connection.send(stalledJsonRequest("/no-such-route"));
+    await arrived;
+    connection.abandon();
+
+    expect(await answered).toBe(400);
+    expect(logged.mock.calls).toEqual([]);
+    logged.mockRestore();
   });
 });
 

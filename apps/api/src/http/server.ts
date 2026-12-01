@@ -151,6 +151,11 @@ const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
   return isFastifys && typeof statusCode === "number" && statusCode >= 400 && statusCode < 500 ? statusCode : undefined;
 };
 
+const ABANDONED_BODY_STATUS = 400;
+
+const clientErrorStatusOf = (error: unknown, request: FastifyRequest) =>
+  error === request.raw.errored ? ABANDONED_BODY_STATUS : fastifyClientErrorStatusOf(error);
+
 export const buildServer = (
   deps: ServerDeps,
   options: {
@@ -171,9 +176,9 @@ export const buildServer = (
     },
   });
 
-  server.setErrorHandler((error, _request, reply) => {
+  server.setErrorHandler((error, request, reply) => {
     if (error instanceof RateLimited) return reply.code(429).send({ error: "rate-limited" });
-    const status = fastifyClientErrorStatusOf(error);
+    const status = clientErrorStatusOf(error, request);
     if (status !== undefined) return reply.code(status).send({ error: "invalid-request" });
     console.error(`Request failed: ${errorNameOf(error)}`);
     return reply.code(500).send({ error: "internal" });
