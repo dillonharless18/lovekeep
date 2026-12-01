@@ -1874,6 +1874,16 @@ describe("ImportantDates", () => {
     if (fields.year !== undefined) await fireEvent.changeText(screen.getByLabelText(/^Year/), fields.year);
   };
 
+  it("follows the phone into the dark theme, each date on the sand", () =>
+    inThePhonesDarkTheme(async () => {
+      const { api, sessionStore } = await deviceWithMomsBirthday();
+      await renderApp({ api, sessionStore });
+      await openImportantDates();
+
+      expectInkOnDarkGround(await screen.findByRole("header", { name: "Important dates" }));
+      expect(backgroundsAround(await screen.findByText("Mom"))[0]).toBe(themes.dark.colours.highlight);
+    }));
+
   it("adds a birthday that comes round every year", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
