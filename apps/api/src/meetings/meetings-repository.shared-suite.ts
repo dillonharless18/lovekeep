@@ -138,6 +138,88 @@ export const describeMeetingsRepository = (
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
     });
 
+    const uploaded = async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      return repository;
+    };
+    const statusOf = async (repository: MeetingsRepository) =>
+      (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status;
+
+    it("starts processing an uploaded Meeting once, so a second start is refused", async () => {
+      const repository = await uploaded();
+
+      const first = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      const second = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+
+      expect(first).toEqual({ ok: true, value: undefined });
+      expect(second).toEqual({ ok: false, error: "not-awaiting-processing" });
+      expect(await statusOf(repository)).toBe("processing");
+    });
+
+    it("starts processing no Meeting still in progress, and none of another Household's", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+
+      expect(await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ok: false,
+        error: "not-awaiting-processing",
+      });
+      expect(await repository.startProcessing(jordanAndRileysId, alexAndSamsMeeting.id)).toEqual({
+        ok: false,
+        error: "not-awaiting-processing",
+      });
+      expect(await statusOf(repository)).toBe("in-progress");
+    });
+
+    it("ends processing as summarized, after which it can't start again", async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+
+      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "summarized",
+        audioVersion,
+      });
+      expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id)).ok).toBe(false);
+    });
+
+    it("ends processing as failed, with its reason", async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, {
+        status: "failed",
+        reason: "transcription-failed",
+      });
+
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "failed",
+        audioVersion,
+        failureReason: "transcription-failed",
+      });
+    });
+
+    it("ends processing only for a Meeting in processing", async () => {
+      const repository = await uploaded();
+
+      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+        ok: false,
+        error: "not-processing",
+      });
+      expect(await repository.endProcessing(jordanAndRileysId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+        ok: false,
+        error: "not-processing",
+      });
+      expect(await statusOf(repository)).toBe("uploaded");
+    });
+
     it("counts the Household's Meetings started since a time, and only its own", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);

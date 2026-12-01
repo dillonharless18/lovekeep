@@ -155,7 +155,7 @@ export const recorderOpening = (
     }
   }
   const { status, consent } = result.value;
-  if (status === "uploaded") return { kind: "uploaded" };
+  if (status !== "in-progress") return { kind: "uploaded" };
   const recordingMember = consent?.members.find((member) => member.id === consent.recordingMemberId);
   if (!consent || consent.recordingMemberId !== you || !recordingMember) return { kind: "needs-consent" };
   return { kind: "ready", recordingMember: recordingMember.name };

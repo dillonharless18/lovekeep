@@ -9,6 +9,7 @@ import {
   type MeetingStatus,
   type MeetingView,
   type MemberId,
+  type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
@@ -32,7 +33,12 @@ export type Meeting = {
   readonly startedAt: Date;
   readonly consent?: Consent;
   readonly audioVersion?: string;
+  readonly failureReason?: ProcessingFailureReason;
 };
+
+export type ProcessingEnd =
+  | { readonly status: "summarized" }
+  | { readonly status: "failed"; readonly reason: ProcessingFailureReason };
 
 const A_DAY_MS = 24 * 60 * 60_000;
 

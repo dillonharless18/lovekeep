@@ -23,8 +23,8 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started", meetingId: meeting.id });
   });
 
-  it("says the Meeting is uploaded once it is", () => {
-    expect(afterMeetingStarted(ok({ ...meeting, status: "uploaded" }))).toEqual({ kind: "uploaded" });
+  it.each(["uploaded", "processing", "summarized", "failed"] as const)("says the Meeting is uploaded once it's %s", (status) => {
+    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "uploaded" });
   });
 
   it("says a sixth Meeting in a day can't start", () => {

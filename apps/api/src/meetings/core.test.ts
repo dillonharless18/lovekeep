@@ -170,6 +170,15 @@ describe("decideUploadConfirmation", () => {
     });
   });
 
+  it.each(["processing", "summarized", "failed"] as const)(
+    "answers a Meeting already %s as it is, enqueueing nothing",
+    (status) => {
+      expect(
+        decideUploadConfirmation({ meeting: { ...consented, status }, member: alex.id, stored: storedRecording }),
+      ).toEqual({ kind: "already-uploaded", jobsToEnqueue: [] });
+    },
+  );
+
   it("refuses without Consent, even with audio stored", () => {
     expect(decideUploadConfirmation({ meeting, member: alex.id, stored: storedRecording })).toEqual({
       kind: "refused",

@@ -11,8 +11,17 @@ export const ConsentView = z.object({
 });
 export type ConsentView = z.infer<typeof ConsentView>;
 
-export const MeetingStatus = z.enum(["in-progress", "uploaded"]);
+export const MeetingStatus = z.enum(["in-progress", "uploaded", "processing", "summarized", "failed"]);
 export type MeetingStatus = z.infer<typeof MeetingStatus>;
+
+export const ProcessingFailureReason = z.enum([
+  "audio-missing",
+  "audio-empty",
+  "audio-too-large",
+  "transcription-failed",
+  "analysis-failed",
+]);
+export type ProcessingFailureReason = z.infer<typeof ProcessingFailureReason>;
 
 export const MeetingView = z.object({
   id: MeetingId,

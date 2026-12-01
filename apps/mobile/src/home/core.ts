@@ -12,7 +12,7 @@ export type MeetingStartShown =
   | { readonly kind: "unreachable" };
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (meeting.status === "uploaded") return { kind: "uploaded" };
+  if (meeting.status !== "in-progress") return { kind: "uploaded" };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
