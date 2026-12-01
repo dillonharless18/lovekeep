@@ -35,6 +35,7 @@ export const ListRow = (props: {
   readonly detail?: string;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
+  readonly tone?: "surface" | "highlight";
   readonly onPress?: () => void;
 }) => {
   const { colours } = useTheme();
@@ -43,7 +44,7 @@ export const ListRow = (props: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    backgroundColor: colours.surface,
+    backgroundColor: colours[props.tone ?? "surface"],
     borderRadius: radii.tile,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,

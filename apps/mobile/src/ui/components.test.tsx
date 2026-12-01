@@ -55,6 +55,12 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
   });
 
+  it("can name a short label more fully for screen readers", async () => {
+    await render(<Button label="Up" accessibilityLabel="Move “Daycare costs” up" onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Move “Daycare costs” up" })).toHaveTextContent("Up");
+  });
+
   it.each(["primary", "secondary", "destructive"] as const)("gives a %s button a full-size touch target", async (variant) => {
     await render(<Button label="Go" variant={variant} onPress={() => {}} />);
 
@@ -181,6 +187,12 @@ describe("ListRow", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("by Friday")).toBeOnTheScreen();
+  });
+
+  it.each(["light", "dark"] as const)("sits on the %s theme's highlight when it marks a date", async (scheme) => {
+    await renderIn(scheme, <ListRow title="Mum's birthday" tone="highlight" />);
+
+    expect(backgroundsAround(screen.getByText("Mum's birthday"))).toContain(themes[scheme].colours.highlight);
   });
 });
 

@@ -1,9 +1,11 @@
 import type { AgendaView } from "@kin/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
 import { useHousehold, useSession } from "../session/SessionProvider";
-import { ui } from "../ui/styles";
+import { TopicAuthorAvatar } from "../topics/TopicAuthorAvatar";
+import { ListRow } from "../ui/Rows";
+import { Chip, Notice } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
 import {
   agendaMeetingLine,
   privateTopicsHint,
@@ -42,18 +44,22 @@ export const AgendaSections = ({ agenda }: { readonly agenda: AgendaView }) => {
 
   return (
     <>
-      <Text style={ui.body}>{t(meetingLine.key, meetingLine.values)}</Text>
-      <Text accessibilityRole="header" style={ui.heading}>
-        {t("agenda.newTopics")}
-      </Text>
-      {newTopics.length === 0 && <Text style={ui.hint}>{t("agenda.noNewTopics")}</Text>}
+      <Text tone="muted">{t(meetingLine.key, meetingLine.values)}</Text>
+      <Heading level="heading">{t("agenda.newTopics")}</Heading>
+      {newTopics.length === 0 && (
+        <Text variant="small" tone="muted">
+          {t("agenda.noNewTopics")}
+        </Text>
+      )}
       {newTopics.map((topic) => (
-        <View key={topic.id} style={ui.listRow}>
-          <Text style={ui.body}>{topic.text}</Text>
-          {topic.private && <Text style={ui.hint}>{t("topics.private")}</Text>}
-        </View>
+        <ListRow
+          key={topic.id}
+          title={topic.text}
+          leading={<TopicAuthorAvatar topic={topic} />}
+          trailing={topic.private && <Chip label={t("topics.private")} />}
+        />
       ))}
-      {hint && <Text style={ui.hint}>{t(hint)}</Text>}
+      {hint && <Notice message={t(hint)} />}
     </>
   );
 };

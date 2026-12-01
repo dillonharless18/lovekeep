@@ -1426,6 +1426,16 @@ describe("the Agenda preview", () => {
     expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
   });
 
+  it("marks each Topic with the initial of the Member who added it", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByRole("image", { name: "Alex" })).toHaveTextContent("A");
+  });
+
   it("leaves a Private Topic added in the inbox off the preview until the Meeting starts", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -1521,6 +1531,15 @@ describe("the Topic Inbox", () => {
     }
     return device;
   };
+
+  it("marks each Topic with the initial of the Member who added it", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Plan a weekend away");
+    await renderApp({ api, sessionStore });
+
+    await screen.findByText("Plan a weekend away");
+
+    expect(screen.getByRole("image", { name: "Alex" })).toHaveTextContent("A");
+  });
 
   it("quick-adds a Topic from home, then clears the field for the next", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });

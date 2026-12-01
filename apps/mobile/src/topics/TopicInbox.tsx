@@ -1,10 +1,14 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { RowButton } from "../ui/RowButton";
-import { ui } from "../ui/styles";
+import { Switch, View } from "react-native";
+import { Button } from "../ui/Button";
+import { Card, Chip, Notice } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
+import { TextField } from "../ui/TextField";
+import { spacing } from "../ui/tokens";
 import { canChangePrivacy } from "./core";
+import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
 import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
 
 const PrivateSwitch = (props: {
@@ -12,10 +16,14 @@ const PrivateSwitch = (props: {
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) => (
-  <View style={styles.switchRow}>
-    <Text style={ui.body}>{props.label}</Text>
+  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md }}>
+    <Text>{props.label}</Text>
     <Switch accessibilityLabel={props.label} value={props.value} onValueChange={props.onValueChange} />
   </View>
+);
+
+const Actions = ({ children }: { readonly children: ReactNode }) => (
+  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>{children}</View>
 );
 
 const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
@@ -31,11 +39,10 @@ const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
   };
 
   return (
-    <View style={styles.quickAdd}>
-      <TextInput
-        accessibilityLabel={t("topics.newTopic")}
+    <Card>
+      <TextField
+        label={t("topics.newTopic")}
         placeholder={t("topics.newTopicPlaceholder")}
-        style={ui.input}
         value={text}
         onChangeText={setText}
         onSubmitEditing={add}
@@ -43,17 +50,13 @@ const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
         maxLength={MAX_TOPIC_LENGTH}
       />
       <PrivateSwitch label={t("topics.addPrivate")} value={isPrivate} onValueChange={setPrivate} />
-      {isPrivate && <Text style={ui.hint}>{t("topics.privateHint")}</Text>}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: inbox.busy }}
-        disabled={inbox.busy}
-        onPress={add}
-        style={ui.button}
-      >
-        <Text style={ui.buttonLabel}>{t("topics.add")}</Text>
-      </Pressable>
-    </View>
+      {isPrivate && (
+        <Text variant="small" tone="muted">
+          {t("topics.privateHint")}
+        </Text>
+      )}
+      <Button label={t("topics.add")} disabled={inbox.busy} onPress={add} />
+    </Card>
   );
 };
 
@@ -71,10 +74,9 @@ const TopicEditor = (props: {
     if (await inbox.edit(topic, editing.text, editing.isPrivate)) props.onDone();
   };
   return (
-    <View style={styles.row}>
-      <TextInput
-        accessibilityLabel={t("topics.editTopic")}
-        style={ui.input}
+    <Card>
+      <TextField
+        label={t("topics.editTopic")}
         value={editing.text}
         onChangeText={(text) => setEditing({ ...editing, text })}
         maxLength={MAX_TOPIC_LENGTH}
@@ -87,16 +89,11 @@ const TopicEditor = (props: {
           onValueChange={(isPrivate) => setEditing({ ...editing, isPrivate })}
         />
       )}
-      <View style={styles.actions}>
-        <RowButton label={t("topics.save")} accessibilityLabel={t("topics.save")} disabled={inbox.busy} onPress={save} />
-        <RowButton
-          label={t("topics.cancel")}
-          accessibilityLabel={t("topics.cancel")}
-          disabled={inbox.busy}
-          onPress={props.onDone}
-        />
-      </View>
-    </View>
+      <Actions>
+        <Button label={t("topics.save")} disabled={inbox.busy} onPress={save} />
+        <Button label={t("topics.cancel")} variant="secondary" disabled={inbox.busy} onPress={props.onDone} />
+      </Actions>
+    </Card>
   );
 };
 
@@ -115,14 +112,18 @@ const TopicRow = (props: {
   if (editing) return <TopicEditor topic={topic} you={props.you} inbox={inbox} onDone={() => setEditing(false)} />;
 
   return (
-    <View style={styles.row}>
-      <Text testID="topic-text" style={ui.body}>
-        {topic.text}
-      </Text>
-      {topic.private && <Text style={styles.privateTag}>{t("topics.private")}</Text>}
-      <View style={styles.actions}>
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+        <TopicAuthorAvatar topic={topic} />
+        <View style={{ flex: 1, gap: spacing.xs }}>
+          <Text testID="topic-text">{topic.text}</Text>
+          {topic.private && <Chip label={t("topics.private")} />}
+        </View>
+      </View>
+      <Actions>
         {!props.first && (
-          <RowButton
+          <Button
+            variant="secondary"
             label={t("topics.moveUp")}
             accessibilityLabel={t("topics.moveUpLabel", named)}
             disabled={inbox.busy}
@@ -130,27 +131,30 @@ const TopicRow = (props: {
           />
         )}
         {!props.last && (
-          <RowButton
+          <Button
+            variant="secondary"
             label={t("topics.moveDown")}
             accessibilityLabel={t("topics.moveDownLabel", named)}
             disabled={inbox.busy}
             onPress={() => inbox.move(topic.id, "down")}
           />
         )}
-        <RowButton
+        <Button
+          variant="secondary"
           label={t("topics.edit")}
           accessibilityLabel={t("topics.editLabel", named)}
           disabled={inbox.busy}
           onPress={() => setEditing(true)}
         />
-        <RowButton
+        <Button
+          variant="secondary"
           label={t("topics.remove")}
           accessibilityLabel={t("topics.removeLabel", named)}
           disabled={inbox.busy}
           onPress={() => inbox.remove(topic.id)}
         />
-      </View>
-    </View>
+      </Actions>
+    </Card>
   );
 };
 
@@ -159,27 +163,21 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
   const inbox = useTopicInbox();
 
   return (
-    <View style={styles.inbox}>
-      <Text accessibilityRole="header" style={ui.heading}>
-        {t("topics.title")}
-      </Text>
+    <View style={{ gap: spacing.md, alignSelf: "stretch" }}>
+      <Heading level="heading">{t("topics.title")}</Heading>
       <QuickAdd inbox={inbox} />
-      {inbox.problem && (
-        <Text accessibilityRole="alert" style={ui.error}>
-          {t(inbox.problem, { max: MAX_TOPIC_LENGTH })}
+      {inbox.problem && <Notice tone="error" message={t(inbox.problem, { max: MAX_TOPIC_LENGTH })} />}
+      {inbox.loadFailed && (
+        <>
+          <Notice tone="error" message={t("common.unreachable")} />
+          <Button label={t("common.retry")} onPress={inbox.load} />
+        </>
+      )}
+      {inbox.topics?.length === 0 && (
+        <Text variant="small" tone="muted">
+          {t("topics.empty")}
         </Text>
       )}
-      {inbox.loadFailed && (
-        <View style={styles.inbox}>
-          <Text accessibilityRole="alert" style={ui.error}>
-            {t("common.unreachable")}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={inbox.load} style={ui.button}>
-            <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
-          </Pressable>
-        </View>
-      )}
-      {inbox.topics?.length === 0 && <Text style={ui.hint}>{t("topics.empty")}</Text>}
       {inbox.topics?.map((topic, index, topics) => (
         <TopicRow
           key={topic.id}
@@ -193,17 +191,3 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  inbox: { gap: 12, alignSelf: "stretch" },
-  quickAdd: { gap: 10 },
-  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  row: {
-    gap: 8,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#ccc",
-  },
-  actions: { flexDirection: "row", gap: 20, flexWrap: "wrap" },
-  privateTag: { fontSize: 13, fontWeight: "600", color: "#666" },
-});
