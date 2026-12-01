@@ -9,6 +9,7 @@ import {
   type MeetingStatus,
   type MeetingView,
   type MemberId,
+  type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
@@ -32,7 +33,12 @@ export type Meeting = {
   readonly startedAt: Date;
   readonly consent?: Consent;
   readonly audioVersion?: string;
+  readonly failureReason?: ProcessingFailureReason;
 };
+
+export type ProcessingEnd =
+  | { readonly status: "summarized" }
+  | { readonly status: "failed"; readonly reason: ProcessingFailureReason };
 
 const A_DAY_MS = 24 * 60 * 60_000;
 
@@ -113,7 +119,14 @@ export const decideUploadSlot = (input: {
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 
-const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
+export const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
+
+export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
+
+export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting => {
+  const { failureReason: _earlierReason, ...rest } = meeting;
+  return end.status === "failed" ? { ...rest, status: "failed", failureReason: end.reason } : { ...rest, status: end.status };
+};
 
 const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];

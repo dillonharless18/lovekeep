@@ -29,6 +29,7 @@ import * as meetingAudioVersion from "./migrations/202611241200-meeting-audio-ve
 import * as pushReceiptRegistration from "./migrations/202611291200-push-receipt-registration";
 import * as sentRemindersIndex from "./migrations/202611291210-sent-reminders-index";
 import * as summaries from "./migrations/202611301200-summaries";
+import * as meetingFailureReason from "./migrations/202611301210-meeting-failure-reason";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -89,6 +90,7 @@ export type Database = {
     started_at: Date;
     consent: JSONColumnType<object, string, string> | null;
     audio_version: string | null;
+    failure_reason: string | null;
   };
   summaries: {
     meeting_id: string;
@@ -191,6 +193,7 @@ export const migrations: Record<string, Migration> = {
   "202611291200-push-receipt-registration": pushReceiptRegistration,
   "202611291210-sent-reminders-index": sentRemindersIndex,
   "202611301200-summaries": summaries,
+  "202611301210-meeting-failure-reason": meetingFailureReason,
 };
 
 export const makeMigrator = (

@@ -1,4 +1,4 @@
-import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok } from "@kin/shared";
+import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { toConsentView, type Consent, type Meeting } from "./core";
@@ -32,6 +32,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...meeting,
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
+    ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
   };
 };
 
@@ -122,6 +123,28 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .executeTakeFirst();
     if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
     return err("meeting-not-in-progress");
+  },
+
+  startProcessing: async (householdId, meetingId) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: "processing" })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where("status", "=", "uploaded")
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-awaiting-processing");
+  },
+
+  endProcessing: async (householdId, meetingId, end) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: end.status, failure_reason: end.status === "failed" ? end.reason : null })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where("status", "=", "processing")
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-processing");
   },
 
   countStartedSince: async (householdId, since) => {

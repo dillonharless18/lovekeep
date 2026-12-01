@@ -132,6 +132,8 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
   return protocol === "https:" || (build.development && protocol === "http:");
 };
 
+export const isUploadedOrLater = (status: MeetingView["status"]) => status !== "in-progress";
+
 export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }
   | { readonly kind: "needs-consent" }
@@ -155,7 +157,7 @@ export const recorderOpening = (
     }
   }
   const { status, consent } = result.value;
-  if (status === "uploaded") return { kind: "uploaded" };
+  if (isUploadedOrLater(status)) return { kind: "uploaded" };
   const recordingMember = consent?.members.find((member) => member.id === consent.recordingMemberId);
   if (!consent || consent.recordingMemberId !== you || !recordingMember) return { kind: "needs-consent" };
   return { kind: "ready", recordingMember: recordingMember.name };

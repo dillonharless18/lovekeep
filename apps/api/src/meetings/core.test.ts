@@ -2,6 +2,7 @@ import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import {
+  afterProcessing,
   decideAudioSweep,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
@@ -130,6 +131,23 @@ describe("decideUploadSlot", () => {
   });
 });
 
+describe("afterProcessing", () => {
+  const processing: Meeting = { ...meeting, status: "processing", failureReason: "transcription-failed" };
+
+  it("ends a Meeting summarized with no failure reason left from an earlier run", () => {
+    expect(afterProcessing(processing, { status: "summarized" })).toEqual({ ...meeting, status: "summarized" });
+    expect(afterProcessing(processing, { status: "summarized" })).not.toHaveProperty("failureReason");
+  });
+
+  it("ends a Meeting failed with the reason it failed for", () => {
+    expect(afterProcessing(processing, { status: "failed", reason: "analysis-failed" })).toEqual({
+      ...meeting,
+      status: "failed",
+      failureReason: "analysis-failed",
+    });
+  });
+});
+
 describe("decideUploadConfirmation", () => {
   it("marks the Meeting uploaded once its audio is stored", () => {
     expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
@@ -169,6 +187,15 @@ describe("decideUploadConfirmation", () => {
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
+
+  it.each(["processing", "summarized", "failed"] as const)(
+    "answers a Meeting already %s as it is, enqueueing nothing",
+    (status) => {
+      expect(
+        decideUploadConfirmation({ meeting: { ...consented, status }, member: alex.id, stored: storedRecording }),
+      ).toEqual({ kind: "already-uploaded", jobsToEnqueue: [] });
+    },
+  );
 
   it("refuses without Consent, even with audio stored", () => {
     expect(decideUploadConfirmation({ meeting, member: alex.id, stored: storedRecording })).toEqual({
