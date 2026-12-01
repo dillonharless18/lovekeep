@@ -10,12 +10,13 @@ import {
   type MeetingView,
   type MemberId,
   type Result,
+  type TimeZone,
 } from "@kin/shared";
-import { importantDatesComingUp, topicsToPreview } from "../agenda/core";
+import { importantDatesComingUp, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
+import type { ChipTone } from "../ui/colourRoles";
 import { memberColourOf } from "../ui/core";
-import type { MemberColour } from "../ui/tokens";
 
 export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
@@ -65,7 +66,7 @@ export type NextMeetingWhen = {
 export type MemberTopicCount = {
   readonly memberId: MemberId;
   readonly name: string;
-  readonly colour: MemberColour | undefined;
+  readonly tone: ChipTone;
   readonly count: number;
 };
 
@@ -76,7 +77,7 @@ export type NextMeetingCard = {
   readonly importantDateSoon?: string;
 };
 
-const calendarDaysBetween = (from: Date, to: Date, timeZone: string) =>
+const calendarDaysBetween = (from: Date, to: Date, timeZone: TimeZone) =>
   (Date.parse(localDateOf(to, timeZone)) - Date.parse(localDateOf(from, timeZone))) / DAY_MS;
 
 const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
@@ -115,9 +116,24 @@ export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, no
     topicCounts: household.members.map((member) => ({
       memberId: member.id,
       name: member.name,
-      colour: memberColourOf(household, member.id),
+      tone: memberColourOf(household, member.id) ?? "neutral",
       count: topics.filter(({ author }) => author === member.id).length,
     })),
     importantDateSoon: soonest?.importantDate.title,
   };
+};
+
+export type HomeAgendaLoad =
+  | { readonly kind: "show"; readonly agenda: AgendaView }
+  | { readonly kind: "keep-shown"; readonly because: "unreachable" | "left-to-session" };
+
+export const homeAgendaAfterLoading = (result: Result<AgendaView, LoadAgendaError>): HomeAgendaLoad => {
+  if (result.ok) return { kind: "show", agenda: result.value };
+  switch (result.error) {
+    case "unreachable":
+      return { kind: "keep-shown", because: "unreachable" };
+    case "signed-out":
+    case "household-not-set-up":
+      return { kind: "keep-shown", because: "left-to-session" };
+  }
 };

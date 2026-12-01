@@ -13,7 +13,13 @@ import {
   type MeetingView,
   type TopicView,
 } from "@kin/shared";
-import { afterMeetingLoaded, afterMeetingStarted, meetingIdShown, nextMeetingCard } from "./core";
+import {
+  afterMeetingLoaded,
+  afterMeetingStarted,
+  homeAgendaAfterLoading,
+  meetingIdShown,
+  nextMeetingCard,
+} from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -114,8 +120,8 @@ describe("nextMeetingCard", () => {
     });
 
     expect(nextMeetingCard(agenda, household, mondayMorning).topicCounts).toEqual([
-      { memberId: alex.id, name: "Alex", colour: "coral", count: 1 },
-      { memberId: sam.id, name: "Sam", colour: "teal", count: 2 },
+      { memberId: alex.id, name: "Alex", tone: "coral", count: 1 },
+      { memberId: sam.id, name: "Sam", tone: "teal", count: 2 },
     ]);
   });
 
@@ -164,5 +170,21 @@ describe("nextMeetingCard", () => {
 
     expect(nextMeetingCard(comingUp, household, mondayMorning).importantDateSoon).toBe("Jo's birthday");
     expect(nextMeetingCard(agendaWith({}), household, mondayMorning).importantDateSoon).toBeUndefined();
+  });
+});
+
+describe("homeAgendaAfterLoading", () => {
+  const agenda: AgendaView = { meeting: { kind: "unscheduled" }, sections: [] };
+
+  it("shows the loaded Agenda", () => {
+    expect(homeAgendaAfterLoading(ok(agenda))).toEqual({ kind: "show", agenda });
+  });
+
+  it("keeps what's shown, with no second alert, when Kin can't be reached", () => {
+    expect(homeAgendaAfterLoading(err("unreachable"))).toEqual({ kind: "keep-shown", because: "unreachable" });
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(homeAgendaAfterLoading(err(error))).toEqual({ kind: "keep-shown", because: "left-to-session" });
   });
 });
