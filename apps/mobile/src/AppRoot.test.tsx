@@ -1673,11 +1673,11 @@ describe("the Topic Inbox", () => {
     );
     await renderApp({ api, sessionStore });
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Move “Swim lessons” up" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Up “Swim lessons”" }));
     await waitFor(() =>
       expect(topicsOnScreen()).toEqual(["Plan a weekend away", "Swim lessons", "Daycare costs"]),
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Move “Plan a weekend away” down" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Down “Plan a weekend away”" }));
 
     await waitFor(() =>
       expect(topicsOnScreen()).toEqual(["Swim lessons", "Plan a weekend away", "Daycare costs"]),
@@ -1687,8 +1687,8 @@ describe("the Topic Inbox", () => {
       "Plan a weekend away",
       "Daycare costs",
     ]);
-    expect(screen.queryByRole("button", { name: "Move “Swim lessons” up" })).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Move “Daycare costs” down" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Up “Swim lessons”" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Down “Daycare costs”" })).not.toBeOnTheScreen();
   });
 
   it("is told when the inbox is full", async () => {

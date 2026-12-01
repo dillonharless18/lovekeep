@@ -5,14 +5,13 @@ import {
   TopicChanges,
   type HouseholdView,
   type MemberId,
+  type MemberView,
   type Result,
   type TopicErrors,
   type TopicId,
   type TopicView,
 } from "@kin/shared";
 import type { ListDecision } from "../lists/core";
-import { memberColourOf } from "../ui/core";
-import type { MemberColour } from "../ui/tokens";
 import type { RequestFailure } from "../session/core";
 
 export type ListTopicsError = TopicErrors["list"] | RequestFailure;
@@ -60,12 +59,8 @@ export const topicChangesFrom = (
 
 export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;
 
-export type TopicAuthor = { readonly name: string; readonly colour: MemberColour | undefined };
-
-export const topicAuthor = (household: HouseholdView, topic: TopicView): TopicAuthor | undefined => {
-  const author = household.members.find(({ id }) => id === topic.author);
-  return author && { name: author.name, colour: memberColourOf(household, author.id) };
-};
+export const topicAuthor = (household: HouseholdView, topic: TopicView): MemberView | undefined =>
+  household.members.find(({ id }) => id === topic.author);
 
 export const orderAfterMoving = (
   topics: readonly TopicView[],

@@ -10,12 +10,10 @@ export const Text = (props: {
   readonly variant?: "body" | "bodyStrong" | "label" | "small" | "caption";
   readonly tone?: TextTone;
   readonly accessibilityRole?: AccessibilityRole;
-  readonly testID?: string;
 }) => {
   const { colours } = useTheme();
   return (
     <NativeText
-      testID={props.testID}
       accessibilityRole={props.accessibilityRole}
       style={[typeScale[props.variant ?? "body"], { color: colours[props.tone ?? "ink"] }]}
     >

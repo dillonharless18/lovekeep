@@ -5,8 +5,21 @@ import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale } from "./tokens";
 
 type ButtonContent =
-  | { readonly label: string; readonly icon?: undefined; readonly accessibilityLabel?: string }
-  | { readonly icon: ReactNode; readonly accessibilityLabel: string; readonly label?: undefined };
+  | {
+      readonly label: string;
+      readonly context?: string;
+      readonly icon?: undefined;
+      readonly accessibilityLabel?: undefined;
+    }
+  | {
+      readonly icon: ReactNode;
+      readonly accessibilityLabel: string;
+      readonly label?: undefined;
+      readonly context?: undefined;
+    };
+
+const spokenNameOf = ({ label, context, accessibilityLabel }: ButtonContent) =>
+  label === undefined ? accessibilityLabel : [label, context].filter(Boolean).join(" ");
 
 export const Button = (
   props: ButtonContent & {
@@ -20,7 +33,7 @@ export const Button = (
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityLabel={spokenNameOf(props)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={props.onPress}

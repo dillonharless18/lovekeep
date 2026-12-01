@@ -1,8 +1,9 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch, View } from "react-native";
 import { Button } from "../ui/Button";
+import { ListRow, Row } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
@@ -16,14 +17,10 @@ const PrivateSwitch = (props: {
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) => (
-  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md }}>
+  <Row spread>
     <Text>{props.label}</Text>
     <Switch accessibilityLabel={props.label} value={props.value} onValueChange={props.onValueChange} />
-  </View>
-);
-
-const Actions = ({ children }: { readonly children: ReactNode }) => (
-  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>{children}</View>
+  </Row>
 );
 
 const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
@@ -89,10 +86,10 @@ const TopicEditor = (props: {
           onValueChange={(isPrivate) => setEditing({ ...editing, isPrivate })}
         />
       )}
-      <Actions>
+      <Row wrap>
         <Button label={t("topics.save")} disabled={inbox.busy} onPress={save} />
         <Button label={t("topics.cancel")} variant="secondary" disabled={inbox.busy} onPress={props.onDone} />
-      </Actions>
+      </Row>
     </Card>
   );
 };
@@ -107,54 +104,53 @@ const TopicRow = (props: {
   const { topic, inbox } = props;
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  const named = { topic: topic.text };
+  const context = t("topics.actionContext", { topic: topic.text });
 
   if (editing) return <TopicEditor topic={topic} you={props.you} inbox={inbox} onDone={() => setEditing(false)} />;
 
   return (
-    <Card>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-        <TopicAuthorAvatar topic={topic} />
-        <View style={{ flex: 1, gap: spacing.xs }}>
-          <Text testID="topic-text">{topic.text}</Text>
-          {topic.private && <Chip label={t("topics.private")} />}
-        </View>
-      </View>
-      <Actions>
-        {!props.first && (
+    <ListRow
+      title={topic.text}
+      titleTestID="topic-text"
+      leading={<TopicAuthorAvatar topic={topic} />}
+      trailing={topic.private && <Chip label={t("topics.private")} />}
+      actions={
+        <Row wrap>
+          {!props.first && (
+            <Button
+              variant="secondary"
+              label={t("topics.moveUp")}
+              context={context}
+              disabled={inbox.busy}
+              onPress={() => inbox.move(topic.id, "up")}
+            />
+          )}
+          {!props.last && (
+            <Button
+              variant="secondary"
+              label={t("topics.moveDown")}
+              context={context}
+              disabled={inbox.busy}
+              onPress={() => inbox.move(topic.id, "down")}
+            />
+          )}
           <Button
             variant="secondary"
-            label={t("topics.moveUp")}
-            accessibilityLabel={t("topics.moveUpLabel", named)}
+            label={t("topics.edit")}
+            context={context}
             disabled={inbox.busy}
-            onPress={() => inbox.move(topic.id, "up")}
+            onPress={() => setEditing(true)}
           />
-        )}
-        {!props.last && (
           <Button
             variant="secondary"
-            label={t("topics.moveDown")}
-            accessibilityLabel={t("topics.moveDownLabel", named)}
+            label={t("topics.remove")}
+            context={context}
             disabled={inbox.busy}
-            onPress={() => inbox.move(topic.id, "down")}
+            onPress={() => inbox.remove(topic.id)}
           />
-        )}
-        <Button
-          variant="secondary"
-          label={t("topics.edit")}
-          accessibilityLabel={t("topics.editLabel", named)}
-          disabled={inbox.busy}
-          onPress={() => setEditing(true)}
-        />
-        <Button
-          variant="secondary"
-          label={t("topics.remove")}
-          accessibilityLabel={t("topics.removeLabel", named)}
-          disabled={inbox.busy}
-          onPress={() => inbox.remove(topic.id)}
-        />
-      </Actions>
-    </Card>
+        </Row>
+      }
+    />
   );
 };
 

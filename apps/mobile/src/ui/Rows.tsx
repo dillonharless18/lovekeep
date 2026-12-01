@@ -30,19 +30,42 @@ export const Tile = (props: { readonly label: string; readonly icon: ReactNode; 
   );
 };
 
-export const ListRow = (props: {
-  readonly title: string;
-  readonly detail?: string;
-  readonly leading?: ReactNode;
-  readonly trailing?: ReactNode;
-  readonly tone?: "surface" | "highlight";
-  readonly onPress?: () => void;
-}) => {
+export const Row = (props: {
+  readonly children: ReactNode;
+  readonly wrap?: boolean;
+  readonly spread?: boolean;
+}) => (
+  <View
+    style={{
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: props.wrap ? "wrap" : "nowrap",
+      justifyContent: props.spread ? "space-between" : "flex-start",
+      gap: spacing.sm,
+    }}
+  >
+    {props.children}
+  </View>
+);
+
+type ListRowUse =
+  | { readonly onPress: () => void; readonly actions?: undefined }
+  | { readonly onPress?: undefined; readonly actions?: ReactNode };
+
+export const ListRow = (
+  props: ListRowUse & {
+    readonly title: string;
+    readonly titleTestID?: string;
+    readonly detail?: string;
+    readonly leading?: ReactNode;
+    readonly trailing?: ReactNode;
+    readonly tone?: "surface" | "highlight";
+  },
+) => {
   const { colours } = useTheme();
   const style: ViewStyle = {
     minHeight: MIN_TOUCH_TARGET,
-    flexDirection: "row",
-    alignItems: "center",
+    justifyContent: "center",
     gap: spacing.md,
     backgroundColor: colours[props.tone ?? "surface"],
     borderRadius: radii.tile,
@@ -50,20 +73,25 @@ export const ListRow = (props: {
     paddingVertical: spacing.md,
   };
   const content = (
-    <>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
       {props.leading}
       <View style={{ flex: 1 }}>
-        <Text style={[typeScale.body, { color: colours.ink }]}>{props.title}</Text>
+        <Text testID={props.titleTestID} style={[typeScale.body, { color: colours.ink }]}>
+          {props.title}
+        </Text>
         {props.detail && <Text style={[typeScale.small, { color: colours.muted }]}>{props.detail}</Text>}
       </View>
       {props.trailing}
-    </>
+    </View>
   );
   return props.onPress ? (
     <Pressable accessibilityRole="button" onPress={props.onPress} style={style}>
       {content}
     </Pressable>
   ) : (
-    <View style={style}>{content}</View>
+    <View style={style}>
+      {content}
+      {props.actions}
+    </View>
   );
 };

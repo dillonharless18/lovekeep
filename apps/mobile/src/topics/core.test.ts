@@ -122,9 +122,9 @@ describe("topicAuthor", () => {
     ],
   };
 
-  it("names the Member who added the Topic, in their colour", () => {
-    expect(topicAuthor(household, { ...weekend, author: sam })).toEqual({ name: "Sam", colour: "teal" });
-    expect(topicAuthor(household, weekend)).toEqual({ name: "Alex", colour: "coral" });
+  it("finds the Member who added the Topic", () => {
+    expect(topicAuthor(household, { ...weekend, author: sam })?.name).toBe("Sam");
+    expect(topicAuthor(household, weekend)?.name).toBe("Alex");
   });
 
   it("gives no author for a Member outside the Household", () => {
