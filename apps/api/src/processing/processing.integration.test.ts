@@ -11,7 +11,7 @@ import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { useAzurite } from "../testing/azurite";
-import { readThroughBlobStorage } from "../testing/blob-read-slot";
+import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexIdentity as alex, samId } from "../testing/households";
 import { processMeetingJob } from "../testing/meetings";
 import { storeHouseholds } from "../testing/postgres-households";

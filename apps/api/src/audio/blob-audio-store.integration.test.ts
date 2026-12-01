@@ -3,7 +3,7 @@ import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { useAzurite } from "../testing/azurite";
-import { readThroughBlobStorage } from "../testing/blob-read-slot";
+import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam } from "../testing/households";
 import { describeAudioStore, fifteenMinutesFrom, kept, readSlotOrThrow } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
