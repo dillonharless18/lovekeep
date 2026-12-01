@@ -24,7 +24,7 @@ export const OnboardingScreen = () => {
         ))}
       </Card>
 
-      <Card tone="highlight">
+      <Card tone="fill">
         <Heading level="heading">{t("onboarding.privacyTitle")}</Heading>
         {promises.map((promise) => (
           <Text key={promise}>{t(`onboarding.privacy.${promise}`)}</Text>
