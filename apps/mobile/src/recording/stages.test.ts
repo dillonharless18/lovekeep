@@ -100,6 +100,7 @@ describe("followsOutsideLinks", () => {
 
   it.each([
     [{ kind: "opening" }, true],
+    [{ kind: "opened", opening: { kind: "needs-consent" } }, true],
     [{ kind: "ready" }, true],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
     [{ kind: "starting" }, false],
