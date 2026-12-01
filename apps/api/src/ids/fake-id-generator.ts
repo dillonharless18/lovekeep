@@ -1,4 +1,14 @@
-import { HouseholdId, ImportantDateId, MeetingId, MemberId, ReminderId, TopicId } from "@kin/shared";
+import {
+  ActionItemId,
+  DecisionId,
+  HouseholdId,
+  ImportantDateId,
+  MeetingId,
+  MemberId,
+  MemoryId,
+  ReminderId,
+  TopicId,
+} from "@kin/shared";
 import type { IdGenerator } from "./ports";
 
 export const makeFakeIdGenerator = (): IdGenerator => {
@@ -13,5 +23,8 @@ export const makeFakeIdGenerator = (): IdGenerator => {
     newMeetingId: () => MeetingId.parse(next()),
     newReminderId: () => ReminderId.parse(next()),
     newImportantDateId: () => ImportantDateId.parse(next()),
+    newDecisionId: () => DecisionId.parse(next()),
+    newActionItemId: () => ActionItemId.parse(next()),
+    newMemoryId: () => MemoryId.parse(next()),
   };
 };

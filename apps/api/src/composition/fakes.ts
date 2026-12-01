@@ -28,6 +28,8 @@ import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeSessions } from "../sessions/shell";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
+import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
+import { makeSummaries } from "../summaries/shell";
 import { makeTopics } from "../topics/shell";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import { logJob } from "../work-queue/log-job";
@@ -112,7 +114,16 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
       householdsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({ sessions, topics, scheduling, meetings, reminders, importantDates, devices }),
+      dataOwners: householdDataOwners({
+        sessions,
+        topics,
+        scheduling,
+        summaries: makeSummaries({ summariesRepository: makeFakeSummariesRepository() }),
+        meetings,
+        reminders,
+        importantDates,
+        devices,
+      }),
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
     topics,
