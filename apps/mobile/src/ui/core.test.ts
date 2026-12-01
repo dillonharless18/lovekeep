@@ -1,5 +1,13 @@
 import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@kin/shared";
-import { CONTRAST_PAIRS, contrastRatio, contrastShortfalls, flatColoursOf, memberColourOf, themeFor } from "./core";
+import {
+  CONTRAST_PAIRS,
+  contrastRatio,
+  contrastShortfalls,
+  flatColoursOf,
+  initialOf,
+  memberColourOf,
+  themeFor,
+} from "./core";
 import { COLOUR_TOKENS, MEMBER_COLOURS } from "./tokens";
 
 const member = (id: string, name: string, you = false): MemberView => ({
@@ -43,6 +51,20 @@ describe("memberColourOf", () => {
 
   it("gives no colour to someone outside the Household", () => {
     expect(memberColourOf(householdOf([alex, sam]), jo.id)).toBeUndefined();
+  });
+});
+
+describe("initialOf", () => {
+  it("takes the first letter of a name, in capitals", () => {
+    expect(initialOf("alex")).toBe("A");
+  });
+
+  it("skips leading spaces", () => {
+    expect(initialOf("  Sam")).toBe("S");
+  });
+
+  it("keeps a letter made of two code units whole", () => {
+    expect(initialOf("𝒜da")).toBe("𝒜");
   });
 });
 
