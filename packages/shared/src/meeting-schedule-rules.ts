@@ -304,6 +304,28 @@ export const setRecurrence = (input: {
   return ok({ rule, changes: inOrder(changes) });
 };
 
+const goesBeyond = (lastDay: LocalDate, occurrence: LocalDate, change: OccurrenceChange) =>
+  isAfter(occurrence, lastDay) || (change.kind === "move" && isAfter(change.date, lastDay));
+
+const replacementFor = (
+  rule: MeetingRule,
+  timeZone: TimeZone,
+  occurrence: LocalDate,
+  change: OccurrenceChange,
+  now: Date,
+): ChangedOccurrence | undefined | "past" => {
+  switch (change.kind) {
+    case "as-scheduled":
+      return undefined;
+    case "skip":
+      return { occurrence, kind: "skipped" };
+    case "move":
+      if (instantOf(change.date, change.time, timeZone) <= now) return "past";
+      if (change.date === occurrence && change.time === rule.time) return undefined;
+      return { occurrence, kind: "moved", date: change.date, time: change.time };
+  }
+};
+
 export const changeOccurrence = (
   recurrence: MeetingRecurrence,
   timeZone: TimeZone,
@@ -312,30 +334,17 @@ export const changeOccurrence = (
   now: Date,
 ): Result<MeetingRecurrence, OccurrenceChangeError> => {
   const { rule, changes } = recurrence;
-  const lastDay = lastDayAllowed(timeZone, now);
-  if (isAfter(occurrence, lastDay) || (change.kind === "move" && isAfter(change.date, lastDay))) {
-    return err("too-far-ahead");
-  }
+  if (goesBeyond(lastDayAllowed(timeZone, now), occurrence, change)) return err("too-far-ahead");
   if (!isOccurrence(rule, occurrence)) return err("not-an-occurrence");
   const current = changes.find((existing) => existing.occurrence === occurrence);
   if (!endsAfter(startOf(rule, timeZone, occurrence, current), now)) return err("occurrence-over");
 
-  const others = changes.filter((existing) => existing.occurrence !== occurrence);
-  const replacement = ((): ChangedOccurrence | undefined | "past" => {
-    switch (change.kind) {
-      case "as-scheduled":
-        return undefined;
-      case "skip":
-        return { occurrence, kind: "skipped" };
-      case "move":
-        if (instantOf(change.date, change.time, timeZone) <= now) return "past";
-        if (change.date === occurrence && change.time === rule.time) return undefined;
-        return { occurrence, kind: "moved", date: change.date, time: change.time };
-    }
-  })();
+  const replacement = replacementFor(rule, timeZone, occurrence, change, now);
   if (replacement === "past") return err("move-to-past");
 
-  const kept = others.filter(stillMatters(rule, timeZone, now));
+  const kept = changes
+    .filter((existing) => existing.occurrence !== occurrence)
+    .filter(stillMatters(rule, timeZone, now));
   const next = replacement ? [...kept, replacement] : kept;
   if (next.length > MAX_OCCURRENCE_CHANGES) return err("too-many-changes");
   return ok({ rule, changes: inOrder(next) });
