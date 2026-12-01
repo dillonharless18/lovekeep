@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./core";
+import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 

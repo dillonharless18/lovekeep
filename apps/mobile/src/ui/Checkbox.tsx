@@ -1,5 +1,5 @@
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { checkboxColoursOf } from "./core";
+import { checkboxColoursOf } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, opacities, radii, spacing, typeScale } from "./tokens";
 

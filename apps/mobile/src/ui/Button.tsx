@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
-import { buttonColoursOf, type ButtonVariant } from "./core";
+import { buttonColoursOf, type ButtonVariant } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale } from "./tokens";
 

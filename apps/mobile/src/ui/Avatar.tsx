@@ -1,5 +1,6 @@
 import { Text, useWindowDimensions, View } from "react-native";
-import { avatarColoursOf, initialOf } from "./core";
+import { avatarColoursOf } from "./colourRoles";
+import { initialOf } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { fonts, type MemberColour } from "./tokens";
 

@@ -1,5 +1,5 @@
 import { Text, TextInput, View, type TextInputProps } from "react-native";
-import { fieldBorderOf } from "./core";
+import { fieldBorderOf } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, radii, spacing, typeScale } from "./tokens";
 
