@@ -93,17 +93,22 @@ const uploadedOnPostgresAndBlobStorage = async () => {
   };
 };
 
+const processingOnPostgres = (test: Awaited<ReturnType<typeof uploadedOnPostgresAndBlobStorage>>) => {
+  const transcriber = makeFakeTranscriber(readThroughBlobStorage);
+  transcriber.answers(alexAndSam.language, transcript);
+  const meetingAnalyzer = makeFakeMeetingAnalyzer();
+  meetingAnalyzer.answers(alexAndSam.language, analysis);
+  const remindersRepository = makePostgresRemindersRepository(db);
+  const idGenerator = makeCryptoIdGenerator();
+  const reminders = makeReminderSchedule({ remindersRepository, idGenerator });
+  const processing = makeProcessing({ ...test, transcriber, meetingAnalyzer, reminders, idGenerator, clock: systemClock });
+  return { processing, meetingAnalyzer, remindersRepository, idGenerator };
+};
+
 describe("processing a Meeting on Postgres and Blob Storage", () => {
   it("transcribes the audio read through its slot, saves the Summary, deletes the audio, and does it once", async () => {
     const test = await uploadedOnPostgresAndBlobStorage();
-    const transcriber = makeFakeTranscriber(readThroughBlobStorage);
-    transcriber.answers(alexAndSam.language, transcript);
-    const meetingAnalyzer = makeFakeMeetingAnalyzer();
-    meetingAnalyzer.answers(alexAndSam.language, analysis);
-    const remindersRepository = makePostgresRemindersRepository(db);
-    const idGenerator = makeCryptoIdGenerator();
-    const reminders = makeReminderSchedule({ remindersRepository, idGenerator });
-    const processing = makeProcessing({ ...test, transcriber, meetingAnalyzer, reminders, idGenerator, clock: systemClock });
+    const { processing, remindersRepository } = processingOnPostgres(test);
 
     await processing.processMeeting(test.job);
     const summarized = await test.summary();
