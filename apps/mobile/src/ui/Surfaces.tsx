@@ -59,12 +59,16 @@ export const Card = (props: {
   );
 };
 
-export const Chip = (props: { readonly label: string; readonly tone?: ChipTone }) => {
+export const Chip = (props: {
+  readonly label: string;
+  readonly tone?: ChipTone;
+  readonly align?: "start" | "center";
+}) => {
   const { background, text } = chipColoursOf(useTheme(), props.tone ?? "neutral");
   return (
     <View
       style={{
-        alignSelf: "flex-start",
+        alignSelf: props.align === "center" ? "center" : "flex-start",
         backgroundColor: background,
         borderRadius: radii.pill,
         paddingHorizontal: spacing.md,

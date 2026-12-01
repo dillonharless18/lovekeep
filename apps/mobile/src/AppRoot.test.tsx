@@ -1135,6 +1135,8 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
 
     expect(await screen.findByRole("image", { name: "Alex" })).toBeOnTheScreen();
+    expect(screen.getByText("Your meeting is under way.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
     expect(backgroundsAround(screen.getByRole("button", { name: "Stop and upload" }))).toContain(
       themes.dark.colours.ground,
     );

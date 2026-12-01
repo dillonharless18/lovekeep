@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { initI18n } from "../i18n";
+import { ancestorsOf } from "../test-support/ancestors";
 import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -21,11 +22,10 @@ beforeAll(async () => {
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
 
-const hostTypesAround = (element: ReturnType<typeof screen.getByText>) => {
-  const types: string[] = [];
-  for (let node = element.parent; node; node = node.parent) if (typeof node.type === "string") types.push(node.type);
-  return types;
-};
+const hostTypesAround = (element: ReturnType<typeof screen.getByText>) =>
+  ancestorsOf(element)
+    .filter((node) => typeof node.type === "string")
+    .map((node) => node.type);
 
 const pressLog = () => {
   const presses: string[] = [];
@@ -164,6 +164,27 @@ describe("Heading", () => {
     await render(<Heading>New topics</Heading>);
 
     expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
+  });
+});
+
+describe("Text", () => {
+  it("shows a display number in even-width digits, read out by its own label", async () => {
+    await render(
+      <Text variant="display" tabularNumbers accessibilityLabel="Recording for 12:48">
+        12:48
+      </Text>,
+    );
+
+    expect(screen.getByLabelText("Recording for 12:48")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+    expect(screen.queryByRole("header")).not.toBeOnTheScreen();
+  });
+});
+
+describe("Chip", () => {
+  it("can sit centred under what it labels", async () => {
+    await render(<Chip label="Recording" align="center" />);
+
+    expect(screen.getByText("Recording").parent).toHaveStyle({ alignSelf: "center" });
   });
 });
 

@@ -1,5 +1,6 @@
 import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@kin/shared";
 import {
+  authorOf,
   CONTRAST_PAIRS,
   contrastRatio,
   contrastShortfalls,
@@ -51,6 +52,16 @@ describe("memberColourOf", () => {
 
   it("gives no colour to someone outside the Household", () => {
     expect(memberColourOf(householdOf([alex, sam]), jo.id)).toBeUndefined();
+  });
+});
+
+describe("authorOf", () => {
+  it("names the author and gives them their Member colour", () => {
+    expect(authorOf(householdOf([alex, sam]), sam.id)).toEqual({ name: "Sam", colour: "teal" });
+  });
+
+  it("marks an author outside the Household with no name and no colour", () => {
+    expect(authorOf(householdOf([alex, sam]), jo.id)).toEqual({ name: "", colour: undefined });
   });
 });
 

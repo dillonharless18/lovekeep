@@ -3,18 +3,19 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as NativeText, View } from "react-native";
+import { View } from "react-native";
 import { useAgenda } from "../agenda/AgendaSections";
-import { agendaTitle, topicsToPreview } from "../agenda/core";
+import { agendaMeetingLine, agendaTitle, privateTopicsHint, topicsToPreview } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { memberColourOf } from "../ui/core";
-import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { authorOf } from "../ui/core";
+import { ListRow } from "../ui/Rows";
+import { Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { ThemeProvider, useTheme } from "../ui/ThemeProvider";
-import { spacing, typeScale } from "../ui/tokens";
+import { ThemeProvider } from "../ui/ThemeProvider";
+import { spacing } from "../ui/tokens";
 import {
   canTryAgainAfter,
   elapsedClock,
@@ -61,7 +62,6 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
 const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   const { t } = useTranslation();
   const { clock } = useDeps();
-  const { colours } = useTheme();
   const [now, setNow] = useState(clock.now());
   useEffect(() => {
     const ticking = setInterval(() => setNow(clock.now()), 1000);
@@ -69,20 +69,15 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   }, [clock]);
   const time = elapsedClock(now.getTime() - startedAt.getTime());
   return (
-    <NativeText
-      accessibilityLabel={t("record.elapsed", { time })}
-      style={[typeScale.display, { color: colours.ink, fontVariant: ["tabular-nums"] }]}
-    >
+    <Text variant="display" tabularNumbers accessibilityLabel={t("record.elapsed", { time })}>
       {time}
-    </NativeText>
+    </Text>
   );
 };
 
 const RecorderState = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
   <View style={{ alignItems: "center", gap: spacing.md, paddingVertical: spacing.xxl }}>
-    <View>
-      <Chip label={label} />
-    </View>
+    <Chip label={label} align="center" />
     {children}
   </View>
 );
@@ -90,20 +85,25 @@ const RecorderState = ({ label, children }: { readonly label: string; readonly c
 const AgendaTopics = ({ agenda }: { readonly agenda: AgendaView }) => {
   const { t } = useTranslation();
   const household = useHousehold();
+  const meetingLine = agendaMeetingLine(agenda.meeting, household.language);
   const topics = topicsToPreview(agenda);
-  if (topics.length === 0) return <Text tone="muted">{t("agenda.noNewTopics")}</Text>;
-  return topics.map((topic) => {
-    const author = household.members.find(({ id }) => id === topic.author);
-    return (
-      <View key={topic.id} style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
-        <Avatar name={author?.name ?? ""} colour={memberColourOf(household, topic.author)} />
-        <View style={{ flex: 1 }}>
-          <Text>{topic.text}</Text>
-          {topic.private && <Text variant="small" tone="muted">{t("topics.private")}</Text>}
-        </View>
-      </View>
-    );
-  });
+  const hint = privateTopicsHint(agenda);
+  return (
+    <>
+      <Text tone="muted">{t(meetingLine.key, meetingLine.values)}</Text>
+      <Heading level="heading">{t("agenda.newTopics")}</Heading>
+      {topics.length === 0 && <Text tone="muted">{t("agenda.noNewTopics")}</Text>}
+      {topics.map((topic) => (
+        <ListRow
+          key={topic.id}
+          leading={<Avatar {...authorOf(household, topic.author)} />}
+          title={topic.text}
+          detail={topic.private ? t("topics.private") : undefined}
+        />
+      ))}
+      {hint && <Text tone="muted">{t(hint)}</Text>}
+    </>
+  );
 };
 
 const AgendaWhileRecording = () => {
@@ -119,10 +119,10 @@ const AgendaWhileRecording = () => {
     );
   }
   return (
-    <Card>
+    <>
       <Heading level="heading">{t(agendaTitle(loaded.agenda))}</Heading>
       <AgendaTopics agenda={loaded.agenda} />
-    </Card>
+    </>
   );
 };
 

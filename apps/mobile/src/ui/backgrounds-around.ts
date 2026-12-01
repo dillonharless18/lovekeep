@@ -1,11 +1,9 @@
 import type { screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { ancestorsOf } from "../test-support/ancestors";
 
-export const backgroundsAround = (element: ReturnType<typeof screen.getByText>) => {
-  const backgrounds: string[] = [];
-  for (let node = element.parent; node; node = node.parent) {
-    const background = StyleSheet.flatten(node.props.style)?.backgroundColor;
-    if (typeof background === "string" && typeof node.type === "string") backgrounds.push(background);
-  }
-  return backgrounds;
-};
+export const backgroundsAround = (element: ReturnType<typeof screen.getByText>) =>
+  ancestorsOf(element)
+    .filter((node) => typeof node.type === "string")
+    .map((node) => StyleSheet.flatten(node.props.style)?.backgroundColor)
+    .filter((background): background is string => typeof background === "string");
