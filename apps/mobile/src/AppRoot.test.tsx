@@ -26,10 +26,11 @@ import SignInRoute from "./app/sign-in";
 import ScheduleRoute from "./app/schedule";
 import YourDataRoute from "./app/your-data";
 import { AppRoot, type Deps } from "./AppRoot";
+import { makeFakeDeps, type FakeDepsOverrides } from "./fake-deps";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
-import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { makeFakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -63,38 +64,16 @@ const alexSignsIn = makeFakeSignIn("apple", {
 });
 const googleUnavailable = makeFakeSignIn("google", { available: false });
 
-type OptionalDeps = "exportSharer" | "deviceTimeZone" | "clock" | "pushRegistration" | "recordingUploader";
-
 const renderApp = ({
-  exportSharer = makeFakeExportSharer(),
-  deviceTimeZone = () => "America/New_York",
-  clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
-  pushRegistration = makeFakePushRegistration(),
-  audioRecorder = makeFakeAudioRecorder(),
-  recordingUploader = makeFakeRecordingUploader(() => "refused"),
   signInWith,
-  ...deps
-}: Omit<Deps, OptionalDeps | "signInWith" | "useAudioRecorder" | "recordingLeftovers"> &
-  Partial<Pick<Deps, OptionalDeps>> & {
-    readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
-    readonly audioRecorder?: FakeAudioRecorder;
-  }) =>
-  renderRouter({
-    _layout: () => (
-      <AppRoot
-        deps={{
-          ...deps,
-          exportSharer,
-          deviceTimeZone,
-          clock,
-          pushRegistration,
-          recordingLeftovers: audioRecorder,
-          useAudioRecorder: () => audioRecorder,
-          recordingUploader,
-          signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
-        }}
-      />
-    ),
+  ...overrides
+}: FakeDepsOverrides & Pick<Deps, "api" | "sessionStore">) => {
+  const deps = makeFakeDeps({
+    ...overrides,
+    signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
+  });
+  return renderRouter({
+    _layout: () => <AppRoot deps={deps} />,
     onboarding: OnboardingRoute,
     "sign-in": SignInRoute,
     setup: SetupRoute,
@@ -108,6 +87,7 @@ const renderApp = ({
     "important-dates": ImportantDatesRoute,
     "+native-intent": NativeIntent,
   });
+};
 
 const apiKnowingAlex = () => {
   const api = makeFakeKinApi();

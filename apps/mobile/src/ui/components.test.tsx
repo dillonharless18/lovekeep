@@ -9,6 +9,7 @@ import { Choice } from "./Choice";
 import { ListRow, Tile } from "./Rows";
 import { Card, Chip, Notice, Screen } from "./Surfaces";
 import { Heading, Text } from "./Text";
+import { backgroundsAround } from "./testing";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
@@ -19,15 +20,6 @@ beforeAll(async () => {
 
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
-
-const backgroundsAround = (element: ReturnType<typeof screen.getByText>) => {
-  const backgrounds: string[] = [];
-  for (let node = element.parent; node; node = node.parent) {
-    const background = StyleSheet.flatten(node.props.style)?.backgroundColor;
-    if (typeof background === "string" && typeof node.type === "string") backgrounds.push(background);
-  }
-  return backgrounds;
-};
 
 const pressLog = () => {
   const presses: string[] = [];
