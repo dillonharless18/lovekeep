@@ -251,13 +251,14 @@ describe("the summary-ready push", () => {
 
     await test.process(meetingId);
 
-    const { alex: [pushed] } = await test.inboxesAfterDispatch();
-    expect(pushed).toBeDefined();
+    const inboxes = await test.inboxesAfterDispatch();
+    expect(inboxes).toEqual({ alex: [summaryReady], sam: [summaryReady] });
     const summaryTexts = [...analysis.decisions, ...analysis.actionItems, ...analysis.memories].map(({ text }) => text);
     const transcriptTexts = transcript.segments.map(({ text }) => text);
-    for (const text of [...summaryTexts, ...transcriptTexts, ...placeAndErrandNamedInTheMeeting]) {
-      expect(`${pushed?.title} ${pushed?.body}`).not.toContain(text);
-    }
+    const pushedText = [...inboxes.alex, ...inboxes.sam].map(({ title, body }) => `${title} ${body}`).join(" ");
+    expect(
+      [...summaryTexts, ...transcriptTexts, ...placeAndErrandNamedInTheMeeting].filter((text) => pushedText.includes(text)),
+    ).toEqual([]);
   });
 
   it("is sent once when the Meeting is processed twice", async () => {
