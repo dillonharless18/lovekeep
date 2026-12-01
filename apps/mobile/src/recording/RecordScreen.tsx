@@ -25,7 +25,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
-import { meterAfter, type MeterBars } from "./level-meter";
+import { METER_SAMPLE_MILLISECONDS, meterAfter, type MeterBars } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
@@ -76,8 +76,6 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
   );
 };
 
-const METER_SAMPLE_MILLISECONDS = 150;
-
 const LevelMeter = ({
   recorder,
   colour,
@@ -102,9 +100,9 @@ const LevelMeter = ({
       importantForAccessibility="no-hide-descendants"
       style={{ height: sizes.levelMeter.height, flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}
     >
-      {bars.map((level, bar) => (
+      {bars.map((level, position) => (
         <View
-          key={bar}
+          key={position}
           style={{
             width: sizes.levelMeter.barWidth,
             height: Math.max(sizes.levelMeter.barMinHeight, level * sizes.levelMeter.height),
@@ -324,6 +322,7 @@ export const RecordScreen = () => {
     setStage({ kind: "ready" });
   };
 
+  const meterColour = you && memberColourOf(household, you);
   const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
   const giveConsent = () => openConsent(meeting);
   const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
@@ -358,7 +357,10 @@ export const RecordScreen = () => {
             />
           }
         >
-          <RecorderState label={t("record.recording")} meter={<LevelMeter recorder={recorder} colour={you && memberColourOf(household, you)} />}>
+          <RecorderState
+            label={t("record.recording")}
+            meter={<LevelMeter recorder={recorder} colour={meterColour} />}
+          >
             <Elapsed startedAt={stage.startedAt} />
           </RecorderState>
           <AgendaWhileRecording />

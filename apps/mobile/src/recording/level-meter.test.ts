@@ -25,6 +25,12 @@ describe("meterAfter", () => {
     expect(meterAfter([0.2, 0.5], undefined)).toEqual([]);
   });
 
+  it("keeps the very same empty bars while the recorder reports nothing", () => {
+    const none: readonly number[] = [];
+
+    expect(meterAfter(none, undefined)).toBe(none);
+  });
+
   it("drops the oldest bar once the meter is full", () => {
     const full = Array.from({ length: LEVEL_METER_BARS }, (_, bar) => bar / LEVEL_METER_BARS);
 

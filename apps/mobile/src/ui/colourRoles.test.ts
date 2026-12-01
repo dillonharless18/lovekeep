@@ -70,7 +70,7 @@ describe("meterColourOf", () => {
     expect(meterColourOf(themes.dark, "teal")).toBe(themes.dark.member.teal.solid);
   });
 
-  it("draws the meter in the muted ink when the Recording Member has no colour", () => {
+  it("falls back to the meter's neutral, the muted ink, because the neutral fill is too faint on the dark ground", () => {
     expect(meterColourOf(themes.dark, undefined)).toBe(themes.dark.colours.muted);
   });
 });

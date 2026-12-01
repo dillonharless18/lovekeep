@@ -56,8 +56,8 @@ export const makeFakeAudioRecorder = (
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;
     },
-    meterAt: (level: number) => {
-      decibels = level;
+    meterAt: (reading: number) => {
+      decibels = reading;
     },
   };
 };
