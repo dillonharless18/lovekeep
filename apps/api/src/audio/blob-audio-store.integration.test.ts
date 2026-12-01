@@ -3,6 +3,7 @@ import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { useAzurite } from "../testing/azurite";
+import { readThroughBlobStorage } from "../testing/blob-read-slot";
 import { alexAndSam } from "../testing/households";
 import { describeAudioStore, fifteenMinutesFrom, kept, readSlotOrThrow } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
@@ -28,10 +29,7 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
   ),
   now: systemClock.now,
   upload,
-  download: async (slot) => {
-    const response = await fetch(slot.url);
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
-  },
+  download: readThroughBlobStorage,
   waitUntil: (time) => new Promise((resolve) => setTimeout(resolve, Math.max(0, time.getTime() - Date.now()))),
 }));
 

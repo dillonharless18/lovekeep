@@ -4,9 +4,9 @@ import { makePostgresHouseholdsRepository } from "../households/postgres-househo
 import { makeAudioSweep } from "../meetings/audio-sweep";
 import { makeAudioSweepFunction } from "../meetings/audio-sweep-function";
 import { connectDatabase } from "../postgres/database";
-import type { AudioSweepFunctionConfig } from "./config";
+import type { StoredAudioFunctionConfig } from "./config";
 
-export const composeAudioSweepFunction = (config: AudioSweepFunctionConfig) => {
+export const composeAudioSweepFunction = (config: StoredAudioFunctionConfig) => {
   const db = connectDatabase(config.databaseUrl);
   const sweep = makeAudioSweep({
     audioStore: makeBlobAudioStore(config.audioStorage, systemClock),

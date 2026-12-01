@@ -268,10 +268,7 @@ export type StoredAudioFunctionConfig = {
   readonly audioStorage: BlobAudioStoreConfig;
 };
 
-export type AudioSweepFunctionConfig = StoredAudioFunctionConfig;
-export type WorkFunctionConfig = StoredAudioFunctionConfig;
-
-const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConfig => {
+export const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConfig => {
   assertFunctionsEnvironment(env);
   const production = env.NODE_ENV === "production";
   return {
@@ -279,7 +276,3 @@ const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConfig => {
     audioStorage: audioStorageFrom(env, production),
   };
 };
-
-export const readAudioSweepFunctionConfig = (env: Env): AudioSweepFunctionConfig => readStoredAudioFunctionConfig(env);
-
-export const readWorkFunctionConfig = (env: Env): WorkFunctionConfig => readStoredAudioFunctionConfig(env);

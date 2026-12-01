@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertFunctionsEnvironment,
-  readAudioSweepFunctionConfig,
-  readWorkFunctionConfig,
+  readStoredAudioFunctionConfig,
   readConfig,
   readRemindersFunctionConfig,
 } from "./config";
@@ -337,17 +336,14 @@ describe("the Functions' configuration", () => {
   });
 });
 
-describe.each([
-  ["audio-sweep", readAudioSweepFunctionConfig],
-  ["work", readWorkFunctionConfig],
-])("the %s Function's configuration", (_, read) => {
+describe("the audio-sweep and work Functions' configuration", () => {
   it("reads the database and the storage account, refusing the emulator in production", () => {
     const env = { DATABASE_URL: "postgres://localhost/kin", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
 
-    expect(read(env)).toEqual({
+    expect(readStoredAudioFunctionConfig(env)).toEqual({
       databaseUrl: "postgres://localhost/kin",
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
     });
-    expect(() => read({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
+    expect(() => readStoredAudioFunctionConfig({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
   });
 });

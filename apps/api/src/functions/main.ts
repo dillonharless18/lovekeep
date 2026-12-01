@@ -2,9 +2,8 @@ import { app } from "@azure/functions";
 import { composeAudioSweepFunction } from "../composition/audio-sweep-function";
 import {
   assertFunctionsEnvironment,
-  readAudioSweepFunctionConfig,
   readRemindersFunctionConfig,
-  readWorkFunctionConfig,
+  readStoredAudioFunctionConfig,
   STORAGE_CONNECTION_SETTING,
 } from "../composition/config";
 import { composeRemindersFunction } from "../composition/reminders-function";
@@ -20,10 +19,10 @@ let dispatch: ReturnType<typeof composeRemindersFunction> | undefined;
 const remindersDispatch = () => (dispatch ??= composeRemindersFunction(readRemindersFunctionConfig(process.env)));
 
 let audioSweep: ReturnType<typeof composeAudioSweepFunction> | undefined;
-const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readAudioSweepFunctionConfig(process.env)));
+const audioSweepFunction = () => (audioSweep ??= composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
 
 let work: ReturnType<typeof composeWorkFunction> | undefined;
-const workFunction = () => (work ??= composeWorkFunction(readWorkFunctionConfig(process.env)));
+const workFunction = () => (work ??= composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
 
 app.hook.appTerminate(async () => {
   await dispatch?.terminate();
