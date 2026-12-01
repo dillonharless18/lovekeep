@@ -96,6 +96,14 @@ export const opacities = { pressed: 0.85, disabled: 0.5 } as const;
 
 export const MIN_TOUCH_TARGET = 44;
 
+export const sizes = {
+  checkbox: 24,
+  tileMinHeight: 96,
+  avatar: { small: 32, large: 44 },
+  avatarInitialRatio: 0.42,
+} as const;
+export type AvatarSize = keyof typeof sizes.avatar;
+
 export const fonts = {
   headingSemiBold: "BricolageGrotesque_600SemiBold",
   headingBold: "BricolageGrotesque_700Bold",

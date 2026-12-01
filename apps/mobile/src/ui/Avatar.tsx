@@ -2,18 +2,15 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { avatarColoursOf } from "./colourRoles";
 import { initialOf } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { fonts, type MemberColour } from "./tokens";
-
-const SIZES = { small: 32, large: 44 } as const;
-const INITIAL_TO_CIRCLE = 0.42;
+import { fonts, sizes, type AvatarSize, type MemberColour } from "./tokens";
 
 export const Avatar = (props: {
   readonly name: string;
   readonly colour: MemberColour | undefined;
-  readonly size?: keyof typeof SIZES;
+  readonly size?: AvatarSize;
 }) => {
   const { background, text } = avatarColoursOf(useTheme(), props.colour);
-  const baseSize = SIZES[props.size ?? "small"];
+  const baseSize = sizes.avatar[props.size ?? "small"];
   const size = baseSize * useWindowDimensions().fontScale;
   return (
     <View
@@ -29,7 +26,7 @@ export const Avatar = (props: {
         justifyContent: "center",
       }}
     >
-      <Text style={{ color: text, fontFamily: fonts.bodySemiBold, fontSize: baseSize * INITIAL_TO_CIRCLE }}>
+      <Text style={{ color: text, fontFamily: fonts.bodySemiBold, fontSize: baseSize * sizes.avatarInitialRatio }}>
         {initialOf(props.name)}
       </Text>
     </View>
