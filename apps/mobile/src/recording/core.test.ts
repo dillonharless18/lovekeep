@@ -196,11 +196,21 @@ describe("what follows an upload", () => {
     expect(uploadEndMessage({ kind: "already-uploaded" })).toBe("record.uploaded");
   });
 
+  it.each([
+    ["nothing-recorded", "record.nothingRecorded"],
+    ["too-large", "record.tooLarge"],
+    ["consent-needed", "record.consentNeeded"],
+    ["too-many-meetings-today", "record.tooManyMeetingsToday"],
+    ["meeting-not-found", "consent.meetingNotFound"],
+    ["unreachable", "common.unreachable"],
+  ] as const)("ends a %s upload with %s", (kind, message) => {
+    expect(uploadEndMessage({ kind })).toBe(message);
+  });
+
   it("offers recording again after an empty recording, and the upload again when storage can't be reached", () => {
     expect(canRecordAgainAfter({ kind: "nothing-recorded" })).toBe(true);
     expect(canTryAgainAfter({ kind: "unreachable" })).toBe(true);
     expect(canTryAgainAfter({ kind: "too-many-meetings-today" })).toBe(false);
-    expect(uploadEndMessage({ kind: "too-many-meetings-today" })).toBe("record.tooManyMeetingsToday");
   });
 });
 

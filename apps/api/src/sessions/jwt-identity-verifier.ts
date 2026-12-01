@@ -35,7 +35,6 @@ const verifyWith = (config: JwtVerifierConfig): IdentityVerifier => ({
         issuer: [...config.issuers],
         audience: [...config.audiences],
         algorithms: ["RS256"],
-        // jose checks `exp` only when it's present; a token must have one.
         requiredClaims: ["exp"],
       });
       return payload.sub

@@ -39,11 +39,10 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     subject: "dev-google-user",
   });
 
+  const tokensUnguessableOnTheLocalNetwork = makeCryptoTokenGenerator();
   const sessions = makeSessions({
     identityVerifier,
-    // Real random tokens: this backend can be reachable from the local
-    // network, where sequential fake tokens would be guessable.
-    tokenGenerator: makeCryptoTokenGenerator(),
+    tokenGenerator: tokensUnguessableOnTheLocalNetwork,
     sessionsRepository: makeFakeSessionsRepository(),
   });
   const householdsRepository = makeFakeHouseholdsRepository();

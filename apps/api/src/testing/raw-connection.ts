@@ -12,7 +12,6 @@ const checkingTimeouts = new WeakSet<Server>();
 export const openRawConnection = (server: Server): RawConnection => {
   if (!checkingTimeouts.has(server)) {
     checkingTimeouts.add(server);
-    // node:http starts checking request timeouts on "listening", which a server fed only in-memory connections never emits.
     server.emit("listening");
   }
   const [client, serverSide] = duplexPair();

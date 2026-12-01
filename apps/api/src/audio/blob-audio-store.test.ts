@@ -1,6 +1,6 @@
 import { createHttpHeaders } from "@azure/core-rest-pipeline";
 import type { HttpHeaders, HttpOperationResponse, IHttpClient, WebResource } from "@azure/storage-blob";
-import { HouseholdId } from "@kin/shared";
+import { HouseholdId, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeBlobAudioStore } from "./blob-audio-store";
@@ -108,5 +108,62 @@ describe("Blob audio store naming the Households holding audio", () => {
     expect(await store.householdsHoldingAudio()).toEqual([
       { householdId: standing, holdsKeptAudio: false, lastWrittenAt: new Date(lastModified) },
     ]);
+  });
+});
+
+const answeringEveryRequest = (status: number, errorCode?: string): IHttpClient => ({
+  sendRequest: async (request: WebResource): Promise<HttpOperationResponse> => ({
+    request,
+    status,
+    headers: headersOf(errorCode ? { "content-type": "application/xml", "x-ms-error-code": errorCode } : {}),
+    bodyAsText: errorCode
+      ? `<?xml version="1.0" encoding="utf-8"?><Error><Code>${errorCode}</Code><Message>${errorCode}</Message></Error>`
+      : "",
+  }),
+});
+
+describe("Blob audio store when Blob Storage answers with an error", () => {
+  const audio = {
+    householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+    meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  };
+  const storeAnswering = (httpClient: IHttpClient) =>
+    makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
+
+  it("deletes an upload whose container is already gone without complaint", async () => {
+    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).delete(audio)).resolves.toBeUndefined();
+  });
+
+  it("rejects a delete Blob Storage refuses for any other reason", async () => {
+    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).delete(audio)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  });
+
+  it("rejects an inspection Blob Storage answers without a size or an ETag", async () => {
+    await expect(storeAnswering(answeringEveryRequest(200)).inspect(audio)).rejects.toThrow("without a size or an ETag");
+  });
+});
+
+describe("an upload slot's write credential", () => {
+  const audio = {
+    householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+    meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  };
+  const signedProtocolsOf = async (emulator?: true) => {
+    const store = makeBlobAudioStore(
+      { connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient: answeringEveryRequest(201), ...(emulator ? { emulator } : {}) },
+      clock,
+    );
+    const slot = await store.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
+    return new URL(slot.url).searchParams.get("spr");
+  };
+
+  it("is signed for https only, since the URL carries it", async () => {
+    expect(await signedProtocolsOf()).toBe("https");
+  });
+
+  it("is signed for http too only for the local emulator, which serves http", async () => {
+    expect(await signedProtocolsOf(true)).toBe("https,http");
   });
 });

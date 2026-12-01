@@ -167,25 +167,18 @@ export type UploadEndMessage =
   | "consent.meetingNotFound"
   | "common.unreachable";
 
-export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => {
-  switch (end.kind) {
-    case "uploaded":
-    case "already-uploaded":
-      return "record.uploaded";
-    case "nothing-recorded":
-      return "record.nothingRecorded";
-    case "too-large":
-      return "record.tooLarge";
-    case "consent-needed":
-      return "record.consentNeeded";
-    case "too-many-meetings-today":
-      return "record.tooManyMeetingsToday";
-    case "meeting-not-found":
-      return "consent.meetingNotFound";
-    case "unreachable":
-      return "common.unreachable";
-  }
+const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>> = {
+  uploaded: "record.uploaded",
+  "already-uploaded": "record.uploaded",
+  "nothing-recorded": "record.nothingRecorded",
+  "too-large": "record.tooLarge",
+  "consent-needed": "record.consentNeeded",
+  "too-many-meetings-today": "record.tooManyMeetingsToday",
+  "meeting-not-found": "consent.meetingNotFound",
+  unreachable: "common.unreachable",
 };
+
+export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => UPLOAD_END_MESSAGES[end.kind];
 
 export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
 export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable";

@@ -59,25 +59,35 @@ const wholeNumberIn = (text: string) => (/^\d+$/.test(text) ? Number(text) : und
 const isPlausibleYear = (year: number | undefined): year is number =>
   year !== undefined && year >= EARLIEST_IMPORTANT_DATE_YEAR && year <= LATEST_IMPORTANT_DATE_YEAR;
 
+const titleProblemOf = (title: string): ImportantDateFormProblem | undefined => {
+  if (title.length === 0) return "importantDates.titleRequired";
+  if (title.length > MAX_IMPORTANT_DATE_TITLE_LENGTH) return "importantDates.titleTooLong";
+  if (!ImportantDateTitle.safeParse(title).success) return "importantDates.titleInvalid";
+  return undefined;
+};
+
+const yearOf = (form: ImportantDateForm): Result<number | undefined, ImportantDateFormProblem> => {
+  const yearText = form.year.trim();
+  if (yearText.length === 0) return form.kind === "custom" ? err("importantDates.yearRequired") : ok(undefined);
+  const year = wholeNumberIn(yearText);
+  return isPlausibleYear(year) ? ok(year) : err("importantDates.yearInvalid");
+};
+
 export const importantDateFrom = (
   form: ImportantDateForm,
 ): Result<NewImportantDate, ImportantDateFormProblem> => {
   const title = form.title.trim();
-  if (title.length === 0) return err("importantDates.titleRequired");
-  if (title.length > MAX_IMPORTANT_DATE_TITLE_LENGTH) return err("importantDates.titleTooLong");
-  if (!ImportantDateTitle.safeParse(title).success) return err("importantDates.titleInvalid");
-
-  const yearText = form.year.trim();
-  if (yearText.length === 0 && form.kind === "custom") return err("importantDates.yearRequired");
-  const year = yearText.length === 0 ? undefined : wholeNumberIn(yearText);
-  if (yearText.length > 0 && !isPlausibleYear(year)) return err("importantDates.yearInvalid");
+  const titleProblem = titleProblemOf(title);
+  if (titleProblem) return err(titleProblem);
+  const checkedYear = yearOf(form);
+  if (!checkedYear.ok) return checkedYear;
 
   const parsed = NewImportantDate.safeParse({
     kind: form.kind,
     title,
     month: form.month,
     day: wholeNumberIn(form.day.trim()),
-    ...(year === undefined ? {} : { year }),
+    ...(checkedYear.value === undefined ? {} : { year: checkedYear.value }),
     leadTimeDays: form.leadTimeDays,
   });
   return parsed.success ? ok(parsed.data) : err("importantDates.dayInvalid");

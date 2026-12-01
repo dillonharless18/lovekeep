@@ -1,5 +1,5 @@
 import { err, MeetingId, MemberId, ok, type MeetingView } from "@kin/shared";
-import { afterConsent, confirmationToggled, everyoneConfirmed } from "./core";
+import { afterConsent, confirmationToggled, consentStage, everyoneConfirmed } from "./core";
 
 const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" };
 const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" };
@@ -47,5 +47,30 @@ describe("afterConsent", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(afterConsent(err(error))).toBeUndefined();
+  });
+});
+
+describe("consentStage", () => {
+  const meetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+
+  it("asks for Consent before there's an outcome, and again after Kin couldn't be reached", () => {
+    expect(consentStage(meetingId, undefined)).toEqual({ kind: "asking", meetingId, unreachable: false });
+    expect(consentStage(meetingId, { kind: "unreachable" })).toEqual({ kind: "asking", meetingId, unreachable: true });
+  });
+
+  it("goes on to the recorder once Consent is recorded", () => {
+    expect(consentStage(meetingId, { kind: "recorded", recordingMember: "Alex" })).toEqual({ kind: "recorded", meetingId });
+  });
+
+  it("ends when the link names no Meeting, or the Meeting can't be found", () => {
+    expect(consentStage(undefined, undefined)).toEqual({ kind: "ended", message: "consent.meetingNotFound" });
+    expect(consentStage(meetingId, { kind: "meeting-not-found" })).toEqual({ kind: "ended", message: "consent.meetingNotFound" });
+  });
+
+  it("ends when the Meeting is no longer in progress", () => {
+    expect(consentStage(meetingId, { kind: "meeting-not-in-progress" })).toEqual({
+      kind: "ended",
+      message: "consent.meetingNotInProgress",
+    });
   });
 });

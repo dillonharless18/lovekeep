@@ -114,7 +114,6 @@ export const makePostgresHouseholdsRepository = (
     }
   },
 
-  // The household_id check keeps a write from reaching another Household's Member.
   updateMembers: async (householdId, writes) => {
     await db.transaction().execute(async (trx) => {
       for (const write of writes) {
@@ -134,7 +133,6 @@ export const makePostgresHouseholdsRepository = (
     await db.updateTable("households").set({ time_zone: timeZone }).where("id", "=", householdId).execute();
   },
 
-  // Its Members go with it: members.household_id cascades on delete.
   deleteHousehold: async (householdId) => {
     await db.deleteFrom("households").where("id", "=", householdId).execute();
   },

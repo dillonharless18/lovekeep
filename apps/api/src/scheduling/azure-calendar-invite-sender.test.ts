@@ -200,6 +200,29 @@ describe("Azure calendar invite sender", () => {
     expect(logged).not.toContain("is invalid");
   });
 
+  it.each([
+    ["refuses the request with no error code, by its status", () => [{ status: 403, body: {} }], "403"],
+    [
+      "fails the send with no error code",
+      (operation: string) => [accepted(operation), { status: 200, body: { id: operation, status: "Failed" } }],
+      "operation-failed",
+    ],
+  ])("is not-sent when the email service %s, logging what it can name: the console spy is read since the log line is its only report", async (_, replies, logged) => {
+    const service = makeStandInEmailService(replies);
+
+    expect(await senderOver(service.httpClient).send(invite)).toEqual({ ok: false, error: "not-sent" });
+    expect(vi.mocked(console.error).mock.calls.flat().join(" ")).toBe(`Calendar invite not sent: ${logged}`);
+  });
+
+  it("known bug 89: throws, rather than answering not-sent, when the email service cancels the send", async () => {
+    const service = makeStandInEmailService((operation) => [
+      accepted(operation),
+      { status: 200, body: { id: operation, status: "Canceled" } },
+    ]);
+
+    await expect(senderOver(service.httpClient).send(invite)).rejects.toThrow("Operation was canceled");
+  });
+
   it("gives up as not-sent when the email service doesn't settle in time", async () => {
     const service = makeStandInEmailService((operation) => [
       accepted(operation),

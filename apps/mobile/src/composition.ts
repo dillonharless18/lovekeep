@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
+import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./platform/core";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
 import type { PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
@@ -15,30 +16,19 @@ import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
 import { unavailableSignIn } from "./sign-in/unavailable-sign-in";
 
-// In development the API runs on the same computer as the Expo dev server,
-// so reuse the address the phone already reached that server on.
-const devServerHost = Constants.expoConfig?.hostUri?.split(":")[0];
-const apiUrl =
-  process.env.EXPO_PUBLIC_API_URL ??
-  `http://${devServerHost ?? "localhost"}:3000`;
+const platform = { os: Platform.OS, inExpoGo: isRunningInExpoGo() };
+const apiUrl = apiUrlFrom(process.env.EXPO_PUBLIC_API_URL, Constants.expoConfig?.hostUri);
 
-// Expo Go lacks Google's native module, and requiring the adapter there
-// would throw, so it's required only past these checks.
-const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const nativeGoogleSignIn = (): ProviderSignIn => {
-  if (!googleIosClientId || Platform.OS !== "ios" || isRunningInExpoGo()) {
-    return unavailableSignIn;
-  }
+  const iosClientId = nativeGoogleSignInClientId(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, platform);
+  if (!iosClientId) return unavailableSignIn;
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only outside Expo Go
   const { makeNativeGoogleSignIn } = require("./sign-in/native-google-sign-in") as typeof import("./sign-in/native-google-sign-in");
-  return makeNativeGoogleSignIn({ iosClientId: googleIosClientId });
+  return makeNativeGoogleSignIn({ iosClientId });
 };
 
-// Expo Go dropped remote push on Android in SDK 53, so the adapter is required
-// only past this check:
-// https://docs.expo.dev/versions/v58.0.0/sdk/notifications/
 const pushRegistration = (): PushRegistration => {
-  if (Platform.OS === "android" && isRunningInExpoGo()) {
+  if (!canLoadPushRegistration(platform)) {
     const unavailable = async () => err("unavailable");
     return { deviceToken: unavailable, tokenWithoutAsking: unavailable };
   }
@@ -61,8 +51,7 @@ export const deps: Deps = {
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
   pushRegistration: pushRegistration(),
-  deviceTimeZone: () =>
-    getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  deviceTimeZone: () => timeZoneFrom(getCalendars(), () => Intl.DateTimeFormat().resolvedOptions().timeZone),
   clock: { now: () => new Date() },
   recordingLeftovers: { clearLeftovers: clearRecordingLeftovers },
   useAudioRecorder: useExpoAudioRecorder,

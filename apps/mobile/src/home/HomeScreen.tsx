@@ -15,6 +15,52 @@ const openConsent = (meetingId: MeetingId) =>
 const openRecorder = (meetingId: MeetingId) =>
   router.push({ pathname: "/record", params: { meeting: meetingId } });
 
+const HOME_LINKS = [
+  { href: "/agenda", label: "home.agenda" },
+  { href: "/schedule", label: "home.schedule" },
+  { href: "/important-dates", label: "home.importantDates" },
+  { href: "/household", label: "home.editHousehold" },
+  { href: "/your-data", label: "home.yourData" },
+] as const;
+
+const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) => {
+  const { t } = useTranslation();
+  switch (start.kind) {
+    case "started":
+      return (
+        <>
+          <Text style={ui.body}>{t("home.meetingStarted")}</Text>
+          <Pressable accessibilityRole="button" onPress={() => openRecorder(start.meetingId)}>
+            <Text style={ui.link}>{t("home.record")}</Text>
+          </Pressable>
+        </>
+      );
+    case "uploaded":
+      return <Text style={ui.body}>{t("home.meetingUploaded")}</Text>;
+    case "too-many-meetings-today":
+      return (
+        <Text accessibilityRole="alert" style={ui.error}>
+          {t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })}
+        </Text>
+      );
+    case "needs-consent":
+      return (
+        <>
+          <Text style={ui.body}>{t("home.consentNeeded")}</Text>
+          <Pressable accessibilityRole="button" onPress={() => openConsent(start.meetingId)}>
+            <Text style={ui.link}>{t("home.giveConsent")}</Text>
+          </Pressable>
+        </>
+      );
+    case "unreachable":
+      return (
+        <Text accessibilityRole="alert" style={ui.error}>
+          {t("common.unreachable")}
+        </Text>
+      );
+  }
+};
+
 export const HomeScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
@@ -58,50 +104,14 @@ export const HomeScreen = () => {
         >
           <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
         </Pressable>
-        {start?.kind === "started" && (
-          <>
-            <Text style={ui.body}>{t("home.meetingStarted")}</Text>
-            <Pressable accessibilityRole="button" onPress={() => openRecorder(start.meetingId)}>
-              <Text style={ui.link}>{t("home.record")}</Text>
-            </Pressable>
-          </>
-        )}
-        {start?.kind === "uploaded" && <Text style={ui.body}>{t("home.meetingUploaded")}</Text>}
-        {start?.kind === "too-many-meetings-today" && (
-          <Text accessibilityRole="alert" style={ui.error}>
-            {t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })}
-          </Text>
-        )}
-        {start?.kind === "needs-consent" && (
-          <>
-            <Text style={ui.body}>{t("home.consentNeeded")}</Text>
-            <Pressable accessibilityRole="button" onPress={() => openConsent(start.meetingId)}>
-              <Text style={ui.link}>{t("home.giveConsent")}</Text>
-            </Pressable>
-          </>
-        )}
-        {start?.kind === "unreachable" && (
-          <Text accessibilityRole="alert" style={ui.error}>
-            {t("common.unreachable")}
-          </Text>
-        )}
+        {start && <MeetingStartNotice key={start.kind} start={start} />}
         <TopicInbox you={you.id} />
         <View style={styles.links}>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/agenda")}>
-            <Text style={ui.link}>{t("home.agenda")}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/schedule")}>
-            <Text style={ui.link}>{t("home.schedule")}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/important-dates")}>
-            <Text style={ui.link}>{t("home.importantDates")}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/household")}>
-            <Text style={ui.link}>{t("home.editHousehold")}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/your-data")}>
-            <Text style={ui.link}>{t("home.yourData")}</Text>
-          </Pressable>
+          {HOME_LINKS.map(({ href, label }) => (
+            <Pressable key={href} accessibilityRole="button" onPress={() => router.push(href)}>
+              <Text style={ui.link}>{t(label)}</Text>
+            </Pressable>
+          ))}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import type { MeetingErrors, MeetingView, MemberId, Result } from "@kin/shared";
+import type { MeetingErrors, MeetingId, MeetingView, MemberId, Result } from "@kin/shared";
 import type { RequestFailure } from "../session/core";
 
 export type RecordConsentError = MeetingErrors["recordConsent"] | RequestFailure;
@@ -47,4 +47,16 @@ export const afterConsent = (
     case "household-not-set-up":
       return undefined;
   }
+};
+
+export type ConsentStage =
+  | { readonly kind: "ended"; readonly message: "consent.meetingNotFound" | "consent.meetingNotInProgress" }
+  | { readonly kind: "recorded"; readonly meetingId: MeetingId }
+  | { readonly kind: "asking"; readonly meetingId: MeetingId; readonly unreachable: boolean };
+
+export const consentStage = (meetingId: MeetingId | undefined, outcome: ConsentOutcome | undefined): ConsentStage => {
+  if (!meetingId || outcome?.kind === "meeting-not-found") return { kind: "ended", message: "consent.meetingNotFound" };
+  if (outcome?.kind === "meeting-not-in-progress") return { kind: "ended", message: "consent.meetingNotInProgress" };
+  if (outcome?.kind === "recorded") return { kind: "recorded", meetingId };
+  return { kind: "asking", meetingId, unreachable: outcome?.kind === "unreachable" };
 };

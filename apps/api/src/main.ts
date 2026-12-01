@@ -6,8 +6,6 @@ import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { buildServer } from "./http/server";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
 
-// Azure Container Apps sends SIGKILL 30 s after SIGTERM unless terminationGracePeriodSeconds says otherwise:
-// https://learn.microsoft.com/en-us/azure/container-apps/application-lifecycle-management
 const SHUTDOWN_DEADLINE_MS = 20_000;
 
 const networkAddress = () =>
