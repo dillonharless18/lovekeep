@@ -66,3 +66,11 @@ export const checkboxColoursOf = (theme: Theme, checked: boolean): BorderedColou
 
 export const fieldBorderOf = ({ colours }: Theme, hasError: boolean): string =>
   hasError ? colours.danger : colours.outline;
+
+export type SwitchColours = { readonly off: string; readonly on: string; readonly thumb: string };
+
+export const switchColoursOf = ({ colours }: Theme): SwitchColours => ({
+  off: colours.outline,
+  on: colours.primary,
+  thumb: colours.surface,
+});

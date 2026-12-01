@@ -1,11 +1,11 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Switch } from "react-native";
 import { Button } from "../ui/Button";
 import { ListRow, Row, Stack } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
+import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { canChangePrivacy } from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";

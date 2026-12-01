@@ -7,6 +7,7 @@ import {
   fieldBorderOf,
   noticeColoursOf,
   noticeIsAlert,
+  switchColoursOf,
 } from "./colourRoles";
 import { themes, type Theme } from "./tokens";
 
@@ -31,6 +32,7 @@ const COLOUR_ROLES = {
     "an unchecked checkbox is outlined surface": [checkboxColoursOf, false, { background: "#FFFFFF", text: "#1E2B24", border: "#6B7A70" }],
     "a field is outlined": [fieldBorderOf, false, "#6B7A70"],
     "a field with an error has a red border": [fieldBorderOf, true, "#B3261E"],
+    "a switch is ink when on and outlined when off": [switchColoursOf, undefined, { off: "#6B7A70", on: "#1E2B24", thumb: "#FFFFFF" }],
   },
   dark: {
     "a primary button is ink in both themes": [buttonColoursOf, "primary", { background: "#F1F5EF", text: "#1E2B24" }],
@@ -52,6 +54,7 @@ const COLOUR_ROLES = {
     "an unchecked checkbox is outlined surface": [checkboxColoursOf, false, { background: "#2A3830", text: "#F1F5EF", border: "#8A9A90" }],
     "a field is outlined": [fieldBorderOf, false, "#8A9A90"],
     "a field with an error has a red border": [fieldBorderOf, true, "#F2B8B5"],
+    "a switch is ink when on and outlined when off": [switchColoursOf, undefined, { off: "#8A9A90", on: "#F1F5EF", thumb: "#2A3830" }],
   },
 } as const;
 
