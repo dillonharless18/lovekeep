@@ -3,6 +3,7 @@ import {
   afterStartChecked,
   afterStartOnceLeft,
   afterStopFailed,
+  followsOutsideLinks,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
@@ -91,6 +92,24 @@ describe("leavingTheRecorder", () => {
     [{ kind: "finished", end: { kind: "too-large" } }, "nothing-held"],
   ] as const)("leaving %j means %s", (stage, leaving) => {
     expect(leavingTheRecorder(stage)).toBe(leaving);
+  });
+});
+
+describe("followsOutsideLinks", () => {
+  const startedAt = new Date("2026-11-21T15:00:00.000Z");
+
+  it.each([
+    [{ kind: "opening" }, true],
+    [{ kind: "opened", opening: { kind: "needs-consent" } }, true],
+    [{ kind: "ready" }, true],
+    [{ kind: "finished", end: { kind: "too-large" } }, true],
+    [{ kind: "starting" }, false],
+    [{ kind: "recording", startedAt }, false],
+    [{ kind: "stopping", startedAt }, false],
+    [{ kind: "uploading", recording }, false],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
+  ] as const)("on %j is %s", (stage, follows) => {
+    expect(followsOutsideLinks(stage)).toBe(follows);
   });
 });
 

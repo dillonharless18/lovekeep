@@ -19,6 +19,7 @@ import { makeFakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import ImportantDatesRoute from "./app/important-dates";
+import * as NativeIntent from "./app/+native-intent";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
 import SignInRoute from "./app/sign-in";
@@ -38,6 +39,24 @@ beforeAll(async () => {
 });
 
 const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
+
+type UrlListener = (event: { url: string }) => void;
+const urlListeners = new Set<UrlListener>();
+
+beforeAll(() => {
+  // expo-router's testing library stubs expo-linking's url events, so links are handed to the listener expo-router registers.
+  jest
+    .spyOn(jest.requireMock<typeof import("expo-linking")>("expo-linking"), "addEventListener")
+    .mockImplementation((_type, listener) => {
+      urlListeners.add(listener);
+      return { remove: () => urlListeners.delete(listener) };
+    });
+});
+
+const openLink = (url: string) =>
+  act(async () => {
+    for (const listener of urlListeners) listener({ url });
+  });
 
 const alexSignsIn = makeFakeSignIn("apple", {
   outcomes: [ok({ identityToken: "alex-apple-token", givenName: "Alex" })],
@@ -87,6 +106,7 @@ const renderApp = ({
     record: RecordRoute,
     "your-data": YourDataRoute,
     "important-dates": ImportantDatesRoute,
+    "+native-intent": NativeIntent,
   });
 
 const apiKnowingAlex = () => {
@@ -1036,11 +1056,11 @@ describe("recording a Meeting", () => {
 
   const recordingWithStorageUnreachable = async () => {
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
     await consentedFromHome();
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
     recordingUploader.setReachable(false);
-    return { api, audioRecorder, recordingUploader };
+    return { app, api, audioRecorder, recordingUploader };
   };
 
   it("records with the Agenda and the elapsed time on screen, and uploads on Stop", async () => {
@@ -1322,6 +1342,65 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  const recordingFromHome = async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
+  };
+
+  it.each(["kin://x", "kin://consent", "kin://"])(
+    "stays on the recorder when %s is opened mid-recording, and uploads on Stop",
+    async (link) => {
+      const { app, api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
+
+      await openLink(link);
+
+      expect(app.getPathname()).toBe("/record");
+      expect(audioRecorder.isRecording()).toBe(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+      expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+      const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+      expect(stored?.ok && stored.value.status).toBe("uploaded");
+    },
+  );
+
+  it("keeps a recording held for a retry when a link is opened", async () => {
+    const { app, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByRole("button", { name: "Try the upload again" });
+
+    await openLink("kin://x");
+
+    expect(app.getPathname()).toBe("/record");
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    recordingUploader.setReachable(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  });
+
+  it("follows links again once the recording is uploaded", async () => {
+    const { app } = await recordingFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+
+    await openLink("kin://household");
+
+    expect(app.getPathname()).toBe("/household");
+  });
+
+  it("follows links again once the recorder is left mid-recording", async () => {
+    const { app, audioRecorder } = await recordingFromHome();
+    await act(() => router.back());
+    await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
+
+    await openLink("kin://household");
+
+    expect(app.getPathname()).toBe("/household");
   });
 });
 

@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { fakeAudioUploadRoutes } from "../http/fake-audio-uploads";
@@ -124,5 +124,6 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     importantDates,
     devices,
     extraRoutes: fakeAudioUploadRoutes(audioStore),
+    requestTimeoutMs: UPLOAD_SLOT_LIFETIME_MS,
   };
 };

@@ -18,6 +18,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
+import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
   afterStartChecked,
@@ -206,12 +207,14 @@ export const RecordScreen = () => {
 
   useEffect(() => {
     stageNow.current = stage;
+    outsideLinks.followDuring(stage);
   }, [stage]);
 
   useEffect(() => {
     const leaving = left;
     return () => {
       leaving.current = true;
+      outsideLinks.followAgain();
       releaseOnLeaving(recorder, stageNow.current);
     };
   }, [recorder]);

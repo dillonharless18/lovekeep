@@ -88,6 +88,8 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
   }
 };
 
+export const followsOutsideLinks = (stage: RecorderStage) => leavingTheRecorder(stage) === "nothing-held";
+
 export const afterStartOnceLeft = (
   started: Result<void, RecorderFailure>,
 ): Extract<LeavingTheRecorder, "stop-and-discard" | "nothing-held"> =>

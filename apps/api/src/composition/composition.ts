@@ -6,4 +6,5 @@ export type Composition = ServerDeps & {
   readonly reminders: Reminders;
   readonly dispatchesRemindersInProcess: boolean;
   readonly extraRoutes?: FastifyPluginAsync;
+  readonly requestTimeoutMs?: number;
 };
