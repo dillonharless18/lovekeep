@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { choiceColoursOf } from "./core";
+import { choiceColoursOf } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, radii, spacing, typeScale } from "./tokens";
 

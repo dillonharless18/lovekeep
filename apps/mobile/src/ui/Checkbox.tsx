@@ -1,10 +1,9 @@
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { checkboxColoursOf } from "./core";
+import { checkboxColoursOf } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, borderWidths, opacities, radii, spacing, typeScale } from "./tokens";
+import { MIN_TOUCH_TARGET, borderWidths, opacities, radii, sizes, spacing, typeScale } from "./tokens";
 
-const BOX_SIZE = 24;
-const TICK_LINE_HEIGHT = BOX_SIZE - 2 * borderWidths.thick;
+const TICK_LINE_HEIGHT = sizes.checkbox - 2 * borderWidths.thick;
 
 export const Checkbox = (props: {
   readonly label: string;
@@ -14,7 +13,7 @@ export const Checkbox = (props: {
 }) => {
   const theme = useTheme();
   const box = checkboxColoursOf(theme, props.checked);
-  const boxSize = BOX_SIZE * useWindowDimensions().fontScale;
+  const boxSize = sizes.checkbox * useWindowDimensions().fontScale;
   return (
     <Pressable
       accessibilityRole="checkbox"

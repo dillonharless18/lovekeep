@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, opacities, radii, spacing, typeScale } from "./tokens";
-
-const TILE_MIN_HEIGHT = 96;
+import { MIN_TOUCH_TARGET, opacities, radii, sizes, spacing, typeScale } from "./tokens";
 
 export const Tile = (props: { readonly label: string; readonly icon: ReactNode; readonly onPress: () => void }) => {
   const { colours } = useTheme();
@@ -14,7 +12,7 @@ export const Tile = (props: { readonly label: string; readonly icon: ReactNode; 
       onPress={props.onPress}
       style={({ pressed }) => ({
         flex: 1,
-        minHeight: TILE_MIN_HEIGHT,
+        minHeight: sizes.tileMinHeight,
         backgroundColor: colours.surface,
         borderRadius: radii.tile,
         padding: spacing.lg,
