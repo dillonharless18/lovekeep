@@ -1,4 +1,14 @@
-import { HouseholdId, ImportantDateId, MeetingId, MemberId, ReminderId, TopicId } from "@kin/shared";
+import {
+  ActionItemId,
+  DecisionId,
+  HouseholdId,
+  ImportantDateId,
+  MeetingId,
+  MemberId,
+  MemoryId,
+  ReminderId,
+  TopicId,
+} from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import type { IdGenerator } from "./ports";
 
@@ -9,4 +19,7 @@ export const makeCryptoIdGenerator = (): IdGenerator => ({
   newMeetingId: () => MeetingId.parse(randomUUID()),
   newReminderId: () => ReminderId.parse(randomUUID()),
   newImportantDateId: () => ImportantDateId.parse(randomUUID()),
+  newDecisionId: () => DecisionId.parse(randomUUID()),
+  newActionItemId: () => ActionItemId.parse(randomUUID()),
+  newMemoryId: () => MemoryId.parse(randomUUID()),
 });

@@ -5,12 +5,14 @@ import type { Meetings } from "../meetings/shell";
 import type { Reminders } from "../reminders/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Sessions } from "../sessions/shell";
+import type { Summaries } from "../summaries/shell";
 import type { Topics } from "../topics/shell";
 
 export type DataOwningModules = {
   readonly sessions: Sessions;
   readonly topics: Topics;
   readonly scheduling: Scheduling;
+  readonly summaries: Summaries;
   readonly meetings: Meetings;
   readonly reminders: Reminders;
   readonly importantDates: ImportantDates;
@@ -22,6 +24,7 @@ export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOw
     modules.reminders.householdData,
     modules.topics.householdData,
     modules.scheduling.householdData,
+    modules.summaries.householdData,
     modules.meetings.householdData,
     modules.importantDates.householdData,
     modules.devices.householdData,
