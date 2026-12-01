@@ -16,8 +16,8 @@ import type { RequestFailure } from "../session/core";
 
 export type ListTopicsError = TopicErrors["list"] | RequestFailure;
 export type AddTopicError = TopicErrors["add"] | RequestFailure;
-// not-topic-author needs a second linked Member, which v1 can't create.
-export type EditTopicError = Exclude<TopicErrors["edit"], "not-topic-author"> | RequestFailure;
+type NotPossibleWithOneLinkedMember = "not-topic-author";
+export type EditTopicError = Exclude<TopicErrors["edit"], NotPossibleWithOneLinkedMember> | RequestFailure;
 export type RemoveTopicError = TopicErrors["remove"] | RequestFailure;
 export type ReorderTopicsError = TopicErrors["reorder"] | RequestFailure;
 export type TopicCallError =

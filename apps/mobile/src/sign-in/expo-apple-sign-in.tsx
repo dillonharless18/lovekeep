@@ -11,8 +11,7 @@ const isCancellation = (error: unknown) =>
   "code" in error &&
   error.code === "ERR_REQUEST_CANCELED";
 
-// Apple's Human Interface Guidelines ask for the white button on dark backgrounds.
-const buttonStyles = {
+const buttonStyleOnBackground = {
   light: AppleAuthentication.AppleAuthenticationButtonStyle.BLACK,
   dark: AppleAuthentication.AppleAuthenticationButtonStyle.WHITE,
 } as const satisfies Record<ThemeScheme, AppleAuthentication.AppleAuthenticationButtonStyle>;
@@ -41,7 +40,7 @@ export const expoAppleSignIn: ProviderSignIn = {
     return (
       <AppleAuthentication.AppleAuthenticationButton
         buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-        buttonStyle={buttonStyles[scheme]}
+        buttonStyle={buttonStyleOnBackground[scheme]}
         cornerRadius={providerButtonSize.height / 2}
         style={providerButtonSize}
         onPress={onPress}

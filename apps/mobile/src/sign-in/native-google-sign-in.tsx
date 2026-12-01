@@ -11,8 +11,6 @@ import type { ThemeScheme } from "../ui/tokens";
 import type { ProviderSignIn } from "./ports";
 import { providerButtonSize } from "./provider-button";
 
-// ID tokens carry this client ID as their audience, so the API's
-// GOOGLE_AUDIENCES must list it.
 export type GoogleClient = {
   readonly iosClientId: string;
 };
@@ -22,8 +20,6 @@ const buttonColours = {
   dark: GoogleSigninButton.Color.Light,
 } as const satisfies Record<ThemeScheme, string>;
 
-// Importing this file in Expo Go throws, because Expo Go doesn't include
-// Google's native module.
 export const makeNativeGoogleSignIn = (client: GoogleClient): ProviderSignIn => {
   GoogleSignin.configure({ iosClientId: client.iosClientId });
 

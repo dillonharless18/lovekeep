@@ -41,7 +41,6 @@ const channelAt = (hex: string, start: number) => channelLuminance(parseInt(hex.
 const relativeLuminance = (hex: string) =>
   0.2126 * channelAt(hex, 1) + 0.7152 * channelAt(hex, 3) + 0.0722 * channelAt(hex, 5);
 
-// WCAG 2.1 contrast ratio: https://www.w3.org/TR/WCAG21/#dfn-contrast-ratio
 export const contrastRatio = (foreground: string, background: string): number => {
   const [first, second] = [relativeLuminance(foreground), relativeLuminance(background)];
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
@@ -55,9 +54,8 @@ export const contrastShortfalls = <Token extends string>(
     .map((pair) => ({ ...pair, ratio: contrastRatio(colours[pair.foreground], colours[pair.background]) }))
     .filter(({ ratio, minimum }) => ratio < minimum);
 
-// WCAG 2.1 AA: 4.5:1 for text (1.4.3), 3:1 for control boundaries and graphics (1.4.11).
-const TEXT = 4.5;
-const NON_TEXT = 3;
+const WCAG_AA_TEXT_CONTRAST = 4.5;
+const WCAG_AA_NON_TEXT_CONTRAST = 3;
 
 const SURFACES: readonly ColourToken[] = ["ground", "surface", "fill", "highlight", "dangerTint"];
 const TEXT_ON_SURFACES: readonly ThemeToken[] = ["ink", "muted", "danger"];
@@ -71,11 +69,11 @@ const CONTROLS_ON_SURFACES: readonly ThemeToken[] = [
 const onEverySurface = (foregrounds: readonly ThemeToken[], minimum: number) =>
   foregrounds.flatMap((foreground) => SURFACES.map((background) => ({ foreground, background, minimum })));
 
-const textOn = (foreground: ThemeToken, background: ThemeToken) => ({ foreground, background, minimum: TEXT });
+const textOn = (foreground: ThemeToken, background: ThemeToken) => ({ foreground, background, minimum: WCAG_AA_TEXT_CONTRAST });
 
 export const CONTRAST_PAIRS: readonly ContrastPair<ThemeToken>[] = [
-  ...onEverySurface(TEXT_ON_SURFACES, TEXT),
-  ...onEverySurface(CONTROLS_ON_SURFACES, NON_TEXT),
+  ...onEverySurface(TEXT_ON_SURFACES, WCAG_AA_TEXT_CONTRAST),
+  ...onEverySurface(CONTROLS_ON_SURFACES, WCAG_AA_NON_TEXT_CONTRAST),
   textOn("onPrimary", "primary"),
   textOn("onDestructive", "destructive"),
   textOn("onHighlight", "highlight"),

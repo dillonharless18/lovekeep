@@ -61,7 +61,6 @@ export const offsetMinutesAt = (timeZone: TimeZone, instant: Date): number => {
   }
   const name = format.formatToParts(instant).find(({ type }) => type === "timeZoneName")?.value;
   const match = name?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
-  // Intl writes UTC itself as a bare "GMT".
   if (!match) return 0;
   const minutes = Number(match[2]) * 60 + Number(match[3]);
   return match[1] === "-" ? -minutes : minutes;

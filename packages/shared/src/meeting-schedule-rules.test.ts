@@ -9,6 +9,7 @@ import {
   MAX_DAYS_AHEAD,
   MAX_OCCURRENCE_CHANGES,
   nextMeeting,
+  offsetMinutesAt,
   setRecurrence,
   upcomingMeetings,
   type MeetingRecurrence,
@@ -215,6 +216,16 @@ describe("setRecurrence and upcomingMeetings", () => {
 
     expect(datesOf(recurrence, new Date("2026-11-25T00:30:00Z"))[0]).toBe("2026-11-24");
     expect(datesOf(recurrence, new Date("2026-11-25T01:00:00Z"))[0]).toBe("2026-12-08");
+  });
+});
+
+describe("offsetMinutesAt", () => {
+  it.each([
+    ["New York in winter", newYork, "2026-12-01T12:00:00Z", -300],
+    ["Kolkata, half an hour past the hour", "Asia/Kolkata", "2026-12-01T12:00:00Z", 330],
+    ["UTC, which Intl names a bare GMT", "UTC", "2026-12-01T12:00:00Z", 0],
+  ])("reads %s", (_, timeZone, instant, minutes) => {
+    expect(offsetMinutesAt(timeZone as TimeZone, new Date(instant))).toBe(minutes);
   });
 });
 

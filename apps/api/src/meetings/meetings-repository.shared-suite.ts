@@ -1,12 +1,12 @@
 import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Consent, Meeting } from "./core";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { recordingVersion as audioVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
-// Postgres needs both Households to exist before their Meetings.
-export const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
-export const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+const alexAndSamsId = alexAndSam.id;
+const jordanAndRileysId = jordanAndRiley.id;
 
 const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeting => ({
   id: MeetingId.parse(id),

@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok, type Result } from "@kin/shared";
 import { afterProcessing, awaitsProcessing, isProcessing, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
@@ -16,15 +16,16 @@ export const makeFakeMeetingsRepository = () => {
     meetings = meetings.map((candidate) => (candidate === stored ? changed : candidate));
   };
 
+  const addAtomically = (meeting: Meeting): Result<void, "meeting-in-progress"> => {
+    if (inProgressFor(meeting.householdId)) return err("meeting-in-progress");
+    meetings = [...meetings, meeting];
+    return ok(undefined);
+  };
+
   const repository: MeetingsRepository = {
     inProgressFor: async (householdId) => inProgressFor(householdId),
     latestFor: async (householdId) => allFor(householdId).at(-1),
-    // No await between the check and the add: atomic, like Postgres's unique index.
-    add: async (meeting) => {
-      if (inProgressFor(meeting.householdId)) return err("meeting-in-progress");
-      meetings = [...meetings, meeting];
-      return ok(undefined);
-    },
+    add: async (meeting) => addAtomically(meeting),
     find: async (householdId, meetingId) => storedMeeting(householdId, meetingId),
     addConsent: async (householdId, meetingId, consent) => {
       const meeting = storedMeeting(householdId, meetingId);
