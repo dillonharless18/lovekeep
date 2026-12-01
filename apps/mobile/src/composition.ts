@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
-import { apiUrlFrom, canLoadNativeGoogleSignIn, canLoadPushRegistration, timeZoneFrom } from "./platform/core";
+import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./platform/core";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
 import type { PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
@@ -19,12 +19,12 @@ import { unavailableSignIn } from "./sign-in/unavailable-sign-in";
 const platform = { os: Platform.OS, inExpoGo: isRunningInExpoGo() };
 const apiUrl = apiUrlFrom(process.env.EXPO_PUBLIC_API_URL, Constants.expoConfig?.hostUri);
 
-const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const nativeGoogleSignIn = (): ProviderSignIn => {
-  if (!canLoadNativeGoogleSignIn(googleIosClientId, platform)) return unavailableSignIn;
+  const iosClientId = nativeGoogleSignInClientId(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, platform);
+  if (!iosClientId) return unavailableSignIn;
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only outside Expo Go
   const { makeNativeGoogleSignIn } = require("./sign-in/native-google-sign-in") as typeof import("./sign-in/native-google-sign-in");
-  return makeNativeGoogleSignIn({ iosClientId: googleIosClientId });
+  return makeNativeGoogleSignIn({ iosClientId });
 };
 
 const pushRegistration = (): PushRegistration => {

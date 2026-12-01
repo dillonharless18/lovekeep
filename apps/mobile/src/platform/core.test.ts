@@ -1,4 +1,4 @@
-import { apiUrlFrom, canLoadNativeGoogleSignIn, canLoadPushRegistration, timeZoneFrom } from "./core";
+import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./core";
 
 describe("apiUrlFrom", () => {
   it("uses the configured API URL when there is one", () => {
@@ -14,11 +14,11 @@ describe("apiUrlFrom", () => {
   });
 });
 
-describe("canLoadNativeGoogleSignIn", () => {
+describe("nativeGoogleSignInClientId", () => {
   const iosApp = { os: "ios", inExpoGo: false };
 
-  it("loads Google's native module only on iOS, outside Expo Go, with an iOS client id", () => {
-    expect(canLoadNativeGoogleSignIn("client-id", iosApp)).toBe(true);
+  it("gives the iOS client id, so Google's native module loads, only on iOS outside Expo Go", () => {
+    expect(nativeGoogleSignInClientId("client-id", iosApp)).toBe("client-id");
   });
 
   it.each([
@@ -26,8 +26,8 @@ describe("canLoadNativeGoogleSignIn", () => {
     ["an empty client id", "", iosApp],
     ["Android", "client-id", { os: "android", inExpoGo: false }],
     ["Expo Go, which lacks Google's native module", "client-id", { os: "ios", inExpoGo: true }],
-  ])("doesn't with %s", (_, clientId, platform) => {
-    expect(canLoadNativeGoogleSignIn(clientId, platform)).toBe(false);
+  ])("gives none with %s", (_, clientId, platform) => {
+    expect(nativeGoogleSignInClientId(clientId, platform)).toBeUndefined();
   });
 });
 
@@ -37,10 +37,10 @@ describe("canLoadPushRegistration", () => {
   });
 
   it.each([
-    { os: "android", inExpoGo: false },
-    { os: "ios", inExpoGo: true },
-    { os: "ios", inExpoGo: false },
-  ])("can on $os when Expo Go is $inExpoGo", (platform) => {
+    ["Android outside Expo Go", { os: "android", inExpoGo: false }],
+    ["iOS in Expo Go", { os: "ios", inExpoGo: true }],
+    ["iOS outside Expo Go", { os: "ios", inExpoGo: false }],
+  ])("can on %s", (_, platform) => {
     expect(canLoadPushRegistration(platform)).toBe(true);
   });
 });

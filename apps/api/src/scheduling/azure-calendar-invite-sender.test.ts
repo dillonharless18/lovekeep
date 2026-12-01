@@ -207,7 +207,7 @@ describe("Azure calendar invite sender", () => {
       (operation: string) => [accepted(operation), { status: 200, body: { id: operation, status: "Failed" } }],
       "operation-failed",
     ],
-  ])("is not-sent, logging what it can name, when the email service %s", async (_, replies, logged) => {
+  ])("is not-sent when the email service %s, logging what it can name: the console spy is read since the log line is its only report", async (_, replies, logged) => {
     const service = makeStandInEmailService(replies);
 
     expect(await senderOver(service.httpClient).send(invite)).toEqual({ ok: false, error: "not-sent" });

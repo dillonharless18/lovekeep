@@ -11,11 +11,11 @@ export type DispatchOptions = {
   readonly scheduleBeforeEachDispatch?: readonly SchedulingPass[];
 };
 
-const carryingOnAfter = async (work: () => Promise<void>, failure: (errorName: string) => string) => {
+const carryingOnAfter = async (work: () => Promise<void>, failureLine: (errorName: string) => string) => {
   try {
     await work();
   } catch (error) {
-    console.error(failure(errorNameOf(error)));
+    console.error(failureLine(errorNameOf(error)));
   }
 };
 

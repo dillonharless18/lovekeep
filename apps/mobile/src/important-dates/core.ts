@@ -79,15 +79,15 @@ export const importantDateFrom = (
   const title = form.title.trim();
   const titleProblem = titleProblemOf(title);
   if (titleProblem) return err(titleProblem);
-  const year = yearOf(form);
-  if (!year.ok) return year;
+  const checkedYear = yearOf(form);
+  if (!checkedYear.ok) return checkedYear;
 
   const parsed = NewImportantDate.safeParse({
     kind: form.kind,
     title,
     month: form.month,
     day: wholeNumberIn(form.day.trim()),
-    ...(year.value === undefined ? {} : { year: year.value }),
+    ...(checkedYear.value === undefined ? {} : { year: checkedYear.value }),
     leadTimeDays: form.leadTimeDays,
   });
   return parsed.success ? ok(parsed.data) : err("importantDates.dayInvalid");

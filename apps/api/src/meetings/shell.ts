@@ -118,7 +118,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     throw new Error("A Meeting was uploaded, then wasn't");
   };
 
-  const keepUpload = async (meeting: Meeting, member: MemberId, audioVersion: string) => {
+  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, audioVersion: string) => {
     const kept = await audioStore.keep(audioOf(meeting), audioVersion);
     const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
     if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, kept);
@@ -206,7 +206,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         await audioStore.delete(audioOf(meeting));
         return err("audio-too-large");
       }
-      return keepUpload(meeting, member, confirmation.audioVersion);
+      return keepAndMarkUploaded(meeting, member, confirmation.audioVersion);
     },
 
     householdData: {

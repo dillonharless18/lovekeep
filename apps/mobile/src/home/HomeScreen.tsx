@@ -104,7 +104,7 @@ export const HomeScreen = () => {
         >
           <Text style={ui.buttonLabel}>{t("home.startMeeting")}</Text>
         </Pressable>
-        {start && <MeetingStartNotice start={start} />}
+        {start && <MeetingStartNotice key={start.kind} start={start} />}
         <TopicInbox you={you.id} />
         <View style={styles.links}>
           {HOME_LINKS.map(({ href, label }) => (

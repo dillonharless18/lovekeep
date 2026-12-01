@@ -39,10 +39,10 @@ export const composeWithFakes = (options: { readonly audioUploadOrigin: string }
     subject: "dev-google-user",
   });
 
-  const unguessableFromTheLocalNetwork = makeCryptoTokenGenerator();
+  const tokensUnguessableOnTheLocalNetwork = makeCryptoTokenGenerator();
   const sessions = makeSessions({
     identityVerifier,
-    tokenGenerator: unguessableFromTheLocalNetwork,
+    tokenGenerator: tokensUnguessableOnTheLocalNetwork,
     sessionsRepository: makeFakeSessionsRepository(),
   });
   const householdsRepository = makeFakeHouseholdsRepository();
