@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
+import { initI18n } from "../i18n";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -11,6 +12,10 @@ import { Heading, Text } from "./Text";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
 
 const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   render(<ThemeProvider scheme={scheme}>{element}</ThemeProvider>);
@@ -53,6 +58,13 @@ describe("Button", () => {
     await render(<Button icon={<NativeText>×</NativeText>} accessibilityLabel="Close" onPress={() => {}} />);
 
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  });
+
+  // WCAG 2.1 SC 2.5.3 Label in Name: the spoken name must contain the visible label, best at its start.
+  it("starts a labelled button's spoken name with its visible label, then its context", async () => {
+    await render(<Button label="Up" context="“Daycare costs”" onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Up “Daycare costs”" })).toHaveTextContent("Up");
   });
 
   it.each(["primary", "secondary", "destructive"] as const)("gives a %s button a full-size touch target", async (variant) => {
@@ -181,6 +193,24 @@ describe("ListRow", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("by Friday")).toBeOnTheScreen();
+  });
+
+  it("holds its actions under its content", async () => {
+    const { presses, record } = pressLog();
+    await render(
+      <ListRow title="Plan a weekend away" actions={<Button label="Edit" onPress={record("edit")} />} />,
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit" }));
+
+    expect(presses).toEqual(["edit"]);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it.each(["light", "dark"] as const)("sits on the %s theme's highlight when it marks a date", async (scheme) => {
+    await renderIn(scheme, <ListRow title="Mum's birthday" tone="highlight" />);
+
+    expect(backgroundsAround(screen.getByText("Mum's birthday"))).toContain(themes[scheme].colours.highlight);
   });
 });
 

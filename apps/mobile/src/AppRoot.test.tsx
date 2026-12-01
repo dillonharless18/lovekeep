@@ -1426,6 +1426,16 @@ describe("the Agenda preview", () => {
     expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
   });
 
+  it("marks each Topic with the initial of the Member who added it", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+    await renderApp({ api, sessionStore });
+
+    await openAgenda();
+
+    expect(await screen.findByRole("image", { name: "Alex" })).toHaveTextContent("A");
+  });
+
   it("leaves a Private Topic added in the inbox off the preview until the Meeting starts", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -1521,6 +1531,15 @@ describe("the Topic Inbox", () => {
     }
     return device;
   };
+
+  it("marks each Topic with the initial of the Member who added it", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Plan a weekend away");
+    await renderApp({ api, sessionStore });
+
+    await screen.findByText("Plan a weekend away");
+
+    expect(screen.getByRole("image", { name: "Alex" })).toHaveTextContent("A");
+  });
 
   it("quick-adds a Topic from home, then clears the field for the next", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
@@ -1654,11 +1673,11 @@ describe("the Topic Inbox", () => {
     );
     await renderApp({ api, sessionStore });
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Move “Swim lessons” up" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Up “Swim lessons”" }));
     await waitFor(() =>
       expect(topicsOnScreen()).toEqual(["Plan a weekend away", "Swim lessons", "Daycare costs"]),
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Move “Plan a weekend away” down" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Down “Plan a weekend away”" }));
 
     await waitFor(() =>
       expect(topicsOnScreen()).toEqual(["Swim lessons", "Plan a weekend away", "Daycare costs"]),
@@ -1668,8 +1687,8 @@ describe("the Topic Inbox", () => {
       "Plan a weekend away",
       "Daycare costs",
     ]);
-    expect(screen.queryByRole("button", { name: "Move “Swim lessons” up" })).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Move “Daycare costs” down" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Up “Swim lessons”" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Down “Daycare costs”" })).not.toBeOnTheScreen();
   });
 
   it("is told when the inbox is full", async () => {

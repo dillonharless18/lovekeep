@@ -1,4 +1,4 @@
-import { MAX_TOPIC_LENGTH, MemberId, TopicId, type TopicView } from "@kin/shared";
+import { HouseholdId, MAX_TOPIC_LENGTH, MemberId, TimeZone, TopicId, type HouseholdView, type TopicView } from "@kin/shared";
 import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
@@ -6,6 +6,7 @@ import {
   topicFrom,
   orderAfterMoving,
   topicChangesFrom,
+  topicAuthor,
 } from "./core";
 
 const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -107,5 +108,28 @@ describe("afterTopicCallFailed", () => {
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("after %s", (error, decision) => {
     expect(afterTopicCallFailed(error)).toEqual(decision);
+  });
+});
+
+describe("topicAuthor", () => {
+  const household: HouseholdView = {
+    id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
+    language: "en",
+    timeZone: TimeZone.parse("Europe/London"),
+    members: [
+      { id: alex, name: "Alex", linked: true, you: true },
+      { id: sam, name: "Sam", linked: false, you: false },
+    ],
+  };
+
+  it("finds the Member who added the Topic", () => {
+    expect(topicAuthor(household, { ...weekend, author: sam })?.name).toBe("Sam");
+    expect(topicAuthor(household, weekend)?.name).toBe("Alex");
+  });
+
+  it("gives no author for a Member outside the Household", () => {
+    const stranger = MemberId.parse("7c3f4e5d-6071-4c8d-8e9f-1a2b3c4d5e6f");
+
+    expect(topicAuthor(household, { ...weekend, author: stranger })).toBeUndefined();
   });
 });

@@ -6,6 +6,7 @@ export const translations = {
     common: {
       unreachable: "We couldn't reach Kin. Please try again.",
       retry: "Try again",
+      labelWithContext: "{{label}} {{context}}",
     },
     onboarding: {
       title: "Kin",
@@ -138,14 +139,11 @@ export const translations = {
         "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",
       private: "Private",
       editTopic: "Edit topic",
+      actionContext: "“{{topic}}”",
       edit: "Edit",
-      editLabel: "Edit “{{topic}}”",
       remove: "Remove",
-      removeLabel: "Remove “{{topic}}”",
       moveUp: "Up",
-      moveUpLabel: "Move “{{topic}}” up",
       moveDown: "Down",
-      moveDownLabel: "Move “{{topic}}” down",
       save: "Save",
       cancel: "Cancel",
       textRequired: "Type something to talk about first.",

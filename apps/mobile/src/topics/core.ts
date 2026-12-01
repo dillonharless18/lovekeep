@@ -3,7 +3,9 @@ import {
   NewTopic,
   ok,
   TopicChanges,
+  type HouseholdView,
   type MemberId,
+  type MemberView,
   type Result,
   type TopicErrors,
   type TopicId,
@@ -56,6 +58,9 @@ export const topicChangesFrom = (
 };
 
 export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;
+
+export const topicAuthor = (household: HouseholdView, topic: TopicView): MemberView | undefined =>
+  household.members.find(({ id }) => id === topic.author);
 
 export const orderAfterMoving = (
   topics: readonly TopicView[],
