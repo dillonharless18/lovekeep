@@ -1,10 +1,10 @@
+import type { MeterBars } from "../ui/core";
+
 export const LEVEL_METER_BARS = 8;
 
 export const METER_SAMPLE_MILLISECONDS = 150;
 
 const METER_FLOOR_DECIBELS = -60;
-
-export type MeterBars = readonly number[];
 
 export const levelFraction = (decibels: number): number =>
   Math.min(1, Math.max(0, (decibels - METER_FLOOR_DECIBELS) / -METER_FLOOR_DECIBELS));

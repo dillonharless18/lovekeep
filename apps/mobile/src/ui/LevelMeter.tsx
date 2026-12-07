@@ -1,9 +1,10 @@
 import { View } from "react-native";
 import { meterColourOf } from "./colourRoles";
+import type { MeterBars } from "./core";
 import { useTheme } from "./ThemeProvider";
 import { radii, sizes, spacing, type MemberColour } from "./tokens";
 
-export const LevelMeter = (props: { readonly bars: readonly number[]; readonly colour: MemberColour | undefined }) => {
+export const LevelMeter = (props: { readonly bars: MeterBars; readonly colour: MemberColour | undefined }) => {
   const barColour = meterColourOf(useTheme(), props.colour);
   if (props.bars.length === 0) return null;
   return (

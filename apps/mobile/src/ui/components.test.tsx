@@ -8,7 +8,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
 import { LevelMeter } from "./LevelMeter";
-import { Centred, ListRow, Stack, Tile } from "./Rows";
+import { CentredStage, ListRow, Stack, Tile } from "./Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
@@ -365,13 +365,14 @@ describe("ScrollAnchor", () => {
 
 describe("LevelMeter", () => {
   const meter = () => screen.queryByTestId("level-meter", { includeHiddenElements: true });
-  const barHeights = () =>
-    (meter()?.children ?? []).map((bar) => (typeof bar === "string" ? bar : StyleSheet.flatten(bar.props.style).height));
 
   it("draws one bar per level, from a floor for silence up to its full height", async () => {
     await render(<LevelMeter bars={[0, 1]} colour="teal" />);
 
-    expect(barHeights()).toEqual([sizes.levelMeter.barMinHeight, sizes.levelMeter.height]);
+    const bars = meter()?.children ?? [];
+    expect(bars).toHaveLength(2);
+    expect(bars[0]).toHaveStyle({ height: sizes.levelMeter.barMinHeight });
+    expect(bars[1]).toHaveStyle({ height: sizes.levelMeter.height });
   });
 
   it("draws nothing until there's a level", async () => {
@@ -387,12 +388,12 @@ describe("LevelMeter", () => {
   });
 });
 
-describe("Centred", () => {
+describe("CentredStage", () => {
   it("centres what it holds", async () => {
     await render(
-      <Centred>
+      <CentredStage>
         <NativeText>Recording</NativeText>
-      </Centred>,
+      </CentredStage>,
     );
 
     expect(screen.getByText("Recording").parent).toHaveStyle({ alignItems: "center" });

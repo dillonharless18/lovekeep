@@ -9,8 +9,9 @@ import { useDeps } from "../deps";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
+import type { MeterBars } from "../ui/core";
 import { LevelMeter } from "../ui/LevelMeter";
-import { Centred } from "../ui/Rows";
+import { CentredStage } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
@@ -25,7 +26,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
-import { METER_SAMPLE_MILLISECONDS, meterAfter, type MeterBars } from "./level-meter";
+import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
@@ -103,11 +104,11 @@ const RecorderState = ({
   readonly meter: ReactNode;
   readonly children: ReactNode;
 }) => (
-  <Centred>
+  <CentredStage>
     {meter}
     <Chip label={label} align="center" />
     {children}
-  </Centred>
+  </CentredStage>
 );
 
 const AgendaWhileRecording = () => {

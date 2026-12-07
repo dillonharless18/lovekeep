@@ -6,6 +6,8 @@ export const memberColourOf = (household: HouseholdView, memberId: MemberId): Me
   return position === -1 ? undefined : MEMBER_COLOURS[position % MEMBER_COLOURS.length];
 };
 
+export type MeterBars = readonly number[];
+
 export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? "").toLocaleUpperCase();
 
 export type SystemAppearance = "light" | "dark" | "unspecified" | null | undefined;
