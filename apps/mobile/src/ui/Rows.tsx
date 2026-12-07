@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { pressableOpacityOf } from "./core";
+import { Chip } from "./Surfaces";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, radii, sizes, spacing, typeScale } from "./tokens";
 
@@ -62,6 +63,7 @@ export const ListRow = (
     readonly title: string;
     readonly titleTestID?: string;
     readonly detail?: string;
+    readonly status?: { readonly text: string; readonly flagged?: boolean };
     readonly leading?: ReactNode;
     readonly trailing?: ReactNode;
     readonly tone?: "surface" | "highlight";
@@ -85,6 +87,12 @@ export const ListRow = (
           {props.title}
         </Text>
         {props.detail && <Text style={[typeScale.small, { color: colours.muted }]}>{props.detail}</Text>}
+        {props.status &&
+          (props.status.flagged ? (
+            <Chip label={props.status.text} />
+          ) : (
+            <Text style={[typeScale.small, { color: colours.muted }]}>{props.status.text}</Text>
+          ))}
       </View>
       {props.trailing}
     </View>

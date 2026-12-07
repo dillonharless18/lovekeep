@@ -245,6 +245,18 @@ describe("ListRow", () => {
 
     expect(backgroundsAround(screen.getByText("Mum's birthday"))).toContain(themes[scheme].colours.highlight);
   });
+
+  it.each(["light", "dark"] as const)("writes a status in muted text in the %s theme", async (scheme) => {
+    await renderIn(scheme, <ListRow title="Mum" status={{ text: "A reminder on the day" }} />);
+
+    expect(screen.getByText("A reminder on the day")).toHaveStyle({ color: themes[scheme].colours.muted });
+  });
+
+  it.each(["light", "dark"] as const)("marks a flagged status in words on a chip in the %s theme", async (scheme) => {
+    await renderIn(scheme, <ListRow title="Moved in" status={{ text: "Passed", flagged: true }} />);
+
+    expect(backgroundsAround(screen.getByText("Passed"))[0]).toBe(themes[scheme].colours.fill);
+  });
 });
 
 describe("TextField", () => {

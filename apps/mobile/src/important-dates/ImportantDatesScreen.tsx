@@ -17,7 +17,7 @@ import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
 import { ListRow, Row } from "../ui/Rows";
-import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
@@ -155,32 +155,24 @@ const DateRow = (props: {
       title={importantDate.title}
       titleTestID="important-date-title"
       detail={whenItFalls(importantDate, props.language, t)}
+      status={{ text: status.text, flagged: status.kind === "passed" }}
       actions={
-        <>
-          {status.kind === "passed" ? (
-            <Chip label={status.text} />
-          ) : (
-            <Text variant="small" tone="muted">
-              {status.text}
-            </Text>
-          )}
-          <Row wrap>
-            <Button
-              variant="secondary"
-              label={t("importantDates.edit")}
-              context={context}
-              disabled={props.busy}
-              onPress={props.onEdit}
-            />
-            <Button
-              variant="secondary"
-              label={t("importantDates.remove")}
-              context={context}
-              disabled={props.busy}
-              onPress={props.onRemove}
-            />
-          </Row>
-        </>
+        <Row wrap>
+          <Button
+            variant="secondary"
+            label={t("importantDates.edit")}
+            context={context}
+            disabled={props.busy}
+            onPress={props.onEdit}
+          />
+          <Button
+            variant="secondary"
+            label={t("importantDates.remove")}
+            context={context}
+            disabled={props.busy}
+            onPress={props.onRemove}
+          />
+        </Row>
       }
     />
   );
