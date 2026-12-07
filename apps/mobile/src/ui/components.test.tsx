@@ -124,6 +124,17 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
     expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
   });
 
+  it("lays a danger card on the danger tint", async () => {
+    await renderIn(
+      scheme,
+      <Card tone="dangerTint">
+        <Text>Delete everything?</Text>
+      </Card>,
+    );
+
+    expect(backgroundsAround(screen.getByText("Delete everything?"))).toEqual([colours.dangerTint]);
+  });
+
   it("keeps a screen's footer on the ground, outside the scrolling content", async () => {
     await renderIn(
       scheme,

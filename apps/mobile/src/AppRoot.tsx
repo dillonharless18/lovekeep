@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DepsProvider, type Deps } from "./deps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
-import { ui } from "./ui/styles";
+import { Button } from "./ui/Button";
+import { Notice, Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
 
 export type { Deps };
@@ -22,12 +22,10 @@ const Screens = () => {
   if (state.status === "loading") return null;
   if (state.status === "unreachable") {
     return (
-      <View style={styles.centered}>
-        <Text style={styles.message}>{t("common.unreachable")}</Text>
-        <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-          <Text style={ui.buttonLabel}>{t("common.retry")}</Text>
-        </Pressable>
-      </View>
+      <Screen>
+        <Notice tone="error" message={t("common.unreachable")} />
+        <Button label={t("common.retry")} onPress={retry} />
+      </Screen>
     );
   }
 
@@ -65,9 +63,3 @@ export const AppRoot = ({ deps }: { deps: Deps }) => (
     </ThemeProvider>
   </DepsProvider>
 );
-
-const styles = StyleSheet.create({
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 },
-  message: { fontSize: 17, textAlign: "center" },
-  retry: { ...ui.button, paddingHorizontal: 20 },
-});

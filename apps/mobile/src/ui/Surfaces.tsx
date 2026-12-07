@@ -33,7 +33,7 @@ export const ScrollAnchor = (props: { readonly children: ReactNode; readonly onP
   <View onLayout={({ nativeEvent }) => props.onPlaced(nativeEvent.layout.y)}>{props.children}</View>
 );
 
-type CardTone = "surface" | "fill" | "highlight";
+type CardTone = "surface" | "fill" | "highlight" | "dangerTint";
 
 const CARD_SHAPES = {
   card: { borderRadius: radii.card, padding: spacing.xl },
