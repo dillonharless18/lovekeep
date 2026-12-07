@@ -23,6 +23,10 @@ describe("app.config", () => {
     ]);
   });
 
+  it("follows the phone's light or dark appearance", () => {
+    expect(configured().userInterfaceStyle).toBe("automatic");
+  });
+
   it("gives iOS the microphone purpose string in every language the catalog has", () => {
     expect(configured().locales).toEqual({
       en: { ios: { NSMicrophoneUsageDescription: translations.en.permissions.microphone } },
