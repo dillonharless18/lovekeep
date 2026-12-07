@@ -226,16 +226,16 @@ export const MeetingScheduleScreen = () => {
 
   const fetchSchedule = useCallback(() => call((api, token) => api.getMeetingSchedule(token)), [call]);
 
-  const show = useCallback((result: ScheduleLoadResult) => {
+  const applyLoadResult = useCallback((result: ScheduleLoadResult) => {
     const screen = screenAfterLoading(result);
     if (screen) setLoaded(screen);
   }, []);
 
   useEffect(() => {
-    fetchSchedule().then(show);
-  }, [fetchSchedule, show]);
+    fetchSchedule().then(applyLoadResult);
+  }, [fetchSchedule, applyLoadResult]);
 
-  const load = async () => show(await fetchSchedule());
+  const load = async () => applyLoadResult(await fetchSchedule());
 
   const change = async (
     request: () => Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>,
