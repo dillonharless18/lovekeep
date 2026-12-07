@@ -51,8 +51,8 @@ export const Row = (props: {
 
 export const Fill = ({ children }: { readonly children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;
 
-export const Stack = ({ children }: { readonly children: ReactNode }) => (
-  <View style={{ gap: spacing.md, alignSelf: "stretch" }}>{children}</View>
+export const Stack = ({ children, gap = "md" }: { readonly children: ReactNode; readonly gap?: "sm" | "md" }) => (
+  <View style={{ gap: spacing[gap], alignSelf: "stretch" }}>{children}</View>
 );
 
 type ListRowUse =

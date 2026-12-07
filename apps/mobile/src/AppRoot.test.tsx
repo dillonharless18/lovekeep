@@ -114,6 +114,23 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
 
+const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
+
+const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
+  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
+  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+  try {
+    await run();
+  } finally {
+    systemScheme.mockRestore();
+  }
+};
+
+const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
+  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
+  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
+};
+
 describe("a new user", () => {
   it("reads onboarding, signs in with Apple, sets up the Household and lands home", async () => {
     const api = apiKnowingAlex();
@@ -743,23 +760,6 @@ describe("signing in with Google", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 });
-
-const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
-
-const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
-  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
-  try {
-    await run();
-  } finally {
-    systemScheme.mockRestore();
-  }
-};
-
-const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
-  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
-  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
-};
 
 describe("the Meeting Schedule", () => {
   const openSchedule = async () => {

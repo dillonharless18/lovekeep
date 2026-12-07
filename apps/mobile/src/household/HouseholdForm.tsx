@@ -1,13 +1,12 @@
 import { Language, MAX_NAME_LENGTH } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
-import { spacing } from "../ui/tokens";
+import { Stack } from "../ui/Rows";
 import type { HouseholdFormProblem, HouseholdFormValues } from "./core";
 
 export const HouseholdForm = (props: {
@@ -58,7 +57,7 @@ export const HouseholdForm = (props: {
       </Card>
 
       {props.showLanguage && (
-        <View style={{ gap: spacing.sm }}>
+        <Stack gap="sm">
           <Text variant="label">{t("household.language")}</Text>
           <Choices>
             {Language.options.map((language) => (
@@ -70,7 +69,7 @@ export const HouseholdForm = (props: {
               />
             ))}
           </Choices>
-        </View>
+        </Stack>
       )}
 
       {problem && <Notice tone="error" message={t(problem, { max: MAX_NAME_LENGTH })} />}

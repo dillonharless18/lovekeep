@@ -1,13 +1,12 @@
 import type { IdentityProvider } from "@kin/shared";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { useDeps } from "../deps";
 import { signInMessage } from "../session/core";
 import { useSession } from "../session/SessionProvider";
 import { Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { spacing } from "../ui/tokens";
+import { Stack } from "../ui/Rows";
 import { providersToOffer } from "./core";
 
 type Message = "signIn.failed" | "common.unreachable";
@@ -43,12 +42,12 @@ export const SignInScreen = () => {
       <Heading>{t("signIn.title")}</Heading>
       <Text tone="muted">{t("signIn.body")}</Text>
       {offer.kind === "offer" && (
-        <View style={{ gap: spacing.md }}>
+        <Stack>
           {offer.providers.map((provider) => {
             const { Button } = signInWith[provider];
             return <Button key={provider} onPress={() => signInWithProvider(provider)} />;
           })}
-        </View>
+        </Stack>
       )}
       {shown && <Notice tone="error" message={t(shown)} />}
     </Screen>
