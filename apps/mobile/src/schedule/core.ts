@@ -91,9 +91,9 @@ export type ScheduleScreen =
   | { readonly kind: "unreachable" }
   | { readonly kind: "loaded"; readonly schedule: MeetingScheduleView | undefined };
 
-export const screenAfterLoading = (
-  result: Result<MeetingScheduleView, LoadMeetingScheduleError>,
-): ScheduleScreen | undefined => {
+export type ScheduleLoadResult = Result<MeetingScheduleView, LoadMeetingScheduleError>;
+
+export const screenAfterLoading = (result: ScheduleLoadResult): ScheduleScreen | undefined => {
   if (result.ok) return { kind: "loaded", schedule: result.value };
   switch (result.error) {
     case "no-meeting-schedule":

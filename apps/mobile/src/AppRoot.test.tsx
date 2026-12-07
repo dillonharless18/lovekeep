@@ -35,7 +35,7 @@ import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { backgroundsAround } from "./ui/backgrounds-around";
-import { themes } from "./ui/tokens";
+import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
 
 beforeAll(async () => {
@@ -744,9 +744,11 @@ describe("signing in with Google", () => {
   });
 });
 
-const inThePhonesDarkTheme = async (run: () => Promise<void>) => {
+const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
+
+const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
   // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
+  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
   try {
     await run();
   } finally {
@@ -754,9 +756,9 @@ const inThePhonesDarkTheme = async (run: () => Promise<void>) => {
   }
 };
 
-const expectInkOnDarkGround = (title: ReturnType<typeof screen.getByRole>) => {
-  expect(title).toHaveStyle({ color: themes.dark.colours.ink });
-  expect(backgroundsAround(title)).toContain(themes.dark.colours.ground);
+const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
+  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
+  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
 };
 
 describe("the Meeting Schedule", () => {
@@ -775,15 +777,15 @@ describe("the Meeting Schedule", () => {
     return device;
   };
 
-  it("follows the phone into the dark theme, listing the Meetings on its surface", () =>
-    inThePhonesDarkTheme(async () => {
+  it.each(SCHEMES)("follows the phone into the %s theme, listing the Meetings on its surface", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
       const { api, sessionStore } = await withSchedule();
       await renderApp({ api, sessionStore });
       await openSchedule();
 
-      expectInkOnDarkGround(await screen.findByRole("header", { name: "Meeting schedule" }));
+      expectInkOnGround(scheme, await screen.findByRole("header", { name: "Meeting schedule" }));
       expect(backgroundsAround(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM"))[0]).toBe(
-        themes.dark.colours.surface,
+        themes[scheme].colours.surface,
       );
     }));
 

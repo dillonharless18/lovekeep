@@ -30,6 +30,7 @@ import {
   settingFrom,
   type ChangeOccurrenceError,
   type ScheduleFormValues,
+  type ScheduleLoadResult,
   type ScheduleMessage,
   type ScheduleScreen,
   type SetMeetingScheduleError,
@@ -225,7 +226,7 @@ export const MeetingScheduleScreen = () => {
 
   const fetchSchedule = useCallback(() => call((api, token) => api.getMeetingSchedule(token)), [call]);
 
-  const show = useCallback((result: Parameters<typeof screenAfterLoading>[0]) => {
+  const show = useCallback((result: ScheduleLoadResult) => {
     const screen = screenAfterLoading(result);
     if (screen) setLoaded(screen);
   }, []);
