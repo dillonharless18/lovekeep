@@ -394,8 +394,10 @@ describe("a partner's data", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
 
     const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
     const { dangerTint, ground } = themes.light.colours;
-    expect(backgroundsAround(alert).slice(0, 3)).toEqual([dangerTint, dangerTint, ground]);
+    const noticeOnDangerCard = [dangerTint, dangerTint, ground];
+    expect(backgroundsAround(alert).slice(0, noticeOnDangerCard.length)).toEqual(noticeOnDangerCard);
   });
 
   it("exports as one file handed to the share sheet", async () => {
