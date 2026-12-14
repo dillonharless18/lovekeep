@@ -33,7 +33,7 @@ const offers = {
   "share-failed": { message: "yourData.shareFailed", next: "retry" },
 } as const satisfies Readonly<Record<YourDataProblem, { message: string; next: NextStep }>>;
 
-const signOutRateLimited = { message: "yourData.signOutRateLimited", next: "retry" } as const;
+const signOutRateLimited = { ...offers["rate-limited"], message: "yourData.signOutRateLimited" } as const;
 
 export type FailureOffer = {
   readonly message: (typeof offers)[YourDataProblem]["message"] | (typeof signOutRateLimited)["message"];
