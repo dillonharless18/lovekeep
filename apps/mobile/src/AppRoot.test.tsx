@@ -1586,15 +1586,17 @@ describe("recording a Meeting", () => {
 });
 
 describe("Home's tiles", () => {
-  it("share a height within a row", async () => {
+  it.each([
+    ["Next meeting's agenda", "To talk about"],
+    ["Meeting schedule", "Important dates"],
+  ])("%s and %s share a height", async (tile, neighbour) => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
-    const wrappingTile = await screen.findByRole("button", { name: "Next meeting's agenda" });
-    const neighbour = screen.getByRole("button", { name: "To talk about" });
+    const row = (await screen.findByRole("button", { name: tile })).parent;
 
-    expect(wrappingTile.parent).toBe(neighbour.parent);
-    expect(wrappingTile.parent).toHaveStyle({ alignItems: "stretch" });
+    expect(row).toBe(screen.getByRole("button", { name: neighbour }).parent);
+    expect(row).toHaveStyle({ alignItems: "stretch" });
   });
 });
 
