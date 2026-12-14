@@ -365,14 +365,22 @@ describe("ScrollAnchor", () => {
 
 describe("LevelMeter", () => {
   const meter = () => screen.queryByTestId("level-meter", { includeHiddenElements: true });
+  const SILENCE = 0;
+  const FULL_LEVEL = 1;
 
   it("draws one bar per level, from a floor for silence up to its full height", async () => {
-    await render(<LevelMeter bars={[0, 1]} colour="teal" />);
+    await render(<LevelMeter bars={[SILENCE, FULL_LEVEL]} colour="teal" />);
 
     const bars = meter()?.children ?? [];
     expect(bars).toHaveLength(2);
     expect(bars[0]).toHaveStyle({ height: sizes.levelMeter.barMinHeight });
     expect(bars[1]).toHaveStyle({ height: sizes.levelMeter.height });
+  });
+
+  it("sets its bars 6 pt apart", async () => {
+    await render(<LevelMeter bars={[SILENCE, FULL_LEVEL]} colour="teal" />);
+
+    expect(meter()).toHaveStyle({ gap: 6 });
   });
 
   it("draws nothing until there's a level", async () => {
