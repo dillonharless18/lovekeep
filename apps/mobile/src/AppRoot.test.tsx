@@ -2055,6 +2055,18 @@ describe("ImportantDates", () => {
     expect(screen.getByText("Passed")).toBeOnTheScreen();
   });
 
+  it.each(SCHEMES)("puts a passed date's status on a chip in the %s theme, and leaves a coming date's as text", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { colours } = themes[scheme];
+      const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+      await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
+      await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
+      await openImportantDates();
+
+      expect(backgroundsAround(await screen.findByText("Passed"))[0]).toBe(colours.fill);
+      expect(backgroundsAround(screen.getByText("Reminders 2 weeks before and on the day"))[0]).toBe(colours.highlight);
+    }));
+
   it("orders the list by the Household's date, not the phone's", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await api.addImportantDate(sessionToken, { kind: "birthday", title: "Sam", month: 11, day: 21, leadTimeDays: 14 });
