@@ -1019,10 +1019,8 @@ describe("Consent", () => {
     await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
   };
 
-  it("follows the phone into the dark theme, its title in ink on the dark ground", async () => {
-    // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-    const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
-    try {
+  it("follows the phone into the dark theme, its title in ink on the dark ground", () =>
+    inThePhonesTheme("dark", async () => {
       const { api, sessionStore } = await signedInDevice({ withHousehold: true });
       await renderApp({ api, sessionStore });
       await startFromHome();
@@ -1030,10 +1028,7 @@ describe("Consent", () => {
       const title = screen.getByRole("header", { name: "Are you both OK recording?" });
       expect(title).toHaveStyle({ color: themes.dark.colours.ink });
       expect(backgroundsAround(title)).toContain(themes.dark.colours.ground);
-    } finally {
-      systemScheme.mockRestore();
-    }
-  });
+    }));
 
   it("names both Members and is recorded only once each of them confirms", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
