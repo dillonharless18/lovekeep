@@ -1,38 +1,15 @@
 import { ok } from "@kin/shared";
 import { renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { makeFakeKinApi } from "../api/fake-kin-api";
-import { makeFakeClock } from "../clock/fake-clock";
 import { DepsProvider } from "../deps";
-import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
-import { makeFakePushRegistration } from "../push/fake-push-registration";
-import { makeFakeAudioRecorder } from "../recording/fake-audio-recorder";
-import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
-import { makeFakeSessionStore } from "../session/fake-session-store";
+import { makeFakeDeps } from "../fake-deps";
 import { SessionProvider } from "../session/SessionProvider";
-import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { useListResource } from "./useListResource";
 
-const recorder = makeFakeAudioRecorder();
+const deps = makeFakeDeps();
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <DepsProvider
-    deps={{
-      api: makeFakeKinApi(),
-      signInWith: {
-        apple: makeFakeSignIn("apple", { available: false }),
-        google: makeFakeSignIn("google", { available: false }),
-      },
-      sessionStore: makeFakeSessionStore(),
-      exportSharer: makeFakeExportSharer(),
-      pushRegistration: makeFakePushRegistration(),
-      deviceTimeZone: () => "UTC",
-      clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
-      recordingLeftovers: recorder,
-      useAudioRecorder: () => recorder,
-      recordingUploader: makeFakeRecordingUploader(() => "refused"),
-    }}
-  >
+  <DepsProvider deps={deps}>
     <SessionProvider>{children}</SessionProvider>
   </DepsProvider>
 );

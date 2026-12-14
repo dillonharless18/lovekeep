@@ -49,6 +49,10 @@ export const Row = (props: {
   </View>
 );
 
+export const TileRow = ({ children }: { readonly children: ReactNode }) => (
+  <View style={{ flexDirection: "row", alignItems: "stretch", gap: spacing.sm }}>{children}</View>
+);
+
 export const Fill = ({ children }: { readonly children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;
 
 export const Stack = ({ children, gap = "md" }: { readonly children: ReactNode; readonly gap?: "sm" | "md" }) => (
