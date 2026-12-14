@@ -20,3 +20,16 @@ export const isExportFileName = (name: string): boolean =>
   name.startsWith(EXPORT_FILE_PREFIX) &&
   name.endsWith(EXPORT_FILE_EXTENSION) &&
   EXPORT_DAY.test(name.slice(EXPORT_FILE_PREFIX.length, -EXPORT_FILE_EXTENSION.length));
+
+export type YourDataAction = "export" | "delete" | "sign-out";
+export type YourDataProblem = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
+
+const problems = {
+  unreachable: "common.unreachable",
+  "signed-out": "yourData.signInAgainToDelete",
+  "rate-limited": "yourData.exportRateLimited",
+  "share-failed": "yourData.shareFailed",
+} as const satisfies Readonly<Record<YourDataProblem, string>>;
+
+export const messageFor = (action: YourDataAction, problem: YourDataProblem) =>
+  action === "sign-out" && problem === "rate-limited" ? "yourData.signOutRateLimited" : problems[problem];

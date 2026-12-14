@@ -5,28 +5,16 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-
-type Failure = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
-type Action = "export" | "delete" | "sign-out";
-
-const problems = {
-  unreachable: "common.unreachable",
-  "signed-out": "yourData.signInAgainToDelete",
-  "rate-limited": "yourData.exportRateLimited",
-  "share-failed": "yourData.shareFailed",
-} as const satisfies Readonly<Record<Failure, string>>;
-
-const messageFor = (action: Action, problem: Failure) =>
-  action === "sign-out" && problem === "rate-limited" ? "yourData.signOutRateLimited" : problems[problem];
+import { type YourDataAction, type YourDataProblem, messageFor } from "./core";
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ readonly action: Action; readonly problem: Failure } | undefined>();
+  const [failed, setFailed] = useState<{ readonly action: YourDataAction; readonly problem: YourDataProblem } | undefined>();
 
-  const run = async (action: Action, call: () => Promise<Result<void, Failure>>) => {
+  const run = async (action: YourDataAction, call: () => Promise<Result<void, YourDataProblem>>) => {
     setBusy(true);
     setFailed(undefined);
     try {
@@ -37,7 +25,7 @@ export const YourDataScreen = () => {
     }
   };
 
-  const problemWith = (action: Action) =>
+  const problemWith = (action: YourDataAction) =>
     failed?.action === action ? (
       <>
         <Notice tone="error" message={t(messageFor(action, failed.problem))} />
