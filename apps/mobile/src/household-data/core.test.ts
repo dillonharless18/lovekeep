@@ -43,10 +43,8 @@ describe("isExportFileName", () => {
 });
 
 describe("failureOffer", () => {
-  it("offers another try when Kin can't be reached", () => {
-    expect(failureOffer("export", "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
-    expect(failureOffer("delete", "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
-    expect(failureOffer("sign-out", "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
+  it.each(["export", "delete", "sign-out"] as const)("offers another try when Kin can't be reached: %s", (action) => {
+    expect(failureOffer(action, "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
   });
 
   it("offers another try, after a wait, when the export was rate limited", () => {
