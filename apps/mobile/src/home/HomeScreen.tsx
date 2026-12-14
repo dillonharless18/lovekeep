@@ -11,7 +11,7 @@ import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
 import { Icon } from "../ui/Icon";
-import { Fill, Row, Tile } from "../ui/Rows";
+import { Fill, Row, Tile, TileRow } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading } from "../ui/Text";
 import {
@@ -132,18 +132,18 @@ export const HomeScreen = () => {
         <Button label={t("home.startMeeting")} disabled={starting} onPress={startMeeting} />
         {start && <MeetingStartNotice key={start.kind} start={start} />}
       </Card>
-      <Row>
+      <TileRow>
         <Tile label={t("home.agenda")} icon={<Icon name="agenda" />} onPress={() => open("/agenda")} />
         <Tile label={t("home.toTalkAbout")} icon={<Icon name="toTalkAbout" />} onPress={showTopicInbox} />
-      </Row>
-      <Row>
+      </TileRow>
+      <TileRow>
         <Tile label={t("home.schedule")} icon={<Icon name="schedule" />} onPress={() => open("/schedule")} />
         <Tile
           label={t("home.importantDates")}
           icon={<Icon name="importantDates" />}
           onPress={() => open("/important-dates")}
         />
-      </Row>
+      </TileRow>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
         <TopicInbox you={you.id} />
       </ScrollAnchor>
