@@ -26,7 +26,8 @@ import SetupRoute from "./app/setup";
 import SignInRoute from "./app/sign-in";
 import ScheduleRoute from "./app/schedule";
 import YourDataRoute from "./app/your-data";
-import { AppRoot, type Deps } from "./AppRoot";
+import { AppRoot } from "./AppRoot";
+import type { Deps } from "./deps";
 import { makeFakeDeps, type FakeDepsOverrides } from "./fake-deps";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { initI18n } from "./i18n";
@@ -1581,6 +1582,19 @@ describe("recording a Meeting", () => {
     await openLink("kin://household");
 
     expect(app.getPathname()).toBe("/household");
+  });
+});
+
+describe("Home's tiles", () => {
+  it("share a height within a row", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    const wrappingTile = await screen.findByRole("button", { name: "Next meeting's agenda" });
+    const neighbour = screen.getByRole("button", { name: "To talk about" });
+
+    expect(wrappingTile.parent).toBe(neighbour.parent);
+    expect(wrappingTile.parent).toHaveStyle({ alignItems: "stretch" });
   });
 });
 

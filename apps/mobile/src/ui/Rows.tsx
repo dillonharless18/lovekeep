@@ -50,7 +50,7 @@ export const Row = (props: {
 );
 
 export const TileRow = ({ children }: { readonly children: ReactNode }) => (
-  <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>{children}</View>
+  <View style={{ flexDirection: "row", alignItems: "stretch", gap: spacing.sm }}>{children}</View>
 );
 
 export const Fill = ({ children }: { readonly children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;

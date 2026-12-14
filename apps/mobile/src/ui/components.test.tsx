@@ -8,7 +8,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
 import { LevelMeter } from "./LevelMeter";
-import { CentredStage, ListRow, Stack, Tile } from "./Rows";
+import { CentredStage, ListRow, Stack, Tile, TileRow } from "./Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
@@ -223,6 +223,19 @@ describe("Tile", () => {
 
     expect(presses).toEqual(["agenda"]);
     expect(screen.queryByText("≡")).toBeNull();
+  });
+});
+
+describe("TileRow", () => {
+  it("stretches its tiles to one height, however far a label wraps", async () => {
+    await render(
+      <TileRow>
+        <Tile label="Agenda" icon={<NativeText>≡</NativeText>} onPress={() => {}} />
+        <Tile label="Next meeting's agenda" icon={<NativeText>≡</NativeText>} onPress={() => {}} />
+      </TileRow>,
+    );
+
+    expect(screen.getByRole("button", { name: "Agenda" }).parent).toHaveStyle({ alignItems: "stretch" });
   });
 });
 
