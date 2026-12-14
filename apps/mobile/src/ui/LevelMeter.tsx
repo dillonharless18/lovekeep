@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { meterColourOf } from "./colourRoles";
 import type { MeterBars } from "./core";
 import { useTheme } from "./ThemeProvider";
-import { radii, sizes, spacing, type MemberColour } from "./tokens";
+import { radii, sizes, type MemberColour } from "./tokens";
 
 export const LevelMeter = (props: { readonly bars: MeterBars; readonly colour: MemberColour | undefined }) => {
   const barColour = meterColourOf(useTheme(), props.colour);
@@ -12,7 +12,7 @@ export const LevelMeter = (props: { readonly bars: MeterBars; readonly colour: M
       testID="level-meter"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ height: sizes.levelMeter.height, flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}
+      style={{ height: sizes.levelMeter.height, flexDirection: "row", alignItems: "flex-end", gap: sizes.levelMeter.gap }}
     >
       {props.bars.map((level, position) => (
         <View

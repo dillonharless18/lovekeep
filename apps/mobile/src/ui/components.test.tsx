@@ -377,6 +377,12 @@ describe("LevelMeter", () => {
     expect(bars[1]).toHaveStyle({ height: sizes.levelMeter.height });
   });
 
+  it("sets its bars 6 pt apart", async () => {
+    await render(<LevelMeter bars={[SILENCE, FULL_LEVEL]} colour="teal" />);
+
+    expect(meter()).toHaveStyle({ gap: 6 });
+  });
+
   it("draws nothing until there's a level", async () => {
     await render(<LevelMeter bars={[]} colour="teal" />);
 
