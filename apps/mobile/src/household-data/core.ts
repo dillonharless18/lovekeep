@@ -31,5 +31,15 @@ const problems = {
   "share-failed": "yourData.shareFailed",
 } as const satisfies Readonly<Record<YourDataProblem, string>>;
 
-export const messageFor = (action: YourDataAction, problem: YourDataProblem) =>
+const messageFor = (action: YourDataAction, problem: YourDataProblem) =>
   action === "sign-out" && problem === "rate-limited" ? "yourData.signOutRateLimited" : problems[problem];
+
+export type FailureOffer = {
+  readonly message: ReturnType<typeof messageFor>;
+  readonly next: "retry" | "sign-in-again";
+};
+
+export const failureOffer = (action: YourDataAction, problem: YourDataProblem): FailureOffer => ({
+  message: messageFor(action, problem),
+  next: problem === "signed-out" ? "sign-in-again" : "retry",
+});

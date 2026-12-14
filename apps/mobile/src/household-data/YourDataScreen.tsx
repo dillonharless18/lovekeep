@@ -5,21 +5,21 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type YourDataAction, type YourDataProblem, messageFor } from "./core";
+import { type FailureOffer, type YourDataAction, type YourDataProblem, failureOffer } from "./core";
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ readonly action: YourDataAction; readonly problem: YourDataProblem } | undefined>();
+  const [failed, setFailed] = useState<{ readonly action: YourDataAction; readonly offer: FailureOffer } | undefined>();
 
   const run = async (action: YourDataAction, call: () => Promise<Result<void, YourDataProblem>>) => {
     setBusy(true);
     setFailed(undefined);
     try {
       const result = await call();
-      if (!result.ok) setFailed({ action, problem: result.error });
+      if (!result.ok) setFailed({ action, offer: failureOffer(action, result.error) });
     } finally {
       setBusy(false);
     }
@@ -28,8 +28,8 @@ export const YourDataScreen = () => {
   const problemWith = (action: YourDataAction) =>
     failed?.action === action ? (
       <>
-        <Notice tone="error" message={t(messageFor(action, failed.problem))} />
-        {failed.problem === "signed-out" ? <Button label={t("yourData.signInAgain")} onPress={signInAgain} /> : null}
+        <Notice tone="error" message={t(failed.offer.message)} />
+        {failed.offer.next === "sign-in-again" ? <Button label={t("yourData.signInAgain")} onPress={signInAgain} /> : null}
       </>
     ) : null;
 
