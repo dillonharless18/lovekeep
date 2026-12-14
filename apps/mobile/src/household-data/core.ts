@@ -20,3 +20,25 @@ export const isExportFileName = (name: string): boolean =>
   name.startsWith(EXPORT_FILE_PREFIX) &&
   name.endsWith(EXPORT_FILE_EXTENSION) &&
   EXPORT_DAY.test(name.slice(EXPORT_FILE_PREFIX.length, -EXPORT_FILE_EXTENSION.length));
+
+export type YourDataAction = "export" | "delete" | "sign-out";
+export type YourDataProblem = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
+
+type NextStep = "retry" | "sign-in-again";
+
+const offers = {
+  unreachable: { message: "common.unreachable", next: "retry" },
+  "signed-out": { message: "yourData.signInAgainToDelete", next: "sign-in-again" },
+  "rate-limited": { message: "yourData.exportRateLimited", next: "retry" },
+  "share-failed": { message: "yourData.shareFailed", next: "retry" },
+} as const satisfies Readonly<Record<YourDataProblem, { message: string; next: NextStep }>>;
+
+const signOutRateLimited = { ...offers["rate-limited"], message: "yourData.signOutRateLimited" } as const;
+
+export type FailureOffer = {
+  readonly message: (typeof offers)[YourDataProblem]["message"] | (typeof signOutRateLimited)["message"];
+  readonly next: NextStep;
+};
+
+export const failureOffer = (action: YourDataAction, problem: YourDataProblem): FailureOffer =>
+  action === "sign-out" && problem === "rate-limited" ? signOutRateLimited : offers[problem];

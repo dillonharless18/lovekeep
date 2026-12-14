@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { exportFileFor, isExportFileName } from "./core";
+import { exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -40,4 +40,29 @@ describe("isExportFileName", () => {
       expect(isExportFileName(name)).toBe(false);
     },
   );
+});
+
+describe("failureOffer", () => {
+  it.each(["export", "delete", "sign-out"] as const)("offers another try when Kin can't be reached: %s", (action) => {
+    expect(failureOffer(action, "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
+  });
+
+  it("offers another try, after a wait, when the export was rate limited", () => {
+    expect(failureOffer("export", "rate-limited")).toEqual({ message: "yourData.exportRateLimited", next: "retry" });
+  });
+
+  it("words a rate-limited sign-out for the phone, not the export", () => {
+    expect(failureOffer("sign-out", "rate-limited")).toEqual({ message: "yourData.signOutRateLimited", next: "retry" });
+  });
+
+  it("offers another try when the phone couldn't share the export", () => {
+    expect(failureOffer("export", "share-failed")).toEqual({ message: "yourData.shareFailed", next: "retry" });
+  });
+
+  it("offers signing in again when Kin has ended the session", () => {
+    expect(failureOffer("delete", "signed-out")).toEqual({
+      message: "yourData.signInAgainToDelete",
+      next: "sign-in-again",
+    });
+  });
 });
