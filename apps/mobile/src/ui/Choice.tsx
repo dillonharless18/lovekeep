@@ -18,6 +18,8 @@ export const Choice = (props: {
       onPress={props.onPress}
       style={{
         minHeight: MIN_TOUCH_TARGET,
+        minWidth: MIN_TOUCH_TARGET,
+        alignItems: "center",
         justifyContent: "center",
         borderRadius: radii.pill,
         borderWidth: borderWidths.thin,
@@ -26,9 +28,7 @@ export const Choice = (props: {
         backgroundColor: background,
       }}
     >
-      <Text style={[typeScale.label, { color: text }]}>
-        {props.label}
-      </Text>
+      <Text style={[typeScale.label, { color: text }]}>{props.label}</Text>
     </Pressable>
   );
 };

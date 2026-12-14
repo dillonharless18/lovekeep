@@ -281,6 +281,12 @@ describe("Checkbox and Choice", () => {
     expect(choice).toBeSelected();
     expect(choice).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
   });
+
+  it("keeps a full-size target for a choice with a one-letter label", async () => {
+    await render(<Choice label="3" selected={false} onPress={() => {}} />);
+
+    expect(screen.getByRole("radio", { name: "3" })).toHaveStyle({ minWidth: MIN_TOUCH_TARGET });
+  });
 });
 
 describe("AvatarGroup", () => {

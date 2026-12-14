@@ -35,7 +35,7 @@ import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { backgroundsAround } from "./ui/backgrounds-around";
-import { themes } from "./ui/tokens";
+import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
 
 beforeAll(async () => {
@@ -744,6 +744,23 @@ describe("signing in with Google", () => {
   });
 });
 
+const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
+
+const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
+  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
+  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+  try {
+    await run();
+  } finally {
+    systemScheme.mockRestore();
+  }
+};
+
+const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
+  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
+  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
+};
+
 describe("the Meeting Schedule", () => {
   const openSchedule = async () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Meeting schedule" }));
@@ -759,6 +776,18 @@ describe("the Meeting Schedule", () => {
     await device.api.setMeetingSchedule(device.sessionToken, everyOtherTuesday);
     return device;
   };
+
+  it.each(SCHEMES)("follows the phone into the %s theme, listing the Meetings on its surface", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { api, sessionStore } = await withSchedule();
+      await renderApp({ api, sessionStore });
+      await openSchedule();
+
+      expectInkOnGround(scheme, await screen.findByRole("header", { name: "Meeting schedule" }));
+      expect(backgroundsAround(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM"))[0]).toBe(
+        themes[scheme].colours.surface,
+      );
+    }));
 
   it("is set to every other Tuesday evening, in the Household's time zone, and lists the Meetings", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
