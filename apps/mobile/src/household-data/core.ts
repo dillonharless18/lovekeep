@@ -24,22 +24,21 @@ export const isExportFileName = (name: string): boolean =>
 export type YourDataAction = "export" | "delete" | "sign-out";
 export type YourDataProblem = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
 
-const problems = {
-  unreachable: "common.unreachable",
-  "signed-out": "yourData.signInAgainToDelete",
-  "rate-limited": "yourData.exportRateLimited",
-  "share-failed": "yourData.shareFailed",
-} as const satisfies Readonly<Record<YourDataProblem, string>>;
+type NextStep = "retry" | "sign-in-again";
 
-const messageFor = (action: YourDataAction, problem: YourDataProblem) =>
-  action === "sign-out" && problem === "rate-limited" ? "yourData.signOutRateLimited" : problems[problem];
+const offers = {
+  unreachable: { message: "common.unreachable", next: "retry" },
+  "signed-out": { message: "yourData.signInAgainToDelete", next: "sign-in-again" },
+  "rate-limited": { message: "yourData.exportRateLimited", next: "retry" },
+  "share-failed": { message: "yourData.shareFailed", next: "retry" },
+} as const satisfies Readonly<Record<YourDataProblem, { message: string; next: NextStep }>>;
+
+const signOutRateLimited = { message: "yourData.signOutRateLimited", next: "retry" } as const;
 
 export type FailureOffer = {
-  readonly message: ReturnType<typeof messageFor>;
-  readonly next: "retry" | "sign-in-again";
+  readonly message: (typeof offers)[YourDataProblem]["message"] | (typeof signOutRateLimited)["message"];
+  readonly next: NextStep;
 };
 
-export const failureOffer = (action: YourDataAction, problem: YourDataProblem): FailureOffer => ({
-  message: messageFor(action, problem),
-  next: problem === "signed-out" ? "sign-in-again" : "retry",
-});
+export const failureOffer = (action: YourDataAction, problem: YourDataProblem): FailureOffer =>
+  action === "sign-out" && problem === "rate-limited" ? signOutRateLimited : offers[problem];
