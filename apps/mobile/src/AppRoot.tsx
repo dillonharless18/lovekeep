@@ -7,8 +7,6 @@ import { Button } from "./ui/Button";
 import { Notice, Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
 
-export type { Deps };
-
 const redirectFor = {
   "signed-out": "/onboarding",
   "needs-setup": "/setup",
