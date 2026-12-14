@@ -55,6 +55,10 @@ export const Stack = ({ children, gap = "md" }: { readonly children: ReactNode; 
   <View style={{ gap: spacing[gap], alignSelf: "stretch" }}>{children}</View>
 );
 
+export const CentredStage = ({ children }: { readonly children: ReactNode }) => (
+  <View style={{ alignItems: "center", gap: spacing.md, paddingVertical: spacing.xxl }}>{children}</View>
+);
+
 type ListRowUse =
   | { readonly onPress: () => void; readonly actions?: undefined }
   | { readonly onPress?: undefined; readonly actions?: ReactNode };
