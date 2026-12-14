@@ -7,13 +7,13 @@ import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
-import { ListRow, Tile } from "./Rows";
+import { ListRow, Stack, Tile } from "./Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
+import { MIN_TOUCH_TARGET, spacing, themes, type ThemeScheme } from "./tokens";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -122,6 +122,17 @@ describe.each(["light", "dark"] as const)("colours in the %s theme", (scheme) =>
     );
 
     expect(backgroundsAround(screen.getByText("Worth remembering"))).toEqual([colours.highlight, colours.ground]);
+  });
+
+  it("lays a danger card on the danger tint", async () => {
+    await renderIn(
+      scheme,
+      <Card tone="dangerTint">
+        <Text>Delete everything?</Text>
+      </Card>,
+    );
+
+    expect(backgroundsAround(screen.getByText("Delete everything?"))).toEqual([colours.dangerTint]);
   });
 
   it("keeps a screen's footer on the ground, outside the scrolling content", async () => {
@@ -298,6 +309,24 @@ describe("Checkbox and Choice", () => {
     await render(<Choice label="3" selected={false} onPress={() => {}} />);
 
     expect(screen.getByRole("radio", { name: "3" })).toHaveStyle({ minWidth: MIN_TOUCH_TARGET });
+  });
+});
+
+describe("Stack", () => {
+  it("spaces what it holds at the medium gap unless told a tighter one", async () => {
+    await render(
+      <>
+        <Stack>
+          <NativeText>Medium</NativeText>
+        </Stack>
+        <Stack gap="sm">
+          <NativeText>Small</NativeText>
+        </Stack>
+      </>,
+    );
+
+    expect(screen.getByText("Medium").parent).toHaveStyle({ gap: spacing.md });
+    expect(screen.getByText("Small").parent).toHaveStyle({ gap: spacing.sm });
   });
 });
 

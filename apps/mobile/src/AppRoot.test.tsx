@@ -114,6 +114,23 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
 
+const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
+
+const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
+  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
+  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+  try {
+    await run();
+  } finally {
+    systemScheme.mockRestore();
+  }
+};
+
+const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
+  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
+  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
+};
+
 describe("a new user", () => {
   it("reads onboarding, signs in with Apple, sets up the Household and lands home", async () => {
     const api = apiKnowingAlex();
@@ -307,6 +324,30 @@ describe("a returning user", () => {
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
+  it.each(SCHEMES)("is alerted in the %s theme, on its ground, when Kin can't be reached", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { colours } = themes[scheme];
+      const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+      api.setUnreachable(true);
+      await renderApp({ api, sessionStore });
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
+      expect(alert).toHaveStyle({ color: colours.danger });
+      expect(backgroundsAround(alert)).toEqual([colours.dangerTint, colours.ground]);
+    }));
+
+  it.each(SCHEMES)("edits the names in the %s theme, each name field on a card", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+      await renderApp({ api, sessionStore });
+
+      await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
+
+      expectInkOnGround(scheme, await screen.findByRole("header", { name: "Your names" }));
+      expect(backgroundsAround(screen.getByLabelText("Your partner's name"))).toContain(themes[scheme].colours.surface);
+    }));
+
   it("edits the names and the partner's email", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -329,6 +370,35 @@ describe("a partner's data", () => {
   const openYourData = async () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
   };
+
+  it.each(SCHEMES)("follows the phone into the %s theme, asking to delete on the danger tint", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+      await renderApp({ api, sessionStore });
+
+      await openYourData();
+      expectInkOnGround(scheme, await screen.findByRole("header", { name: "Your data" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Delete account" }));
+
+      const confirmation = await screen.findByRole("header", { name: "Delete everything?" });
+      expect(backgroundsAround(confirmation)[0]).toBe(themes[scheme].colours.dangerTint);
+    }));
+
+  it("says inside the confirmation when deleting can't reach Kin", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    api.setUnreachable(new Set(["deleteHousehold"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    const { dangerTint, ground } = themes.light.colours;
+    const noticeOnDangerCard = [dangerTint, dangerTint, ground];
+    expect(backgroundsAround(alert).slice(0, noticeOnDangerCard.length)).toEqual(noticeOnDangerCard);
+  });
 
   it("exports as one file handed to the share sheet", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
@@ -743,23 +813,6 @@ describe("signing in with Google", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 });
-
-const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
-
-const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
-  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
-  try {
-    await run();
-  } finally {
-    systemScheme.mockRestore();
-  }
-};
-
-const expectInkOnGround = (scheme: ThemeScheme, text: ReturnType<typeof screen.getByRole>) => {
-  expect(text).toHaveStyle({ color: themes[scheme].colours.ink });
-  expect(backgroundsAround(text)).toContain(themes[scheme].colours.ground);
-};
 
 describe("the Meeting Schedule", () => {
   const openSchedule = async () => {

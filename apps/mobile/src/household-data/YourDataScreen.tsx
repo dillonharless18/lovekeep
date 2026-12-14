@@ -1,10 +1,10 @@
 import type { Result } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useSession } from "../session/SessionProvider";
-import { colors, ui } from "../ui/styles";
+import { Button } from "../ui/Button";
+import { Card, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
 
 type Failure = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
 type Action = "export" | "delete" | "sign-out";
@@ -40,109 +40,63 @@ export const YourDataScreen = () => {
   const problemWith = (action: Action) =>
     failed?.action === action ? (
       <>
-        <Text accessibilityRole="alert" style={ui.error}>
-          {t(messageFor(action, failed.problem))}
-        </Text>
-        {failed.problem === "signed-out" ? (
-          <Pressable accessibilityRole="button" onPress={signInAgain} style={ui.button}>
-            <Text style={ui.buttonLabel}>{t("yourData.signInAgain")}</Text>
-          </Pressable>
-        ) : null}
+        <Notice tone="error" message={t(messageFor(action, failed.problem))} />
+        {failed.problem === "signed-out" ? <Button label={t("yourData.signInAgain")} onPress={signInAgain} /> : null}
       </>
     ) : null;
 
   return (
-    <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.content}>
-        <Text accessibilityRole="header" style={ui.title}>
-          {t("yourData.title")}
-        </Text>
+    <Screen>
+      <Heading>{t("yourData.title")}</Heading>
 
-        <Text accessibilityRole="header" style={ui.heading}>
-          {t("yourData.exportTitle")}
-        </Text>
-        <Text style={ui.body}>{t("yourData.exportBody")}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => run("export", exportHousehold)}
-          style={ui.button}
-        >
-          <Text style={ui.buttonLabel}>{t("yourData.export")}</Text>
-        </Pressable>
+      <Card>
+        <Heading level="heading">{t("yourData.exportTitle")}</Heading>
+        <Text>{t("yourData.exportBody")}</Text>
+        <Button label={t("yourData.export")} disabled={busy} onPress={() => run("export", exportHousehold)} />
         {problemWith("export")}
+      </Card>
 
-        <Text accessibilityRole="header" style={ui.heading}>
-          {t("yourData.deleteTitle")}
-        </Text>
-        <Text style={ui.body}>{t("yourData.deleteBody")}</Text>
-        {confirming ? (
-          <View style={styles.confirm}>
-            <Text accessibilityRole="header" style={ui.label}>
-              {t("yourData.confirmTitle")}
-            </Text>
-            <Text style={ui.body}>{t("yourData.confirmBody")}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy }}
-              disabled={busy}
-              onPress={() => run("delete", deleteHousehold)}
-              style={[ui.button, styles.destructive]}
-            >
-              <Text style={ui.buttonLabel}>{t("yourData.confirmDelete")}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => {
-                setConfirming(false);
-                setFailed(undefined);
-              }}
-              style={styles.cancel}
-            >
-              <Text style={ui.link}>{t("yourData.cancel")}</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
+      <Card>
+        <Heading level="heading">{t("yourData.deleteTitle")}</Heading>
+        <Text>{t("yourData.deleteBody")}</Text>
+        {!confirming && (
+          <Button
+            variant="destructive"
+            label={t("yourData.delete")}
             disabled={busy}
             onPress={() => setConfirming(true)}
-            style={[ui.button, styles.destructive]}
-          >
-            <Text style={ui.buttonLabel}>{t("yourData.delete")}</Text>
-          </Pressable>
+          />
         )}
-        {problemWith("delete")}
+      </Card>
+      {confirming && (
+        <Card tone="dangerTint">
+          <Heading level="heading">{t("yourData.confirmTitle")}</Heading>
+          <Text>{t("yourData.confirmBody")}</Text>
+          <Button
+            variant="destructive"
+            label={t("yourData.confirmDelete")}
+            disabled={busy}
+            onPress={() => run("delete", deleteHousehold)}
+          />
+          <Button
+            variant="secondary"
+            label={t("yourData.cancel")}
+            disabled={busy}
+            onPress={() => {
+              setConfirming(false);
+              setFailed(undefined);
+            }}
+          />
+          {problemWith("delete")}
+        </Card>
+      )}
 
-        <Text accessibilityRole="header" style={ui.heading}>
-          {t("yourData.signOutTitle")}
-        </Text>
-        <Text style={ui.body}>{t("yourData.signOutBody")}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => run("sign-out", signOut)}
-          style={ui.button}
-        >
-          <Text style={ui.buttonLabel}>{t("yourData.signOut")}</Text>
-        </Pressable>
+      <Card>
+        <Heading level="heading">{t("yourData.signOutTitle")}</Heading>
+        <Text>{t("yourData.signOutBody")}</Text>
+        <Button label={t("yourData.signOut")} disabled={busy} onPress={() => run("sign-out", signOut)} />
         {problemWith("sign-out")}
-      </ScrollView>
-    </SafeAreaView>
+      </Card>
+    </Screen>
   );
 };
-
-const styles = StyleSheet.create({
-  confirm: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.destructive,
-  },
-  destructive: { backgroundColor: colors.destructive },
-  cancel: { alignItems: "center", paddingVertical: 8 },
-});
