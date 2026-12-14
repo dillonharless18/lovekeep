@@ -1019,10 +1019,8 @@ describe("Consent", () => {
     await fireEvent.press(screen.getByRole("checkbox", { name: "Sam is OK recording this meeting" }));
   };
 
-  it("follows the phone into the dark theme, its title in ink on the dark ground", async () => {
-    // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-    const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
-    try {
+  it("follows the phone into the dark theme, its title in ink on the dark ground", () =>
+    inThePhonesTheme("dark", async () => {
       const { api, sessionStore } = await signedInDevice({ withHousehold: true });
       await renderApp({ api, sessionStore });
       await startFromHome();
@@ -1030,10 +1028,7 @@ describe("Consent", () => {
       const title = screen.getByRole("header", { name: "Are you both OK recording?" });
       expect(title).toHaveStyle({ color: themes.dark.colours.ink });
       expect(backgroundsAround(title)).toContain(themes.dark.colours.ground);
-    } finally {
-      systemScheme.mockRestore();
-    }
-  });
+    }));
 
   it("names both Members and is recorded only once each of them confirms", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
@@ -2059,6 +2054,18 @@ describe("ImportantDates", () => {
     ]);
     expect(screen.getByText("Passed")).toBeOnTheScreen();
   });
+
+  it.each(SCHEMES)("puts a passed date's status on a chip in the %s theme, and leaves a coming date's as text", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      const { colours } = themes[scheme];
+      const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+      await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
+      await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
+      await openImportantDates();
+
+      expect(backgroundsAround(await screen.findByText("Passed"))[0]).toBe(colours.fill);
+      expect(backgroundsAround(screen.getByText("Reminders 2 weeks before and on the day"))[0]).toBe(colours.highlight);
+    }));
 
   it("orders the list by the Household's date, not the phone's", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
