@@ -59,8 +59,7 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
   });
 
-  // WCAG 2.1 SC 2.5.3 Label in Name: the spoken name must contain the visible label, best at its start.
-  it("starts a labelled button's spoken name with its visible label, then its context", async () => {
+  it("starts a labelled button's spoken name with its visible label, then its context (WCAG 2.1 SC 2.5.3 Label in Name)", async () => {
     await render(<Button label="Up" context="“Daycare costs”" onPress={() => {}} />);
 
     expect(screen.getByRole("button", { name: "Up “Daycare costs”" })).toHaveTextContent("Up");

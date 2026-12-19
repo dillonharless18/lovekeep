@@ -46,21 +46,21 @@ beforeAll(async () => {
 const { setImmediate: realSetImmediate } = jest.requireActual<typeof import("timers")>("timers");
 
 type UrlListener = (event: { url: string }) => void;
-const urlListeners = new Set<UrlListener>();
+const listenersExpoRouterRegisters = new Set<UrlListener>();
 
-beforeAll(() => {
-  // expo-router's testing library stubs expo-linking's url events, so links are handed to the listener expo-router registers.
+const keepListenersFromStubbedLinking = () =>
   jest
     .spyOn(jest.requireMock<typeof import("expo-linking")>("expo-linking"), "addEventListener")
     .mockImplementation((_type, listener) => {
-      urlListeners.add(listener);
-      return { remove: () => urlListeners.delete(listener) };
+      listenersExpoRouterRegisters.add(listener);
+      return { remove: () => listenersExpoRouterRegisters.delete(listener) };
     });
-});
+
+beforeAll(keepListenersFromStubbedLinking);
 
 const openLink = (url: string) =>
   act(async () => {
-    for (const listener of urlListeners) listener({ url });
+    for (const listener of listenersExpoRouterRegisters) listener({ url });
   });
 
 const alexSignsIn = makeFakeSignIn("apple", {
@@ -125,12 +125,11 @@ const HOME_TILES = {
 const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
 
 const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
-  // Mock: the phone's colour scheme is native and jest-expo pins it to light.
-  const systemScheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+  const schemeJestExpoPinsToLight = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
   try {
     await run();
   } finally {
-    systemScheme.mockRestore();
+    schemeJestExpoPinsToLight.mockRestore();
   }
 };
 

@@ -14,8 +14,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </DepsProvider>
 );
 
-it("loads once when the caller passes new functions on every render", async () => {
-  // A render loop shows only as repeated loads, so the count of list calls is the behaviour.
+it("loads once when the caller passes new functions on every render, as a render loop shows only in the count of list calls", async () => {
   let loads = 0;
   const list = async () => {
     loads += 1;
