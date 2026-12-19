@@ -125,6 +125,17 @@ const heldAs = ({ address, name }: InviteRecipient) => JSON.stringify([address.t
 const holdsTheSame = (holders: readonly InviteRecipient[], recipients: readonly InviteRecipient[]) =>
   isDeepStrictEqual(holders.map(heldAs).sort(), recipients.map(heldAs).sort());
 
+const inviteStillHolds = (
+  existing: MeetingSchedule,
+  household: Household,
+  recurrence: MeetingRecurrence,
+  recipients: readonly InviteRecipient[],
+): boolean =>
+  existing.invite.upToDate &&
+  existing.invite.timeZone === household.timeZone &&
+  isDeepStrictEqual(existing.recurrence, recurrence) &&
+  holdsTheSame(existing.invite.holders, recipients);
+
 export const invitesFor = (input: {
   readonly household: Household;
   readonly existing: MeetingSchedule | undefined;
@@ -133,12 +144,7 @@ export const invitesFor = (input: {
 }): InvitePlan => {
   const { household, existing, recurrence, now } = input;
   const recipients = recipientsOf(household);
-  if (
-    existing?.invite.upToDate &&
-    existing.invite.timeZone === household.timeZone &&
-    isDeepStrictEqual(existing.recurrence, recurrence) &&
-    holdsTheSame(existing.invite.holders, recipients)
-  ) {
+  if (existing && inviteStillHolds(existing, household, recurrence, recipients)) {
     return { unchanged: true, sequence: existing.invite.sequence };
   }
   const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
