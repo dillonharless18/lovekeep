@@ -22,7 +22,7 @@ import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
-import { useImportantDates } from "./useImportantDates";
+import { useImportantDates, type ImportantDatesState } from "./useImportantDates";
 
 const KINDS: readonly ImportantDateKind[] = ["birthday", "anniversary", "custom"];
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -171,6 +171,66 @@ const DateRow = (props: {
   );
 };
 
+const DateEditor = (props: {
+  readonly editing: ImportantDateView | undefined;
+  readonly language: Language;
+  readonly state: ImportantDatesState;
+  readonly onSaved: () => void;
+  readonly onCancel: () => void;
+}) => {
+  const { t } = useTranslation();
+  const { editing, state } = props;
+  if (!editing) {
+    return (
+      <DateForm
+        initial={emptyForm}
+        language={props.language}
+        saveLabel={t("importantDates.add")}
+        busy={state.busy}
+        clearAfterSave
+        onSave={state.add}
+      />
+    );
+  }
+  return (
+    <DateForm
+      key={editing.id}
+      initial={formFor(editing)}
+      language={props.language}
+      saveLabel={t("importantDates.save")}
+      busy={state.busy}
+      clearAfterSave={false}
+      onSave={async (form) => {
+        const saved = await state.edit(editing.id, form);
+        if (saved) props.onSaved();
+        return saved;
+      }}
+      onCancel={props.onCancel}
+    />
+  );
+};
+
+const DateList = (props: {
+  readonly state: ImportantDatesState;
+  readonly language: Language;
+  readonly onEdit: (id: ImportantDateId) => void;
+}) => {
+  const { t } = useTranslation();
+  const { importantDates, today, busy, remove } = props.state;
+  if (importantDates?.length === 0) return <Text tone="muted">{t("importantDates.empty")}</Text>;
+  return importantDates?.map((dated) => (
+    <DateRow
+      key={dated.importantDate.id}
+      dated={dated}
+      today={today}
+      language={props.language}
+      busy={busy}
+      onEdit={() => props.onEdit(dated.importantDate.id)}
+      onRemove={() => remove(dated.importantDate.id)}
+    />
+  ));
+};
+
 export const ImportantDatesScreen = () => {
   const { t } = useTranslation();
   const { language } = useHousehold();
@@ -187,31 +247,13 @@ export const ImportantDatesScreen = () => {
     <Screen>
       <Heading>{t("importantDates.title")}</Heading>
       <Text tone="muted">{t("importantDates.intro")}</Text>
-      {editing ? (
-        <DateForm
-          key={editing.id}
-          initial={formFor(editing)}
-          language={language}
-          saveLabel={t("importantDates.save")}
-          busy={state.busy}
-          clearAfterSave={false}
-          onSave={async (form) => {
-            const saved = await state.edit(editing.id, form);
-            if (saved) setEditingId(undefined);
-            return saved;
-          }}
-          onCancel={() => editOrAdd(undefined)}
-        />
-      ) : (
-        <DateForm
-          initial={emptyForm}
-          language={language}
-          saveLabel={t("importantDates.add")}
-          busy={state.busy}
-          clearAfterSave
-          onSave={state.add}
-        />
-      )}
+      <DateEditor
+        editing={editing}
+        language={language}
+        state={state}
+        onSaved={() => setEditingId(undefined)}
+        onCancel={() => editOrAdd(undefined)}
+      />
       {state.problem && (
         <Notice
           tone="error"
@@ -223,18 +265,7 @@ export const ImportantDatesScreen = () => {
         />
       )}
       {state.loadFailed && <UnreachableNotice onRetry={state.load} />}
-      {state.importantDates?.length === 0 && <Text tone="muted">{t("importantDates.empty")}</Text>}
-      {state.importantDates?.map((dated) => (
-        <DateRow
-          key={dated.importantDate.id}
-          dated={dated}
-          today={state.today}
-          language={language}
-          busy={state.busy}
-          onEdit={() => editOrAdd(dated.importantDate.id)}
-          onRemove={() => state.remove(dated.importantDate.id)}
-        />
-      ))}
+      <DateList state={state} language={language} onEdit={editOrAdd} />
     </Screen>
   );
 };
