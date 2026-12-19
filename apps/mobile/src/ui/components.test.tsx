@@ -214,15 +214,18 @@ describe("Notice", () => {
   });
 });
 
+const TILE_ICON_GLYPH = "≡";
+const tileIcon = <NativeText>{TILE_ICON_GLYPH}</NativeText>;
+
 describe("Tile", () => {
   it("is a button named by its label, with its icon hidden from assistive tech", async () => {
     const { presses, record } = pressLog();
-    await render(<Tile label="Agenda" icon={<NativeText>≡</NativeText>} onPress={record("agenda")} />);
+    await render(<Tile label="Agenda" icon={tileIcon} onPress={record("agenda")} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Agenda" }));
 
     expect(presses).toEqual(["agenda"]);
-    expect(screen.queryByText("≡")).toBeNull();
+    expect(screen.queryByText(TILE_ICON_GLYPH)).toBeNull();
   });
 });
 
@@ -230,8 +233,8 @@ describe("TileRow", () => {
   it("stretches its tiles to one height, however far a label wraps", async () => {
     await render(
       <TileRow>
-        <Tile label="Agenda" icon={<NativeText>≡</NativeText>} onPress={() => {}} />
-        <Tile label="Next meeting's agenda" icon={<NativeText>≡</NativeText>} onPress={() => {}} />
+        <Tile label="Agenda" icon={tileIcon} onPress={() => {}} />
+        <Tile label="Next meeting's agenda" icon={tileIcon} onPress={() => {}} />
       </TileRow>,
     );
 
