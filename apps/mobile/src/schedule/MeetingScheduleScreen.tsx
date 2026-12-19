@@ -30,6 +30,7 @@ import {
   screenAfterLoading,
   settingFrom,
   type ChangeOccurrenceError,
+  type ScheduleFormProblem,
   type ScheduleFormValues,
   type ScheduleLoadResult,
   type ScheduleMessage,
@@ -215,13 +216,78 @@ const ScheduleNotice = ({ message }: { readonly message: ScheduleMessage }) => {
   return <Notice tone={message.problem ? "error" : "info"} message={t(message.key)} />;
 };
 
+const ScheduleEditor = (props: {
+  readonly schedule: MeetingScheduleView | undefined;
+  readonly language: Language;
+  readonly busy: boolean;
+  readonly onSave: (values: ScheduleFormValues) => void;
+  readonly onCancel: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {!props.schedule && <Text>{t("schedule.intro")}</Text>}
+      <ScheduleForm
+        language={props.language}
+        initial={formValuesFor(props.schedule)}
+        saving={props.busy}
+        onSave={props.onSave}
+        {...(props.schedule ? { onCancel: props.onCancel } : {})}
+      />
+    </>
+  );
+};
+
+const ScheduleOverview = (props: {
+  readonly schedule: MeetingScheduleView;
+  readonly language: Language;
+  readonly busy: boolean;
+  readonly moving: UpcomingMeeting["occurrence"] | undefined;
+  readonly onEdit: () => void;
+  readonly onChange: (meeting: UpcomingMeeting, change: OccurrenceChange) => void;
+  readonly onMove: (meeting: UpcomingMeeting, date: string, time: string) => void;
+  readonly onMoving: (occurrence: UpcomingMeeting["occurrence"] | undefined) => void;
+}) => {
+  const { t } = useTranslation();
+  const { schedule, language } = props;
+  return (
+    <>
+      <Card>
+        <Text variant="bodyStrong">{cadenceDescription(schedule, language, t)}</Text>
+        <Text variant="small" tone="muted">
+          {t("schedule.timeZone", { timeZone: schedule.timeZone })}
+        </Text>
+        <Button variant="secondary" label={t("schedule.change")} onPress={props.onEdit} />
+      </Card>
+
+      <Heading level="heading">{t("schedule.upcoming")}</Heading>
+      {schedule.upcoming.map((meeting) => (
+        <UpcomingMeetingRow
+          key={meeting.occurrence}
+          meeting={meeting}
+          language={language}
+          timeZone={schedule.timeZone}
+          busy={props.busy}
+          moving={props.moving === meeting.occurrence}
+          onChange={(occurrenceChange) => props.onChange(meeting, occurrenceChange)}
+          onMove={(date, time) => props.onMove(meeting, date, time)}
+          onStartMove={() => props.onMoving(meeting.occurrence)}
+          onCancelMove={() => props.onMoving(undefined)}
+        />
+      ))}
+    </>
+  );
+};
+
+type ScheduleChange = Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>;
+
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const { language } = useHousehold();
   const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
-  const [moving, setMoving] = useState<string | undefined>();
+  const [moving, setMoving] = useState<UpcomingMeeting["occurrence"] | undefined>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<ScheduleMessage | undefined>();
 
@@ -238,9 +304,7 @@ export const MeetingScheduleScreen = () => {
 
   const load = async () => applyLoadResult(await fetchSchedule());
 
-  const change = async (
-    request: () => Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>,
-  ) => {
+  const change = async (request: () => ScheduleChange) => {
     setBusy(true);
     setMessage(undefined);
     try {
@@ -256,28 +320,28 @@ export const MeetingScheduleScreen = () => {
     }
   };
 
-  const schedule = loaded.kind === "loaded" ? loaded.schedule : undefined;
-
-  const save = (values: ScheduleFormValues) => {
-    const setting = settingFrom(values);
-    if (!setting.ok) {
-      setMessage(formProblem(setting.error));
+  const changeWhenValid = <Value,>(
+    parsed: Result<Value, ScheduleFormProblem>,
+    request: (value: Value) => ScheduleChange,
+  ) => {
+    if (!parsed.ok) {
+      setMessage(formProblem(parsed.error));
       return;
     }
-    return change(() => call((api, token) => api.setMeetingSchedule(token, setting.value)));
+    return change(() => request(parsed.value));
   };
+
+  const changeOccurrence = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
+    call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange));
+
+  const save = (values: ScheduleFormValues) =>
+    changeWhenValid(settingFrom(values), (setting) => call((api, token) => api.setMeetingSchedule(token, setting)));
 
   const changeOne = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
-    change(() => call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange)));
+    change(() => changeOccurrence(meeting, occurrenceChange));
 
-  const moveOne = (meeting: UpcomingMeeting, date: string, time: string) => {
-    const move = moveFrom(date, time);
-    if (!move.ok) {
-      setMessage(formProblem(move.error));
-      return;
-    }
-    return changeOne(meeting, move.value);
-  };
+  const moveOne = (meeting: UpcomingMeeting, date: string, time: string) =>
+    changeWhenValid(moveFrom(date, time), (move) => changeOccurrence(meeting, move));
 
   if (loaded.kind === "loading") return null;
 
@@ -287,43 +351,25 @@ export const MeetingScheduleScreen = () => {
 
       {loaded.kind === "unreachable" ? (
         <UnreachableNotice onRetry={load} />
-      ) : !schedule || editing ? (
-        <>
-          {!schedule && <Text>{t("schedule.intro")}</Text>}
-          <ScheduleForm
-            language={language}
-            initial={formValuesFor(schedule)}
-            saving={busy}
-            onSave={save}
-            {...(schedule ? { onCancel: () => setEditing(false) } : {})}
-          />
-        </>
+      ) : !loaded.schedule || editing ? (
+        <ScheduleEditor
+          schedule={loaded.schedule}
+          language={language}
+          busy={busy}
+          onSave={save}
+          onCancel={() => setEditing(false)}
+        />
       ) : (
-        <>
-          <Card>
-            <Text variant="bodyStrong">{cadenceDescription(schedule, language, t)}</Text>
-            <Text variant="small" tone="muted">
-              {t("schedule.timeZone", { timeZone: schedule.timeZone })}
-            </Text>
-            <Button variant="secondary" label={t("schedule.change")} onPress={() => setEditing(true)} />
-          </Card>
-
-          <Heading level="heading">{t("schedule.upcoming")}</Heading>
-          {schedule.upcoming.map((meeting) => (
-            <UpcomingMeetingRow
-              key={meeting.occurrence}
-              meeting={meeting}
-              language={language}
-              timeZone={schedule.timeZone}
-              busy={busy}
-              moving={moving === meeting.occurrence}
-              onChange={(occurrenceChange) => changeOne(meeting, occurrenceChange)}
-              onMove={(date, time) => moveOne(meeting, date, time)}
-              onStartMove={() => setMoving(meeting.occurrence)}
-              onCancelMove={() => setMoving(undefined)}
-            />
-          ))}
-        </>
+        <ScheduleOverview
+          schedule={loaded.schedule}
+          language={language}
+          busy={busy}
+          moving={moving}
+          onEdit={() => setEditing(true)}
+          onChange={changeOne}
+          onMove={moveOne}
+          onMoving={setMoving}
+        />
       )}
 
       {message && <ScheduleNotice message={message} />}
