@@ -398,10 +398,10 @@ describe("the database's time limits", () => {
 
   describe("after a statement stuck behind another session's lock", () => {
     const lockKey = 1;
-    const waitForTheLock = sql`select pg_advisory_xact_lock(${lockKey})`;
+    const takeTheLock = sql`select pg_advisory_xact_lock(${lockKey})`;
     const whileTheLockIsHeld = (holder: Kysely<Database>, during: () => Promise<void>) =>
       holder.transaction().execute(async (trx) => {
-        await waitForTheLock.execute(trx);
+        await takeTheLock.execute(trx);
         await during();
       });
     const connectPatient = () => connectWith({ statementMs: 5_000, answerMs: 5_000 });
@@ -411,7 +411,7 @@ describe("the database's time limits", () => {
       const db = connectWaitingASecond();
 
       await whileTheLockIsHeld(connectPatient(), async () => {
-        await expect(waitForTheLock.execute(db)).rejects.toThrow(stoppedWaiting);
+        await expect(takeTheLock.execute(db)).rejects.toThrow(stoppedWaiting);
 
         const { rows } = await sql<{ answer: number }>`select 1 as answer`.execute(db);
 
@@ -427,7 +427,7 @@ describe("the database's time limits", () => {
         await expect(
           db.transaction().execute(async (trx) => {
             await sql`insert into answer_limit_writes values ('inside the transaction')`.execute(trx);
-            await waitForTheLock.execute(trx);
+            await takeTheLock.execute(trx);
           }),
         ).rejects.toThrow(stoppedWaiting);
       });
