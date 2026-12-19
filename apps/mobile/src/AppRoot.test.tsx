@@ -115,6 +115,13 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
   return { api, sessionToken, sessionStore: makeFakeSessionStore(sessionToken) };
 };
 
+const HOME_TILES = {
+  agenda: "Next meeting's agenda",
+  toTalkAbout: "To talk about",
+  schedule: "Meeting schedule",
+  importantDates: "Important dates",
+} as const;
+
 const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
 
 const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
@@ -817,7 +824,7 @@ describe("signing in with Google", () => {
 
 describe("the Meeting Schedule", () => {
   const openSchedule = async () => {
-    await fireEvent.press(await screen.findByRole("button", { name: "Meeting schedule" }));
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.schedule }));
   };
 
   const everyOtherTuesday = {
@@ -1588,8 +1595,8 @@ describe("Home's tiles", () => {
   const MOCKUP_TILE_GAP = 12;
 
   it.each([
-    ["Next meeting's agenda", "To talk about"],
-    ["Meeting schedule", "Important dates"],
+    [HOME_TILES.agenda, HOME_TILES.toTalkAbout],
+    [HOME_TILES.schedule, HOME_TILES.importantDates],
   ])("%s and %s share a height", async (tile, neighbour) => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
@@ -1604,9 +1611,9 @@ describe("Home's tiles", () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
-    const agenda = await screen.findByRole("button", { name: "Next meeting's agenda" });
+    const agenda = await screen.findByRole("button", { name: HOME_TILES.agenda });
     const firstRow = agenda.parent;
-    const secondRow = screen.getByRole("button", { name: "Meeting schedule" }).parent;
+    const secondRow = screen.getByRole("button", { name: HOME_TILES.schedule }).parent;
 
     expect(agenda).toHaveStyle({ padding: MOCKUP_TILE_PADDING });
     expect(firstRow).toHaveStyle({ gap: MOCKUP_TILE_GAP });
@@ -1617,7 +1624,7 @@ describe("Home's tiles", () => {
 
 describe("the Agenda preview", () => {
   const openAgenda = async () => {
-    await fireEvent.press(await screen.findByRole("button", { name: "Next meeting's agenda" }));
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.agenda }));
   };
 
   it("previews the next Meeting with the Topics to talk about", async () => {
@@ -1941,7 +1948,7 @@ describe("the Topic Inbox", () => {
 
 describe("ImportantDates", () => {
   const openImportantDates = async () => {
-    await fireEvent.press(await screen.findByRole("button", { name: "Important dates" }));
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.importantDates }));
   };
 
   const datesKept = async (api: ReturnType<typeof apiKnowingAlex>, sessionToken: string) => {
