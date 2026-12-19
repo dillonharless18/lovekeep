@@ -133,12 +133,13 @@ const AgendaWhileRecording = () => {
 const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage) => {
-  switch (leavingTheRecorder(stage)) {
+  const leaving = leavingTheRecorder(stage);
+  switch (leaving.kind) {
     case "stop-and-discard":
       stopAndDiscard(recorder);
       return;
     case "discard-held":
-      if (stage.kind === "finished" && stage.held) recorder.discard(stage.held);
+      recorder.discard(leaving.recording);
       return;
     case "cancel-start":
     case "discard-when-upload-ends":
@@ -405,7 +406,7 @@ export const RecordScreen = () => {
     if (checked.kind === "show") return setStage(checked.stage);
     const started = await recorder.start();
     if (left.current) {
-      if (afterStartOnceLeft(started) === "stop-and-discard") await stopAndDiscard(recorder);
+      if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
       return;
     }
     setStage(stageAfterRecorderStarted(started, clock.now()));

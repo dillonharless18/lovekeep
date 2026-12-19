@@ -97,17 +97,17 @@ describe("leavingTheRecorder", () => {
   const startedAt = new Date("2026-11-21T15:00:00.000Z");
 
   it.each([
-    [{ kind: "opening" }, "nothing-held"],
-    [{ kind: "opened", opening: { kind: "needs-consent" } }, "nothing-held"],
-    [{ kind: "ready" }, "nothing-held"],
-    [{ kind: "starting" }, "cancel-start"],
-    [{ kind: "recording", startedAt }, "stop-and-discard"],
-    [{ kind: "stopping", startedAt }, "discard-when-upload-ends"],
-    [{ kind: "uploading", recording }, "discard-when-upload-ends"],
-    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, "discard-held"],
-    [{ kind: "finished", end: { kind: "too-large" } }, "nothing-held"],
-  ] as const)("leaving %j means %s", (stage, leaving) => {
-    expect(leavingTheRecorder(stage)).toBe(leaving);
+    [{ kind: "opening" }, { kind: "nothing-held" }],
+    [{ kind: "opened", opening: { kind: "needs-consent" } }, { kind: "nothing-held" }],
+    [{ kind: "ready" }, { kind: "nothing-held" }],
+    [{ kind: "starting" }, { kind: "cancel-start" }],
+    [{ kind: "recording", startedAt }, { kind: "stop-and-discard" }],
+    [{ kind: "stopping", startedAt }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
+    [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],
+  ] as const)("leaving %j means %j", (stage, leaving) => {
+    expect(leavingTheRecorder(stage)).toEqual(leaving);
   });
 });
 
@@ -131,8 +131,8 @@ describe("followsOutsideLinks", () => {
 
 describe("afterStartOnceLeft", () => {
   it("stops and removes a recording that started after the screen went, and has nothing to do for one that didn't", () => {
-    expect(afterStartOnceLeft({ ok: true, value: undefined })).toBe("stop-and-discard");
-    expect(afterStartOnceLeft({ ok: false, error: "microphone-denied" })).toBe("nothing-held");
+    expect(afterStartOnceLeft({ ok: true, value: undefined })).toEqual({ kind: "stop-and-discard" });
+    expect(afterStartOnceLeft({ ok: false, error: "microphone-denied" })).toEqual({ kind: "nothing-held" });
   });
 });
 
