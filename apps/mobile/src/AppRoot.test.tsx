@@ -1588,7 +1588,6 @@ describe("recording a Meeting", () => {
 describe("Home's tiles", () => {
   const MOCKUP_TILE_PADDING = 18;
   const MOCKUP_TILE_GAP = 12;
-  const MIN_ICON_TO_LABEL_GAP = 8;
 
   it.each([
     ["Next meeting's agenda", "To talk about"],
@@ -1615,13 +1614,6 @@ describe("Home's tiles", () => {
     expect(firstRow).toHaveStyle({ gap: MOCKUP_TILE_GAP });
     expect(firstRow?.parent).toBe(secondRow?.parent);
     expect(firstRow?.parent).toHaveStyle({ gap: MOCKUP_TILE_GAP });
-  });
-
-  it("keep at least the minimum gap between an icon and a label that wraps", async () => {
-    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
-
-    expect(await screen.findByRole("button", { name: "Next meeting's agenda" })).toHaveStyle({ gap: MIN_ICON_TO_LABEL_GAP });
   });
 });
 

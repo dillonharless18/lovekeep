@@ -215,6 +215,7 @@ describe("Notice", () => {
 });
 
 const TILE_ICON_GLYPH = "≡";
+const MIN_ICON_TO_LABEL_GAP = 8;
 const tileIcon = <NativeText>{TILE_ICON_GLYPH}</NativeText>;
 
 describe("Tile", () => {
@@ -226,6 +227,12 @@ describe("Tile", () => {
 
     expect(presses).toEqual(["agenda"]);
     expect(screen.queryByText(TILE_ICON_GLYPH)).toBeNull();
+  });
+
+  it("keeps at least the minimum gap between its icon and a label that wraps", async () => {
+    await render(<Tile label="Next meeting's agenda" icon={tileIcon} onPress={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Next meeting's agenda" })).toHaveStyle({ gap: MIN_ICON_TO_LABEL_GAP });
   });
 });
 
