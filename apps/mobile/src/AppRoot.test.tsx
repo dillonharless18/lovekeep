@@ -867,6 +867,21 @@ describe("the Meeting Schedule", () => {
     expect(saved.ok && saved.value.timeZone).toBe("America/New_York");
   });
 
+  it("offers a retry when the schedule can't be loaded, then shows it once Kin answers", async () => {
+    const { api, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["getMeetingSchedule"]));
+
+    await openSchedule();
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Save schedule" })).not.toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+  });
+
   it("asks to add emails when no one would get the calendar invite", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
