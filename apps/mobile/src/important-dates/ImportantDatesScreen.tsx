@@ -217,8 +217,9 @@ const DateList = (props: {
 }) => {
   const { t } = useTranslation();
   const { importantDates, today, busy, remove } = props.state;
-  if (importantDates?.length === 0) return <Text tone="muted">{t("importantDates.empty")}</Text>;
-  return importantDates?.map((dated) => (
+  if (!importantDates) return null;
+  if (importantDates.length === 0) return <Text tone="muted">{t("importantDates.empty")}</Text>;
+  return importantDates.map((dated) => (
     <DateRow
       key={dated.importantDate.id}
       dated={dated}

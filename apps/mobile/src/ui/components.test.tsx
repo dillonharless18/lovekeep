@@ -8,13 +8,14 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";
 import { LevelMeter } from "./LevelMeter";
-import { CentredStage, ListRow, Stack, Tile, TileRow } from "./Rows";
+import { CentredStage, ListRow, RowActions, Stack, Tile, TileRow } from "./Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "./Surfaces";
 import { Heading, Text } from "./Text";
 import { backgroundsAround } from "./backgrounds-around";
 import { TextField } from "./TextField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, sizes, spacing, themes, type ThemeScheme } from "./tokens";
+import { UnreachableNotice } from "./UnreachableNotice";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -210,6 +211,17 @@ describe("Notice", () => {
     await render(<Notice message="Your private topics appear here once your meeting starts." />);
 
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("UnreachableNotice", () => {
+  it("says Kin couldn't be reached, and tries again when asked", async () => {
+    let retries = 0;
+    await render(<UnreachableNotice onRetry={() => (retries += 1)} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(retries).toBe(1);
   });
 });
 
@@ -427,5 +439,44 @@ describe("CentredStage", () => {
     );
 
     expect(screen.getByText("Recording").parent).toHaveStyle({ alignItems: "center" });
+  });
+});
+
+describe("RowActions", () => {
+  it("names each action with the row's context, and leaves out the ones that don't apply", async () => {
+    const pressed: string[] = [];
+    await render(
+      <RowActions
+        context="“Daycare costs”"
+        busy={false}
+        actions={[
+          false,
+          { label: "Edit", onPress: () => pressed.push("edit") },
+          { label: "Delete", onPress: () => pressed.push("delete") },
+        ]}
+      />,
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Daycare costs”" }));
+    expect(pressed).toEqual(["delete"]);
+    expect(screen.getAllByRole("button").map((button) => button.props.accessibilityLabel)).toEqual([
+      "Edit “Daycare costs”",
+      "Delete “Daycare costs”",
+    ]);
+  });
+
+  it("disables every action while the row is busy", async () => {
+    await render(
+      <RowActions
+        context="“Daycare costs”"
+        busy
+        actions={[
+          { label: "Edit", onPress: () => {} },
+          { label: "Delete", onPress: () => {} },
+        ]}
+      />,
+    );
+
+    for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
   });
 });

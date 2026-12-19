@@ -238,7 +238,8 @@ const ScheduleOverview = (props: {
   readonly onEdit: () => void;
   readonly onChange: (meeting: UpcomingMeeting, change: OccurrenceChange) => void;
   readonly onMove: (meeting: UpcomingMeeting, date: string, time: string) => void;
-  readonly onMoving: (occurrence: UpcomingMeeting["occurrence"] | undefined) => void;
+  readonly onStartMove: (meeting: UpcomingMeeting) => void;
+  readonly onCancelMove: () => void;
 }) => {
   const { t } = useTranslation();
   const { schedule, language } = props;
@@ -263,15 +264,15 @@ const ScheduleOverview = (props: {
           moving={props.moving === meeting.occurrence}
           onChange={(occurrenceChange) => props.onChange(meeting, occurrenceChange)}
           onMove={(date, time) => props.onMove(meeting, date, time)}
-          onStartMove={() => props.onMoving(meeting.occurrence)}
-          onCancelMove={() => props.onMoving(undefined)}
+          onStartMove={() => props.onStartMove(meeting)}
+          onCancelMove={props.onCancelMove}
         />
       ))}
     </>
   );
 };
 
-type ScheduleChange = Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>;
+type PendingScheduleChange = Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>;
 
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
@@ -296,7 +297,7 @@ export const MeetingScheduleScreen = () => {
 
   const load = async () => applyLoadResult(await fetchSchedule());
 
-  const change = async (request: () => ScheduleChange) => {
+  const change = async (request: () => PendingScheduleChange) => {
     setBusy(true);
     setMessage(undefined);
     try {
@@ -314,7 +315,7 @@ export const MeetingScheduleScreen = () => {
 
   const changeWhenValid = <Value,>(
     parsed: Result<Value, ScheduleFormProblem>,
-    request: (value: Value) => ScheduleChange,
+    request: (value: Value) => PendingScheduleChange,
   ) => {
     if (!parsed.ok) {
       setMessage(formProblem(parsed.error));
@@ -360,7 +361,8 @@ export const MeetingScheduleScreen = () => {
           onEdit={() => setEditing(true)}
           onChange={changeOne}
           onMove={moveOne}
-          onMoving={setMoving}
+          onStartMove={(meeting) => setMoving(meeting.occurrence)}
+          onCancelMove={() => setMoving(undefined)}
         />
       )}
 

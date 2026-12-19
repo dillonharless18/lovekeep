@@ -124,12 +124,15 @@ const HOME_TILES = {
 
 const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
 
+const overrideTheSchemeJestExpoPinsToLight = (scheme: ThemeScheme) =>
+  jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+
 const inThePhonesTheme = async (scheme: ThemeScheme, run: () => Promise<void>) => {
-  const schemeJestExpoPinsToLight = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue(scheme);
+  const phoneScheme = overrideTheSchemeJestExpoPinsToLight(scheme);
   try {
     await run();
   } finally {
-    schemeJestExpoPinsToLight.mockRestore();
+    phoneScheme.mockRestore();
   }
 };
 
