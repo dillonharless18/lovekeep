@@ -116,9 +116,9 @@ const signedInDevice = async (options: { withHousehold: boolean }) => {
 };
 
 const HOME_TILES = {
-  agenda: "Next meeting's agenda",
+  agenda: "Agenda",
   toTalkAbout: "To talk about",
-  schedule: "Meeting schedule",
+  schedule: "Schedule",
   importantDates: "Important dates",
 } as const;
 
@@ -1594,6 +1594,13 @@ describe("Home's tiles", () => {
   const MOCKUP_TILE_PADDING = 18;
   const MOCKUP_TILE_GAP = 12;
 
+  it.each(Object.values(HOME_TILES))("include %s, named for screen readers", async (tile) => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByRole("button", { name: tile })).toHaveTextContent(tile);
+  });
+
   it.each([
     [HOME_TILES.agenda, HOME_TILES.toTalkAbout],
     [HOME_TILES.schedule, HOME_TILES.importantDates],
@@ -1638,8 +1645,9 @@ describe("the Agenda preview", () => {
 
     await openAgenda();
 
+    expect(await screen.findByRole("header", { name: "Next meeting's agenda" })).toBeOnTheScreen();
     expect(
-      await screen.findByText("Your next meeting is Tuesday, November 3, 2026 at 7:00 PM."),
+      screen.getByText("Your next meeting is Tuesday, November 3, 2026 at 7:00 PM."),
     ).toBeOnTheScreen();
     expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
   });
