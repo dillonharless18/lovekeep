@@ -1026,9 +1026,7 @@ describe("Consent", () => {
       await renderApp({ api, sessionStore });
       await startFromHome();
 
-      const title = screen.getByRole("header", { name: "Are you both OK recording?" });
-      expect(title).toHaveStyle({ color: themes.dark.colours.ink });
-      expect(backgroundsAround(title)).toContain(themes.dark.colours.ground);
+      expectInkOnGround("dark", screen.getByRole("header", { name: "Are you both OK recording?" }));
     }));
 
   it("names both Members and is recorded only once each of them confirms", async () => {
@@ -1961,6 +1959,12 @@ describe("ImportantDates", () => {
     return device;
   };
 
+  const deviceWithAPassedDate = async () => {
+    const device = await deviceWithMomsBirthday();
+    await device.api.addImportantDate(device.sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
+    return { ...device, clockAfterMovingIn: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) };
+  };
+
   const fillIn = async (fields: { readonly title: string; readonly month: string; readonly day: string; readonly year?: string }) => {
     await fireEvent.changeText(screen.getByLabelText("Name"), fields.title);
     await fireEvent.press(screen.getByRole("radio", { name: fields.month }));
@@ -2073,10 +2077,9 @@ describe("ImportantDates", () => {
   });
 
   it("lists the soonest first, and marks a one-off date that has passed", async () => {
-    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
-    await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
+    const { api, sessionToken, sessionStore, clockAfterMovingIn } = await deviceWithAPassedDate();
     await api.addImportantDate(sessionToken, { kind: "anniversary", title: "Wedding", month: 12, day: 12, leadTimeDays: 14, year: 2019 });
-    await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
+    await renderApp({ api, sessionStore, clock: clockAfterMovingIn });
     await openImportantDates();
 
     await screen.findByText("Wedding");
@@ -2091,9 +2094,8 @@ describe("ImportantDates", () => {
   it.each(SCHEMES)("puts a passed date's status on a chip in the %s theme, and leaves a coming date's as text", (scheme) =>
     inThePhonesTheme(scheme, async () => {
       const { colours } = themes[scheme];
-      const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
-      await api.addImportantDate(sessionToken, { kind: "custom", title: "Moved in", month: 1, day: 9, leadTimeDays: 14, year: 2099 });
-      await renderApp({ api, sessionStore, clock: makeFakeClock(new Date("2100-01-01T15:00:00.000Z")) });
+      const { api, sessionStore, clockAfterMovingIn } = await deviceWithAPassedDate();
+      await renderApp({ api, sessionStore, clock: clockAfterMovingIn });
       await openImportantDates();
 
       expect(backgroundsAround(await screen.findByText("Passed"))[0]).toBe(colours.fill);
