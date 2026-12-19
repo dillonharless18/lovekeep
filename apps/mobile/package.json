@@ -45,9 +45,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
+    "test:integration": "jest --config jest.integration.config.js",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
-    "test:integration": "jest --config jest.integration.config.js"
+    "lint": "expo lint"
   },
   "private": true,
   "jest": {
