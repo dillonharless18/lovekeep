@@ -1586,6 +1586,9 @@ describe("recording a Meeting", () => {
 });
 
 describe("Home's tiles", () => {
+  const MOCKUP_TILE_PADDING = 18;
+  const MOCKUP_TILE_GAP = 12;
+
   it.each([
     ["Next meeting's agenda", "To talk about"],
     ["Meeting schedule", "Important dates"],
@@ -1597,6 +1600,20 @@ describe("Home's tiles", () => {
 
     expect(row).toBe(screen.getByRole("button", { name: neighbour }).parent);
     expect(row).toHaveStyle({ alignItems: "stretch" });
+  });
+
+  it("sit the mockup's gap apart across and down, with the mockup's padding", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    const agenda = await screen.findByRole("button", { name: "Next meeting's agenda" });
+    const firstRow = agenda.parent;
+    const secondRow = screen.getByRole("button", { name: "Meeting schedule" }).parent;
+
+    expect(agenda).toHaveStyle({ padding: MOCKUP_TILE_PADDING });
+    expect(firstRow).toHaveStyle({ gap: MOCKUP_TILE_GAP });
+    expect(firstRow?.parent).toBe(secondRow?.parent);
+    expect(firstRow?.parent).toHaveStyle({ gap: MOCKUP_TILE_GAP });
   });
 });
 

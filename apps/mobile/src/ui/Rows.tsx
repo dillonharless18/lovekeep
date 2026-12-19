@@ -18,7 +18,8 @@ export const Tile = (props: { readonly label: string; readonly icon: ReactNode; 
         minHeight: sizes.tileMinHeight,
         backgroundColor: colours.surface,
         borderRadius: radii.tile,
-        padding: spacing.lg,
+        padding: sizes.tilePadding,
+        gap: spacing.sm,
         justifyContent: "space-between",
         opacity: pressableOpacityOf({ pressed }),
       })}
@@ -50,7 +51,11 @@ export const Row = (props: {
 );
 
 export const TileRow = ({ children }: { readonly children: ReactNode }) => (
-  <View style={{ flexDirection: "row", alignItems: "stretch", gap: spacing.sm }}>{children}</View>
+  <View style={{ flexDirection: "row", alignItems: "stretch", gap: spacing.md }}>{children}</View>
+);
+
+export const TileGrid = ({ children }: { readonly children: ReactNode }) => (
+  <View style={{ gap: spacing.md }}>{children}</View>
 );
 
 export const Fill = ({ children }: { readonly children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;
