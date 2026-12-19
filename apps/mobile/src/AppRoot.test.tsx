@@ -9,8 +9,8 @@ import {
 } from "@kin/shared";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
-import * as ReactNative from "react-native";
 import { renderRouter } from "expo-router/testing-library";
+import * as ReactNative from "react-native";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
