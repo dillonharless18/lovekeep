@@ -377,6 +377,7 @@ describe("the migrator", () => {
 });
 
 describe("the database's time limits", () => {
+  const stoppedWaiting = /timeout/i;
   const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
     const db = connectDatabase(container.getConnectionUri(), { connectMs: 5_000, ...limits });
     opened.push(db);
@@ -392,12 +393,12 @@ describe("the database's time limits", () => {
   it("stops waiting for an answer the database doesn't send in time", async () => {
     const db = connectWith({ statementMs: 5_000, answerMs: 100 });
 
-    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(stoppedWaiting);
   });
 
   it("answers the next statement after one it stopped waiting for", async () => {
     const db = connectWith({ statementMs: 5_000, answerMs: 100 });
-    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(stoppedWaiting);
 
     const { rows } = await sql<{ answer: number }>`select 1 as answer`.execute(db);
 
@@ -414,7 +415,7 @@ describe("the database's time limits", () => {
         await sql`insert into answer_limit_writes values ('inside the transaction')`.execute(trx);
         await sleepPastTheRollbackToo.execute(trx);
       }),
-    ).rejects.toThrow(/timeout/i);
+    ).rejects.toThrow(stoppedWaiting);
     const transactionHasWoken = sleepPastTheRollbackToo.execute(observer);
     await transactionHasWoken;
 
