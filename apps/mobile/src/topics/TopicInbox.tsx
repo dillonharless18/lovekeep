@@ -2,7 +2,7 @@ import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
-import { ListRow, Row, Stack } from "../ui/Rows";
+import { ListRow, Row, RowActions, Stack } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
@@ -115,40 +115,16 @@ const TopicRow = (props: {
       leading={<TopicAuthorAvatar topic={topic} />}
       trailing={topic.private && <Chip label={t("topics.private")} />}
       actions={
-        <Row wrap>
-          {!props.first && (
-            <Button
-              variant="secondary"
-              label={t("topics.moveUp")}
-              context={context}
-              disabled={inbox.busy}
-              onPress={() => inbox.move(topic.id, "up")}
-            />
-          )}
-          {!props.last && (
-            <Button
-              variant="secondary"
-              label={t("topics.moveDown")}
-              context={context}
-              disabled={inbox.busy}
-              onPress={() => inbox.move(topic.id, "down")}
-            />
-          )}
-          <Button
-            variant="secondary"
-            label={t("topics.edit")}
-            context={context}
-            disabled={inbox.busy}
-            onPress={() => setEditing(true)}
-          />
-          <Button
-            variant="secondary"
-            label={t("topics.remove")}
-            context={context}
-            disabled={inbox.busy}
-            onPress={() => inbox.remove(topic.id)}
-          />
-        </Row>
+        <RowActions
+          context={context}
+          busy={inbox.busy}
+          actions={[
+            !props.first && { label: t("topics.moveUp"), onPress: () => inbox.move(topic.id, "up") },
+            !props.last && { label: t("topics.moveDown"), onPress: () => inbox.move(topic.id, "down") },
+            { label: t("topics.edit"), onPress: () => setEditing(true) },
+            { label: t("topics.remove"), onPress: () => inbox.remove(topic.id) },
+          ]}
+        />
       }
     />
   );

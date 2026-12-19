@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { Button } from "./Button";
 import { pressableOpacityOf } from "./core";
 import { Chip } from "./Surfaces";
 import { Text as ThemedText } from "./Text";
@@ -48,6 +49,29 @@ export const Row = (props: {
   >
     {props.children}
   </View>
+);
+
+export type RowAction = { readonly label: string; readonly onPress: () => void };
+
+const isShown = (action: RowAction | false): action is RowAction => action !== false;
+
+export const RowActions = (props: {
+  readonly context: string;
+  readonly busy: boolean;
+  readonly actions: readonly (RowAction | false)[];
+}) => (
+  <Row wrap>
+    {props.actions.filter(isShown).map((action) => (
+      <Button
+        key={action.label}
+        variant="secondary"
+        label={action.label}
+        context={props.context}
+        disabled={props.busy}
+        onPress={action.onPress}
+      />
+    ))}
+  </Row>
 );
 
 export const TileRow = ({ children }: { readonly children: ReactNode }) => (

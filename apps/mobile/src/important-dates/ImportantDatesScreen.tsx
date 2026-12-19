@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
-import { ListRow, Row } from "../ui/Rows";
+import { ListRow, RowActions } from "../ui/Rows";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
@@ -158,22 +158,14 @@ const DateRow = (props: {
       detail={whenItFalls(importantDate, props.language, t)}
       status={{ text: status.text, flagged: status.kind === "passed" }}
       actions={
-        <Row wrap>
-          <Button
-            variant="secondary"
-            label={t("importantDates.edit")}
-            context={context}
-            disabled={props.busy}
-            onPress={props.onEdit}
-          />
-          <Button
-            variant="secondary"
-            label={t("importantDates.remove")}
-            context={context}
-            disabled={props.busy}
-            onPress={props.onRemove}
-          />
-        </Row>
+        <RowActions
+          context={context}
+          busy={props.busy}
+          actions={[
+            { label: t("importantDates.edit"), onPress: props.onEdit },
+            { label: t("importantDates.remove"), onPress: props.onRemove },
+          ]}
+        />
       }
     />
   );

@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
-import { ListRow, Row } from "../ui/Rows";
+import { ListRow, Row, RowActions } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
@@ -157,22 +157,14 @@ const MeetingActions = (props: {
     );
   }
   return (
-    <Row wrap>
-      <Button
-        variant="secondary"
-        label={t("schedule.skip")}
-        context={context}
-        disabled={props.busy}
-        onPress={() => props.onChange({ kind: "skip" })}
-      />
-      <Button
-        variant="secondary"
-        label={t("schedule.move")}
-        context={context}
-        disabled={props.busy}
-        onPress={props.onStartMove}
-      />
-    </Row>
+    <RowActions
+      context={context}
+      busy={props.busy}
+      actions={[
+        { label: t("schedule.skip"), onPress: () => props.onChange({ kind: "skip" }) },
+        { label: t("schedule.move"), onPress: props.onStartMove },
+      ]}
+    />
   );
 };
 
