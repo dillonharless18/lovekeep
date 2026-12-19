@@ -47,7 +47,7 @@
     "test": "jest",
     "test:integration": "jest --config jest.integration.config.js",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint && EXPO_OFFLINE=1 expo install --check"
   },
   "private": true,
   "jest": {
