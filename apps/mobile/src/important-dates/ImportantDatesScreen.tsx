@@ -20,6 +20,7 @@ import { ListRow, Row } from "../ui/Rows";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
 import { useImportantDates } from "./useImportantDates";
 
@@ -229,12 +230,7 @@ export const ImportantDatesScreen = () => {
           })}
         />
       )}
-      {state.loadFailed && (
-        <>
-          <Notice tone="error" message={t("common.unreachable")} />
-          <Button label={t("common.retry")} onPress={state.load} />
-        </>
-      )}
+      {state.loadFailed && <UnreachableNotice onRetry={state.load} />}
       {state.importantDates?.length === 0 && <Text tone="muted">{t("importantDates.empty")}</Text>}
       {state.importantDates?.map((dated) => (
         <DateRow

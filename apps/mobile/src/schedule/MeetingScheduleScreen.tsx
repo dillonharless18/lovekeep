@@ -19,6 +19,7 @@ import { ListRow, Row } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   afterScheduleChanged,
   cadenceDescription,
@@ -285,10 +286,7 @@ export const MeetingScheduleScreen = () => {
       <Heading>{t("schedule.title")}</Heading>
 
       {loaded.kind === "unreachable" ? (
-        <>
-          <Notice tone="error" message={t("common.unreachable")} />
-          <Button label={t("common.retry")} onPress={load} />
-        </>
+        <UnreachableNotice onRetry={load} />
       ) : !schedule || editing ? (
         <>
           {!schedule && <Text>{t("schedule.intro")}</Text>}

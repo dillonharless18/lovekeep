@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { ListRow, Row, Stack } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { canChangePrivacy } from "./core";
@@ -162,12 +163,7 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
       <Heading level="heading">{t("topics.title")}</Heading>
       <QuickAdd inbox={inbox} />
       {inbox.problem && <Notice tone="error" message={t(inbox.problem, { max: MAX_TOPIC_LENGTH })} />}
-      {inbox.loadFailed && (
-        <>
-          <Notice tone="error" message={t("common.unreachable")} />
-          <Button label={t("common.retry")} onPress={inbox.load} />
-        </>
-      )}
+      {inbox.loadFailed && <UnreachableNotice onRetry={inbox.load} />}
       {inbox.topics?.length === 0 && (
         <Text variant="small" tone="muted">
           {t("topics.empty")}
