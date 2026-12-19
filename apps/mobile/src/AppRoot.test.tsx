@@ -1598,6 +1598,27 @@ describe("Home's tiles", () => {
     expect(row).toBe(screen.getByRole("button", { name: neighbour }).parent);
     expect(row).toHaveStyle({ alignItems: "stretch" });
   });
+
+  it("sit 12 pt apart across and down, with the mockup's 18 pt of padding", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    const agenda = await screen.findByRole("button", { name: "Next meeting's agenda" });
+    const firstRow = agenda.parent;
+    const secondRow = screen.getByRole("button", { name: "Meeting schedule" }).parent;
+
+    expect(agenda).toHaveStyle({ padding: 18 });
+    expect(firstRow).toHaveStyle({ gap: 12 });
+    expect(firstRow?.parent).toBe(secondRow?.parent);
+    expect(firstRow?.parent).toHaveStyle({ gap: 12 });
+  });
+
+  it("keep at least 8 pt between an icon and a label that wraps", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    expect(await screen.findByRole("button", { name: "Next meeting's agenda" })).toHaveStyle({ gap: 8 });
+  });
 });
 
 describe("the Agenda preview", () => {

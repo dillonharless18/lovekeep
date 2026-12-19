@@ -99,6 +99,7 @@ export const MIN_TOUCH_TARGET = 44;
 export const sizes = {
   checkbox: 24,
   tileMinHeight: 96,
+  tilePadding: 18,
   providerButton: 48,
   icon: 22,
   iconStroke: 2,
