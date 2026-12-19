@@ -377,6 +377,7 @@ describe("the migrator", () => {
 });
 
 describe("the database's time limits", () => {
+  const stoppedWaiting = /Query read timeout/;
   const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
     const db = connectDatabase(container.getConnectionUri(), { connectMs: 5_000, ...limits });
     opened.push(db);
@@ -392,35 +393,49 @@ describe("the database's time limits", () => {
   it("stops waiting for an answer the database doesn't send in time", async () => {
     const db = connectWith({ statementMs: 5_000, answerMs: 100 });
 
-    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(stoppedWaiting);
   });
 
-  it("answers the next statement after one it stopped waiting for", async () => {
-    const db = connectWith({ statementMs: 5_000, answerMs: 100 });
-    await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(/timeout/i);
+  describe("after a statement stuck behind another session's lock", () => {
+    const lockKey = 1;
+    const takeTheLock = sql`select pg_advisory_xact_lock(${lockKey})`;
+    const whileTheLockIsHeld = (holder: Kysely<Database>, during: () => Promise<void>) =>
+      holder.transaction().execute(async (trx) => {
+        await takeTheLock.execute(trx);
+        await during();
+      });
+    const connectPatient = () => connectWith({ statementMs: 5_000, answerMs: 5_000 });
+    const connectWaitingASecond = () => connectWith({ statementMs: 5_000, answerMs: 1_000 });
 
-    const { rows } = await sql<{ answer: number }>`select 1 as answer`.execute(db);
+    it("answers the next statement after one it stopped waiting for", async () => {
+      const db = connectWaitingASecond();
 
-    expect(rows).toEqual([{ answer: 1 }]);
-  });
+      await whileTheLockIsHeld(connectPatient(), async () => {
+        await expect(takeTheLock.execute(db)).rejects.toThrow(stoppedWaiting);
 
-  it("keeps a later write out of a transaction it stopped waiting for", async () => {
-    const observer = connectWith({ statementMs: 5_000, answerMs: 5_000 });
-    await sql`create table answer_limit_writes (wrote text)`.execute(observer);
-    const db = connectWith({ statementMs: 5_000, answerMs: 200 });
-    const sleepPastTheRollbackToo = sql`select pg_sleep(1)`;
-    await expect(
-      db.transaction().execute(async (trx) => {
-        await sql`insert into answer_limit_writes values ('inside the transaction')`.execute(trx);
-        await sleepPastTheRollbackToo.execute(trx);
-      }),
-    ).rejects.toThrow(/timeout/i);
-    const transactionHasWoken = sleepPastTheRollbackToo.execute(observer);
-    await transactionHasWoken;
+        const { rows } = await sql<{ answer: number }>`select 1 as answer`.execute(db);
 
-    await sql`insert into answer_limit_writes values ('after the transaction')`.execute(db);
+        expect(rows).toEqual([{ answer: 1 }]);
+      });
+    });
 
-    const { rows } = await sql<{ wrote: string }>`select wrote from answer_limit_writes`.execute(observer);
-    expect(rows).toEqual([{ wrote: "after the transaction" }]);
+    it("keeps a later write out of a transaction it stopped waiting for", async () => {
+      const observer = connectPatient();
+      await sql`create table answer_limit_writes (wrote text)`.execute(observer);
+      const db = connectWaitingASecond();
+      await whileTheLockIsHeld(connectPatient(), async () => {
+        await expect(
+          db.transaction().execute(async (trx) => {
+            await sql`insert into answer_limit_writes values ('inside the transaction')`.execute(trx);
+            await takeTheLock.execute(trx);
+          }),
+        ).rejects.toThrow(stoppedWaiting);
+      });
+
+      await sql`insert into answer_limit_writes values ('after the transaction')`.execute(db);
+
+      const { rows } = await sql<{ wrote: string }>`select wrote from answer_limit_writes`.execute(observer);
+      expect(rows).toEqual([{ wrote: "after the transaction" }]);
+    });
   });
 });
