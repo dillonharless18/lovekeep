@@ -7,12 +7,14 @@ import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { type FailureOffer, type YourDataAction, type YourDataProblem, failureOffer } from "./core";
 
+type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
+
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<{ readonly action: YourDataAction; readonly offer: FailureOffer } | undefined>();
+  const [failed, setFailed] = useState<ShownFailure | undefined>();
 
   const run = async (action: YourDataAction, call: () => Promise<Result<void, YourDataProblem>>) => {
     setBusy(true);
