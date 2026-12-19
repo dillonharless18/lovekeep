@@ -1,4 +1,5 @@
 import type { HouseholdExport } from "@kin/shared";
+import type { RequestFailure, StayProblem } from "../session/core";
 
 export type ExportFile = {
   readonly name: string;
@@ -21,8 +22,13 @@ export const isExportFileName = (name: string): boolean =>
   name.endsWith(EXPORT_FILE_EXTENSION) &&
   EXPORT_DAY.test(name.slice(EXPORT_FILE_PREFIX.length, -EXPORT_FILE_EXTENSION.length));
 
-export type YourDataAction = "export" | "delete" | "sign-out";
-export type YourDataProblem = "unreachable" | "rate-limited" | "share-failed" | "signed-out";
+export type YourDataFailure =
+  | { readonly action: "export"; readonly problem: StayProblem | "share-failed" }
+  | { readonly action: "delete"; readonly problem: RequestFailure }
+  | { readonly action: "sign-out"; readonly problem: StayProblem };
+
+export type YourDataAction = YourDataFailure["action"];
+type YourDataProblem = YourDataFailure["problem"];
 
 type NextStep = "retry" | "sign-in-again";
 
@@ -40,5 +46,5 @@ export type FailureOffer = {
   readonly next: NextStep;
 };
 
-export const failureOffer = (action: YourDataAction, problem: YourDataProblem): FailureOffer =>
-  action === "sign-out" && problem === "rate-limited" ? signOutRateLimited : offers[problem];
+export const failureOffer = (failure: YourDataFailure): FailureOffer =>
+  failure.action === "sign-out" && failure.problem === "rate-limited" ? signOutRateLimited : offers[failure.problem];

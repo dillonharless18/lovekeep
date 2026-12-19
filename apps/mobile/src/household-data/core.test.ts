@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -44,25 +44,48 @@ describe("isExportFileName", () => {
 
 describe("failureOffer", () => {
   it.each(["export", "delete", "sign-out"] as const)("offers another try when Kin can't be reached: %s", (action) => {
-    expect(failureOffer(action, "unreachable")).toEqual({ message: "common.unreachable", next: "retry" });
+    expect(failureOffer({ action, problem: "unreachable" })).toEqual({ message: "common.unreachable", next: "retry" });
   });
 
   it("offers another try, after a wait, when the export was rate limited", () => {
-    expect(failureOffer("export", "rate-limited")).toEqual({ message: "yourData.exportRateLimited", next: "retry" });
+    expect(failureOffer({ action: "export", problem: "rate-limited" })).toEqual({
+      message: "yourData.exportRateLimited",
+      next: "retry",
+    });
   });
 
   it("words a rate-limited sign-out for the phone, not the export", () => {
-    expect(failureOffer("sign-out", "rate-limited")).toEqual({ message: "yourData.signOutRateLimited", next: "retry" });
+    expect(failureOffer({ action: "sign-out", problem: "rate-limited" })).toEqual({
+      message: "yourData.signOutRateLimited",
+      next: "retry",
+    });
   });
 
   it("offers another try when the phone couldn't share the export", () => {
-    expect(failureOffer("export", "share-failed")).toEqual({ message: "yourData.shareFailed", next: "retry" });
+    expect(failureOffer({ action: "export", problem: "share-failed" })).toEqual({
+      message: "yourData.shareFailed",
+      next: "retry",
+    });
   });
 
   it("offers signing in again when Kin has ended the session", () => {
-    expect(failureOffer("delete", "signed-out")).toEqual({
+    expect(failureOffer({ action: "delete", problem: "signed-out" })).toEqual({
       message: "yourData.signInAgainToDelete",
       next: "sign-in-again",
     });
+  });
+
+  it("takes only the problems Kin can have with each action", () => {
+    const impossible = [
+      // @ts-expect-error an export never ends the session
+      { action: "export", problem: "signed-out" },
+      // @ts-expect-error signing out never ends the session
+      { action: "sign-out", problem: "signed-out" },
+      // @ts-expect-error deleting shares nothing
+      { action: "delete", problem: "share-failed" },
+      // @ts-expect-error deleting is never rate limited
+      { action: "delete", problem: "rate-limited" },
+    ] satisfies readonly YourDataFailure[];
+    expect(impossible).toHaveLength(4);
   });
 });
