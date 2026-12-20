@@ -1198,6 +1198,15 @@ describe("recording a Meeting", () => {
     return { ...device, audioRecorder, recordingUploader };
   };
 
+  const recordingFromHome = async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
+  };
+
   const recordingWithStorageUnreachable = async () => {
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
@@ -1430,11 +1439,7 @@ describe("recording a Meeting", () => {
   });
 
   it("stops and removes the recording when leaving the screen mid-recording", async () => {
-    const { api, sessionStore, audioRecorder } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
+    const { audioRecorder } = await recordingFromHome();
 
     await act(() => router.back());
 
@@ -1443,12 +1448,7 @@ describe("recording a Meeting", () => {
   });
 
   it("keeps recording the same Meeting when the recorder is sent to another one, and uploads it on Stop", async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
-    const meeting = api.meetingInProgress("alex-apple-token");
+    const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
 
     await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
     await act(() => router.navigate({ pathname: "/record" }));
@@ -1463,11 +1463,7 @@ describe("recording a Meeting", () => {
   });
 
   it("stops and removes the recording when leaving after the recorder was sent to another Meeting", async () => {
-    const { api, sessionStore, audioRecorder } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
+    const { audioRecorder } = await recordingFromHome();
     await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
 
     await act(() => router.back());
@@ -1550,15 +1546,6 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
-
-  const recordingFromHome = async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
-    return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
-  };
 
   it.each(["kin://x", "kin://consent", "kin://"])(
     "stays on the recorder when %s is opened mid-recording, and uploads on Stop",
