@@ -1405,12 +1405,40 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     expect(screen.getByText(/Discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
-    await fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
+    const discarding = fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
+    await new Promise((settled) => realSetImmediate(settled));
 
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
     expect(sentToStorage).toEqual([]);
+    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+  });
+
+  it("ends a confirmed Discard ready to record again, even when the three-hour stop comes due meanwhile", async () => {
+    jest.useFakeTimers();
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
+    const release = audioRecorder.holdStop();
+
+    const discarding = fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
+    await new Promise((settled) => realSetImmediate(settled));
+    now = new Date("2026-11-21T18:00:00.000Z");
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    await act(() => new Promise((settled) => realSetImmediate(settled)));
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    release();
+    await discarding;
+
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
     expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
   });
 
