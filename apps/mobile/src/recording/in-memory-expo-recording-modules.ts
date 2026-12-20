@@ -17,6 +17,7 @@ let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
 let prepareFailure: Error | undefined;
 let pausedBySystem = false;
+let pausedByApp = false;
 let metering: number | undefined;
 let meteringEnabled = false;
 let statusFailure: Error | undefined;
@@ -96,12 +97,19 @@ const recorder = {
   record: () => {
     recorder.isRecording = true;
     pausedBySystem = false;
+    pausedByApp = false;
+  },
+  pause: () => {
+    pausedByApp = recorder.isRecording || pausedBySystem;
+    pausedBySystem = false;
+    recorder.isRecording = false;
   },
   stop: async () => {
     if (stopFailure) throw stopFailure;
-    if (!recorder.isRecording && !pausedBySystem) return;
+    if (!recorder.isRecording && !pausedBySystem && !pausedByApp) return;
     recorder.isRecording = false;
     pausedBySystem = false;
+    pausedByApp = false;
     recordingsMade += 1;
     recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
     sizesByUri.set(recorder.uri, nextRecordingBytes);
@@ -142,6 +150,7 @@ export const standIn = {
     recorder.uri = URI_BEFORE_RECORDING;
     recorder.isRecording = false;
     pausedBySystem = false;
+    pausedByApp = false;
     permissionFailure = undefined;
     stopFailure = undefined;
     prepareFailure = undefined;

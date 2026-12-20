@@ -25,6 +25,8 @@ export const speechRecording: RecordingOptions = {
   web: { mimeType: "audio/webm", bitsPerSecond: SPEECH_BITS_PER_SECOND },
 };
 
+const RECORDING_MODE = { allowsRecording: true, allowsBackgroundRecording: true, playsInSilentMode: true } as const;
+
 const EXPO_AUDIO_RECORDING_DIRECTORY = { ios: "ExpoAudio", android: "Audio" } as const;
 
 const removeQuietly = (entry: File | Directory) => {
@@ -48,13 +50,32 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         try {
           const permission = await requestRecordingPermissionsAsync();
           if (!permission.granted) return err("microphone-denied");
-          await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, playsInSilentMode: true });
+          await setAudioModeAsync(RECORDING_MODE);
           await recorder.prepareToRecordAsync();
           recorder.record();
           started.current = true;
           return ok(undefined);
         } catch {
           await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => undefined);
+          return err("unavailable");
+        }
+      },
+      pause: async () => {
+        try {
+          if (!started.current) return err("unavailable");
+          recorder.pause();
+          return ok(undefined);
+        } catch {
+          return err("unavailable");
+        }
+      },
+      resume: async () => {
+        try {
+          if (!started.current) return err("unavailable");
+          await setAudioModeAsync(RECORDING_MODE);
+          recorder.record();
+          return ok(undefined);
+        } catch {
           return err("unavailable");
         }
       },

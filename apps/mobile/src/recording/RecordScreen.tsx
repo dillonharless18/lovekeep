@@ -10,7 +10,7 @@ import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { memberColourOf, type MeterBars } from "../ui/core";
 import { LevelMeter } from "../ui/LevelMeter";
-import { CentredStage } from "../ui/Rows";
+import { CentredStage, Stack } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
@@ -36,6 +36,8 @@ import {
   stageAfterOpening,
   recordedMsAt,
   afterCaptureChecked,
+  stageAfterPaused,
+  stageAfterResumed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
@@ -221,7 +223,9 @@ const RecordingView = ({
       >
         <Elapsed capture={capture} />
       </RecorderState>
-      {!running && <Notice tone="info" message={t("record.pausedByPhone")} />}
+      {capture.kind === "paused" && capture.by === "system" && (
+        <Notice tone="info" message={t("record.pausedByPhone")} />
+      )}
       <AgendaWhileRecording />
     </>
   );
@@ -290,6 +294,8 @@ type RecorderActions = {
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
+  readonly onPause: () => void;
+  readonly onResume: () => void;
   readonly onStop: (capture: Capture) => void;
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
@@ -336,11 +342,28 @@ const RecorderStageView = ({
       return (
         <Layout
           footer={
-            <Button
-              label={t("record.stop")}
-              onPress={() => actions.onStop(stage.capture)}
-              disabled={stage.kind === "stopping"}
-            />
+            <Stack>
+              {stage.capture.kind === "running" ? (
+                <Button
+                  variant="secondary"
+                  label={t("record.pause")}
+                  onPress={actions.onPause}
+                  disabled={stage.kind === "stopping"}
+                />
+              ) : (
+                <Button
+                  variant="secondary"
+                  label={t("record.resume")}
+                  onPress={actions.onResume}
+                  disabled={stage.kind === "stopping"}
+                />
+              )}
+              <Button
+                label={t("record.stop")}
+                onPress={() => actions.onStop(stage.capture)}
+                disabled={stage.kind === "stopping"}
+              />
+            </Stack>
           }
         >
           {stage.kind === "recording" && (
@@ -466,6 +489,14 @@ export const RecordScreen = () => {
     setStage((current) => (current === checkedStage ? checked.stage : current));
   };
 
+  const pause = async () => {
+    if ((await recorder.pause()).ok) setStage((current) => stageAfterPaused(current, clock.now()));
+  };
+
+  const resume = async () => {
+    if ((await recorder.resume()).ok) setStage((current) => stageAfterResumed(current, clock.now()));
+  };
+
   const discard = async (recording: Recording) => {
     await recorder.discard(recording);
     setStage({ kind: "ready" });
@@ -481,6 +512,8 @@ export const RecordScreen = () => {
         onOpen: open,
         onGiveConsent: () => openConsent(meeting),
         onStart: start,
+        onPause: pause,
+        onResume: resume,
         onStop: stop,
         onCaptureChecked: captureChecked,
         onRetryUpload: upload,

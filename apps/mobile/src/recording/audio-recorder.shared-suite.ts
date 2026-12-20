@@ -64,6 +64,61 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       expect(stopped).toEqual({ ok: true, value: { uri: subject.recordingsOnDevice()[0], sizeBytes: 48_000 } });
     });
 
+    it("pauses and resumes into one recording", async () => {
+      const subject = await makeSubject();
+      subject.nextRecordingHolds(48_000);
+      await subject.recorder.start();
+
+      expect(await subject.recorder.pause()).toEqual({ ok: true, value: undefined });
+      expect(subject.recorder.capturing()).toBe(false);
+      expect(await subject.recorder.resume()).toEqual({ ok: true, value: undefined });
+      expect(subject.recorder.capturing()).toBe(true);
+      const stopped = await subject.recorder.stop();
+
+      expect(stopped).toEqual({ ok: true, value: { uri: subject.recordingsOnDevice()[0], sizeBytes: 48_000 } });
+      expect(subject.recordingsOnDevice()).toHaveLength(1);
+    });
+
+    it("stays paused when the phone gives the microphone back to a recording you paused", async () => {
+      const subject = await makeSubject();
+      await subject.recorder.start();
+      subject.systemTakesMicrophone();
+      await subject.recorder.pause();
+
+      subject.systemGivesMicrophoneBack();
+
+      expect(subject.recorder.capturing()).toBe(false);
+    });
+
+    it("resumes a recording the phone paused", async () => {
+      const subject = await makeSubject();
+      await subject.recorder.start();
+      subject.systemTakesMicrophone();
+
+      await subject.recorder.resume();
+
+      expect(subject.recorder.capturing()).toBe(true);
+    });
+
+    it("hands back a recording stopped while paused", async () => {
+      const subject = await makeSubject();
+      subject.nextRecordingHolds(48_000);
+      await subject.recorder.start();
+      await subject.recorder.pause();
+
+      const stopped = await subject.recorder.stop();
+
+      expect(stopped).toEqual({ ok: true, value: { uri: subject.recordingsOnDevice()[0], sizeBytes: 48_000 } });
+    });
+
+    it("can't pause or resume a recording it never started", async () => {
+      const subject = await makeSubject();
+
+      expect(await subject.recorder.pause()).toEqual({ ok: false, error: "unavailable" });
+      expect(await subject.recorder.resume()).toEqual({ ok: false, error: "unavailable" });
+      expect(subject.recorder.capturing()).toBe(false);
+    });
+
     it("can't stop a recording it never started", async () => {
       const subject = await makeSubject();
 

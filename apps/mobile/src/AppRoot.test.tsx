@@ -1343,6 +1343,65 @@ describe("recording a Meeting", () => {
     expect(stored?.ok && stored.value.status).toBe("uploaded");
   });
 
+  it("pauses and resumes, holding the elapsed time while paused, and uploads one recording on Stop", async () => {
+    jest.useFakeTimers();
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    const later = (milliseconds: number) => (now = new Date(now.getTime() + milliseconds));
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    const meeting = api.meetingInProgress("alex-apple-token");
+
+    later(10_000);
+    await fireEvent.press(await screen.findByRole("button", { name: "Pause" }));
+    later(60_000);
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(screen.getByText("Paused")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Paused at 00:10")).toBeOnTheScreen();
+    expect(audioRecorder.capturing()).toBe(false);
+    expect(screen.queryByText(/Your phone paused the recording/)).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Resume" }));
+    later(5_000);
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getByLabelText("Recording for 00:15")).toBeOnTheScreen();
+    expect(audioRecorder.capturing()).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
+
+  it("resumes a recording the phone paused when asked", async () => {
+    jest.useFakeTimers();
+    const { audioRecorder } = await recordingFromHome();
+    audioRecorder.systemTakesMicrophone();
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Resume" }));
+
+    expect(screen.getByText("Recording")).toBeOnTheScreen();
+    expect(audioRecorder.capturing()).toBe(true);
+  });
+
+  it("stops and removes a paused recording when leaving the screen", async () => {
+    const { audioRecorder } = await recordingFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByText("Paused");
+
+    await act(() => router.back());
+
+    await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
   it("uploads what was recorded when stopped while the phone has paused the recording", async () => {
     jest.useFakeTimers();
     const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();

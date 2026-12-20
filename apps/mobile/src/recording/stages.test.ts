@@ -7,6 +7,8 @@ import {
   leavingTheRecorder,
   recordedMsAt,
   afterCaptureChecked,
+  stageAfterPaused,
+  stageAfterResumed,
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
@@ -120,6 +122,12 @@ describe("afterCaptureChecked", () => {
     expect(afterCaptureChecked(pausedBySystem, undefined, now)).toEqual(shown(pausedBySystem));
   });
 
+  it("keeps a recording you paused paused, whatever the microphone does", () => {
+    const pausedByYou = { kind: "recording", capture: { kind: "paused", recordedMs: 5_000, by: "you" } } as const;
+
+    expect(afterCaptureChecked(pausedByYou, true, now)).toEqual(shown(pausedByYou));
+  });
+
   it("leaves every stage but recording alone", () => {
     const stopping = { kind: "stopping", capture: running.capture } as const;
 
@@ -150,6 +158,46 @@ describe("afterCaptureChecked", () => {
 
       expect(afterCaptureChecked(justShort, true, now)).toEqual(shown(justShort));
     });
+  });
+});
+
+describe("stageAfterPaused", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+  const now = new Date("2026-11-21T15:01:00.000Z");
+
+  it("pauses a running recording, keeping the time recorded", () => {
+    expect(
+      stageAfterPaused({ kind: "recording", capture: { kind: "running", recordedMs: 5_000, since } }, now),
+    ).toEqual({ kind: "recording", capture: { kind: "paused", recordedMs: 65_000, by: "you" } });
+  });
+
+  it("takes over a pause the phone made, so the recording waits for you", () => {
+    expect(
+      stageAfterPaused({ kind: "recording", capture: { kind: "paused", recordedMs: 5_000, by: "system" } }, now),
+    ).toEqual({ kind: "recording", capture: { kind: "paused", recordedMs: 5_000, by: "you" } });
+  });
+
+  it("leaves a recording that's being stopped alone", () => {
+    const stopping = { kind: "stopping", capture: { kind: "running", recordedMs: 0, since } } as const;
+
+    expect(stageAfterPaused(stopping, now)).toBe(stopping);
+  });
+});
+
+describe("stageAfterResumed", () => {
+  const now = new Date("2026-11-21T15:01:00.000Z");
+
+  it.each(["you", "system"] as const)("runs a recording paused by %s again from now", (by) => {
+    expect(stageAfterResumed({ kind: "recording", capture: { kind: "paused", recordedMs: 5_000, by } }, now)).toEqual({
+      kind: "recording",
+      capture: { kind: "running", recordedMs: 5_000, since: now },
+    });
+  });
+
+  it("leaves a recording that's being stopped alone", () => {
+    const stopping = { kind: "stopping", capture: { kind: "paused", recordedMs: 0, by: "you" } } as const;
+
+    expect(stageAfterResumed(stopping, now)).toBe(stopping);
   });
 });
 
