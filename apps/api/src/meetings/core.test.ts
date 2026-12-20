@@ -8,6 +8,7 @@ import {
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
+  MAX_PROCESSING_ATTEMPTS,
   decideProcessingReclaim,
   PROCESSING_LEASE_MS,
   UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS,
@@ -195,6 +196,15 @@ describe("decideRetry", () => {
       expect(decideRetry(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
     },
   );
+
+  it("refuses a Meeting processing has been attempted for as many times as it may be", () => {
+    const attemptedEnough: Meeting = { ...failed("transcription-failed"), processingAttempts: MAX_PROCESSING_ATTEMPTS };
+
+    expect(decideRetry(attemptedEnough)).toEqual({ kind: "refused", reason: "too-many-attempts" });
+    expect(decideRetry({ ...attemptedEnough, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 })).toMatchObject({
+      kind: "retry",
+    });
+  });
 
   it.each(["uploaded", "processing"] as const)("answers a Meeting already %s as it is, enqueueing nothing", (status) => {
     expect(decideRetry({ ...consented, status })).toEqual({ kind: "answer-as-is" });

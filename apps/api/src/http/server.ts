@@ -152,6 +152,7 @@ const retryProcessingStatus: Readonly<Record<MeetingErrors["retryProcessing"], n
   "meeting-not-found": 404,
   "meeting-not-failed": 409,
   "audio-gone": 409,
+  "too-many-attempts": 409,
 };
 
 const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], number>> = {

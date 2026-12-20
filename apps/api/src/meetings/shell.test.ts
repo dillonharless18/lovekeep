@@ -13,7 +13,7 @@ import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeWorkQueue, makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
-import { processingLease } from "./core";
+import { MAX_PROCESSING_ATTEMPTS, processingLease } from "./core";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
@@ -679,6 +679,24 @@ describe("retryProcessingFor", () => {
       failureReason: "audio-empty",
     });
     expect(test.ranJobs).toEqual([]);
+  });
+
+  it("refuses a Meeting processing was attempted for as many times as it may be, leaving it failed", async () => {
+    const test = setUp();
+    const meetingId = await failedMeetingId(test);
+    let attempt = processingLease(lease.until);
+    for (let claims = 1; claims < MAX_PROCESSING_ATTEMPTS; claims += 1) {
+      await test.meetings.retryProcessingFor(alex, meetingId);
+      await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, attempt);
+      await test.meetingsRepository.endProcessing(alexAndSam.id, meetingId, attempt, {
+        status: "failed",
+        reason: "transcription-failed",
+      });
+      attempt = processingLease(attempt.until);
+    }
+
+    expect(await test.meetings.retryProcessingFor(alex, meetingId)).toEqual({ ok: false, error: "too-many-attempts" });
+    expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("failed");
   });
 
   it("refuses a Meeting that hasn't failed", async () => {

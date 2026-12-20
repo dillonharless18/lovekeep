@@ -395,6 +395,25 @@ describe("migration 202612201830-meetings-unfinished-processing-index", () => {
   });
 });
 
+describe("migration 202612201840-meeting-processing-attempts", () => {
+  it("going down counts a Meeting given up on as transcription-failed and takes the attempts away", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    await migrateTo(db, "202612201840-meeting-processing-attempts");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into meetings (id, household_id, status, started_at, failure_reason, processing_attempts)
+      values ('7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', ${alexAndSams}, 'failed', '2026-11-20T17:00:00Z', 'too-many-attempts', 4)`.execute(db);
+
+    await migrateTo(db, "202612201830-meetings-unfinished-processing-index");
+
+    const { rows } = await sql<Record<string, unknown>>`select failure_reason from meetings`.execute(db);
+    const attemptsColumns = await sql`
+      select 1 from information_schema.columns where table_name = 'meetings' and column_name = 'processing_attempts'`.execute(db);
+    expect(rows).toEqual([{ failure_reason: "transcription-failed" }]);
+    expect(attemptsColumns.rows).toEqual([]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

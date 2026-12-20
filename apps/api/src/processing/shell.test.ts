@@ -7,7 +7,7 @@ import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-pr
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
-import { processingLease } from "../meetings/core";
+import { MAX_PROCESSING_ATTEMPTS, processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
@@ -306,6 +306,23 @@ describe("processMeeting", () => {
     expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toEqual(recording);
     expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
+  });
+
+  it("gives up on a Meeting processing was attempted for as many times as it may be, failing it with its audio kept", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    let attempt = lease;
+    for (let claims = 0; claims < MAX_PROCESSING_ATTEMPTS; claims += 1) {
+      await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, attempt);
+      attempt = processingLease(attempt.until);
+    }
+    test.clock.set(attempt.now);
+
+    await test.process(meetingId);
+
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "too-many-attempts" });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.audioOf(meetingId)).toEqual(recording);
   });
 
   it("fails the Meeting when its audio is gone", async () => {
