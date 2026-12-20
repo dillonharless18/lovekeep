@@ -355,6 +355,33 @@ export const describeMeetingsRepository = (
       expect(await statusOf(repository)).toBe("uploaded");
     });
 
+    it("lists every Household's Meetings uploaded or processing, oldest first, up to a limit", async () => {
+      const repository = await makeRepository();
+      for (const stored of [alexAndSamsMeeting, jordanAndRileysMeeting]) {
+        await repository.add(stored);
+        await repository.markUploaded(stored.householdId, stored.id, audioVersion);
+      }
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      await repository.add(laterMeeting);
+
+      const unfinished = await repository.unfinishedProcessing(10);
+      const oldestOnly = await repository.unfinishedProcessing(1);
+
+      expect(unfinished.map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: jordanAndRileysMeeting.id, status: "uploaded" },
+        { id: alexAndSamsMeeting.id, status: "processing" },
+      ]);
+      expect(oldestOnly.map(({ id }) => id)).toEqual([jordanAndRileysMeeting.id]);
+    });
+
+    it("lists no Meeting once processing has ended", async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "summarized" });
+
+      expect(await repository.unfinishedProcessing(10)).toEqual([]);
+    });
+
     it("counts the Household's Meetings started since a time, and only its own", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);

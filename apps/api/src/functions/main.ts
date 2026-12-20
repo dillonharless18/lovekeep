@@ -1,7 +1,9 @@
 import { app } from "@azure/functions";
 import { composeAudioSweepFunction } from "../composition/audio-sweep-function";
+import { composeProcessingReclaimFunction } from "../composition/processing-reclaim-function";
 import {
   assertFunctionsEnvironment,
+  readQueuedWorkFunctionConfig,
   readRemindersFunctionConfig,
   readStoredAudioFunctionConfig,
   STORAGE_CONNECTION_SETTING,
@@ -13,16 +15,21 @@ import { WORK_QUEUE_NAME } from "../work-queue/storage-queue-work-queue";
 
 const EVERY_MINUTE = "0 * * * * *";
 const DAILY_AT_HALF_PAST_THREE_UTC = "0 30 3 * * *";
+const EVERY_FIFTEEN_MINUTES = "0 */15 * * * *";
 
 assertFunctionsEnvironment(process.env);
 
 const reminders = madeOnFirstUse(() => composeRemindersFunction(readRemindersFunctionConfig(process.env)));
 const audioSweep = madeOnFirstUse(() => composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
+const processingReclaim = madeOnFirstUse(() =>
+  composeProcessingReclaimFunction(readQueuedWorkFunctionConfig(process.env)),
+);
 const work = madeOnFirstUse(() => composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
 
 app.hook.appTerminate(async () => {
   await reminders.ifMade((dispatch) => dispatch.terminate());
   await audioSweep.ifMade((sweep) => sweep.close());
+  await processingReclaim.ifMade((reclaim) => reclaim.close());
   await work.ifMade((queued) => queued.close());
 });
 
@@ -34,6 +41,11 @@ app.timer("reminders", {
 app.timer("audio-sweep", {
   schedule: DAILY_AT_HALF_PAST_THREE_UTC,
   handler: () => audioSweep.get().run(),
+});
+
+app.timer("processing-reclaim", {
+  schedule: EVERY_FIFTEEN_MINUTES,
+  handler: () => processingReclaim.get().run(),
 });
 
 app.storageQueue("work", {

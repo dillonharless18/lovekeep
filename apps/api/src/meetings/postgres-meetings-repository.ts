@@ -172,6 +172,17 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-failed");
   },
 
+  unfinishedProcessing: async (limit) =>
+    (
+      await db
+        .selectFrom("meetings")
+        .selectAll()
+        .where("status", "in", ["uploaded", "processing"])
+        .orderBy("started_at")
+        .limit(limit)
+        .execute()
+    ).map(toMeeting),
+
   countStartedSince: async (householdId, since) => {
     const { count } = await db
       .selectFrom("meetings")

@@ -28,6 +28,7 @@ export type MeetingsRepository = {
     end: ProcessingEnd,
   ) => Promise<Result<void, "not-processing">>;
   readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;
+  readonly unfinishedProcessing: (limit: number) => Promise<readonly Meeting[]>;
   readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
   readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
