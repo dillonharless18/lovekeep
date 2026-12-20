@@ -355,6 +355,28 @@ describe("migration 202611291210-sent-reminders-index", () => {
   });
 });
 
+describe("migration 202612201800-transcription-unavailable", () => {
+  it("going down counts a Meeting failed as transcription-unavailable as transcription-failed, and refuses the new reason again", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const failedMeeting = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const failWith = (id: string, reason: string) =>
+      sql`insert into meetings (id, household_id, status, started_at, failure_reason)
+        values (${id}, ${alexAndSams}, 'failed', '2026-11-20T17:00:00Z', ${reason})`.execute(db);
+    await migrateTo(db, "202612201800-transcription-unavailable");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await failWith(failedMeeting, "transcription-unavailable");
+
+    await migrateTo(db, "202611301210-meeting-failure-reason");
+
+    const { rows } = await sql<{ failure_reason: string }>`select failure_reason from meetings`.execute(db);
+    expect(rows).toEqual([{ failure_reason: "transcription-failed" }]);
+    await expect(failWith("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", "transcription-unavailable")).rejects.toThrow(
+      /meetings_failure_reason_check/,
+    );
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

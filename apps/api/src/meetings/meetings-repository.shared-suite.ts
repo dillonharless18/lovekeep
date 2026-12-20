@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Consent, Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
@@ -215,6 +215,79 @@ export const describeMeetingsRepository = (
         status: "failed",
         audioVersion,
         failureReason: "transcription-failed",
+      });
+    });
+
+    it.each(ProcessingFailureReason.options)("ends processing as failed with the reason %s", async (reason) => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "failed", reason });
+
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.failureReason).toBe(reason);
+    });
+
+    const failed = async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, {
+        status: "failed",
+        reason: "transcription-unavailable",
+      });
+      return repository;
+    };
+
+    it("retries a failed Meeting as uploaded, with no reason and its audio's version", async () => {
+      const repository = await failed();
+
+      expect(await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "uploaded",
+        audioVersion,
+      });
+    });
+
+    it("retries a failed Meeting once when two retries come at the same time", async () => {
+      const repository = await failed();
+
+      const retries = await Promise.all([
+        repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id),
+        repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id),
+      ]);
+
+      expect(retries.filter(({ ok }) => ok)).toHaveLength(1);
+      expect(await statusOf(repository)).toBe("uploaded");
+    });
+
+    it("retries only a failed Meeting, and none of another Household's", async () => {
+      const repository = await failed();
+
+      expect(await repository.retryProcessing(jordanAndRileysId, alexAndSamsMeeting.id)).toEqual({
+        ok: false,
+        error: "not-failed",
+      });
+      await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      expect(await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ok: false,
+        error: "not-failed",
+      });
+    });
+
+    it("summarizes a retried Meeting with no failure reason left", async () => {
+      const repository = await failed();
+      await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" });
+
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "summarized",
+        audioVersion,
       });
     });
 

@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, type ProcessingFailureReason } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import {
@@ -7,6 +7,7 @@ import {
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
+  decideRetry,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingView,
@@ -148,6 +149,48 @@ describe("afterProcessing", () => {
   });
 });
 
+describe("decideRetry", () => {
+  const failed = (failureReason: ProcessingFailureReason): Meeting => ({
+    ...consented,
+    status: "failed",
+    audioVersion: storedRecording.version,
+    failureReason,
+  });
+
+  it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)(
+    "puts a Meeting that failed with %s back to uploaded, with no reason, and enqueues its processing",
+    (reason) => {
+      expect(decideRetry(failed(reason))).toEqual({
+        kind: "retry",
+        retried: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
+        jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
+      });
+    },
+  );
+
+  it.each(["audio-missing", "audio-empty", "audio-too-large"] as const)(
+    "refuses a Meeting that failed with %s, as its audio is gone",
+    (reason) => {
+      expect(decideRetry(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
+    },
+  );
+
+  it("answers a Meeting already retried as it is, enqueueing its processing again", () => {
+    expect(decideRetry({ ...consented, status: "uploaded" })).toEqual({
+      kind: "already-retried",
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
+    });
+  });
+
+  it("answers a Meeting already processing again as it is, enqueueing nothing", () => {
+    expect(decideRetry({ ...consented, status: "processing" })).toEqual({ kind: "already-retried", jobsToEnqueue: [] });
+  });
+
+  it.each(["in-progress", "summarized"] as const)("refuses a Meeting %s", (status) => {
+    expect(decideRetry({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+  });
+});
+
 describe("decideUploadConfirmation", () => {
   it("marks the Meeting uploaded once its audio is stored", () => {
     expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
@@ -215,6 +258,13 @@ describe("decideUploadConfirmation", () => {
 describe("toMeetingView", () => {
   it("shows a Meeting without Consent as having none", () => {
     expect(toMeetingView(meeting).consent).toBeNull();
+  });
+
+  it("shows a failed Meeting's reason, and none for any other", () => {
+    expect(toMeetingView({ ...meeting, status: "failed", failureReason: "analysis-failed" }).failureReason).toBe(
+      "analysis-failed",
+    );
+    expect(toMeetingView(meeting).failureReason).toBeNull();
   });
 
   it("shows the Consent given, with its time", () => {

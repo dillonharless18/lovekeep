@@ -135,6 +135,22 @@ export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting =
 const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
 
+export type ProcessingRetry =
+  | { readonly kind: "retry"; readonly retried: Meeting; readonly jobsToEnqueue: readonly Job[] }
+  | { readonly kind: "already-retried"; readonly jobsToEnqueue: readonly Job[] }
+  | { readonly kind: "refused"; readonly reason: "meeting-not-failed" | "audio-gone" };
+
+export const decideRetry = (meeting: Meeting): ProcessingRetry => {
+  if (meeting.status === "uploaded" || isProcessing(meeting)) {
+    return { kind: "already-retried", jobsToEnqueue: jobsAfterUpload(meeting) };
+  }
+  if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
+  if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
+  const { failureReason: _failedFor, ...rest } = meeting;
+  const retried: Meeting = { ...rest, status: "uploaded" };
+  return { kind: "retry", retried, jobsToEnqueue: jobsAfterUpload(retried) };
+};
+
 export type UploadConfirmation =
   | {
       readonly kind: "mark-uploaded";
@@ -172,6 +188,7 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
   status: meeting.status,
   startedAt: meeting.startedAt.toISOString(),
   consent: meeting.consent ? toConsentView(meeting.consent) : null,
+  failureReason: meeting.failureReason ?? null,
 });
 
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>

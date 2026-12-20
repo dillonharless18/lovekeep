@@ -54,6 +54,13 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, afterProcessing(meeting, end));
       return ok(undefined);
     },
+    retryProcessing: async (householdId, meetingId) => {
+      const meeting = storedMeeting(householdId, meetingId);
+      if (!meeting || meeting.status !== "failed") return err("not-failed");
+      const { failureReason: _failedFor, ...rest } = meeting;
+      replace(meeting, { ...rest, status: "uploaded" });
+      return ok(undefined);
+    },
     countStartedSince: async (householdId, since) =>
       allFor(householdId).filter((meeting) => meeting.startedAt >= since).length,
     allFor: async (householdId) => allFor(householdId),

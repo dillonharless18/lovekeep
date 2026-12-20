@@ -18,7 +18,7 @@ import {
   type ProcessingFailure,
   type SummaryItemIds,
 } from "./core";
-import type { AnalyzedMember, MeetingAnalyzer, Transcriber } from "./ports";
+import type { AnalyzedMember, MeetingAnalyzer, Transcriber, TranscriptionError } from "./ports";
 
 export type ProcessingDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findById">;
@@ -68,7 +68,7 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     audio: ReadSlot,
     household: Household,
     members: readonly AnalyzedMember[],
-  ): Promise<Result<TranscriptAndAnalysis, "transcription-failed" | "analysis-failed">> => {
+  ): Promise<Result<TranscriptAndAnalysis, TranscriptionError | "analysis-failed">> => {
     const { language } = household;
     const transcribed = await transcriber.transcribe({ audio, language });
     if (!transcribed.ok) return transcribed;

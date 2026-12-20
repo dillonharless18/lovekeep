@@ -124,6 +124,13 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "too-many-meetings-today": 429,
 };
 
+const retryProcessingStatus: Readonly<Record<MeetingErrors["retryProcessing"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "meeting-not-failed": 409,
+  "audio-gone": 409,
+};
+
 const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], number>> = {
   "household-not-set-up": 404,
   "meeting-not-found": 404,
@@ -398,6 +405,15 @@ export const buildServer = (
 
       const result = await deps.meetings.confirmUploadFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(confirmUploadStatus[result.error]).send({ error: result.error });
+      return MeetingView.parse(result.value);
+    });
+
+    signedIn.post("/meetings/:id/retry", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.retryProcessingFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(retryProcessingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 

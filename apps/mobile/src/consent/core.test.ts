@@ -27,6 +27,7 @@ describe("afterConsent", () => {
     status: "in-progress",
     startedAt: "2026-11-01T09:30:00.000Z",
     consent: { givenAt: "2026-11-01T09:31:00.000Z", recordingMemberId: alex.id, members: [alex, sam] },
+    failureReason: null,
   };
 
   it("names the Recording Member once Consent is recorded", () => {

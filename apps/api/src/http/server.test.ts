@@ -16,6 +16,7 @@ import {
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
+  type ProcessingFailureReason,
   MemberId,
   SignInResponse,
   TopicId,
@@ -1461,6 +1462,7 @@ describe("POST /meetings", () => {
       status: "in-progress",
       startedAt: now.toISOString(),
       consent: null,
+      failureReason: null,
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -1807,6 +1809,59 @@ describe("PUT /meetings/:id/upload", () => {
   });
 });
 
+describe("POST /meetings/:id/retry", () => {
+  const failedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, reason: ProcessingFailureReason) => {
+    const meeting = await uploadedMeeting(test);
+    await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
+    await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
+    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "failed", reason });
+    return meeting;
+  };
+
+  it("shows a failed Meeting's reason, then retries it as uploaded with none", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await failedMeeting(test, "transcription-unavailable");
+
+    const before = await test.server.inject({ method: "GET", url: `/meetings/${meeting.id}`, headers: test.headers });
+    const retried = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers: test.headers });
+
+    expect(MeetingView.parse(before.json())).toMatchObject({ status: "failed", failureReason: "transcription-unavailable" });
+    expect(retried.statusCode).toBe(200);
+    expect(MeetingView.parse(retried.json())).toMatchObject({ id: meeting.id, status: "uploaded", failureReason: null });
+  });
+
+  it("returns 409 audio-gone for a Meeting that failed without its audio", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await failedMeeting(test, "audio-missing");
+
+    const response = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers: test.headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "audio-gone" });
+  });
+
+  it("returns 409 meeting-not-failed for a Meeting still in progress", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const meeting = await consentedMeeting(server, headers);
+
+    const response = await server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "meeting-not-failed" });
+  });
+
+  it("returns 404 meeting-not-found for a Meeting that isn't stored, and 400 for an id that isn't one", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const missing = await server.inject({ method: "POST", url: `/meetings/${randomUUID()}/retry`, headers });
+    const malformed = await server.inject({ method: "POST", url: "/meetings/not-an-id/retry", headers });
+
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: "meeting-not-found" });
+    expect(malformed.statusCode).toBe(400);
+  });
+});
+
 describe("the Meeting Schedule and Meetings in deletion and export", () => {
   it("exports the schedule and Meetings, with their Consent", async () => {
     const { server, headers } = await alexAndSamSignedIn();
@@ -1834,6 +1889,7 @@ describe("the Meeting Schedule and Meetings in deletion and export", () => {
           recordingMemberId: exported.household.members[0]?.id,
           members: exported.household.members.map(({ id, name }) => ({ id, name })),
         },
+        failureReason: null,
       },
     ]);
   });

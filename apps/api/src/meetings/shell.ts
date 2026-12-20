@@ -19,6 +19,7 @@ import type { Job } from "../work-queue/job";
 import type { WorkQueue } from "../work-queue/ports";
 import {
   dailyMeetingsWindowStart,
+  decideRetry,
   decideUploadConfirmation,
   decideUploadSlot,
   recordConsent,
@@ -127,6 +128,20 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
   };
 
+  const answerRetry = async (meeting: Meeting): Promise<Result<MeetingView, MeetingErrors["retryProcessing"]>> => {
+    const retry = decideRetry(meeting);
+    if (retry.kind === "refused") return err(retry.reason);
+    if (retry.kind === "already-retried") return answerUploaded(meeting, retry.jobsToEnqueue);
+    const retried = await meetingsRepository.retryProcessing(meeting.householdId, meeting.id);
+    if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
+
+    const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
+    const afterConflict = decideRetry(reloaded);
+    if (afterConflict.kind === "refused") return err(afterConflict.reason);
+    if (afterConflict.kind === "retry") throw new Error("A Meeting's retry was refused, then could be made");
+    return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
+  };
+
   return {
     startUnscheduledMeetingFor: async (
       identity: Identity,
@@ -207,6 +222,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         return err("audio-too-large");
       }
       return keepAndMarkUploaded(meeting, member, confirmation.audioVersion);
+    },
+
+    retryProcessingFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+    ): Promise<Result<MeetingView, MeetingErrors["retryProcessing"]>> => {
+      const loaded = await loadMeeting(identity, meetingId);
+      return loaded.ok ? answerRetry(loaded.value.meeting) : loaded;
     },
 
     householdData: {

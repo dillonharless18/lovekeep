@@ -25,6 +25,7 @@ export type MeetingsRepository = {
     meetingId: MeetingId,
     end: ProcessingEnd,
   ) => Promise<Result<void, "not-processing">>;
+  readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;
   readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;

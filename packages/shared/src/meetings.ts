@@ -18,6 +18,7 @@ export const ProcessingFailureReason = z.enum([
   "audio-missing",
   "audio-empty",
   "audio-too-large",
+  "transcription-unavailable",
   "transcription-failed",
   "analysis-failed",
 ]);
@@ -28,6 +29,7 @@ export const MeetingView = z.object({
   status: MeetingStatus,
   startedAt: z.iso.datetime(),
   consent: ConsentView.nullable(),
+  failureReason: ProcessingFailureReason.nullable(),
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
@@ -62,4 +64,5 @@ export type MeetingErrors = {
     | "meeting-not-in-progress"
     | "too-many-meetings-today";
   readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
+  readonly retryProcessing: MeetingLookupError | "meeting-not-failed" | "audio-gone";
 };

@@ -84,7 +84,7 @@ describe("checkAudio", () => {
 });
 
 describe("processingFailure", () => {
-  it.each(["transcription-failed", "analysis-failed"] as const)("keeps the audio when %s, so a retry can use it", (reason) => {
+  it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)("keeps the audio when %s, so a retry can use it", (reason) => {
     expect(processingFailure(reason)).toEqual({ reason, audio: "keep" });
   });
 });

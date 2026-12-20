@@ -26,6 +26,7 @@ const meeting: MeetingView = {
   status: "in-progress",
   startedAt: "2026-11-01T09:30:00.000Z",
   consent: null,
+  failureReason: null,
 };
 
 describe("afterMeetingStarted", () => {

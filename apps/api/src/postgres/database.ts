@@ -30,6 +30,7 @@ import * as pushReceiptRegistration from "./migrations/202611291200-push-receipt
 import * as sentRemindersIndex from "./migrations/202611291210-sent-reminders-index";
 import * as summaries from "./migrations/202611301200-summaries";
 import * as meetingFailureReason from "./migrations/202611301210-meeting-failure-reason";
+import * as transcriptionUnavailable from "./migrations/202612201800-transcription-unavailable";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -194,6 +195,7 @@ export const migrations: Record<string, Migration> = {
   "202611291210-sent-reminders-index": sentRemindersIndex,
   "202611301200-summaries": summaries,
   "202611301210-meeting-failure-reason": meetingFailureReason,
+  "202612201800-transcription-unavailable": transcriptionUnavailable,
 };
 
 export const makeMigrator = (
