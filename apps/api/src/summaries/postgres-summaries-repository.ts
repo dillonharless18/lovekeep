@@ -30,6 +30,7 @@ export const makePostgresSummariesRepository = (db: Kysely<Database>): Summaries
         from meetings
         where household_id = ${householdId} and id = ${meetingId}
           and status = 'processing' and processing_lease_until = ${lease.until}
+        for share
         on conflict (meeting_id) do nothing`.execute(db);
       if ((inserted.numAffectedRows ?? 0n) > 0n) return ok(undefined);
     } catch (error) {
