@@ -17,9 +17,13 @@ import {
   MeetingId,
   MeetingView,
   OccurrenceChange,
+  PastMeetings,
+  PastMeetingsQuery,
   SignInRequest,
   NewTopic,
   SignInResponse,
+  SummaryView,
+  Transcript,
   NewImportantDate,
   TopicChanges,
   TopicId,
@@ -32,6 +36,7 @@ import {
   type TopicErrors,
   type MeetingErrors,
   type MeetingScheduleErrors,
+  type SummaryLookupError,
 } from "@kin/shared";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
@@ -45,6 +50,7 @@ import type { Meetings } from "../meetings/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
+import type { Summaries } from "../summaries/shell";
 import type { Topics } from "../topics/shell";
 
 export type ServerDeps = {
@@ -53,6 +59,7 @@ export type ServerDeps = {
   readonly topics: Topics;
   readonly scheduling: Scheduling;
   readonly meetings: Meetings;
+  readonly summaries: Summaries;
   readonly agenda: Agenda;
   readonly importantDates: ImportantDates;
   readonly devices: Devices;
@@ -103,6 +110,21 @@ const changeOccurrenceStatus: Readonly<Record<MeetingScheduleErrors["changeOccur
 const OccurrenceParams = z.object({ occurrence: LocalDate });
 
 const MeetingParams = z.object({ id: MeetingId });
+
+const getMeetingStatus: Readonly<Record<MeetingErrors["get"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+};
+
+const listPastMeetingsStatus: Readonly<Record<MeetingErrors["listPast"], number>> = {
+  "household-not-set-up": 404,
+};
+
+const summaryLookupStatus: Readonly<Record<SummaryLookupError, number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "not-summarized": 409,
+};
 
 const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], number>> = {
   "household-not-set-up": 404,
@@ -213,6 +235,10 @@ export const buildServer = (
 
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
+
+    signedIn.addHook("onRequest", async (_request, reply) => {
+      reply.header("cache-control", "no-store");
+    });
 
     signedIn.addHook(
       "onRequest",
@@ -373,13 +399,41 @@ export const buildServer = (
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
 
+    signedIn.get("/meetings", async (request, reply) => {
+      const query = PastMeetingsQuery.safeParse(request.query);
+      if (!query.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const { before } = query.data;
+      const result = await deps.meetings.pastMeetingsFor(identityOf(request), before ? new Date(before) : undefined);
+      if (!result.ok) return reply.code(listPastMeetingsStatus[result.error]).send({ error: result.error });
+      return PastMeetings.parse(result.value);
+    });
+
     signedIn.get("/meetings/:id", async (request, reply) => {
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.meetings.meetingFor(identityOf(request), params.data.id);
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(getMeetingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
+    });
+
+    signedIn.get("/meetings/:id/summary", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.summaries.summaryFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(summaryLookupStatus[result.error]).send({ error: result.error });
+      return SummaryView.parse(result.value);
+    });
+
+    signedIn.get("/meetings/:id/transcript", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.summaries.transcriptFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(summaryLookupStatus[result.error]).send({ error: result.error });
+      return Transcript.parse(result.value);
     });
 
     signedIn.put("/meetings/:id/consent", async (request, reply) => {

@@ -1,5 +1,5 @@
 import type { HouseholdId, MeetingId, Result } from "@kin/shared";
-import type { Consent, Meeting, ProcessingEnd } from "./core";
+import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
@@ -27,6 +27,7 @@ export type MeetingsRepository = {
   ) => Promise<Result<void, "not-processing">>;
   readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;
   readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
+  readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

@@ -1,5 +1,7 @@
 import {
   MAX_AUDIO_BYTES,
+  MeetingStatus,
+  PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   MAX_MEETINGS_PER_DAY,
   type ConsentView,
@@ -8,9 +10,9 @@ import {
   type MeetingErrors,
   type MeetingId,
   type MeetingLookupError,
-  type MeetingStatus,
   type MeetingView,
   type MemberId,
+  type PastMeetings,
   type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@kin/shared";
@@ -198,6 +200,29 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
   consent: meeting.consent ? toConsentView(meeting.consent) : null,
   failureReason: meeting.failureReason ?? null,
 });
+
+export type MeetingsPageQuery = {
+  readonly statuses: readonly MeetingStatus[];
+  readonly before?: Date;
+  readonly limit: number;
+};
+
+const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter((status) => status !== "in-progress");
+
+export const pastMeetingsQuery = (before: Date | undefined): MeetingsPageQuery => ({
+  statuses: PAST_STATUSES,
+  ...(before ? { before } : {}),
+  limit: PAST_MEETINGS_PAGE_SIZE + 1,
+});
+
+export const pastMeetingsPage = (newestFirst: readonly Meeting[]): PastMeetings => {
+  const shown = newestFirst.slice(0, PAST_MEETINGS_PAGE_SIZE);
+  const last = shown.at(-1);
+  return {
+    meetings: shown.map(toMeetingView),
+    nextBefore: newestFirst.length > PAST_MEETINGS_PAGE_SIZE && last ? last.startedAt.toISOString() : null,
+  };
+};
 
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
   meetings.map(toMeetingView);

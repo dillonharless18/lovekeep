@@ -168,6 +168,17 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return Number(count);
   },
 
+  newestPageFor: async (householdId, { statuses, before, limit }) => {
+    if (statuses.length === 0) return [];
+    let query = db
+      .selectFrom("meetings")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .where("status", "in", statuses);
+    if (before) query = query.where("started_at", "<", before);
+    return (await query.orderBy("started_at", "desc").limit(limit).execute()).map(toMeeting);
+  },
+
   allFor: async (householdId) =>
     (
       await db

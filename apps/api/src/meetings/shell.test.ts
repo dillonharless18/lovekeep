@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, type ProcessingFailureReason } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
@@ -693,5 +693,47 @@ describe("retryProcessingFor", () => {
 
     expect(await test.meetings.retryProcessingFor(jordan, meetingId)).toEqual({ ok: false, error: "meeting-not-found" });
     expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("failed");
+  });
+});
+
+describe("pastMeetingsFor", () => {
+  it("lists only the Household's own Meetings that are past recording", async () => {
+    const { meetings, audioStore } = setUp([alexAndSam, jordanAndRiley]);
+    const uploadedId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, uploadedId);
+    await meetings.confirmUploadFor(alex, uploadedId);
+    await consentedMeetingId(meetings, alex);
+    await startedMeetingId(meetings, jordan);
+
+    expect(await meetings.pastMeetingsFor(alex)).toEqual({
+      ok: true,
+      value: { meetings: [expect.objectContaining({ id: uploadedId, status: "uploaded" })], nextBefore: null },
+    });
+  });
+
+  it("pages back through the Meetings, a page at a time, from before the last one shown", async () => {
+    const { meetings, meetingsRepository } = setUp();
+    for (let day = 1; day <= PAST_MEETINGS_PAGE_SIZE + 1; day += 1) {
+      const id = MeetingId.parse(randomUUID());
+      await meetingsRepository.add({ id, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date(Date.UTC(2026, 9, day, 17)) });
+      await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion);
+    }
+
+    const first = await meetings.pastMeetingsFor(alex);
+    const nextBefore = first.ok ? first.value.nextBefore : null;
+    const second = await meetings.pastMeetingsFor(alex, nextBefore ? new Date(nextBefore) : undefined);
+
+    expect(first.ok && first.value.meetings[0]?.startedAt).toBe("2026-10-21T17:00:00.000Z");
+    expect(nextBefore).toBe("2026-10-02T17:00:00.000Z");
+    expect(second).toEqual({
+      ok: true,
+      value: { meetings: [expect.objectContaining({ startedAt: "2026-10-01T17:00:00.000Z" })], nextBefore: null },
+    });
+  });
+
+  it("refuses before the Household is set up", async () => {
+    const { meetings } = setUp([]);
+
+    expect(await meetings.pastMeetingsFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
   });
 });

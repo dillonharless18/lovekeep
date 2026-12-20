@@ -128,6 +128,8 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     clock,
   });
 
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
+
   return {
     dispatchesRemindersInProcess: true,
     sessions,
@@ -139,7 +141,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
         sessions,
         topics,
         scheduling,
-        summaries: makeSummaries({ summariesRepository }),
+        summaries,
         meetings,
         reminders,
         importantDates,
@@ -150,6 +152,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     topics,
     scheduling,
     meetings,
+    summaries,
     reminders,
     preMeetingReminders,
     agenda: makeAgenda({

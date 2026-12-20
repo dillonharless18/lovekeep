@@ -85,6 +85,11 @@ export const composeWithPostgres = async (config: {
   });
 
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
+  const summaries = makeSummaries({
+    householdsRepository,
+    meetingsRepository,
+    summariesRepository: makePostgresSummariesRepository(db),
+  });
 
   return {
     dispatchesRemindersInProcess: false,
@@ -97,7 +102,7 @@ export const composeWithPostgres = async (config: {
         sessions,
         topics,
         scheduling,
-        summaries: makeSummaries({ summariesRepository: makePostgresSummariesRepository(db) }),
+        summaries,
         meetings,
         reminders,
         importantDates,
@@ -108,6 +113,7 @@ export const composeWithPostgres = async (config: {
     topics,
     scheduling,
     meetings,
+    summaries,
     reminders,
     preMeetingReminders,
     agenda: makeAgenda({
