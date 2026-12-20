@@ -1,4 +1,5 @@
-import type { MeetingView } from "@kin/shared";
+import type { MeetingId, MeetingView } from "@kin/shared";
+import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
@@ -11,21 +12,24 @@ import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   meetingDay,
   meetingStatusShown,
+  opensSummary,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
   type PastMeetingsShown,
 } from "./core";
 
+const openSummary = (meetingId: MeetingId) => router.push({ pathname: "/summary", params: { meeting: meetingId } });
+
 const PastMeetingRow = ({ meeting }: { readonly meeting: MeetingView }) => {
   const { t } = useTranslation();
   const { timeZone, language } = useHousehold();
   const status = meetingStatusShown(meeting.status);
-  return (
-    <ListRow
-      title={meetingDay(meeting, timeZone, language)}
-      status={{ text: t(status.key), flagged: status.flagged }}
-    />
-  );
+  const summarized = opensSummary(meeting);
+  const row = {
+    title: meetingDay(meeting, timeZone, language),
+    status: { text: t(status.key), flagged: status.flagged },
+  };
+  return summarized ? <ListRow {...row} onPress={() => openSummary(summarized)} /> : <ListRow {...row} />;
 };
 
 export const PastMeetingsScreen = () => {

@@ -1,4 +1,7 @@
 import {
+  ActionItemId,
+  DecisionId,
+  MemoryId,
   PAST_MEETINGS_PAGE_SIZE,
   err,
   EXPORTS_PER_MINUTE,
@@ -22,6 +25,8 @@ import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import ImportantDatesRoute from "./app/important-dates";
 import MeetingsRoute from "./app/meetings";
+import SummaryRoute from "./app/summary";
+import TranscriptRoute from "./app/transcript";
 import * as NativeIntent from "./app/+native-intent";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
@@ -92,6 +97,8 @@ const renderApp = ({
     "your-data": YourDataRoute,
     "important-dates": ImportantDatesRoute,
     meetings: MeetingsRoute,
+    summary: SummaryRoute,
+    transcript: TranscriptRoute,
     "+native-intent": NativeIntent,
   });
 };
@@ -2512,5 +2519,118 @@ describe("past Meetings", () => {
 
     expect(await screen.findByText("Sunday, November 8, 2026")).toBeOnTheScreen();
     expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+  });
+});
+
+describe("a Meeting's Summary", () => {
+  const idNumbered = (n: number) => `1a000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+  const deviceWithASummary = async () => {
+    const device = await signedInDevice({ withHousehold: true });
+    const household = await device.api.getHousehold(device.sessionToken);
+    const sam = household.ok ? household.value.members[1] : undefined;
+    if (!sam) throw new Error("Sam wasn't set up");
+    const started = await device.api.startMeeting(device.sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    const meetingId = started.value.id;
+    device.api.uploadMeeting("alex-apple-token", meetingId);
+    const decision = DecisionId.parse(idNumbered(1));
+    const [samsItem, speakersItem, nobodysItem] = [2, 3, 4].map((n) => ActionItemId.parse(idNumbered(n)));
+    const memory = MemoryId.parse(idNumbered(5));
+    if (!samsItem || !speakersItem || !nobodysItem) throw new Error("An ActionItem id is missing");
+    device.api.summarizeMeeting("alex-apple-token", meetingId, {
+      transcript: {
+        segments: [
+          { speaker: "Speaker 1", text: "Shall we go to Asheville in the spring?" },
+          { speaker: "Speaker 2", text: "Yes, and I'll look at cabins." },
+        ],
+      },
+      decisions: [{ id: decision, text: "Visit Asheville in the spring" }],
+      actionItems: [
+        { id: samsItem, text: "Look at cabins", owner: { kind: "member", memberId: sam.id }, dueOn: "2026-12-11" },
+        { id: speakersItem, text: "Call the insurer", owner: { kind: "speaker", speaker: "Speaker 1" }, dueOn: null },
+        { id: nobodysItem, text: "Book the dog sitter", owner: null, dueOn: null },
+      ],
+      memories: [{ id: memory, text: "Wants to visit Asheville", kind: "intention" }],
+    });
+    return device;
+  };
+
+  const openTheSummary = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.pastMeetings }));
+    await fireEvent.press(await screen.findByRole("button", { name: /Summary ready/ }));
+  };
+
+  it("shows what was decided, who's doing what and what's worth remembering, from the Meeting's row", async () => {
+    const { api, sessionStore } = await deviceWithASummary();
+    await renderApp({ api, sessionStore });
+
+    await openTheSummary();
+
+    expect(await screen.findByRole("header", { name: "What you talked about" })).toBeOnTheScreen();
+    expect(screen.getByText("Sunday, November 1, 2026")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "You decided" })).toBeOnTheScreen();
+    expect(screen.getByText("Visit Asheville in the spring")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Who's doing what" })).toBeOnTheScreen();
+    expect(screen.getByText("Look at cabins")).toBeOnTheScreen();
+    expect(screen.getByRole("image", { name: "Sam" })).toHaveTextContent("S");
+    expect(screen.getByText("by Friday, December 11")).toBeOnTheScreen();
+    expect(screen.getByText("Speaker 1, until you confirm who's who")).toBeOnTheScreen();
+    expect(screen.getByText("No one yet")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Worth remembering" })).toBeOnTheScreen();
+    expect(screen.getByText("Wants to visit Asheville")).toBeOnTheScreen();
+  });
+
+  it("opens the full Transcript, each part under its speaker", async () => {
+    const { api, sessionStore } = await deviceWithASummary();
+    await renderApp({ api, sessionStore });
+    await openTheSummary();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Read the transcript" }));
+
+    expect(await screen.findByRole("header", { name: "Transcript" })).toBeOnTheScreen();
+    expect(screen.getByText("Speaker 1")).toBeOnTheScreen();
+    expect(screen.getByText("Shall we go to Asheville in the spring?")).toBeOnTheScreen();
+    expect(screen.getByText("Yes, and I'll look at cabins.")).toBeOnTheScreen();
+  });
+
+  it("offers a retry when it can't be loaded, then shows it once Kin answers", async () => {
+    const { api, sessionStore } = await deviceWithASummary();
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["getSummary"]));
+
+    await openTheSummary();
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Visit Asheville in the spring")).toBeOnTheScreen();
+  });
+
+  it("opens only from a summarized Meeting's row", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    api.uploadMeeting("alex-apple-token", started.value.id);
+    await renderApp({ api, sessionStore });
+
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.pastMeetings }));
+
+    expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Uploaded/ })).not.toBeOnTheScreen();
+  });
+
+  it("says a Summary isn't ready when its link names a Meeting Kin hasn't summarized", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await renderApp({ api, sessionStore });
+    await screen.findByRole("button", { name: HOME_TILES.pastMeetings });
+
+    await act(() => router.push({ pathname: "/summary", params: { meeting: started.value.id } }));
+
+    expect(
+      await screen.findByText("This summary isn't ready to read. Past meetings shows where it's up to."),
+    ).toBeOnTheScreen();
   });
 });

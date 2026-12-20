@@ -98,6 +98,25 @@ export const translations = {
         failed: "Kin couldn't write the summary",
       } satisfies Record<MeetingStatus, string>,
     },
+    summary: {
+      title: "What you talked about",
+      decisions: "You decided",
+      noDecisions: "No decisions this time.",
+      actionItems: "Who's doing what",
+      noActionItems: "No one took anything on.",
+      speakerOwner: "{{speaker}}, until you confirm who's who",
+      noOwner: "No one yet",
+      due: "by {{day}}",
+      memories: "Worth remembering",
+      noMemories: "Nothing new to remember this time.",
+      readTranscript: "Read the transcript",
+      unavailable: "This summary isn't ready to read. Past meetings shows where it's up to.",
+    },
+    transcript: {
+      title: "Transcript",
+      empty: "Nothing was transcribed from this meeting.",
+      unavailable: "This transcript isn't ready to read. Past meetings shows where it's up to.",
+    },
     schedule: {
       title: "Meeting schedule",
       intro:
