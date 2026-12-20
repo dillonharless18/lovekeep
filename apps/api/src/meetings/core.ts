@@ -119,6 +119,10 @@ export const decideUploadSlot = (input: {
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 
+const AUDIO_UNFIT_TO_KEEP: readonly ProcessingFailureReason[] = ["audio-missing", "audio-empty", "audio-too-large"];
+
+export const keepsAudioAfter = (reason: ProcessingFailureReason) => !AUDIO_UNFIT_TO_KEEP.includes(reason);
+
 export const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
 
 export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
