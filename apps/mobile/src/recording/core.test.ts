@@ -55,6 +55,7 @@ describe("afterSlot", () => {
     ["consent-missing", "consent-needed"],
     ["not-recording-member", "consent-needed"],
     ["too-many-meetings-today", "too-many-meetings-today"],
+    ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
   ] as const)("ends a refused slot's %s as %s", (error, kind) => {
@@ -125,6 +126,7 @@ describe("recordingStartAfterSlot", () => {
 
   it.each([
     ["not-recording-member", "consent-needed"],
+    ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
   ] as const)("refuses to start on %s, ending as %s", (error, kind) => {
@@ -148,6 +150,7 @@ describe("discardsRecording", () => {
     { kind: "too-large" },
     { kind: "consent-needed" },
     { kind: "too-many-meetings-today" },
+    { kind: "no-entitlement" },
     { kind: "meeting-not-found" },
     { kind: "session-ended" },
   ] as const)("removes it from the phone after $kind", (outcome) => {
@@ -211,6 +214,7 @@ describe("what follows an upload", () => {
     ["too-large", "record.tooLarge"],
     ["consent-needed", "record.consentNeeded"],
     ["too-many-meetings-today", "record.tooManyMeetingsToday"],
+    ["no-entitlement", "record.noEntitlement"],
     ["meeting-not-found", "consent.meetingNotFound"],
     ["unreachable", "common.unreachable"],
   ] as const)("ends a %s upload with %s", (kind, message) => {

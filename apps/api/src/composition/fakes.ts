@@ -1,6 +1,7 @@
 import { DEV_IDENTITY_TOKENS, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { fakeAudioUploadRoutes } from "../http/fake-audio-uploads";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
@@ -98,6 +99,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     meetingsRepository,
     audioStore,
     workQueue: makeFakeWorkQueue(processing.processMeeting),
+    entitlementProvider: makeFakeEntitlementProvider({ unlisted: "active" }),
     idGenerator,
     clock,
   });

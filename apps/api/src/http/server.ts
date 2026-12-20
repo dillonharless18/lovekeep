@@ -122,6 +122,7 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "not-recording-member": 403,
   "meeting-not-in-progress": 409,
   "too-many-meetings-today": 429,
+  "no-entitlement": 402,
 };
 
 const retryProcessingStatus: Readonly<Record<MeetingErrors["retryProcessing"], number>> = {

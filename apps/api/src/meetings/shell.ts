@@ -11,6 +11,7 @@ import {
 } from "@kin/shared";
 import type { AudioStore, StoredAudio, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
+import type { EntitlementProvider } from "../entitlements/ports";
 import { linkedMemberOf, type Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
@@ -37,6 +38,7 @@ export type MeetingsDeps = {
   readonly meetingsRepository: MeetingsRepository;
   readonly audioStore: AudioStore;
   readonly workQueue: WorkQueue;
+  readonly entitlementProvider: EntitlementProvider;
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
@@ -67,7 +69,8 @@ const consentAnswer = (
     : ok(toMeetingView({ ...meeting, consent: recording.consent }));
 
 export const makeMeetings = (deps: MeetingsDeps) => {
-  const { householdsRepository, meetingsRepository, audioStore, workQueue, idGenerator, clock } = deps;
+  const { householdsRepository, meetingsRepository, audioStore, workQueue, entitlementProvider, idGenerator, clock } =
+    deps;
 
   const decideStart = async (household: Household) => {
     const now = clock.now();
@@ -200,7 +203,16 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         meeting.householdId,
         dailyMeetingsWindowStart(now),
       );
-      const decision = decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, now });
+      const householdMeetings = await meetingsRepository.allFor(meeting.householdId);
+      const subscription = await entitlementProvider.subscriptionOf(meeting.householdId);
+      const decision = decideUploadSlot({
+        meeting,
+        member,
+        meetingsInADayCountingThisOne,
+        householdMeetings,
+        subscription,
+        now,
+      });
       if (decision.kind === "refused") return err(decision.reason);
       await audioStore.clearUploads(meeting.householdId);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));

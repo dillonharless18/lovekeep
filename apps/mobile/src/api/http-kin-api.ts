@@ -23,7 +23,7 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 const KIN_NAMES_ITS_404 = [404];
 const KIN_NAMES_ITS_404_AND_429 = [404, 429];
 const KIN_NAMES_ITS_401_AND_404 = [401, 404];
-const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 403, 404, 422, 429];
+const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
 
@@ -245,6 +245,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         401: "signed-out",
         403: "not-recording-member",
         404: ["household-not-set-up", "meeting-not-found"],
+        402: "no-entitlement",
         409: ["consent-missing", "meeting-not-in-progress"],
         429: "too-many-meetings-today",
       },

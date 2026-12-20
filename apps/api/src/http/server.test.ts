@@ -28,6 +28,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { tokensOf } from "../testing/device-tokens";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
@@ -130,7 +131,8 @@ const makeTestServer = (
     }),
     clock,
   });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), idGenerator, clock });
+  const entitlementProvider = makeFakeEntitlementProvider();
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), entitlementProvider, idGenerator, clock });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
@@ -193,6 +195,7 @@ const makeTestServer = (
     meetingSchedulesRepository,
     meetingsRepository,
     audioStore,
+    entitlementProvider,
     householdsRepository,
     reminders,
     remindersRepository,
@@ -1607,6 +1610,7 @@ const uploadedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedI
 };
 
 const holdUploadedMeetings = async (count: number, test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  test.entitlementProvider.subscribe(test.householdId);
   for (let held = 0; held < count; held += 1) {
     const meeting = await uploadedMeeting(test);
     await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
@@ -1711,6 +1715,21 @@ describe("POST /meetings/:id/upload-slot", () => {
 
     expect(response.statusCode).toBe(429);
     expect(response.json()).toEqual({ error: "too-many-meetings-today" });
+  });
+
+  it("returns 402 no-entitlement once the free Meeting is uploaded, while every Meeting stays readable", async () => {
+    const test = await alexAndSamSignedIn();
+    const { server, headers } = test;
+    await holdUploadedMeetings(1, test);
+    test.entitlementProvider.lapse(test.householdId);
+    const [free] = await test.meetingsRepository.allFor(test.householdId);
+    const next = await consentedMeeting(server, headers);
+
+    const response = await server.inject({ method: "POST", url: `/meetings/${next.id}/upload-slot`, headers });
+
+    expect(response.statusCode).toBe(402);
+    expect(response.json()).toEqual({ error: "no-entitlement" });
+    expect((await server.inject({ method: "GET", url: `/meetings/${free?.id}`, headers })).statusCode).toBe(200);
   });
 
   it("returns 400 for an id that isn't a Meeting's", async () => {

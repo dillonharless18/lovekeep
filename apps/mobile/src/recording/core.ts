@@ -27,6 +27,7 @@ export type UploadEnd =
   | { readonly kind: "too-large" }
   | { readonly kind: "consent-needed" }
   | { readonly kind: "too-many-meetings-today" }
+  | { readonly kind: "no-entitlement" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "unreachable" };
 
@@ -80,7 +81,8 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
     case "meeting-not-in-progress":
       return { kind: "confirm" };
     case "too-many-meetings-today":
-      return doneAs("too-many-meetings-today");
+    case "no-entitlement":
+      return doneAs(result.error);
     default:
       return stepAfter(outcomeAfterRecordingMemberError(result.error));
   }
@@ -123,7 +125,8 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
     case "meeting-not-in-progress":
       return { kind: "refused", end: { kind: "already-uploaded" } };
     case "too-many-meetings-today":
-      return { kind: "refused", end: { kind: "too-many-meetings-today" } };
+    case "no-entitlement":
+      return { kind: "refused", end: { kind: result.error } };
     default:
       return startAfter(outcomeAfterRecordingMemberError(result.error));
   }
@@ -178,6 +181,7 @@ export type UploadEndMessage =
   | "record.tooLarge"
   | "record.consentNeeded"
   | "record.tooManyMeetingsToday"
+  | "record.noEntitlement"
   | "consent.meetingNotFound"
   | "common.unreachable";
 
@@ -188,6 +192,7 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",
   "too-many-meetings-today": "record.tooManyMeetingsToday",
+  "no-entitlement": "record.noEntitlement",
   "meeting-not-found": "consent.meetingNotFound",
   unreachable: "common.unreachable",
 };

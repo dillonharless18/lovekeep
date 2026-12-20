@@ -200,6 +200,8 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     [json(409, '{"error":"consent-missing"}'), "consent-missing"],
     [json(409, '{"error":"meeting-not-in-progress"}'), "meeting-not-in-progress"],
     [json(403, '{"error":"not-recording-member"}'), "not-recording-member"],
+    [json(402, '{"error":"no-entitlement"}'), "no-entitlement"],
+    [{ status: 402, contentType: "text/plain", body: "" }, "unreachable"],
     [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
     [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
     [json(401, '{"error":"not-signed-in"}'), "signed-out"],

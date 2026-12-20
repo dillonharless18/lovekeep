@@ -98,7 +98,15 @@ describe("startUnscheduledMeeting", () => {
 
 describe("decideUploadSlot", () => {
   const slotDecisionFor = (overrides: Partial<Parameters<typeof decideUploadSlot>[0]>) =>
-    decideUploadSlot({ meeting: consented, member: alex.id, meetingsInADayCountingThisOne: 1, now, ...overrides });
+    decideUploadSlot({
+      meeting: consented,
+      member: alex.id,
+      meetingsInADayCountingThisOne: 1,
+      householdMeetings: [consented],
+      subscription: "inactive",
+      now,
+      ...overrides,
+    });
 
   it("issues the Recording Member a slot that lasts fifteen minutes", () => {
     expect(slotDecisionFor({})).toEqual({ kind: "issue", expiresAt: new Date("2026-11-20T17:20:00Z") });
@@ -117,6 +125,18 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({ meetingsInADayCountingThisOne: 6 })).toEqual({
       kind: "refused",
       reason: "too-many-meetings-today",
+    });
+  });
+
+  it("refuses a slot without an Entitlement once an earlier Meeting is summarized", () => {
+    const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+
+    expect(slotDecisionFor({ householdMeetings: [summarized, consented] })).toEqual({
+      kind: "refused",
+      reason: "no-entitlement",
+    });
+    expect(slotDecisionFor({ householdMeetings: [summarized, consented], subscription: "active" })).toMatchObject({
+      kind: "issue",
     });
   });
 

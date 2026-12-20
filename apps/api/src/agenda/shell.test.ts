@@ -2,6 +2,7 @@ import { HouseholdId, MemberId, type AgendaView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -50,7 +51,7 @@ const setUp = (household = alexAndSam) => {
   const clock = makeFakeClock(fridayMorning);
 
   const topics = makeTopics({ householdsRepository, topicsRepository, meetingsRepository, idGenerator, clock });
-  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), workQueue: makeIdleWorkQueue(), idGenerator, clock });
+  const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore: makeFakeAudioStore(clock), workQueue: makeIdleWorkQueue(), entitlementProvider: makeFakeEntitlementProvider(), idGenerator, clock });
   const scheduling = makeScheduling({
     householdsRepository,
     meetingSchedulesRepository,
