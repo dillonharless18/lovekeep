@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, type ProcessingFailureReason } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import {
@@ -9,7 +9,8 @@ import {
   decideUploadSlot,
   decideRetry,
   retried,
-  pastMeetingsOf,
+  pastMeetingsPage,
+  pastMeetingsQuery,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingView,
@@ -296,28 +297,52 @@ describe("toMeetingView", () => {
   });
 });
 
-describe("pastMeetingsOf", () => {
-  const startedOn = (day: string, status: Meeting["status"]): Meeting => ({
+describe("pastMeetingsQuery", () => {
+  it("asks for one more than a page of Meetings past recording, before the given start", () => {
+    const before = new Date("2026-11-20T17:00:00.000Z");
+
+    expect(pastMeetingsQuery(before)).toEqual({
+      statuses: ["uploaded", "processing", "summarized", "failed"],
+      before,
+      limit: PAST_MEETINGS_PAGE_SIZE + 1,
+    });
+  });
+
+  it("starts from the newest when given no start", () => {
+    expect(pastMeetingsQuery(undefined)).not.toHaveProperty("before");
+  });
+});
+
+describe("pastMeetingsPage", () => {
+  const startedDaysBefore = (days: number): Meeting => ({
     ...meeting,
-    id: MeetingId.parse(`7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c${day}`),
-    status,
-    startedAt: new Date(`2026-11-${day}T17:00:00Z`),
+    id: MeetingId.parse(`7a1b2c3d-4e5f-4a6b-8c7d-${String(days).padStart(12, "0")}`),
+    status: "summarized",
+    startedAt: new Date(Date.UTC(2026, 10, 30 - days, 17)),
+  });
+  const newestFirst = (count: number) => Array.from({ length: count }, (_, days) => startedDaysBefore(days));
+
+  it("shows a page of Meetings in the order found, each with its status, and no next page when that's all", () => {
+    const page = pastMeetingsPage(newestFirst(PAST_MEETINGS_PAGE_SIZE));
+
+    expect(page.meetings.map(({ startedAt }) => startedAt).slice(0, 2)).toEqual([
+      "2026-11-30T17:00:00.000Z",
+      "2026-11-29T17:00:00.000Z",
+    ]);
+    expect(page.meetings).toHaveLength(PAST_MEETINGS_PAGE_SIZE);
+    expect(page.meetings[0]?.status).toBe("summarized");
+    expect(page.nextBefore).toBeNull();
   });
 
-  it("lists the newest Meeting first, each with its status", () => {
-    const meetings = [startedOn("06", "summarized"), startedOn("20", "failed"), startedOn("13", "processing")];
+  it("holds back the extra Meeting found, and starts the next page before the last one shown", () => {
+    const page = pastMeetingsPage(newestFirst(PAST_MEETINGS_PAGE_SIZE + 1));
 
-    expect(pastMeetingsOf(meetings).map(({ startedAt, status }) => [startedAt, status])).toEqual([
-      ["2026-11-20T17:00:00.000Z", "failed"],
-      ["2026-11-13T17:00:00.000Z", "processing"],
-      ["2026-11-06T17:00:00.000Z", "summarized"],
-    ]);
+    expect(page.meetings).toHaveLength(PAST_MEETINGS_PAGE_SIZE);
+    expect(page.nextBefore).toBe(page.meetings.at(-1)?.startedAt);
   });
 
-  it("leaves out the Meeting still in progress, which isn't past yet", () => {
-    expect(pastMeetingsOf([startedOn("06", "uploaded"), startedOn("20", "in-progress")]).map(({ status }) => status)).toEqual([
-      "uploaded",
-    ]);
+  it("shows an empty page when there are none", () => {
+    expect(pastMeetingsPage([])).toEqual({ meetings: [], nextBefore: null });
   });
 });
 

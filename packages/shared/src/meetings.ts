@@ -33,7 +33,15 @@ export const MeetingView = z.object({
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
-export const PastMeetings = z.object({ meetings: z.array(MeetingView).readonly() });
+export const PAST_MEETINGS_PAGE_SIZE = 20;
+
+export const PastMeetingsQuery = z.object({ before: z.iso.datetime().optional() });
+export type PastMeetingsQuery = z.infer<typeof PastMeetingsQuery>;
+
+export const PastMeetings = z.object({
+  meetings: z.array(MeetingView).readonly(),
+  nextBefore: z.iso.datetime().nullable(),
+});
 export type PastMeetings = z.infer<typeof PastMeetings>;
 
 export const UploadSlotView = z.object({

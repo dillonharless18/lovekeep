@@ -1701,7 +1701,36 @@ describe("GET /meetings", () => {
     expect(response.statusCode).toBe(200);
     expect(PastMeetings.parse(response.json())).toEqual({
       meetings: [expect.objectContaining({ id: summarized.id, status: "summarized" })],
+      nextBefore: null,
     });
+  });
+
+  it("lists only the Meetings that started before the given time", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await confirmedMeeting(test);
+
+    const atItsStart = await test.server.inject({
+      method: "GET",
+      url: `/meetings?before=${encodeURIComponent(meeting.startedAt)}`,
+      headers: test.headers,
+    });
+    const justAfter = await test.server.inject({
+      method: "GET",
+      url: `/meetings?before=${encodeURIComponent(new Date(Date.parse(meeting.startedAt) + 1).toISOString())}`,
+      headers: test.headers,
+    });
+
+    expect(PastMeetings.parse(atItsStart.json()).meetings).toEqual([]);
+    expect(PastMeetings.parse(justAfter.json()).meetings).toEqual([expect.objectContaining({ id: meeting.id })]);
+  });
+
+  it("returns 400 for a start that isn't a time", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "GET", url: "/meetings?before=last-week", headers });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
   });
 
   it("returns 404 household-not-set-up before setup", async () => {
@@ -1727,6 +1756,8 @@ describe("GET /meetings/:id/summary and /transcript", () => {
     });
 
     expect(summaryResponse.statusCode).toBe(200);
+    expect(summaryResponse.headers["cache-control"]).toBe("no-store");
+    expect(transcriptResponse.headers["cache-control"]).toBe("no-store");
     expect(SummaryView.parse(summaryResponse.json())).toEqual({
       meetingId: meeting.id,
       startedAt: meeting.startedAt,

@@ -62,6 +62,11 @@ export const makeFakeMeetingsRepository = () => {
     },
     countStartedSince: async (householdId, since) =>
       allFor(householdId).filter((meeting) => meeting.startedAt >= since).length,
+    newestPageFor: async (householdId, { statuses, before, limit }) =>
+      allFor(householdId)
+        .filter((meeting) => statuses.includes(meeting.status) && (!before || meeting.startedAt < before))
+        .toReversed()
+        .slice(0, limit),
     allFor: async (householdId) => allFor(householdId),
     deleteFor: async (householdId) => {
       meetings = meetings.filter((meeting) => meeting.householdId !== householdId);

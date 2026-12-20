@@ -24,7 +24,8 @@ import {
   decideRetry,
   decideUploadConfirmation,
   decideUploadSlot,
-  pastMeetingsOf,
+  pastMeetingsPage,
+  pastMeetingsQuery,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingsExport,
@@ -171,10 +172,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       return loaded.ok ? ok(toMeetingView(loaded.value.meeting)) : loaded;
     },
 
-    pastMeetingsFor: async (identity: Identity): Promise<Result<PastMeetings, MeetingErrors["listPast"]>> => {
+    pastMeetingsFor: async (
+      identity: Identity,
+      before?: Date,
+    ): Promise<Result<PastMeetings, MeetingErrors["listPast"]>> => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
-      return ok({ meetings: pastMeetingsOf(await meetingsRepository.allFor(household.id)) });
+      return ok(pastMeetingsPage(await meetingsRepository.newestPageFor(household.id, pastMeetingsQuery(before))));
     },
 
     recordConsentFor: async (

@@ -19,6 +19,7 @@ const alexAndSamsMeeting = meeting("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", alexA
 const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", jordanAndRileysId, "2026-11-20T16:00:00.000Z");
 
 const laterMeeting = meeting("7d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a", alexAndSamsId, "2026-11-27T17:00:00.000Z");
+const latestMeeting = meeting("7e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b", alexAndSamsId, "2026-12-04T17:00:00.000Z");
 
 const alexAndSamsConsent: Consent = {
   givenAt: new Date("2026-11-20T17:02:00.000Z"),
@@ -315,6 +316,30 @@ export const describeMeetingsRepository = (
       expect(await repository.countStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);
       expect(await repository.countStartedSince(alexAndSamsId, laterMeeting.startedAt)).toBe(1);
       expect(await repository.countStartedSince(alexAndSamsId, new Date("2026-11-28T00:00:00.000Z"))).toBe(0);
+    });
+
+    it("finds a page of the Household's Meetings in the statuses asked for, newest first, before a start", async () => {
+      const repository = await makeRepository();
+      for (const earlier of [alexAndSamsMeeting, laterMeeting]) {
+        await repository.add(earlier);
+        await repository.markUploaded(alexAndSamsId, earlier.id, audioVersion);
+      }
+      await repository.add(latestMeeting);
+      await repository.add(jordanAndRileysMeeting);
+      const idsFound = async (query: Parameters<MeetingsRepository["newestPageFor"]>[1]) =>
+        (await repository.newestPageFor(alexAndSamsId, query)).map(({ id }) => id);
+
+      expect(await idsFound({ statuses: ["uploaded"], limit: 10 })).toEqual([laterMeeting.id, alexAndSamsMeeting.id]);
+      expect(await idsFound({ statuses: ["uploaded"], limit: 1 })).toEqual([laterMeeting.id]);
+      expect(await idsFound({ statuses: ["uploaded"], before: laterMeeting.startedAt, limit: 10 })).toEqual([
+        alexAndSamsMeeting.id,
+      ]);
+      expect(await idsFound({ statuses: ["uploaded", "in-progress"], limit: 10 })).toEqual([
+        latestMeeting.id,
+        laterMeeting.id,
+        alexAndSamsMeeting.id,
+      ]);
+      expect(await idsFound({ statuses: [], limit: 10 })).toEqual([]);
     });
 
     it("deletes a Household's Meetings, again without complaint, and no other's", async () => {

@@ -18,6 +18,7 @@ import {
   MeetingView,
   OccurrenceChange,
   PastMeetings,
+  PastMeetingsQuery,
   SignInRequest,
   NewTopic,
   SignInResponse,
@@ -113,6 +114,10 @@ const MeetingParams = z.object({ id: MeetingId });
 const getMeetingStatus: Readonly<Record<MeetingErrors["get"], number>> = {
   "household-not-set-up": 404,
   "meeting-not-found": 404,
+};
+
+const listPastMeetingsStatus: Readonly<Record<MeetingErrors["listPast"], number>> = {
+  "household-not-set-up": 404,
 };
 
 const summaryLookupStatus: Readonly<Record<SummaryLookupError, number>> = {
@@ -230,6 +235,10 @@ export const buildServer = (
 
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
+
+    signedIn.addHook("onRequest", async (_request, reply) => {
+      reply.header("cache-control", "no-store");
+    });
 
     signedIn.addHook(
       "onRequest",
@@ -391,8 +400,12 @@ export const buildServer = (
     });
 
     signedIn.get("/meetings", async (request, reply) => {
-      const result = await deps.meetings.pastMeetingsFor(identityOf(request));
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      const query = PastMeetingsQuery.safeParse(request.query);
+      if (!query.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const { before } = query.data;
+      const result = await deps.meetings.pastMeetingsFor(identityOf(request), before ? new Date(before) : undefined);
+      if (!result.ok) return reply.code(listPastMeetingsStatus[result.error]).send({ error: result.error });
       return PastMeetings.parse(result.value);
     });
 
