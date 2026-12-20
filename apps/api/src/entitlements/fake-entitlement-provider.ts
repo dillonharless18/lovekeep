@@ -1,15 +1,16 @@
 import type { HouseholdId } from "@kin/shared";
-import type { EntitlementProvider, Subscription } from "./ports";
+import type { SubscriptionStatus } from "./core";
+import type { EntitlementProvider } from "./ports";
 
-export const makeFakeEntitlementProvider = (options: { readonly unlisted?: Subscription } = {}) => {
+export const makeFakeEntitlementProvider = (options: { readonly unlisted?: SubscriptionStatus } = {}) => {
   const unlisted = options.unlisted ?? "inactive";
-  let subscriptions: ReadonlyMap<HouseholdId, Subscription> = new Map();
-  const set = (householdId: HouseholdId, subscription: Subscription) => {
+  let subscriptions: ReadonlyMap<HouseholdId, SubscriptionStatus> = new Map();
+  const set = (householdId: HouseholdId, subscription: SubscriptionStatus) => {
     subscriptions = new Map([...subscriptions, [householdId, subscription]]);
   };
 
   const provider: EntitlementProvider = {
-    subscriptionOf: async (householdId) => subscriptions.get(householdId) ?? unlisted,
+    subscriptionStatusOf: async (householdId) => subscriptions.get(householdId) ?? unlisted,
   };
 
   return {

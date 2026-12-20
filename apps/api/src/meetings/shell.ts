@@ -204,7 +204,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         dailyMeetingsWindowStart(now),
       );
       const householdMeetings = await meetingsRepository.allFor(meeting.householdId);
-      const subscription = await entitlementProvider.subscriptionOf(meeting.householdId);
+      const subscription = await entitlementProvider.subscriptionStatusOf(meeting.householdId);
       const decision = decideUploadSlot({
         meeting,
         member,

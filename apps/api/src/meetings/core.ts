@@ -15,8 +15,7 @@ import {
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
-import { mayProcessNewMeeting } from "../entitlements/core";
-import type { Subscription } from "../entitlements/ports";
+import { mayProcessNewMeeting, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
 
 export type ConsentingMember = {
@@ -114,7 +113,7 @@ export const decideUploadSlot = (input: {
   readonly member: MemberId;
   readonly meetingsInADayCountingThisOne: number;
   readonly householdMeetings: readonly Meeting[];
-  readonly subscription: Subscription;
+  readonly subscription: SubscriptionStatus;
   readonly now: Date;
 }): UploadSlotDecision => {
   const { meeting, member, meetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;

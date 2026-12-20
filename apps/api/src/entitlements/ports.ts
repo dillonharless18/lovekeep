@@ -1,7 +1,6 @@
 import type { HouseholdId } from "@kin/shared";
-
-export type Subscription = "active" | "inactive";
+import type { SubscriptionStatus } from "./core";
 
 export type EntitlementProvider = {
-  readonly subscriptionOf: (householdId: HouseholdId) => Promise<Subscription>;
+  readonly subscriptionStatusOf: (householdId: HouseholdId) => Promise<SubscriptionStatus>;
 };
