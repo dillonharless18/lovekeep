@@ -1,5 +1,11 @@
 import { MeetingId, MeetingStatus, type MeetingView } from "@kin/shared";
-import { meetingDay, meetingStatusShown, pastMeetingsAfterLoading, pastMeetingsWithEarlier } from "./core";
+import {
+  isLeftToTheSession,
+  meetingDay,
+  meetingStatusShown,
+  pastMeetingsAfterLoading,
+  pastMeetingsWithEarlier,
+} from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -46,6 +52,14 @@ describe("pastMeetingsWithEarlier", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(pastMeetingsWithEarlier(shown, { ok: false, error })).toBeUndefined();
+  });
+});
+
+describe("isLeftToTheSession", () => {
+  it("leaves a sign-out and a missing Household to the session, and nothing else", () => {
+    expect(isLeftToTheSession("signed-out")).toBe(true);
+    expect(isLeftToTheSession("household-not-set-up")).toBe(true);
+    expect(isLeftToTheSession("unreachable")).toBe(false);
   });
 });
 

@@ -11,7 +11,7 @@ import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
 import { Icon } from "../ui/Icon";
-import { Fill, Row, Tile, TileGrid, TileRow } from "../ui/Rows";
+import { Fill, Row, Tile, TileFiller, TileGrid, TileRow } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading } from "../ui/Text";
 import {
@@ -147,6 +147,7 @@ export const HomeScreen = () => {
         </TileRow>
         <TileRow>
           <Tile label={t("home.pastMeetings")} icon={<Icon name="pastMeetings" />} onPress={() => open("/meetings")} />
+          <TileFiller />
         </TileRow>
       </TileGrid>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>

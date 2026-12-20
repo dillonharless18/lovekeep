@@ -622,6 +622,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       summariesByMeeting.set(meetingId, { summary: { meetingId, startedAt: meeting.startedAt, ...items }, transcript });
       replaceMeeting(identityToken, { ...meeting, status: "summarized" });
     },
+    holdPastMeeting: (identityToken: IdentityToken, startedAt: Date) => {
+      const meeting: MeetingView = {
+        id: MeetingId.parse(nextUuid()),
+        status: "uploaded",
+        startedAt: startedAt.toISOString(),
+        consent: null,
+      };
+      meetingsByIdentityToken.set(identityToken, [...meetingsOf(identityToken), meeting]);
+    },
     registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);
     },

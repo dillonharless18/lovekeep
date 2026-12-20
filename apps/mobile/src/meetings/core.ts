@@ -25,15 +25,14 @@ export type PastMeetingsScreen = { readonly kind: "unreachable" } | PastMeetings
 
 type PastMeetingsAnswer = Result<PastMeetings, ListPastMeetingsError>;
 
+type SessionFailure = "signed-out" | "household-not-set-up";
+
+export const isLeftToTheSession = (error: ListPastMeetingsError): error is SessionFailure =>
+  error === "signed-out" || error === "household-not-set-up";
+
 export const pastMeetingsAfterLoading = (result: PastMeetingsAnswer): PastMeetingsScreen | undefined => {
   if (result.ok) return { kind: "loaded", ...result.value, earlierUnreachable: false };
-  switch (result.error) {
-    case "unreachable":
-      return { kind: "unreachable" };
-    case "signed-out":
-    case "household-not-set-up":
-      return undefined;
-  }
+  return isLeftToTheSession(result.error) ? undefined : { kind: "unreachable" };
 };
 
 export const pastMeetingsWithEarlier = (
@@ -48,13 +47,7 @@ export const pastMeetingsWithEarlier = (
       earlierUnreachable: false,
     };
   }
-  switch (result.error) {
-    case "unreachable":
-      return { ...shown, earlierUnreachable: true };
-    case "signed-out":
-    case "household-not-set-up":
-      return undefined;
-  }
+  return isLeftToTheSession(result.error) ? undefined : { ...shown, earlierUnreachable: true };
 };
 
 export type MeetingStatusShown = {

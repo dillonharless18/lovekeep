@@ -15,7 +15,6 @@ import type { RequestFailure } from "../session/core";
 export type LoadAgendaError = AgendaErrors["preview"] | RequestFailure;
 
 export type AgendaScreen =
-  | { readonly kind: "loading" }
   | { readonly kind: "unreachable" }
   | { readonly kind: "loaded"; readonly agenda: AgendaView };
 

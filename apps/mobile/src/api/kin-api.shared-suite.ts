@@ -6,6 +6,7 @@ import {
   MAX_IMPORTANT_DATES,
   MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
+  PAST_MEETINGS_PAGE_SIZE,
   MeetingId,
   MemberId,
   todayFor,
@@ -23,6 +24,7 @@ export type KinApiSubject = {
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
   readonly finishProcessing?: (meetingId: MeetingId) => Promise<void>;
+  readonly holdPastMeetings?: (count: number) => Promise<void>;
   readonly uploadThrough: (slot: UploadSlotView, audio: Uint8Array) => Promise<"stored" | "refused">;
 };
 
@@ -553,6 +555,24 @@ export const describeKinApi = (
           ok: true,
           value: { meetings: [], nextBefore: null },
         });
+      });
+
+      it("follows nextBefore from a full page to the last one, where the subject can hold many Meetings", async () => {
+        const { holdPastMeetings } = subject;
+        if (!holdPastMeetings) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        await holdPastMeetings(PAST_MEETINGS_PAGE_SIZE + 1);
+
+        const first = await subject.api.listPastMeetings(sessionToken);
+        if (!first.ok || first.value.nextBefore === null) throw new Error("A full first page should point to the next");
+        const last = await subject.api.listPastMeetings(sessionToken, first.value.nextBefore);
+
+        expect(first.value.meetings).toHaveLength(PAST_MEETINGS_PAGE_SIZE);
+        expect(last.ok && last.value.meetings).toHaveLength(1);
+        expect(last.ok && last.value.nextBefore).toBeNull();
+        const firstIds = new Set(first.value.meetings.map(({ id }) => id));
+        expect(last.ok && last.value.meetings.every(({ id }) => !firstIds.has(id))).toBe(true);
       });
 
       it("can't list past Meetings before setup, or signed out", async () => {

@@ -32,15 +32,18 @@ export const PastMeetingsScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const fetchPastMeetings = useCallback(() => call((api, token) => api.listPastMeetings(token)), [call]);
-  const { loaded, load, setLoaded } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
+  const { loaded, load, setLoaded, stillShowing } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
 
   const showEarlier = async (shown: PastMeetingsShown) => {
     const before = shown.nextBefore;
     if (before === null) return;
+    const current = stillShowing();
     setLoadingEarlier(true);
     try {
-      const after = pastMeetingsWithEarlier(shown, await call((api, token) => api.listPastMeetings(token, before)));
+      const answer = await call((api, token) => api.listPastMeetings(token, before));
+      if (!current()) return;
+      const after = pastMeetingsWithEarlier(shown, answer);
       if (after) setLoaded(after);
     } finally {
       setLoadingEarlier(false);

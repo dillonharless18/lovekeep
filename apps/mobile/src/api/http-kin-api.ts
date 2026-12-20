@@ -245,7 +245,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       withSession(sessionToken),
       PastMeetings,
       {
-      401: "signed-out",
+        401: "signed-out",
         404: "household-not-set-up",
       },
     ),
