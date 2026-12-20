@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDateTime,
+  formatDayOf,
   formatDayOfYear,
   formatLocalTime,
   formatMonth,
@@ -61,6 +62,12 @@ describe("formatMonth", () => {
 describe("formatWeekdayAndDay", () => {
   it("names the weekday and the day of a local date", () => {
     expect(formatWeekdayAndDay("2027-03-03", "en")).toBe("Wednesday, March 3");
+  });
+});
+
+describe("formatDayOf", () => {
+  it("names the whole date an instant falls on in its zone, year included", () => {
+    expect(formatDayOf(new Date("2026-11-30T00:30:00.000Z"), "America/New_York", "en")).toBe("Sunday, November 29, 2026");
   });
 });
 

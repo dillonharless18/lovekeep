@@ -22,6 +22,7 @@ export type KinApiSubject = {
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
+  readonly finishProcessing?: (meetingId: MeetingId) => Promise<void>;
   readonly uploadThrough: (slot: UploadSlotView, audio: Uint8Array) => Promise<"stored" | "refused">;
 };
 
@@ -530,7 +531,53 @@ export const describeKinApi = (
         expect(await subject.api.startMeeting(sessionToken)).toEqual({ ok: false, error: "too-many-meetings-today" });
       });
 
-      it.each(["getMeeting", "requestUploadSlot", "confirmUpload"] as const)(
+      const summarizedMeeting = async (sessionToken: string) => {
+        const meeting = await consentedMeeting(sessionToken);
+        await subject.uploadThrough(await slotFor(sessionToken, meeting.id), someAudio);
+        await subject.api.confirmUpload(sessionToken, meeting.id);
+        await subject.finishProcessing?.(meeting.id);
+        return meeting;
+      };
+
+      it("lists past Meetings with their status, leaving out the one in progress", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const summarized = await summarizedMeeting(sessionToken);
+        await consentedMeeting(sessionToken);
+
+        expect(await subject.api.listPastMeetings(sessionToken)).toEqual({
+          ok: true,
+          value: { meetings: [expect.objectContaining({ id: summarized.id, status: "summarized" })] },
+        });
+      });
+
+      it("can't list past Meetings before setup, or signed out", async () => {
+        expect(await subject.api.listPastMeetings(await signIn())).toEqual({ ok: false, error: "household-not-set-up" });
+        expect(await subject.api.listPastMeetings("made-up")).toEqual({ ok: false, error: "signed-out" });
+      });
+
+      it("gives a summarized Meeting's Summary, with when it started, and its Transcript", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await summarizedMeeting(sessionToken);
+
+        const summary = await subject.api.getSummary(sessionToken, meeting.id);
+        const transcript = await subject.api.getTranscript(sessionToken, meeting.id);
+
+        expect(summary.ok && summary.value).toMatchObject({ meetingId: meeting.id, startedAt: meeting.startedAt });
+        expect(summary.ok && summary.value.decisions.length).toBeGreaterThan(0);
+        expect(transcript.ok && transcript.value.segments.length).toBeGreaterThan(0);
+      });
+
+      it.each(["getSummary", "getTranscript"] as const)("can't %s before the Meeting is summarized", async (call) => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await consentedMeeting(sessionToken);
+
+        expect(await subject.api[call](sessionToken, meeting.id)).toEqual({ ok: false, error: "not-summarized" });
+      });
+
+      it.each(["getMeeting", "requestUploadSlot", "confirmUpload", "getSummary", "getTranscript"] as const)(
         "can't %s for a Meeting the Household doesn't hold, or before setup",
         async (call) => {
           const beforeSetup = await subject.api[call](await signIn(), someMeetingId);

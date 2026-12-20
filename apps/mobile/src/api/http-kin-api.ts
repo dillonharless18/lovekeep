@@ -7,6 +7,9 @@ import {
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
+  PastMeetings,
+  SummaryView,
+  Transcript,
   err,
   ok,
   SignInResponse,
@@ -234,6 +237,26 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}`, withSession(sessionToken), MeetingView, {
       401: "signed-out",
       404: ["household-not-set-up", "meeting-not-found"],
+    }),
+
+  listPastMeetings: (sessionToken) =>
+    request(`${baseUrl}/meetings`, withSession(sessionToken), PastMeetings, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  getSummary: (sessionToken, meetingId) =>
+    request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}/summary`, withSession(sessionToken), SummaryView, {
+      401: "signed-out",
+      404: ["household-not-set-up", "meeting-not-found"],
+      409: "not-summarized",
+    }),
+
+  getTranscript: (sessionToken, meetingId) =>
+    request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}/transcript`, withSession(sessionToken), Transcript, {
+      401: "signed-out",
+      404: ["household-not-set-up", "meeting-not-found"],
+      409: "not-summarized",
     }),
 
   requestUploadSlot: (sessionToken, meetingId) =>

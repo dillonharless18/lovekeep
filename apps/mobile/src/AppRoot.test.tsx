@@ -20,6 +20,7 @@ import { makeFakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import ImportantDatesRoute from "./app/important-dates";
+import MeetingsRoute from "./app/meetings";
 import * as NativeIntent from "./app/+native-intent";
 import OnboardingRoute from "./app/onboarding";
 import SetupRoute from "./app/setup";
@@ -89,18 +90,19 @@ const renderApp = ({
     record: RecordRoute,
     "your-data": YourDataRoute,
     "important-dates": ImportantDatesRoute,
+    meetings: MeetingsRoute,
     "+native-intent": NativeIntent,
   });
 };
 
-const apiKnowingAlex = () => {
-  const api = makeFakeKinApi();
+const apiKnowingAlex = (now?: () => Date) => {
+  const api = makeFakeKinApi(now ? { now } : {});
   api.registerIdentityToken("alex-apple-token", "apple");
   return api;
 };
 
-const signedInDevice = async (options: { withHousehold: boolean }) => {
-  const api = apiKnowingAlex();
+const signedInDevice = async (options: { withHousehold: boolean; now?: () => Date }) => {
+  const api = apiKnowingAlex(options.now);
   const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
   if (!signedIn.ok) throw new Error(signedIn.error);
   const { sessionToken } = signedIn.value;
@@ -120,6 +122,7 @@ const HOME_TILES = {
   toTalkAbout: "To talk about",
   schedule: "Schedule",
   importantDates: "Important dates",
+  pastMeetings: "Past meetings",
 } as const;
 
 const SCHEMES = ["light", "dark"] as const satisfies readonly ThemeScheme[];
@@ -2226,5 +2229,75 @@ describe("ImportantDates", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Mom")).toBeOnTheScreen();
+  });
+});
+
+describe("past Meetings", () => {
+  const openPastMeetings = async () => {
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.pastMeetings }));
+  };
+
+  const deviceAfterTwoMeetings = async () => {
+    let now = new Date("2026-11-01T23:30:00.000Z");
+    const device = await signedInDevice({ withHousehold: true, now: () => now });
+    const startMeeting = async () => {
+      const started = await device.api.startMeeting(device.sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      return started.value.id;
+    };
+    const first = await startMeeting();
+    device.api.uploadMeeting("alex-apple-token", first);
+    device.api.summarizeMeeting("alex-apple-token", first, {
+      transcript: { segments: [] },
+      decisions: [],
+      actionItems: [],
+      memories: [],
+    });
+    now = new Date("2026-11-08T23:30:00.000Z");
+    device.api.uploadMeeting("alex-apple-token", await startMeeting());
+    now = new Date("2026-11-15T23:30:00.000Z");
+    await startMeeting();
+    return device;
+  };
+
+  it("lists each one by the day it was held, newest first, with its status, leaving out the one in progress", async () => {
+    const { api, sessionStore } = await deviceAfterTwoMeetings();
+    await renderApp({ api, sessionStore });
+
+    await openPastMeetings();
+
+    expect(await screen.findByRole("header", { name: "Past meetings" })).toBeOnTheScreen();
+    expect(screen.getAllByText(/, 2026$/).map((day) => day.props.children)).toEqual([
+      "Sunday, November 8, 2026",
+      "Sunday, November 1, 2026",
+    ]);
+    expect(screen.getByText("Uploaded")).toBeOnTheScreen();
+    expect(screen.getByText("Summary ready")).toBeOnTheScreen();
+    expect(screen.queryByText("Sunday, November 15, 2026")).not.toBeOnTheScreen();
+  });
+
+  it("says there are none before the first Meeting is recorded", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openPastMeetings();
+
+    expect(
+      await screen.findByText("No past meetings yet. Once you've recorded a meeting, it's listed here."),
+    ).toBeOnTheScreen();
+  });
+
+  it("offers a retry when they can't be loaded, then lists them once Kin answers", async () => {
+    const { api, sessionStore } = await deviceAfterTwoMeetings();
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["listPastMeetings"]));
+
+    await openPastMeetings();
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Sunday, November 8, 2026")).toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
   });
 });

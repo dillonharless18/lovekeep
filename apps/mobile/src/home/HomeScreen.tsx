@@ -145,6 +145,9 @@ export const HomeScreen = () => {
             onPress={() => open("/important-dates")}
           />
         </TileRow>
+        <TileRow>
+          <Tile label={t("home.pastMeetings")} icon={<Icon name="pastMeetings" />} onPress={() => open("/meetings")} />
+        </TileRow>
       </TileGrid>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
         <TopicInbox you={you.id} />
