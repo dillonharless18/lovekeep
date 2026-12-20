@@ -547,7 +547,11 @@ export const describeKinApi = (
 
         expect(await subject.api.listPastMeetings(sessionToken)).toEqual({
           ok: true,
-          value: { meetings: [expect.objectContaining({ id: summarized.id, status: "summarized" })] },
+          value: { meetings: [expect.objectContaining({ id: summarized.id, status: "summarized" })], nextBefore: null },
+        });
+        expect(await subject.api.listPastMeetings(sessionToken, summarized.startedAt)).toEqual({
+          ok: true,
+          value: { meetings: [], nextBefore: null },
         });
       });
 

@@ -1,4 +1,5 @@
 import {
+  PAST_MEETINGS_PAGE_SIZE,
   err,
   EXPORTS_PER_MINUTE,
   HouseholdExport,
@@ -2285,6 +2286,32 @@ describe("past Meetings", () => {
     expect(
       await screen.findByText("No past meetings yet. Once you've recorded a meeting, it's listed here."),
     ).toBeOnTheScreen();
+  });
+
+  it("shows earlier Meetings a page at a time, and says when Kin can't be reached for them", async () => {
+    let now = new Date("2026-10-01T23:30:00.000Z");
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true, now: () => now });
+    for (let held = 0; held <= PAST_MEETINGS_PAGE_SIZE; held += 1) {
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      api.uploadMeeting("alex-apple-token", started.value.id);
+      now = new Date(now.getTime() + 24 * 60 * 60_000);
+    }
+    await renderApp({ api, sessionStore });
+    await openPastMeetings();
+    await screen.findByText("Wednesday, October 21, 2026");
+    expect(screen.queryByText("Thursday, October 1, 2026")).not.toBeOnTheScreen();
+
+    api.setUnreachable(new Set(["listPastMeetings"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Show earlier meetings" }));
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Show earlier meetings" }));
+
+    expect(await screen.findByText("Thursday, October 1, 2026")).toBeOnTheScreen();
+    expect(screen.getByText("Wednesday, October 21, 2026")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Show earlier meetings" })).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
   });
 
   it("offers a retry when they can't be loaded, then lists them once Kin answers", async () => {

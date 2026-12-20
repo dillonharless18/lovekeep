@@ -10,6 +10,7 @@ import {
   MAX_AUDIO_BYTES,
   MAX_MEETINGS_PER_DAY,
   MeetingId,
+  PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   MemberId,
   NewTopic,
@@ -426,11 +427,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return meeting ? ok(meeting) : err("meeting-not-found");
     },
 
-    listPastMeetings: async (sessionToken) => {
+    listPastMeetings: async (sessionToken, before) => {
       const found = householdOf("listPastMeetings", sessionToken);
       if (!found.ok) return found;
-      const past = meetingsOf(found.value.identity).filter((meeting) => !meetingIsInProgress(meeting));
-      return ok({ meetings: past.toReversed() });
+      const past = meetingsOf(found.value.identity)
+        .filter((meeting) => !meetingIsInProgress(meeting) && (before === undefined || meeting.startedAt < before))
+        .toReversed();
+      const page = past.slice(0, PAST_MEETINGS_PAGE_SIZE);
+      const last = page.at(-1);
+      return ok({ meetings: page, nextBefore: past.length > page.length && last ? last.startedAt : null });
     },
 
     getSummary: async (sessionToken, meetingId) => {

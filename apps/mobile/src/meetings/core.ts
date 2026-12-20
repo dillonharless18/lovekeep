@@ -14,17 +14,43 @@ import type { RequestFailure } from "../session/core";
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
 export type ReadSummaryError = SummaryLookupError | RequestFailure;
 
-export type PastMeetingsScreen =
-  | { readonly kind: "unreachable" }
-  | { readonly kind: "loaded"; readonly meetings: readonly MeetingView[] };
+export type PastMeetingsShown = {
+  readonly kind: "loaded";
+  readonly meetings: readonly MeetingView[];
+  readonly nextBefore: string | null;
+  readonly earlierUnreachable: boolean;
+};
 
-export const pastMeetingsAfterLoading = (
-  result: Result<PastMeetings, ListPastMeetingsError>,
-): PastMeetingsScreen | undefined => {
-  if (result.ok) return { kind: "loaded", meetings: result.value.meetings };
+export type PastMeetingsScreen = { readonly kind: "unreachable" } | PastMeetingsShown;
+
+type PastMeetingsAnswer = Result<PastMeetings, ListPastMeetingsError>;
+
+export const pastMeetingsAfterLoading = (result: PastMeetingsAnswer): PastMeetingsScreen | undefined => {
+  if (result.ok) return { kind: "loaded", ...result.value, earlierUnreachable: false };
   switch (result.error) {
     case "unreachable":
       return { kind: "unreachable" };
+    case "signed-out":
+    case "household-not-set-up":
+      return undefined;
+  }
+};
+
+export const pastMeetingsWithEarlier = (
+  shown: PastMeetingsShown,
+  result: PastMeetingsAnswer,
+): PastMeetingsShown | undefined => {
+  if (result.ok) {
+    return {
+      kind: "loaded",
+      meetings: [...shown.meetings, ...result.value.meetings],
+      nextBefore: result.value.nextBefore,
+      earlierUnreachable: false,
+    };
+  }
+  switch (result.error) {
+    case "unreachable":
+      return { ...shown, earlierUnreachable: true };
     case "signed-out":
     case "household-not-set-up":
       return undefined;

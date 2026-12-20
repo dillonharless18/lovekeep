@@ -138,6 +138,7 @@ export type KinApi = {
   ) => Promise<Result<MeetingView, ConfirmUploadError>>;
   readonly listPastMeetings: (
     sessionToken: string,
+    before?: string,
   ) => Promise<Result<PastMeetings, ListPastMeetingsError>>;
   readonly getSummary: (
     sessionToken: string,

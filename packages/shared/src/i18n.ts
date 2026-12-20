@@ -89,6 +89,7 @@ export const translations = {
     meetings: {
       title: "Past meetings",
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
+      showEarlier: "Show earlier meetings",
       statuses: {
         "in-progress": "In progress",
         uploaded: "Uploaded",

@@ -1,13 +1,20 @@
 import type { MeetingView } from "@kin/shared";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { Button } from "../ui/Button";
 import { ListRow } from "../ui/Rows";
-import { Screen } from "../ui/Surfaces";
+import { Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { meetingDay, meetingStatusShown, pastMeetingsAfterLoading } from "./core";
+import {
+  meetingDay,
+  meetingStatusShown,
+  pastMeetingsAfterLoading,
+  pastMeetingsWithEarlier,
+  type PastMeetingsShown,
+} from "./core";
 
 const PastMeetingRow = ({ meeting }: { readonly meeting: MeetingView }) => {
   const { t } = useTranslation();
@@ -25,7 +32,20 @@ export const PastMeetingsScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const fetchPastMeetings = useCallback(() => call((api, token) => api.listPastMeetings(token)), [call]);
-  const { loaded, load } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
+  const { loaded, load, setLoaded } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+
+  const showEarlier = async (shown: PastMeetingsShown) => {
+    const before = shown.nextBefore;
+    if (before === null) return;
+    setLoadingEarlier(true);
+    try {
+      const after = pastMeetingsWithEarlier(shown, await call((api, token) => api.listPastMeetings(token, before)));
+      if (after) setLoaded(after);
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
 
   if (loaded.kind === "loading") return null;
 
@@ -40,6 +60,15 @@ export const PastMeetingsScreen = () => {
           {loaded.meetings.map((meeting) => (
             <PastMeetingRow key={meeting.id} meeting={meeting} />
           ))}
+          {loaded.earlierUnreachable && <Notice tone="error" message={t("common.unreachable")} />}
+          {loaded.nextBefore !== null && (
+            <Button
+              variant="secondary"
+              label={t("meetings.showEarlier")}
+              disabled={loadingEarlier}
+              onPress={() => showEarlier(loaded)}
+            />
+          )}
         </>
       )}
     </Screen>

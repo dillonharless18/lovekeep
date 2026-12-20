@@ -1,5 +1,5 @@
 import { MeetingId, MeetingStatus, type MeetingView } from "@kin/shared";
-import { meetingDay, meetingStatusShown, pastMeetingsAfterLoading } from "./core";
+import { meetingDay, meetingStatusShown, pastMeetingsAfterLoading, pastMeetingsWithEarlier } from "./core";
 
 const meeting: MeetingView = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -9,10 +9,12 @@ const meeting: MeetingView = {
 };
 
 describe("pastMeetingsAfterLoading", () => {
-  it("shows the Meetings Kin listed", () => {
-    expect(pastMeetingsAfterLoading({ ok: true, value: { meetings: [meeting] } })).toEqual({
+  it("shows the Meetings Kin listed, and where the earlier ones start", () => {
+    expect(pastMeetingsAfterLoading({ ok: true, value: { meetings: [meeting], nextBefore: meeting.startedAt } })).toEqual({
       kind: "loaded",
       meetings: [meeting],
+      nextBefore: meeting.startedAt,
+      earlierUnreachable: false,
     });
   });
 
@@ -22,6 +24,28 @@ describe("pastMeetingsAfterLoading", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(pastMeetingsAfterLoading({ ok: false, error })).toBeUndefined();
+  });
+});
+
+describe("pastMeetingsWithEarlier", () => {
+  const shown = { kind: "loaded", meetings: [meeting], nextBefore: meeting.startedAt, earlierUnreachable: true } as const;
+  const earlier: MeetingView = { ...meeting, id: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e") };
+
+  it("adds the earlier Meetings after those shown, and clears a failure to reach Kin", () => {
+    expect(pastMeetingsWithEarlier(shown, { ok: true, value: { meetings: [earlier], nextBefore: null } })).toEqual({
+      kind: "loaded",
+      meetings: [meeting, earlier],
+      nextBefore: null,
+      earlierUnreachable: false,
+    });
+  });
+
+  it("keeps what's shown, and says Kin couldn't be reached", () => {
+    expect(pastMeetingsWithEarlier({ ...shown, earlierUnreachable: false }, { ok: false, error: "unreachable" })).toEqual(shown);
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(pastMeetingsWithEarlier(shown, { ok: false, error })).toBeUndefined();
   });
 });
 
