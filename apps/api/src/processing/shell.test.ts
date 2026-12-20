@@ -118,6 +118,7 @@ const setUp = () => {
 
   return {
     process,
+    meetings,
     inboxesAfterDispatch,
     uploadedMeeting,
     recordedMeeting,
@@ -216,6 +217,25 @@ describe("processMeeting", () => {
     expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: reason });
     expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toEqual(recording);
+  });
+
+  it("summarizes a failed Meeting once it's retried, deleting the audio it kept and leaving no failure reason", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    test.transcriber.fails();
+    await test.process(meetingId);
+    const keptAfterFailing = await test.audioOf(meetingId);
+    test.transcriber.recovers();
+
+    const retried = await test.meetings.retryProcessingFor(alex, meetingId);
+    await test.process(meetingId);
+
+    expect(keptAfterFailing).toEqual(recording);
+    expect(retried.ok).toBe(true);
+    expect(await test.meetingOf(meetingId)).toEqual(expect.objectContaining({ status: "summarized" }));
+    expect(await test.meetingOf(meetingId)).not.toHaveProperty("failureReason");
+    expect(await test.summaryOf(meetingId)).toBeDefined();
+    expect(await test.audioOf(meetingId)).toBeUndefined();
   });
 
   it("fails the Meeting when its audio is gone", async () => {

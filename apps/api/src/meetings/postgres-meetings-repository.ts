@@ -147,6 +147,17 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-processing");
   },
 
+  retryProcessing: async (householdId, meetingId) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: "uploaded", failure_reason: null })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where("status", "=", "failed")
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-failed");
+  },
+
   countStartedSince: async (householdId, since) => {
     const { count } = await db
       .selectFrom("meetings")

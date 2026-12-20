@@ -5,7 +5,9 @@ import {
   type ConsentView,
   type HouseholdId,
   type JsonValue,
+  type MeetingErrors,
   type MeetingId,
+  type MeetingLookupError,
   type MeetingStatus,
   type MeetingView,
   type MemberId,
@@ -119,6 +121,10 @@ export const decideUploadSlot = (input: {
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 
+const AUDIO_UNFIT_TO_KEEP: readonly ProcessingFailureReason[] = ["audio-missing", "audio-empty", "audio-too-large"];
+
+export const keepsAudioAfter = (reason: ProcessingFailureReason) => !AUDIO_UNFIT_TO_KEEP.includes(reason);
+
 export const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
 
 export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
@@ -130,6 +136,24 @@ export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting =
 
 const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
+
+export const retried = (meeting: Meeting): Meeting => {
+  const { failureReason: _failedFor, ...rest } = meeting;
+  return { ...rest, status: "uploaded" };
+};
+
+export type ProcessingRetry =
+  | { readonly kind: "retry"; readonly retried: Meeting; readonly jobsToEnqueue: readonly Job[] }
+  | { readonly kind: "answer-as-is" }
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["retryProcessing"], MeetingLookupError> };
+
+export const decideRetry = (meeting: Meeting): ProcessingRetry => {
+  if (awaitsProcessing(meeting) || isProcessing(meeting)) return { kind: "answer-as-is" };
+  if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
+  if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
+  const uploaded = retried(meeting);
+  return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
+};
 
 export type UploadConfirmation =
   | {
@@ -168,6 +192,7 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
   status: meeting.status,
   startedAt: meeting.startedAt.toISOString(),
   consent: meeting.consent ? toConsentView(meeting.consent) : null,
+  failureReason: meeting.failureReason ?? null,
 });
 
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>

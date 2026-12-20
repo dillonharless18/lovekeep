@@ -27,6 +27,7 @@ const uploaded: MeetingView = {
   status: "uploaded",
   startedAt: "2026-11-21T15:00:00.000Z",
   consent: null,
+  failureReason: null,
 };
 
 const recordingOf = (sizeBytes: number) => ({ uri: "file:///recording.m4a", sizeBytes });

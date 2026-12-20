@@ -170,7 +170,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
       await work.close();
     }
 
-    expect(await test.meeting()).toMatchObject({ status: "failed", failureReason: "transcription-failed" });
+    expect(await test.meeting()).toMatchObject({ status: "failed", failureReason: "transcription-unavailable" });
     expect(await test.summary()).toBeUndefined();
     expect(await test.audio()).toEqual(recording);
   });

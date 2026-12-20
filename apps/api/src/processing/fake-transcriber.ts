@@ -24,6 +24,9 @@ export const makeFakeTranscriber = (
     fails: () => {
       failing = true;
     },
+    recovers: () => {
+      failing = false;
+    },
   };
 };
 

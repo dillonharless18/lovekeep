@@ -6,8 +6,10 @@ export type TranscriptionRequest = {
   readonly language: Language;
 };
 
+export type TranscriptionError = "transcription-unavailable" | "transcription-failed";
+
 export type Transcriber = {
-  readonly transcribe: (request: TranscriptionRequest) => Promise<Result<Transcript, "transcription-failed">>;
+  readonly transcribe: (request: TranscriptionRequest) => Promise<Result<Transcript, TranscriptionError>>;
 };
 
 export type AnalyzedMember = {

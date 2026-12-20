@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
@@ -53,6 +53,7 @@ describe("startUnscheduledMeetingFor", () => {
           status: "in-progress",
           startedAt: "2026-11-20T17:00:00.000Z",
           consent: null,
+          failureReason: null,
         },
         joined: false,
       },
@@ -569,5 +570,87 @@ describe("meetingFor", () => {
       ok: false,
       error: "household-not-set-up",
     });
+  });
+});
+
+describe("retryProcessingFor", () => {
+  const failedMeetingId = async (
+    test: ReturnType<typeof setUp>,
+    reason: ProcessingFailureReason = "transcription-unavailable",
+  ) => {
+    const { meetings, meetingsRepository, audioStore, ranJobs } = test;
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+    await meetings.confirmUploadFor(alex, meetingId);
+    await meetingsRepository.startProcessing(alexAndSam.id, meetingId);
+    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, { status: "failed", reason });
+    ranJobs.length = 0;
+    return meetingId;
+  };
+
+  it("puts a failed Meeting back to uploaded, with no reason, and queues its processing", async () => {
+    const test = setUp();
+    const meetingId = await failedMeetingId(test);
+
+    const retried = await test.meetings.retryProcessingFor(alex, meetingId);
+
+    expect(retried).toEqual({
+      ok: true,
+      value: expect.objectContaining({ id: meetingId, status: "uploaded", failureReason: null }),
+    });
+    expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("lets a Member other than the Recording Member retry", async () => {
+    const test = setUp([alexAndLinkedSam]);
+    const meetingId = await failedMeetingId(test);
+
+    expect((await test.meetings.retryProcessingFor(sam, meetingId)).ok).toBe(true);
+    expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("answers a retry repeated, or two at once, with the uploaded Meeting, queueing it once", async () => {
+    const test = setUp();
+    const meetingId = await failedMeetingId(test);
+
+    const atOnce = await Promise.all([
+      test.meetings.retryProcessingFor(alex, meetingId),
+      test.meetings.retryProcessingFor(alex, meetingId),
+    ]);
+    const repeated = await test.meetings.retryProcessingFor(alex, meetingId);
+
+    expect([...atOnce, repeated].map((answer) => answer.ok && answer.value.status)).toEqual([
+      "uploaded",
+      "uploaded",
+      "uploaded",
+    ]);
+    expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("refuses a Meeting whose audio was deleted when it failed, which stays failed", async () => {
+    const test = setUp();
+    const meetingId = await failedMeetingId(test, "audio-empty");
+
+    expect(await test.meetings.retryProcessingFor(alex, meetingId)).toEqual({ ok: false, error: "audio-gone" });
+    expect(await test.meetingsRepository.find(alexAndSam.id, meetingId)).toMatchObject({
+      status: "failed",
+      failureReason: "audio-empty",
+    });
+    expect(test.ranJobs).toEqual([]);
+  });
+
+  it("refuses a Meeting that hasn't failed", async () => {
+    const test = setUp();
+    const meetingId = await consentedMeetingId(test.meetings, alex);
+
+    expect(await test.meetings.retryProcessingFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-failed" });
+    expect(test.ranJobs).toEqual([]);
+  });
+
+  it("refuses another Household's Meeting as not found", async () => {
+    const test = setUp([alexAndSam, jordanAndRiley]);
+    const meetingId = await failedMeetingId(test);
+
+    expect(await test.meetings.retryProcessingFor(jordan, meetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+    expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("failed");
   });
 });

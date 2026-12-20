@@ -14,7 +14,7 @@ import {
   translations,
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
-import { awaitsProcessing, type Meeting } from "../meetings/core";
+import { awaitsProcessing, keepsAudioAfter, type Meeting } from "../meetings/core";
 import type { HouseholdReminderRequest, PushNotification } from "../reminders/core";
 import type { MeetingSummary } from "../summaries/core";
 
@@ -54,11 +54,9 @@ export type ProcessingFailure = {
   readonly audio: "keep" | "delete";
 };
 
-const AUDIO_UNFIT_TO_KEEP: readonly ProcessingFailureReason[] = ["audio-missing", "audio-empty", "audio-too-large"];
-
 export const processingFailure = (reason: ProcessingFailureReason): ProcessingFailure => ({
   reason,
-  audio: AUDIO_UNFIT_TO_KEEP.includes(reason) ? "delete" : "keep",
+  audio: keepsAudioAfter(reason) ? "keep" : "delete",
 });
 
 type SizedAudio = { readonly sizeBytes: number };

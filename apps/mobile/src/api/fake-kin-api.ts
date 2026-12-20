@@ -379,6 +379,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         status: "in-progress",
         startedAt: now().toISOString(),
         consent: null,
+        failureReason: null,
       };
       meetingsByIdentityToken.set(identity, [...meetingsOf(identity), meeting]);
       return ok(meeting);
