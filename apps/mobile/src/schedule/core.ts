@@ -150,7 +150,9 @@ export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, Change
   return key ? { message: { key, problem: true } } : {};
 };
 
-export const formProblem = (key: "schedule.timeInvalid" | "schedule.moveInvalid"): ScheduleMessage => ({
+export type ScheduleFormProblem = "schedule.timeInvalid" | "schedule.moveInvalid";
+
+export const formProblem = (key: ScheduleFormProblem): ScheduleMessage => ({
   key,
   problem: true,
 });

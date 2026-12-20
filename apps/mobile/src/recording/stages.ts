@@ -67,36 +67,36 @@ export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): 
 };
 
 export type LeavingTheRecorder =
-  | "cancel-start"
-  | "stop-and-discard"
-  | "discard-when-upload-ends"
-  | "discard-held"
-  | "nothing-held";
+  | { readonly kind: "cancel-start" }
+  | { readonly kind: "stop-and-discard" }
+  | { readonly kind: "discard-when-upload-ends" }
+  | { readonly kind: "discard-held"; readonly recording: Recording }
+  | { readonly kind: "nothing-held" };
 
 export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => {
   switch (stage.kind) {
     case "starting":
-      return "cancel-start";
+      return { kind: "cancel-start" };
     case "recording":
-      return "stop-and-discard";
+      return { kind: "stop-and-discard" };
     case "stopping":
     case "uploading":
-      return "discard-when-upload-ends";
+      return { kind: "discard-when-upload-ends" };
     case "finished":
-      return stage.held ? "discard-held" : "nothing-held";
+      return stage.held ? { kind: "discard-held", recording: stage.held } : { kind: "nothing-held" };
     case "opening":
     case "opened":
     case "ready":
-      return "nothing-held";
+      return { kind: "nothing-held" };
   }
 };
 
-export const followsOutsideLinks = (stage: RecorderStage) => leavingTheRecorder(stage) === "nothing-held";
+export const followsOutsideLinks = (stage: RecorderStage) => leavingTheRecorder(stage).kind === "nothing-held";
 
 export const afterStartOnceLeft = (
   started: Result<void, RecorderFailure>,
-): Extract<LeavingTheRecorder, "stop-and-discard" | "nothing-held"> =>
-  started.ok ? "stop-and-discard" : "nothing-held";
+): Extract<LeavingTheRecorder, { kind: "stop-and-discard" | "nothing-held" }> =>
+  started.ok ? { kind: "stop-and-discard" } : { kind: "nothing-held" };
 
 export const stageAfterStopFailed = (failure: RecorderFailure, screen: "on-screen" | "left"): RecorderStage | undefined =>
   screen === "on-screen" ? stageAfterRecorderFailed(failure) : undefined;

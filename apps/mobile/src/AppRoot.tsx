@@ -1,11 +1,10 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useTranslation } from "react-i18next";
 import { DepsProvider, type Deps } from "./deps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
-import { Button } from "./ui/Button";
-import { Notice, Screen } from "./ui/Surfaces";
+import { Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
+import { UnreachableNotice } from "./ui/UnreachableNotice";
 
 const redirectFor = {
   "signed-out": "/onboarding",
@@ -14,15 +13,13 @@ const redirectFor = {
 } as const;
 
 const Screens = () => {
-  const { t } = useTranslation();
   const { state, retry } = useSession();
 
   if (state.status === "loading") return null;
   if (state.status === "unreachable") {
     return (
       <Screen>
-        <Notice tone="error" message={t("common.unreachable")} />
-        <Button label={t("common.retry")} onPress={retry} />
+        <UnreachableNotice onRetry={retry} />
       </Screen>
     );
   }

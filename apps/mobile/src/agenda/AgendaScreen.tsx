@@ -1,10 +1,10 @@
 import { UPCOMING_IMPORTANT_DATES_DAYS } from "@kin/shared";
 import { useTranslation } from "react-i18next";
 import { useHousehold } from "../session/SessionProvider";
-import { Button } from "../ui/Button";
 import { ListRow } from "../ui/Rows";
-import { Notice, Screen } from "../ui/Surfaces";
+import { Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { AgendaSections, useAgenda } from "./AgendaSections";
 import { agendaTitle, importantDatesComingUp, whenItComesUp } from "./core";
 
@@ -19,8 +19,7 @@ export const AgendaScreen = () => {
     return (
       <Screen>
         <Heading>{t("agenda.title")}</Heading>
-        <Notice tone="error" message={t("common.unreachable")} />
-        <Button label={t("common.retry")} onPress={load} />
+        <UnreachableNotice onRetry={load} />
       </Screen>
     );
   }
