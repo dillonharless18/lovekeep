@@ -1,3 +1,4 @@
+import { processingLease } from "./core";
 import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -18,6 +19,7 @@ import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
+const lease = processingLease(now);
 
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -622,8 +624,8 @@ describe("retryProcessingFor", () => {
     const { meetings, meetingsRepository, audioStore, ranJobs } = test;
     const meetingId = await uploadedMeetingId(meetings, audioStore);
     await meetings.confirmUploadFor(alex, meetingId);
-    await meetingsRepository.startProcessing(alexAndSam.id, meetingId);
-    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, { status: "failed", reason });
+    await meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
+    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease.until, { status: "failed", reason });
     ranJobs.length = 0;
     return meetingId;
   };

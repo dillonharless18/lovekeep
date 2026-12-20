@@ -33,6 +33,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
+    ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
   };
 };
 
@@ -125,24 +126,37 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err("meeting-not-in-progress");
   },
 
-  startProcessing: async (householdId, meetingId) => {
+  startProcessing: async (householdId, meetingId, lease) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: "processing" })
+      .set({ status: "processing", processing_lease_until: lease.until })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
-      .where("status", "=", "uploaded")
+      .where((eb) =>
+        eb.or([
+          eb("status", "=", "uploaded"),
+          eb.and([
+            eb("status", "=", "processing"),
+            eb.or([eb("processing_lease_until", "is", null), eb("processing_lease_until", "<=", lease.now)]),
+          ]),
+        ]),
+      )
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-awaiting-processing");
   },
 
-  endProcessing: async (householdId, meetingId, end) => {
+  endProcessing: async (householdId, meetingId, leaseUntil, end) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: end.status, failure_reason: end.status === "failed" ? end.reason : null })
+      .set({
+        status: end.status,
+        failure_reason: end.status === "failed" ? end.reason : null,
+        processing_lease_until: null,
+      })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "processing")
+      .where("processing_lease_until", "=", leaseUntil)
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-processing");
   },

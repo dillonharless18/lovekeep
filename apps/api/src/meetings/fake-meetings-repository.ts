@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsProcessing, isProcessing, retried, type Meeting } from "./core";
+import { afterProcessing, isProcessing, mayClaimForProcessing, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -42,15 +42,17 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, { ...meeting, status: "uploaded", audioVersion });
       return ok(undefined);
     },
-    startProcessing: async (householdId, meetingId) => {
+    startProcessing: async (householdId, meetingId, lease) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (!meeting || !awaitsProcessing(meeting)) return err("not-awaiting-processing");
-      replace(meeting, { ...meeting, status: "processing" });
+      if (!meeting || !mayClaimForProcessing(meeting, lease.now)) return err("not-awaiting-processing");
+      replace(meeting, { ...meeting, status: "processing", processingLeaseUntil: lease.until });
       return ok(undefined);
     },
-    endProcessing: async (householdId, meetingId, end) => {
+    endProcessing: async (householdId, meetingId, leaseUntil, end) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (!meeting || !isProcessing(meeting)) return err("not-processing");
+      if (!meeting || !isProcessing(meeting) || meeting.processingLeaseUntil?.getTime() !== leaseUntil.getTime()) {
+        return err("not-processing");
+      }
       replace(meeting, afterProcessing(meeting, end));
       return ok(undefined);
     },

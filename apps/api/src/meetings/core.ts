@@ -39,6 +39,7 @@ export type Meeting = {
   readonly consent?: Consent;
   readonly audioVersion?: string;
   readonly failureReason?: ProcessingFailureReason;
+  readonly processingLeaseUntil?: Date;
 };
 
 export type ProcessingEnd =
@@ -135,8 +136,23 @@ export const awaitsProcessing = (meeting: Meeting) => meeting.status === "upload
 
 export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
 
+export const PROCESSING_LEASE_MS = 60 * 60_000;
+
+export type ProcessingLease = { readonly now: Date; readonly until: Date };
+
+export const processingLease = (now: Date): ProcessingLease => ({
+  now,
+  until: new Date(now.getTime() + PROCESSING_LEASE_MS),
+});
+
+const leaseHasRunOut = (meeting: Meeting, now: Date) =>
+  meeting.processingLeaseUntil === undefined || meeting.processingLeaseUntil <= now;
+
+export const mayClaimForProcessing = (meeting: Meeting, now: Date) =>
+  awaitsProcessing(meeting) || (isProcessing(meeting) && leaseHasRunOut(meeting, now));
+
 export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting => {
-  const { failureReason: _earlierReason, ...rest } = meeting;
+  const { failureReason: _earlierReason, processingLeaseUntil: _endedLease, ...rest } = meeting;
   return end.status === "failed" ? { ...rest, status: "failed", failureReason: end.reason } : { ...rest, status: end.status };
 };
 

@@ -1,3 +1,4 @@
+import { processingLease } from "../meetings/core";
 import {
   AgendaView,
   DeviceToken,
@@ -75,6 +76,7 @@ import {
 } from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
+const lease = processingLease(now);
 
 const alexAndSam = {
   yourName: "Alex",
@@ -1966,8 +1968,8 @@ describe("POST /meetings/:id/retry", () => {
   const failedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, reason: ProcessingFailureReason) => {
     const meeting = await uploadedMeeting(test);
     await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
-    await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
-    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "failed", reason });
+    await test.meetingsRepository.startProcessing(test.householdId, meeting.id, lease);
+    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease.until, { status: "failed", reason });
     return meeting;
   };
 
