@@ -22,6 +22,7 @@ import type { WorkQueue } from "../work-queue/ports";
 import {
   dailyMeetingsWindowStart,
   decideRetry,
+  decideRetryAfterConflict,
   decideUploadConfirmation,
   decideUploadSlot,
   pastMeetingsPage,
@@ -144,7 +145,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
 
     const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-    const afterConflict = decideRetry({ meeting: reloaded, householdMeetings, subscription });
+    const afterConflict = decideRetryAfterConflict({ meeting: reloaded, householdMeetings, subscription });
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
     return ok(toMeetingView(reloaded));
   };

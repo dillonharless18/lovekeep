@@ -223,6 +223,13 @@ export const decideRetry = (input: {
   return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
 };
 
+export type RetryAfterConflict = Exclude<ProcessingRetry, { readonly kind: "retry" }>;
+
+export const decideRetryAfterConflict = (input: Parameters<typeof decideRetry>[0]): RetryAfterConflict => {
+  const retry = decideRetry(input);
+  return retry.kind === "retry" ? { kind: "answer-as-is" } : retry;
+};
+
 export type UploadConfirmation =
   | {
       readonly kind: "mark-uploaded";
