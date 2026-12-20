@@ -20,7 +20,7 @@ const audioPlugin = (): NonNullable<ExpoConfig["plugins"]>[number] => [
   {
     microphonePermission: translations.en.permissions.microphone,
     enableBackgroundPlayback: false,
-    enableBackgroundRecording: false,
+    enableBackgroundRecording: true,
   },
 ];
 

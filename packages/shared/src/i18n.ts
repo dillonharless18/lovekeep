@@ -198,7 +198,11 @@ export const translations = {
       ready: "Consent recorded. Recording happens on {{name}}'s phone.",
       start: "Start recording",
       recording: "Recording",
+      paused: "Paused",
       elapsed: "Recording for {{time}}",
+      pausedAt: "Paused at {{time}}",
+      pausedByPhone:
+        "Your phone paused the recording while it uses the microphone, for a call or an alarm. Kin carries on recording once it's done.",
       stop: "Stop and upload",
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Kin has your recording.",

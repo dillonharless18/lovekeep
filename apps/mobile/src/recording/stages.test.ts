@@ -5,6 +5,8 @@ import {
   followsOutsideLinks,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
+  recordedMsAt,
+  stageAfterListening,
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
@@ -60,7 +62,10 @@ describe("stageAfterRecorderStarted", () => {
   const now = new Date("2026-11-21T15:00:00.000Z");
 
   it("records from now once the recorder starts", () => {
-    expect(stageAfterRecorderStarted({ ok: true, value: undefined }, now)).toEqual({ kind: "recording", startedAt: now });
+    expect(stageAfterRecorderStarted({ ok: true, value: undefined }, now)).toEqual({
+      kind: "recording",
+      capture: { kind: "running", recordedMs: 0, since: now },
+    });
   });
 
   it("goes back to ready, saying why, when the recorder can't start", () => {
@@ -68,6 +73,57 @@ describe("stageAfterRecorderStarted", () => {
       kind: "ready",
       notice: "record.microphoneDenied",
     });
+  });
+});
+
+describe("recordedMsAt", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+
+  it("counts the time since the recording last ran on top of what it recorded before", () => {
+    expect(recordedMsAt({ kind: "running", recordedMs: 5_000, since }, new Date("2026-11-21T15:01:00.000Z"))).toBe(
+      65_000,
+    );
+  });
+
+  it("stands still while paused", () => {
+    expect(recordedMsAt({ kind: "paused", recordedMs: 5_000, by: "system" }, new Date("2026-11-21T16:00:00.000Z"))).toBe(
+      5_000,
+    );
+  });
+});
+
+describe("stageAfterListening", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+  const now = new Date("2026-11-21T15:01:00.000Z");
+  const running = { kind: "recording", capture: { kind: "running", recordedMs: 5_000, since } } as const;
+  const pausedBySystem = { kind: "recording", capture: { kind: "paused", recordedMs: 65_000, by: "system" } } as const;
+
+  it("shows the recording as paused by the phone once the microphone stops capturing, keeping the time recorded", () => {
+    expect(stageAfterListening(running, false, now)).toEqual(pausedBySystem);
+  });
+
+  it("runs again from now once the phone gives the microphone back", () => {
+    expect(stageAfterListening(pausedBySystem, true, now)).toEqual({
+      kind: "recording",
+      capture: { kind: "running", recordedMs: 65_000, since: now },
+    });
+  });
+
+  it("is unchanged while the microphone stays as the stage shows it", () => {
+    expect(stageAfterListening(running, true, now)).toBe(running);
+    expect(stageAfterListening(pausedBySystem, false, now)).toBe(pausedBySystem);
+  });
+
+  it("is unchanged when the recorder can't say whether it's capturing", () => {
+    expect(stageAfterListening(running, undefined, now)).toBe(running);
+    expect(stageAfterListening(pausedBySystem, undefined, now)).toBe(pausedBySystem);
+  });
+
+  it("leaves every stage but recording alone", () => {
+    const stopping = { kind: "stopping", capture: running.capture } as const;
+
+    expect(stageAfterListening(stopping, false, now)).toBe(stopping);
+    expect(stageAfterListening({ kind: "ready" }, true, now)).toEqual({ kind: "ready" });
   });
 });
 
@@ -99,16 +155,16 @@ describe("stageAfterUpload", () => {
   });
 });
 
-describe("leavingTheRecorder", () => {
-  const startedAt = new Date("2026-11-21T15:00:00.000Z");
+const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
+describe("leavingTheRecorder", () => {
   it.each([
     [{ kind: "opening" }, { kind: "nothing-held" }],
     [{ kind: "opened", opening: { kind: "needs-consent" } }, { kind: "nothing-held" }],
     [{ kind: "ready" }, { kind: "nothing-held" }],
     [{ kind: "starting" }, { kind: "cancel-start" }],
-    [{ kind: "recording", startedAt }, { kind: "stop-and-discard" }],
-    [{ kind: "stopping", startedAt }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "recording", capture }, { kind: "stop-and-discard" }],
+    [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],
@@ -118,16 +174,14 @@ describe("leavingTheRecorder", () => {
 });
 
 describe("followsOutsideLinks", () => {
-  const startedAt = new Date("2026-11-21T15:00:00.000Z");
-
   it.each([
     [{ kind: "opening" }, true],
     [{ kind: "opened", opening: { kind: "needs-consent" } }, true],
     [{ kind: "ready" }, true],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
     [{ kind: "starting" }, false],
-    [{ kind: "recording", startedAt }, false],
-    [{ kind: "stopping", startedAt }, false],
+    [{ kind: "recording", capture }, false],
+    [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
   ] as const)("on %j is %s", (stage, follows) => {

@@ -48,13 +48,13 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         try {
           const permission = await requestRecordingPermissionsAsync();
           if (!permission.granted) return err("microphone-denied");
-          await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+          await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           recorder.record();
           started.current = true;
           return ok(undefined);
         } catch {
-          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+          await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => undefined);
           return err("unavailable");
         }
       },
@@ -67,7 +67,7 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         } catch {
           return err("unavailable");
         } finally {
-          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+          await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => undefined);
         }
       },
       discard: async ({ uri }) => removeQuietly(new File(uri)),
@@ -76,6 +76,13 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         try {
           const status = recorder.getStatus();
           return status.isRecording ? status.metering : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      capturing: () => {
+        try {
+          return recorder.getStatus().isRecording;
         } catch {
           return undefined;
         }

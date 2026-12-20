@@ -30,6 +30,8 @@ describeAudioRecorder("expo-audio over in-memory stand-ins", async () => ({
   recordingsOnDevice: standIn.filesOnDevice,
   nextRecordingHolds: standIn.recordBytes,
   meterAt: standIn.meterAt,
+  systemTakesMicrophone: standIn.pauseForSystem,
+  systemGivesMicrophoneBack: standIn.resumeAfterSystem,
 }));
 
 describe("useExpoAudioRecorder", () => {
@@ -50,14 +52,26 @@ describe("useExpoAudioRecorder", () => {
     expect(standIn.inRecordingMode()).toBe(false);
   });
 
-  it("reads a status that throws as no level, and keeps recording", async () => {
+  it("reads a status that throws as no level and no word on capturing, and keeps recording", async () => {
     const audio = await recorder();
     standIn.meterAt(-24);
     await audio.start();
     standIn.failStatusReads();
 
     expect(audio.decibels()).toBeUndefined();
+    expect(audio.capturing()).toBeUndefined();
     expect(standIn.isRecording()).toBe(true);
+  });
+
+  it("keeps recording when the app goes to the background, and leaves background recording once stopped", async () => {
+    const audio = await recorder();
+    await audio.start();
+
+    standIn.goToBackground();
+
+    expect(standIn.isRecording()).toBe(true);
+    await audio.stop();
+    expect(standIn.recordsInBackground()).toBe(false);
   });
 
   it("reads a permission request that throws as unavailable, and records nothing", async () => {

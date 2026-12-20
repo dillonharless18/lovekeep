@@ -34,9 +34,12 @@ import {
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
+  recordedMsAt,
+  stageAfterListening,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  type Capture,
   type FinishedStage,
   type OpenedStage,
   type RecorderNotice,
@@ -60,7 +63,9 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
   );
 };
 
-const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
+const LISTENING_MILLISECONDS = 1000;
+
+const Elapsed = ({ capture }: { readonly capture: Capture }) => {
   const { t } = useTranslation();
   const { clock } = useDeps();
   const [now, setNow] = useState(clock.now());
@@ -68,9 +73,10 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
     const ticking = setInterval(() => setNow(clock.now()), 1000);
     return () => clearInterval(ticking);
   }, [clock]);
-  const time = elapsedClock(now.getTime() - startedAt.getTime());
+  const time = elapsedClock(recordedMsAt(capture, now));
+  const label = capture.kind === "running" ? t("record.elapsed", { time }) : t("record.pausedAt", { time });
   return (
-    <Text variant="display" tabularNumbers accessibilityLabel={t("record.elapsed", { time })}>
+    <Text variant="display" tabularNumbers accessibilityLabel={label}>
       {time}
     </Text>
   );
@@ -172,20 +178,25 @@ const ReadyView = ({
 };
 
 const RecordingView = ({
-  startedAt,
+  capture,
   recorder,
   meterColour,
 }: {
-  readonly startedAt: Date;
+  readonly capture: Capture;
   readonly recorder: AudioRecorder;
   readonly meterColour: MemberColour | undefined;
 }) => {
   const { t } = useTranslation();
+  const running = capture.kind === "running";
   return (
     <>
-      <RecorderState label={t("record.recording")} meter={<RecorderLevel recorder={recorder} colour={meterColour} />}>
-        <Elapsed startedAt={startedAt} />
+      <RecorderState
+        label={running ? t("record.recording") : t("record.paused")}
+        meter={<RecorderLevel recorder={recorder} colour={meterColour} />}
+      >
+        <Elapsed capture={capture} />
       </RecorderState>
+      {!running && <Notice tone="info" message={t("record.pausedByPhone")} />}
       <AgendaWhileRecording />
     </>
   );
@@ -254,7 +265,7 @@ type RecorderActions = {
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
-  readonly onStop: (startedAt: Date) => void;
+  readonly onStop: (capture: Capture) => void;
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscard: (recording: Recording) => void;
 };
@@ -301,12 +312,12 @@ const RecorderStageView = ({
           footer={
             <Button
               label={t("record.stop")}
-              onPress={() => actions.onStop(stage.startedAt)}
+              onPress={() => actions.onStop(stage.capture)}
               disabled={stage.kind === "stopping"}
             />
           }
         >
-          <RecordingView startedAt={stage.startedAt} recorder={recorder} meterColour={meterColour} />
+          <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
         </Layout>
       );
     case "uploading":
@@ -361,6 +372,16 @@ export const RecordScreen = () => {
     };
   }, [recorder]);
 
+  const recordingNow = stage.kind === "recording";
+  useEffect(() => {
+    if (!recordingNow) return;
+    const listening = setInterval(
+      () => setStage((current) => stageAfterListening(current, recorder.capturing(), clock.now())),
+      LISTENING_MILLISECONDS,
+    );
+    return () => clearInterval(listening);
+  }, [recordingNow, recorder, clock]);
+
   const fetchOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
     return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
@@ -412,8 +433,8 @@ export const RecordScreen = () => {
     setStage(stageAfterRecorderStarted(started, clock.now()));
   };
 
-  const stop = async (startedAt: Date) => {
-    setStage({ kind: "stopping", startedAt });
+  const stop = async (capture: Capture) => {
+    setStage({ kind: "stopping", capture });
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
     const failed = stageAfterStopFailed(stopped.error, left.current ? "left" : "on-screen");

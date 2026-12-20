@@ -7,6 +7,7 @@ export type AudioRecorder = {
   readonly discard: (recording: Recording) => Promise<void>;
   readonly clearLeftovers: () => Promise<void>;
   readonly decibels: () => number | undefined;
+  readonly capturing: () => boolean | undefined;
 };
 
 export type RecordingUploader = {

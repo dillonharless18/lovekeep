@@ -5,6 +5,8 @@ export type AudioRecorderSubject = {
   readonly recordingsOnDevice: () => readonly string[];
   readonly nextRecordingHolds: (sizeBytes: number) => void;
   readonly meterAt: (decibels: number) => void;
+  readonly systemTakesMicrophone: () => void;
+  readonly systemGivesMicrophoneBack: () => void;
 };
 
 export const describeAudioRecorder = (name: string, makeSubject: () => Promise<AudioRecorderSubject>) => {
@@ -35,6 +37,31 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       expect(subject.recorder.decibels()).toBe(-24);
       await subject.recorder.stop();
       expect(subject.recorder.decibels()).toBeUndefined();
+    });
+
+    it("captures only while recording, and not while the phone has taken the microphone", async () => {
+      const subject = await makeSubject();
+
+      expect(subject.recorder.capturing()).toBe(false);
+      await subject.recorder.start();
+      expect(subject.recorder.capturing()).toBe(true);
+      subject.systemTakesMicrophone();
+      expect(subject.recorder.capturing()).toBe(false);
+      subject.systemGivesMicrophoneBack();
+      expect(subject.recorder.capturing()).toBe(true);
+      await subject.recorder.stop();
+      expect(subject.recorder.capturing()).toBe(false);
+    });
+
+    it("hands back what it recorded before the phone took the microphone", async () => {
+      const subject = await makeSubject();
+      subject.nextRecordingHolds(48_000);
+      await subject.recorder.start();
+      subject.systemTakesMicrophone();
+
+      const stopped = await subject.recorder.stop();
+
+      expect(stopped).toEqual({ ok: true, value: { uri: subject.recordingsOnDevice()[0], sizeBytes: 48_000 } });
     });
 
     it("can't stop a recording it never started", async () => {

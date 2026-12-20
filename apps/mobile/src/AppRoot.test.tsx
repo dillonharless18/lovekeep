@@ -1291,6 +1291,53 @@ describe("recording a Meeting", () => {
     });
   };
 
+  it("shows when the phone has paused the recording, holding the time recorded, and carries on once it's back", async () => {
+    jest.useFakeTimers();
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    const later = (milliseconds: number) => (now = new Date(now.getTime() + milliseconds));
+    const tick = () =>
+      act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    await renderApp({ api, sessionStore, audioRecorder, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByLabelText("Recording for 00:00");
+
+    later(10_000);
+    audioRecorder.systemTakesMicrophone();
+    await tick();
+    later(60_000);
+    await tick();
+
+    expect(screen.getByText("Paused")).toBeOnTheScreen();
+    expect(screen.getByText(/Your phone paused the recording/)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Paused at 00:10")).toBeOnTheScreen();
+    audioRecorder.systemGivesMicrophoneBack();
+    await tick();
+    later(5_000);
+    await tick();
+    expect(screen.getByText("Recording")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Recording for 00:15")).toBeOnTheScreen();
+  });
+
+  it("uploads what was recorded when stopped while the phone has paused the recording", async () => {
+    jest.useFakeTimers();
+    const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
+    audioRecorder.systemTakesMicrophone();
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    await screen.findByText("Paused");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
+
   it("shows the level the recorder meters while recording", async () => {
     const audioRecorder = makeFakeAudioRecorder();
     audioRecorder.meterAt(-12);
