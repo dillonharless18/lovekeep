@@ -10,8 +10,9 @@ import {
   type Result,
   type UpcomingMeeting,
 } from "@kin/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
@@ -32,9 +33,7 @@ import {
   type ChangeOccurrenceError,
   type ScheduleFormProblem,
   type ScheduleFormValues,
-  type ScheduleLoadResult,
   type ScheduleMessage,
-  type ScheduleScreen,
   type SetMeetingScheduleError,
 } from "./core";
 
@@ -278,24 +277,13 @@ export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
   const { call } = useSession();
   const { language } = useHousehold();
-  const [loaded, setLoaded] = useState<ScheduleScreen | { readonly kind: "loading" }>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<UpcomingMeeting["occurrence"] | undefined>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<ScheduleMessage | undefined>();
 
   const fetchSchedule = useCallback(() => call((api, token) => api.getMeetingSchedule(token)), [call]);
-
-  const applyLoadResult = useCallback((result: ScheduleLoadResult) => {
-    const screen = screenAfterLoading(result);
-    if (screen) setLoaded(screen);
-  }, []);
-
-  useEffect(() => {
-    fetchSchedule().then(applyLoadResult);
-  }, [fetchSchedule, applyLoadResult]);
-
-  const load = async () => applyLoadResult(await fetchSchedule());
+  const { loaded, load, setLoaded } = useLoadedScreen(fetchSchedule, screenAfterLoading);
 
   const change = async (request: () => PendingScheduleChange) => {
     setBusy(true);
