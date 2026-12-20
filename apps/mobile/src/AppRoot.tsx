@@ -43,6 +43,7 @@ const Screens = () => {
         <Stack.Screen name="record" />
         <Stack.Screen name="your-data" />
         <Stack.Screen name="important-dates" />
+        <Stack.Screen name="meetings" />
       </Stack.Protected>
     </Stack>
   );

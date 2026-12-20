@@ -10,6 +10,7 @@ import {
   MAX_AUDIO_BYTES,
   MAX_MEETINGS_PER_DAY,
   MeetingId,
+  PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   MemberId,
   NewTopic,
@@ -31,6 +32,8 @@ import {
   type MeetingScheduleSaved,
   type MeetingView,
   type MemberView,
+  type SummaryView,
+  type Transcript,
   type UploadSlotView,
   type TopicView,
   type Result,
@@ -48,6 +51,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const schedulesByIdentityToken = new Map<IdentityToken, MeetingRecurrence>();
   const invitesHeldByIdentityToken = new Map<IdentityToken, string>();
   const meetingsByIdentityToken = new Map<IdentityToken, readonly MeetingView[]>();
+  const summariesByMeeting = new Map<MeetingId, { readonly summary: SummaryView; readonly transcript: Transcript }>();
   const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
   const meetingOf = (identity: IdentityToken, meetingId: MeetingId) =>
     meetingsOf(identity).find((meeting) => meeting.id === meetingId);
@@ -109,6 +113,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     if (cannotReach(call)) return err("unreachable");
     const identity = sessions.get(sessionToken);
     return identity ? ok(identity) : err("signed-out");
+  };
+
+  const summaryOf = (call: keyof KinApi, sessionToken: SessionToken, meetingId: MeetingId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    const meeting = meetingOf(found.value.identity, meetingId);
+    if (!meeting) return err("meeting-not-found");
+    const summarized = summariesByMeeting.get(meetingId);
+    return meeting.status === "summarized" && summarized ? ok(summarized) : err("not-summarized");
   };
 
   const householdOf = (
@@ -414,6 +427,27 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return meeting ? ok(meeting) : err("meeting-not-found");
     },
 
+    listPastMeetings: async (sessionToken, before) => {
+      const found = householdOf("listPastMeetings", sessionToken);
+      if (!found.ok) return found;
+      const past = meetingsOf(found.value.identity)
+        .filter((meeting) => !meetingIsInProgress(meeting) && (before === undefined || meeting.startedAt < before))
+        .toReversed();
+      const page = past.slice(0, PAST_MEETINGS_PAGE_SIZE);
+      const last = page.at(-1);
+      return ok({ meetings: page, nextBefore: past.length > page.length && last ? last.startedAt : null });
+    },
+
+    getSummary: async (sessionToken, meetingId) => {
+      const found = summaryOf("getSummary", sessionToken, meetingId);
+      return found.ok ? ok(found.value.summary) : found;
+    },
+
+    getTranscript: async (sessionToken, meetingId) => {
+      const found = summaryOf("getTranscript", sessionToken, meetingId);
+      return found.ok ? ok(found.value.transcript) : found;
+    },
+
     requestUploadSlot: async (sessionToken, meetingId) => {
       const found = householdOf("requestUploadSlot", sessionToken);
       if (!found.ok) return found;
@@ -576,6 +610,27 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const meeting = meetingsOf(identityToken).find((candidate) => candidate.id === meetingId);
       if (!meeting) throw new Error("Only a Meeting the Household holds can be uploaded");
       replaceMeeting(identityToken, { ...meeting, status: "uploaded" });
+    },
+    summarizeMeeting: (
+      identityToken: IdentityToken,
+      meetingId: MeetingId,
+      made: Omit<SummaryView, "meetingId" | "startedAt"> & { readonly transcript: Transcript },
+    ) => {
+      const meeting = meetingOf(identityToken, meetingId);
+      if (!meeting) throw new Error("Only a Meeting the Household holds can be summarized");
+      const { transcript, ...items } = made;
+      summariesByMeeting.set(meetingId, { summary: { meetingId, startedAt: meeting.startedAt, ...items }, transcript });
+      replaceMeeting(identityToken, { ...meeting, status: "summarized" });
+    },
+    holdPastMeeting: (identityToken: IdentityToken, startedAt: Date) => {
+      const meeting: MeetingView = {
+        id: MeetingId.parse(nextUuid()),
+        status: "uploaded",
+        startedAt: startedAt.toISOString(),
+        consent: null,
+        failureReason: null,
+      };
+      meetingsByIdentityToken.set(identityToken, [...meetingsOf(identityToken), meeting]);
     },
     registerIdentityToken: (identityToken: IdentityToken, provider: IdentityProvider) => {
       identityTokens.set(identityToken, provider);

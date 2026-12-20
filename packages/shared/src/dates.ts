@@ -81,6 +81,9 @@ export const formatWeekdayDayAndTime = (instant: Date, timeZone: TimeZone, langu
   return format.format(instant);
 };
 
+export const formatDayOf = (instant: Date, timeZone: TimeZone, language: Language): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone }).format(instant);
+
 export const formatMonth = (month: number, language: Language): string =>
   new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(A_LEAP_YEAR, month - 1, 1)),

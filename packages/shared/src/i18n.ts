@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { LeadTimeDays } from "./important-dates";
+import type { MeetingStatus } from "./meetings";
 
 export const translations = {
   en: {
@@ -83,6 +84,19 @@ export const translations = {
       noMeetingScheduled: "No meeting scheduled yet",
       topicsFrom: "{{count}} from {{name}}",
       importantDateSoon: "{{kind}} soon",
+      pastMeetings: "Past meetings",
+    },
+    meetings: {
+      title: "Past meetings",
+      empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
+      showEarlier: "Show earlier meetings",
+      statuses: {
+        "in-progress": "In progress",
+        uploaded: "Uploaded",
+        processing: "Kin is writing the summary",
+        summarized: "Summary ready",
+        failed: "Kin couldn't write the summary",
+      } satisfies Record<MeetingStatus, string>,
     },
     schedule: {
       title: "Meeting schedule",

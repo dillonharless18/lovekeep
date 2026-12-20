@@ -1,6 +1,7 @@
 import type { AgendaView } from "@kin/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicAuthorAvatar } from "../topics/TopicAuthorAvatar";
 import { ListRow } from "../ui/Rows";
@@ -11,27 +12,12 @@ import {
   privateTopicsHint,
   screenAfterLoading,
   topicsToPreview,
-  type AgendaScreen,
 } from "./core";
 
 export const useAgenda = () => {
   const { call } = useSession();
-  const [loaded, setLoaded] = useState<AgendaScreen>({ kind: "loading" });
-
-  const fetchAgenda = useCallback(
-    async () => screenAfterLoading(await call((api, token) => api.getAgenda(token))),
-    [call],
-  );
-
-  useEffect(() => {
-    fetchAgenda().then((screen) => screen && setLoaded(screen));
-  }, [fetchAgenda]);
-
-  const load = async () => {
-    const screen = await fetchAgenda();
-    if (screen) setLoaded(screen);
-  };
-
+  const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
+  const { loaded, load } = useLoadedScreen(fetchAgenda, screenAfterLoading);
   return { loaded, load };
 };
 
