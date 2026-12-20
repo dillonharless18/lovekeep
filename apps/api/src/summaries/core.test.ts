@@ -2,9 +2,46 @@ import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
-import { toSummariesExport } from "./core";
+import type { Meeting } from "../meetings/core";
+import { shownSummary, toSummariesExport, toSummaryView } from "./core";
 
 const summary = summaryFixture({ householdId: alexAndSam.id, id: firstMeetingId }, "2026-11-20T18:00:00.000Z", 1);
+
+const meetingWhile = (status: Meeting["status"]): Meeting => ({
+  id: firstMeetingId,
+  householdId: alexAndSam.id,
+  status,
+  startedAt: new Date("2026-11-20T17:00:00.000Z"),
+});
+
+describe("shownSummary", () => {
+  it("shows the Summary of a summarized Meeting", () => {
+    expect(shownSummary(meetingWhile("summarized"), summary)).toEqual({ ok: true, value: summary });
+  });
+
+  it.each(["uploaded", "processing", "failed"] as const)("shows none while the Meeting is %s", (status) => {
+    expect(shownSummary(meetingWhile(status), summary)).toEqual({ ok: false, error: "not-summarized" });
+  });
+
+  it("shows none when a summarized Meeting has no Summary kept", () => {
+    expect(shownSummary(meetingWhile("summarized"), undefined)).toEqual({ ok: false, error: "not-summarized" });
+  });
+});
+
+describe("toSummaryView", () => {
+  it("gives the Meeting's start with its Decisions, ActionItems and Memories, leaving the Transcript out", () => {
+    const view = toSummaryView(meetingWhile("summarized"), summary);
+
+    expect(view).toEqual({
+      meetingId: firstMeetingId,
+      startedAt: "2026-11-20T17:00:00.000Z",
+      decisions: summary.decisions,
+      actionItems: summary.actionItems,
+      memories: summary.memories,
+    });
+    expect(view).not.toHaveProperty("transcript");
+  });
+});
 
 describe("toSummariesExport", () => {
   it("writes each Summary's Meeting, when it was made, its Transcript and every item", () => {

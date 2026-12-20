@@ -63,7 +63,7 @@ const setUp = () => {
     idGenerator,
     clock,
     dataOwners: {
-      beforeHousehold: [makeSummaries({ summariesRepository }).householdData, meetings.householdData],
+      beforeHousehold: [makeSummaries({ householdsRepository, meetingsRepository, summariesRepository }).householdData, meetings.householdData],
       afterHousehold: [],
     },
     timeZoneFollowers: [],

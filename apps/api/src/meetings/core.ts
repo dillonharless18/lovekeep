@@ -199,6 +199,14 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
   failureReason: meeting.failureReason ?? null,
 });
 
+const isPast = (meeting: Meeting) => meeting.status !== "in-progress";
+
+export const pastMeetingsOf = (meetings: readonly Meeting[]): readonly MeetingView[] =>
+  meetings
+    .filter(isPast)
+    .toSorted((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
+    .map(toMeetingView);
+
 export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
   meetings.map(toMeetingView);
 

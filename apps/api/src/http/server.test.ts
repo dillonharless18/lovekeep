@@ -18,7 +18,10 @@ import {
   MeetingView,
   type ProcessingFailureReason,
   MemberId,
+  PastMeetings,
   SignInResponse,
+  SummaryView,
+  Transcript,
   TopicId,
   TopicInbox,
   TopicView,
@@ -58,6 +61,7 @@ import { makeSessions } from "../sessions/shell";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import { makeSummaries } from "../summaries/shell";
+import { summaryFixture } from "../testing/summaries";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
@@ -143,6 +147,8 @@ const makeTestServer = (
   });
   const deviceTokensRepository = makeFakeDeviceTokensRepository();
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
+  const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
@@ -153,7 +159,7 @@ const makeTestServer = (
         sessions,
         topics,
         scheduling,
-        summaries: makeSummaries({ summariesRepository: makeFakeSummariesRepository({ meetingsRepository }) }),
+        summaries,
         meetings,
         reminders,
         importantDates,
@@ -164,6 +170,7 @@ const makeTestServer = (
     topics,
     scheduling,
     meetings,
+    summaries,
     agenda: makeAgenda({
       householdsRepository,
       topicsRepository,
@@ -194,6 +201,7 @@ const makeTestServer = (
     calendars,
     meetingSchedulesRepository,
     meetingsRepository,
+    summariesRepository,
     audioStore,
     entitlementProvider,
     householdsRepository,
@@ -1661,6 +1669,101 @@ describe("GET /meetings/:id", () => {
     const { server, headers } = await alexAndSamSignedIn();
 
     const response = await server.inject({ method: "GET", url: "/meetings/this-one", headers });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+const confirmedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  const meeting = await uploadedMeeting(test);
+  await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
+  return meeting;
+};
+
+const summarizedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
+  const meeting = await confirmedMeeting(test);
+  const summary = summaryFixture({ householdId: test.householdId, id: meeting.id }, "2026-11-01T10:30:00.000Z", 1);
+  await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
+  await test.summariesRepository.save(summary);
+  await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "summarized" });
+  return { meeting, summary };
+};
+
+describe("GET /meetings", () => {
+  it("lists the Household's past Meetings with their status, leaving out the one in progress", async () => {
+    const test = await alexAndSamSignedIn();
+    const { meeting: summarized } = await summarizedMeeting(test);
+    await consentedMeeting(test.server, test.headers);
+
+    const response = await test.server.inject({ method: "GET", url: "/meetings", headers: test.headers });
+
+    expect(response.statusCode).toBe(200);
+    expect(PastMeetings.parse(response.json())).toEqual({
+      meetings: [expect.objectContaining({ id: summarized.id, status: "summarized" })],
+    });
+  });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await server.inject({ method: "GET", url: "/meetings", headers: await signIn("alex-apple-token") });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+});
+
+describe("GET /meetings/:id/summary and /transcript", () => {
+  it("gives a summarized Meeting's Summary, and its Transcript apart", async () => {
+    const test = await alexAndSamSignedIn();
+    const { meeting, summary } = await summarizedMeeting(test);
+
+    const summaryResponse = await test.server.inject({ method: "GET", url: `/meetings/${meeting.id}/summary`, headers: test.headers });
+    const transcriptResponse = await test.server.inject({
+      method: "GET",
+      url: `/meetings/${meeting.id}/transcript`,
+      headers: test.headers,
+    });
+
+    expect(summaryResponse.statusCode).toBe(200);
+    expect(SummaryView.parse(summaryResponse.json())).toEqual({
+      meetingId: meeting.id,
+      startedAt: meeting.startedAt,
+      decisions: summary.decisions,
+      actionItems: summary.actionItems,
+      memories: summary.memories,
+    });
+    expect(transcriptResponse.statusCode).toBe(200);
+    expect(Transcript.parse(transcriptResponse.json())).toEqual(summary.transcript);
+  });
+
+  it.each(["summary", "transcript"])("returns 409 not-summarized for the %s of a Meeting still to be processed", async (part) => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await confirmedMeeting(test);
+
+    const response = await test.server.inject({ method: "GET", url: `/meetings/${meeting.id}/${part}`, headers: test.headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "not-summarized" });
+  });
+
+  it.each(["summary", "transcript"])("returns 404 meeting-not-found for the %s of another Household's Meeting", async (part) => {
+    const test = await alexAndSamSignedIn();
+    const { meeting } = await summarizedMeeting(test);
+    const jordan = await test.signIn("jordan-apple-token");
+    await setUp(test.server, jordan, jordanAndRiley);
+
+    const response = await test.server.inject({ method: "GET", url: `/meetings/${meeting.id}/${part}`, headers: jordan });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "meeting-not-found" });
+  });
+
+  it.each(["summary", "transcript"])("returns 400 for the %s of an id that isn't a Meeting's", async (part) => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "GET", url: `/meetings/this-one/${part}`, headers });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-request" });

@@ -695,3 +695,25 @@ describe("retryProcessingFor", () => {
     expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("failed");
   });
 });
+
+describe("pastMeetingsFor", () => {
+  it("lists only the Household's own Meetings that are past recording", async () => {
+    const { meetings, audioStore } = setUp([alexAndSam, jordanAndRiley]);
+    const uploadedId = await consentedMeetingId(meetings, alex);
+    await uploadAudio(meetings, audioStore, uploadedId);
+    await meetings.confirmUploadFor(alex, uploadedId);
+    await consentedMeetingId(meetings, alex);
+    await startedMeetingId(meetings, jordan);
+
+    expect(await meetings.pastMeetingsFor(alex)).toEqual({
+      ok: true,
+      value: { meetings: [expect.objectContaining({ id: uploadedId, status: "uploaded" })] },
+    });
+  });
+
+  it("refuses before the Household is set up", async () => {
+    const { meetings } = setUp([]);
+
+    expect(await meetings.pastMeetingsFor(alex)).toEqual({ ok: false, error: "household-not-set-up" });
+  });
+});

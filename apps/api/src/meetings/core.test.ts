@@ -9,6 +9,7 @@ import {
   decideUploadSlot,
   decideRetry,
   retried,
+  pastMeetingsOf,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingView,
@@ -292,6 +293,31 @@ describe("toMeetingView", () => {
       recordingMemberId: alex.id,
       members: [alex, sam],
     });
+  });
+});
+
+describe("pastMeetingsOf", () => {
+  const startedOn = (day: string, status: Meeting["status"]): Meeting => ({
+    ...meeting,
+    id: MeetingId.parse(`7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c${day}`),
+    status,
+    startedAt: new Date(`2026-11-${day}T17:00:00Z`),
+  });
+
+  it("lists the newest Meeting first, each with its status", () => {
+    const meetings = [startedOn("06", "summarized"), startedOn("20", "failed"), startedOn("13", "processing")];
+
+    expect(pastMeetingsOf(meetings).map(({ startedAt, status }) => [startedAt, status])).toEqual([
+      ["2026-11-20T17:00:00.000Z", "failed"],
+      ["2026-11-13T17:00:00.000Z", "processing"],
+      ["2026-11-06T17:00:00.000Z", "summarized"],
+    ]);
+  });
+
+  it("leaves out the Meeting still in progress, which isn't past yet", () => {
+    expect(pastMeetingsOf([startedOn("06", "uploaded"), startedOn("20", "in-progress")]).map(({ status }) => status)).toEqual([
+      "uploaded",
+    ]);
   });
 });
 

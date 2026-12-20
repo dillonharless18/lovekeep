@@ -142,7 +142,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
       clock: systemClock,
       dataOwners: {
         beforeHousehold: [
-          makeSummaries({ summariesRepository: test.summariesRepository }).householdData,
+          makeSummaries(test).householdData,
           test.meetings.householdData,
         ],
         afterHousehold: [],

@@ -33,6 +33,9 @@ export const MeetingView = z.object({
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
+export const PastMeetings = z.object({ meetings: z.array(MeetingView).readonly() });
+export type PastMeetings = z.infer<typeof PastMeetings>;
+
 export const UploadSlotView = z.object({
   url: z.url(),
   method: z.literal("PUT"),
@@ -57,6 +60,7 @@ export type RecordingMemberError = "consent-missing" | "not-recording-member";
 export type MeetingErrors = {
   readonly start: "household-not-set-up" | "too-many-meetings-today";
   readonly get: MeetingLookupError;
+  readonly listPast: "household-not-set-up";
   readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
   readonly requestUploadSlot:
     | MeetingLookupError
