@@ -6,12 +6,13 @@ import {
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   recordedMsAt,
-  stageAfterListening,
+  afterCaptureChecked,
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  type RecorderStage,
 } from "./stages";
 
 const recording = { uri: "file:///cache/ExpoAudio/recording-1.m4a", sizeBytes: 48_000 };
@@ -92,38 +93,63 @@ describe("recordedMsAt", () => {
   });
 });
 
-describe("stageAfterListening", () => {
+describe("afterCaptureChecked", () => {
   const since = new Date("2026-11-21T15:00:00.000Z");
   const now = new Date("2026-11-21T15:01:00.000Z");
   const running = { kind: "recording", capture: { kind: "running", recordedMs: 5_000, since } } as const;
   const pausedBySystem = { kind: "recording", capture: { kind: "paused", recordedMs: 65_000, by: "system" } } as const;
+  const shown = (stage: RecorderStage) => ({ kind: "show", stage });
 
   it("shows the recording as paused by the phone once the microphone stops capturing, keeping the time recorded", () => {
-    expect(stageAfterListening(running, false, now)).toEqual(pausedBySystem);
+    expect(afterCaptureChecked(running, false, now)).toEqual(shown(pausedBySystem));
   });
 
   it("runs again from now once the phone gives the microphone back", () => {
-    expect(stageAfterListening(pausedBySystem, true, now)).toEqual({
-      kind: "recording",
-      capture: { kind: "running", recordedMs: 65_000, since: now },
-    });
+    expect(afterCaptureChecked(pausedBySystem, true, now)).toEqual(
+      shown({ kind: "recording", capture: { kind: "running", recordedMs: 65_000, since: now } }),
+    );
   });
 
   it("is unchanged while the microphone stays as the stage shows it", () => {
-    expect(stageAfterListening(running, true, now)).toBe(running);
-    expect(stageAfterListening(pausedBySystem, false, now)).toBe(pausedBySystem);
+    expect(afterCaptureChecked(running, true, now)).toEqual(shown(running));
+    expect(afterCaptureChecked(pausedBySystem, false, now)).toEqual(shown(pausedBySystem));
   });
 
   it("is unchanged when the recorder can't say whether it's capturing", () => {
-    expect(stageAfterListening(running, undefined, now)).toBe(running);
-    expect(stageAfterListening(pausedBySystem, undefined, now)).toBe(pausedBySystem);
+    expect(afterCaptureChecked(running, undefined, now)).toEqual(shown(running));
+    expect(afterCaptureChecked(pausedBySystem, undefined, now)).toEqual(shown(pausedBySystem));
   });
 
   it("leaves every stage but recording alone", () => {
     const stopping = { kind: "stopping", capture: running.capture } as const;
 
-    expect(stageAfterListening(stopping, false, now)).toBe(stopping);
-    expect(stageAfterListening({ kind: "ready" }, true, now)).toEqual({ kind: "ready" });
+    expect(afterCaptureChecked(stopping, false, now)).toEqual(shown(stopping));
+    expect(afterCaptureChecked({ kind: "ready" }, true, now)).toEqual(shown({ kind: "ready" }));
+  });
+
+  describe("at the longest Meeting, three hours recorded", () => {
+    const threeHoursMs = 3 * 60 * 60 * 1000;
+    const longRunning = { kind: "running", recordedMs: threeHoursMs - 60_000, since } as const;
+
+    it("stops and uploads a recording that has run that long", () => {
+      expect(afterCaptureChecked({ kind: "recording", capture: longRunning }, true, now)).toEqual({
+        kind: "stop-and-upload",
+        capture: longRunning,
+      });
+    });
+
+    it("stops and uploads one the phone paused there too", () => {
+      expect(afterCaptureChecked({ kind: "recording", capture: longRunning }, false, now)).toEqual({
+        kind: "stop-and-upload",
+        capture: { kind: "paused", recordedMs: threeHoursMs, by: "system" },
+      });
+    });
+
+    it("keeps recording a second short of it", () => {
+      const justShort = { kind: "recording", capture: { ...longRunning, recordedMs: threeHoursMs - 61_000 } } as const;
+
+      expect(afterCaptureChecked(justShort, true, now)).toEqual(shown(justShort));
+    });
   });
 });
 

@@ -35,11 +35,12 @@ import {
   leavingTheRecorder,
   stageAfterOpening,
   recordedMsAt,
-  stageAfterListening,
+  afterCaptureChecked,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
   type Capture,
+  type CaptureCheck,
   type FinishedStage,
   type OpenedStage,
   type RecorderNotice,
@@ -63,7 +64,31 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
   );
 };
 
-const LISTENING_MILLISECONDS = 1000;
+const CAPTURE_CHECK_MILLISECONDS = 1000;
+
+const CaptureChecker = ({
+  stage,
+  recorder,
+  onChecked,
+}: {
+  readonly stage: RecorderStage;
+  readonly recorder: AudioRecorder;
+  readonly onChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
+}) => {
+  const { clock } = useDeps();
+  const latest = useRef({ stage, onChecked });
+  useEffect(() => {
+    latest.current = { stage, onChecked };
+  });
+  useEffect(() => {
+    const checkingCapture = setInterval(() => {
+      const { stage: checkedStage, onChecked: report } = latest.current;
+      report(checkedStage, afterCaptureChecked(checkedStage, recorder.capturing(), clock.now()));
+    }, CAPTURE_CHECK_MILLISECONDS);
+    return () => clearInterval(checkingCapture);
+  }, [recorder, clock]);
+  return null;
+};
 
 const Elapsed = ({ capture }: { readonly capture: Capture }) => {
   const { t } = useTranslation();
@@ -266,6 +291,7 @@ type RecorderActions = {
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
   readonly onStop: (capture: Capture) => void;
+  readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscard: (recording: Recording) => void;
 };
@@ -317,6 +343,9 @@ const RecorderStageView = ({
             />
           }
         >
+          {stage.kind === "recording" && (
+            <CaptureChecker stage={stage} recorder={recorder} onChecked={actions.onCaptureChecked} />
+          )}
           <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
         </Layout>
       );
@@ -371,16 +400,6 @@ export const RecordScreen = () => {
       releaseOnLeaving(recorder, stageNow.current);
     };
   }, [recorder]);
-
-  const recordingNow = stage.kind === "recording";
-  useEffect(() => {
-    if (!recordingNow) return;
-    const listening = setInterval(
-      () => setStage((current) => stageAfterListening(current, recorder.capturing(), clock.now())),
-      LISTENING_MILLISECONDS,
-    );
-    return () => clearInterval(listening);
-  }, [recordingNow, recorder, clock]);
 
   const fetchOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
@@ -442,6 +461,11 @@ export const RecordScreen = () => {
     if (failed) setStage(failed);
   };
 
+  const captureChecked = (checkedStage: RecorderStage, checked: CaptureCheck) => {
+    if (checked.kind === "stop-and-upload") return stop(checked.capture);
+    setStage((current) => (current === checkedStage ? checked.stage : current));
+  };
+
   const discard = async (recording: Recording) => {
     await recorder.discard(recording);
     setStage({ kind: "ready" });
@@ -458,6 +482,7 @@ export const RecordScreen = () => {
         onGiveConsent: () => openConsent(meeting),
         onStart: start,
         onStop: stop,
+        onCaptureChecked: captureChecked,
         onRetryUpload: upload,
         onDiscard: discard,
       }}

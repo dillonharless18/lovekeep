@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import { LONGEST_MEETING_SECONDS, type Result } from "@kin/shared";
 import {
   canRecordAgainAfter,
   canTryAgainAfter,
@@ -69,16 +69,29 @@ export const stageAfterRecorderStarted = (started: Result<void, RecorderFailure>
     ? { kind: "recording", capture: { kind: "running", recordedMs: 0, since: now } }
     : stageAfterRecorderFailed(started.error);
 
-const captureAfterListening = (capture: Capture, capturing: boolean, now: Date): Capture => {
+const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Capture => {
   if (capture.kind === "running" && !capturing) return { kind: "paused", recordedMs: recordedMsAt(capture, now), by: "system" };
   if (capture.kind === "paused" && capturing) return { kind: "running", recordedMs: capture.recordedMs, since: now };
   return capture;
 };
 
-export const stageAfterListening = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage => {
+const stageAfterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage => {
   if (stage.kind !== "recording" || capturing === undefined) return stage;
-  const capture = captureAfterListening(stage.capture, capturing, now);
+  const capture = captureAfterCheck(stage.capture, capturing, now);
   return capture === stage.capture ? stage : { kind: "recording", capture };
+};
+
+const LONGEST_MEETING_MS = LONGEST_MEETING_SECONDS * 1000;
+
+export type CaptureCheck =
+  | { readonly kind: "show"; readonly stage: RecorderStage }
+  | { readonly kind: "stop-and-upload"; readonly capture: Capture };
+
+export const afterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): CaptureCheck => {
+  const next = stageAfterCaptureChecked(stage, capturing, now);
+  return next.kind === "recording" && recordedMsAt(next.capture, now) >= LONGEST_MEETING_MS
+    ? { kind: "stop-and-upload", capture: next.capture }
+    : { kind: "show", stage: next };
 };
 
 export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): RecorderStage | undefined => {

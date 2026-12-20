@@ -1322,6 +1322,27 @@ describe("recording a Meeting", () => {
     expect(screen.getByLabelText("Recording for 00:15")).toBeOnTheScreen();
   });
 
+  it("stops and uploads by itself once the recording reaches three hours, the longest Meeting", async () => {
+    jest.useFakeTimers();
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByLabelText("Recording for 00:00");
+    const meeting = api.meetingInProgress("alex-apple-token");
+
+    now = new Date("2026-11-21T18:00:00.000Z");
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(false);
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
+
   it("uploads what was recorded when stopped while the phone has paused the recording", async () => {
     jest.useFakeTimers();
     const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
