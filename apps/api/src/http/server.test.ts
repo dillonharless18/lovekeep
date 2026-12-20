@@ -47,7 +47,7 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeImportantDates } from "../important-dates/shell";
-import { processingLease } from "../meetings/core";
+import { MAX_PROCESSING_ATTEMPTS, processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
@@ -1993,6 +1993,41 @@ describe("POST /meetings/:id/retry", () => {
 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({ error: "audio-gone" });
+  });
+
+  it("returns 409 too-many-attempts once processing was attempted as many times as it may be", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await failedMeeting(test, "transcription-unavailable");
+    let attempt = processingLease(lease.until);
+    for (let claims = 1; claims < MAX_PROCESSING_ATTEMPTS; claims += 1) {
+      await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers: test.headers });
+      await test.meetingsRepository.startProcessing(test.householdId, meeting.id, attempt);
+      await test.meetingsRepository.endProcessing(test.householdId, meeting.id, attempt, {
+        status: "failed",
+        reason: "transcription-unavailable",
+      });
+      attempt = processingLease(attempt.until);
+    }
+
+    const response = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers: test.headers });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "too-many-attempts" });
+  });
+
+  it("returns 402 no-entitlement once a later Meeting spent the Household's free one", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await failedMeeting(test, "transcription-unavailable");
+    const later = await uploadedMeeting(test);
+    await test.server.inject({ method: "PUT", url: `/meetings/${later.id}/upload`, headers: test.headers });
+    const laterLease = processingLease(lease.until);
+    await test.meetingsRepository.startProcessing(test.householdId, later.id, laterLease);
+    await test.meetingsRepository.endProcessing(test.householdId, later.id, laterLease, { status: "summarized" });
+
+    const response = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/retry`, headers: test.headers });
+
+    expect(response.statusCode).toBe(402);
+    expect(response.json()).toEqual({ error: "no-entitlement" });
   });
 
   it("returns 409 meeting-not-failed for a Meeting still in progress", async () => {

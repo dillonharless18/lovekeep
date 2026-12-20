@@ -643,6 +643,52 @@ describe("retryProcessingFor", () => {
     expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
+  it("refuses a Household with no subscription once a later Meeting spent its free one, until it subscribes", async () => {
+    const test = setUp();
+    test.entitlementProvider.lapse(alexAndSam.id);
+    const failedId = await failedMeetingId(test);
+    const laterId = await uploadedMeetingId(test.meetings, test.audioStore);
+    await test.meetings.confirmUploadFor(alex, laterId);
+    const laterLease = processingLease(lease.until);
+    await test.meetingsRepository.startProcessing(alexAndSam.id, laterId, laterLease);
+    await test.meetingsRepository.endProcessing(alexAndSam.id, laterId, laterLease, { status: "summarized" });
+    test.ranJobs.length = 0;
+
+    expect(await test.meetings.retryProcessingFor(alex, failedId)).toEqual({ ok: false, error: "no-entitlement" });
+    expect((await test.meetingsRepository.find(alexAndSam.id, failedId))?.status).toBe("failed");
+    expect(test.ranJobs).toEqual([]);
+    test.entitlementProvider.subscribe(alexAndSam.id);
+    expect((await test.meetings.retryProcessingFor(alex, failedId)).ok).toBe(true);
+  });
+
+  it("answers a retry that lost its race to another one, which then failed again, with the Meeting failed again", async () => {
+    const test = setUp();
+    const meetingId = await failedMeetingId(test);
+    const { meetingsRepository } = test;
+    const otherRunsLease = processingLease(lease.until);
+    const racedRetry: MeetingsRepository["retryProcessing"] = async (householdId, id) => {
+      await meetingsRepository.retryProcessing(householdId, id);
+      const lost = await meetingsRepository.retryProcessing(householdId, id);
+      await meetingsRepository.startProcessing(householdId, id, otherRunsLease);
+      await meetingsRepository.endProcessing(householdId, id, otherRunsLease, { status: "failed", reason: "analysis-failed" });
+      return lost;
+    };
+    const racing = makeMeetings({
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      meetingsRepository: { ...meetingsRepository, retryProcessing: racedRetry },
+      audioStore: test.audioStore,
+      workQueue: makeIdleWorkQueue(),
+      entitlementProvider: test.entitlementProvider,
+      idGenerator: makeFakeIdGenerator(),
+      clock: test.clock,
+    });
+
+    expect(await racing.retryProcessingFor(alex, meetingId)).toEqual({
+      ok: true,
+      value: expect.objectContaining({ id: meetingId, status: "failed", failureReason: "analysis-failed" }),
+    });
+  });
+
   it("lets a Member other than the Recording Member retry", async () => {
     const test = setUp([alexAndLinkedSam]);
     const meetingId = await failedMeetingId(test);

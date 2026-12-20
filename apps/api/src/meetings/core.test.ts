@@ -172,6 +172,9 @@ describe("afterProcessing", () => {
 });
 
 describe("decideRetry", () => {
+  const retryAlone = (meeting: Meeting) =>
+    decideRetry({ meeting, householdMeetings: [meeting], subscription: "inactive" });
+
   const failed = (failureReason: ProcessingFailureReason): Meeting => ({
     ...consented,
     status: "failed",
@@ -182,7 +185,7 @@ describe("decideRetry", () => {
   it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)(
     "puts a Meeting that failed with %s back to uploaded, with no reason, and enqueues its processing",
     (reason) => {
-      expect(decideRetry(failed(reason))).toEqual({
+      expect(retryAlone(failed(reason))).toEqual({
         kind: "retry",
         retried: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
         jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
@@ -193,25 +196,39 @@ describe("decideRetry", () => {
   it.each(["audio-missing", "audio-empty", "audio-too-large"] as const)(
     "refuses a Meeting that failed with %s, as its audio is gone",
     (reason) => {
-      expect(decideRetry(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
+      expect(retryAlone(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
     },
   );
 
   it("refuses a Meeting processing has been attempted for as many times as it may be", () => {
     const attemptedEnough: Meeting = { ...failed("transcription-failed"), processingAttempts: MAX_PROCESSING_ATTEMPTS };
 
-    expect(decideRetry(attemptedEnough)).toEqual({ kind: "refused", reason: "too-many-attempts" });
-    expect(decideRetry({ ...attemptedEnough, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 })).toMatchObject({
+    expect(retryAlone(attemptedEnough)).toEqual({ kind: "refused", reason: "too-many-attempts" });
+    expect(retryAlone({ ...attemptedEnough, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 })).toMatchObject({
       kind: "retry",
     });
   });
 
   it.each(["uploaded", "processing"] as const)("answers a Meeting already %s as it is, enqueueing nothing", (status) => {
-    expect(decideRetry({ ...consented, status })).toEqual({ kind: "answer-as-is" });
+    expect(retryAlone({ ...consented, status })).toEqual({ kind: "answer-as-is" });
   });
 
   it.each(["in-progress", "summarized"] as const)("refuses a Meeting %s", (status) => {
-    expect(decideRetry({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+    expect(retryAlone({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+  });
+
+  it("refuses a Household with no subscription once another of its Meetings spent the free one", () => {
+    const failedMeeting = failed("transcription-failed");
+    const summarizedMeeting: Meeting = { ...consented, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+    const householdMeetings = [failedMeeting, summarizedMeeting];
+
+    expect(decideRetry({ meeting: failedMeeting, householdMeetings, subscription: "inactive" })).toEqual({
+      kind: "refused",
+      reason: "no-entitlement",
+    });
+    expect(decideRetry({ meeting: failedMeeting, householdMeetings, subscription: "active" })).toMatchObject({
+      kind: "retry",
+    });
   });
 });
 
