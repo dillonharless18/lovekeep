@@ -234,6 +234,37 @@ describe("stageAfterDiscardAsked", () => {
   });
 });
 
+describe("a capture check while the discard question shows", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+  const now = new Date("2026-11-21T15:01:00.000Z");
+
+  it("shows the phone's pause, which Keep recording carries back to the recording", () => {
+    const checked = afterCaptureChecked(
+      { kind: "confirming-discard", capture: { kind: "running", recordedMs: 5_000, since } },
+      false,
+      now,
+    );
+
+    expect(checked).toEqual({
+      kind: "show",
+      stage: { kind: "confirming-discard", capture: { kind: "paused", recordedMs: 65_000, by: "system" } },
+    });
+    expect(checked.kind === "show" && stageAfterDiscardKept(checked.stage)).toEqual({
+      kind: "recording",
+      capture: { kind: "paused", recordedMs: 65_000, by: "system" },
+    });
+  });
+
+  it("stops and uploads at the longest Meeting", () => {
+    const capture = { kind: "running", recordedMs: 3 * 60 * 60 * 1000, since: now } as const;
+
+    expect(afterCaptureChecked({ kind: "confirming-discard", capture }, true, now)).toEqual({
+      kind: "stop-and-upload",
+      capture,
+    });
+  });
+});
+
 describe("stageAfterDiscardKept", () => {
   it("goes back to the recording as it was", () => {
     expect(stageAfterDiscardKept({ kind: "confirming-discard", capture })).toEqual({ kind: "recording", capture });

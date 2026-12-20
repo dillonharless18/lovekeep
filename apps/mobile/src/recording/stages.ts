@@ -82,10 +82,12 @@ const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Cap
   return capture;
 };
 
+const isCapturing = (stage: RecorderStage) => stage.kind === "recording" || stage.kind === "confirming-discard";
+
 const withCapture = (stage: RecorderStage, next: (capture: Capture) => Capture): RecorderStage => {
-  if (stage.kind !== "recording") return stage;
+  if (!isCapturing(stage)) return stage;
   const capture = next(stage.capture);
-  return capture === stage.capture ? stage : { kind: "recording", capture };
+  return capture === stage.capture ? stage : { kind: stage.kind, capture };
 };
 
 const stageAfterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage =>
@@ -99,7 +101,7 @@ export type CaptureCheck =
 
 export const afterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): CaptureCheck => {
   const next = stageAfterCaptureChecked(stage, capturing, now);
-  return next.kind === "recording" && recordedMsAt(next.capture, now) >= LONGEST_MEETING_MS
+  return isCapturing(next) && recordedMsAt(next.capture, now) >= LONGEST_MEETING_MS
     ? { kind: "stop-and-upload", capture: next.capture }
     : { kind: "show", stage: next };
 };

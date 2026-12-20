@@ -312,14 +312,16 @@ const RecordingControls = ({
 }) => {
   const { t } = useTranslation();
   if (stage.kind === "confirming-discard") return <DiscardConfirmation actions={actions} />;
+  const running = stage.capture.kind === "running";
   const stopping = stage.kind === "stopping";
   return (
     <Stack>
-      {stage.capture.kind === "running" ? (
-        <Button variant="secondary" label={t("record.pause")} onPress={actions.onPause} disabled={stopping} />
-      ) : (
-        <Button variant="secondary" label={t("record.resume")} onPress={actions.onResume} disabled={stopping} />
-      )}
+      <Button
+        variant="secondary"
+        label={running ? t("record.pause") : t("record.resume")}
+        onPress={running ? actions.onPause : actions.onResume}
+        disabled={stopping}
+      />
       <Button label={t("record.stop")} onPress={() => actions.onStop(stage.capture)} disabled={stopping} />
       <Button
         variant="destructive"
@@ -386,7 +388,7 @@ const RecorderStageView = ({
     case "stopping":
       return (
         <Layout footer={<RecordingControls stage={stage} actions={actions} />}>
-          {stage.kind === "recording" && (
+          {stage.kind !== "stopping" && (
             <CaptureChecker stage={stage} recorder={recorder} onChecked={actions.onCaptureChecked} />
           )}
           <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
@@ -519,7 +521,7 @@ export const RecordScreen = () => {
     setStage((current) => stageAfterResumed(current, resumed, clock.now()));
   };
 
-  const discardRecording = async () => {
+  const discardConfirmed = async () => {
     await stopAndDiscard(recorder);
     setStage({ kind: "ready" });
   };
@@ -547,7 +549,7 @@ export const RecordScreen = () => {
         onDiscard: discard,
         onDiscardAsked: () => setStage(stageAfterDiscardAsked),
         onDiscardKept: () => setStage(stageAfterDiscardKept),
-        onDiscardConfirmed: discardRecording,
+        onDiscardConfirmed: discardConfirmed,
       }}
     />
   );
