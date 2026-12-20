@@ -104,6 +104,11 @@ const OccurrenceParams = z.object({ occurrence: LocalDate });
 
 const MeetingParams = z.object({ id: MeetingId });
 
+const getMeetingStatus: Readonly<Record<MeetingErrors["get"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+};
+
 const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], number>> = {
   "household-not-set-up": 404,
   "meeting-not-found": 404,
@@ -378,7 +383,7 @@ export const buildServer = (
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.meetings.meetingFor(identityOf(request), params.data.id);
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(getMeetingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 
