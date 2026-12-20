@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { processMeetingJob } from "../testing/meetings";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
@@ -26,15 +27,18 @@ const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const workQueue = makeFakeWorkQueue(async (job) => {
     ranJobs.push(job);
   });
+  const entitlementProvider = makeFakeEntitlementProvider();
+  for (const household of households) entitlementProvider.subscribe(household.id);
   const meetings = makeMeetings({
     householdsRepository: makeFakeHouseholdsRepository(households),
     meetingsRepository,
     audioStore,
     workQueue,
+    entitlementProvider,
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
-  return { meetings, meetingsRepository, audioStore, clock, ranJobs, workQueue };
+  return { meetings, meetingsRepository, audioStore, clock, ranJobs, workQueue, entitlementProvider };
 };
 
 const processAlexAndSamsMeeting = (meetingId: MeetingId) => processMeetingJob(alexAndSam.id, meetingId);
@@ -90,7 +94,7 @@ describe("startUnscheduledMeetingFor", () => {
   });
 
   it("refuses a start that lost a race to a Meeting uploaded meanwhile as the day's sixth, rather than failing", async () => {
-    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    const { meetings, meetingsRepository, audioStore, clock, entitlementProvider } = setUp();
     await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
     const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
     const racing = makeMeetings({
@@ -106,6 +110,7 @@ describe("startUnscheduledMeetingFor", () => {
       },
       audioStore,
       workQueue: makeIdleWorkQueue(),
+      entitlementProvider,
       idGenerator: makeFakeIdGenerator(),
       clock,
     });
@@ -120,7 +125,7 @@ describe("startUnscheduledMeetingFor", () => {
   ] as const)(
     "joins the day's fifth Meeting when another phone starts it right after this start $read",
     async ({ racedRead }) => {
-      const { meetings, meetingsRepository, audioStore, clock } = setUp();
+      const { meetings, meetingsRepository, audioStore, clock, entitlementProvider } = setUp();
       await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
       const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: clock.now() } as const;
       let otherPhoneHasStarted = false;
@@ -142,6 +147,7 @@ describe("startUnscheduledMeetingFor", () => {
         meetingsRepository: { ...meetingsRepository, [racedRead]: racedReads[racedRead] },
         audioStore,
         workQueue: makeIdleWorkQueue(),
+        entitlementProvider,
         idGenerator: makeFakeIdGenerator(),
         clock,
       });
@@ -242,6 +248,7 @@ describe("recordConsentFor", () => {
         meetingsRepository,
         audioStore: makeFakeAudioStore(makeFakeClock(time)),
         workQueue: makeIdleWorkQueue(),
+        entitlementProvider: makeFakeEntitlementProvider(),
         idGenerator: makeFakeIdGenerator(),
         clock: makeFakeClock(time),
       });
@@ -354,6 +361,25 @@ describe("requestUploadSlotFor", () => {
     expect(await meetings.requestUploadSlotFor(alex, sixth)).toEqual({ ok: false, error: "too-many-meetings-today" });
     clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
     expect((await meetings.requestUploadSlotFor(alex, sixth)).ok).toBe(true);
+  });
+
+  it("hands a Household without a subscription a slot for its first Meeting", async () => {
+    const { meetings, entitlementProvider } = setUp();
+    entitlementProvider.lapse(alexAndSam.id);
+    const meetingId = await consentedMeetingId(meetings, alex);
+
+    expect((await meetings.requestUploadSlotFor(alex, meetingId)).ok).toBe(true);
+  });
+
+  it("refuses a slot without an Entitlement once the free Meeting is uploaded, and hands one out after subscribing", async () => {
+    const { meetings, audioStore, entitlementProvider } = setUp();
+    entitlementProvider.lapse(alexAndSam.id);
+    await meetings.confirmUploadFor(alex, await uploadedMeetingId(meetings, audioStore));
+    const secondId = await consentedMeetingId(meetings, alex);
+
+    expect(await meetings.requestUploadSlotFor(alex, secondId)).toEqual({ ok: false, error: "no-entitlement" });
+    entitlementProvider.subscribe(alexAndSam.id);
+    expect((await meetings.requestUploadSlotFor(alex, secondId)).ok).toBe(true);
   });
 
   it("refuses a slot once the Meeting is uploaded", async () => {
@@ -554,6 +580,21 @@ describe("meetingFor", () => {
       ok: true,
       value: expect.objectContaining({ id: meetingId, status: "uploaded" }),
     });
+  });
+
+  it("still tells every Meeting's status after the Household's subscription lapses", async () => {
+    const { meetings, meetingsRepository, audioStore, clock, entitlementProvider } = setUp();
+    await holdUploadedMeetings(2, { meetings, audioStore, clock });
+    entitlementProvider.lapse(alexAndSam.id);
+    const held = await meetingsRepository.allFor(alexAndSam.id);
+
+    expect(held).toHaveLength(2);
+    for (const { id } of held) {
+      expect(await meetings.meetingFor(alex, id)).toEqual({
+        ok: true,
+        value: expect.objectContaining({ id, status: "uploaded" }),
+      });
+    }
   });
 
   it("refuses another Household's Meeting as not found", async () => {

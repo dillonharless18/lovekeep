@@ -15,6 +15,7 @@ import {
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
+import { mayProcessNewMeeting, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
 
 export type ConsentingMember = {
@@ -104,20 +105,23 @@ export type UploadSlotDecision =
   | { readonly kind: "issue"; readonly expiresAt: Date }
   | {
       readonly kind: "refused";
-      readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today";
+      readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today" | "no-entitlement";
     };
 
 export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
   readonly meetingsInADayCountingThisOne: number;
+  readonly householdMeetings: readonly Meeting[];
+  readonly subscription: SubscriptionStatus;
   readonly now: Date;
 }): UploadSlotDecision => {
-  const { meeting, member, meetingsInADayCountingThisOne, now } = input;
+  const { meeting, member, meetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
   if (beyondTheDailyLimit(meetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
 };
 

@@ -3,6 +3,7 @@ import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -53,6 +54,7 @@ const setUp = () => {
     meetingsRepository,
     audioStore,
     workQueue: makeIdleWorkQueue(),
+    entitlementProvider: makeFakeEntitlementProvider(),
     idGenerator,
     clock,
   });

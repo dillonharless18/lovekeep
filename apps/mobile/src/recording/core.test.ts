@@ -55,6 +55,7 @@ describe("afterSlot", () => {
     ["consent-missing", "consent-needed"],
     ["not-recording-member", "consent-needed"],
     ["too-many-meetings-today", "too-many-meetings-today"],
+    ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
   ] as const)("ends a refused slot's %s as %s", (error, kind) => {
@@ -125,6 +126,7 @@ describe("recordingStartAfterSlot", () => {
 
   it.each([
     ["not-recording-member", "consent-needed"],
+    ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
   ] as const)("refuses to start on %s, ending as %s", (error, kind) => {
@@ -137,8 +139,12 @@ describe("recordingStartAfterSlot", () => {
 });
 
 describe("discardsRecording", () => {
-  it("keeps the recording on the phone only while its upload can be tried again", () => {
+  it("keeps the recording on the phone while its upload can be tried again", () => {
     expect(discardsRecording({ kind: "unreachable" })).toBe(false);
+  });
+
+  it("keeps the recording on the phone when the Household has no Entitlement, so it can go up once subscribed", () => {
+    expect(discardsRecording({ kind: "no-entitlement" })).toBe(false);
   });
 
   it.each([
@@ -211,6 +217,7 @@ describe("what follows an upload", () => {
     ["too-large", "record.tooLarge"],
     ["consent-needed", "record.consentNeeded"],
     ["too-many-meetings-today", "record.tooManyMeetingsToday"],
+    ["no-entitlement", "record.noEntitlement"],
     ["meeting-not-found", "consent.meetingNotFound"],
     ["unreachable", "common.unreachable"],
   ] as const)("ends a %s upload with %s", (kind, message) => {

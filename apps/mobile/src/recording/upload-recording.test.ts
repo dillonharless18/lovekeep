@@ -1,4 +1,4 @@
-import type { MeetingId, Result } from "@kin/shared";
+import { err, type MeetingErrors, type MeetingId, type Result } from "@kin/shared";
 import { makeFakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
@@ -15,6 +15,7 @@ const setUp = async (
     readonly sizeBytes?: number;
     readonly consent?: boolean;
     readonly storage?: (receive: Storage, passTime: (ms: number) => void) => Storage;
+    readonly slotRefusedWith?: MeetingErrors["requestUploadSlot"];
   } = {},
 ) => {
   let now = startedAt;
@@ -44,8 +45,10 @@ const setUp = async (
   const uploader = makeFakeRecordingUploader(
     options.storage ? options.storage(api.receiveUpload, passTime) : api.receiveUpload,
   );
+  const { slotRefusedWith } = options;
+  const kinApi: KinApi = slotRefusedWith ? { ...api, requestUploadSlot: async () => err(slotRefusedWith) } : api;
   const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) =>
-    request(api, sessionToken);
+    request(kinApi, sessionToken);
   const upload = (meetingId: MeetingId = started.value.id) =>
     uploadRecording({ call, uploader, recorder }, meetingId, recording.value);
   const status = async () => {
@@ -93,6 +96,14 @@ describe("uploadRecording", () => {
     uploader.setReachable(false);
 
     expect(await upload()).toEqual({ kind: "unreachable" });
+    expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("keeps the recording on the phone when the slot is refused for want of an Entitlement", async () => {
+    const { upload, status, recorder } = await setUp({ slotRefusedWith: "no-entitlement" });
+
+    expect(await upload()).toEqual({ kind: "no-entitlement" });
     expect(await status()).toBe("in-progress");
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { makeHouseholds } from "../households/shell";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
@@ -65,6 +66,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
     meetingsRepository,
     audioStore,
     workQueue: makeIdleWorkQueue(),
+    entitlementProvider: makeFakeEntitlementProvider(),
     idGenerator: makeCryptoIdGenerator(),
     clock: systemClock,
   });

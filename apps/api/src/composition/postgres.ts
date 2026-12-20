@@ -3,6 +3,7 @@ import { makeBlobAudioStore, type BlobAudioStoreConfig } from "../audio/blob-aud
 import { systemClock } from "../clock/system-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
+import { noSubscriptionsEntitlementProvider } from "../entitlements/no-subscriptions-entitlement-provider";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -69,6 +70,7 @@ export const composeWithPostgres = async (config: {
     meetingsRepository,
     audioStore: makeBlobAudioStore(config.audioStorage, clock),
     workQueue: makeStorageQueueWorkQueue(config.workQueue),
+    entitlementProvider: noSubscriptionsEntitlementProvider,
     idGenerator,
     clock,
   });

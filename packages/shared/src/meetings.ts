@@ -62,7 +62,8 @@ export type MeetingErrors = {
     | MeetingLookupError
     | RecordingMemberError
     | "meeting-not-in-progress"
-    | "too-many-meetings-today";
+    | "too-many-meetings-today"
+    | "no-entitlement";
   readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
   readonly retryProcessing: MeetingLookupError | "meeting-not-failed" | "audio-gone";
 };

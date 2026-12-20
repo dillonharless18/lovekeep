@@ -1,6 +1,7 @@
 import { UPLOAD_SLOT_LIFETIME_MS, type MeetingId, type UploadSlotView } from "@kin/shared";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import type { Household } from "../households/core";
 import type {
   ExportSectionContract,
@@ -29,6 +30,7 @@ export const meetingsOwnerSubject = (repositories: {
     meetingsRepository,
     audioStore,
     workQueue: makeIdleWorkQueue(),
+    entitlementProvider: makeFakeEntitlementProvider(),
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
