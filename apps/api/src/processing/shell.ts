@@ -4,7 +4,7 @@ import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
-import type { Meeting } from "../meetings/core";
+import type { ProcessingLease } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { ReminderSchedule } from "../reminders/shell";
 import type { SummariesRepository } from "../summaries/ports";
@@ -56,9 +56,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     memories: analysis.memories.map(() => idGenerator.newMemoryId()),
   });
 
-  const endInFailure = async (audio: MeetingAudio, leaseUntil: Date, failure: ProcessingFailure) => {
+  const endInFailure = async (audio: MeetingAudio, lease: ProcessingLease, failure: ProcessingFailure) => {
     if (failure.audio === "delete") await audioStore.delete(audio);
-    await meetingsRepository.endProcessing(audio.householdId, audio.meetingId, leaseUntil, {
+    await meetingsRepository.endProcessing(audio.householdId, audio.meetingId, lease, {
       status: "failed",
       reason: failure.reason,
     });
@@ -89,9 +89,9 @@ export const makeProcessing = (deps: ProcessingDeps) => {
   ) => {
     const { meeting, household, lease } = start;
     const summary = summaryOf({ meeting, household, transcript, analysis, ids: idsFor(analysis), now: lease.now });
-    const saved = await summariesRepository.save(summary);
+    const saved = await summariesRepository.save(summary, lease);
     if (!saved.ok) return;
-    const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, lease.until, {
+    const summarized = await meetingsRepository.endProcessing(meeting.householdId, meeting.id, lease, {
       status: "summarized",
     });
     if (!summarized.ok) return;
@@ -114,11 +114,11 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     if (!claimed.ok) return;
 
     const check = checkAudio(await audioStore.readSlotFor(audio, start.audioVersion, start.readSlotExpiresAt));
-    if (check.kind === "fail") return endInFailure(audio, lease.until, check.failure);
+    if (check.kind === "fail") return endInFailure(audio, lease, check.failure);
 
     const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);
     if (!transcriptAndAnalysis.ok) {
-      return endInFailure(audio, lease.until, processingFailure(transcriptAndAnalysis.error));
+      return endInFailure(audio, lease, processingFailure(transcriptAndAnalysis.error));
     }
     await finishWithSummary(audio, start, transcriptAndAnalysis.value);
   };

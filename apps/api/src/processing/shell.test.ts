@@ -1,4 +1,3 @@
-import { processingLease } from "../meetings/core";
 import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
 import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
@@ -8,6 +7,7 @@ import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-pr
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
@@ -282,14 +282,14 @@ describe("processMeeting", () => {
     const test = setUp();
     const meetingId = await test.uploadedMeeting();
     await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
-    await test.meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease.until, { status: "summarized" });
+    await test.meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease, { status: "summarized" });
 
     await test.process(meetingId);
 
     expect(await test.audioOf(meetingId)).toBeUndefined();
   });
 
-  it("leaves a Meeting a later run failed as it is when an earlier run outlives its lease, keeping the audio and sending no push", async () => {
+  it("leaves a Meeting a later run failed as it is when an earlier run outlives its lease, storing no Summary, keeping the audio and sending no push", async () => {
     const test = setUp();
     const meetingId = await test.uploadedMeeting();
     const releaseAnalysis = test.meetingAnalyzer.holdAnalyses();
@@ -303,6 +303,7 @@ describe("processMeeting", () => {
     await outlivingItsLease;
 
     expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "transcription-failed" });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toEqual(recording);
     expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
   });

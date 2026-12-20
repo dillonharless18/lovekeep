@@ -15,6 +15,7 @@ import {
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
 import {
+  isSummarized,
   keepsAudioAfter,
   mayClaimForProcessing,
   processingLease,
@@ -46,7 +47,7 @@ export const decideProcessingStart = (input: {
 }): ProcessingStart => {
   const { household, meeting, now } = input;
   if (!household || !meeting) return { kind: "skip" };
-  if (meeting.status === "summarized") return { kind: "delete-leftover-audio" };
+  if (isSummarized(meeting)) return { kind: "delete-leftover-audio" };
   if (!mayClaimForProcessing(meeting, now)) return { kind: "skip" };
   if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
   return {

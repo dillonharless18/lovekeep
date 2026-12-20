@@ -1,4 +1,3 @@
-import { processingLease } from "../meetings/core";
 import {
   AgendaView,
   DeviceToken,
@@ -48,6 +47,7 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeImportantDates } from "../important-dates/shell";
+import { processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
@@ -1969,7 +1969,7 @@ describe("POST /meetings/:id/retry", () => {
     const meeting = await uploadedMeeting(test);
     await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
     await test.meetingsRepository.startProcessing(test.householdId, meeting.id, lease);
-    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease.until, { status: "failed", reason });
+    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease, { status: "failed", reason });
     return meeting;
   };
 

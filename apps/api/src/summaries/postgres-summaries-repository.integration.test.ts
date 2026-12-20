@@ -9,7 +9,7 @@ import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { summariesExportSection, summariesOwnerSubject } from "./household-data-subject";
 import { makePostgresSummariesRepository } from "./postgres-summaries-repository";
-import { describeSummariesRepository, meetingsSummarized } from "./summaries-repository.shared-suite";
+import { describeSummariesRepository, storeMeetingsBeingSummarized } from "./summaries-repository.shared-suite";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -28,7 +28,7 @@ afterAll(async () => {
 describeSummariesRepository("Postgres", async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const meetingsRepository = makePostgresMeetingsRepository(db);
-  for (const meeting of meetingsSummarized) await meetingsRepository.add(meeting);
+  await storeMeetingsBeingSummarized(meetingsRepository);
   return {
     repository: makePostgresSummariesRepository(db),
     deleteHousehold: (household) => householdsRepository.deleteHousehold(household.id),

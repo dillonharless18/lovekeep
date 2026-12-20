@@ -136,6 +136,8 @@ export const awaitsProcessing = (meeting: Meeting) => meeting.status === "upload
 
 export const isProcessing = (meeting: Meeting) => meeting.status === "processing";
 
+export const isSummarized = (meeting: Meeting) => meeting.status === "summarized";
+
 export const PROCESSING_LEASE_MS = 60 * 60_000;
 
 export type ProcessingLease = { readonly now: Date; readonly until: Date };
@@ -147,6 +149,9 @@ export const processingLease = (now: Date): ProcessingLease => ({
 
 const leaseHasRunOut = (meeting: Meeting, now: Date) =>
   meeting.processingLeaseUntil === undefined || meeting.processingLeaseUntil <= now;
+
+export const isHeldUnder = (meeting: Meeting, lease: ProcessingLease) =>
+  isProcessing(meeting) && meeting.processingLeaseUntil?.getTime() === lease.until.getTime();
 
 export const mayClaimForProcessing = (meeting: Meeting, now: Date) =>
   awaitsProcessing(meeting) || (isProcessing(meeting) && leaseHasRunOut(meeting, now));

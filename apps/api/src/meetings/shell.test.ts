@@ -1,4 +1,3 @@
-import { processingLease } from "./core";
 import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -14,6 +13,7 @@ import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeWorkQueue, makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
+import { processingLease } from "./core";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
@@ -625,7 +625,7 @@ describe("retryProcessingFor", () => {
     const meetingId = await uploadedMeetingId(meetings, audioStore);
     await meetings.confirmUploadFor(alex, meetingId);
     await meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
-    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease.until, { status: "failed", reason });
+    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease, { status: "failed", reason });
     ranJobs.length = 0;
     return meetingId;
   };

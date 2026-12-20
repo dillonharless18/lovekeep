@@ -24,7 +24,7 @@ export type MeetingsRepository = {
   readonly endProcessing: (
     householdId: HouseholdId,
     meetingId: MeetingId,
-    leaseUntil: Date,
+    lease: ProcessingLease,
     end: ProcessingEnd,
   ) => Promise<Result<void, "not-processing">>;
   readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;

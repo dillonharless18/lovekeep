@@ -145,7 +145,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-awaiting-processing");
   },
 
-  endProcessing: async (householdId, meetingId, leaseUntil, end) => {
+  endProcessing: async (householdId, meetingId, lease, end) => {
     const updated = await db
       .updateTable("meetings")
       .set({
@@ -156,7 +156,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "processing")
-      .where("processing_lease_until", "=", leaseUntil)
+      .where("processing_lease_until", "=", lease.until)
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-processing");
   },
