@@ -1,4 +1,4 @@
-import type { DeviceToken, Result } from "@kin/shared";
+import { PushData, type DeviceToken, type MeetingId, type Result } from "@kin/shared";
 import type { SessionState } from "../session/core";
 
 export type PushRegistrationFailure = "not-allowed" | "unavailable";
@@ -19,4 +19,16 @@ export const signOutPlan = (
 ): SignOutPlan => {
   const token = current.ok ? current.value : kept;
   return token ? { kind: "unregister", token } : { kind: "sign-out" };
+};
+
+export type TapDestination = { readonly pathname: "/summary"; readonly params: { readonly meeting: MeetingId } };
+
+export const destinationOfTap = (data: unknown): TapDestination | undefined => {
+  const pushData = PushData.safeParse(data);
+  if (!pushData.success) return undefined;
+  const { opens } = pushData.data;
+  switch (opens.kind) {
+    case "summary":
+      return { pathname: "/summary", params: { meeting: opens.meetingId } };
+  }
 };

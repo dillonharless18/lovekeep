@@ -34,6 +34,7 @@ import * as transcriptionUnavailable from "./migrations/202612201800-transcripti
 import * as meetingProcessingLease from "./migrations/202612201810-meeting-processing-lease";
 import * as meetingsUnfinishedProcessingIndex from "./migrations/202612201830-meetings-unfinished-processing-index";
 import * as meetingProcessingAttempts from "./migrations/202612201840-meeting-processing-attempts";
+import * as reminderOpens from "./migrations/202612211200-reminder-opens";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -113,6 +114,7 @@ export type Database = {
     due_at: Date;
     title: string;
     body: string;
+    opens: JSONColumnType<object | null, string | null, string | null>;
     sends_once_until: Date | null;
     sent_at: Date | null;
   };
@@ -204,6 +206,7 @@ export const migrations: Record<string, Migration> = {
   "202612201810-meeting-processing-lease": meetingProcessingLease,
   "202612201830-meetings-unfinished-processing-index": meetingsUnfinishedProcessingIndex,
   "202612201840-meeting-processing-attempts": meetingProcessingAttempts,
+  "202612211200-reminder-opens": reminderOpens,
 };
 
 export const makeMigrator = (

@@ -1,4 +1,4 @@
-import { err, HouseholdId, MemberId, ok, ReminderId } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok, PushOpens, ReminderId } from "@kin/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
@@ -8,13 +8,18 @@ import type { RemindersRepository } from "./ports";
 
 const MemberIds = z.array(MemberId).readonly();
 
+const opensOf = (stored: unknown) => {
+  const opens = PushOpens.safeParse(stored);
+  return opens.success ? { opens: opens.data } : {};
+};
+
 const toReminder = (row: Selectable<Database["reminders"]>): Reminder => ({
   id: ReminderId.parse(row.id),
   householdId: HouseholdId.parse(row.household_id),
   key: row.key,
   memberIds: MemberIds.parse(row.member_ids),
   dueAt: row.due_at,
-  notification: { title: row.title, body: row.body },
+  notification: { title: row.title, body: row.body, ...opensOf(row.opens) },
   ...(row.sends_once_until === null ? {} : { sendsOnceUntil: row.sends_once_until }),
 });
 
@@ -28,6 +33,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
       due_at: reminder.dueAt,
       title: reminder.notification.title,
       body: reminder.notification.body,
+      opens: reminder.notification.opens ? JSON.stringify(reminder.notification.opens) : null,
       sends_once_until: reminder.sendsOnceUntil ?? null,
     };
     try {
@@ -43,6 +49,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
               due_at: row.due_at,
               title: row.title,
               body: row.body,
+              opens: row.opens,
               sends_once_until: row.sends_once_until,
             })
             .where("reminders.sent_at", "is", null),
@@ -124,6 +131,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
               member_ids: JSON.stringify([]),
               title: "",
               body: "",
+              opens: null,
               sent_at: sql<Date>`now()`,
             })),
           )

@@ -1,5 +1,5 @@
-import { DeviceToken, err, HouseholdId, MemberId, ok, type HouseholdView } from "@kin/shared";
-import { sessionToRegisterDeviceFor, signOutPlan } from "./core";
+import { DeviceToken, err, HouseholdId, MeetingId, MemberId, ok, type HouseholdView } from "@kin/shared";
+import { destinationOfTap, sessionToRegisterDeviceFor, signOutPlan } from "./core";
 
 const household: HouseholdView = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -44,5 +44,25 @@ describe("signOutPlan", () => {
 
   it.each(["not-allowed", "unavailable"] as const)("signs out without asking Kin when no token is known and the phone's is %s", (failure) => {
     expect(signOutPlan(undefined, err(failure))).toEqual({ kind: "sign-out" });
+  });
+});
+
+describe("destinationOfTap", () => {
+  const meetingId = MeetingId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f70");
+
+  it("opens the Summary a summary-ready push names", () => {
+    expect(destinationOfTap({ opens: { kind: "summary", meetingId } })).toEqual({
+      pathname: "/summary",
+      params: { meeting: meetingId },
+    });
+  });
+
+  it.each([
+    ["no data", undefined],
+    ["data that opens nothing", {}],
+    ["a place Kin doesn't open", { opens: { kind: "settings" } }],
+    ["a Meeting id that isn't one", { opens: { kind: "summary", meetingId: "../household" } }],
+  ])("goes nowhere for %s", (_, data) => {
+    expect(destinationOfTap(data)).toBeUndefined();
   });
 });

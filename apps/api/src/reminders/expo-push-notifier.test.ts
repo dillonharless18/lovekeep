@@ -5,6 +5,7 @@ import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-re
 import type { DeviceTokensRepository } from "../devices/ports";
 import { awaiting, tokensOf } from "../testing/device-tokens";
 import { alexAndSam, samId } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
@@ -17,7 +18,7 @@ const receiptsDiscarded = new Date(sentAt.getTime() + 24 * 60 * MINUTE_MS + 1);
 const sendUrl = "https://exp.host/--/api/v2/push/send";
 const receiptsUrl = "https://exp.host/--/api/v2/push/getReceipts";
 
-type Message = { readonly to: string };
+type Message = { readonly to: string; readonly data?: unknown };
 type Received = {
   readonly url: string;
   readonly headers: Headers;
@@ -181,6 +182,15 @@ describe("Expo push notifier", () => {
         { to: samsTablet, title: "Kin", body: "Your meeting starts in an hour.", sound: "default" },
       ],
     ]);
+  });
+
+  it("sends what a notification opens as its data, for the app to follow a tap", async () => {
+    const { service, notifier } = await setUp();
+    const opens = { kind: "summary", meetingId: firstMeetingId } as const;
+
+    await notifier.send(samId, { ...meetingSoon, opens });
+
+    expect(service.sends()[0]?.map((message) => message.data)).toEqual([{ opens }, { opens }]);
   });
 
   it("asks Expo nothing for a Member with no devices", async () => {

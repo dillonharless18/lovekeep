@@ -200,15 +200,19 @@ describe("summaryReadyReminder", () => {
     expect(summaryReadyReminder({ household: alexAndSam, meetingId: firstMeetingId, now })).toEqual({
       key: summaryReadyReminderKey(firstMeetingId),
       dueAt: now,
-      notification: summaryReadyNotification(alexAndSam.language),
+      notification: summaryReadyNotification(alexAndSam.language, firstMeetingId),
     });
   });
 });
 
 describe("summaryReadyNotification", () => {
-  it("says only that the Summary is ready, from the translation catalog", () => {
+  it("says only that the Summary is ready, from the translation catalog, and opens that Meeting's Summary", () => {
     const strings = translations.en.notifications;
 
-    expect(summaryReadyNotification("en")).toEqual({ title: strings.summaryReadyTitle, body: strings.summaryReadyBody });
+    expect(summaryReadyNotification("en", firstMeetingId)).toEqual({
+      title: strings.summaryReadyTitle,
+      body: strings.summaryReadyBody,
+      opens: { kind: "summary", meetingId: firstMeetingId },
+    });
   });
 });

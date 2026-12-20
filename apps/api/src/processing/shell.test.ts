@@ -353,7 +353,7 @@ describe("processMeeting", () => {
 });
 
 describe("the summary-ready push", () => {
-  const summaryReady = summaryReadyNotification(alexAndSam.language);
+  const summaryReady = (meetingId: MeetingId) => summaryReadyNotification(alexAndSam.language, meetingId);
   const placeAndErrandNamedInTheMeeting = ["Asheville", "daycare"];
 
   it("reaches both Members once the Summary is saved", async () => {
@@ -362,7 +362,7 @@ describe("the summary-ready push", () => {
 
     await test.process(meetingId);
 
-    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady(meetingId)], sam: [summaryReady(meetingId)] });
   });
 
   it("carries none of the Summary's content", async () => {
@@ -372,7 +372,7 @@ describe("the summary-ready push", () => {
     await test.process(meetingId);
 
     const inboxes = await test.inboxesAfterDispatch();
-    expect(inboxes).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+    expect(inboxes).toEqual({ alex: [summaryReady(meetingId)], sam: [summaryReady(meetingId)] });
     const summaryTexts = [...analysis.decisions, ...analysis.actionItems, ...analysis.memories].map(({ text }) => text);
     const transcriptTexts = transcript.segments.map(({ text }) => text);
     const pushedText = [...inboxes.alex, ...inboxes.sam].map(({ title, body }) => `${title} ${body}`).join(" ");
@@ -389,7 +389,7 @@ describe("the summary-ready push", () => {
 
     await test.process(meetingId);
 
-    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady], sam: [summaryReady] });
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [summaryReady(meetingId)], sam: [summaryReady(meetingId)] });
   });
 
   it("isn't sent, and no Summary is kept, for a Household deleted while its Meeting was processing", async () => {

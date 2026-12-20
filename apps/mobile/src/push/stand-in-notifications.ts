@@ -6,6 +6,7 @@ let canAskAgain = true;
 let prompts = 0;
 let token: string | Error = "ExponentPushToken[this-phone]";
 let channels: ReadonlyMap<string, string> = new Map();
+let lastResponse: unknown = null;
 
 const statusOf = (answer: Answer) => ({
   status: answer,
@@ -14,6 +15,8 @@ const statusOf = (answer: Answer) => ({
 });
 
 export const notifications = {
+  DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+  useLastNotificationResponse: () => lastResponse,
   IosAuthorizationStatus: { PROVISIONAL: 3 },
   AndroidImportance: { DEFAULT: 3 },
   getPermissionsAsync: async () => statusOf(permission),
@@ -40,6 +43,10 @@ export const standIn = {
     prompts = 0;
     token = "ExponentPushToken[this-phone]";
     channels = new Map();
+    lastResponse = null;
+  },
+  respondedWith: (actionIdentifier: string, identifier: string, data: unknown) => {
+    lastResponse = { actionIdentifier, notification: { request: { identifier, content: { data } } } };
   },
   alreadyAnswered: (answer: Answer, options: { readonly canAskAgain?: boolean } = {}) => {
     permission = answer;

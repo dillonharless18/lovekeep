@@ -1,4 +1,4 @@
-import { ReminderId } from "@kin/shared";
+import { MeetingId, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
@@ -22,6 +22,8 @@ const reminder = (id: string, household: Household, key: string, dueAt: string):
 const soonest = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSam, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");
 const later = reminder("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", alexAndSam, "meeting:2026-11-28", "2026-11-28T18:00:00.000Z");
 const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordanAndRiley, "meeting:2026-11-21", "2026-11-21T17:00:00.000Z");
+
+const firstMeetingId = MeetingId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f70");
 
 const whenAllAreDue = new Date("2026-12-31T00:00:00.000Z");
 const moreThanTheSuiteHolds = 1_000;
@@ -56,6 +58,16 @@ export const describeRemindersRepository = (
       expect(before).toEqual(new Set([alexAndSam.id, jordanAndRiley.id]));
       expect(await repository.householdsHolding(soonest.key)).toEqual(new Set([jordanAndRiley.id]));
       expect(await repository.householdsHolding("no-such-key")).toEqual(new Set());
+    });
+
+    it("keeps what a reminder's notification opens", async () => {
+      const opensASummary = {
+        ...soonest,
+        notification: { ...soonest.notification, opens: { kind: "summary", meetingId: firstMeetingId } },
+      } satisfies Reminder;
+      const repository = await saved(await makeRepository(), opensASummary);
+
+      expect(await repository.allFor(alexAndSam.id)).toEqual([opensASummary]);
     });
 
     it("holds at most the number of due reminders asked for, soonest first", async () => {

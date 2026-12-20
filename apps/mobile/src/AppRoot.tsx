@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { DepsProvider, type Deps } from "./deps";
+import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
@@ -56,6 +57,7 @@ export const AppRoot = ({ deps }: { deps: Deps }) => (
     <ThemeProvider>
       <SessionProvider>
         <Screens />
+        <FollowNotificationTaps />
         <StatusBar style="auto" />
       </SessionProvider>
     </ThemeProvider>

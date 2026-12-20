@@ -65,7 +65,8 @@ describe("processing on the all-fakes server", () => {
       expect.objectContaining({
         key: summaryReadyReminderKey(meeting.id),
         memberIds: [expect.any(String), expect.any(String)],
-        ...summaryReadyNotification("en"),
+        title: summaryReadyNotification("en", meeting.id).title,
+        body: summaryReadyNotification("en", meeting.id).body,
       }),
     ]);
   });

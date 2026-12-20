@@ -133,7 +133,9 @@ export const makeExpoPushNotifier = (config: ExpoPushNotifierConfig): PushNotifi
   };
 
   const ticketsFor = async (devices: readonly RegisteredDevice[], notification: PushNotification) => {
-    const messages = devices.map(({ token: to }) => ({ to, title: notification.title, body: notification.body, sound: "default" }));
+    const { title, body, opens } = notification;
+    const pushData = opens ? { data: { opens } } : {};
+    const messages = devices.map(({ token: to }) => ({ to, title, body, sound: "default", ...pushData }));
     const { data } = await askExpo(EXPO_PUSH_URL, messages, PushTickets);
     if (data.length !== devices.length) throw new NotSent("unreadable-response");
     return data;
