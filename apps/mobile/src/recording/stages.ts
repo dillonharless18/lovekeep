@@ -17,7 +17,7 @@ export type RecorderNotice = UploadEndMessage | "record.microphoneDenied" | "rec
 
 export type Capture =
   | { readonly kind: "running"; readonly recordedMs: number; readonly since: Date }
-  | { readonly kind: "paused"; readonly recordedMs: number; readonly by: "you" | "system" };
+  | { readonly kind: "paused"; readonly recordedMs: number; readonly by: "member" | "system" };
 
 export const recordedMsAt = (capture: Capture, now: Date): number =>
   capture.kind === "running" ? capture.recordedMs + now.getTime() - capture.since.getTime() : capture.recordedMs;
@@ -103,11 +103,13 @@ export const afterCaptureChecked = (stage: RecorderStage, capturing: boolean | u
     : { kind: "show", stage: next };
 };
 
-export const stageAfterPaused = (stage: RecorderStage, now: Date): RecorderStage =>
-  withCapture(stage, (capture) => ({ kind: "paused", recordedMs: recordedMsAt(capture, now), by: "you" }));
+export const stageAfterPaused = (stage: RecorderStage, paused: Result<void, "unavailable">, now: Date): RecorderStage =>
+  paused.ok
+    ? withCapture(stage, (capture) => ({ kind: "paused", recordedMs: recordedMsAt(capture, now), by: "member" }))
+    : stage;
 
-export const stageAfterResumed = (stage: RecorderStage, now: Date): RecorderStage =>
-  withCapture(stage, (capture) => (capture.kind === "paused" ? runningFrom(capture, now) : capture));
+export const stageAfterResumed = (stage: RecorderStage, resumed: Result<void, "unavailable">, now: Date): RecorderStage =>
+  resumed.ok ? withCapture(stage, (capture) => (capture.kind === "paused" ? runningFrom(capture, now) : capture)) : stage;
 
 export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): RecorderStage | undefined => {
   if (outcome.kind === "session-ended") return undefined;

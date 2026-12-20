@@ -7,8 +7,8 @@ export const makeFakeAudioRecorder = (
 ) => {
   let recording = false;
   let pausedBySystem = false;
-  let pausedByYou = false;
-  const capturing = () => recording && !pausedBySystem && !pausedByYou;
+  let pausedByMember = false;
+  const capturing = () => recording && !pausedBySystem && !pausedByMember;
   let made = 0;
   let nextSizeBytes: number | undefined;
   let decibels: number | undefined;
@@ -24,12 +24,12 @@ export const makeFakeAudioRecorder = (
     },
     pause: async () => {
       if (!recording) return err("unavailable");
-      pausedByYou = true;
+      pausedByMember = true;
       return ok(undefined);
     },
     resume: async () => {
       if (!recording) return err("unavailable");
-      pausedByYou = false;
+      pausedByMember = false;
       pausedBySystem = false;
       return ok(undefined);
     },
@@ -37,7 +37,7 @@ export const makeFakeAudioRecorder = (
       if (!recording) return err("unavailable");
       recording = false;
       pausedBySystem = false;
-      pausedByYou = false;
+      pausedByMember = false;
       made += 1;
       const uri = `file:///fake-recordings/${made}.m4a`;
       if (options.failToStop) {

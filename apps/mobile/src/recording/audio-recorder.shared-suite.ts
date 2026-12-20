@@ -79,7 +79,7 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       expect(subject.recordingsOnDevice()).toHaveLength(1);
     });
 
-    it("stays paused when the phone gives the microphone back to a recording you paused", async () => {
+    it("stays paused when the phone gives the microphone back to a recording the Member paused", async () => {
       const subject = await makeSubject();
       await subject.recorder.start();
       subject.systemTakesMicrophone();

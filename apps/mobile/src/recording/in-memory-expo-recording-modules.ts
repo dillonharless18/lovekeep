@@ -21,6 +21,7 @@ let pausedByApp = false;
 let metering: number | undefined;
 let meteringEnabled = false;
 let statusFailure: Error | undefined;
+let audioModeHeld: Promise<void> | undefined;
 
 const CACHE = "file:///cache/";
 const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
@@ -129,6 +130,7 @@ export const audio = {
     readonly allowsRecording?: boolean;
     readonly allowsBackgroundRecording?: boolean;
   }) => {
+    await audioModeHeld;
     recordingMode = mode.allowsRecording ?? recordingMode;
     backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;
   },
@@ -157,6 +159,15 @@ export const standIn = {
     metering = undefined;
     meteringEnabled = false;
     statusFailure = undefined;
+    audioModeHeld = undefined;
+  },
+  holdAudioModeChanges: () => {
+    let release = () => {};
+    audioModeHeld = new Promise<void>((released) => (release = released));
+    return () => {
+      audioModeHeld = undefined;
+      release();
+    };
   },
   pauseForSystem: () => {
     pausedBySystem = recorder.isRecording;

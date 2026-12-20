@@ -338,31 +338,20 @@ const RecorderStageView = ({
         </Layout>
       );
     case "recording":
-    case "stopping":
+    case "stopping": {
+      const running = stage.capture.kind === "running";
+      const stopping = stage.kind === "stopping";
       return (
         <Layout
           footer={
             <Stack>
-              {stage.capture.kind === "running" ? (
-                <Button
-                  variant="secondary"
-                  label={t("record.pause")}
-                  onPress={actions.onPause}
-                  disabled={stage.kind === "stopping"}
-                />
-              ) : (
-                <Button
-                  variant="secondary"
-                  label={t("record.resume")}
-                  onPress={actions.onResume}
-                  disabled={stage.kind === "stopping"}
-                />
-              )}
               <Button
-                label={t("record.stop")}
-                onPress={() => actions.onStop(stage.capture)}
-                disabled={stage.kind === "stopping"}
+                variant="secondary"
+                label={running ? t("record.pause") : t("record.resume")}
+                onPress={running ? actions.onPause : actions.onResume}
+                disabled={stopping}
               />
+              <Button label={t("record.stop")} onPress={() => actions.onStop(stage.capture)} disabled={stopping} />
             </Stack>
           }
         >
@@ -372,6 +361,7 @@ const RecorderStageView = ({
           <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
         </Layout>
       );
+    }
     case "uploading":
       return (
         <Layout>
@@ -490,11 +480,13 @@ export const RecordScreen = () => {
   };
 
   const pause = async () => {
-    if ((await recorder.pause()).ok) setStage((current) => stageAfterPaused(current, clock.now()));
+    const paused = await recorder.pause();
+    setStage((current) => stageAfterPaused(current, paused, clock.now()));
   };
 
   const resume = async () => {
-    if ((await recorder.resume()).ok) setStage((current) => stageAfterResumed(current, clock.now()));
+    const resumed = await recorder.resume();
+    setStage((current) => stageAfterResumed(current, resumed, clock.now()));
   };
 
   const discard = async (recording: Recording) => {
