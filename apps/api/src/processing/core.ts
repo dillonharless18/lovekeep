@@ -31,7 +31,7 @@ export const AUDIO_READ_LIFETIME_MS = 15 * 60_000;
 export type ProcessingStart =
   | { readonly kind: "skip" }
   | { readonly kind: "delete-leftover-audio" }
-  | { readonly kind: "give-up"; readonly meeting: Meeting; readonly lease: ProcessingLease }
+  | { readonly kind: "give-up"; readonly lease: ProcessingLease }
   | {
       readonly kind: "start";
       readonly household: Household;
@@ -51,7 +51,7 @@ export const decideProcessingStart = (input: {
   if (!household || !meeting) return { kind: "skip" };
   if (isSummarized(meeting)) return { kind: "delete-leftover-audio" };
   if (!mayClaimForProcessing(meeting, now)) return { kind: "skip" };
-  if (attemptsExhausted(meeting)) return { kind: "give-up", meeting, lease: processingLease(now) };
+  if (attemptsExhausted(meeting)) return { kind: "give-up", lease: processingLease(now) };
   if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
   return {
     kind: "start",

@@ -86,7 +86,6 @@ describe("decideProcessingStart", () => {
 
       expect(decideProcessingStart({ household: alexAndSam, meeting: attemptedEnough, now })).toEqual({
         kind: "give-up",
-        meeting: attemptedEnough,
         lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
       });
     },
