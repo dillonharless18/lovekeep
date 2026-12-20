@@ -8,6 +8,7 @@ import {
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
+  retried,
   recordConsent,
   startUnscheduledMeeting,
   toMeetingView,
@@ -175,19 +176,20 @@ describe("decideRetry", () => {
     },
   );
 
-  it("answers a Meeting already retried as it is, enqueueing its processing again", () => {
-    expect(decideRetry({ ...consented, status: "uploaded" })).toEqual({
-      kind: "already-retried",
-      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
-    });
-  });
-
-  it("answers a Meeting already processing again as it is, enqueueing nothing", () => {
-    expect(decideRetry({ ...consented, status: "processing" })).toEqual({ kind: "already-retried", jobsToEnqueue: [] });
+  it.each(["uploaded", "processing"] as const)("answers a Meeting already %s as it is, enqueueing nothing", (status) => {
+    expect(decideRetry({ ...consented, status })).toEqual({ kind: "answer-as-is" });
   });
 
   it.each(["in-progress", "summarized"] as const)("refuses a Meeting %s", (status) => {
     expect(decideRetry({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+  });
+});
+
+describe("retried", () => {
+  it("puts a failed Meeting back to uploaded, keeping its audio's version and dropping its reason", () => {
+    const failed: Meeting = { ...consented, status: "failed", audioVersion: storedRecording.version, failureReason: "analysis-failed" };
+
+    expect(retried(failed)).toEqual({ ...consented, status: "uploaded", audioVersion: storedRecording.version });
   });
 });
 

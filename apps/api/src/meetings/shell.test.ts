@@ -608,7 +608,7 @@ describe("retryProcessingFor", () => {
     expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
-  it("answers a retry repeated, or two at once, with the uploaded Meeting, queueing it for each", async () => {
+  it("answers a retry repeated, or two at once, with the uploaded Meeting, queueing it once", async () => {
     const test = setUp();
     const meetingId = await failedMeetingId(test);
 
@@ -623,7 +623,7 @@ describe("retryProcessingFor", () => {
       "uploaded",
       "uploaded",
     ]);
-    expect(test.ranJobs).toHaveLength(3);
+    expect(test.ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
   it("refuses a Meeting whose audio was deleted when it failed, which stays failed", async () => {

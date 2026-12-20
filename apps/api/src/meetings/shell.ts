@@ -131,7 +131,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   const answerRetry = async (meeting: Meeting): Promise<Result<MeetingView, MeetingErrors["retryProcessing"]>> => {
     const retry = decideRetry(meeting);
     if (retry.kind === "refused") return err(retry.reason);
-    if (retry.kind === "already-retried") return answerUploaded(meeting, retry.jobsToEnqueue);
+    if (retry.kind === "answer-as-is") return ok(toMeetingView(meeting));
     const retried = await meetingsRepository.retryProcessing(meeting.householdId, meeting.id);
     if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
 
@@ -139,7 +139,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     const afterConflict = decideRetry(reloaded);
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
     if (afterConflict.kind === "retry") throw new Error("A Meeting's retry was refused, then could be made");
-    return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
+    return ok(toMeetingView(reloaded));
   };
 
   return {

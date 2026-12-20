@@ -5,7 +5,9 @@ import {
   type ConsentView,
   type HouseholdId,
   type JsonValue,
+  type MeetingErrors,
   type MeetingId,
+  type MeetingLookupError,
   type MeetingStatus,
   type MeetingView,
   type MemberId,
@@ -135,20 +137,22 @@ export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting =
 const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
   awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
 
+export const retried = (meeting: Meeting): Meeting => {
+  const { failureReason: _failedFor, ...rest } = meeting;
+  return { ...rest, status: "uploaded" };
+};
+
 export type ProcessingRetry =
   | { readonly kind: "retry"; readonly retried: Meeting; readonly jobsToEnqueue: readonly Job[] }
-  | { readonly kind: "already-retried"; readonly jobsToEnqueue: readonly Job[] }
-  | { readonly kind: "refused"; readonly reason: "meeting-not-failed" | "audio-gone" };
+  | { readonly kind: "answer-as-is" }
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["retryProcessing"], MeetingLookupError> };
 
 export const decideRetry = (meeting: Meeting): ProcessingRetry => {
-  if (meeting.status === "uploaded" || isProcessing(meeting)) {
-    return { kind: "already-retried", jobsToEnqueue: jobsAfterUpload(meeting) };
-  }
+  if (awaitsProcessing(meeting) || isProcessing(meeting)) return { kind: "answer-as-is" };
   if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
   if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
-  const { failureReason: _failedFor, ...rest } = meeting;
-  const retried: Meeting = { ...rest, status: "uploaded" };
-  return { kind: "retry", retried, jobsToEnqueue: jobsAfterUpload(retried) };
+  const uploaded = retried(meeting);
+  return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
 };
 
 export type UploadConfirmation =
