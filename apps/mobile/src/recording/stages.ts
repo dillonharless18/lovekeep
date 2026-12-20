@@ -28,6 +28,7 @@ export type RecorderStage =
   | { readonly kind: "ready"; readonly notice?: RecorderNotice }
   | { readonly kind: "starting" }
   | { readonly kind: "recording"; readonly capture: Capture }
+  | { readonly kind: "confirming-discard"; readonly capture: Capture }
   | { readonly kind: "stopping"; readonly capture: Capture }
   | { readonly kind: "uploading"; readonly recording: Recording }
   | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording };
@@ -117,6 +118,12 @@ export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): 
   return discardsRecording(outcome) ? { kind: "finished", end: outcome } : { kind: "finished", end: outcome, held: recording };
 };
 
+export const stageAfterDiscardAsked = (stage: RecorderStage): RecorderStage =>
+  stage.kind === "recording" ? { kind: "confirming-discard", capture: stage.capture } : stage;
+
+export const stageAfterDiscardKept = (stage: RecorderStage): RecorderStage =>
+  stage.kind === "confirming-discard" ? { kind: "recording", capture: stage.capture } : stage;
+
 export type LeavingTheRecorder =
   | { readonly kind: "cancel-start" }
   | { readonly kind: "stop-and-discard" }
@@ -129,6 +136,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
     case "starting":
       return { kind: "cancel-start" };
     case "recording":
+    case "confirming-discard":
       return { kind: "stop-and-discard" };
     case "stopping":
     case "uploading":

@@ -218,6 +218,9 @@ export const translations = {
       cantRecord: "This phone couldn't record. Please try again.",
       retryUpload: "Try the upload again",
       discard: "Discard the recording",
+      discardQuestion: "Discard this recording? It's removed from this phone and never sent to Kin.",
+      discardConfirm: "Discard it",
+      keepRecording: "Keep recording",
       leavingDiscards: "Leaving this screen discards the recording.",
     },
     importantDates: {
