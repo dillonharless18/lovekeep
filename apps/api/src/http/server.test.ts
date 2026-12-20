@@ -1686,9 +1686,9 @@ const confirmedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSigned
 const summarizedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
   const meeting = await confirmedMeeting(test);
   const summary = summaryFixture({ householdId: test.householdId, id: meeting.id }, "2026-11-01T10:30:00.000Z", 1);
-  await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
-  await test.summariesRepository.save(summary);
-  await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "summarized" });
+  await test.meetingsRepository.startProcessing(test.householdId, meeting.id, lease);
+  await test.summariesRepository.save(summary, lease);
+  await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease, { status: "summarized" });
   return { meeting, summary };
 };
 
