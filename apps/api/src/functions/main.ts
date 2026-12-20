@@ -3,7 +3,7 @@ import { composeAudioSweepFunction } from "../composition/audio-sweep-function";
 import { composeProcessingReclaimFunction } from "../composition/processing-reclaim-function";
 import {
   assertFunctionsEnvironment,
-  readQueuedWorkFunctionConfig,
+  readProcessingReclaimFunctionConfig,
   readRemindersFunctionConfig,
   readStoredAudioFunctionConfig,
   STORAGE_CONNECTION_SETTING,
@@ -22,7 +22,7 @@ assertFunctionsEnvironment(process.env);
 const reminders = madeOnFirstUse(() => composeRemindersFunction(readRemindersFunctionConfig(process.env)));
 const audioSweep = madeOnFirstUse(() => composeAudioSweepFunction(readStoredAudioFunctionConfig(process.env)));
 const processingReclaim = madeOnFirstUse(() =>
-  composeProcessingReclaimFunction(readQueuedWorkFunctionConfig(process.env)),
+  composeProcessingReclaimFunction(readProcessingReclaimFunctionConfig(process.env)),
 );
 const work = madeOnFirstUse(() => composeWorkFunction(readStoredAudioFunctionConfig(process.env)));
 

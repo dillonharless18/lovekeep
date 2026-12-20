@@ -4,9 +4,9 @@ import { makeProcessingReclaim } from "../meetings/processing-reclaim";
 import { makeProcessingReclaimFunction } from "../meetings/processing-reclaim-function";
 import { connectDatabase } from "../postgres/database";
 import { makeStorageQueueWorkQueue } from "../work-queue/storage-queue-work-queue";
-import type { QueuedWorkFunctionConfig } from "./config";
+import type { ProcessingReclaimFunctionConfig } from "./config";
 
-export const composeProcessingReclaimFunction = (config: QueuedWorkFunctionConfig) => {
+export const composeProcessingReclaimFunction = (config: ProcessingReclaimFunctionConfig) => {
   const db = connectDatabase(config.databaseUrl);
   const reclaim = makeProcessingReclaim({
     meetingsRepository: makePostgresMeetingsRepository(db),

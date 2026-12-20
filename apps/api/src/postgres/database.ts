@@ -32,6 +32,7 @@ import * as summaries from "./migrations/202611301200-summaries";
 import * as meetingFailureReason from "./migrations/202611301210-meeting-failure-reason";
 import * as transcriptionUnavailable from "./migrations/202612201800-transcription-unavailable";
 import * as meetingProcessingLease from "./migrations/202612201810-meeting-processing-lease";
+import * as meetingsUnfinishedProcessingIndex from "./migrations/202612201830-meetings-unfinished-processing-index";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -199,6 +200,7 @@ export const migrations: Record<string, Migration> = {
   "202611301210-meeting-failure-reason": meetingFailureReason,
   "202612201800-transcription-unavailable": transcriptionUnavailable,
   "202612201810-meeting-processing-lease": meetingProcessingLease,
+  "202612201830-meetings-unfinished-processing-index": meetingsUnfinishedProcessingIndex,
 };
 
 export const makeMigrator = (

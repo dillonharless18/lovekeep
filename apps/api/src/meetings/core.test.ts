@@ -371,6 +371,10 @@ describe("decideProcessingReclaim", () => {
     expect(decideProcessingReclaim([processing(new Date(now.getTime() + PROCESSING_LEASE_MS))], now)).toEqual([]);
   });
 
+  it("re-enqueues a Meeting left processing with no lease", () => {
+    expect(decideProcessingReclaim([{ ...consented, status: "processing" }], now)).toEqual([job]);
+  });
+
   it.each(["in-progress", "summarized", "failed"] as const)("leaves a Meeting %s", (status) => {
     expect(decideProcessingReclaim([{ ...uploadedLongAgo, status }], now)).toEqual([]);
   });

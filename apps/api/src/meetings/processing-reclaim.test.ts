@@ -28,7 +28,7 @@ const setUp = () => {
     await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion);
     return id;
   };
-  return { meetingsRepository, clock, ranJobs, workQueue, reclaim, uploadedMeeting };
+  return { meetingsRepository, ranJobs, workQueue, reclaim, uploadedMeeting };
 };
 
 describe("reclaimStalledProcessing", () => {

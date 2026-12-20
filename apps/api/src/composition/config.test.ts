@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertFunctionsEnvironment,
-  readQueuedWorkFunctionConfig,
+  readProcessingReclaimFunctionConfig,
   readStoredAudioFunctionConfig,
   readConfig,
   readRemindersFunctionConfig,
@@ -353,10 +353,10 @@ describe("the processing-reclaim Function's configuration", () => {
   it("reads the database and the work queue's account, refusing the emulator in production", () => {
     const env = { DATABASE_URL: "postgres://localhost/kin", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
 
-    expect(readQueuedWorkFunctionConfig(env)).toEqual({
+    expect(readProcessingReclaimFunctionConfig(env)).toEqual({
       databaseUrl: "postgres://localhost/kin",
       workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
-    expect(() => readQueuedWorkFunctionConfig({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
+    expect(() => readProcessingReclaimFunctionConfig({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
   });
 });

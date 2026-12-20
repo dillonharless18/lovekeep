@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsProcessing, isHeldUnder, isProcessing, mayClaimForProcessing, retried, type Meeting } from "./core";
+import { afterProcessing, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -60,9 +60,9 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, retried(meeting));
       return ok(undefined);
     },
-    unfinishedProcessing: async (limit) =>
+    stalledProcessing: async (now, limit) =>
       meetings
-        .filter((meeting) => awaitsProcessing(meeting) || isProcessing(meeting))
+        .filter((meeting) => processingStalled(meeting, now))
         .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
         .slice(0, limit),
     countStartedSince: async (householdId, since) =>

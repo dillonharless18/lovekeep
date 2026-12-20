@@ -277,12 +277,12 @@ export const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConf
   };
 };
 
-export type QueuedWorkFunctionConfig = {
+export type ProcessingReclaimFunctionConfig = {
   readonly databaseUrl: string;
   readonly workQueue: StorageQueueWorkQueueConfig;
 };
 
-export const readQueuedWorkFunctionConfig = (env: Env): QueuedWorkFunctionConfig => {
+export const readProcessingReclaimFunctionConfig = (env: Env): ProcessingReclaimFunctionConfig => {
   assertFunctionsEnvironment(env);
   const production = env.NODE_ENV === "production";
   return {

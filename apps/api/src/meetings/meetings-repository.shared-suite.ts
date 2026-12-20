@@ -355,23 +355,44 @@ export const describeMeetingsRepository = (
       expect(await statusOf(repository)).toBe("uploaded");
     });
 
-    it("lists every Household's Meetings uploaded or processing, oldest first, up to a limit", async () => {
+    const theNextNight = new Date("2026-11-21T00:00:00.000Z");
+    const uploadedBoth = async () => {
       const repository = await makeRepository();
       for (const stored of [alexAndSamsMeeting, jordanAndRileysMeeting]) {
         await repository.add(stored);
         await repository.markUploaded(stored.householdId, stored.id, audioVersion);
       }
+      return repository;
+    };
+
+    it("lists every Household's stalled Meetings, oldest first, up to a limit", async () => {
+      const repository = await uploadedBoth();
       await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
       await repository.add(laterMeeting);
 
-      const unfinished = await repository.unfinishedProcessing(10);
-      const oldestOnly = await repository.unfinishedProcessing(1);
+      const stalled = await repository.stalledProcessing(theNextNight, 10);
+      const oldestOnly = await repository.stalledProcessing(theNextNight, 1);
 
-      expect(unfinished.map(({ id, status }) => ({ id, status }))).toEqual([
+      expect(stalled.map(({ id, status }) => ({ id, status }))).toEqual([
         { id: jordanAndRileysMeeting.id, status: "uploaded" },
         { id: alexAndSamsMeeting.id, status: "processing" },
       ]);
       expect(oldestOnly.map(({ id }) => id)).toEqual([jordanAndRileysMeeting.id]);
+    });
+
+    it("leaves out older Meetings that can't be reclaimed, so they take no place in the batch", async () => {
+      const repository = await uploadedBoth();
+      await repository.startProcessing(jordanAndRileysId, jordanAndRileysMeeting.id, processingLease(theNextNight));
+
+      const stalled = await repository.stalledProcessing(theNextNight, 1);
+
+      expect(stalled.map(({ id }) => id)).toEqual([alexAndSamsMeeting.id]);
+    });
+
+    it("lists no Meeting uploaded too recently for its job to be lost", async () => {
+      const repository = await uploadedBoth();
+
+      expect(await repository.stalledProcessing(alexAndSamsMeeting.startedAt, 10)).toEqual([]);
     });
 
     it("lists no Meeting once processing has ended", async () => {
@@ -379,7 +400,7 @@ export const describeMeetingsRepository = (
       await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
       await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "summarized" });
 
-      expect(await repository.unfinishedProcessing(10)).toEqual([]);
+      expect(await repository.stalledProcessing(theNextNight, 10)).toEqual([]);
     });
 
     it("counts the Household's Meetings started since a time, and only its own", async () => {

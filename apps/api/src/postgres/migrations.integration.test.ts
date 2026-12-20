@@ -377,6 +377,24 @@ describe("migration 202612201800-transcription-unavailable", () => {
   });
 });
 
+describe("migration 202612201830-meetings-unfinished-processing-index", () => {
+  it("indexes Meetings uploaded or processing by when they started, and takes the index away going down", async () => {
+    const db = await freshDatabase();
+    const definitions = async () =>
+      (
+        await sql<{ indexdef: string }>`select indexdef from pg_indexes where indexname = 'meetings_unfinished_processing_idx'`.execute(db)
+      ).rows.map(({ indexdef }) => indexdef);
+
+    await migrateTo(db, "202612201830-meetings-unfinished-processing-index");
+    const created = await definitions();
+    await migrateTo(db, "202612201810-meeting-processing-lease");
+    const afterDown = await definitions();
+
+    expect(created).toEqual([expect.stringMatching(/\(started_at\) WHERE \(status = ANY \(ARRAY\['uploaded'::text, 'processing'::text\]\)\)/)]);
+    expect(afterDown).toEqual([]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {
