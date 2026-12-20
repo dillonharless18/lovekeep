@@ -97,36 +97,31 @@ describe("startUnscheduledMeeting", () => {
 });
 
 describe("decideUploadSlot", () => {
+  const slotDecisionFor = (overrides: Partial<Parameters<typeof decideUploadSlot>[0]>) =>
+    decideUploadSlot({ meeting: consented, member: alex.id, meetingsInADayCountingThisOne: 1, now, ...overrides });
+
   it("issues the Recording Member a slot that lasts fifteen minutes", () => {
-    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsInADayCountingThisOne: 1, now })).toEqual({
-      kind: "issue",
-      expiresAt: new Date("2026-11-20T17:20:00Z"),
-    });
+    expect(slotDecisionFor({})).toEqual({ kind: "issue", expiresAt: new Date("2026-11-20T17:20:00Z") });
   });
 
   it("refuses a slot without Consent", () => {
-    expect(decideUploadSlot({ meeting, member: alex.id, meetingsInADayCountingThisOne: 1, now })).toEqual({ kind: "refused", reason: "consent-missing" });
+    expect(slotDecisionFor({ meeting })).toEqual({ kind: "refused", reason: "consent-missing" });
   });
 
   it("refuses a slot to any Member but the Recording Member", () => {
-    expect(decideUploadSlot({ meeting: consented, member: sam.id, meetingsInADayCountingThisOne: 1, now })).toEqual({
-      kind: "refused",
-      reason: "not-recording-member",
-    });
+    expect(slotDecisionFor({ member: sam.id })).toEqual({ kind: "refused", reason: "not-recording-member" });
   });
 
   it("refuses a slot once the Household has started more than five Meetings in a day", () => {
-    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsInADayCountingThisOne: 5, now })).toMatchObject({
-      kind: "issue",
-    });
-    expect(decideUploadSlot({ meeting: consented, member: alex.id, meetingsInADayCountingThisOne: 6, now })).toEqual({
+    expect(slotDecisionFor({ meetingsInADayCountingThisOne: 5 })).toMatchObject({ kind: "issue" });
+    expect(slotDecisionFor({ meetingsInADayCountingThisOne: 6 })).toEqual({
       kind: "refused",
       reason: "too-many-meetings-today",
     });
   });
 
   it("refuses a slot for a Meeting that's already uploaded", () => {
-    expect(decideUploadSlot({ meeting: { ...consented, status: "uploaded" }, member: alex.id, meetingsInADayCountingThisOne: 1, now })).toEqual({
+    expect(slotDecisionFor({ meeting: { ...consented, status: "uploaded" } })).toEqual({
       kind: "refused",
       reason: "meeting-not-in-progress",
     });
