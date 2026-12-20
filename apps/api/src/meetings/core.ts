@@ -19,7 +19,6 @@ import {
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
-import type { MeetingsPageQuery } from "./ports";
 
 export type ConsentingMember = {
   readonly id: MemberId;
@@ -201,6 +200,12 @@ export const toMeetingView = (meeting: Meeting): MeetingView => ({
   consent: meeting.consent ? toConsentView(meeting.consent) : null,
   failureReason: meeting.failureReason ?? null,
 });
+
+export type MeetingsPageQuery = {
+  readonly statuses: readonly MeetingStatus[];
+  readonly before?: Date;
+  readonly limit: number;
+};
 
 const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter((status) => status !== "in-progress");
 

@@ -1,11 +1,5 @@
-import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
-import type { Consent, Meeting, ProcessingEnd } from "./core";
-
-export type MeetingsPageQuery = {
-  readonly statuses: readonly MeetingStatus[];
-  readonly before?: Date;
-  readonly limit: number;
-};
+import type { HouseholdId, MeetingId, Result } from "@kin/shared";
+import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
