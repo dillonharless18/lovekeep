@@ -193,7 +193,7 @@ export const translations = {
       consentNeeded: "Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day. Try again tomorrow.",
-      noEntitlement: "You've had your free meeting. Recording more meetings needs a subscription.",
+      noEntitlement: "Kin needs a subscription to take new meetings. Your first meeting was free.",
       microphoneDenied: "Kin can't use the microphone. Allow it in Settings › Kin, then try again.",
       cantRecord: "This phone couldn't record. Please try again.",
       retryUpload: "Try the upload again",

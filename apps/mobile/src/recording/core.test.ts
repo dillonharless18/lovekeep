@@ -139,8 +139,12 @@ describe("recordingStartAfterSlot", () => {
 });
 
 describe("discardsRecording", () => {
-  it("keeps the recording on the phone only while its upload can be tried again", () => {
+  it("keeps the recording on the phone while its upload can be tried again", () => {
     expect(discardsRecording({ kind: "unreachable" })).toBe(false);
+  });
+
+  it("keeps the recording on the phone when the Household has no Entitlement, so it can go up once subscribed", () => {
+    expect(discardsRecording({ kind: "no-entitlement" })).toBe(false);
   });
 
   it.each([
@@ -150,7 +154,6 @@ describe("discardsRecording", () => {
     { kind: "too-large" },
     { kind: "consent-needed" },
     { kind: "too-many-meetings-today" },
-    { kind: "no-entitlement" },
     { kind: "meeting-not-found" },
     { kind: "session-ended" },
   ] as const)("removes it from the phone after $kind", (outcome) => {

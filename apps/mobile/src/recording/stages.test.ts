@@ -72,10 +72,15 @@ describe("stageAfterRecorderStarted", () => {
 });
 
 describe("stageAfterUpload", () => {
-  it("holds the recording only while its upload can be tried again", () => {
+  it("holds the recording only while its upload can be tried again, or go up once subscribed", () => {
     expect(stageAfterUpload({ kind: "unreachable" }, recording)).toEqual({
       kind: "finished",
       end: { kind: "unreachable" },
+      held: recording,
+    });
+    expect(stageAfterUpload({ kind: "no-entitlement" }, recording)).toEqual({
+      kind: "finished",
+      end: { kind: "no-entitlement" },
       held: recording,
     });
     expect(stageAfterUpload({ kind: "uploaded", meeting: uploaded }, recording)).toEqual({
