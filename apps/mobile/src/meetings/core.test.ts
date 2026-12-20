@@ -12,6 +12,7 @@ const meeting: MeetingView = {
   status: "summarized",
   startedAt: "2026-11-30T00:30:00.000Z",
   consent: null,
+  failureReason: null,
 };
 
 describe("pastMeetingsAfterLoading", () => {

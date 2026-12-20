@@ -628,6 +628,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         status: "uploaded",
         startedAt: startedAt.toISOString(),
         consent: null,
+        failureReason: null,
       };
       meetingsByIdentityToken.set(identityToken, [...meetingsOf(identityToken), meeting]);
     },
