@@ -1589,6 +1589,29 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
   });
 
+  it("tells home once the Meeting's summary is ready, and opens it", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    await screen.findByText("Your meeting is uploaded.");
+    const listed = await api.listPastMeetings(sessionToken);
+    const meetingId = listed.ok ? listed.value.meetings[0]?.id : undefined;
+    if (!meetingId) throw new Error("The uploaded Meeting isn't listed");
+    const nothingSaid = { transcript: { segments: [] }, decisions: [], actionItems: [], memories: [] };
+    api.summarizeMeeting("alex-apple-token", meetingId, nothingSaid);
+
+    await fireEvent.press(screen.getByRole("button", { name: HOME_TILES.pastMeetings }));
+    await act(() => router.back());
+
+    expect(await screen.findByText("Your meeting's summary is ready.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Read the summary" }));
+    expect(await screen.findByRole("header", { name: "What you talked about" })).toBeOnTheScreen();
+  });
+
   it("tells a sixth Meeting in a day on home, before Consent or anything is recorded", async () => {
     const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
     for (let held = 0; held < MAX_MEETINGS_PER_DAY; held += 1) {

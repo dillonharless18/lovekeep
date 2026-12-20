@@ -44,8 +44,8 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started", meetingId: meeting.id });
   });
 
-  it.each(["uploaded", "processing", "summarized", "failed"] as const)("says the Meeting is uploaded once it's %s", (status) => {
-    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "uploaded" });
+  it.each(["uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as recorded once it's %s", (status) => {
+    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "recorded", meetingId: meeting.id, status });
   });
 
   it("says a sixth Meeting in a day can't start", () => {
@@ -63,7 +63,11 @@ describe("afterMeetingStarted", () => {
 
 describe("afterMeetingLoaded", () => {
   it("shows the Meeting as it is now", () => {
-    expect(afterMeetingLoaded(ok({ ...meeting, status: "uploaded" }))).toEqual({ kind: "uploaded" });
+    expect(afterMeetingLoaded(ok({ ...meeting, status: "summarized" }))).toEqual({
+      kind: "recorded",
+      meetingId: meeting.id,
+      status: "summarized",
+    });
   });
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
@@ -72,10 +76,14 @@ describe("afterMeetingLoaded", () => {
 });
 
 describe("meetingIdShown", () => {
-  it("names the Meeting home shows while it can still change, and none once it's uploaded or nothing is shown", () => {
+  it.each(["uploaded", "processing", "failed"] as const)("names a recorded Meeting while it's %s, as it can still change", (status) => {
+    expect(meetingIdShown({ kind: "recorded", meetingId: meeting.id, status })).toBe(meeting.id);
+  });
+
+  it("names the Meeting home shows until it's summarized, and none when nothing is shown", () => {
     expect(meetingIdShown({ kind: "needs-consent", meetingId: meeting.id })).toBe(meeting.id);
     expect(meetingIdShown({ kind: "started", meetingId: meeting.id })).toBe(meeting.id);
-    expect(meetingIdShown({ kind: "uploaded" })).toBeUndefined();
+    expect(meetingIdShown({ kind: "recorded", meetingId: meeting.id, status: "summarized" })).toBeUndefined();
     expect(meetingIdShown(undefined)).toBeUndefined();
   });
 });

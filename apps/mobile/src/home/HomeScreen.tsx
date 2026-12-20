@@ -27,6 +27,7 @@ import { useNextMeeting } from "./useNextMeeting";
 const open = (href: Href) => router.push(href);
 const consentFor = (meetingId: MeetingId): Href => ({ pathname: "/consent", params: { meeting: meetingId } });
 const recorderFor = (meetingId: MeetingId): Href => ({ pathname: "/record", params: { meeting: meetingId } });
+const summaryOf = (meetingId: MeetingId): Href => ({ pathname: "/summary", params: { meeting: meetingId } });
 
 const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) => {
   const { t } = useTranslation();
@@ -38,8 +39,22 @@ const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) =>
           <Button variant="secondary" label={t("home.record")} onPress={() => open(recorderFor(start.meetingId))} />
         </>
       );
-    case "uploaded":
-      return <Notice message={t("home.meetingUploaded")} />;
+    case "recorded":
+      return (
+        <>
+          <Notice
+            tone={start.status === "failed" ? "error" : undefined}
+            message={t(`home.meetingRecorded.${start.status}`)}
+          />
+          {start.status === "summarized" && (
+            <Button
+              variant="secondary"
+              label={t("home.readSummary")}
+              onPress={() => open(summaryOf(start.meetingId))}
+            />
+          )}
+        </>
+      );
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
     case "needs-consent":

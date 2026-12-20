@@ -9,13 +9,14 @@ import {
   type Language,
   type MeetingErrors,
   type MeetingId,
+  type MeetingStatus,
   type MeetingView,
   type MemberId,
   type Result,
   type TimeZone,
 } from "@kin/shared";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
-import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
+import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
 import { memberColourOf } from "../ui/core";
@@ -25,17 +26,21 @@ export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
-  | { readonly kind: "uploaded" }
+  | { readonly kind: "recorded"; readonly meetingId: MeetingId; readonly status: RecordedStatus }
   | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "unreachable" };
 
+export type RecordedStatus = Exclude<MeetingStatus, "in-progress">;
+
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isUploadedOrLater(meeting.status)) return { kind: "uploaded" };
+  if (meeting.status !== "in-progress") return { kind: "recorded", meetingId: meeting.id, status: meeting.status };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
-export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined =>
-  shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined => {
+  if (shown?.kind === "recorded") return shown.status === "summarized" ? undefined : shown.meetingId;
+  return shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+};
 
 export const afterMeetingLoaded = (result: Result<MeetingView, GetMeetingError>): MeetingStartShown | undefined =>
   result.ok ? meetingShown(result.value) : undefined;
