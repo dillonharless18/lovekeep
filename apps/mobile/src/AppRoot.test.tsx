@@ -1200,7 +1200,7 @@ describe("recording a Meeting", () => {
     await screen.findByText("Consent recorded. Recording happens on Alex's phone.");
   };
 
-  const idNumberedForTaps = "4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f70";
+  const anotherMeetingId = MeetingId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f70");
 
   const recordingSetUp = async () => {
     const device = await signedInDevice({ withHousehold: true });
@@ -1601,7 +1601,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
     await screen.findByRole("button", { name: "Stop and upload" });
 
-    await act(() => taps.tap({ opens: { kind: "summary", meetingId: MeetingId.parse(idNumberedForTaps) } }));
+    await act(() => taps.tap({ opens: { kind: "summary", meetingId: anotherMeetingId } }));
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
 
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
