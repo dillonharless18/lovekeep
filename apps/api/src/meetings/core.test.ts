@@ -8,6 +8,9 @@ import {
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
+  decideProcessingReclaim,
+  PROCESSING_LEASE_MS,
+  UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS,
   retried,
   pastMeetingsPage,
   pastMeetingsQuery,
@@ -343,6 +346,37 @@ describe("pastMeetingsPage", () => {
 
   it("shows an empty page when there are none", () => {
     expect(pastMeetingsPage([])).toEqual({ meetings: [], nextBefore: null });
+  });
+});
+
+describe("decideProcessingReclaim", () => {
+  const job = processMeetingJob(meeting.householdId, meeting.id);
+  const startedAt = new Date(now.getTime() - UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS);
+  const uploadedLongAgo: Meeting = { ...consented, status: "uploaded", startedAt };
+
+  it("re-enqueues a Meeting uploaded long enough ago that its job must be lost", () => {
+    expect(decideProcessingReclaim([uploadedLongAgo], now)).toEqual([job]);
+  });
+
+  it("leaves a Meeting uploaded more recently to the job its confirm enqueued", () => {
+    const recently = new Date(startedAt.getTime() + 1);
+
+    expect(decideProcessingReclaim([{ ...uploadedLongAgo, startedAt: recently }], now)).toEqual([]);
+  });
+
+  it("re-enqueues a Meeting processing past its lease, and leaves one within it", () => {
+    const processing = (processingLeaseUntil: Date): Meeting => ({ ...consented, status: "processing", processingLeaseUntil });
+
+    expect(decideProcessingReclaim([processing(now)], now)).toEqual([job]);
+    expect(decideProcessingReclaim([processing(new Date(now.getTime() + PROCESSING_LEASE_MS))], now)).toEqual([]);
+  });
+
+  it("re-enqueues a Meeting left processing with no lease", () => {
+    expect(decideProcessingReclaim([{ ...consented, status: "processing" }], now)).toEqual([job]);
+  });
+
+  it.each(["in-progress", "summarized", "failed"] as const)("leaves a Meeting %s", (status) => {
+    expect(decideProcessingReclaim([{ ...uploadedLongAgo, status }], now)).toEqual([]);
   });
 });
 

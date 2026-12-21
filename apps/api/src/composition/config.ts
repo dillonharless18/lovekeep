@@ -276,3 +276,17 @@ export const readStoredAudioFunctionConfig = (env: Env): StoredAudioFunctionConf
     audioStorage: audioStorageFrom(env, production),
   };
 };
+
+export type ProcessingReclaimFunctionConfig = {
+  readonly databaseUrl: string;
+  readonly workQueue: StorageQueueWorkQueueConfig;
+};
+
+export const readProcessingReclaimFunctionConfig = (env: Env): ProcessingReclaimFunctionConfig => {
+  assertFunctionsEnvironment(env);
+  const production = env.NODE_ENV === "production";
+  return {
+    databaseUrl: required(env, "DATABASE_URL"),
+    workQueue: workQueueFrom(env, production),
+  };
+};

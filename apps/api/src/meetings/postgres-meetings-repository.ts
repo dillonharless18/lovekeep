@@ -1,7 +1,7 @@
 import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import { toConsentView, type Consent, type Meeting } from "./core";
+import { toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const UNIQUE_VIOLATION = "23505";
@@ -171,6 +171,25 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-failed");
   },
+
+  stalledProcessing: async (now, limit) =>
+    (
+      await db
+        .selectFrom("meetings")
+        .selectAll()
+        .where((eb) =>
+          eb.or([
+            eb.and([eb("status", "=", "uploaded"), eb("started_at", "<=", unclaimedUploadCutoff(now))]),
+            eb.and([
+              eb("status", "=", "processing"),
+              eb.or([eb("processing_lease_until", "is", null), eb("processing_lease_until", "<=", now)]),
+            ]),
+          ]),
+        )
+        .orderBy("started_at")
+        .limit(limit)
+        .execute()
+    ).map(toMeeting),
 
   countStartedSince: async (householdId, since) => {
     const { count } = await db

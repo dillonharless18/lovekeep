@@ -138,6 +138,8 @@ export const isProcessing = (meeting: Meeting) => meeting.status === "processing
 
 export const isSummarized = (meeting: Meeting) => meeting.status === "summarized";
 
+export const processingUnfinished = (meeting: Meeting) => awaitsProcessing(meeting) || isProcessing(meeting);
+
 export const PROCESSING_LEASE_MS = 60 * 60_000;
 
 export type ProcessingLease = { readonly now: Date; readonly until: Date };
@@ -161,13 +163,33 @@ export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting =
   return end.status === "failed" ? { ...rest, status: "failed", failureReason: end.reason } : { ...rest, status: end.status };
 };
 
-const jobsAfterUpload = (meeting: Meeting): readonly Job[] =>
-  awaitsProcessing(meeting) ? [{ kind: "process-meeting", householdId: meeting.householdId, meetingId: meeting.id }] : [];
+const processingJobFor = (meeting: Meeting): Job => ({
+  kind: "process-meeting",
+  householdId: meeting.householdId,
+  meetingId: meeting.id,
+});
+
+const jobsAfterUpload = (meeting: Meeting): readonly Job[] => (awaitsProcessing(meeting) ? [processingJobFor(meeting)] : []);
 
 export const retried = (meeting: Meeting): Meeting => {
   const { failureReason: _failedFor, ...rest } = meeting;
   return { ...rest, status: "uploaded" };
 };
+
+export const UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS = 4 * 60 * 60_000;
+
+export const unclaimedUploadCutoff = (now: Date) => new Date(now.getTime() - UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS);
+
+const uploadUnclaimedTooLong = (meeting: Meeting, now: Date) =>
+  awaitsProcessing(meeting) && meeting.startedAt <= unclaimedUploadCutoff(now);
+
+const stalledInProcessing = (meeting: Meeting, now: Date) => isProcessing(meeting) && leaseHasRunOut(meeting, now);
+
+export const processingStalled = (meeting: Meeting, now: Date) =>
+  uploadUnclaimedTooLong(meeting, now) || stalledInProcessing(meeting, now);
+
+export const decideProcessingReclaim = (meetings: readonly Meeting[], now: Date): readonly Job[] =>
+  meetings.filter((meeting) => processingStalled(meeting, now)).map(processingJobFor);
 
 export type ProcessingRetry =
   | { readonly kind: "retry"; readonly retried: Meeting; readonly jobsToEnqueue: readonly Job[] }
@@ -175,7 +197,7 @@ export type ProcessingRetry =
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["retryProcessing"], MeetingLookupError> };
 
 export const decideRetry = (meeting: Meeting): ProcessingRetry => {
-  if (awaitsProcessing(meeting) || isProcessing(meeting)) return { kind: "answer-as-is" };
+  if (processingUnfinished(meeting)) return { kind: "answer-as-is" };
   if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
   if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
   const uploaded = retried(meeting);
