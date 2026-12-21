@@ -7,11 +7,14 @@ export const makeFakeTranscriber = (
 ) => {
   let transcripts: ReadonlyMap<Language, Transcript> = new Map();
   let failing = false;
+  let unintelligible: readonly string[] = [];
+  const bytesOf = (audio: Uint8Array) => Buffer.from(audio).toString("hex");
 
   const transcriber: Transcriber = {
     transcribe: async ({ audio, language }) => {
       const transcript = transcripts.get(language);
-      if (failing || !transcript || !(await readAudio(audio))) return err("transcription-failed");
+      const read = await readAudio(audio);
+      if (failing || !transcript || !read || unintelligible.includes(bytesOf(read))) return err("transcription-failed");
       return ok(transcript);
     },
   };
@@ -26,6 +29,9 @@ export const makeFakeTranscriber = (
     },
     recovers: () => {
       failing = false;
+    },
+    cantMakeOut: (audio: Uint8Array) => {
+      unintelligible = [...unintelligible, bytesOf(audio)];
     },
   };
 };

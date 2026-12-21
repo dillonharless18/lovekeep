@@ -19,6 +19,7 @@ describeKinApi("in-memory fake", async () => {
         actionItems: [],
         memories: [],
       }),
+    failProcessing: async (meetingId, reason) => api.failMeeting("alex-apple-token", meetingId, reason),
     holdPastMeetings: async (count) => {
       for (let held = 0; held < count; held += 1) {
         api.holdPastMeeting("alex-apple-token", new Date(Date.UTC(2026, 9, 1 + held, 17)));

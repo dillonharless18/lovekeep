@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS, DeviceToken, type UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, type UploadSlotView } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -53,7 +53,14 @@ describeKinApi(
   "HTTP adapter against the API on fakes",
   async () => {
     const { url, stop } = await startApi();
-    return { api: makeHttpKinApi(url), now: () => new Date(), identityTokens: DEV_IDENTITY_TOKENS, stop, uploadThrough };
+    return {
+      api: makeHttpKinApi(url),
+      now: () => new Date(),
+      identityTokens: DEV_IDENTITY_TOKENS,
+      stop,
+      uploadThrough,
+      untranscribableAudio: DEV_UNTRANSCRIBABLE_AUDIO,
+    };
   },
   { requestsPerMinute: 120 },
 );

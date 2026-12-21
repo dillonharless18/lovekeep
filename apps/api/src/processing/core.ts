@@ -1,4 +1,5 @@
 import {
+  keepsAudioAfter,
   MAX_AUDIO_BYTES,
   type ActionItemId,
   type ActionItemOwner,
@@ -17,7 +18,6 @@ import { isMemberOf, type Household } from "../households/core";
 import {
   attemptsExhausted,
   isSummarized,
-  keepsAudioAfter,
   mayClaimForProcessing,
   processingLease,
   type Meeting,

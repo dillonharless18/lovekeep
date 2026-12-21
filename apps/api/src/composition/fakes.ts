@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
@@ -81,6 +81,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const transcriber = makeFakeTranscriber(audioStore.readThrough);
   transcriber.answers("en", sampleTranscript);
+  transcriber.cantMakeOut(DEV_UNTRANSCRIBABLE_AUDIO);
   const meetingAnalyzer = makeFakeMeetingAnalyzer();
   meetingAnalyzer.answers("en", sampleAnalysis);
   const processing = makeProcessing({

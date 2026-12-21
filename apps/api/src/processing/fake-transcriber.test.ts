@@ -52,6 +52,22 @@ describe("the fake Transcriber", () => {
     expect(await transcriber.transcribe({ audio: readableSlot, language: "en" })).toEqual({ ok: true, value: transcript });
   });
 
+  it("can't make out audio it was told it can't, while transcribing any other", async () => {
+    const otherSlot: ReadSlot = { ...readableSlot, url: "https://audio.fake.invalid/other" };
+    const transcriber = makeFakeTranscriber((slot) =>
+      slot.url === otherSlot.url ? new Uint8Array([...recording, 0x01]) : recording,
+    );
+    transcriber.answers("en", transcript);
+
+    transcriber.cantMakeOut(new Uint8Array(recording));
+
+    expect(await transcriber.transcribe({ audio: readableSlot, language: "en" })).toEqual({
+      ok: false,
+      error: "transcription-failed",
+    });
+    expect(await transcriber.transcribe({ audio: otherSlot, language: "en" })).toEqual({ ok: true, value: transcript });
+  });
+
   it("reads the audio through a reader that answers later, as a service reading a URL does", async () => {
     const transcriber = makeFakeTranscriber(async (slot) => readsOnlyTheReadableSlot(slot));
     transcriber.answers("en", transcript);

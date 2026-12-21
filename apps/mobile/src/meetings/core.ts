@@ -1,16 +1,19 @@
 import {
   formatDayOf,
   formatWeekdayAndDay,
+  keepsAudioAfter,
   type ActionItemOwner,
   type ActionItemView,
   type HouseholdView,
   type Language,
   type MeetingErrors,
   type MeetingId,
+  type MeetingLookupError,
   type MemberView,
   type MeetingStatus,
   type MeetingView,
   type PastMeetings,
+  type ProcessingFailureReason,
   type RecordedStatus,
   type Result,
   type SummaryLookupError,
@@ -21,6 +24,7 @@ import type { RequestFailure } from "../session/core";
 
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
 export type MeetingReadError = SummaryLookupError | RequestFailure;
+export type RetryProcessingError = MeetingErrors["retryProcessing"] | RequestFailure;
 
 export type PastMeetingsShown = {
   readonly kind: "loaded";
@@ -71,13 +75,24 @@ export type RecordedMeetingShown = {
   readonly key: `meetings.recorded.${RecordedStatus}`;
   readonly flagged: boolean;
   readonly summaryId: MeetingId | undefined;
+  readonly reasonKey: `meetings.failures.${ProcessingFailureReason}` | undefined;
+  readonly offersRetry: boolean;
 };
 
-export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => ({
-  key: `meetings.recorded.${meeting.status}`,
-  flagged: meeting.status === "failed",
-  summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
-});
+const mayRetryAfter = (reason: ProcessingFailureReason | null) =>
+  reason === null || (keepsAudioAfter(reason) && reason !== "too-many-attempts");
+
+export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => {
+  const failed = meeting.status === "failed";
+  const reason = failed ? meeting.failureReason : null;
+  return {
+    key: `meetings.recorded.${meeting.status}`,
+    flagged: failed,
+    summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
+    reasonKey: reason === null ? undefined : `meetings.failures.${reason}`,
+    offersRetry: failed && mayRetryAfter(reason),
+  };
+};
 
 export const summaryOf = (meetingId: MeetingId) => ({ pathname: "/summary", params: { meeting: meetingId } }) as const;
 
@@ -111,3 +126,39 @@ export const ownerShown = (owner: ActionItemOwner | null, household: HouseholdVi
 
 export const dueDay = (item: Pick<ActionItemView, "dueOn">, language: Language): string | undefined =>
   item.dueOn === null ? undefined : formatWeekdayAndDay(item.dueOn, language);
+
+type RetryRefusal = Exclude<MeetingErrors["retryProcessing"], MeetingLookupError | "meeting-not-failed">;
+type PermanentRetryRefusal = Extract<RetryRefusal, "too-many-attempts" | "audio-gone">;
+
+export type RetryOutcome =
+  | { readonly kind: "retried"; readonly meeting: RecordedMeeting }
+  | {
+      readonly kind: "refused";
+      readonly key: `meetings.retryRefusals.${Exclude<RetryRefusal, PermanentRetryRefusal>}` | "common.unreachable";
+    }
+  | { readonly kind: "ended"; readonly key: `meetings.retryRefusals.${PermanentRetryRefusal}` }
+  | { readonly kind: "reload" };
+
+export const retryOutcome = (result: Result<MeetingView, RetryProcessingError>): RetryOutcome | undefined => {
+  if (result.ok) return isRecorded(result.value) ? { kind: "retried", meeting: result.value } : { kind: "reload" };
+  switch (result.error) {
+    case "no-entitlement":
+      return { kind: "refused", key: `meetings.retryRefusals.${result.error}` };
+    case "too-many-attempts":
+    case "audio-gone":
+      return { kind: "ended", key: `meetings.retryRefusals.${result.error}` };
+    case "unreachable":
+      return { kind: "refused", key: "common.unreachable" };
+    case "meeting-not-failed":
+    case "meeting-not-found":
+      return { kind: "reload" };
+    case "signed-out":
+    case "household-not-set-up":
+      return undefined;
+  }
+};
+
+export const pastMeetingsWithRetried = (shown: PastMeetingsShown, retried: RecordedMeeting): PastMeetingsShown => ({
+  ...shown,
+  meetings: shown.meetings.map((meeting) => (meeting.id === retried.id ? retried : meeting)),
+});

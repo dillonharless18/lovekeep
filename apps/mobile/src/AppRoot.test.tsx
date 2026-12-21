@@ -9,14 +9,17 @@ import {
   HouseholdExport,
   MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
+  MAX_PROCESSING_ATTEMPTS,
   ok,
   type IdentityProvider,
+  type ProcessingFailureReason,
 } from "@kin/shared";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import * as ReactNative from "react-native";
 import { makeFakeKinApi } from "./api/fake-kin-api";
+import type { KinApi } from "./api/ports";
 import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
 import RecordRoute from "./app/record";
@@ -1631,6 +1634,31 @@ describe("recording a Meeting", () => {
     expect(await screen.findByRole("header", { name: "What you talked about" })).toBeOnTheScreen();
   });
 
+  it("tells home why the Meeting failed, pointing to past Meetings", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    await screen.findByText("Your meeting is uploaded.");
+    const listed = await api.listPastMeetings(sessionToken);
+    const meetingId = listed.ok ? listed.value.meetings[0]?.id : undefined;
+    if (!meetingId) throw new Error("The uploaded Meeting isn't listed");
+    api.failMeeting("alex-apple-token", meetingId, "analysis-failed");
+
+    await fireEvent.press(screen.getByRole("button", { name: HOME_TILES.pastMeetings }));
+    await act(() => router.back());
+
+    expect(
+      await screen.findByText("Kin couldn't write your meeting's summary. You'll find the meeting in Past meetings."),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText("Kin couldn't write up what you said. The recording is kept, so you can try again."),
+    ).toBeOnTheScreen();
+  });
+
   it("tells a sixth Meeting in a day on home, before Consent or anything is recorded", async () => {
     const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
     for (let held = 0; held < MAX_MEETINGS_PER_DAY; held += 1) {
@@ -2547,6 +2575,110 @@ describe("past Meetings", () => {
     expect(screen.getByText("Wednesday, October 21, 2026")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Show earlier meetings" })).not.toBeOnTheScreen();
     expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+  });
+
+  const deviceWithFailedMeeting = async (reason: ProcessingFailureReason) => {
+    const device = await signedInDevice({ withHousehold: true, now: () => new Date("2026-11-01T23:30:00.000Z") });
+    const started = await device.api.startMeeting(device.sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    device.api.uploadMeeting("alex-apple-token", started.value.id);
+    device.api.failMeeting("alex-apple-token", started.value.id, reason);
+    return { ...device, meetingId: started.value.id };
+  };
+  const tryAgainFailedMeeting = { name: "Try again Sunday, November 1, 2026" };
+
+  it("says why a Meeting failed, and takes it back for processing when a Member tries again", async () => {
+    const { api, sessionStore } = await deviceWithFailedMeeting("transcription-failed");
+    await renderApp({ api, sessionStore });
+
+    await openPastMeetings();
+    expect(await screen.findByText("Kin couldn't write the summary")).toBeOnTheScreen();
+    expect(screen.getByText("Kin couldn't make out the recording. It's kept, so you can try again.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", tryAgainFailedMeeting));
+
+    expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
+  });
+
+  it("keeps each Meeting retried when Members try two again at once", async () => {
+    let now = new Date("2026-11-01T23:30:00.000Z");
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true, now: () => now });
+    for (const day of ["2026-11-01T23:30:00.000Z", "2026-11-08T23:30:00.000Z"]) {
+      now = new Date(day);
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      api.uploadMeeting("alex-apple-token", started.value.id);
+      api.failMeeting("alex-apple-token", started.value.id, "transcription-failed");
+    }
+    let answerTheFirstRetry = () => {};
+    const firstRetryAnswered = new Promise<void>((answer) => {
+      answerTheFirstRetry = answer;
+    });
+    let retries = 0;
+    const firstRetryHeldBack: KinApi = {
+      ...api,
+      retryProcessing: async (token, meetingId) => {
+        retries += 1;
+        if (retries === 1) await firstRetryAnswered;
+        return api.retryProcessing(token, meetingId);
+      },
+    };
+    await renderApp({ api: firstRetryHeldBack, sessionStore });
+    await openPastMeetings();
+    const first = await screen.findByRole("button", { name: "Try again Sunday, November 1, 2026" });
+    const second = screen.getByRole("button", { name: "Try again Sunday, November 8, 2026" });
+
+    await act(async () => {
+      const firstPress = fireEvent.press(first);
+      await fireEvent.press(second);
+      answerTheFirstRetry();
+      await firstPress;
+    });
+
+    expect(screen.getAllByText("Uploaded")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Try again/ })).not.toBeOnTheScreen();
+  });
+
+
+  it("stops offering Try again once Kin has tried the Meeting as many times as it may", async () => {
+    const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
+    for (let failed = 1; failed < MAX_PROCESSING_ATTEMPTS; failed += 1) {
+      api.failMeeting("alex-apple-token", meetingId, "transcription-failed");
+    }
+    await renderApp({ api, sessionStore });
+    await openPastMeetings();
+
+    await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
+
+    expect(
+      await screen.findByText("Kin has tried this one as many times as it can. This doesn't count against your next meeting."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
+  });
+
+  it("says when Kin can't be reached to try again, keeping Try again in place", async () => {
+    const { api, sessionStore } = await deviceWithFailedMeeting("transcription-unavailable");
+    await renderApp({ api, sessionStore });
+    await openPastMeetings();
+    api.setUnreachable(new Set(["retryProcessing"]));
+
+    await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", tryAgainFailedMeeting)).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["audio-missing", "The recording didn't reach Kin, so there's nothing to try again."],
+    ["too-many-attempts", "Kin tried several times and couldn't finish this one. This doesn't count against your next meeting."],
+  ] as const)("says why a Meeting failed as %s, offering no Try again", async (reason, why) => {
+    const { api, sessionStore } = await deviceWithFailedMeeting(reason);
+    await renderApp({ api, sessionStore });
+
+    await openPastMeetings();
+
+    expect(await screen.findByText(why)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
   it("offers a retry when they can't be loaded, then lists them once Kin answers", async () => {
