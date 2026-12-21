@@ -17,9 +17,11 @@ let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
 let prepareFailure: Error | undefined;
 let pausedBySystem = false;
+let pausedByApp = false;
 let metering: number | undefined;
 let meteringEnabled = false;
 let statusFailure: Error | undefined;
+let audioModeHeld: Promise<void> | undefined;
 
 const CACHE = "file:///cache/";
 const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
@@ -96,12 +98,19 @@ const recorder = {
   record: () => {
     recorder.isRecording = true;
     pausedBySystem = false;
+    pausedByApp = false;
+  },
+  pause: () => {
+    pausedByApp = recorder.isRecording || pausedBySystem;
+    pausedBySystem = false;
+    recorder.isRecording = false;
   },
   stop: async () => {
     if (stopFailure) throw stopFailure;
-    if (!recorder.isRecording && !pausedBySystem) return;
+    if (!recorder.isRecording && !pausedBySystem && !pausedByApp) return;
     recorder.isRecording = false;
     pausedBySystem = false;
+    pausedByApp = false;
     recordingsMade += 1;
     recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
     sizesByUri.set(recorder.uri, nextRecordingBytes);
@@ -121,6 +130,7 @@ export const audio = {
     readonly allowsRecording?: boolean;
     readonly allowsBackgroundRecording?: boolean;
   }) => {
+    await audioModeHeld;
     recordingMode = mode.allowsRecording ?? recordingMode;
     backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;
   },
@@ -142,12 +152,22 @@ export const standIn = {
     recorder.uri = URI_BEFORE_RECORDING;
     recorder.isRecording = false;
     pausedBySystem = false;
+    pausedByApp = false;
     permissionFailure = undefined;
     stopFailure = undefined;
     prepareFailure = undefined;
     metering = undefined;
     meteringEnabled = false;
     statusFailure = undefined;
+    audioModeHeld = undefined;
+  },
+  holdAudioModeChanges: () => {
+    let release = () => {};
+    audioModeHeld = new Promise<void>((released) => (release = released));
+    return () => {
+      audioModeHeld = undefined;
+      release();
+    };
   },
   pauseForSystem: () => {
     pausedBySystem = recorder.isRecording;

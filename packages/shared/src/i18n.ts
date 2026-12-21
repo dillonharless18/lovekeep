@@ -202,7 +202,9 @@ export const translations = {
       elapsed: "Recording for {{time}}",
       pausedAt: "Paused at {{time}}",
       pausedByPhone:
-        "Your phone paused the recording while it uses the microphone, for a call or an alarm. Kin may carry on by itself once it's done. Stop keeps what's recorded so far.",
+        "Your phone paused the recording while it uses the microphone, for a call or an alarm. Kin may carry on by itself once it's done. If it doesn't, tap Resume.",
+      pause: "Pause",
+      resume: "Resume",
       stop: "Stop and upload",
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Kin has your recording.",

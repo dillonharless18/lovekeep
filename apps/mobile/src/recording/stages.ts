@@ -17,7 +17,7 @@ export type RecorderNotice = UploadEndMessage | "record.microphoneDenied" | "rec
 
 export type Capture =
   | { readonly kind: "running"; readonly recordedMs: number; readonly since: Date }
-  | { readonly kind: "paused"; readonly recordedMs: number; readonly by: "system" };
+  | { readonly kind: "paused"; readonly recordedMs: number; readonly by: "member" | "system" };
 
 export const recordedMsAt = (capture: Capture, now: Date): number =>
   capture.kind === "running" ? capture.recordedMs + now.getTime() - capture.since.getTime() : capture.recordedMs;
@@ -69,17 +69,26 @@ export const stageAfterRecorderStarted = (started: Result<void, RecorderFailure>
     ? { kind: "recording", capture: { kind: "running", recordedMs: 0, since: now } }
     : stageAfterRecorderFailed(started.error);
 
+const runningFrom = (capture: Capture, now: Date): Capture => ({
+  kind: "running",
+  recordedMs: recordedMsAt(capture, now),
+  since: now,
+});
+
 const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Capture => {
   if (capture.kind === "running" && !capturing) return { kind: "paused", recordedMs: recordedMsAt(capture, now), by: "system" };
-  if (capture.kind === "paused" && capturing) return { kind: "running", recordedMs: capture.recordedMs, since: now };
+  if (capture.kind === "paused" && capture.by === "system" && capturing) return runningFrom(capture, now);
   return capture;
 };
 
-const stageAfterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage => {
-  if (stage.kind !== "recording" || capturing === undefined) return stage;
-  const capture = captureAfterCheck(stage.capture, capturing, now);
+const withCapture = (stage: RecorderStage, next: (capture: Capture) => Capture): RecorderStage => {
+  if (stage.kind !== "recording") return stage;
+  const capture = next(stage.capture);
   return capture === stage.capture ? stage : { kind: "recording", capture };
 };
+
+const stageAfterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage =>
+  capturing === undefined ? stage : withCapture(stage, (capture) => captureAfterCheck(capture, capturing, now));
 
 const LONGEST_MEETING_MS = LONGEST_MEETING_SECONDS * 1000;
 
@@ -93,6 +102,14 @@ export const afterCaptureChecked = (stage: RecorderStage, capturing: boolean | u
     ? { kind: "stop-and-upload", capture: next.capture }
     : { kind: "show", stage: next };
 };
+
+export const stageAfterPaused = (stage: RecorderStage, paused: Result<void, "unavailable">, now: Date): RecorderStage =>
+  paused.ok
+    ? withCapture(stage, (capture) => ({ kind: "paused", recordedMs: recordedMsAt(capture, now), by: "member" }))
+    : stage;
+
+export const stageAfterResumed = (stage: RecorderStage, resumed: Result<void, "unavailable">, now: Date): RecorderStage =>
+  resumed.ok ? withCapture(stage, (capture) => (capture.kind === "paused" ? runningFrom(capture, now) : capture)) : stage;
 
 export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): RecorderStage | undefined => {
   if (outcome.kind === "session-ended") return undefined;
