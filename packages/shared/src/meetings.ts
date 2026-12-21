@@ -13,6 +13,7 @@ export type ConsentView = z.infer<typeof ConsentView>;
 
 export const MeetingStatus = z.enum(["in-progress", "uploaded", "processing", "summarized", "failed"]);
 export type MeetingStatus = z.infer<typeof MeetingStatus>;
+export type RecordedStatus = Exclude<MeetingStatus, "in-progress">;
 
 export const ProcessingFailureReason = z.enum([
   "audio-missing",

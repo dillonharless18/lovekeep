@@ -1,14 +1,9 @@
-import { MeetingId, type Transcript } from "@kin/shared";
-import { useLocalSearchParams } from "expo-router";
-import { useCallback } from "react";
+import type { MeetingId, Transcript } from "@kin/shared";
 import { useTranslation } from "react-i18next";
-import { useLoadedScreen } from "../loading/useLoadedScreen";
-import { useSession } from "../session/SessionProvider";
+import type { KinApi } from "../api/ports";
 import { Stack } from "../ui/Rows";
-import { Notice, Screen } from "../ui/Surfaces";
-import { Heading, Text } from "../ui/Text";
-import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { readingAfterLoading } from "./core";
+import { Text } from "../ui/Text";
+import { MeetingReading } from "./MeetingReading";
 
 const TranscriptSegments = ({ transcript }: { readonly transcript: Transcript }) => {
   const { t } = useTranslation();
@@ -21,36 +16,14 @@ const TranscriptSegments = ({ transcript }: { readonly transcript: Transcript })
   ));
 };
 
-const transcriptAfterLoading = readingAfterLoading<Transcript>;
-
-const LoadedTranscript = ({ meetingId }: { readonly meetingId: MeetingId }) => {
-  const { t } = useTranslation();
-  const { call } = useSession();
-  const fetchTranscript = useCallback(
-    () => call((api, token) => api.getTranscript(token, meetingId)),
-    [call, meetingId],
-  );
-  const { loaded, load } = useLoadedScreen(fetchTranscript, transcriptAfterLoading);
-
-  if (loaded.kind === "loading") return null;
-  return (
-    <Screen>
-      <Heading>{t("transcript.title")}</Heading>
-      {loaded.kind === "unreachable" && <UnreachableNotice onRetry={load} />}
-      {loaded.kind === "unavailable" && <Notice message={t("transcript.unavailable")} />}
-      {loaded.kind === "loaded" && <TranscriptSegments transcript={loaded.value} />}
-    </Screen>
-  );
-};
+const readTranscript = (api: KinApi, sessionToken: string, meetingId: MeetingId) =>
+  api.getTranscript(sessionToken, meetingId);
 
 export const TranscriptScreen = () => {
   const { t } = useTranslation();
-  const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
-  if (meetingId.success) return <LoadedTranscript meetingId={meetingId.data} />;
   return (
-    <Screen>
-      <Heading>{t("transcript.title")}</Heading>
-      <Notice message={t("transcript.unavailable")} />
-    </Screen>
+    <MeetingReading title={t("transcript.title")} unavailable={t("transcript.unavailable")} read={readTranscript}>
+      {(transcript) => <TranscriptSegments transcript={transcript} />}
+    </MeetingReading>
   );
 };

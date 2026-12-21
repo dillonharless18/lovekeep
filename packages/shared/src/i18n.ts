@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LeadTimeDays } from "./important-dates";
-import type { MeetingStatus } from "./meetings";
+import type { RecordedStatus } from "./meetings";
 
 export const translations = {
   en: {
@@ -74,12 +74,6 @@ export const translations = {
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       record: "Record the meeting",
-      meetingRecorded: {
-        uploaded: "Your meeting is uploaded.",
-        processing: "Kin is writing your meeting's summary.",
-        summarized: "Your meeting's summary is ready.",
-        failed: "Kin couldn't write your meeting's summary. Past meetings shows why.",
-      } satisfies Record<Exclude<MeetingStatus, "in-progress">, string>,
       readSummary: "Read the summary",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day, so this one can't start. Try again tomorrow.",
       toTalkAbout: "To talk about",
@@ -96,13 +90,15 @@ export const translations = {
       title: "Past meetings",
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
-      statuses: {
-        "in-progress": "In progress",
-        uploaded: "Uploaded",
-        processing: "Kin is writing the summary",
-        summarized: "Summary ready",
-        failed: "Kin couldn't write the summary",
-      } satisfies Record<MeetingStatus, string>,
+      recorded: {
+        uploaded: { label: "Uploaded", notice: "Your meeting is uploaded." },
+        processing: { label: "Kin is writing the summary", notice: "Kin is writing your meeting's summary." },
+        summarized: { label: "Summary ready", notice: "Your meeting's summary is ready." },
+        failed: {
+          label: "Kin couldn't write the summary",
+          notice: "Kin couldn't write your meeting's summary. You'll find the meeting in Past meetings.",
+        },
+      } satisfies Record<RecordedStatus, { readonly label: string; readonly notice: string }>,
     },
     summary: {
       title: "What you talked about",
@@ -116,12 +112,12 @@ export const translations = {
       memories: "Worth remembering",
       noMemories: "Nothing new to remember this time.",
       readTranscript: "Read the transcript",
-      unavailable: "This summary isn't ready to read. Past meetings shows where it's up to.",
+      unavailable: "Kin can't show this summary. It may not be written yet, or the meeting may be gone. Past meetings lists every meeting Kin has.",
     },
     transcript: {
       title: "Transcript",
       empty: "Nothing was transcribed from this meeting.",
-      unavailable: "This transcript isn't ready to read. Past meetings shows where it's up to.",
+      unavailable: "Kin can't show this transcript. It may not be ready yet, or the meeting may be gone. Past meetings lists every meeting Kin has.",
     },
     schedule: {
       title: "Meeting schedule",

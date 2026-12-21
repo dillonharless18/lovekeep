@@ -11,14 +11,16 @@ import {
   type MeetingStatus,
   type MeetingView,
   type PastMeetings,
+  type RecordedStatus,
   type Result,
   type SummaryLookupError,
   type TimeZone,
 } from "@kin/shared";
+import { isUploadedOrLater } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
-export type ReadSummaryError = SummaryLookupError | RequestFailure;
+export type MeetingReadError = SummaryLookupError | RequestFailure;
 
 export type PastMeetingsShown = {
   readonly kind: "loaded";
@@ -33,7 +35,7 @@ type PastMeetingsAnswer = Result<PastMeetings, ListPastMeetingsError>;
 
 type SessionFailure = "signed-out" | "household-not-set-up";
 
-export const isLeftToTheSession = (error: ListPastMeetingsError): error is SessionFailure =>
+export const isLeftToTheSession = (error: ListPastMeetingsError | MeetingReadError): error is SessionFailure =>
   error === "signed-out" || error === "household-not-set-up";
 
 export const pastMeetingsAfterLoading = (result: PastMeetingsAnswer): PastMeetingsScreen | undefined => {
@@ -56,39 +58,41 @@ export const pastMeetingsWithEarlier = (
   return isLeftToTheSession(result.error) ? undefined : { ...shown, earlierUnreachable: true };
 };
 
-export type MeetingStatusShown = {
-  readonly key: `meetings.statuses.${MeetingStatus}`;
+export type RecordedMeeting = MeetingView & { readonly status: RecordedStatus };
+
+export const isRecorded = (meeting: MeetingView): meeting is RecordedMeeting => isUploadedOrLater(meeting.status);
+
+export const isSummarized = (status: MeetingStatus) => status === "summarized";
+
+export type RecordedMeetingShown = {
+  readonly key: `meetings.recorded.${RecordedStatus}`;
   readonly flagged: boolean;
+  readonly summaryId: MeetingId | undefined;
 };
 
-export const meetingStatusShown = (status: MeetingStatus): MeetingStatusShown => ({
-  key: `meetings.statuses.${status}`,
-  flagged: status === "failed",
+export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => ({
+  key: `meetings.recorded.${meeting.status}`,
+  flagged: meeting.status === "failed",
+  summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
 });
+
+export const summaryOf = (meetingId: MeetingId) => ({ pathname: "/summary", params: { meeting: meetingId } }) as const;
+
+export const transcriptOf = (meetingId: MeetingId) =>
+  ({ pathname: "/transcript", params: { meeting: meetingId } }) as const;
 
 export const meetingDay = (meeting: Pick<MeetingView, "startedAt">, timeZone: TimeZone, language: Language) =>
   formatDayOf(new Date(meeting.startedAt), timeZone, language);
-
-export const opensSummary = (meeting: MeetingView): MeetingId | undefined =>
-  meeting.status === "summarized" ? meeting.id : undefined;
 
 export type ReadingScreen<T> =
   | { readonly kind: "unreachable" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "loaded"; readonly value: T };
 
-export const readingAfterLoading = <T>(result: Result<T, ReadSummaryError>): ReadingScreen<T> | undefined => {
+export const readingAfterLoading = <T>(result: Result<T, MeetingReadError>): ReadingScreen<T> | undefined => {
   if (result.ok) return { kind: "loaded", value: result.value };
-  switch (result.error) {
-    case "unreachable":
-      return { kind: "unreachable" };
-    case "meeting-not-found":
-    case "not-summarized":
-      return { kind: "unavailable" };
-    case "signed-out":
-    case "household-not-set-up":
-      return undefined;
-  }
+  if (isLeftToTheSession(result.error)) return undefined;
+  return result.error === "unreachable" ? { kind: "unreachable" } : { kind: "unavailable" };
 };
 
 export type OwnerShown =

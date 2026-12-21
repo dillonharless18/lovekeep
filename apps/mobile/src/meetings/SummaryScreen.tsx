@@ -1,20 +1,16 @@
-import { MeetingId, type ActionItemView, type SummaryView } from "@kin/shared";
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback } from "react";
+import type { ActionItemView, MeetingId, SummaryView } from "@kin/shared";
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { useLoadedScreen } from "../loading/useLoadedScreen";
-import { useHousehold, useSession } from "../session/SessionProvider";
+import type { KinApi } from "../api/ports";
+import { useHousehold } from "../session/SessionProvider";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
-import { Fill, Row, Stack } from "../ui/Rows";
-import { Card, Notice, Screen } from "../ui/Surfaces";
+import { Fill, Row } from "../ui/Rows";
+import { Card } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { dueDay, meetingDay, ownerShown, readingAfterLoading } from "./core";
-
-const openTranscript = (meetingId: MeetingId) =>
-  router.push({ pathname: "/transcript", params: { meeting: meetingId } });
+import { dueDay, meetingDay, ownerShown, transcriptOf } from "./core";
+import { MeetingReading } from "./MeetingReading";
 
 const Detail = ({ children }: { readonly children: string }) => (
   <Text variant="small" tone="muted">
@@ -54,10 +50,7 @@ const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
   const { timeZone, language } = useHousehold();
   return (
     <>
-      <Stack gap="sm">
-        <Heading>{t("summary.title")}</Heading>
-        <Text tone="muted">{meetingDay(summary, timeZone, language)}</Text>
-      </Stack>
+      <Text tone="muted">{meetingDay(summary, timeZone, language)}</Text>
       <Card>
         <Heading level="heading">{t("summary.decisions")}</Heading>
         <Lines items={summary.decisions} none={t("summary.noDecisions")} />
@@ -73,51 +66,18 @@ const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
         <Heading level="heading">{t("summary.memories")}</Heading>
         <Lines items={summary.memories} none={t("summary.noMemories")} />
       </Card>
-      <Button variant="secondary" label={t("summary.readTranscript")} onPress={() => openTranscript(summary.meetingId)} />
+      <Button variant="secondary" label={t("summary.readTranscript")} onPress={() => router.push(transcriptOf(summary.meetingId))} />
     </>
   );
 };
 
-const SummaryUnavailable = () => {
-  const { t } = useTranslation();
-  return (
-    <Screen>
-      <Heading>{t("summary.title")}</Heading>
-      <Notice message={t("summary.unavailable")} />
-    </Screen>
-  );
-};
-
-const summaryAfterLoading = readingAfterLoading<SummaryView>;
-
-const LoadedSummary = ({ meetingId }: { readonly meetingId: MeetingId }) => {
-  const { t } = useTranslation();
-  const { call } = useSession();
-  const fetchSummary = useCallback(() => call((api, token) => api.getSummary(token, meetingId)), [call, meetingId]);
-  const { loaded, load } = useLoadedScreen(fetchSummary, summaryAfterLoading);
-
-  switch (loaded.kind) {
-    case "loading":
-      return null;
-    case "unavailable":
-      return <SummaryUnavailable />;
-    case "unreachable":
-      return (
-        <Screen>
-          <Heading>{t("summary.title")}</Heading>
-          <UnreachableNotice onRetry={load} />
-        </Screen>
-      );
-    case "loaded":
-      return (
-        <Screen>
-          <SummarySections summary={loaded.value} />
-        </Screen>
-      );
-  }
-};
+const readSummary = (api: KinApi, sessionToken: string, meetingId: MeetingId) => api.getSummary(sessionToken, meetingId);
 
 export const SummaryScreen = () => {
-  const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
-  return meetingId.success ? <LoadedSummary meetingId={meetingId.data} /> : <SummaryUnavailable />;
+  const { t } = useTranslation();
+  return (
+    <MeetingReading title={t("summary.title")} unavailable={t("summary.unavailable")} read={readSummary}>
+      {(summary) => <SummarySections summary={summary} />}
+    </MeetingReading>
+  );
 };

@@ -1,8 +1,10 @@
 import {
   MAX_AUDIO_BYTES,
   type MeetingErrors,
+  type MeetingStatus,
   type MeetingView,
   type MemberId,
+  type RecordedStatus,
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
@@ -142,7 +144,7 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
   return protocol === "https:" || (build.development && protocol === "http:");
 };
 
-export const isUploadedOrLater = (status: MeetingView["status"]) => status !== "in-progress";
+export const isUploadedOrLater = (status: MeetingStatus): status is RecordedStatus => status !== "in-progress";
 
 export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }

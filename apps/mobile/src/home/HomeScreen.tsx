@@ -23,11 +23,24 @@ import {
   type NextMeetingCard,
 } from "./core";
 import { useNextMeeting } from "./useNextMeeting";
+import { recordedMeetingShown, summaryOf, type RecordedMeeting } from "../meetings/core";
 
 const open = (href: Href) => router.push(href);
 const consentFor = (meetingId: MeetingId): Href => ({ pathname: "/consent", params: { meeting: meetingId } });
 const recorderFor = (meetingId: MeetingId): Href => ({ pathname: "/record", params: { meeting: meetingId } });
-const summaryOf = (meetingId: MeetingId): Href => ({ pathname: "/summary", params: { meeting: meetingId } });
+
+const RecordedMeetingNotice = ({ meeting }: { readonly meeting: RecordedMeeting }) => {
+  const { t } = useTranslation();
+  const { key, flagged, summaryId } = recordedMeetingShown(meeting);
+  return (
+    <>
+      <Notice tone={flagged ? "error" : undefined} message={t(`${key}.notice`)} />
+      {summaryId && (
+        <Button variant="secondary" label={t("home.readSummary")} onPress={() => open(summaryOf(summaryId))} />
+      )}
+    </>
+  );
+};
 
 const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) => {
   const { t } = useTranslation();
@@ -40,21 +53,7 @@ const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) =>
         </>
       );
     case "recorded":
-      return (
-        <>
-          <Notice
-            tone={start.status === "failed" ? "error" : undefined}
-            message={t(`home.meetingRecorded.${start.status}`)}
-          />
-          {start.status === "summarized" && (
-            <Button
-              variant="secondary"
-              label={t("home.readSummary")}
-              onPress={() => open(summaryOf(start.meetingId))}
-            />
-          )}
-        </>
-      );
+      return <RecordedMeetingNotice meeting={start.meeting} />;
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
     case "needs-consent":

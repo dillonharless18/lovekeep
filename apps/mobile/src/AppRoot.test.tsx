@@ -2643,7 +2643,7 @@ describe("a Meeting's Summary", () => {
     expect(screen.queryByRole("button", { name: /Uploaded/ })).not.toBeOnTheScreen();
   });
 
-  it("says a Summary isn't ready when its link names a Meeting Kin hasn't summarized", async () => {
+  it("says it can't show a Summary when its link names a Meeting Kin hasn't summarized", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     const started = await api.startMeeting(sessionToken);
     if (!started.ok) throw new Error(started.error);
@@ -2653,7 +2653,9 @@ describe("a Meeting's Summary", () => {
     await act(() => router.push({ pathname: "/summary", params: { meeting: started.value.id } }));
 
     expect(
-      await screen.findByText("This summary isn't ready to read. Past meetings shows where it's up to."),
+      await screen.findByText(
+        "Kin can't show this summary. It may not be written yet, or the meeting may be gone. Past meetings lists every meeting Kin has.",
+      ),
     ).toBeOnTheScreen();
   });
 });

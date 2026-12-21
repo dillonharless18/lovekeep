@@ -3,15 +3,17 @@ import {
   dueDay,
   isLeftToTheSession,
   meetingDay,
-  meetingStatusShown,
-  opensSummary,
+  isRecorded,
+  recordedMeetingShown,
   ownerShown,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
   readingAfterLoading,
+  type RecordedMeeting,
 } from "./core";
+import { isUploadedOrLater } from "../recording/core";
 
-const meeting: MeetingView = {
+const meeting: RecordedMeeting = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
   status: "summarized",
   startedAt: "2026-11-30T00:30:00.000Z",
@@ -68,13 +70,29 @@ describe("isLeftToTheSession", () => {
   });
 });
 
-describe("meetingStatusShown", () => {
-  it.each(MeetingStatus.options)("words the %s status from the catalog", (status) => {
-    expect(meetingStatusShown(status).key).toBe(`meetings.statuses.${status}`);
+const recordedStatuses = MeetingStatus.options.filter(isUploadedOrLater);
+
+describe("recordedMeetingShown", () => {
+  it.each(recordedStatuses)("words the %s Meeting from the catalog", (status) => {
+    expect(recordedMeetingShown({ ...meeting, status }).key).toBe(`meetings.recorded.${status}`);
   });
 
-  it("flags only a failed Meeting", () => {
-    expect(MeetingStatus.options.filter((status) => meetingStatusShown(status).flagged)).toEqual(["failed"]);
+  it("flags only a failed Meeting, which home shows as an error", () => {
+    expect(recordedStatuses.filter((status) => recordedMeetingShown({ ...meeting, status }).flagged)).toEqual([
+      "failed",
+    ]);
+  });
+
+  it("opens the Summary of a summarized Meeting only", () => {
+    expect(recordedMeetingShown(meeting).summaryId).toBe(meeting.id);
+    expect(recordedMeetingShown({ ...meeting, status: "processing" }).summaryId).toBeUndefined();
+  });
+});
+
+describe("isRecorded", () => {
+  it("counts a Meeting once it's uploaded, and not while it's in progress", () => {
+    expect(isRecorded({ ...meeting, status: "uploaded" })).toBe(true);
+    expect(isRecorded({ ...meeting, status: "in-progress" })).toBe(false);
   });
 });
 
@@ -84,12 +102,6 @@ describe("meetingDay", () => {
   });
 });
 
-describe("opensSummary", () => {
-  it("opens the Summary of a summarized Meeting only", () => {
-    expect(opensSummary(meeting)).toBe(meeting.id);
-    expect(opensSummary({ ...meeting, status: "processing" })).toBeUndefined();
-  });
-});
 
 describe("readingAfterLoading", () => {
   it("shows what Kin gave", () => {

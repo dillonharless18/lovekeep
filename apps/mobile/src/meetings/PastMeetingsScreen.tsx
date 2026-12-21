@@ -1,4 +1,3 @@
-import type { MeetingId, MeetingView } from "@kin/shared";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,25 +10,24 @@ import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   meetingDay,
-  meetingStatusShown,
-  opensSummary,
+  isRecorded,
+  recordedMeetingShown,
+  summaryOf,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
   type PastMeetingsShown,
+  type RecordedMeeting,
 } from "./core";
 
-const openSummary = (meetingId: MeetingId) => router.push({ pathname: "/summary", params: { meeting: meetingId } });
-
-const PastMeetingRow = ({ meeting }: { readonly meeting: MeetingView }) => {
+const PastMeetingRow = ({ meeting }: { readonly meeting: RecordedMeeting }) => {
   const { t } = useTranslation();
   const { timeZone, language } = useHousehold();
-  const status = meetingStatusShown(meeting.status);
-  const summarized = opensSummary(meeting);
+  const { key, flagged, summaryId } = recordedMeetingShown(meeting);
   const row = {
     title: meetingDay(meeting, timeZone, language),
-    status: { text: t(status.key), flagged: status.flagged },
+    status: { text: t(`${key}.label`), flagged },
   };
-  return summarized ? <ListRow {...row} onPress={() => openSummary(summarized)} /> : <ListRow {...row} />;
+  return summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />;
 };
 
 export const PastMeetingsScreen = () => {
@@ -64,7 +62,7 @@ export const PastMeetingsScreen = () => {
       ) : (
         <>
           {loaded.meetings.length === 0 && <Text tone="muted">{t("meetings.empty")}</Text>}
-          {loaded.meetings.map((meeting) => (
+          {loaded.meetings.filter(isRecorded).map((meeting) => (
             <PastMeetingRow key={meeting.id} meeting={meeting} />
           ))}
           {loaded.earlierUnreachable && <Notice tone="error" message={t("common.unreachable")} />}
