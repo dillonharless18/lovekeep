@@ -1,5 +1,5 @@
 import type { HouseholdId, MemberId, ReminderId, Result } from "@kin/shared";
-import type { PushDelivery, PushNotification, Reminder } from "./core";
+import type { PushDelivery, PushNotification, Reminder, StoredReminder } from "./core";
 
 export type RemindersRepository = {
   readonly save: (reminder: Reminder) => Promise<Result<void, "household-gone">>;
@@ -7,8 +7,9 @@ export type RemindersRepository = {
   readonly cancelStartingWith: (householdId: HouseholdId, keyPrefix: string) => Promise<void>;
   readonly deleteStartingWith: (householdId: HouseholdId, keyPrefix: string) => Promise<void>;
   readonly pendingStartingWith: (householdId: HouseholdId, keyPrefix: string) => Promise<readonly Reminder[]>;
-  readonly pending: (dueBy: Date, limit: number) => Promise<readonly Reminder[]>;
-  readonly take: (ids: readonly ReminderId[]) => Promise<readonly Reminder[]>;
+  readonly pending: (dueBy: Date, limit: number) => Promise<readonly StoredReminder[]>;
+  readonly take: (ids: readonly ReminderId[]) => Promise<readonly StoredReminder[]>;
+  readonly giveUp: (ids: readonly ReminderId[]) => Promise<void>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Reminder[]>;
   readonly householdsHolding: (key: string) => Promise<ReadonlySet<HouseholdId>>;
   readonly forgetSent: (until: Date) => Promise<void>;

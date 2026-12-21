@@ -1,3 +1,4 @@
+import { ReminderId } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { PUSH_RECEIPTS_READY_AFTER_MS } from "./core";
@@ -84,6 +85,22 @@ describe("makeDispatchFunction", () => {
 
     expect(console.log).toHaveBeenCalledWith(BOTH_MEMBERS_REMINDED);
     expect(vi.mocked(console.error).mock.calls).toEqual([["Push receipt check failed: Error"]]);
+  });
+
+  it("logs only the ids of the reminders it gave up, and still sends the others", async () => {
+    const { reminders, pushNotifier, remindersRepository } = await setUp();
+    const [held] = await remindersRepository.allFor(alexAndSam.id);
+    if (!held) throw new Error("no reminder held");
+    const unreadableId = ReminderId.parse("00000000-0000-4000-8000-0000000000ff");
+    remindersRepository.storeUnreadable({ ...held, id: unreadableId, key: "unreadable" }, "recipients");
+
+    await makeDispatchFunction(reminders).run();
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(console.log).toHaveBeenCalledWith(
+      "Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0, given up 1",
+    );
+    expect(vi.mocked(console.error).mock.calls).toEqual([[`Reminders unreadable, given up: ${unreadableId}`]]);
   });
 
   it("on termination, ends the run after the batch under way has delivered, and leaves the rest", async () => {

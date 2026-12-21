@@ -1,16 +1,29 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
-import { soonestFirst, type Reminder } from "./core";
+import { soonestFirst, whollyReadable, type Reminder, type StoredReminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
+const readOrThrow = (stored: StoredReminder): Reminder => {
+  const reminder = whollyReadable(stored);
+  if (!reminder) throw new Error(`Reminder unreadable: ${stored.id}`);
+  return reminder;
+};
+
+export type UnreadablePart = "recipients" | "link";
+
+const unreadable = (reminder: Reminder, part: UnreadablePart): StoredReminder =>
+  part === "recipients"
+    ? { ...reminder, memberIds: "unreadable" }
+    : { ...reminder, notification: { ...reminder.notification, opens: "unreadable" } };
+
 export const makeFakeRemindersRepository = () => {
-  let reminders: readonly Reminder[] = [];
-  let sent: readonly Reminder[] = [];
+  let reminders: readonly StoredReminder[] = [];
+  let sent: readonly StoredReminder[] = [];
   const wasSent = (householdId: HouseholdId, key: string) =>
     sent.some((each) => each.householdId === householdId && each.key === key);
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
   let nextPendingGate: Promise<unknown> | undefined;
   let nextSaveGate: Promise<unknown> | undefined;
-  const without = (isGone: (held: Reminder) => boolean) => {
+  const without = (isGone: (held: StoredReminder) => boolean) => {
     reminders = reminders.filter((held) => !isGone(held));
   };
 
@@ -32,12 +45,14 @@ export const makeFakeRemindersRepository = () => {
       without((held) => held.householdId === householdId && held.key.startsWith(keyPrefix));
     },
     deleteStartingWith: async (householdId, keyPrefix) => {
-      const isUnder = (held: Reminder) => held.householdId === householdId && held.key.startsWith(keyPrefix);
+      const isUnder = (held: StoredReminder) => held.householdId === householdId && held.key.startsWith(keyPrefix);
       without(isUnder);
       sent = sent.filter((each) => !isUnder(each));
     },
     pendingStartingWith: async (householdId, keyPrefix) =>
-      soonestFirst(reminders.filter((held) => held.householdId === householdId && held.key.startsWith(keyPrefix))),
+      soonestFirst(
+        reminders.filter((held) => held.householdId === householdId && held.key.startsWith(keyPrefix)),
+      ).map(readOrThrow),
     pending: async (dueBy, limit) => {
       const gate = nextPendingGate;
       nextPendingGate = undefined;
@@ -50,7 +65,11 @@ export const makeFakeRemindersRepository = () => {
       sent = [...sent, ...taken.filter((each) => each.sendsOnceUntil !== undefined)];
       return soonestFirst(taken);
     },
-    allFor: async (householdId) => soonestFirst(reminders.filter((held) => held.householdId === householdId)),
+    giveUp: async (ids) => {
+      without((held) => ids.includes(held.id));
+    },
+    allFor: async (householdId) =>
+      soonestFirst(reminders.filter((held) => held.householdId === householdId)).map(readOrThrow),
     householdsHolding: async (key) =>
       new Set(reminders.filter((held) => held.key === key).map((held) => held.householdId)),
     forgetSent: async (until) => {
@@ -64,6 +83,10 @@ export const makeFakeRemindersRepository = () => {
 
   return {
     ...repository,
+    storeUnreadable: (reminder: Reminder, part: UnreadablePart) => {
+      without((held) => held.householdId === reminder.householdId && held.key === reminder.key);
+      reminders = [...reminders, unreadable(reminder, part)];
+    },
     nextPendingWaitsFor: (gate: Promise<unknown>) => {
       nextPendingGate = gate;
     },
