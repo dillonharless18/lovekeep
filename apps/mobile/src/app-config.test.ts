@@ -10,14 +10,14 @@ const configured = () => appConfig({ config: appJson.expo } as ConfigContext);
 const pluginName = (plugin: Plugin) => (Array.isArray(plugin) ? plugin[0] : plugin);
 
 describe("app.config", () => {
-  it("holds one expo-audio plugin entry: foreground only, asking for the microphone in the catalog's words", () => {
+  it("holds one expo-audio plugin entry: recording in the background, asking for the microphone in the catalog's words", () => {
     expect(configured().plugins?.filter((plugin) => pluginName(plugin) === "expo-audio")).toEqual([
       [
         "expo-audio",
         {
           microphonePermission: translations.en.permissions.microphone,
           enableBackgroundPlayback: false,
-          enableBackgroundRecording: false,
+          enableBackgroundRecording: true,
         },
       ],
     ]);

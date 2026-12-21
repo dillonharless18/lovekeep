@@ -34,9 +34,13 @@ import {
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   stageAfterOpening,
+  recordedMsAt,
+  afterCaptureChecked,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  type Capture,
+  type CaptureCheck,
   type FinishedStage,
   type OpenedStage,
   type RecorderNotice,
@@ -60,7 +64,33 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
   );
 };
 
-const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
+const CAPTURE_CHECK_MILLISECONDS = 1000;
+
+const CaptureChecker = ({
+  stage,
+  recorder,
+  onChecked,
+}: {
+  readonly stage: RecorderStage;
+  readonly recorder: AudioRecorder;
+  readonly onChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
+}) => {
+  const { clock } = useDeps();
+  const latest = useRef({ stage, onChecked });
+  useEffect(() => {
+    latest.current = { stage, onChecked };
+  });
+  useEffect(() => {
+    const checkingCapture = setInterval(() => {
+      const { stage: checkedStage, onChecked: report } = latest.current;
+      report(checkedStage, afterCaptureChecked(checkedStage, recorder.capturing(), clock.now()));
+    }, CAPTURE_CHECK_MILLISECONDS);
+    return () => clearInterval(checkingCapture);
+  }, [recorder, clock]);
+  return null;
+};
+
+const Elapsed = ({ capture }: { readonly capture: Capture }) => {
   const { t } = useTranslation();
   const { clock } = useDeps();
   const [now, setNow] = useState(clock.now());
@@ -68,9 +98,10 @@ const Elapsed = ({ startedAt }: { readonly startedAt: Date }) => {
     const ticking = setInterval(() => setNow(clock.now()), 1000);
     return () => clearInterval(ticking);
   }, [clock]);
-  const time = elapsedClock(now.getTime() - startedAt.getTime());
+  const time = elapsedClock(recordedMsAt(capture, now));
+  const label = capture.kind === "running" ? t("record.elapsed", { time }) : t("record.pausedAt", { time });
   return (
-    <Text variant="display" tabularNumbers accessibilityLabel={t("record.elapsed", { time })}>
+    <Text variant="display" tabularNumbers accessibilityLabel={label}>
       {time}
     </Text>
   );
@@ -172,20 +203,25 @@ const ReadyView = ({
 };
 
 const RecordingView = ({
-  startedAt,
+  capture,
   recorder,
   meterColour,
 }: {
-  readonly startedAt: Date;
+  readonly capture: Capture;
   readonly recorder: AudioRecorder;
   readonly meterColour: MemberColour | undefined;
 }) => {
   const { t } = useTranslation();
+  const running = capture.kind === "running";
   return (
     <>
-      <RecorderState label={t("record.recording")} meter={<RecorderLevel recorder={recorder} colour={meterColour} />}>
-        <Elapsed startedAt={startedAt} />
+      <RecorderState
+        label={running ? t("record.recording") : t("record.paused")}
+        meter={<RecorderLevel recorder={recorder} colour={meterColour} />}
+      >
+        <Elapsed capture={capture} />
       </RecorderState>
+      {!running && <Notice tone="info" message={t("record.pausedByPhone")} />}
       <AgendaWhileRecording />
     </>
   );
@@ -254,7 +290,8 @@ type RecorderActions = {
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
-  readonly onStop: (startedAt: Date) => void;
+  readonly onStop: (capture: Capture) => void;
+  readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscard: (recording: Recording) => void;
 };
@@ -301,12 +338,15 @@ const RecorderStageView = ({
           footer={
             <Button
               label={t("record.stop")}
-              onPress={() => actions.onStop(stage.startedAt)}
+              onPress={() => actions.onStop(stage.capture)}
               disabled={stage.kind === "stopping"}
             />
           }
         >
-          <RecordingView startedAt={stage.startedAt} recorder={recorder} meterColour={meterColour} />
+          {stage.kind === "recording" && (
+            <CaptureChecker stage={stage} recorder={recorder} onChecked={actions.onCaptureChecked} />
+          )}
+          <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
         </Layout>
       );
     case "uploading":
@@ -412,13 +452,18 @@ export const RecordScreen = () => {
     setStage(stageAfterRecorderStarted(started, clock.now()));
   };
 
-  const stop = async (startedAt: Date) => {
-    setStage({ kind: "stopping", startedAt });
+  const stop = async (capture: Capture) => {
+    setStage({ kind: "stopping", capture });
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
     const failed = stageAfterStopFailed(stopped.error, left.current ? "left" : "on-screen");
     await recorder.clearLeftovers();
     if (failed) setStage(failed);
+  };
+
+  const captureChecked = (checkedStage: RecorderStage, checked: CaptureCheck) => {
+    if (checked.kind === "stop-and-upload") return stop(checked.capture);
+    setStage((current) => (current === checkedStage ? checked.stage : current));
   };
 
   const discard = async (recording: Recording) => {
@@ -437,6 +482,7 @@ export const RecordScreen = () => {
         onGiveConsent: () => openConsent(meeting),
         onStart: start,
         onStop: stop,
+        onCaptureChecked: captureChecked,
         onRetryUpload: upload,
         onDiscard: discard,
       }}

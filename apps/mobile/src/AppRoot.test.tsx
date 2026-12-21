@@ -1198,6 +1198,15 @@ describe("recording a Meeting", () => {
     return { ...device, audioRecorder, recordingUploader };
   };
 
+  const recordingFromHome = async () => {
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+    return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
+  };
+
   const recordingWithStorageUnreachable = async () => {
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
@@ -1281,6 +1290,74 @@ describe("recording a Meeting", () => {
       jest.advanceTimersByTime(milliseconds);
     });
   };
+
+  it("shows when the phone has paused the recording, holding the time recorded, and carries on once it's back", async () => {
+    jest.useFakeTimers();
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    const later = (milliseconds: number) => (now = new Date(now.getTime() + milliseconds));
+    const tick = () =>
+      act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    await renderApp({ api, sessionStore, audioRecorder, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByLabelText("Recording for 00:00");
+
+    later(10_000);
+    audioRecorder.systemTakesMicrophone();
+    await tick();
+    later(60_000);
+    await tick();
+
+    expect(screen.getByText("Paused")).toBeOnTheScreen();
+    expect(screen.getByText(/Your phone paused the recording/)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Paused at 00:10")).toBeOnTheScreen();
+    audioRecorder.systemGivesMicrophoneBack();
+    await tick();
+    later(5_000);
+    await tick();
+    expect(screen.getByText("Recording")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Recording for 00:15")).toBeOnTheScreen();
+  });
+
+  it("stops and uploads by itself once the recording reaches three hours, the longest Meeting", async () => {
+    jest.useFakeTimers();
+    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    let now = new Date("2026-11-21T15:00:00.000Z");
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader, clock: { now: () => now } });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByLabelText("Recording for 00:00");
+    const meeting = api.meetingInProgress("alex-apple-token");
+
+    now = new Date("2026-11-21T18:00:00.000Z");
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(false);
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
+
+  it("uploads what was recorded when stopped while the phone has paused the recording", async () => {
+    jest.useFakeTimers();
+    const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
+    audioRecorder.systemTakesMicrophone();
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    await screen.findByText("Paused");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
+    expect(stored?.ok && stored.value.status).toBe("uploaded");
+  });
 
   it("shows the level the recorder meters while recording", async () => {
     const audioRecorder = makeFakeAudioRecorder();
@@ -1430,11 +1507,7 @@ describe("recording a Meeting", () => {
   });
 
   it("stops and removes the recording when leaving the screen mid-recording", async () => {
-    const { api, sessionStore, audioRecorder } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
+    const { audioRecorder } = await recordingFromHome();
 
     await act(() => router.back());
 
@@ -1443,12 +1516,7 @@ describe("recording a Meeting", () => {
   });
 
   it("keeps recording the same Meeting when the recorder is sent to another one, and uploads it on Stop", async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
-    const meeting = api.meetingInProgress("alex-apple-token");
+    const { api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
 
     await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
     await act(() => router.navigate({ pathname: "/record" }));
@@ -1463,11 +1531,7 @@ describe("recording a Meeting", () => {
   });
 
   it("stops and removes the recording when leaving after the recorder was sent to another Meeting", async () => {
-    const { api, sessionStore, audioRecorder } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
+    const { audioRecorder } = await recordingFromHome();
     await act(() => router.navigate({ pathname: "/record", params: { meeting: anotherMeeting } }));
 
     await act(() => router.back());
@@ -1550,15 +1614,6 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
-
-  const recordingFromHome = async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await screen.findByRole("button", { name: "Stop and upload" });
-    return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
-  };
 
   it.each(["kin://x", "kin://consent", "kin://"])(
     "stays on the recorder when %s is opened mid-recording, and uploads on Stop",

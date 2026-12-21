@@ -5,11 +5,14 @@ import {
   followsOutsideLinks,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
+  recordedMsAt,
+  afterCaptureChecked,
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  type RecorderStage,
 } from "./stages";
 
 const recording = { uri: "file:///cache/ExpoAudio/recording-1.m4a", sizeBytes: 48_000 };
@@ -60,13 +63,92 @@ describe("stageAfterRecorderStarted", () => {
   const now = new Date("2026-11-21T15:00:00.000Z");
 
   it("records from now once the recorder starts", () => {
-    expect(stageAfterRecorderStarted({ ok: true, value: undefined }, now)).toEqual({ kind: "recording", startedAt: now });
+    expect(stageAfterRecorderStarted({ ok: true, value: undefined }, now)).toEqual({
+      kind: "recording",
+      capture: { kind: "running", recordedMs: 0, since: now },
+    });
   });
 
   it("goes back to ready, saying why, when the recorder can't start", () => {
     expect(stageAfterRecorderStarted({ ok: false, error: "microphone-denied" }, now)).toEqual({
       kind: "ready",
       notice: "record.microphoneDenied",
+    });
+  });
+});
+
+describe("recordedMsAt", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+
+  it("counts the time since the recording last ran on top of what it recorded before", () => {
+    expect(recordedMsAt({ kind: "running", recordedMs: 5_000, since }, new Date("2026-11-21T15:01:00.000Z"))).toBe(
+      65_000,
+    );
+  });
+
+  it("stands still while paused", () => {
+    expect(recordedMsAt({ kind: "paused", recordedMs: 5_000, by: "system" }, new Date("2026-11-21T16:00:00.000Z"))).toBe(
+      5_000,
+    );
+  });
+});
+
+describe("afterCaptureChecked", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+  const now = new Date("2026-11-21T15:01:00.000Z");
+  const running = { kind: "recording", capture: { kind: "running", recordedMs: 5_000, since } } as const;
+  const pausedBySystem = { kind: "recording", capture: { kind: "paused", recordedMs: 65_000, by: "system" } } as const;
+  const shown = (stage: RecorderStage) => ({ kind: "show", stage });
+
+  it("shows the recording as paused by the phone once the microphone stops capturing, keeping the time recorded", () => {
+    expect(afterCaptureChecked(running, false, now)).toEqual(shown(pausedBySystem));
+  });
+
+  it("runs again from now once the phone gives the microphone back", () => {
+    expect(afterCaptureChecked(pausedBySystem, true, now)).toEqual(
+      shown({ kind: "recording", capture: { kind: "running", recordedMs: 65_000, since: now } }),
+    );
+  });
+
+  it("is unchanged while the microphone stays as the stage shows it", () => {
+    expect(afterCaptureChecked(running, true, now)).toEqual(shown(running));
+    expect(afterCaptureChecked(pausedBySystem, false, now)).toEqual(shown(pausedBySystem));
+  });
+
+  it("is unchanged when the recorder can't say whether it's capturing", () => {
+    expect(afterCaptureChecked(running, undefined, now)).toEqual(shown(running));
+    expect(afterCaptureChecked(pausedBySystem, undefined, now)).toEqual(shown(pausedBySystem));
+  });
+
+  it("leaves every stage but recording alone", () => {
+    const stopping = { kind: "stopping", capture: running.capture } as const;
+
+    expect(afterCaptureChecked(stopping, false, now)).toEqual(shown(stopping));
+    expect(afterCaptureChecked({ kind: "ready" }, true, now)).toEqual(shown({ kind: "ready" }));
+  });
+
+  describe("at the longest Meeting, three hours recorded", () => {
+    const threeHoursMs = 3 * 60 * 60 * 1000;
+    const longRunning = { kind: "running", recordedMs: threeHoursMs - 60_000, since } as const;
+
+    it("stops and uploads a recording that has run that long", () => {
+      expect(afterCaptureChecked({ kind: "recording", capture: longRunning }, true, now)).toEqual({
+        kind: "stop-and-upload",
+        capture: longRunning,
+      });
+    });
+
+    it("stops and uploads one the phone paused there too", () => {
+      expect(afterCaptureChecked({ kind: "recording", capture: longRunning }, false, now)).toEqual({
+        kind: "stop-and-upload",
+        capture: { kind: "paused", recordedMs: threeHoursMs, by: "system" },
+      });
+    });
+
+    it("keeps recording a second short of it", () => {
+      const justShort = { kind: "recording", capture: { ...longRunning, recordedMs: threeHoursMs - 61_000 } } as const;
+
+      expect(afterCaptureChecked(justShort, true, now)).toEqual(shown(justShort));
     });
   });
 });
@@ -99,16 +181,16 @@ describe("stageAfterUpload", () => {
   });
 });
 
-describe("leavingTheRecorder", () => {
-  const startedAt = new Date("2026-11-21T15:00:00.000Z");
+const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
+describe("leavingTheRecorder", () => {
   it.each([
     [{ kind: "opening" }, { kind: "nothing-held" }],
     [{ kind: "opened", opening: { kind: "needs-consent" } }, { kind: "nothing-held" }],
     [{ kind: "ready" }, { kind: "nothing-held" }],
     [{ kind: "starting" }, { kind: "cancel-start" }],
-    [{ kind: "recording", startedAt }, { kind: "stop-and-discard" }],
-    [{ kind: "stopping", startedAt }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "recording", capture }, { kind: "stop-and-discard" }],
+    [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],
@@ -118,16 +200,14 @@ describe("leavingTheRecorder", () => {
 });
 
 describe("followsOutsideLinks", () => {
-  const startedAt = new Date("2026-11-21T15:00:00.000Z");
-
   it.each([
     [{ kind: "opening" }, true],
     [{ kind: "opened", opening: { kind: "needs-consent" } }, true],
     [{ kind: "ready" }, true],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
     [{ kind: "starting" }, false],
-    [{ kind: "recording", startedAt }, false],
-    [{ kind: "stopping", startedAt }, false],
+    [{ kind: "recording", capture }, false],
+    [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
   ] as const)("on %j is %s", (stage, follows) => {

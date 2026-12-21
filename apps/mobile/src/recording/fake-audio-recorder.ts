@@ -6,6 +6,7 @@ export const makeFakeAudioRecorder = (
   options: { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean } = {},
 ) => {
   let recording = false;
+  let pausedBySystem = false;
   let made = 0;
   let nextSizeBytes: number | undefined;
   let decibels: number | undefined;
@@ -22,6 +23,7 @@ export const makeFakeAudioRecorder = (
     stop: async () => {
       if (!recording) return err("unavailable");
       recording = false;
+      pausedBySystem = false;
       made += 1;
       const uri = `file:///fake-recordings/${made}.m4a`;
       if (options.failToStop) {
@@ -38,12 +40,19 @@ export const makeFakeAudioRecorder = (
     clearLeftovers: async () => {
       onDevice.clear();
     },
-    decibels: () => (recording ? decibels : undefined),
+    decibels: () => (recording && !pausedBySystem ? decibels : undefined),
+    capturing: () => recording && !pausedBySystem,
   };
 
   return {
     ...recorder,
     isRecording: () => recording,
+    systemTakesMicrophone: () => {
+      pausedBySystem = recording;
+    },
+    systemGivesMicrophoneBack: () => {
+      pausedBySystem = false;
+    },
     holdStart: () => {
       let release = () => {};
       startHeld = new Promise<void>((released) => (release = released));

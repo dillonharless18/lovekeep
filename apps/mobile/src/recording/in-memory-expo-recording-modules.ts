@@ -10,6 +10,7 @@ const uploads: Upload[] = [];
 let microphoneGranted = true;
 let uploadAnswer: number | Error = 201;
 let recordingMode = false;
+let backgroundRecordingMode = false;
 let nextRecordingBytes = 0;
 let recordingsMade = 0;
 let permissionFailure: Error | undefined;
@@ -116,8 +117,12 @@ export const audio = {
     if (permissionFailure) throw permissionFailure;
     return { granted: microphoneGranted };
   },
-  setAudioModeAsync: async (mode: { readonly allowsRecording?: boolean }) => {
+  setAudioModeAsync: async (mode: {
+    readonly allowsRecording?: boolean;
+    readonly allowsBackgroundRecording?: boolean;
+  }) => {
     recordingMode = mode.allowsRecording ?? recordingMode;
+    backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;
   },
   useAudioRecorder: (options: { readonly isMeteringEnabled?: boolean }) => {
     meteringEnabled = options.isMeteringEnabled ?? false;
@@ -132,6 +137,7 @@ export const standIn = {
     microphoneGranted = true;
     uploadAnswer = 201;
     recordingMode = false;
+    backgroundRecordingMode = false;
     nextRecordingBytes = 0;
     recorder.uri = URI_BEFORE_RECORDING;
     recorder.isRecording = false;
@@ -147,6 +153,14 @@ export const standIn = {
     pausedBySystem = recorder.isRecording;
     recorder.isRecording = false;
   },
+  resumeAfterSystem: () => {
+    recorder.isRecording = pausedBySystem;
+    pausedBySystem = false;
+  },
+  goToBackground: () => {
+    if (!backgroundRecordingMode) standIn.pauseForSystem();
+  },
+  recordsInBackground: () => backgroundRecordingMode,
   failPreparing: () => {
     prepareFailure = new Error("The recorder couldn't prepare");
   },
