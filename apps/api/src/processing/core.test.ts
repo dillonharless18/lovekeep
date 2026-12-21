@@ -8,7 +8,7 @@ import {
   type MeetingAnalysis,
 } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { PROCESSING_LEASE_MS, type Meeting } from "../meetings/core";
+import { MAX_PROCESSING_ATTEMPTS, PROCESSING_LEASE_MS, type Meeting } from "../meetings/core";
 import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
@@ -71,6 +71,30 @@ describe("decideProcessingStart", () => {
       kind: "start",
       lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
     });
+  });
+
+  it.each([
+    ["uploaded", undefined],
+    ["processing past its lease", now],
+  ] as const)(
+    "gives up on a Meeting %s that processing has been attempted for as many times as it may be, under a lease of its own",
+    (_, processingLeaseUntil) => {
+      const attemptedEnough: Meeting = {
+        ...(processingLeaseUntil ? processingUntil(processingLeaseUntil) : uploaded),
+        processingAttempts: MAX_PROCESSING_ATTEMPTS,
+      };
+
+      expect(decideProcessingStart({ household: alexAndSam, meeting: attemptedEnough, now })).toEqual({
+        kind: "give-up",
+        lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
+      });
+    },
+  );
+
+  it("starts a Meeting attempted one time fewer than that", () => {
+    const meeting: Meeting = { ...uploaded, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 };
+
+    expect(decideProcessingStart({ household: alexAndSam, meeting, now })).toMatchObject({ kind: "start" });
   });
 
   it("finishes a summarized Meeting by deleting any audio a run that stopped short left behind", () => {

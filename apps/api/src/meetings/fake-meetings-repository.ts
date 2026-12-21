@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
+import { afterProcessing, claimedForProcessing, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -45,7 +45,7 @@ export const makeFakeMeetingsRepository = () => {
     startProcessing: async (householdId, meetingId, lease) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting || !mayClaimForProcessing(meeting, lease.now)) return err("not-awaiting-processing");
-      replace(meeting, { ...meeting, status: "processing", processingLeaseUntil: lease.until });
+      replace(meeting, claimedForProcessing(meeting, lease));
       return ok(undefined);
     },
     endProcessing: async (householdId, meetingId, lease, end) => {

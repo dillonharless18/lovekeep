@@ -21,6 +21,7 @@ export const ProcessingFailureReason = z.enum([
   "transcription-unavailable",
   "transcription-failed",
   "analysis-failed",
+  "too-many-attempts",
 ]);
 export type ProcessingFailureReason = z.infer<typeof ProcessingFailureReason>;
 
@@ -77,5 +78,5 @@ export type MeetingErrors = {
     | "too-many-meetings-today"
     | "no-entitlement";
   readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
-  readonly retryProcessing: MeetingLookupError | "meeting-not-failed" | "audio-gone";
+  readonly retryProcessing: MeetingLookupError | "meeting-not-failed" | "audio-gone" | "too-many-attempts";
 };

@@ -199,6 +199,7 @@ export const describeMeetingsRepository = (
         ...alexAndSamsMeeting,
         status: "summarized",
         audioVersion,
+        processingAttempts: 1,
       });
       expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease)).ok).toBe(false);
     });
@@ -217,6 +218,7 @@ export const describeMeetingsRepository = (
         status: "failed",
         audioVersion,
         failureReason: "transcription-failed",
+        processingAttempts: 1,
       });
     });
 
@@ -250,6 +252,7 @@ export const describeMeetingsRepository = (
         ...alexAndSamsMeeting,
         status: "uploaded",
         audioVersion,
+        processingAttempts: 1,
       });
     });
 
@@ -290,6 +293,7 @@ export const describeMeetingsRepository = (
         ...alexAndSamsMeeting,
         status: "summarized",
         audioVersion,
+        processingAttempts: 2,
       });
     });
 
@@ -338,6 +342,7 @@ export const describeMeetingsRepository = (
         status: "failed",
         audioVersion,
         failureReason: "analysis-failed",
+        processingAttempts: 2,
       });
     });
 

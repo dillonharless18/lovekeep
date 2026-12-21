@@ -109,9 +109,10 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     const audio: MeetingAudio = { householdId: job.householdId, meetingId: job.meetingId };
     if (start.kind === "skip") return;
     if (start.kind === "delete-leftover-audio") return audioStore.delete(audio);
-    const { household, meeting, members, lease } = start;
-    const claimed = await meetingsRepository.startProcessing(meeting.householdId, meeting.id, lease);
+    const claimed = await meetingsRepository.startProcessing(job.householdId, job.meetingId, start.lease);
     if (!claimed.ok) return;
+    if (start.kind === "give-up") return endInFailure(audio, start.lease, processingFailure("too-many-attempts"));
+    const { household, members, lease } = start;
 
     const check = checkAudio(await audioStore.readSlotFor(audio, start.audioVersion, start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, lease, check.failure);

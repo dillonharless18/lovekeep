@@ -40,6 +40,7 @@ export type Meeting = {
   readonly audioVersion?: string;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
+  readonly processingAttempts?: number;
 };
 
 export type ProcessingEnd =
@@ -158,6 +159,17 @@ export const isHeldUnder = (meeting: Meeting, lease: ProcessingLease) =>
 export const mayClaimForProcessing = (meeting: Meeting, now: Date) =>
   awaitsProcessing(meeting) || (isProcessing(meeting) && leaseHasRunOut(meeting, now));
 
+export const MAX_PROCESSING_ATTEMPTS = 4;
+
+export const attemptsExhausted = (meeting: Meeting) => (meeting.processingAttempts ?? 0) >= MAX_PROCESSING_ATTEMPTS;
+
+export const claimedForProcessing = (meeting: Meeting, lease: ProcessingLease): Meeting => ({
+  ...meeting,
+  status: "processing",
+  processingLeaseUntil: lease.until,
+  processingAttempts: (meeting.processingAttempts ?? 0) + 1,
+});
+
 export const afterProcessing = (meeting: Meeting, end: ProcessingEnd): Meeting => {
   const { failureReason: _earlierReason, processingLeaseUntil: _endedLease, ...rest } = meeting;
   return end.status === "failed" ? { ...rest, status: "failed", failureReason: end.reason } : { ...rest, status: end.status };
@@ -200,6 +212,7 @@ export const decideRetry = (meeting: Meeting): ProcessingRetry => {
   if (processingUnfinished(meeting)) return { kind: "answer-as-is" };
   if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
   if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
+  if (attemptsExhausted(meeting)) return { kind: "refused", reason: "too-many-attempts" };
   const uploaded = retried(meeting);
   return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
 };

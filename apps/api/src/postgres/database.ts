@@ -33,6 +33,7 @@ import * as meetingFailureReason from "./migrations/202611301210-meeting-failure
 import * as transcriptionUnavailable from "./migrations/202612201800-transcription-unavailable";
 import * as meetingProcessingLease from "./migrations/202612201810-meeting-processing-lease";
 import * as meetingsUnfinishedProcessingIndex from "./migrations/202612201830-meetings-unfinished-processing-index";
+import * as meetingProcessingAttempts from "./migrations/202612201840-meeting-processing-attempts";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -95,6 +96,7 @@ export type Database = {
     audio_version: string | null;
     failure_reason: string | null;
     processing_lease_until: Date | null;
+    processing_attempts: Generated<number>;
   };
   summaries: {
     meeting_id: string;
@@ -201,6 +203,7 @@ export const migrations: Record<string, Migration> = {
   "202612201800-transcription-unavailable": transcriptionUnavailable,
   "202612201810-meeting-processing-lease": meetingProcessingLease,
   "202612201830-meetings-unfinished-processing-index": meetingsUnfinishedProcessingIndex,
+  "202612201840-meeting-processing-attempts": meetingProcessingAttempts,
 };
 
 export const makeMigrator = (

@@ -34,6 +34,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
+    ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
   };
 };
 
@@ -129,7 +130,11 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
   startProcessing: async (householdId, meetingId, lease) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: "processing", processing_lease_until: lease.until })
+      .set((eb) => ({
+        status: "processing",
+        processing_lease_until: lease.until,
+        processing_attempts: eb("processing_attempts", "+", 1),
+      }))
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where((eb) =>
