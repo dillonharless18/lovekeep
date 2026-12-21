@@ -28,6 +28,7 @@ export type RecorderStage =
   | { readonly kind: "ready"; readonly notice?: RecorderNotice }
   | { readonly kind: "starting" }
   | { readonly kind: "recording"; readonly capture: Capture }
+  | { readonly kind: "confirming-discard"; readonly capture: Capture }
   | { readonly kind: "stopping"; readonly capture: Capture }
   | { readonly kind: "uploading"; readonly recording: Recording }
   | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording };
@@ -81,10 +82,12 @@ const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Cap
   return capture;
 };
 
+const isCapturing = (stage: RecorderStage) => stage.kind === "recording" || stage.kind === "confirming-discard";
+
 const withCapture = (stage: RecorderStage, next: (capture: Capture) => Capture): RecorderStage => {
-  if (stage.kind !== "recording") return stage;
+  if (!isCapturing(stage)) return stage;
   const capture = next(stage.capture);
-  return capture === stage.capture ? stage : { kind: "recording", capture };
+  return capture === stage.capture ? stage : { kind: stage.kind, capture };
 };
 
 const stageAfterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): RecorderStage =>
@@ -98,7 +101,7 @@ export type CaptureCheck =
 
 export const afterCaptureChecked = (stage: RecorderStage, capturing: boolean | undefined, now: Date): CaptureCheck => {
   const next = stageAfterCaptureChecked(stage, capturing, now);
-  return next.kind === "recording" && recordedMsAt(next.capture, now) >= LONGEST_MEETING_MS
+  return isCapturing(next) && recordedMsAt(next.capture, now) >= LONGEST_MEETING_MS
     ? { kind: "stop-and-upload", capture: next.capture }
     : { kind: "show", stage: next };
 };
@@ -117,6 +120,12 @@ export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): 
   return discardsRecording(outcome) ? { kind: "finished", end: outcome } : { kind: "finished", end: outcome, held: recording };
 };
 
+export const stageAfterDiscardAsked = (stage: RecorderStage): RecorderStage =>
+  stage.kind === "recording" ? { kind: "confirming-discard", capture: stage.capture } : stage;
+
+export const stageAfterDiscardKept = (stage: RecorderStage): RecorderStage =>
+  stage.kind === "confirming-discard" ? { kind: "recording", capture: stage.capture } : stage;
+
 export type LeavingTheRecorder =
   | { readonly kind: "cancel-start" }
   | { readonly kind: "stop-and-discard" }
@@ -129,6 +138,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
     case "starting":
       return { kind: "cancel-start" };
     case "recording":
+    case "confirming-discard":
       return { kind: "stop-and-discard" };
     case "stopping":
     case "uploading":

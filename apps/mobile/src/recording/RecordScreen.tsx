@@ -36,6 +36,8 @@ import {
   stageAfterOpening,
   recordedMsAt,
   afterCaptureChecked,
+  stageAfterDiscardAsked,
+  stageAfterDiscardKept,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterRecorderStarted,
@@ -290,6 +292,47 @@ const FinishedView = ({
   );
 };
 
+const DiscardConfirmation = ({ capture, actions }: { readonly capture: Capture; readonly actions: RecorderActions }) => {
+  const { t } = useTranslation();
+  return (
+    <Card tone="dangerTint">
+      <Text>{t("record.discardQuestion")}</Text>
+      <Button variant="destructive" label={t("record.discardConfirm")} onPress={() => actions.onDiscardConfirmed(capture)} />
+      <Button variant="secondary" label={t("record.keepRecording")} onPress={actions.onDiscardKept} />
+    </Card>
+  );
+};
+
+const RecordingControls = ({
+  stage,
+  actions,
+}: {
+  readonly stage: Extract<RecorderStage, { kind: "recording" | "confirming-discard" | "stopping" }>;
+  readonly actions: RecorderActions;
+}) => {
+  const { t } = useTranslation();
+  if (stage.kind === "confirming-discard") return <DiscardConfirmation capture={stage.capture} actions={actions} />;
+  const running = stage.capture.kind === "running";
+  const stopping = stage.kind === "stopping";
+  return (
+    <Stack>
+      <Button
+        variant="secondary"
+        label={running ? t("record.pause") : t("record.resume")}
+        onPress={running ? actions.onPause : actions.onResume}
+        disabled={stopping}
+      />
+      <Button label={t("record.stop")} onPress={() => actions.onStop(stage.capture)} disabled={stopping} />
+      <Button
+        variant="destructive"
+        label={t("record.discard")}
+        onPress={actions.onDiscardAsked}
+        disabled={stopping}
+      />
+    </Stack>
+  );
+};
+
 type RecorderActions = {
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
@@ -300,6 +343,9 @@ type RecorderActions = {
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscard: (recording: Recording) => void;
+  readonly onDiscardAsked: () => void;
+  readonly onDiscardKept: () => void;
+  readonly onDiscardConfirmed: (capture: Capture) => void;
 };
 
 const RecorderStageView = ({
@@ -338,30 +384,16 @@ const RecorderStageView = ({
         </Layout>
       );
     case "recording":
-    case "stopping": {
-      const running = stage.capture.kind === "running";
-      const stopping = stage.kind === "stopping";
+    case "confirming-discard":
+    case "stopping":
       return (
-        <Layout
-          footer={
-            <Stack>
-              <Button
-                variant="secondary"
-                label={running ? t("record.pause") : t("record.resume")}
-                onPress={running ? actions.onPause : actions.onResume}
-                disabled={stopping}
-              />
-              <Button label={t("record.stop")} onPress={() => actions.onStop(stage.capture)} disabled={stopping} />
-            </Stack>
-          }
-        >
-          {stage.kind === "recording" && (
+        <Layout footer={<RecordingControls stage={stage} actions={actions} />}>
+          {stage.kind !== "stopping" && (
             <CaptureChecker stage={stage} recorder={recorder} onChecked={actions.onCaptureChecked} />
           )}
           <RecordingView capture={stage.capture} recorder={recorder} meterColour={meterColour} />
         </Layout>
       );
-    }
     case "uploading":
       return (
         <Layout>
@@ -474,8 +506,13 @@ export const RecordScreen = () => {
     if (failed) setStage(failed);
   };
 
+  const moveTo = (next: RecorderStage) => {
+    stageNow.current = next;
+    setStage(next);
+  };
+
   const captureChecked = (checkedStage: RecorderStage, checked: CaptureCheck) => {
-    if (checked.kind === "stop-and-upload") return stop(checked.capture);
+    if (checked.kind === "stop-and-upload") return stageNow.current === checkedStage && stop(checked.capture);
     setStage((current) => (current === checkedStage ? checked.stage : current));
   };
 
@@ -487,6 +524,12 @@ export const RecordScreen = () => {
   const resume = async () => {
     const resumed = await recorder.resume();
     setStage((current) => stageAfterResumed(current, resumed, clock.now()));
+  };
+
+  const discardConfirmed = async (capture: Capture) => {
+    moveTo({ kind: "stopping", capture });
+    await stopAndDiscard(recorder);
+    setStage({ kind: "ready" });
   };
 
   const discard = async (recording: Recording) => {
@@ -510,6 +553,9 @@ export const RecordScreen = () => {
         onCaptureChecked: captureChecked,
         onRetryUpload: upload,
         onDiscard: discard,
+        onDiscardAsked: () => setStage(stageAfterDiscardAsked),
+        onDiscardKept: () => setStage(stageAfterDiscardKept),
+        onDiscardConfirmed: discardConfirmed,
       }}
     />
   );

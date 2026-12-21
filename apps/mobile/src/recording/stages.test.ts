@@ -7,6 +7,8 @@ import {
   leavingTheRecorder,
   recordedMsAt,
   afterCaptureChecked,
+  stageAfterDiscardAsked,
+  stageAfterDiscardKept,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterOpening,
@@ -25,6 +27,8 @@ const uploaded: MeetingView = {
   consent: null,
   failureReason: null,
 };
+
+const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
 describe("stageAfterOpening", () => {
   it("is ready to record once the Meeting may be recorded, and otherwise says why not", () => {
@@ -218,6 +222,59 @@ describe("stageAfterResumed", () => {
   });
 });
 
+describe("stageAfterDiscardAsked", () => {
+  it("asks before throwing a recording away, recording on meanwhile", () => {
+    expect(stageAfterDiscardAsked({ kind: "recording", capture })).toEqual({ kind: "confirming-discard", capture });
+  });
+
+  it("leaves a recording that's being stopped alone", () => {
+    const stopping = { kind: "stopping", capture } as const;
+
+    expect(stageAfterDiscardAsked(stopping)).toBe(stopping);
+  });
+});
+
+describe("a capture check while the discard question shows", () => {
+  const since = new Date("2026-11-21T15:00:00.000Z");
+  const now = new Date("2026-11-21T15:01:00.000Z");
+
+  it("shows the phone's pause, which Keep recording carries back to the recording", () => {
+    const checked = afterCaptureChecked(
+      { kind: "confirming-discard", capture: { kind: "running", recordedMs: 5_000, since } },
+      false,
+      now,
+    );
+
+    expect(checked).toEqual({
+      kind: "show",
+      stage: { kind: "confirming-discard", capture: { kind: "paused", recordedMs: 65_000, by: "system" } },
+    });
+    expect(checked.kind === "show" && stageAfterDiscardKept(checked.stage)).toEqual({
+      kind: "recording",
+      capture: { kind: "paused", recordedMs: 65_000, by: "system" },
+    });
+  });
+
+  it("stops and uploads at the longest Meeting", () => {
+    const capture = { kind: "running", recordedMs: 3 * 60 * 60 * 1000, since: now } as const;
+
+    expect(afterCaptureChecked({ kind: "confirming-discard", capture }, true, now)).toEqual({
+      kind: "stop-and-upload",
+      capture,
+    });
+  });
+});
+
+describe("stageAfterDiscardKept", () => {
+  it("goes back to the recording as it was", () => {
+    expect(stageAfterDiscardKept({ kind: "confirming-discard", capture })).toEqual({ kind: "recording", capture });
+  });
+
+  it("leaves every other stage alone", () => {
+    expect(stageAfterDiscardKept({ kind: "ready" })).toEqual({ kind: "ready" });
+  });
+});
+
 describe("stageAfterUpload", () => {
   it("holds the recording only while its upload can be tried again, or go up once subscribed", () => {
     expect(stageAfterUpload({ kind: "unreachable" }, recording)).toEqual({
@@ -246,8 +303,6 @@ describe("stageAfterUpload", () => {
   });
 });
 
-const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
-
 describe("leavingTheRecorder", () => {
   it.each([
     [{ kind: "opening" }, { kind: "nothing-held" }],
@@ -255,6 +310,7 @@ describe("leavingTheRecorder", () => {
     [{ kind: "ready" }, { kind: "nothing-held" }],
     [{ kind: "starting" }, { kind: "cancel-start" }],
     [{ kind: "recording", capture }, { kind: "stop-and-discard" }],
+    [{ kind: "confirming-discard", capture }, { kind: "stop-and-discard" }],
     [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
@@ -272,6 +328,7 @@ describe("followsOutsideLinks", () => {
     [{ kind: "finished", end: { kind: "too-large" } }, true],
     [{ kind: "starting" }, false],
     [{ kind: "recording", capture }, false],
+    [{ kind: "confirming-discard", capture }, false],
     [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
