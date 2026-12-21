@@ -1,5 +1,7 @@
-import { PushData, type DeviceToken, type MeetingId, type Result } from "@kin/shared";
+import { PushData, type DeviceToken, type Result } from "@kin/shared";
+import { summaryOf } from "../meetings/core";
 import type { SessionState } from "../session/core";
+import type { NotificationTap } from "./ports";
 
 export type PushRegistrationFailure = "not-allowed" | "unavailable";
 
@@ -21,14 +23,31 @@ export const signOutPlan = (
   return token ? { kind: "unregister", token } : { kind: "sign-out" };
 };
 
-export type TapDestination = { readonly pathname: "/summary"; readonly params: { readonly meeting: MeetingId } };
+export type TapDestination = ReturnType<typeof summaryOf>;
 
-export const destinationOfTap = (data: unknown): TapDestination | undefined => {
+const destinationOfTap = (data: unknown): TapDestination | undefined => {
   const pushData = PushData.safeParse(data);
   if (!pushData.success) return undefined;
   const { opens } = pushData.data;
   switch (opens.kind) {
     case "summary":
-      return { pathname: "/summary", params: { meeting: opens.meetingId } };
+      return summaryOf(opens.meetingId);
   }
+};
+
+export type TapFollowed =
+  | { readonly kind: "wait" }
+  | { readonly kind: "drop"; readonly tapId: string }
+  | { readonly kind: "follow"; readonly tapId: string; readonly destination: TapDestination };
+
+export const tapToFollow = (input: {
+  readonly ready: boolean;
+  readonly tap: NotificationTap | undefined;
+  readonly lastFollowedId: string | undefined;
+  readonly outsideLinksFollowed: boolean;
+}): TapFollowed => {
+  const { ready, tap, lastFollowedId, outsideLinksFollowed } = input;
+  if (!ready || !tap || tap.id === lastFollowedId) return { kind: "wait" };
+  const destination = outsideLinksFollowed ? destinationOfTap(tap.data) : undefined;
+  return destination ? { kind: "follow", tapId: tap.id, destination } : { kind: "drop", tapId: tap.id };
 };

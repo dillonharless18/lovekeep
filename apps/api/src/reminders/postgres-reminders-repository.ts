@@ -9,8 +9,8 @@ import type { RemindersRepository } from "./ports";
 const MemberIds = z.array(MemberId).readonly();
 
 const opensOf = (stored: unknown) => {
-  const opens = PushOpens.safeParse(stored);
-  return opens.success ? { opens: opens.data } : {};
+  const opens = PushOpens.nullable().parse(stored);
+  return opens ? { opens } : {};
 };
 
 const toReminder = (row: Selectable<Database["reminders"]>): Reminder => ({

@@ -61,7 +61,8 @@ describe("processing on the all-fakes server", () => {
 
   it("holds the summary-ready push for both Members", async () => {
     const { meeting, exported } = await uploadedMeetingOnFakes();
-    expect((await exported()).sections.reminders).toEqual([
+    const { reminders } = (await exported()).sections;
+    expect(reminders).toEqual([
       expect.objectContaining({
         key: summaryReadyReminderKey(meeting.id),
         memberIds: [expect.any(String), expect.any(String)],
@@ -69,5 +70,6 @@ describe("processing on the all-fakes server", () => {
         body: summaryReadyNotification("en", meeting.id).body,
       }),
     ]);
+    expect(reminders).toEqual([expect.not.objectContaining({ opens: expect.anything() })]);
   });
 });

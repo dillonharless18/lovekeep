@@ -1,6 +1,7 @@
 import {
   ActionItemId,
   DecisionId,
+  MeetingId,
   MemoryId,
   PAST_MEETINGS_PAGE_SIZE,
   err,
@@ -1199,6 +1200,8 @@ describe("recording a Meeting", () => {
     await screen.findByText("Consent recorded. Recording happens on Alex's phone.");
   };
 
+  const idNumberedForTaps = "4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f70";
+
   const recordingSetUp = async () => {
     const device = await signedInDevice({ withHousehold: true });
     const audioRecorder = makeFakeAudioRecorder();
@@ -1588,6 +1591,21 @@ describe("recording a Meeting", () => {
     await screen.findByText("Meeting status: uploaded. Kin has your recording.");
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
     expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
+  });
+
+  it("stays on the recorder when a push is tapped while recording, and doesn't follow it after", async () => {
+    const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
+    const taps = makeFakeNotificationTaps();
+    await renderApp({ api, sessionStore, audioRecorder, recordingUploader, useLastNotificationTap: taps.useLastTap });
+    await consentedFromHome();
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+
+    await act(() => taps.tap({ opens: { kind: "summary", meetingId: MeetingId.parse(idNumberedForTaps) } }));
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(screen.queryByRole("header", { name: "What you talked about" })).not.toBeOnTheScreen();
   });
 
   it("tells home once the Meeting's summary is ready, and opens it", async () => {

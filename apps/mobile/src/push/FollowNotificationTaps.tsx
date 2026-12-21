@@ -1,21 +1,27 @@
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { useDeps } from "../deps";
+import { outsideLinks } from "../recording/outside-links";
 import { useSession } from "../session/SessionProvider";
-import { destinationOfTap } from "./core";
+import { tapToFollow } from "./core";
 
 export const FollowNotificationTaps = () => {
   const { useLastNotificationTap } = useDeps();
   const tap = useLastNotificationTap();
   const { state } = useSession();
-  const followed = useRef<string | undefined>(undefined);
+  const lastFollowedId = useRef<string | undefined>(undefined);
   const ready = state.status === "ready";
 
   useEffect(() => {
-    if (!ready || !tap || followed.current === tap.id) return;
-    followed.current = tap.id;
-    const destination = destinationOfTap(tap.data);
-    if (destination) router.push(destination);
+    const followed = tapToFollow({
+      ready,
+      tap,
+      lastFollowedId: lastFollowedId.current,
+      outsideLinksFollowed: outsideLinks.areFollowed(),
+    });
+    if (followed.kind === "wait") return;
+    lastFollowedId.current = followed.tapId;
+    if (followed.kind === "follow") router.push(followed.destination);
   }, [ready, tap]);
 
   return null;
