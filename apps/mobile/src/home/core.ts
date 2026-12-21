@@ -15,7 +15,8 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
-import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
+import { isRecorded, isSummarized, type RecordedMeeting } from "../meetings/core";
+import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
 import { memberColourOf } from "../ui/core";
@@ -25,17 +26,19 @@ export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
-  | { readonly kind: "uploaded" }
+  | { readonly kind: "recorded"; readonly meeting: RecordedMeeting }
   | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "unreachable" };
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isUploadedOrLater(meeting.status)) return { kind: "uploaded" };
+  if (isRecorded(meeting)) return { kind: "recorded", meeting };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
-export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined =>
-  shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined => {
+  if (shown?.kind === "recorded") return isSummarized(shown.meeting.status) ? undefined : shown.meeting.id;
+  return shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+};
 
 export const afterMeetingLoaded = (result: Result<MeetingView, GetMeetingError>): MeetingStartShown | undefined =>
   result.ok ? meetingShown(result.value) : undefined;

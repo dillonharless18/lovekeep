@@ -1,13 +1,19 @@
-import { MeetingId, MeetingStatus, type MeetingView } from "@kin/shared";
+import { HouseholdId, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
 import {
+  dueDay,
   isLeftToTheSession,
   meetingDay,
-  meetingStatusShown,
+  isRecorded,
+  recordedMeetingShown,
+  ownerShown,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
+  readingAfterLoading,
+  type RecordedMeeting,
 } from "./core";
+import { isUploadedOrLater } from "../recording/core";
 
-const meeting: MeetingView = {
+const meeting: RecordedMeeting = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
   status: "summarized",
   startedAt: "2026-11-30T00:30:00.000Z",
@@ -21,6 +27,17 @@ describe("pastMeetingsAfterLoading", () => {
       kind: "loaded",
       meetings: [meeting],
       nextBefore: meeting.startedAt,
+      earlierUnreachable: false,
+    });
+  });
+
+  it("leaves out a Meeting still in progress, so the list and its empty state count the same Meetings", () => {
+    const inProgress = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"), status: "in-progress" } as const;
+
+    expect(pastMeetingsAfterLoading({ ok: true, value: { meetings: [inProgress], nextBefore: null } })).toEqual({
+      kind: "loaded",
+      meetings: [],
+      nextBefore: null,
       earlierUnreachable: false,
     });
   });
@@ -47,6 +64,16 @@ describe("pastMeetingsWithEarlier", () => {
     });
   });
 
+  it("leaves out an earlier Meeting still in progress", () => {
+    const inProgress: MeetingView = { ...earlier, status: "in-progress" };
+
+    expect(pastMeetingsWithEarlier(shown, { ok: true, value: { meetings: [inProgress], nextBefore: null } })).toEqual({
+      ...shown,
+      nextBefore: null,
+      earlierUnreachable: false,
+    });
+  });
+
   it("keeps what's shown, and says Kin couldn't be reached", () => {
     expect(pastMeetingsWithEarlier({ ...shown, earlierUnreachable: false }, { ok: false, error: "unreachable" })).toEqual(shown);
   });
@@ -64,18 +91,87 @@ describe("isLeftToTheSession", () => {
   });
 });
 
-describe("meetingStatusShown", () => {
-  it.each(MeetingStatus.options)("words the %s status from the catalog", (status) => {
-    expect(meetingStatusShown(status).key).toBe(`meetings.statuses.${status}`);
+const recordedStatuses = MeetingStatus.options.filter(isUploadedOrLater);
+
+describe("recordedMeetingShown", () => {
+  it.each(recordedStatuses)("words the %s Meeting from the catalog", (status) => {
+    expect(recordedMeetingShown({ ...meeting, status }).key).toBe(`meetings.recorded.${status}`);
   });
 
-  it("flags only a failed Meeting", () => {
-    expect(MeetingStatus.options.filter((status) => meetingStatusShown(status).flagged)).toEqual(["failed"]);
+  it("flags only a failed Meeting, which home shows as an error", () => {
+    expect(recordedStatuses.filter((status) => recordedMeetingShown({ ...meeting, status }).flagged)).toEqual([
+      "failed",
+    ]);
+  });
+
+  it("opens the Summary of a summarized Meeting only", () => {
+    expect(recordedMeetingShown(meeting).summaryId).toBe(meeting.id);
+    expect(recordedMeetingShown({ ...meeting, status: "processing" }).summaryId).toBeUndefined();
+  });
+});
+
+describe("isRecorded", () => {
+  it("counts a Meeting once it's uploaded, and not while it's in progress", () => {
+    expect(isRecorded({ ...meeting, status: "uploaded" })).toBe(true);
+    expect(isRecorded({ ...meeting, status: "in-progress" })).toBe(false);
   });
 });
 
 describe("meetingDay", () => {
   it("names the day the Meeting started in the Household's time zone", () => {
     expect(meetingDay(meeting, "America/New_York", "en")).toBe("Sunday, November 29, 2026");
+  });
+});
+
+
+describe("readingAfterLoading", () => {
+  it("shows what Kin gave", () => {
+    expect(readingAfterLoading({ ok: true, value: "the Summary" })).toEqual({ kind: "loaded", value: "the Summary" });
+  });
+
+  it("offers a retry when Kin can't be reached", () => {
+    expect(readingAfterLoading({ ok: false, error: "unreachable" })).toEqual({ kind: "unreachable" });
+  });
+
+  it.each(["meeting-not-found", "not-summarized"] as const)("says it isn't available when %s", (error) => {
+    expect(readingAfterLoading({ ok: false, error })).toEqual({ kind: "unavailable" });
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(readingAfterLoading({ ok: false, error })).toBeUndefined();
+  });
+});
+
+describe("ownerShown", () => {
+  const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true };
+  const household = {
+    id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+    language: "en",
+    timeZone: "America/New_York",
+    members: [alex],
+  } as const satisfies HouseholdView;
+
+  it("names the Member who owns it", () => {
+    expect(ownerShown({ kind: "member", memberId: alex.id }, household)).toEqual({ kind: "member", member: alex });
+  });
+
+  it("keeps the speaker label until the Speaker Mapping is confirmed", () => {
+    expect(ownerShown({ kind: "speaker", speaker: "Speaker 2" }, household)).toEqual({
+      kind: "speaker",
+      speaker: "Speaker 2",
+    });
+  });
+
+  it("names no one when the analysis named no owner, or a Member the Household no longer holds", () => {
+    const gone = MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b");
+    expect(ownerShown(null, household)).toEqual({ kind: "no-one" });
+    expect(ownerShown({ kind: "member", memberId: gone }, household)).toEqual({ kind: "no-one" });
+  });
+});
+
+describe("dueDay", () => {
+  it("names the day an ActionItem is due, when it has one", () => {
+    expect(dueDay({ dueOn: "2026-12-11" }, "en")).toBe("Friday, December 11");
+    expect(dueDay({ dueOn: null }, "en")).toBeUndefined();
   });
 });
