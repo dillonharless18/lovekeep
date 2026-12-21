@@ -24,7 +24,7 @@ export type MeetingReadError = SummaryLookupError | RequestFailure;
 
 export type PastMeetingsShown = {
   readonly kind: "loaded";
-  readonly meetings: readonly MeetingView[];
+  readonly meetings: readonly RecordedMeeting[];
   readonly nextBefore: string | null;
   readonly earlierUnreachable: boolean;
 };
@@ -39,7 +39,10 @@ export const isLeftToTheSession = (error: ListPastMeetingsError | MeetingReadErr
   error === "signed-out" || error === "household-not-set-up";
 
 export const pastMeetingsAfterLoading = (result: PastMeetingsAnswer): PastMeetingsScreen | undefined => {
-  if (result.ok) return { kind: "loaded", ...result.value, earlierUnreachable: false };
+  if (result.ok) {
+    const { meetings, nextBefore } = result.value;
+    return { kind: "loaded", meetings: meetings.filter(isRecorded), nextBefore, earlierUnreachable: false };
+  }
   return isLeftToTheSession(result.error) ? undefined : { kind: "unreachable" };
 };
 
@@ -50,7 +53,7 @@ export const pastMeetingsWithEarlier = (
   if (result.ok) {
     return {
       kind: "loaded",
-      meetings: [...shown.meetings, ...result.value.meetings],
+      meetings: [...shown.meetings, ...result.value.meetings.filter(isRecorded)],
       nextBefore: result.value.nextBefore,
       earlierUnreachable: false,
     };

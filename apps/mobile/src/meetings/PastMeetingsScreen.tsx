@@ -10,7 +10,6 @@ import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   meetingDay,
-  isRecorded,
   recordedMeetingShown,
   summaryOf,
   pastMeetingsAfterLoading,
@@ -62,7 +61,7 @@ export const PastMeetingsScreen = () => {
       ) : (
         <>
           {loaded.meetings.length === 0 && <Text tone="muted">{t("meetings.empty")}</Text>}
-          {loaded.meetings.filter(isRecorded).map((meeting) => (
+          {loaded.meetings.map((meeting) => (
             <PastMeetingRow key={meeting.id} meeting={meeting} />
           ))}
           {loaded.earlierUnreachable && <Notice tone="error" message={t("common.unreachable")} />}

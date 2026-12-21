@@ -31,6 +31,17 @@ describe("pastMeetingsAfterLoading", () => {
     });
   });
 
+  it("leaves out a Meeting still in progress, so the list and its empty state count the same Meetings", () => {
+    const inProgress = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"), status: "in-progress" } as const;
+
+    expect(pastMeetingsAfterLoading({ ok: true, value: { meetings: [inProgress], nextBefore: null } })).toEqual({
+      kind: "loaded",
+      meetings: [],
+      nextBefore: null,
+      earlierUnreachable: false,
+    });
+  });
+
   it("offers a retry when Kin can't be reached", () => {
     expect(pastMeetingsAfterLoading({ ok: false, error: "unreachable" })).toEqual({ kind: "unreachable" });
   });
@@ -48,6 +59,16 @@ describe("pastMeetingsWithEarlier", () => {
     expect(pastMeetingsWithEarlier(shown, { ok: true, value: { meetings: [earlier], nextBefore: null } })).toEqual({
       kind: "loaded",
       meetings: [meeting, earlier],
+      nextBefore: null,
+      earlierUnreachable: false,
+    });
+  });
+
+  it("leaves out an earlier Meeting still in progress", () => {
+    const inProgress: MeetingView = { ...earlier, status: "in-progress" };
+
+    expect(pastMeetingsWithEarlier(shown, { ok: true, value: { meetings: [inProgress], nextBefore: null } })).toEqual({
+      ...shown,
       nextBefore: null,
       earlierUnreachable: false,
     });
