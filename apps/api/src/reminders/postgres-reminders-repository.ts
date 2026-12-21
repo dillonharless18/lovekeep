@@ -3,7 +3,7 @@ import { sql, type Kysely, type Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
-import { soonestFirst, whollyReadable, type Reminder, type StoredReminder, type Unreadable } from "./core";
+import { readableReminders, soonestFirst, type StoredReminder, type Unreadable } from "./core";
 import type { RemindersRepository } from "./ports";
 
 // A Postgres uuid column holds any 128-bit value, but z.uuid() also demands an
@@ -31,11 +31,8 @@ const toStoredReminder = (row: Selectable<Database["reminders"]>): StoredReminde
   };
 };
 
-const toReminder = (row: Selectable<Database["reminders"]>): Reminder => {
-  const reminder = whollyReadable(toStoredReminder(row));
-  if (!reminder) throw new Error(`Reminder unreadable: ${row.id}`);
-  return reminder;
-};
+const toReminders = (rows: readonly Selectable<Database["reminders"]>[]) =>
+  readableReminders(rows.map(toStoredReminder));
 
 export const makePostgresRemindersRepository = (db: Kysely<Database>): RemindersRepository => ({
   save: async (reminder) => {
@@ -103,7 +100,7 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
   },
 
   pendingStartingWith: async (householdId, keyPrefix) =>
-    (
+    toReminders(
       await db
         .selectFrom("reminders")
         .selectAll()
@@ -111,8 +108,8 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
         .where(sql<boolean>`starts_with(key, ${keyPrefix})`)
         .where("sent_at", "is", null)
         .orderBy("due_at")
-        .execute()
-    ).map(toReminder),
+        .execute(),
+    ),
 
   pending: async (dueBy, limit) =>
     (
@@ -162,15 +159,15 @@ export const makePostgresRemindersRepository = (db: Kysely<Database>): Reminders
   },
 
   allFor: async (householdId) =>
-    (
+    toReminders(
       await db
         .selectFrom("reminders")
         .selectAll()
         .where("household_id", "=", householdId)
         .where("sent_at", "is", null)
         .orderBy("due_at")
-        .execute()
-    ).map(toReminder),
+        .execute(),
+    ),
 
   householdsHolding: async (key) => {
     const rows = await db

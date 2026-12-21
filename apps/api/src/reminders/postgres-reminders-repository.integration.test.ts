@@ -13,10 +13,9 @@ import { firstMeetingId } from "../testing/meetings";
 import { storeHouseholds } from "../testing/postgres-households";
 import type { Reminder } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
-import type { UnreadablePart } from "./fake-reminders-repository";
 import { remindersExportSection, remindersOwnerSubject } from "./household-data-subject";
 import { makePostgresRemindersRepository } from "./postgres-reminders-repository";
-import { describeRemindersRepository } from "./reminders-repository.shared-suite";
+import { describeRemindersRepository, type UnreadablePart } from "./reminders-repository.shared-suite";
 import { makeReminders } from "./shell";
 
 let container: StartedPostgreSqlContainer;

@@ -122,13 +122,11 @@ const readableOf = (stored: StoredReminder): readonly Reminder[] => {
   return [{ ...stored, memberIds, notification: { ...withoutLink, ...link } }];
 };
 
-export const whollyReadable = (stored: StoredReminder): Reminder | undefined => {
-  const [reminder] = readableOf(stored);
-  return stored.notification.opens === "unreadable" ? undefined : reminder;
-};
+export const readableReminders = (stored: readonly StoredReminder[]): readonly Reminder[] =>
+  stored.flatMap(readableOf);
 
 export const remindersReadFrom = (stored: readonly StoredReminder[]): RemindersRead => ({
-  readable: stored.flatMap(readableOf),
+  readable: readableReminders(stored),
   givenUp: stored.filter(({ memberIds }) => memberIds === "unreadable").map(({ id }) => id),
 });
 
