@@ -1,4 +1,5 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
+import { isHeldUnder } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
@@ -21,9 +22,11 @@ export const makeFakeSummariesRepository = (deps: {
       .toSorted((one, other) => one.summarizedAt.getTime() - other.summarizedAt.getTime());
 
   return {
-    save: async (summary) => {
+    save: async (summary, lease) => {
       if ((await held()).some(({ meetingId }) => meetingId === summary.meetingId)) return ok(undefined);
-      if (!(await isOfStoredMeeting(summary))) return err("household-gone");
+      const meeting = await deps.meetingsRepository.find(summary.householdId, summary.meetingId);
+      if (!meeting) return err("household-gone");
+      if (!isHeldUnder(meeting, lease)) return err("lease-lost");
       summaries = [...summaries, summary];
       return ok(undefined);
     },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
-import type { Meeting } from "../meetings/core";
+import { processingLease, type Meeting } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
@@ -16,16 +16,17 @@ const alexAndSamsMeeting: Meeting = {
   startedAt: new Date("2026-11-20T17:00:00.000Z"),
 };
 const itsSummary = summaryFixture(alexAndSamsMeeting, "2026-11-20T18:00:00.000Z", 1);
+const lease = processingLease(new Date("2026-11-20T17:30:00.000Z"));
 
 const setUp = async (options: { readonly households?: readonly Household[]; readonly ended?: "summarized" | "failed" | undefined }) => {
   const meetingsRepository = makeFakeMeetingsRepository();
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   await meetingsRepository.add(alexAndSamsMeeting);
   if (options.ended) {
-    await meetingsRepository.startProcessing(alexAndSam.id, alexAndSamsMeeting.id);
-    if (options.ended === "summarized") await summariesRepository.save(itsSummary);
+    await meetingsRepository.startProcessing(alexAndSam.id, alexAndSamsMeeting.id, lease);
+    if (options.ended === "summarized") await summariesRepository.save(itsSummary, lease);
     const end = options.ended === "summarized" ? { status: options.ended } : { status: options.ended, reason: "analysis-failed" as const };
-    await meetingsRepository.endProcessing(alexAndSam.id, alexAndSamsMeeting.id, end);
+    await meetingsRepository.endProcessing(alexAndSam.id, alexAndSamsMeeting.id, lease, end);
   }
   return makeSummaries({
     householdsRepository: makeFakeHouseholdsRepository(options.households ?? [alexAndSam, jordanAndRiley]),

@@ -5,7 +5,9 @@ import type {
 } from "../households/household-data-owner.shared-suite";
 import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { processingLease } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
+import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
 import { makeSummaries } from "./shell";
 
@@ -27,7 +29,9 @@ export const summariesOwnerSubject = (repositories: {
       await householdsRepository.create(household);
       const meetingId = idGenerator.newMeetingId();
       await meetingsRepository.add({ id: meetingId, householdId: household.id, status: "uploaded", startedAt: summarizedAt });
-      const saved = await summariesRepository.save({
+      const lease = processingLease(summarizedAt);
+      await meetingsRepository.startProcessing(household.id, meetingId, lease);
+      const summary: MeetingSummary = {
         householdId: household.id,
         meetingId,
         summarizedAt,
@@ -35,7 +39,8 @@ export const summariesOwnerSubject = (repositories: {
         decisions: [{ id: idGenerator.newDecisionId(), text: "Visit Asheville in the spring" }],
         actionItems: [{ id: idGenerator.newActionItemId(), text: "Book the cabin", owner: null, dueOn: null }],
         memories: [{ id: idGenerator.newMemoryId(), text: "Wants to visit Asheville", kind: "intention" }],
-      });
+      };
+      const saved = await summariesRepository.save(summary, lease);
       if (!saved.ok) throw new Error(saved.error);
     },
     holdsDataFor: async (household) => (await summariesRepository.allFor(household.id)).length > 0,

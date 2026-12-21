@@ -1,5 +1,5 @@
 import type { HouseholdId, MeetingId, Result } from "@kin/shared";
-import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd } from "./core";
+import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
@@ -19,10 +19,12 @@ export type MeetingsRepository = {
   readonly startProcessing: (
     householdId: HouseholdId,
     meetingId: MeetingId,
+    lease: ProcessingLease,
   ) => Promise<Result<void, "not-awaiting-processing">>;
   readonly endProcessing: (
     householdId: HouseholdId,
     meetingId: MeetingId,
+    lease: ProcessingLease,
     end: ProcessingEnd,
   ) => Promise<Result<void, "not-processing">>;
   readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;

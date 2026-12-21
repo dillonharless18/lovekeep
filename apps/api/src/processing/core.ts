@@ -14,7 +14,14 @@ import {
   translations,
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
-import { awaitsProcessing, keepsAudioAfter, type Meeting } from "../meetings/core";
+import {
+  isSummarized,
+  keepsAudioAfter,
+  mayClaimForProcessing,
+  processingLease,
+  type Meeting,
+  type ProcessingLease,
+} from "../meetings/core";
 import type { HouseholdReminderRequest, PushNotification } from "../reminders/core";
 import type { MeetingSummary } from "../summaries/core";
 
@@ -22,6 +29,7 @@ export const AUDIO_READ_LIFETIME_MS = 15 * 60_000;
 
 export type ProcessingStart =
   | { readonly kind: "skip" }
+  | { readonly kind: "delete-leftover-audio" }
   | {
       readonly kind: "start";
       readonly household: Household;
@@ -29,6 +37,7 @@ export type ProcessingStart =
       readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
       readonly audioVersion: string;
       readonly readSlotExpiresAt: Date;
+      readonly lease: ProcessingLease;
     };
 
 export const decideProcessingStart = (input: {
@@ -37,7 +46,9 @@ export const decideProcessingStart = (input: {
   readonly now: Date;
 }): ProcessingStart => {
   const { household, meeting, now } = input;
-  if (!household || !meeting || !awaitsProcessing(meeting)) return { kind: "skip" };
+  if (!household || !meeting) return { kind: "skip" };
+  if (isSummarized(meeting)) return { kind: "delete-leftover-audio" };
+  if (!mayClaimForProcessing(meeting, now)) return { kind: "skip" };
   if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
   return {
     kind: "start",
@@ -46,6 +57,7 @@ export const decideProcessingStart = (input: {
     members: household.members.map(({ id, name }) => ({ id, name })),
     audioVersion: meeting.audioVersion,
     readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
+    lease: processingLease(now),
   };
 };
 

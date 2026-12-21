@@ -8,7 +8,7 @@ import {
   type MeetingAnalysis,
 } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Meeting } from "../meetings/core";
+import { PROCESSING_LEASE_MS, type Meeting } from "../meetings/core";
 import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
@@ -45,11 +45,42 @@ describe("decideProcessingStart", () => {
       ],
       audioVersion: recordingVersion,
       readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
+      lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
     });
   });
 
-  it.each(["in-progress", "processing", "summarized", "failed"] as const)(
-    "does nothing for a Meeting %s, so no paid call is made twice",
+  const processingUntil = (processingLeaseUntil: Date | undefined): Meeting => ({
+    ...uploaded,
+    status: "processing",
+    ...(processingLeaseUntil ? { processingLeaseUntil } : {}),
+  });
+
+  it("does nothing for a Meeting another run is processing within its lease, so no paid call is made twice", () => {
+    const leaseUntil = new Date(now.getTime() + 1);
+
+    expect(decideProcessingStart({ household: alexAndSam, meeting: processingUntil(leaseUntil), now })).toEqual({
+      kind: "skip",
+    });
+  });
+
+  it.each([
+    ["whose lease has run out", new Date(now.getTime())],
+    ["left processing with no lease", undefined],
+  ])("starts again a Meeting processing %s, as the run that claimed it is gone", (_, leaseUntil) => {
+    expect(decideProcessingStart({ household: alexAndSam, meeting: processingUntil(leaseUntil), now })).toMatchObject({
+      kind: "start",
+      lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
+    });
+  });
+
+  it("finishes a summarized Meeting by deleting any audio a run that stopped short left behind", () => {
+    expect(decideProcessingStart({ household: alexAndSam, meeting: { ...uploaded, status: "summarized" }, now })).toEqual({
+      kind: "delete-leftover-audio",
+    });
+  });
+
+  it.each(["in-progress", "failed"] as const)(
+    "does nothing for a Meeting %s",
     (status) => {
       expect(decideProcessingStart({ household: alexAndSam, meeting: { ...uploaded, status }, now })).toEqual({
         kind: "skip",

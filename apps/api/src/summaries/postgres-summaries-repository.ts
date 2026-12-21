@@ -1,5 +1,5 @@
 import { ActionItemView, DecisionView, err, HouseholdId, MeetingId, MemoryView, ok, Transcript } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import { sql, type Kysely, type Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
@@ -21,24 +21,31 @@ const toSummary = (row: Selectable<Database["summaries"]>): MeetingSummary => ({
 });
 
 export const makePostgresSummariesRepository = (db: Kysely<Database>): SummariesRepository => ({
-  save: async ({ householdId, meetingId, summarizedAt, transcript, decisions, actionItems, memories }) => {
+  save: async ({ householdId, meetingId, summarizedAt, transcript, decisions, actionItems, memories }, lease) => {
     try {
-      await db
-        .insertInto("summaries")
-        .values({
-          meeting_id: meetingId,
-          household_id: householdId,
-          summarized_at: summarizedAt,
-          transcript: JSON.stringify(transcript),
-          items: JSON.stringify({ decisions, actionItems, memories }),
-        })
-        .onConflict((conflict) => conflict.column("meeting_id").doNothing())
-        .execute();
-      return ok(undefined);
+      const inserted = await sql`
+        insert into summaries (meeting_id, household_id, summarized_at, transcript, items)
+        select id, household_id, ${summarizedAt}::timestamptz, ${JSON.stringify(transcript)}::jsonb,
+          ${JSON.stringify({ decisions, actionItems, memories })}::jsonb
+        from meetings
+        where household_id = ${householdId} and id = ${meetingId}
+          and status = 'processing' and processing_lease_until = ${lease.until}
+        for share
+        on conflict (meeting_id) do nothing`.execute(db);
+      if ((inserted.numAffectedRows ?? 0n) > 0n) return ok(undefined);
     } catch (error) {
       if (isForeignKeyViolation(error)) return err("household-gone");
       throw error;
     }
+    const kept = await db.selectFrom("summaries").select("meeting_id").where("meeting_id", "=", meetingId).executeTakeFirst();
+    if (kept) return ok(undefined);
+    const meeting = await db
+      .selectFrom("meetings")
+      .select("id")
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .executeTakeFirst();
+    return err(meeting ? "lease-lost" : "household-gone");
   },
 
   find: async (householdId, meetingId) => {

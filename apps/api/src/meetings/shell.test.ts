@@ -13,11 +13,13 @@ import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
 import { makeFakeWorkQueue, makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
+import { processingLease } from "./core";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
 const now = new Date("2026-11-20T17:00:00Z");
+const lease = processingLease(now);
 
 const setUp = (households: readonly Household[] = [alexAndSam]) => {
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -622,8 +624,8 @@ describe("retryProcessingFor", () => {
     const { meetings, meetingsRepository, audioStore, ranJobs } = test;
     const meetingId = await uploadedMeetingId(meetings, audioStore);
     await meetings.confirmUploadFor(alex, meetingId);
-    await meetingsRepository.startProcessing(alexAndSam.id, meetingId);
-    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, { status: "failed", reason });
+    await meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
+    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease, { status: "failed", reason });
     ranJobs.length = 0;
     return meetingId;
   };

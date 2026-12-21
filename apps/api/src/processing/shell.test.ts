@@ -7,6 +7,7 @@ import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-pr
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
@@ -21,9 +22,11 @@ import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeMeetingAnalyzer } from "./fake-meeting-analyzer";
 import { summaryReadyNotification } from "./core";
 import { makeFakeTranscriber } from "./fake-transcriber";
+import type { Transcriber } from "./ports";
 import { makeProcessing } from "./shell";
 
 const now = new Date("2026-11-20T18:00:00.000Z");
+const lease = processingLease(now);
 
 const transcript = {
   segments: [
@@ -38,7 +41,9 @@ const analysis: MeetingAnalysis = {
   memories: [{ text: "Wants to visit Asheville", kind: "intention" }],
 };
 
-const setUp = () => {
+const afterPendingFakeCallsSettle = () => new Promise((resolve) => setImmediate(resolve));
+
+const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) => Transcriber } = {}) => {
   const clock = makeFakeClock(now);
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
   const meetingsRepository = makeFakeMeetingsRepository();
@@ -75,7 +80,7 @@ const setUp = () => {
     meetingsRepository,
     summariesRepository,
     audioStore,
-    transcriber,
+    transcriber: options.wrapTranscriber ? options.wrapTranscriber(transcriber) : transcriber,
     meetingAnalyzer,
     reminders,
     idGenerator,
@@ -121,6 +126,7 @@ const setUp = () => {
   return {
     process,
     meetings,
+    clock,
     inboxesAfterDispatch,
     uploadedMeeting,
     recordedMeeting,
@@ -187,7 +193,7 @@ describe("processMeeting", () => {
   it("does nothing for a Meeting another run is already processing", async () => {
     const test = setUp();
     const meetingId = await test.uploadedMeeting();
-    await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId);
+    await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
 
     await test.process(meetingId);
 
@@ -238,6 +244,68 @@ describe("processMeeting", () => {
     expect(await test.meetingOf(meetingId)).not.toHaveProperty("failureReason");
     expect(await test.summaryOf(meetingId)).toBeDefined();
     expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+
+  it("transcribes once when two deliveries of one job arrive at the same time", async () => {
+    let transcriptions = 0;
+    // A mock: a skipped run changes no state, so only the number of paid calls shows the second run did nothing.
+    const test = setUp({
+      wrapTranscriber: (transcriber) => ({
+        transcribe: (request) => {
+          transcriptions += 1;
+          return transcriber.transcribe(request);
+        },
+      }),
+    });
+    const meetingId = await test.uploadedMeeting();
+
+    await Promise.all([test.process(meetingId), test.process(meetingId)]);
+
+    expect(transcriptions).toBe(1);
+    expect((await test.meetingOf(meetingId))?.status).toBe("summarized");
+  });
+
+  it("processes a Meeting left processing by a run that stopped, once that run's lease has run out", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
+    test.clock.set(lease.until);
+
+    await test.process(meetingId);
+
+    expect((await test.meetingOf(meetingId))?.status).toBe("summarized");
+    expect(await test.summaryOf(meetingId)).toBeDefined();
+    expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+
+  it("deletes the audio a run left behind after it summarized the Meeting", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    await test.meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
+    await test.meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease, { status: "summarized" });
+
+    await test.process(meetingId);
+
+    expect(await test.audioOf(meetingId)).toBeUndefined();
+  });
+
+  it("leaves a Meeting a later run failed as it is when an earlier run outlives its lease, storing no Summary, keeping the audio and sending no push", async () => {
+    const test = setUp();
+    const meetingId = await test.uploadedMeeting();
+    const releaseAnalysis = test.meetingAnalyzer.holdAnalyses();
+    const outlivingItsLease = test.process(meetingId);
+    await afterPendingFakeCallsSettle();
+    test.clock.set(lease.until);
+    test.transcriber.fails();
+    await test.process(meetingId);
+
+    releaseAnalysis();
+    await outlivingItsLease;
+
+    expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "transcription-failed" });
+    expect(await test.summaryOf(meetingId)).toBeUndefined();
+    expect(await test.audioOf(meetingId)).toEqual(recording);
+    expect(await test.inboxesAfterDispatch()).toEqual({ alex: [], sam: [] });
   });
 
   it("fails the Meeting when its audio is gone", async () => {

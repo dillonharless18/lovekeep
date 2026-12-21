@@ -1,12 +1,13 @@
 import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import type { Consent, Meeting } from "./core";
+import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { recordingVersion as audioVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
 const jordanAndRileysId = jordanAndRiley.id;
+const lease = processingLease(new Date("2026-11-20T18:00:00.000Z"));
 
 const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeting => ({
   id: MeetingId.parse(id),
@@ -151,8 +152,8 @@ export const describeMeetingsRepository = (
     it("starts processing an uploaded Meeting once, so a second start is refused", async () => {
       const repository = await uploaded();
 
-      const first = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
-      const second = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      const first = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      const second = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
 
       expect(first).toEqual({ ok: true, value: undefined });
       expect(second).toEqual({ ok: false, error: "not-awaiting-processing" });
@@ -163,8 +164,8 @@ export const describeMeetingsRepository = (
       const repository = await uploaded();
 
       const starts = await Promise.all([
-        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id),
-        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id),
+        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease),
+        repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease),
       ]);
 
       expect(starts.filter(({ ok }) => ok)).toHaveLength(1);
@@ -175,11 +176,11 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
 
-      expect(await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+      expect(await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease)).toEqual({
         ok: false,
         error: "not-awaiting-processing",
       });
-      expect(await repository.startProcessing(jordanAndRileysId, alexAndSamsMeeting.id)).toEqual({
+      expect(await repository.startProcessing(jordanAndRileysId, alexAndSamsMeeting.id, lease)).toEqual({
         ok: false,
         error: "not-awaiting-processing",
       });
@@ -188,9 +189,9 @@ export const describeMeetingsRepository = (
 
     it("ends processing as summarized, after which it can't start again", async () => {
       const repository = await uploaded();
-      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
 
-      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "summarized" })).toEqual({
         ok: true,
         value: undefined,
       });
@@ -199,14 +200,14 @@ export const describeMeetingsRepository = (
         status: "summarized",
         audioVersion,
       });
-      expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id)).ok).toBe(false);
+      expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease)).ok).toBe(false);
     });
 
     it("ends processing as failed, with its reason", async () => {
       const repository = await uploaded();
-      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
 
-      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, {
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, {
         status: "failed",
         reason: "transcription-failed",
       });
@@ -221,17 +222,17 @@ export const describeMeetingsRepository = (
 
     it.each(ProcessingFailureReason.options)("ends processing as failed with the reason %s", async (reason) => {
       const repository = await uploaded();
-      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
 
-      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "failed", reason });
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "failed", reason });
 
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.failureReason).toBe(reason);
     });
 
     const failed = async () => {
       const repository = await uploaded();
-      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
-      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, {
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, {
         status: "failed",
         reason: "transcription-unavailable",
       });
@@ -281,9 +282,9 @@ export const describeMeetingsRepository = (
     it("summarizes a retried Meeting with no failure reason left", async () => {
       const repository = await failed();
       await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id);
-      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
 
-      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" });
+      await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "summarized" });
 
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
         ...alexAndSamsMeeting,
@@ -292,14 +293,62 @@ export const describeMeetingsRepository = (
       });
     });
 
+    const leaseRunOut = processingLease(lease.until);
+
+    it("holds an uploaded Meeting under the lease it's started with", async () => {
+      const repository = await uploaded();
+
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.processingLeaseUntil).toEqual(lease.until);
+    });
+
+    it("starts processing again once the lease has run out, and not before", async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      const beforeItRunsOut = processingLease(new Date(lease.until.getTime() - 1));
+
+      const early = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, beforeItRunsOut);
+      const reclaimed = await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, leaseRunOut);
+
+      expect(early).toEqual({ ok: false, error: "not-awaiting-processing" });
+      expect(reclaimed).toEqual({ ok: true, value: undefined });
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.processingLeaseUntil).toEqual(
+        leaseRunOut.until,
+      );
+    });
+
+    it("ends processing only for the run whose lease holds it", async () => {
+      const repository = await uploaded();
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
+      await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, leaseRunOut);
+
+      const byTheEarlierRun = await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, {
+        status: "summarized",
+      });
+      const byTheLaterRun = await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, leaseRunOut, {
+        status: "failed",
+        reason: "analysis-failed",
+      });
+
+      expect(byTheEarlierRun).toEqual({ ok: false, error: "not-processing" });
+      expect(byTheLaterRun).toEqual({ ok: true, value: undefined });
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "failed",
+        audioVersion,
+        failureReason: "analysis-failed",
+      });
+    });
+
     it("ends processing only for a Meeting in processing", async () => {
       const repository = await uploaded();
 
-      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+      expect(await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "summarized" })).toEqual({
         ok: false,
         error: "not-processing",
       });
-      expect(await repository.endProcessing(jordanAndRileysId, alexAndSamsMeeting.id, { status: "summarized" })).toEqual({
+      expect(await repository.endProcessing(jordanAndRileysId, alexAndSamsMeeting.id, lease, { status: "summarized" })).toEqual({
         ok: false,
         error: "not-processing",
       });

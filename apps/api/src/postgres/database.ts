@@ -31,6 +31,7 @@ import * as sentRemindersIndex from "./migrations/202611291210-sent-reminders-in
 import * as summaries from "./migrations/202611301200-summaries";
 import * as meetingFailureReason from "./migrations/202611301210-meeting-failure-reason";
 import * as transcriptionUnavailable from "./migrations/202612201800-transcription-unavailable";
+import * as meetingProcessingLease from "./migrations/202612201810-meeting-processing-lease";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -92,6 +93,7 @@ export type Database = {
     consent: JSONColumnType<object, string, string> | null;
     audio_version: string | null;
     failure_reason: string | null;
+    processing_lease_until: Date | null;
   };
   summaries: {
     meeting_id: string;
@@ -196,6 +198,7 @@ export const migrations: Record<string, Migration> = {
   "202611301200-summaries": summaries,
   "202611301210-meeting-failure-reason": meetingFailureReason,
   "202612201800-transcription-unavailable": transcriptionUnavailable,
+  "202612201810-meeting-processing-lease": meetingProcessingLease,
 };
 
 export const makeMigrator = (

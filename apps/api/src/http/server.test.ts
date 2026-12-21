@@ -47,6 +47,7 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeImportantDates } from "../important-dates/shell";
+import { processingLease } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
@@ -75,6 +76,7 @@ import {
 } from "./server";
 
 const now = new Date("2026-11-01T09:30:00.000Z");
+const lease = processingLease(now);
 
 const alexAndSam = {
   yourName: "Alex",
@@ -1684,9 +1686,9 @@ const confirmedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSigned
 const summarizedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>) => {
   const meeting = await confirmedMeeting(test);
   const summary = summaryFixture({ householdId: test.householdId, id: meeting.id }, "2026-11-01T10:30:00.000Z", 1);
-  await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
-  await test.summariesRepository.save(summary);
-  await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "summarized" });
+  await test.meetingsRepository.startProcessing(test.householdId, meeting.id, lease);
+  await test.summariesRepository.save(summary, lease);
+  await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease, { status: "summarized" });
   return { meeting, summary };
 };
 
@@ -1966,8 +1968,8 @@ describe("POST /meetings/:id/retry", () => {
   const failedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, reason: ProcessingFailureReason) => {
     const meeting = await uploadedMeeting(test);
     await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: test.headers });
-    await test.meetingsRepository.startProcessing(test.householdId, meeting.id);
-    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, { status: "failed", reason });
+    await test.meetingsRepository.startProcessing(test.householdId, meeting.id, lease);
+    await test.meetingsRepository.endProcessing(test.householdId, meeting.id, lease, { status: "failed", reason });
     return meeting;
   };
 
