@@ -8,7 +8,7 @@ import { describeHouseholdDataOwner } from "../households/household-data-owner.s
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity, jordanAndRiley, rileyId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { storeHouseholds } from "../testing/postgres-households";
 import type { Reminder } from "./core";
@@ -91,6 +91,18 @@ describe("dispatching due reminders over Postgres", () => {
     expect(report.givenUp).toEqual([unreadableRecipients.id]);
     expect(next.givenUp).toEqual([]);
     expect(await remindersRepository.pending(dueAt, 10)).toEqual([]);
+  });
+
+  it("leaves a Household's export whole for what can be read", async () => {
+    const { reminders } = await setUp();
+    const linkUnreadable = reminderFor("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSam, "meeting-soon");
+    const recipientsUnreadable = reminderFor("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", alexAndSam, "important-date");
+    await storeUnreadable(linkUnreadable, "link");
+    await storeUnreadable(recipientsUnreadable, "recipients");
+
+    expect(await reminders.householdData.exportHouseholdData(alexAndSam, alexIdentity)).toEqual([
+      { key: "meeting-soon", memberIds: [alexId, samId], dueAt: dueAt.toISOString(), title: "Kin", body: meetingSoon.body },
+    ]);
   });
 
   it("reads a stored id Postgres holds but isn't an RFC 9562 uuid", async () => {

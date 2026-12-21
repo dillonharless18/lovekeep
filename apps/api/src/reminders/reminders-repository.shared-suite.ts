@@ -1,14 +1,10 @@
 import { ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
-import { makeFakeIdGenerator } from "../ids/fake-id-generator";
-import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
+import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import type { Reminder, StoredReminder } from "./core";
-import { makeFakePushNotifier } from "./fake-push-notifier";
 import type { RemindersRepository } from "./ports";
-import { makeReminders } from "./shell";
 
 export type UnreadablePart = "recipients" | "link";
 
@@ -249,20 +245,6 @@ export const describeRemindersRepository = (
         expect(await repository.allFor(alexAndSam.id)).toEqual([withoutLink]);
         expect(await repository.pendingStartingWith(alexAndSam.id, "meeting:")).toEqual([withoutLink]);
         expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordansAndRileys]);
-      });
-
-      it("leaves its Household's export whole for what can be read", async () => {
-        const repository = await withUnreadable([soonest, "link"], [later, "recipients"]);
-        const reminders = makeReminders({
-          remindersRepository: repository,
-          pushNotifier: makeFakePushNotifier(),
-          idGenerator: makeFakeIdGenerator(),
-          clock: makeFakeClock(whenAllAreDue),
-        });
-
-        expect(await reminders.householdData.exportHouseholdData(alexAndSam, alexIdentity)).toEqual([
-          { key: soonest.key, memberIds: soonest.memberIds, dueAt: soonest.dueAt.toISOString(), title: "Kin", body: soonest.notification.body },
-        ]);
       });
 
       it("is gone once given up, and can be saved again, while the others stay due", async () => {
