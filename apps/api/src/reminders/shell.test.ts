@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
 import { PUSH_RECEIPTS_READY_AFTER_MS, REMINDER_LATENESS_LIMIT_MS, type ReminderRequest } from "./core";
 import { makeFakePushNotifier } from "./fake-push-notifier";
 import { makeFakeRemindersRepository } from "./fake-reminders-repository";
@@ -59,7 +60,7 @@ describe("dispatchDue", () => {
     const report = await reminders.dispatchDue();
     await reminders.dispatchDue();
 
-    expect(report).toEqual({ expired: 0, deliveries: { sent: 2, "no-devices": 0, "not-sent": 0 } });
+    expect(report).toEqual({ expired: 0, deliveries: { sent: 2, "no-devices": 0, "not-sent": 0 }, givenUp: [] });
     expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon]);
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
@@ -80,6 +81,28 @@ describe("dispatchDue", () => {
     await reminders.schedule(alexAndSam, { ...once, dueAt: meetingAt });
     await reminders.dispatchDue();
     expect(pushNotifier.inboxOf(alexId)).toEqual([meetingSoon, meetingSoon]);
+  });
+
+  it("sends a reminder whose link can't be read without it, and gives up one whose recipients can't be read, for good", async () => {
+    const { reminders, clock, pushNotifier, remindersRepository } = setUp();
+    await reminders.schedule(alexAndSam, beforeTheMeeting);
+    await reminders.schedule(jordanAndRiley, beforeTheMeeting);
+    const [alexAndSams] = await remindersRepository.allFor(alexAndSam.id);
+    const [jordansAndRileys] = await remindersRepository.allFor(jordanAndRiley.id);
+    if (!alexAndSams || !jordansAndRileys) throw new Error("reminders not held");
+    const opensASummary = { ...meetingSoon, opens: { kind: "summary", meetingId: firstMeetingId } } as const;
+    remindersRepository.storeUnreadable({ ...alexAndSams, notification: opensASummary }, "link");
+    remindersRepository.storeUnreadable(jordansAndRileys, "recipients");
+
+    clock.set(beforeTheMeeting.dueAt);
+    const report = await reminders.dispatchDue();
+    const next = await reminders.dispatchDue();
+
+    expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
+    expect(pushNotifier.inboxOf(jordanAndRiley.members[0].id)).toEqual([]);
+    expect(report.givenUp).toEqual([jordansAndRileys.id]);
+    expect(next.givenUp).toEqual([]);
+    expect(await remindersRepository.allFor(jordanAndRiley.id)).toEqual([]);
   });
 
   it("sends nothing before a reminder is due, and keeps it", async () => {

@@ -44,6 +44,18 @@ export type Reminder = {
   readonly sendsOnceUntil?: Date;
 };
 
+export type Unreadable = "unreadable";
+
+export type StoredReminder = Omit<Reminder, "memberIds" | "notification"> & {
+  readonly memberIds: readonly MemberId[] | Unreadable;
+  readonly notification: Omit<PushNotification, "opens"> & { readonly opens?: PushOpens | Unreadable };
+};
+
+export type RemindersRead = {
+  readonly readable: readonly Reminder[];
+  readonly givenUp: readonly ReminderId[];
+};
+
 export type ReminderDispatch = {
   readonly send: readonly Reminder[];
   readonly expire: readonly Reminder[];
@@ -59,6 +71,7 @@ export type PushDelivery = "sent" | "no-devices" | "not-sent";
 export type DispatchReport = {
   readonly expired: number;
   readonly deliveries: Readonly<Record<PushDelivery, number>>;
+  readonly givenUp: readonly ReminderId[];
 };
 
 export const REMINDER_LATENESS_LIMIT_MS = 6 * 60 * MINUTE_MS;
@@ -101,6 +114,22 @@ export const householdReminderFor = (input: {
   ...(input.request.sendsOnceUntil ? { sendsOnceUntil: input.request.sendsOnceUntil } : {}),
 });
 
+const readableOf = (stored: StoredReminder): readonly Reminder[] => {
+  const { memberIds, notification } = stored;
+  if (memberIds === "unreadable") return [];
+  const { opens, ...withoutLink } = notification;
+  const link = opens === undefined || opens === "unreadable" ? {} : { opens };
+  return [{ ...stored, memberIds, notification: { ...withoutLink, ...link } }];
+};
+
+export const readableReminders = (stored: readonly StoredReminder[]): readonly Reminder[] =>
+  stored.flatMap(readableOf);
+
+export const remindersReadFrom = (stored: readonly StoredReminder[]): RemindersRead => ({
+  readable: readableReminders(stored),
+  givenUp: stored.filter(({ memberIds }) => memberIds === "unreadable").map(({ id }) => id),
+});
+
 export const remindersDue = (reminders: readonly Reminder[], now: Date): ReminderDispatch => {
   const due = reminders.filter((reminder) => reminder.dueAt.getTime() <= now.getTime());
   const isTooLate = (reminder: Reminder) =>
@@ -119,7 +148,7 @@ export const deliveriesFor = (reminders: readonly Reminder[]): readonly PushDeli
 export const batchesOf = <T>(items: readonly T[], size: number): readonly (readonly T[])[] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
-export const soonestFirst = (reminders: readonly Reminder[]): readonly Reminder[] =>
+export const soonestFirst = <R extends Pick<Reminder, "dueAt">>(reminders: readonly R[]): readonly R[] =>
   reminders.toSorted((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
 
 export const remindersIncluding = (
@@ -141,8 +170,9 @@ export const toRemindersExport = (reminders: readonly Reminder[]): JsonValue =>
   }));
 
 export const dispatchReportOf = (
-  expired: readonly Reminder[],
+  expired: readonly StoredReminder[],
   deliveries: readonly PushDelivery[],
+  givenUp: readonly ReminderId[],
 ): DispatchReport => ({
   expired: expired.length,
   deliveries: {
@@ -150,13 +180,14 @@ export const dispatchReportOf = (
     "no-devices": deliveries.filter((delivery) => delivery === "no-devices").length,
     "not-sent": deliveries.filter((delivery) => delivery === "not-sent").length,
   },
+  givenUp,
 });
 
-export const didAnything = ({ expired, deliveries }: DispatchReport) =>
-  expired + deliveries.sent + deliveries["no-devices"] + deliveries["not-sent"] > 0;
+export const didAnything = ({ expired, deliveries, givenUp }: DispatchReport) =>
+  expired + deliveries.sent + deliveries["no-devices"] + deliveries["not-sent"] + givenUp.length > 0;
 
-export const countsOf = ({ expired, deliveries }: DispatchReport) =>
-  `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}`;
+export const countsOf = ({ expired, deliveries, givenUp }: DispatchReport) =>
+  `expired ${expired}, sent ${deliveries.sent}, no-devices ${deliveries["no-devices"]}, not-sent ${deliveries["not-sent"]}, given up ${givenUp.length}`;
 
 export const PUSH_RECEIPTS_READY_AFTER_MS = 15 * MINUTE_MS;
 export const PUSH_RECEIPTS_KEPT_FOR_MS = 24 * 60 * MINUTE_MS;

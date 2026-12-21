@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
-import type { Reminder } from "./core";
+import type { Reminder, StoredReminder } from "./core";
 import type { RemindersRepository } from "./ports";
+
+export type UnreadablePart = "recipients" | "link";
 
 export type RemindersRepositorySubject = {
   readonly repository: RemindersRepository;
   readonly deleteHousehold: (household: Household) => Promise<void>;
+  readonly storeUnreadable: (reminder: Reminder, part: UnreadablePart) => Promise<void>;
 };
 
 const reminder = (id: string, household: Household, key: string, dueAt: string): Reminder => ({
@@ -26,6 +29,7 @@ const jordansAndRileys = reminder("3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f", jordan
 
 const whenAllAreDue = new Date("2026-12-31T00:00:00.000Z");
 const moreThanTheSuiteHolds = 1_000;
+const everyPending = (repository: RemindersRepository) => repository.pending(whenAllAreDue, moreThanTheSuiteHolds);
 
 export const describeRemindersRepository = (
   name: string,
@@ -104,7 +108,7 @@ export const describeRemindersRepository = (
       await repository.cancel(alexAndSam.id, soonest.key);
       await repository.cancel(alexAndSam.id, soonest.key);
 
-      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, later]);
+      expect(await everyPending(repository)).toEqual([jordansAndRileys, later]);
     });
 
     it("cancels every reminder whose key starts with a prefix, only in its Household", async () => {
@@ -114,7 +118,7 @@ export const describeRemindersRepository = (
       await repository.cancelStartingWith(alexAndSam.id, "meeting:");
       await repository.cancelStartingWith(alexAndSam.id, "important-date:_");
 
-      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, unrelated]);
+      expect(await everyPending(repository)).toEqual([jordansAndRileys, unrelated]);
     });
 
     it("holds a Household's pending reminders whose key starts with a prefix, soonest first", async () => {
@@ -134,7 +138,7 @@ export const describeRemindersRepository = (
       ]);
 
       expect([...(first ?? []), ...(second ?? [])]).toEqual([soonest]);
-      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([later]);
+      expect(await everyPending(repository)).toEqual([later]);
     });
 
     it("takes nothing when given no ids, or ids it no longer holds", async () => {
@@ -142,7 +146,7 @@ export const describeRemindersRepository = (
 
       expect(await repository.take([])).toEqual([]);
       expect(await repository.take([later.id])).toEqual([]);
-      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([soonest]);
+      expect(await everyPending(repository)).toEqual([soonest]);
     });
 
     describe("a reminder sent once", () => {
@@ -161,7 +165,7 @@ export const describeRemindersRepository = (
         await repository.cancelStartingWith(alexAndSam.id, "meeting:");
         await saved(repository, { ...once, id: later.id });
 
-        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([]);
+        expect(await everyPending(repository)).toEqual([]);
         expect(await repository.allFor(alexAndSam.id)).toEqual([]);
         expect(await repository.take([once.id, later.id])).toEqual([]);
       });
@@ -183,22 +187,22 @@ export const describeRemindersRepository = (
         await repository.deleteStartingWith(alexAndSam.id, "meeting:");
         await saved(repository, once);
 
-        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys, once]);
+        expect(await everyPending(repository)).toEqual([jordansAndRileys, once]);
       });
 
       it("can be saved again once forgotten, or once its Household's reminders are deleted", async () => {
         const forgotten = await sentOnce();
         await forgotten.forgetSent(new Date(sendsOnceUntil.getTime() - 1));
         await saved(forgotten, once);
-        expect(await forgotten.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([]);
+        expect(await everyPending(forgotten)).toEqual([]);
         await forgotten.forgetSent(sendsOnceUntil);
         await saved(forgotten, once);
-        expect(await forgotten.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([once]);
+        expect(await everyPending(forgotten)).toEqual([once]);
 
         const deleted = await sentOnce();
         await deleted.deleteFor(alexAndSam.id);
         await saved(deleted, once);
-        expect(await deleted.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([once]);
+        expect(await everyPending(deleted)).toEqual([once]);
       });
 
       it("leaves a reminder without it free to be saved again after it's taken", async () => {
@@ -207,8 +211,64 @@ export const describeRemindersRepository = (
 
         await saved(repository, soonest);
 
-        expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([soonest]);
+        expect(await everyPending(repository)).toEqual([soonest]);
       });
+    });
+
+    describe("a reminder it can't wholly read", () => {
+      const withUnreadable = async (...unreadable: readonly [Reminder, UnreadablePart][]) => {
+        const subject = await makeSubject([alexAndSam, jordanAndRiley]);
+        await saved(subject.repository, jordansAndRileys);
+        for (const [reminder, part] of unreadable) await subject.storeUnreadable(reminder, part);
+        return subject.repository;
+      };
+      const linkUnreadable: StoredReminder = { ...soonest, notification: { ...soonest.notification, opens: "unreadable" } };
+      const recipientsUnreadable: StoredReminder = { ...later, memberIds: "unreadable" };
+
+      it("is due beside other Households' reminders, saying what it couldn't read", async () => {
+        const repository = await withUnreadable([soonest, "link"], [later, "recipients"]);
+
+        expect(await everyPending(repository)).toEqual([jordansAndRileys, linkUnreadable, recipientsUnreadable]);
+      });
+
+      it("is taken saying what it couldn't read", async () => {
+        const repository = await withUnreadable([later, "recipients"]);
+
+        expect(await repository.take([later.id, jordansAndRileys.id])).toEqual([jordansAndRileys, recipientsUnreadable]);
+        expect(await everyPending(repository)).toEqual([]);
+      });
+
+      it("is read for its Household without its link, or left out when its recipients can't be read", async () => {
+        const repository = await withUnreadable([soonest, "link"], [later, "recipients"]);
+        const withoutLink = { ...soonest, notification: { title: soonest.notification.title, body: soonest.notification.body } };
+
+        expect(await repository.allFor(alexAndSam.id)).toEqual([withoutLink]);
+        expect(await repository.pendingStartingWith(alexAndSam.id, "meeting:")).toEqual([withoutLink]);
+        expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordansAndRileys]);
+      });
+
+      it("is gone once given up, and can be saved again, while the others stay due", async () => {
+        const repository = await withUnreadable([later, "recipients"]);
+
+        await repository.giveUp([later.id]);
+        await repository.giveUp([later.id]);
+        expect(await everyPending(repository)).toEqual([jordansAndRileys]);
+
+        await saved(repository, later);
+        expect(await everyPending(repository)).toEqual([jordansAndRileys, later]);
+      });
+    });
+
+    it("leaves a reminder sent once sent when it's given up", async () => {
+      const once = { ...soonest, sendsOnceUntil: new Date("2026-11-23T05:00:00.000Z") };
+      const repository = await saved(await makeRepository(), once);
+      await repository.take([once.id]);
+
+      await repository.giveUp([once.id]);
+      await repository.giveUp([]);
+      await saved(repository, once);
+
+      expect(await everyPending(repository)).toEqual([]);
     });
 
     it("deletes a Household's reminders, again without complaint, and no other's", async () => {
@@ -218,7 +278,7 @@ export const describeRemindersRepository = (
       await repository.deleteFor(alexAndSam.id);
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([]);
-      expect(await repository.pending(whenAllAreDue, moreThanTheSuiteHolds)).toEqual([jordansAndRileys]);
+      expect(await everyPending(repository)).toEqual([jordansAndRileys]);
     });
   });
 };

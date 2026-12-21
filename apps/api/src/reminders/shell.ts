@@ -11,6 +11,7 @@ import {
   reminderFor,
   remindersDue,
   remindersIncluding,
+  remindersReadFrom,
   toRemindersExport,
   type DispatchReport,
   type HouseholdReminderRequest,
@@ -80,18 +81,22 @@ export const makeReminders = (deps: RemindersDeps) => {
     dispatchDue: async (stopping?: AbortSignal): Promise<DispatchReport> => {
       const now = clock.now();
       await remindersRepository.forgetSent(now);
-      const dispatch = remindersDue(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH), now);
+      const pending = remindersReadFrom(await remindersRepository.pending(now, DUE_REMINDERS_PER_DISPATCH));
+      await remindersRepository.giveUp(pending.givenUp);
+      const dispatch = remindersDue(pending.readable, now);
       const expired = await remindersRepository.take(dispatch.expire.map((reminder) => reminder.id));
       let deliveries: readonly PushDelivery[] = [];
+      let givenUp = pending.givenUp;
       for (const batch of batchesOf(dispatch.send, REMINDERS_AT_ONCE)) {
         if (stopping?.aborted) break;
-        const taken = await remindersRepository.take(batch.map((reminder) => reminder.id));
+        const taken = remindersReadFrom(await remindersRepository.take(batch.map((reminder) => reminder.id)));
         const sent = await Promise.all(
-          deliveriesFor(taken).map(({ memberId, notification }) => pushNotifier.send(memberId, notification)),
+          deliveriesFor(taken.readable).map(({ memberId, notification }) => pushNotifier.send(memberId, notification)),
         );
         deliveries = [...deliveries, ...sent];
+        givenUp = [...givenUp, ...taken.givenUp];
       }
-      return dispatchReportOf(expired, deliveries);
+      return dispatchReportOf(expired, deliveries, givenUp);
     },
 
     checkDeliveries: (stopping?: AbortSignal) => pushNotifier.checkDeliveries(stopping),

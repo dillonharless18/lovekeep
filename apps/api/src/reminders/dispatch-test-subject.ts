@@ -7,7 +7,7 @@ import { makeReminders } from "./shell";
 
 export const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
 export const dueAt = new Date("2026-11-21T17:00:00.000Z");
-export const BOTH_MEMBERS_REMINDED = "Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0";
+export const BOTH_MEMBERS_REMINDED = "Reminders dispatched: expired 0, sent 2, no-devices 0, not-sent 0, given up 0";
 
 export const remindersWithOneDue = async (clockAt: Date) => {
   const clock = makeFakeClock(clockAt);

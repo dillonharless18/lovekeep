@@ -2,6 +2,7 @@ import { DeviceToken, ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { awaiting } from "../testing/device-tokens";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
 import {
   batchesOf,
   countsOf,
@@ -16,8 +17,10 @@ import {
   reminderFor,
   remindersDue,
   remindersIncluding,
+  remindersReadFrom,
   toRemindersExport,
   type Reminder,
+  type StoredReminder,
 } from "./core";
 
 const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
@@ -119,18 +122,46 @@ describe("deliveriesFor", () => {
   });
 });
 
+describe("remindersReadFrom", () => {
+  const opensASummary = { ...meetingSoon, opens: { kind: "summary", meetingId: firstMeetingId } } as const;
+  const readable = { ...reminderDueAt(now), notification: opensASummary } satisfies StoredReminder;
+  const otherId = ReminderId.parse("00000000-0000-4000-8000-000000000002");
+  const thirdId = ReminderId.parse("00000000-0000-4000-8000-000000000003");
+
+  it("sends a reminder whose link can't be read without its link", () => {
+    const linkUnreadable = { ...readable, id: otherId, notification: { ...meetingSoon, opens: "unreadable" } } as const;
+
+    expect(remindersReadFrom([readable, linkUnreadable])).toEqual({
+      readable: [readable, { ...readable, id: otherId, notification: meetingSoon }],
+      givenUp: [],
+    });
+  });
+
+  it("gives up a reminder whose recipients can't be read, and reads the others", () => {
+    const recipientsUnreadable = { ...readable, id: otherId, memberIds: "unreadable" } as const;
+    const bothUnreadable = { ...recipientsUnreadable, id: thirdId, notification: { ...meetingSoon, opens: "unreadable" } } as const;
+
+    expect(remindersReadFrom([recipientsUnreadable, readable, bothUnreadable])).toEqual({
+      readable: [readable],
+      givenUp: [otherId, thirdId],
+    });
+  });
+});
+
 describe("didAnything", () => {
-  it("is true once a dispatch expired or delivered anything", () => {
-    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 0, "not-sent": 0 } })).toBe(false);
-    expect(didAnything({ expired: 0, deliveries: { sent: 0, "no-devices": 1, "not-sent": 0 } })).toBe(true);
+  it("is true once a dispatch expired, delivered or gave up anything", () => {
+    const nothing = { expired: 0, deliveries: { sent: 0, "no-devices": 0, "not-sent": 0 }, givenUp: [] };
+    expect(didAnything(nothing)).toBe(false);
+    expect(didAnything({ ...nothing, deliveries: { sent: 0, "no-devices": 1, "not-sent": 0 } })).toBe(true);
+    expect(didAnything({ ...nothing, givenUp: [reminderId] })).toBe(true);
   });
 });
 
 describe("countsOf", () => {
   it("names each count of a dispatch report, and nothing else", () => {
-    expect(countsOf({ expired: 1, deliveries: { sent: 2, "no-devices": 3, "not-sent": 4 } })).toBe(
-      "expired 1, sent 2, no-devices 3, not-sent 4",
-    );
+    expect(
+      countsOf({ expired: 1, deliveries: { sent: 2, "no-devices": 3, "not-sent": 4 }, givenUp: [reminderId] }),
+    ).toBe("expired 1, sent 2, no-devices 3, not-sent 4, given up 1");
   });
 });
 
@@ -143,12 +174,13 @@ describe("batchesOf", () => {
 });
 
 describe("dispatchReportOf", () => {
-  it("counts the reminders expired and each kind of delivery", () => {
+  it("counts the reminders expired and each kind of delivery, and names those given up", () => {
     const tooLate = reminderDueAt(new Date("2026-11-20T18:00:00.000Z"));
 
-    expect(dispatchReportOf([tooLate], ["sent", "not-sent", "sent", "no-devices"])).toEqual({
+    expect(dispatchReportOf([tooLate], ["sent", "not-sent", "sent", "no-devices"], [reminderId])).toEqual({
       expired: 1,
       deliveries: { sent: 2, "no-devices": 1, "not-sent": 1 },
+      givenUp: [reminderId],
     });
   });
 });

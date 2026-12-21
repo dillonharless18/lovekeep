@@ -30,6 +30,7 @@ export const dispatchRound = async (reminders: Reminders, options: DispatchOptio
     async () => {
       const report = await reminders.dispatchDue(stopping);
       if (didAnything(report)) console.log(`Reminders dispatched: ${countsOf(report)}`);
+      if (report.givenUp.length > 0) console.error(`Reminders unreadable, given up: ${report.givenUp.join(", ")}`);
     },
     (errorName) => `Reminder dispatch failed: ${errorName}`,
   );
