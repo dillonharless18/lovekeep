@@ -2,6 +2,7 @@ import { ReminderId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
 import type { Reminder } from "./core";
 import type { RemindersRepository } from "./ports";
 
@@ -56,6 +57,16 @@ export const describeRemindersRepository = (
       expect(before).toEqual(new Set([alexAndSam.id, jordanAndRiley.id]));
       expect(await repository.householdsHolding(soonest.key)).toEqual(new Set([jordanAndRiley.id]));
       expect(await repository.householdsHolding("no-such-key")).toEqual(new Set());
+    });
+
+    it("keeps what a reminder's notification opens", async () => {
+      const opensASummary = {
+        ...soonest,
+        notification: { ...soonest.notification, opens: { kind: "summary", meetingId: firstMeetingId } },
+      } satisfies Reminder;
+      const repository = await saved(await makeRepository(), opensASummary);
+
+      expect(await repository.allFor(alexAndSam.id)).toEqual([opensASummary]);
     });
 
     it("holds at most the number of due reminders asked for, soonest first", async () => {

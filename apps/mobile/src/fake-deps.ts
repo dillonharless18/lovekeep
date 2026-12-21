@@ -26,6 +26,7 @@ export const makeFakeDeps = ({
   deviceTimeZone: () => "America/New_York",
   clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
   pushRegistration: makeFakePushRegistration(),
+  useLastNotificationTap: () => undefined,
   recordingUploader: makeFakeRecordingUploader(() => "refused"),
   ...overrides,
   recordingLeftovers: audioRecorder,

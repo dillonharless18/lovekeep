@@ -7,7 +7,7 @@ import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./platform/core";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
-import type { PushRegistration } from "./push/ports";
+import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
 import { makeExpoRecordingUploader } from "./recording/expo-recording-uploader";
 import { secureSessionStore } from "./session/secure-session-store";
@@ -37,6 +37,13 @@ const pushRegistration = (): PushRegistration => {
   return expoPushRegistration;
 };
 
+const lastNotificationTap = (): LastNotificationTap => {
+  if (!canLoadPushRegistration(platform)) return () => undefined;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only where push works
+  const { useExpoLastNotificationTap } = require("./push/expo-notification-taps") as typeof import("./push/expo-notification-taps");
+  return useExpoLastNotificationTap;
+};
+
 const signInWith: Deps["signInWith"] =
   process.env.EXPO_PUBLIC_FAKE_SIGN_IN === "1"
     ? {
@@ -51,6 +58,7 @@ export const deps: Deps = {
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
   pushRegistration: pushRegistration(),
+  useLastNotificationTap: lastNotificationTap(),
   deviceTimeZone: () => timeZoneFrom(getCalendars(), () => Intl.DateTimeFormat().resolvedOptions().timeZone),
   clock: { now: () => new Date() },
   recordingLeftovers: { clearLeftovers: clearRecordingLeftovers },

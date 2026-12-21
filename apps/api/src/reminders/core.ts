@@ -8,6 +8,7 @@ import {
   type MemberId,
   type ReminderId,
   type Result,
+  type PushOpens,
 } from "@kin/shared";
 import { registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "../devices/core";
 import { memberIdOf, type Household } from "../households/core";
@@ -16,6 +17,7 @@ import type { Identity } from "../sessions/core";
 export type PushNotification = {
   readonly title: string;
   readonly body: string;
+  readonly opens?: PushOpens;
 };
 
 export type ReminderRecipients =

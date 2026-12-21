@@ -130,9 +130,9 @@ export const summaryOf = (input: {
 
 export const summaryReadyReminderKey = (meetingId: MeetingId) => `summary-ready:${meetingId}`;
 
-export const summaryReadyNotification = (language: Language): PushNotification => {
+export const summaryReadyNotification = (language: Language, meetingId: MeetingId): PushNotification => {
   const strings = translations[language].notifications;
-  return { title: strings.summaryReadyTitle, body: strings.summaryReadyBody };
+  return { title: strings.summaryReadyTitle, body: strings.summaryReadyBody, opens: { kind: "summary", meetingId } };
 };
 
 export const summaryReadyReminder = (input: {
@@ -142,5 +142,5 @@ export const summaryReadyReminder = (input: {
 }): HouseholdReminderRequest => ({
   key: summaryReadyReminderKey(input.meetingId),
   dueAt: input.now,
-  notification: summaryReadyNotification(input.household.language),
+  notification: summaryReadyNotification(input.household.language, input.meetingId),
 });

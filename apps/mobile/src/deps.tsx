@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
 import type { Clock } from "./clock/ports";
 import type { ExportSharer } from "./household-data/ports";
-import type { PushRegistration } from "./push/ports";
+import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import type { AudioRecorder, RecordingUploader } from "./recording/ports";
 import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -14,6 +14,7 @@ export type Deps = {
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;
   readonly pushRegistration: PushRegistration;
+  readonly useLastNotificationTap: LastNotificationTap;
   readonly deviceTimeZone: () => string;
   readonly clock: Clock;
   readonly recordingLeftovers: Pick<AudioRecorder, "clearLeftovers">;
