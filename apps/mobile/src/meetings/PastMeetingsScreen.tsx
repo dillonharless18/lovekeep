@@ -21,7 +21,7 @@ import {
   type RetryOutcome,
 } from "./core";
 
-type RetryRefusalKey = Extract<RetryOutcome, { readonly kind: "refused" }>["key"];
+type RetryRefusalKey = Extract<RetryOutcome, { readonly kind: "refused" | "ended" }>["key"];
 
 const PastMeetingRow = (props: {
   readonly meeting: RecordedMeeting;
@@ -34,6 +34,7 @@ const PastMeetingRow = (props: {
   const { timeZone, language } = useHousehold();
   const [retrying, setRetrying] = useState(false);
   const [refusal, setRefusal] = useState<RetryRefusalKey>();
+  const [offerEnded, setOfferEnded] = useState(false);
   const { key, flagged, summaryId, reasonKey, offersRetry } = recordedMeetingShown(meeting);
   const day = meetingDay(meeting, timeZone, language);
   const row = {
@@ -48,7 +49,8 @@ const PastMeetingRow = (props: {
     try {
       const outcome = retryOutcome(await call((api, token) => api.retryProcessing(token, meeting.id)));
       if (outcome?.kind === "retried") props.onRetried(outcome.meeting);
-      if (outcome?.kind === "refused") setRefusal(outcome.key);
+      if (outcome?.kind === "refused" || outcome?.kind === "ended") setRefusal(outcome.key);
+      if (outcome?.kind === "ended") setOfferEnded(true);
       if (outcome?.kind === "reload") props.onMovedOn();
     } finally {
       setRetrying(false);
@@ -58,7 +60,7 @@ const PastMeetingRow = (props: {
   return (
     <>
       {summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />}
-      {offersRetry && (
+      {offersRetry && !offerEnded && (
         <Button variant="secondary" label={t("common.retry")} context={day} disabled={retrying} onPress={tryAgain} />
       )}
       {refusal && <Notice tone="error" message={t(refusal)} />}
@@ -102,7 +104,9 @@ export const PastMeetingsScreen = () => {
             <PastMeetingRow
               key={meeting.id}
               meeting={meeting}
-              onRetried={(retried) => setLoaded(pastMeetingsWithRetried(loaded, retried))}
+              onRetried={(retried) =>
+                setLoaded((current) => (current.kind === "loaded" ? pastMeetingsWithRetried(current, retried) : current))
+              }
               onMovedOn={load}
             />
           ))}

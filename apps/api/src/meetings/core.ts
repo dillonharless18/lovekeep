@@ -1,6 +1,7 @@
 import {
   keepsAudioAfter,
   MAX_AUDIO_BYTES,
+  MAX_PROCESSING_ATTEMPTS,
   MeetingStatus,
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
@@ -156,7 +157,7 @@ export const isHeldUnder = (meeting: Meeting, lease: ProcessingLease) =>
 export const mayClaimForProcessing = (meeting: Meeting, now: Date) =>
   awaitsProcessing(meeting) || (isProcessing(meeting) && leaseHasRunOut(meeting, now));
 
-export const MAX_PROCESSING_ATTEMPTS = 4;
+export { MAX_PROCESSING_ATTEMPTS };
 
 export const attemptsExhausted = (meeting: Meeting) => (meeting.processingAttempts ?? 0) >= MAX_PROCESSING_ATTEMPTS;
 

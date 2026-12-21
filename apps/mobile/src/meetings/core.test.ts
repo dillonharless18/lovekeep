@@ -234,9 +234,19 @@ describe("retryOutcome", () => {
     expect(retryOutcome({ ok: true, value: { ...meeting, status: "in-progress" } })).toEqual({ kind: "reload" });
   });
 
-  it.each(["no-entitlement", "too-many-attempts", "audio-gone"] as const)("says why Kin refused it as %s", (error) => {
-    expect(retryOutcome({ ok: false, error })).toEqual({ kind: "refused", key: `meetings.retryRefusals.${error}` });
+  it("says Kin needs a subscription, keeping Try again for once there is one", () => {
+    expect(retryOutcome({ ok: false, error: "no-entitlement" })).toEqual({
+      kind: "refused",
+      key: "meetings.retryRefusals.no-entitlement",
+    });
   });
+
+  it.each(["too-many-attempts", "audio-gone"] as const)(
+    "says why Kin refused it as %s, ending the offer to try again",
+    (error) => {
+      expect(retryOutcome({ ok: false, error })).toEqual({ kind: "ended", key: `meetings.retryRefusals.${error}` });
+    },
+  );
 
   it("says Kin couldn't be reached, leaving the Try again in place", () => {
     expect(retryOutcome({ ok: false, error: "unreachable" })).toEqual({ kind: "refused", key: "common.unreachable" });

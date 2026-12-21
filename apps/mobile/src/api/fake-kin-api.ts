@@ -1,5 +1,6 @@
 import {
   keepsAudioAfter,
+  MAX_PROCESSING_ATTEMPTS,
   changeOccurrence,
   EXPORTS_PER_MINUTE,
   HouseholdId,
@@ -74,6 +75,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
   const slotsIssued = new Map<string, { readonly identity: IdentityToken; readonly meetingId: MeetingId; readonly expiresAt: Date }>();
   const audioByMeeting = new Map<MeetingId, number>();
+  const processingAttemptsByMeeting = new Map<MeetingId, number>();
   const meetingsStartedInADay = (identity: IdentityToken) =>
     meetingsOf(identity).filter(
       (meeting) => new Date(meeting.startedAt).getTime() >= now().getTime() - A_DAY_MS,
@@ -500,7 +502,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!meeting) return err("meeting-not-found");
       if (meeting.status === "uploaded" || meeting.status === "processing") return ok(meeting);
       if (meeting.status !== "failed") return err("meeting-not-failed");
-      if (meeting.failureReason === "too-many-attempts") return err("too-many-attempts");
+      const attempts = processingAttemptsByMeeting.get(meetingId) ?? 0;
+      if (meeting.failureReason === "too-many-attempts" || attempts >= MAX_PROCESSING_ATTEMPTS) {
+        return err("too-many-attempts");
+      }
       if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return err("audio-gone");
       const retried: MeetingView = { ...meeting, status: "uploaded", failureReason: null };
       replaceMeeting(identity, retried);
@@ -642,6 +647,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     failMeeting: (identityToken: IdentityToken, meetingId: MeetingId, failureReason: ProcessingFailureReason) => {
       const meeting = meetingOf(identityToken, meetingId);
       if (!meeting) throw new Error("Only a Meeting the Household holds can fail");
+      processingAttemptsByMeeting.set(meetingId, (processingAttemptsByMeeting.get(meetingId) ?? 0) + 1);
       replaceMeeting(identityToken, { ...meeting, status: "failed", failureReason });
     },
     holdPastMeeting: (identityToken: IdentityToken, startedAt: Date) => {

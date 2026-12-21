@@ -8,6 +8,7 @@ import {
   type Language,
   type MeetingErrors,
   type MeetingId,
+  type MeetingLookupError,
   type MemberView,
   type MeetingStatus,
   type MeetingView,
@@ -126,20 +127,26 @@ export const ownerShown = (owner: ActionItemOwner | null, household: HouseholdVi
 export const dueDay = (item: Pick<ActionItemView, "dueOn">, language: Language): string | undefined =>
   item.dueOn === null ? undefined : formatWeekdayAndDay(item.dueOn, language);
 
-type RetryRefusal = "no-entitlement" | "too-many-attempts" | "audio-gone";
+type RetryRefusal = Exclude<MeetingErrors["retryProcessing"], MeetingLookupError | "meeting-not-failed">;
+type PermanentRetryRefusal = Extract<RetryRefusal, "too-many-attempts" | "audio-gone">;
 
 export type RetryOutcome =
   | { readonly kind: "retried"; readonly meeting: RecordedMeeting }
-  | { readonly kind: "refused"; readonly key: `meetings.retryRefusals.${RetryRefusal}` | "common.unreachable" }
+  | {
+      readonly kind: "refused";
+      readonly key: `meetings.retryRefusals.${Exclude<RetryRefusal, PermanentRetryRefusal>}` | "common.unreachable";
+    }
+  | { readonly kind: "ended"; readonly key: `meetings.retryRefusals.${PermanentRetryRefusal}` }
   | { readonly kind: "reload" };
 
 export const retryOutcome = (result: Result<MeetingView, RetryProcessingError>): RetryOutcome | undefined => {
   if (result.ok) return isRecorded(result.value) ? { kind: "retried", meeting: result.value } : { kind: "reload" };
   switch (result.error) {
     case "no-entitlement":
+      return { kind: "refused", key: `meetings.retryRefusals.${result.error}` };
     case "too-many-attempts":
     case "audio-gone":
-      return { kind: "refused", key: `meetings.retryRefusals.${result.error}` };
+      return { kind: "ended", key: `meetings.retryRefusals.${result.error}` };
     case "unreachable":
       return { kind: "refused", key: "common.unreachable" };
     case "meeting-not-failed":

@@ -30,6 +30,10 @@ const AUDIO_UNFIT_TO_KEEP: readonly ProcessingFailureReason[] = ["audio-missing"
 
 export const keepsAudioAfter = (reason: ProcessingFailureReason) => !AUDIO_UNFIT_TO_KEEP.includes(reason);
 
+export const MAX_PROCESSING_ATTEMPTS = 4;
+
+export const DEV_UNTRANSCRIBABLE_AUDIO = Uint8Array.from("kin-dev-untranscribable-audio", (character) => character.charCodeAt(0));
+
 export const MeetingView = z.object({
   id: MeetingId,
   status: MeetingStatus,

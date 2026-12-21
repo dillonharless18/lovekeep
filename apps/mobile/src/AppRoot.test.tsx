@@ -9,6 +9,7 @@ import {
   HouseholdExport,
   MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
+  MAX_PROCESSING_ATTEMPTS,
   ok,
   type IdentityProvider,
   type ProcessingFailureReason,
@@ -18,6 +19,7 @@ import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import * as ReactNative from "react-native";
 import { makeFakeKinApi } from "./api/fake-kin-api";
+import type { KinApi } from "./api/ports";
 import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
 import RecordRoute from "./app/record";
@@ -2581,7 +2583,7 @@ describe("past Meetings", () => {
     if (!started.ok) throw new Error(started.error);
     device.api.uploadMeeting("alex-apple-token", started.value.id);
     device.api.failMeeting("alex-apple-token", started.value.id, reason);
-    return device;
+    return { ...device, meetingId: started.value.id };
   };
   const tryAgainFailedMeeting = { name: "Try again Sunday, November 1, 2026" };
 
@@ -2595,6 +2597,62 @@ describe("past Meetings", () => {
     await fireEvent.press(screen.getByRole("button", tryAgainFailedMeeting));
 
     expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
+  });
+
+  it("keeps each Meeting retried when Members try two again at once", async () => {
+    let now = new Date("2026-11-01T23:30:00.000Z");
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true, now: () => now });
+    for (const day of ["2026-11-01T23:30:00.000Z", "2026-11-08T23:30:00.000Z"]) {
+      now = new Date(day);
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      api.uploadMeeting("alex-apple-token", started.value.id);
+      api.failMeeting("alex-apple-token", started.value.id, "transcription-failed");
+    }
+    let answerTheFirstRetry = () => {};
+    const firstRetryAnswered = new Promise<void>((answer) => {
+      answerTheFirstRetry = answer;
+    });
+    let retries = 0;
+    const firstRetryHeldBack: KinApi = {
+      ...api,
+      retryProcessing: async (token, meetingId) => {
+        retries += 1;
+        if (retries === 1) await firstRetryAnswered;
+        return api.retryProcessing(token, meetingId);
+      },
+    };
+    await renderApp({ api: firstRetryHeldBack, sessionStore });
+    await openPastMeetings();
+    const first = await screen.findByRole("button", { name: "Try again Sunday, November 1, 2026" });
+    const second = screen.getByRole("button", { name: "Try again Sunday, November 8, 2026" });
+
+    await act(async () => {
+      const firstPress = fireEvent.press(first);
+      await fireEvent.press(second);
+      answerTheFirstRetry();
+      await firstPress;
+    });
+
+    expect(screen.getAllByText("Uploaded")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Try again/ })).not.toBeOnTheScreen();
+  });
+
+
+  it("stops offering Try again once Kin has tried the Meeting as many times as it may", async () => {
+    const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
+    for (let failed = 1; failed < MAX_PROCESSING_ATTEMPTS; failed += 1) {
+      api.failMeeting("alex-apple-token", meetingId, "transcription-failed");
+    }
+    await renderApp({ api, sessionStore });
+    await openPastMeetings();
+
+    await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
+
+    expect(
+      await screen.findByText("Kin has tried this one as many times as it can. This doesn't count against your next meeting."),
+    ).toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
@@ -2612,7 +2670,7 @@ describe("past Meetings", () => {
 
   it.each([
     ["audio-missing", "The recording didn't reach Kin, so there's nothing to try again."],
-    ["too-many-attempts", "Kin tried several times and couldn't finish this one. Your next meeting won't be affected."],
+    ["too-many-attempts", "Kin tried several times and couldn't finish this one. This doesn't count against your next meeting."],
   ] as const)("says why a Meeting failed as %s, offering no Try again", async (reason, why) => {
     const { api, sessionStore } = await deviceWithFailedMeeting(reason);
     await renderApp({ api, sessionStore });

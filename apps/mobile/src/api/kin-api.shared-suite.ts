@@ -6,6 +6,7 @@ import {
   MAX_IMPORTANT_DATES,
   MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
+  MAX_PROCESSING_ATTEMPTS,
   PAST_MEETINGS_PAGE_SIZE,
   MeetingId,
   MemberId,
@@ -26,6 +27,7 @@ export type KinApiSubject = {
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
   readonly finishProcessing?: (meetingId: MeetingId) => Promise<void>;
   readonly failProcessing?: (meetingId: MeetingId, reason: ProcessingFailureReason) => Promise<void>;
+  readonly untranscribableAudio?: Uint8Array;
   readonly holdPastMeetings?: (count: number) => Promise<void>;
   readonly uploadThrough: (slot: UploadSlotView, audio: Uint8Array) => Promise<"stored" | "refused">;
 };
@@ -577,21 +579,57 @@ export const describeKinApi = (
         expect(last.ok && last.value.meetings.every(({ id }) => !firstIds.has(id))).toBe(true);
       });
 
-      it("retries a failed Meeting as uploaded, and refuses one whose audio is gone, where the subject can fail one", async () => {
+      const subjectCanFailProcessing = () =>
+        subject.failProcessing !== undefined || subject.untranscribableAudio !== undefined;
+      const failedMeeting = async (sessionToken: string) => {
+        const meeting = await consentedMeeting(sessionToken);
+        await subject.uploadThrough(await slotFor(sessionToken, meeting.id), subject.untranscribableAudio ?? someAudio);
+        await subject.api.confirmUpload(sessionToken, meeting.id);
+        await subject.failProcessing?.(meeting.id, "transcription-failed");
+        return meeting;
+      };
+
+      it("retries a failed Meeting as uploaded, where the subject can fail one", async () => {
+        if (!subjectCanFailProcessing()) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await failedMeeting(sessionToken);
+
+        expect(await subject.api.listPastMeetings(sessionToken)).toEqual({
+          ok: true,
+          value: { meetings: [expect.objectContaining({ status: "failed", failureReason: "transcription-failed" })], nextBefore: null },
+        });
+        expect(await subject.api.retryProcessing(sessionToken, meeting.id)).toEqual({
+          ok: true,
+          value: expect.objectContaining({ id: meeting.id, status: "uploaded", failureReason: null }),
+        });
+      });
+
+      it("refuses too-many-attempts once processing failed as many times as it may, where the subject can fail one", async () => {
+        if (!subjectCanFailProcessing()) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await failedMeeting(sessionToken);
+        for (let attempts = 1; attempts < MAX_PROCESSING_ATTEMPTS; attempts += 1) {
+          await subject.api.retryProcessing(sessionToken, meeting.id);
+          await subject.failProcessing?.(meeting.id, "transcription-failed");
+        }
+
+        expect(await subject.api.retryProcessing(sessionToken, meeting.id)).toEqual({
+          ok: false,
+          error: "too-many-attempts",
+        });
+      });
+
+      it("refuses audio-gone for a Meeting whose audio processing deleted, where the subject can fail one so", async () => {
         const { failProcessing } = subject;
         if (!failProcessing) return;
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
-        const keptItsAudio = await consentedMeeting(sessionToken);
-        await failProcessing(keptItsAudio.id, "transcription-failed");
-        const lostItsAudio = await consentedMeeting(sessionToken);
-        await failProcessing(lostItsAudio.id, "audio-missing");
+        const meeting = await consentedMeeting(sessionToken);
+        await failProcessing(meeting.id, "audio-missing");
 
-        expect(await subject.api.retryProcessing(sessionToken, keptItsAudio.id)).toEqual({
-          ok: true,
-          value: expect.objectContaining({ id: keptItsAudio.id, status: "uploaded", failureReason: null }),
-        });
-        expect(await subject.api.retryProcessing(sessionToken, lostItsAudio.id)).toEqual({ ok: false, error: "audio-gone" });
+        expect(await subject.api.retryProcessing(sessionToken, meeting.id)).toEqual({ ok: false, error: "audio-gone" });
       });
 
       it("can't retry a Meeting that hasn't failed", async () => {

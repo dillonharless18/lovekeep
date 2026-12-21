@@ -106,11 +106,11 @@ export const translations = {
         "transcription-unavailable": "Kin can't write summaries just yet. Your recording is kept, so you can try again later.",
         "transcription-failed": "Kin couldn't make out the recording. It's kept, so you can try again.",
         "analysis-failed": "Kin couldn't write up what you said. The recording is kept, so you can try again.",
-        "too-many-attempts": "Kin tried several times and couldn't finish this one. Your next meeting won't be affected.",
+        "too-many-attempts": "Kin tried several times and couldn't finish this one. This doesn't count against your next meeting.",
       } satisfies Record<ProcessingFailureReason, string>,
       retryRefusals: {
         "no-entitlement": "Kin needs a subscription to try this meeting again. Your first meeting was free.",
-        "too-many-attempts": "Kin has tried this one as many times as it can. Your next meeting won't be affected.",
+        "too-many-attempts": "Kin has tried this one as many times as it can. This doesn't count against your next meeting.",
         "audio-gone": "The recording is no longer kept, so there's nothing to try again.",
       },
     },
