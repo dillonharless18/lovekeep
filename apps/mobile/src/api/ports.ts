@@ -33,7 +33,7 @@ import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
 import type { ConfirmUploadError, GetMeetingError, RequestUploadSlotError } from "../recording/core";
 import type { StartMeetingError } from "../home/core";
-import type { ListPastMeetingsError, MeetingReadError } from "../meetings/core";
+import type { ListPastMeetingsError, MeetingReadError, RetryProcessingError } from "../meetings/core";
 import type {
   AddImportantDateError,
   EditImportantDateError,
@@ -136,6 +136,10 @@ export type KinApi = {
     sessionToken: string,
     meetingId: MeetingId,
   ) => Promise<Result<MeetingView, ConfirmUploadError>>;
+  readonly retryProcessing: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<MeetingView, RetryProcessingError>>;
   readonly listPastMeetings: (
     sessionToken: string,
     before?: string,

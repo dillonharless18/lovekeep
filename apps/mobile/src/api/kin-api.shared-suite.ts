@@ -13,6 +13,7 @@ import {
   TopicId,
   type HouseholdSetup,
   type IdentityProvider,
+  type ProcessingFailureReason,
   type UploadSlotView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
@@ -24,6 +25,7 @@ export type KinApiSubject = {
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
   readonly finishProcessing?: (meetingId: MeetingId) => Promise<void>;
+  readonly failProcessing?: (meetingId: MeetingId, reason: ProcessingFailureReason) => Promise<void>;
   readonly holdPastMeetings?: (count: number) => Promise<void>;
   readonly uploadThrough: (slot: UploadSlotView, audio: Uint8Array) => Promise<"stored" | "refused">;
 };
@@ -573,6 +575,49 @@ export const describeKinApi = (
         expect(last.ok && last.value.nextBefore).toBeNull();
         const firstIds = new Set(first.value.meetings.map(({ id }) => id));
         expect(last.ok && last.value.meetings.every(({ id }) => !firstIds.has(id))).toBe(true);
+      });
+
+      it("retries a failed Meeting as uploaded, and refuses one whose audio is gone, where the subject can fail one", async () => {
+        const { failProcessing } = subject;
+        if (!failProcessing) return;
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const keptItsAudio = await consentedMeeting(sessionToken);
+        await failProcessing(keptItsAudio.id, "transcription-failed");
+        const lostItsAudio = await consentedMeeting(sessionToken);
+        await failProcessing(lostItsAudio.id, "audio-missing");
+
+        expect(await subject.api.retryProcessing(sessionToken, keptItsAudio.id)).toEqual({
+          ok: true,
+          value: expect.objectContaining({ id: keptItsAudio.id, status: "uploaded", failureReason: null }),
+        });
+        expect(await subject.api.retryProcessing(sessionToken, lostItsAudio.id)).toEqual({ ok: false, error: "audio-gone" });
+      });
+
+      it("can't retry a Meeting that hasn't failed", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const meeting = await consentedMeeting(sessionToken);
+
+        expect(await subject.api.retryProcessing(sessionToken, meeting.id)).toEqual({
+          ok: false,
+          error: "meeting-not-failed",
+        });
+      });
+
+      it("can't retry a Meeting that isn't stored, before setup, or signed out", async () => {
+        const sessionToken = await signIn();
+        expect(await subject.api.retryProcessing(sessionToken, someMeetingId)).toEqual({
+          ok: false,
+          error: "household-not-set-up",
+        });
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.retryProcessing(sessionToken, someMeetingId)).toEqual({
+          ok: false,
+          error: "meeting-not-found",
+        });
+        expect(await subject.api.retryProcessing("made-up", someMeetingId)).toEqual({ ok: false, error: "signed-out" });
       });
 
       it("can't list past Meetings before setup, or signed out", async () => {

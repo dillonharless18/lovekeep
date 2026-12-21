@@ -239,6 +239,20 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       404: ["household-not-set-up", "meeting-not-found"],
     }),
 
+  retryProcessing: (sessionToken, meetingId) =>
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/retry`,
+      withoutBody("POST", sessionToken),
+      MeetingView,
+      {
+        401: "signed-out",
+        402: "no-entitlement",
+        404: ["household-not-set-up", "meeting-not-found"],
+        409: ["meeting-not-failed", "audio-gone", "too-many-attempts"],
+      },
+      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+    ),
+
   listPastMeetings: (sessionToken, before) =>
     request(
       `${baseUrl}/meetings${before === undefined ? "" : `?before=${encodeURIComponent(before)}`}`,

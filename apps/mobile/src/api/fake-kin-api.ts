@@ -1,4 +1,5 @@
 import {
+  keepsAudioAfter,
   changeOccurrence,
   EXPORTS_PER_MINUTE,
   HouseholdId,
@@ -31,6 +32,7 @@ import {
   type MeetingRecurrence,
   type MeetingScheduleSaved,
   type MeetingView,
+  type ProcessingFailureReason,
   type MemberView,
   type SummaryView,
   type Transcript,
@@ -490,6 +492,21 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok(uploaded);
     },
 
+    retryProcessing: async (sessionToken, meetingId) => {
+      const found = householdOf("retryProcessing", sessionToken);
+      if (!found.ok) return found;
+      const { identity } = found.value;
+      const meeting = meetingOf(identity, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      if (meeting.status === "uploaded" || meeting.status === "processing") return ok(meeting);
+      if (meeting.status !== "failed") return err("meeting-not-failed");
+      if (meeting.failureReason === "too-many-attempts") return err("too-many-attempts");
+      if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return err("audio-gone");
+      const retried: MeetingView = { ...meeting, status: "uploaded", failureReason: null };
+      replaceMeeting(identity, retried);
+      return ok(retried);
+    },
+
     getAgenda: async (sessionToken) => {
       const found = householdOf("getAgenda", sessionToken);
       if (!found.ok) return found;
@@ -621,6 +638,11 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { transcript, ...items } = made;
       summariesByMeeting.set(meetingId, { summary: { meetingId, startedAt: meeting.startedAt, ...items }, transcript });
       replaceMeeting(identityToken, { ...meeting, status: "summarized" });
+    },
+    failMeeting: (identityToken: IdentityToken, meetingId: MeetingId, failureReason: ProcessingFailureReason) => {
+      const meeting = meetingOf(identityToken, meetingId);
+      if (!meeting) throw new Error("Only a Meeting the Household holds can fail");
+      replaceMeeting(identityToken, { ...meeting, status: "failed", failureReason });
     },
     holdPastMeeting: (identityToken: IdentityToken, startedAt: Date) => {
       const meeting: MeetingView = {

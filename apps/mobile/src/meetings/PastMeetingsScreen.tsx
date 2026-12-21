@@ -14,19 +14,56 @@ import {
   summaryOf,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
+  pastMeetingsWithRetried,
+  retryOutcome,
   type PastMeetingsShown,
   type RecordedMeeting,
+  type RetryOutcome,
 } from "./core";
 
-const PastMeetingRow = ({ meeting }: { readonly meeting: RecordedMeeting }) => {
+type RetryRefusalKey = Extract<RetryOutcome, { readonly kind: "refused" }>["key"];
+
+const PastMeetingRow = (props: {
+  readonly meeting: RecordedMeeting;
+  readonly onRetried: (meeting: RecordedMeeting) => void;
+  readonly onMovedOn: () => void;
+}) => {
+  const { meeting } = props;
   const { t } = useTranslation();
+  const { call } = useSession();
   const { timeZone, language } = useHousehold();
-  const { key, flagged, summaryId } = recordedMeetingShown(meeting);
+  const [retrying, setRetrying] = useState(false);
+  const [refusal, setRefusal] = useState<RetryRefusalKey>();
+  const { key, flagged, summaryId, reasonKey, offersRetry } = recordedMeetingShown(meeting);
+  const day = meetingDay(meeting, timeZone, language);
   const row = {
-    title: meetingDay(meeting, timeZone, language),
+    title: day,
     status: { text: t(`${key}.label`), flagged },
+    ...(reasonKey ? { detail: t(reasonKey) } : {}),
   };
-  return summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />;
+
+  const tryAgain = async () => {
+    setRetrying(true);
+    setRefusal(undefined);
+    try {
+      const outcome = retryOutcome(await call((api, token) => api.retryProcessing(token, meeting.id)));
+      if (outcome?.kind === "retried") props.onRetried(outcome.meeting);
+      if (outcome?.kind === "refused") setRefusal(outcome.key);
+      if (outcome?.kind === "reload") props.onMovedOn();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <>
+      {summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />}
+      {offersRetry && (
+        <Button variant="secondary" label={t("common.retry")} context={day} disabled={retrying} onPress={tryAgain} />
+      )}
+      {refusal && <Notice tone="error" message={t(refusal)} />}
+    </>
+  );
 };
 
 export const PastMeetingsScreen = () => {
@@ -62,7 +99,12 @@ export const PastMeetingsScreen = () => {
         <>
           {loaded.meetings.length === 0 && <Text tone="muted">{t("meetings.empty")}</Text>}
           {loaded.meetings.map((meeting) => (
-            <PastMeetingRow key={meeting.id} meeting={meeting} />
+            <PastMeetingRow
+              key={meeting.id}
+              meeting={meeting}
+              onRetried={(retried) => setLoaded(pastMeetingsWithRetried(loaded, retried))}
+              onMovedOn={load}
+            />
           ))}
           {loaded.earlierUnreachable && <Notice tone="error" message={t("common.unreachable")} />}
           {loaded.nextBefore !== null && (

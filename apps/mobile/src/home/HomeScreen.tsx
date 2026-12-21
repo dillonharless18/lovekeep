@@ -13,7 +13,7 @@ import { memberColourOf } from "../ui/core";
 import { Icon } from "../ui/Icon";
 import { Fill, Row, Tile, TileFiller, TileGrid, TileRow } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
-import { Heading } from "../ui/Text";
+import { Heading, Text } from "../ui/Text";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
@@ -31,10 +31,11 @@ const recorderFor = (meetingId: MeetingId): Href => ({ pathname: "/record", para
 
 const RecordedMeetingNotice = ({ meeting }: { readonly meeting: RecordedMeeting }) => {
   const { t } = useTranslation();
-  const { key, flagged, summaryId } = recordedMeetingShown(meeting);
+  const { key, flagged, summaryId, reasonKey } = recordedMeetingShown(meeting);
   return (
     <>
       <Notice tone={flagged ? "error" : undefined} message={t(`${key}.notice`)} />
+      {reasonKey && <Text tone="muted">{t(reasonKey)}</Text>}
       {summaryId && (
         <Button variant="secondary" label={t("home.readSummary")} onPress={() => open(summaryOf(summaryId))} />
       )}

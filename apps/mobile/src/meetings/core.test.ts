@@ -1,6 +1,8 @@
 import { HouseholdId, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
 import {
   dueDay,
+  pastMeetingsWithRetried,
+  retryOutcome,
   isLeftToTheSession,
   meetingDay,
   isRecorded,
@@ -173,5 +175,92 @@ describe("dueDay", () => {
   it("names the day an ActionItem is due, when it has one", () => {
     expect(dueDay({ dueOn: "2026-12-11" }, "en")).toBe("Friday, December 11");
     expect(dueDay({ dueOn: null }, "en")).toBeUndefined();
+  });
+});
+
+describe("recordedMeetingShown, for a failed Meeting", () => {
+  const failedAs = (failureReason: RecordedMeeting["failureReason"]): RecordedMeeting => ({
+    ...meeting,
+    status: "failed",
+    failureReason,
+  });
+
+  it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)(
+    "gives the reason it failed as %s and offers to try again, since Kin kept its recording",
+    (reason) => {
+      expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
+        reasonKey: `meetings.failures.${reason}`,
+        offersRetry: true,
+      });
+    },
+  );
+
+  it.each(["audio-missing", "audio-empty", "audio-too-large", "too-many-attempts"] as const)(
+    "gives the reason it failed as %s, offering no retry Kin would refuse",
+    (reason) => {
+      expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
+        reasonKey: `meetings.failures.${reason}`,
+        offersRetry: false,
+      });
+    },
+  );
+
+  it("offers to try again a failed Meeting Kin gave no reason for", () => {
+    expect(recordedMeetingShown(failedAs(null))).toMatchObject({ reasonKey: undefined, offersRetry: true });
+  });
+
+  it.each(recordedStatuses.filter((status) => status !== "failed"))(
+    "gives no reason and offers no retry for a Meeting %s",
+    (status) => {
+      expect(recordedMeetingShown({ ...meeting, status })).toMatchObject({ reasonKey: undefined, offersRetry: false });
+    },
+  );
+});
+
+describe("retryOutcome", () => {
+  const uploaded: MeetingView = { ...meeting, status: "uploaded" };
+
+  it("shows the Meeting Kin took back for processing", () => {
+    expect(retryOutcome({ ok: true, value: uploaded })).toEqual({ kind: "retried", meeting: uploaded });
+  });
+
+  it("shows the Meeting as Kin answered it, failed again when another retry lost its race", () => {
+    const failedAgain: MeetingView = { ...meeting, status: "failed", failureReason: "analysis-failed" };
+
+    expect(retryOutcome({ ok: true, value: failedAgain })).toEqual({ kind: "retried", meeting: failedAgain });
+  });
+
+  it("reloads the list when Kin answers with a Meeting no longer recorded", () => {
+    expect(retryOutcome({ ok: true, value: { ...meeting, status: "in-progress" } })).toEqual({ kind: "reload" });
+  });
+
+  it.each(["no-entitlement", "too-many-attempts", "audio-gone"] as const)("says why Kin refused it as %s", (error) => {
+    expect(retryOutcome({ ok: false, error })).toEqual({ kind: "refused", key: `meetings.retryRefusals.${error}` });
+  });
+
+  it("says Kin couldn't be reached, leaving the Try again in place", () => {
+    expect(retryOutcome({ ok: false, error: "unreachable" })).toEqual({ kind: "refused", key: "common.unreachable" });
+  });
+
+  it.each(["meeting-not-failed", "meeting-not-found"] as const)(
+    "reloads the list when the Meeting has moved on, as %s says",
+    (error) => {
+      expect(retryOutcome({ ok: false, error })).toEqual({ kind: "reload" });
+    },
+  );
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(retryOutcome({ ok: false, error })).toBeUndefined();
+  });
+});
+
+describe("pastMeetingsWithRetried", () => {
+  it("replaces the retried Meeting where it was listed, leaving the others", () => {
+    const failed: RecordedMeeting = { ...meeting, status: "failed", failureReason: "analysis-failed" };
+    const other: RecordedMeeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e") };
+    const shown = { kind: "loaded", meetings: [other, failed], nextBefore: null, earlierUnreachable: false } as const;
+    const retried: RecordedMeeting = { ...failed, status: "uploaded", failureReason: null };
+
+    expect(pastMeetingsWithRetried(shown, retried)).toEqual({ ...shown, meetings: [other, retried] });
   });
 });
