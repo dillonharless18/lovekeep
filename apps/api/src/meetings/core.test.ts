@@ -8,6 +8,7 @@ import {
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
+  decideRetryAfterConflict,
   MAX_PROCESSING_ATTEMPTS,
   decideProcessingReclaim,
   PROCESSING_LEASE_MS,
@@ -146,6 +147,20 @@ describe("decideUploadSlot", () => {
     });
   });
 
+  it.each([
+    { refusal: "consent-missing", overrides: { meeting } },
+    { refusal: "not-recording-member", overrides: { member: sam.id } },
+    { refusal: "meeting-not-in-progress", overrides: { meeting: { ...consented, status: "uploaded" } } },
+    { refusal: "too-many-meetings-today", overrides: { meetingsInADayCountingThisOne: 6 } },
+  ] as const)("refuses $refusal ahead of a missing Entitlement", ({ refusal, overrides }) => {
+    const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+
+    expect(slotDecisionFor({ householdMeetings: [summarized, consented], ...overrides })).toEqual({
+      kind: "refused",
+      reason: refusal,
+    });
+  });
+
   it("refuses a slot for a Meeting that's already uploaded", () => {
     expect(slotDecisionFor({ meeting: { ...consented, status: "uploaded" } })).toEqual({
       kind: "refused",
@@ -172,6 +187,9 @@ describe("afterProcessing", () => {
 });
 
 describe("decideRetry", () => {
+  const retryAlone = (meeting: Meeting) =>
+    decideRetry({ meeting, householdMeetings: [meeting], subscription: "inactive" });
+
   const failed = (failureReason: ProcessingFailureReason): Meeting => ({
     ...consented,
     status: "failed",
@@ -182,7 +200,7 @@ describe("decideRetry", () => {
   it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)(
     "puts a Meeting that failed with %s back to uploaded, with no reason, and enqueues its processing",
     (reason) => {
-      expect(decideRetry(failed(reason))).toEqual({
+      expect(retryAlone(failed(reason))).toEqual({
         kind: "retry",
         retried: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
         jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
@@ -193,25 +211,93 @@ describe("decideRetry", () => {
   it.each(["audio-missing", "audio-empty", "audio-too-large"] as const)(
     "refuses a Meeting that failed with %s, as its audio is gone",
     (reason) => {
-      expect(decideRetry(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
+      expect(retryAlone(failed(reason))).toEqual({ kind: "refused", reason: "audio-gone" });
     },
   );
 
   it("refuses a Meeting processing has been attempted for as many times as it may be", () => {
     const attemptedEnough: Meeting = { ...failed("transcription-failed"), processingAttempts: MAX_PROCESSING_ATTEMPTS };
 
-    expect(decideRetry(attemptedEnough)).toEqual({ kind: "refused", reason: "too-many-attempts" });
-    expect(decideRetry({ ...attemptedEnough, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 })).toMatchObject({
+    expect(retryAlone(attemptedEnough)).toEqual({ kind: "refused", reason: "too-many-attempts" });
+    expect(retryAlone({ ...attemptedEnough, processingAttempts: MAX_PROCESSING_ATTEMPTS - 1 })).toMatchObject({
       kind: "retry",
     });
   });
 
   it.each(["uploaded", "processing"] as const)("answers a Meeting already %s as it is, enqueueing nothing", (status) => {
-    expect(decideRetry({ ...consented, status })).toEqual({ kind: "answer-as-is" });
+    expect(retryAlone({ ...consented, status })).toEqual({ kind: "answer-as-is" });
   });
 
   it.each(["in-progress", "summarized"] as const)("refuses a Meeting %s", (status) => {
-    expect(decideRetry({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+    expect(retryAlone({ ...consented, status })).toEqual({ kind: "refused", reason: "meeting-not-failed" });
+  });
+
+  it("refuses a Household with no subscription once another of its Meetings spent the free one", () => {
+    const failedMeeting = failed("transcription-failed");
+    const summarizedMeeting: Meeting = { ...consented, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+    const householdMeetings = [failedMeeting, summarizedMeeting];
+
+    expect(decideRetry({ meeting: failedMeeting, householdMeetings, subscription: "inactive" })).toEqual({
+      kind: "refused",
+      reason: "no-entitlement",
+    });
+    expect(decideRetry({ meeting: failedMeeting, householdMeetings, subscription: "active" })).toMatchObject({
+      kind: "retry",
+    });
+  });
+});
+
+describe("decideRetry, for a Household with no subscription whose free Meeting is spent", () => {
+  const spentTheFreeMeeting: Meeting = {
+    ...consented,
+    id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+    status: "summarized",
+  };
+  const retryWithoutEntitlement = (meeting: Meeting) =>
+    decideRetry({ meeting, householdMeetings: [meeting, spentTheFreeMeeting], subscription: "inactive" });
+  const failedAs = (failureReason: ProcessingFailureReason): Meeting => ({
+    ...consented,
+    status: "failed",
+    audioVersion: storedRecording.version,
+    failureReason,
+  });
+
+  it.each([
+    { refusal: "audio-gone", meeting: failedAs("audio-missing") },
+    {
+      refusal: "too-many-attempts",
+      meeting: { ...failedAs("transcription-failed"), processingAttempts: MAX_PROCESSING_ATTEMPTS },
+    },
+    { refusal: "meeting-not-failed", meeting: { ...consented, status: "summarized" } },
+  ] as const)("refuses $refusal ahead of a missing Entitlement", ({ refusal, meeting }) => {
+    expect(retryWithoutEntitlement(meeting)).toEqual({ kind: "refused", reason: refusal });
+  });
+});
+
+describe("decideRetryAfterConflict", () => {
+  const failedAgain: Meeting = {
+    ...consented,
+    status: "failed",
+    audioVersion: storedRecording.version,
+    failureReason: "analysis-failed",
+    processingAttempts: 2,
+  };
+  const afterConflict = (meeting: Meeting) =>
+    decideRetryAfterConflict({ meeting, householdMeetings: [meeting], subscription: "inactive" });
+
+  it("answers a Meeting the other retry left failed again as it is, for the Member to retry", () => {
+    expect(afterConflict(failedAgain)).toEqual({ kind: "answer-as-is" });
+  });
+
+  it("answers a Meeting the other retry left uploaded as it is", () => {
+    expect(afterConflict({ ...failedAgain, status: "uploaded" })).toEqual({ kind: "answer-as-is" });
+  });
+
+  it("passes on a refusal the reloaded Meeting earns", () => {
+    expect(afterConflict({ ...failedAgain, processingAttempts: MAX_PROCESSING_ATTEMPTS })).toEqual({
+      kind: "refused",
+      reason: "too-many-attempts",
+    });
   });
 });
 

@@ -208,13 +208,26 @@ export type ProcessingRetry =
   | { readonly kind: "answer-as-is" }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["retryProcessing"], MeetingLookupError> };
 
-export const decideRetry = (meeting: Meeting): ProcessingRetry => {
+export const decideRetry = (input: {
+  readonly meeting: Meeting;
+  readonly householdMeetings: readonly Meeting[];
+  readonly subscription: SubscriptionStatus;
+}): ProcessingRetry => {
+  const { meeting, householdMeetings, subscription } = input;
   if (processingUnfinished(meeting)) return { kind: "answer-as-is" };
   if (meeting.status !== "failed") return { kind: "refused", reason: "meeting-not-failed" };
   if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return { kind: "refused", reason: "audio-gone" };
   if (attemptsExhausted(meeting)) return { kind: "refused", reason: "too-many-attempts" };
+  if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   const uploaded = retried(meeting);
   return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
+};
+
+export type RetryAfterConflict = Exclude<ProcessingRetry, { readonly kind: "retry" }>;
+
+export const decideRetryAfterConflict = (input: Parameters<typeof decideRetry>[0]): RetryAfterConflict => {
+  const retry = decideRetry(input);
+  return retry.kind === "retry" ? { kind: "answer-as-is" } : retry;
 };
 
 export type UploadConfirmation =

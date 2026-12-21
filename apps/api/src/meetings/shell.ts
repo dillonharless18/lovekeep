@@ -22,6 +22,7 @@ import type { WorkQueue } from "../work-queue/ports";
 import {
   dailyMeetingsWindowStart,
   decideRetry,
+  decideRetryAfterConflict,
   decideUploadConfirmation,
   decideUploadSlot,
   pastMeetingsPage,
@@ -135,16 +136,17 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   };
 
   const answerRetry = async (meeting: Meeting): Promise<Result<MeetingView, MeetingErrors["retryProcessing"]>> => {
-    const retry = decideRetry(meeting);
+    const householdMeetings = await meetingsRepository.allFor(meeting.householdId);
+    const subscription = await entitlementProvider.subscriptionStatusOf(meeting.householdId);
+    const retry = decideRetry({ meeting, householdMeetings, subscription });
     if (retry.kind === "refused") return err(retry.reason);
     if (retry.kind === "answer-as-is") return ok(toMeetingView(meeting));
     const retried = await meetingsRepository.retryProcessing(meeting.householdId, meeting.id);
     if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
 
     const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-    const afterConflict = decideRetry(reloaded);
+    const afterConflict = decideRetryAfterConflict({ meeting: reloaded, householdMeetings, subscription });
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
-    if (afterConflict.kind === "retry") throw new Error("A Meeting's retry was refused, then could be made");
     return ok(toMeetingView(reloaded));
   };
 
