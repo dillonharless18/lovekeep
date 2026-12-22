@@ -14,17 +14,11 @@ const toHandAddedActionItem = (row: Selectable<Database["action_items"]>): HandA
 
 export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionItemsRepository => ({
   addedByHand: async (householdId) => {
-    const rows = await db
-      .selectFrom("action_items")
-      .selectAll()
-      .where("household_id", "=", householdId)
-      .orderBy("added_at")
-      .orderBy("id")
-      .execute();
+    const rows = await db.selectFrom("action_items").selectAll().where("household_id", "=", householdId).execute();
     return rows.map(toHandAddedActionItem);
   },
 
-  add: (householdId, { actionItem, listHoldsAtMost }) =>
+  add: (householdId, { actionItem, addedByHandAtMost }) =>
     db.transaction().execute(async (trx) => {
       // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
       await trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
@@ -33,7 +27,7 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
         .select((eb) => eb.fn.countAll<string>().as("count"))
         .where("household_id", "=", householdId)
         .executeTakeFirstOrThrow();
-      if (Number(count) >= listHoldsAtMost) return err("action-item-list-full");
+      if (Number(count) >= addedByHandAtMost) return err("too-many-action-items-added-by-hand");
 
       await trx
         .insertInto("action_items")

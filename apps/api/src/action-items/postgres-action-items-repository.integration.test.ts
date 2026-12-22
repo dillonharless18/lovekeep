@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { jordansErrand } from "../testing/action-items";
+import { bookTheCabin, jordansErrand } from "../testing/action-items";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeActionItemsRepository } from "./action-items-repository.shared-suite";
@@ -34,8 +34,19 @@ it("refuses an ActionItem whose owner is a Member of another Household", async (
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
 
   await expect(
-    makePostgresActionItemsRepository(db).add(alexAndSam.id, { actionItem: jordansErrand, listHoldsAtMost: 1 }),
+    makePostgresActionItemsRepository(db).add(alexAndSam.id, { actionItem: jordansErrand, addedByHandAtMost: 1 }),
   ).rejects.toThrow(/action_items_owner_fkey/);
+});
+
+it("goes with its Household when the Household is deleted", async () => {
+  await storeHouseholds(db, [alexAndSam]);
+  const repository = makePostgresActionItemsRepository(db);
+  await repository.add(alexAndSam.id, { actionItem: bookTheCabin, addedByHandAtMost: 1 });
+  expect(await repository.addedByHand(alexAndSam.id)).toHaveLength(1);
+
+  await makePostgresHouseholdsRepository(db).deleteHousehold(alexAndSam.id);
+
+  expect(await repository.addedByHand(alexAndSam.id)).toEqual([]);
 });
 
 describeHouseholdDataOwner(

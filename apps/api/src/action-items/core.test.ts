@@ -5,6 +5,13 @@ import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import { addActionItem, toActionItemList, toActionItemsExport } from "./core";
 
 const now = new Date("2026-11-21T09:30:00.000Z");
+const addedWithTheCabin = {
+  ...callTheInsurer,
+  id: ActionItemId.parse("4e000000-0000-4000-8000-000000000000"),
+  addedAt: bookTheCabin.addedAt,
+};
+const outOfOrder = [callTheInsurer, bookTheCabin, addedWithTheCabin];
+const inOrder = [addedWithTheCabin.id, bookTheCabin.id, callTheInsurer.id];
 const newId = ActionItemId.parse("5f000000-0000-4000-8000-000000000001");
 
 describe("toActionItemList", () => {
@@ -13,6 +20,10 @@ describe("toActionItemList", () => {
       { id: bookTheCabin.id, text: "Book the cabin", owner: { kind: "member", memberId: alexId }, dueOn: "2026-12-12" },
       { id: callTheInsurer.id, text: "Call the insurer", owner: { kind: "member", memberId: samId }, dueOn: null },
     ]);
+  });
+
+  it("lists them in the order they were added, then by id", () => {
+    expect(toActionItemList(outOfOrder).actionItems.map(({ id }) => id)).toEqual(inOrder);
   });
 });
 
@@ -25,7 +36,7 @@ describe("addActionItem", () => {
       ok: true,
       value: {
         actionItem: { id: newId, ...renewPassports, addedAt: now },
-        listHoldsAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
+        addedByHandAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
       },
     });
   });
@@ -41,7 +52,7 @@ describe("addActionItem", () => {
     const full = Array.from({ length: MAX_ACTION_ITEMS_ADDED_BY_HAND }, () => bookTheCabin);
 
     expect(addActionItem({ ...adding, addedByHand: full.slice(1) }).ok).toBe(true);
-    expect(addActionItem({ ...adding, addedByHand: full })).toEqual({ ok: false, error: "action-item-list-full" });
+    expect(addActionItem({ ...adding, addedByHand: full })).toEqual({ ok: false, error: "too-many-action-items-added-by-hand" });
   });
 });
 
@@ -58,5 +69,9 @@ describe("toActionItemsExport", () => {
         },
       ],
     });
+  });
+
+  it("writes them in the order they were added, then by id", () => {
+    expect(toActionItemsExport(outOfOrder)).toEqual({ addedByHand: inOrder.map((id) => expect.objectContaining({ id })) });
   });
 });

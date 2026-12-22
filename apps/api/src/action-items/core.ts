@@ -17,6 +17,9 @@ export type HandAddedActionItem = NewActionItem & {
   readonly addedAt: Date;
 };
 
+const inOrderAdded = (addedByHand: readonly HandAddedActionItem[]): readonly HandAddedActionItem[] =>
+  addedByHand.toSorted((a, b) => a.addedAt.getTime() - b.addedAt.getTime() || a.id.localeCompare(b.id));
+
 const toActionItemView = ({ id, text, owner, dueOn }: HandAddedActionItem): ActionItemView => ({
   id,
   text,
@@ -25,12 +28,12 @@ const toActionItemView = ({ id, text, owner, dueOn }: HandAddedActionItem): Acti
 });
 
 export const toActionItemList = (addedByHand: readonly HandAddedActionItem[]): ActionItemList => ({
-  actionItems: addedByHand.map(toActionItemView),
+  actionItems: inOrderAdded(addedByHand).map(toActionItemView),
 });
 
 export type ActionItemAddition = {
   readonly actionItem: HandAddedActionItem;
-  readonly listHoldsAtMost: number;
+  readonly addedByHandAtMost: number;
 };
 
 export const addActionItem = (input: {
@@ -42,20 +45,20 @@ export const addActionItem = (input: {
 }): Result<ActionItemAddition, Exclude<ActionItemErrors["add"], "household-not-set-up">> => {
   const { household, addedByHand, id, now, actionItem } = input;
   if (!isMemberOf(household, actionItem.owner)) return err("member-not-in-household");
-  if (addedByHand.length >= MAX_ACTION_ITEMS_ADDED_BY_HAND) return err("action-item-list-full");
+  if (addedByHand.length >= MAX_ACTION_ITEMS_ADDED_BY_HAND) return err("too-many-action-items-added-by-hand");
   return ok({
     actionItem: { ...actionItem, id, addedAt: now },
-    listHoldsAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
+    addedByHandAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
   });
 };
 
 export const afterActionItemStored = (
-  stored: Result<void, "action-item-list-full">,
+  stored: Result<void, "too-many-action-items-added-by-hand">,
   actionItem: HandAddedActionItem,
-): Result<ActionItemView, "action-item-list-full"> => (stored.ok ? ok(toActionItemView(actionItem)) : stored);
+): Result<ActionItemView, "too-many-action-items-added-by-hand"> => (stored.ok ? ok(toActionItemView(actionItem)) : stored);
 
 export const toActionItemsExport = (addedByHand: readonly HandAddedActionItem[]): JsonValue => ({
-  addedByHand: addedByHand.map((actionItem) => ({
+  addedByHand: inOrderAdded(addedByHand).map((actionItem) => ({
     ...toActionItemView(actionItem),
     addedAt: actionItem.addedAt.toISOString(),
   })),

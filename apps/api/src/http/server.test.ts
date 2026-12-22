@@ -34,6 +34,7 @@ import { makeFakeActionItemsRepository } from "../action-items/fake-action-items
 import { makeActionItems } from "../action-items/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
+import { bookTheCabin } from "../testing/action-items";
 import { tokensOf } from "../testing/device-tokens";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
@@ -141,6 +142,7 @@ const makeTestServer = (
   });
   const entitlementProvider = makeFakeEntitlementProvider();
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), entitlementProvider, idGenerator, clock });
+  const actionItemsRepository = makeFakeActionItemsRepository();
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
@@ -155,7 +157,7 @@ const makeTestServer = (
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
   const actionItems = makeActionItems({
     householdsRepository,
-    actionItemsRepository: makeFakeActionItemsRepository(),
+    actionItemsRepository,
     idGenerator,
     clock,
   });
@@ -218,6 +220,7 @@ const makeTestServer = (
     householdsRepository,
     reminders,
     remindersRepository,
+    actionItemsRepository,
     importantDatesRepository,
     topicsRepository,
     deviceTokensRepository,
@@ -2156,6 +2159,20 @@ describe("reminders in deletion and export", () => {
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
+
+it("exports the ActionItems a Household added by hand and deletes them with the Household", async () => {
+  const { server, headers, householdId, actionItemsRepository } = await alexAndSamSignedIn();
+  await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, addedByHandAtMost: 1 });
+
+  const exported = await server.inject({ method: "GET", url: "/household/export", headers });
+  expect(HouseholdExport.parse(exported.json()).sections["actionItems"]).toEqual({
+    addedByHand: [expect.objectContaining({ id: bookTheCabin.id, text: "Book the cabin" })],
+  });
+
+  const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
+  expect(deleted.statusCode).toBe(204);
+  expect(await actionItemsRepository.addedByHand(householdId)).toEqual([]);
+});
 
 const addImportantDate = async (
   server: TestServer,

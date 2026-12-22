@@ -7,10 +7,9 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
   const listOf = (householdId: HouseholdId) => lists.get(householdId) ?? [];
 
   return {
-    addedByHand: async (householdId) =>
-      listOf(householdId).toSorted((one, other) => one.addedAt.getTime() - other.addedAt.getTime()),
-    add: async (householdId, { actionItem, listHoldsAtMost }) => {
-      if (listOf(householdId).length >= listHoldsAtMost) return err("action-item-list-full");
+    addedByHand: async (householdId) => listOf(householdId),
+    add: async (householdId, { actionItem, addedByHandAtMost }) => {
+      if (listOf(householdId).length >= addedByHandAtMost) return err("too-many-action-items-added-by-hand");
       lists.set(householdId, [...listOf(householdId), actionItem]);
       return ok(undefined);
     },

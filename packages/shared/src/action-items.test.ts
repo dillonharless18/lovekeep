@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ACTION_ITEM_LENGTH, NewActionItem } from "./action-items";
+import { NewActionItem } from "./action-items";
+import { MAX_ANALYSIS_ITEM_LENGTH } from "./meeting-analysis";
 
 const bookTheCabin = { text: "Book the cabin", owner: "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", dueOn: "2026-12-12" };
 
@@ -11,7 +12,7 @@ describe("NewActionItem", () => {
 
   it.each([
     ["no text", { text: "  " }],
-    ["text over the limit", { text: "a".repeat(MAX_ACTION_ITEM_LENGTH + 1) }],
+    ["text over the limit", { text: "a".repeat(MAX_ANALYSIS_ITEM_LENGTH + 1) }],
     ["hidden characters", { text: "Book \u202Enibac" }],
     ["no owner", { owner: null }],
     ["a day that doesn't exist", { dueOn: "2026-02-30" }],

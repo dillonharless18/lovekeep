@@ -21,21 +21,21 @@ export const describeActionItemsRepository = (
       for (const [household, actionItem] of held) {
         const added = await repository.add(household.id, {
           actionItem,
-          listHoldsAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
+          addedByHandAtMost: MAX_ACTION_ITEMS_ADDED_BY_HAND,
         });
         if (!added.ok) throw new Error(added.error);
       }
       return repository;
     };
 
-    it("lists a Household's hand-added ActionItems in the order they were added, and only its own", async () => {
+    it("lists the ActionItems a Household added by hand, and only its own", async () => {
       const repository = await holding(
         [alexAndSam, callTheInsurer],
         [jordanAndRiley, jordansErrand],
         [alexAndSam, bookTheCabin],
       );
 
-      expect(await repository.addedByHand(alexAndSam.id)).toEqual([bookTheCabin, callTheInsurer]);
+      expect(new Set(await repository.addedByHand(alexAndSam.id))).toEqual(new Set([bookTheCabin, callTheInsurer]));
       expect(await repository.addedByHand(jordanAndRiley.id)).toEqual([jordansErrand]);
     });
 
@@ -46,7 +46,7 @@ export const describeActionItemsRepository = (
     it("counts only the Household's own ActionItems toward its limit", async () => {
       const repository = await holding([jordanAndRiley, jordansErrand]);
 
-      expect(await repository.add(alexAndSam.id, { actionItem: bookTheCabin, listHoldsAtMost: 1 })).toEqual({
+      expect(await repository.add(alexAndSam.id, { actionItem: bookTheCabin, addedByHandAtMost: 1 })).toEqual({
         ok: true,
         value: undefined,
       });
@@ -57,12 +57,12 @@ export const describeActionItemsRepository = (
 
       const racing = await Promise.all(
         [1, 2, 3, 4].map((n) =>
-          repository.add(alexAndSam.id, { actionItem: errandNumbered(n), listHoldsAtMost: 2 }),
+          repository.add(alexAndSam.id, { actionItem: errandNumbered(n), addedByHandAtMost: 2 }),
         ),
       );
 
       expect(racing.filter(({ ok }) => ok)).toHaveLength(1);
-      expect(racing).toContainEqual({ ok: false, error: "action-item-list-full" });
+      expect(racing).toContainEqual({ ok: false, error: "too-many-action-items-added-by-hand" });
       expect(await repository.addedByHand(alexAndSam.id)).toHaveLength(2);
     });
 

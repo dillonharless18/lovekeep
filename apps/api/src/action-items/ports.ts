@@ -6,6 +6,6 @@ export type ActionItemsRepository = {
   readonly add: (
     householdId: HouseholdId,
     addition: ActionItemAddition,
-  ) => Promise<Result<void, "action-item-list-full">>;
+  ) => Promise<Result<void, "too-many-action-items-added-by-hand">>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };
