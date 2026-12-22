@@ -164,6 +164,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     scheduling,
     meetings,
     summaries,
+    actionItems,
     reminders,
     preMeetingReminders,
     agenda: makeAgenda({

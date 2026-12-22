@@ -1,4 +1,7 @@
 import type {
+  ActionItemId,
+  ActionItemList,
+  ActionItemView,
   AgendaView,
   DeviceToken,
   HouseholdChanges,
@@ -8,6 +11,7 @@ import type {
   ImportantDateId,
   ImportantDateList,
   ImportantDateView,
+  NewActionItem,
   NewImportantDate,
   NewTopic,
   LocalDate,
@@ -29,6 +33,12 @@ import type {
   Transcript,
   UploadSlotView,
 } from "@kin/shared";
+import type {
+  AddActionItemError,
+  ListActionItemsError,
+  MarkActionItemDoneError,
+  ReopenActionItemError,
+} from "../action-items/core";
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
 import type { ConfirmUploadError, GetMeetingError, RequestUploadSlotError } from "../recording/core";
@@ -155,6 +165,21 @@ export type KinApi = {
   readonly getAgenda: (
     sessionToken: string,
   ) => Promise<Result<AgendaView, LoadAgendaError>>;
+  readonly listActionItems: (
+    sessionToken: string,
+  ) => Promise<Result<ActionItemList, ListActionItemsError>>;
+  readonly addActionItem: (
+    sessionToken: string,
+    actionItem: NewActionItem,
+  ) => Promise<Result<ActionItemView, AddActionItemError>>;
+  readonly markActionItemDone: (
+    sessionToken: string,
+    id: ActionItemId,
+  ) => Promise<Result<void, MarkActionItemDoneError>>;
+  readonly reopenActionItem: (
+    sessionToken: string,
+    id: ActionItemId,
+  ) => Promise<Result<void, ReopenActionItemError>>;
   readonly listImportantDates: (
     sessionToken: string,
   ) => Promise<Result<ImportantDateList, ListImportantDatesError>>;

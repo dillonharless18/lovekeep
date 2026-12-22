@@ -1,4 +1,7 @@
 import {
+  ActionItemId,
+  ActionItemList,
+  ActionItemView,
   AgendaView,
   DeviceRegistration,
   EXPORTS_PER_MINUTE,
@@ -20,6 +23,7 @@ import {
   PastMeetings,
   PastMeetingsQuery,
   SignInRequest,
+  NewActionItem,
   NewTopic,
   SignInResponse,
   SummaryView,
@@ -31,6 +35,7 @@ import {
   TopicOrder,
   TopicView,
   UploadSlotView,
+  type ActionItemErrors,
   type HouseholdErrors,
   type ImportantDateErrors,
   type TopicErrors,
@@ -41,6 +46,7 @@ import {
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import type { ActionItems } from "../action-items/shell";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
 import type { Households } from "../households/shell";
@@ -60,6 +66,7 @@ export type ServerDeps = {
   readonly scheduling: Scheduling;
   readonly meetings: Meetings;
   readonly summaries: Summaries;
+  readonly actionItems: ActionItems;
   readonly agenda: Agenda;
   readonly importantDates: ImportantDates;
   readonly devices: Devices;
@@ -172,6 +179,15 @@ const importantDateStatus: Readonly<
   "important-date-not-found": 404,
   "too-many-important-dates": 409,
 };
+
+const actionItemStatus: Readonly<Record<ActionItemErrors[keyof ActionItemErrors], number>> = {
+  "household-not-set-up": 404,
+  "action-item-not-found": 404,
+  "member-not-in-household": 422,
+  "too-many-action-items-added-by-hand": 409,
+};
+
+const ActionItemParams = z.object({ id: ActionItemId });
 
 const ImportantDateParams = z.object({ id: ImportantDateId });
 
@@ -472,6 +488,39 @@ export const buildServer = (
       const result = await deps.meetings.retryProcessingFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(retryProcessingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
+    });
+
+    signedIn.get("/action-items", async (request, reply) => {
+      const result = await deps.actionItems.listActionItemsFor(identityOf(request));
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return ActionItemList.parse(result.value);
+    });
+
+    signedIn.post("/action-items", async (request, reply) => {
+      const body = NewActionItem.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.addActionItemFor(identityOf(request), body.data);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return reply.code(201).send(ActionItemView.parse(result.value));
+    });
+
+    signedIn.put("/action-items/:id/done", async (request, reply) => {
+      const params = ActionItemParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.markActionItemDoneFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.delete("/action-items/:id/done", async (request, reply) => {
+      const params = ActionItemParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.reopenActionItemFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
     });
 
     signedIn.get("/important-dates", async (request, reply) => {

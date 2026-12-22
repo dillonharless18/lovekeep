@@ -1,4 +1,5 @@
 import {
+  ActionItemId,
   keepsAudioAfter,
   MAX_PROCESSING_ATTEMPTS,
   changeOccurrence,
@@ -7,6 +8,7 @@ import {
   ImportantDateId,
   MAX_DEVICE_TOKENS_PER_MEMBER,
   MAX_IMPORTANT_DATES,
+  MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
   err,
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
@@ -24,6 +26,7 @@ import {
   TopicChanges,
   TopicId,
   upcomingImportantDates,
+  type ActionItemView,
   type AgendaMeeting,
   type DeviceToken,
   type HouseholdView,
@@ -90,6 +93,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const exportsByIdentityToken = new Map<IdentityToken, number>();
   const topicsByIdentityToken = new Map<IdentityToken, readonly TopicView[]>();
   const importantDatesByIdentityToken = new Map<IdentityToken, readonly ImportantDateView[]>();
+  const actionItemsAddedByIdentityToken = new Map<IdentityToken, readonly ActionItemView[]>();
+  const actionItemsDone = new Set<ActionItemId>();
   const devicesByIdentityToken = new Map<IdentityToken, readonly DeviceToken[]>();
   const devicesOf = (identity: IdentityToken) => devicesByIdentityToken.get(identity) ?? [];
   let issued = 0;
@@ -109,6 +114,13 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
+
+  const actionItemsAddedBy = (identity: IdentityToken) => actionItemsAddedByIdentityToken.get(identity) ?? [];
+  const isOpen = ({ id }: ActionItemView) => !actionItemsDone.has(id);
+  const actionItemsOf = (identity: IdentityToken) => [
+    ...meetingsOf(identity).flatMap(({ id }) => summariesByMeeting.get(id)?.summary.actionItems ?? []),
+    ...actionItemsAddedBy(identity),
+  ];
 
   const signedInAs = (
     call: keyof KinApi,
@@ -139,6 +151,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     if (!identity.ok) return identity;
     const household = households.get(identity.value);
     return household ? ok({ identity: identity.value, household }) : err("household-not-set-up");
+  };
+
+  const actionItemHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    return actionItemsOf(found.value.identity).some((each) => each.id === id) ? ok(id) : err("action-item-not-found");
   };
 
   let troubledDelivery: "not-sent" | "over-budget" | undefined;
@@ -253,6 +271,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const deleted = households.delete(identity);
       topicsByIdentityToken.delete(identity);
       importantDatesByIdentityToken.delete(identity);
+      actionItemsAddedByIdentityToken.delete(identity);
       devicesByIdentityToken.delete(identity);
       schedulesByIdentityToken.delete(identity);
       invitesHeldByIdentityToken.delete(identity);
@@ -286,6 +305,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         sections: {
           topics: (topicsByIdentityToken.get(identity) ?? []).map((topic) => ({ ...topic, addedAt: exportedAt })),
           importantDates: datesOf(identity).map((date) => ({ ...date, addedAt: exportedAt })),
+          actionItems: {
+            addedByHand: actionItemsAddedBy(identity).map((actionItem) => ({ ...actionItem, addedAt: exportedAt })),
+            done: actionItemsOf(identity)
+              .filter((actionItem) => !isOpen(actionItem))
+              .map(({ id }) => ({ id, doneAt: exportedAt })),
+          },
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
       });
@@ -524,6 +549,42 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           { kind: "important-dates", importantDates: upcomingImportantDates(datesOf(identity), todayFor(household, now())) },
         ],
       });
+    },
+
+    listActionItems: async (sessionToken) => {
+      const found = householdOf("listActionItems", sessionToken);
+      return found.ok ? ok({ actionItems: actionItemsOf(found.value.identity).filter(isOpen) }) : found;
+    },
+
+    addActionItem: async (sessionToken, { text, owner, dueOn }) => {
+      const found = householdOf("addActionItem", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      if (!household.members.some(({ id }) => id === owner)) return err("member-not-in-household");
+      const held = actionItemsAddedBy(identity);
+      if (held.filter(isOpen).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND) return err("too-many-action-items-added-by-hand");
+      const added: ActionItemView = {
+        id: ActionItemId.parse(nextUuid()),
+        text,
+        owner: { kind: "member", memberId: owner },
+        dueOn,
+      };
+      actionItemsAddedByIdentityToken.set(identity, [...held, added]);
+      return ok(added);
+    },
+
+    markActionItemDone: async (sessionToken, id) => {
+      const held = actionItemHeld("markActionItemDone", sessionToken, id);
+      if (!held.ok) return held;
+      actionItemsDone.add(held.value);
+      return ok(undefined);
+    },
+
+    reopenActionItem: async (sessionToken, id) => {
+      const held = actionItemHeld("reopenActionItem", sessionToken, id);
+      if (!held.ok) return held;
+      actionItemsDone.delete(held.value);
+      return ok(undefined);
     },
 
     listImportantDates: async (sessionToken) => {

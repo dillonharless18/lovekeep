@@ -1,4 +1,4 @@
-import { DecisionId } from "@kin/shared";
+import { ActionItemId, DecisionId } from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
 import { describeKinApi } from "./kin-api.shared-suite";
 
@@ -16,7 +16,14 @@ describeKinApi("in-memory fake", async () => {
       api.summarizeMeeting("alex-apple-token", meetingId, {
         transcript: { segments: [{ speaker: "Speaker 1", text: "Let's plan a weekend away." }] },
         decisions: [{ id: DecisionId.parse("1a000000-0000-4000-8000-000000000001"), text: "Plan a weekend away" }],
-        actionItems: [],
+        actionItems: [
+          {
+            id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"),
+            text: "Look at cabins",
+            owner: { kind: "speaker", speaker: "Speaker 1" },
+            dueOn: null,
+          },
+        ],
         memories: [],
       }),
     failProcessing: async (meetingId, reason) => api.failMeeting("alex-apple-token", meetingId, reason),

@@ -1,4 +1,6 @@
 import {
+  ActionItemList,
+  ActionItemView,
   AgendaViewWithLaterSections,
   HouseholdExport,
   HouseholdView,
@@ -317,6 +319,35 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       { 401: "signed-out", 404: "household-not-set-up" },
       KIN_NAMES_ITS_401_AND_404,
     ),
+
+  listActionItems: (sessionToken) =>
+    request(`${baseUrl}/action-items`, withSession(sessionToken), ActionItemList, {
+      401: "signed-out",
+      404: "household-not-set-up",
+    }),
+
+  addActionItem: (sessionToken, actionItem) =>
+    request(`${baseUrl}/action-items`, withJsonBody("POST", actionItem, sessionToken), ActionItemView, {
+      401: "signed-out",
+      404: "household-not-set-up",
+      409: "too-many-action-items-added-by-hand",
+      422: "member-not-in-household",
+    }),
+
+  markActionItemDone: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/action-items/${encodeURIComponent(id)}/done`,
+      withoutBody("PUT", sessionToken),
+      { 401: "signed-out", 404: ["household-not-set-up", "action-item-not-found"] },
+    ),
+
+  reopenActionItem: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/action-items/${encodeURIComponent(id)}/done`,
+      withoutBody("DELETE", sessionToken),
+      { 401: "signed-out", 404: ["household-not-set-up", "action-item-not-found"] },
+    ),
+
   listImportantDates: (sessionToken) =>
     request(`${baseUrl}/important-dates`, withSession(sessionToken), ImportantDateList, {
       401: "signed-out",
