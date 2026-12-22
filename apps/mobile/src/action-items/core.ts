@@ -19,6 +19,8 @@ import type { RequestFailure } from "../session/core";
 
 export type ListActionItemsError = ActionItemErrors["list"] | RequestFailure;
 export type AddActionItemError = ActionItemErrors["add"] | RequestFailure;
+export type EditActionItemError = ActionItemErrors["edit"] | RequestFailure;
+export type RemoveActionItemError = ActionItemErrors["remove"] | RequestFailure;
 export type MarkActionItemDoneError = ActionItemErrors["markDone"] | RequestFailure;
 export type ReopenActionItemError = ActionItemErrors["reopen"] | RequestFailure;
 export type ActionItemCallError =

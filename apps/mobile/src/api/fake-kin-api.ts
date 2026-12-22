@@ -164,6 +164,15 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return actionItemsOf(found.value.identity).some((each) => each.id === id) ? ok(id) : err("action-item-not-found");
   };
 
+  const addedByHandHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    const { identity, household } = found.value;
+    const listed = actionItemsOf(identity).find((each) => each.id === id);
+    if (!listed) return err("action-item-not-found");
+    return listed.addedByHand ? ok({ identity, household }) : err("action-item-from-a-meeting");
+  };
+
   let troubledDelivery: "not-sent" | "over-budget" | undefined;
   const deliveryOf = (identity: IdentityToken, household: HouseholdView, recurrence: MeetingRecurrence): InviteDelivery => {
     const recipients = household.members.flatMap(({ name, email }) =>
@@ -312,9 +321,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           importantDates: datesOf(identity).map((date) => ({ ...date, addedAt: exportedAt })),
           actionItems: {
             addedByHand: actionItemsAddedBy(identity).map((actionItem) => ({ ...actionItem, addedAt: exportedAt })),
-            done: actionItemsOf(identity)
-              .filter((actionItem) => !isOpen(actionItem))
-              .map(({ id }) => ({ id, doneAt: exportedAt })),
+            done: [...actionItemsDone]
+              .filter((doneId) => actionItemsOf(identity).some(({ id }) => id === doneId))
+              .map((id) => ({ id, doneAt: exportedAt })),
           },
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
@@ -581,6 +590,31 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       };
       actionItemsAddedByIdentityToken.set(identity, [...held, added]);
       return ok(listedByHand(added));
+    },
+
+    updateActionItem: async (sessionToken, id, { text, owner, dueOn }) => {
+      const held = addedByHandHeld("updateActionItem", sessionToken, id);
+      if (!held.ok) return held;
+      const { identity, household } = held.value;
+      if (!household.members.some((member) => member.id === owner)) return err("member-not-in-household");
+      const replaced: ActionItemView = { id, text, owner: { kind: "member", memberId: owner }, dueOn };
+      actionItemsAddedByIdentityToken.set(
+        identity,
+        actionItemsAddedBy(identity).map((each) => (each.id === id ? replaced : each)),
+      );
+      return ok(listedByHand(replaced));
+    },
+
+    removeActionItem: async (sessionToken, id) => {
+      const held = addedByHandHeld("removeActionItem", sessionToken, id);
+      if (!held.ok) return held;
+      const { identity } = held.value;
+      actionItemsAddedByIdentityToken.set(
+        identity,
+        actionItemsAddedBy(identity).filter((each) => each.id !== id),
+      );
+      actionItemsDone.delete(id);
+      return ok(undefined);
     },
 
     markActionItemDone: async (sessionToken, id) => {
