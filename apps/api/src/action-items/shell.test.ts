@@ -8,6 +8,7 @@ import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import {
   alexAndSam,
+  alexId,
   alexIdentity as alex,
   jordanAndRiley,
   jordanId,
@@ -61,7 +62,12 @@ describe("ActionItems", () => {
 
     const added = await actionItems.addActionItemFor(alex, callTheInsurer);
 
-    const view = { id: expect.any(String), ...callTheInsurer, owner: { kind: "member", memberId: samId } };
+    const view = {
+      id: expect.any(String),
+      ...callTheInsurer,
+      owner: { kind: "member", memberId: samId },
+      addedByHand: true,
+    };
     expect(added).toEqual({ ok: true, value: view });
     expect(await listedFor(alex)).toEqual([view]);
     expect(await listedFor(jordan)).toEqual([]);
@@ -104,7 +110,7 @@ describe("ActionItems", () => {
     }
   });
 
-  it("never marks done or reopens another Household's ActionItem", async () => {
+  it("never changes, removes, marks done or reopens another Household's ActionItem", async () => {
     const { actionItems, listedFor } = makeTestActionItems();
     const jordans = await actionItems.addActionItemFor(jordan, pickUpTheDryCleaning);
     if (!jordans.ok) throw new Error(jordans.error);
@@ -112,7 +118,63 @@ describe("ActionItems", () => {
 
     expect(await actionItems.markActionItemDoneFor(alex, jordans.value.id)).toEqual(notFound);
     expect(await actionItems.reopenActionItemFor(alex, jordans.value.id)).toEqual(notFound);
+    expect(await actionItems.editActionItemFor(alex, jordans.value.id, callTheInsurer)).toEqual(notFound);
+    expect(await actionItems.removeActionItemFor(alex, jordans.value.id)).toEqual(notFound);
     expect(await listedFor(jordan)).toEqual([jordans.value]);
+  });
+
+  it("changes the text, owner and due date of one added by hand, where it stands in the list", async () => {
+    const { actionItems, listedFor } = makeTestActionItems();
+    await actionItems.addActionItemFor(alex, callTheInsurer);
+    await actionItems.addActionItemFor(alex, { ...callTheInsurer, text: "Book the cabin" });
+    const [insurer, cabin] = await listedFor(alex);
+    if (!insurer) throw new Error("Nothing was added");
+
+    const edited = await actionItems.editActionItemFor(alex, insurer.id, {
+      text: "Call the bank",
+      owner: alexId,
+      dueOn: null,
+    });
+
+    const callTheBank = {
+      id: insurer.id,
+      text: "Call the bank",
+      owner: { kind: "member", memberId: alexId },
+      dueOn: null,
+      addedByHand: true,
+    };
+    expect(edited).toEqual({ ok: true, value: callTheBank });
+    expect(await listedFor(alex)).toEqual([callTheBank, cabin]);
+  });
+
+  it("removes one added by hand for good, even when it's done, leaving nothing of it in the export", async () => {
+    const { actionItems, listedFor } = makeTestActionItems();
+    const added = await actionItems.addActionItemFor(alex, callTheInsurer);
+    if (!added.ok) throw new Error(added.error);
+    await actionItems.markActionItemDoneFor(alex, added.value.id);
+
+    expect(await actionItems.removeActionItemFor(alex, added.value.id)).toEqual({ ok: true, value: undefined });
+
+    expect(await listedFor(alex)).toEqual([]);
+    expect(await actionItems.householdData.exportHouseholdData(alexAndSam)).toEqual({ addedByHand: [], done: [] });
+    expect(await actionItems.removeActionItemFor(alex, added.value.id)).toEqual({
+      ok: false,
+      error: "action-item-not-found",
+    });
+  });
+
+  it("leaves a Meeting's ActionItems as its Summary has them", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    await holdASummarizedMeeting();
+    const fromTheMeeting = await listedFor(alex);
+    const refused = { ok: false, error: "action-item-from-a-meeting" };
+
+    for (const { id } of fromTheMeeting) {
+      expect(await actionItems.editActionItemFor(alex, id, callTheInsurer)).toEqual(refused);
+      expect(await actionItems.removeActionItemFor(alex, id)).toEqual(refused);
+    }
+    expect(fromTheMeeting.length).toBeGreaterThan(0);
+    expect(await listedFor(alex)).toEqual(fromTheMeeting);
   });
 
   it("does nothing for someone without a Household", async () => {
@@ -124,5 +186,7 @@ describe("ActionItems", () => {
     const anyId = ActionItemId.parse("4e000000-0000-4000-8000-000000000001");
     expect(await actionItems.markActionItemDoneFor(stranger, anyId)).toEqual(notSetUp);
     expect(await actionItems.reopenActionItemFor(stranger, anyId)).toEqual(notSetUp);
+    expect(await actionItems.editActionItemFor(stranger, anyId, callTheInsurer)).toEqual(notSetUp);
+    expect(await actionItems.removeActionItemFor(stranger, anyId)).toEqual(notSetUp);
   });
 });

@@ -8,6 +8,7 @@ import {
   type ActionItemList,
   type ActionItemView,
   type JsonValue,
+  type ListedActionItemView,
   type NewActionItem,
   type Result,
 } from "@kin/shared";
@@ -23,6 +24,8 @@ export type ActionItemCompletion = {
   readonly id: ActionItemId;
   readonly doneAt: Date;
 };
+
+export type ActionItemWriteOutcome = "matched" | "missed";
 
 export type HouseholdActionItems = {
   readonly fromMeetings: readonly MeetingActionItems[];
@@ -56,13 +59,21 @@ const toActionItemView = ({ id, text, owner, dueOn }: HandAddedActionItem): Acti
   dueOn,
 });
 
+const toListedByHand = (actionItem: HandAddedActionItem): ListedActionItemView => ({
+  ...toActionItemView(actionItem),
+  addedByHand: true,
+});
+
 export const toActionItemList = ({
   fromMeetings,
   addedByHand,
   completions,
 }: HouseholdActionItems): ActionItemList => ({
   actionItems: openAmong(
-    [...oldestMeetingFirst(fromMeetings), ...inOrderAdded(addedByHand).map(toActionItemView)],
+    [
+      ...oldestMeetingFirst(fromMeetings).map((actionItem) => ({ ...actionItem, addedByHand: false })),
+      ...inOrderAdded(addedByHand).map(toListedByHand),
+    ],
     completions,
   ),
 });
@@ -99,13 +110,55 @@ export const addActionItem = (input: {
 export const afterActionItemStored = (
   stored: Result<void, "too-many-action-items-added-by-hand">,
   actionItem: HandAddedActionItem,
-): Result<ActionItemView, "too-many-action-items-added-by-hand"> => (stored.ok ? ok(toActionItemView(actionItem)) : stored);
+): Result<ListedActionItemView, "too-many-action-items-added-by-hand"> => (stored.ok ? ok(toListedByHand(actionItem)) : stored);
+
+type HeldActionItems = Pick<HouseholdActionItems, "fromMeetings" | "addedByHand">;
 
 export const heldActionItemId = (
-  { fromMeetings, addedByHand }: Pick<HouseholdActionItems, "fromMeetings" | "addedByHand">,
+  { fromMeetings, addedByHand }: HeldActionItems,
   id: ActionItemId,
 ): Result<ActionItemId, "action-item-not-found"> =>
   [...oldestMeetingFirst(fromMeetings), ...addedByHand].some((actionItem) => actionItem.id === id) ? ok(id) : err("action-item-not-found");
+
+const findAddedByHand = (
+  held: HeldActionItems,
+  id: ActionItemId,
+): Result<HandAddedActionItem, "action-item-not-found" | "action-item-from-a-meeting"> => {
+  const addedByHand = held.addedByHand.find((actionItem) => actionItem.id === id);
+  if (addedByHand) return ok(addedByHand);
+  return heldActionItemId(held, id).ok ? err("action-item-from-a-meeting") : err("action-item-not-found");
+};
+
+export const editActionItem = (
+  input: HeldActionItems & {
+    readonly household: Household;
+    readonly id: ActionItemId;
+    readonly replacement: NewActionItem;
+  },
+): Result<HandAddedActionItem, Exclude<ActionItemErrors["edit"], "household-not-set-up">> => {
+  const { household, id, replacement } = input;
+  const existing = findAddedByHand(input, id);
+  if (!existing.ok) return existing;
+  if (!isMemberOf(household, replacement.owner)) return err("member-not-in-household");
+  return ok({ ...replacement, id, addedAt: existing.value.addedAt });
+};
+
+export const afterActionItemReplaced = (
+  outcome: ActionItemWriteOutcome,
+  actionItem: HandAddedActionItem,
+): Result<ListedActionItemView, "action-item-not-found"> =>
+  outcome === "matched" ? ok(toListedByHand(actionItem)) : err("action-item-not-found");
+
+export const removeActionItem = (
+  held: HeldActionItems,
+  id: ActionItemId,
+): Result<ActionItemId, Exclude<ActionItemErrors["remove"], "household-not-set-up">> => {
+  const existing = findAddedByHand(held, id);
+  return existing.ok ? ok(existing.value.id) : existing;
+};
+
+export const afterActionItemRemoved = (outcome: ActionItemWriteOutcome): Result<void, "action-item-not-found"> =>
+  outcome === "matched" ? ok(undefined) : err("action-item-not-found");
 
 export const toActionItemsExport = ({
   addedByHand,

@@ -8,6 +8,9 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
   const listOf = (householdId: HouseholdId) => lists.get(householdId) ?? [];
   const doneOf = (householdId: HouseholdId) => done.get(householdId) ?? [];
   const isDone = (householdId: HouseholdId, id: ActionItemId) => doneOf(householdId).some((each) => each.id === id);
+  const holds = (householdId: HouseholdId, id: ActionItemId) => listOf(householdId).some((each) => each.id === id);
+  const reopen = (householdId: HouseholdId, id: ActionItemId) =>
+    done.set(householdId, doneOf(householdId).filter((each) => each.id !== id));
 
   return {
     addedByHand: async (householdId) => listOf(householdId),
@@ -20,12 +23,23 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
       lists.set(householdId, [...stored, actionItem]);
       return ok(undefined);
     },
+    replace: async (householdId, actionItem) => {
+      if (!holds(householdId, actionItem.id)) return "missed";
+      lists.set(householdId, listOf(householdId).map((each) => (each.id === actionItem.id ? actionItem : each)));
+      return "matched";
+    },
+    remove: async (householdId, id) => {
+      if (!holds(householdId, id)) return "missed";
+      lists.set(householdId, listOf(householdId).filter((each) => each.id !== id));
+      reopen(householdId, id);
+      return "matched";
+    },
     completions: async (householdId) => doneOf(householdId),
     markDone: async (householdId, completion) => {
       if (!isDone(householdId, completion.id)) done.set(householdId, [...doneOf(householdId), completion]);
     },
     reopen: async (householdId, id) => {
-      done.set(householdId, doneOf(householdId).filter((each) => each.id !== id));
+      reopen(householdId, id);
     },
     deleteFor: async (householdId) => {
       done.delete(householdId);

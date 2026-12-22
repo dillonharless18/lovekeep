@@ -129,6 +129,66 @@ export const describeActionItemsRepository = (
       expect(await repository.completions(alexAndSam.id)).toEqual([]);
     });
 
+    it("replaces an ActionItem's text, owner and due date, leaving the rest and whether it's done", async () => {
+      const repository = await holding([alexAndSam, bookTheCabin], [alexAndSam, callTheInsurer]);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      const bookTheLodge = { ...bookTheCabin, text: "Book the lodge", owner: callTheInsurer.owner, dueOn: null };
+
+      expect(await repository.replace(alexAndSam.id, bookTheLodge)).toBe("matched");
+
+      expect(new Set(await repository.addedByHand(alexAndSam.id))).toEqual(new Set([bookTheLodge, callTheInsurer]));
+      expect(await repository.completions(alexAndSam.id)).toEqual([bookTheCabinDone]);
+    });
+
+    it("misses when asked to replace one it doesn't hold, or another Household's", async () => {
+      const repository = await holding([jordanAndRiley, jordansErrand]);
+
+      expect(await repository.replace(alexAndSam.id, bookTheCabin)).toBe("missed");
+      expect(await repository.replace(alexAndSam.id, { ...bookTheCabin, id: jordansErrand.id })).toBe("missed");
+
+      expect(await repository.addedByHand(alexAndSam.id)).toEqual([]);
+      expect(await repository.addedByHand(jordanAndRiley.id)).toEqual([jordansErrand]);
+    });
+
+    it("removes an ActionItem and its completion, and misses once it's gone", async () => {
+      const repository = await holding([alexAndSam, bookTheCabin], [alexAndSam, callTheInsurer]);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      await repository.markDone(alexAndSam.id, meetingsItemDone);
+
+      expect(await repository.remove(alexAndSam.id, bookTheCabin.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, bookTheCabin.id)).toBe("missed");
+
+      expect(await repository.addedByHand(alexAndSam.id)).toEqual([callTheInsurer]);
+      expect(await repository.completions(alexAndSam.id)).toEqual([meetingsItemDone]);
+    });
+
+    it("never removes another Household's ActionItem, nor the completion of one it doesn't hold", async () => {
+      const repository = await holding([jordanAndRiley, jordansErrand]);
+      await repository.markDone(jordanAndRiley.id, jordansErrandDone);
+      await repository.markDone(alexAndSam.id, meetingsItemDone);
+
+      expect(await repository.remove(alexAndSam.id, jordansErrand.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, meetingsItemDone.id)).toBe("missed");
+
+      expect(await repository.addedByHand(jordanAndRiley.id)).toEqual([jordansErrand]);
+      expect(await repository.completions(jordanAndRiley.id)).toEqual([jordansErrandDone]);
+      expect(await repository.completions(alexAndSam.id)).toEqual([meetingsItemDone]);
+    });
+
+    it.each([
+      ["open", { openAddedByHandAtMost: 1, addedByHandAtMost: 9 }, false],
+      ["stored", { openAddedByHandAtMost: 9, addedByHandAtMost: 1 }, true],
+    ] as const)("frees a place among those %s when one is removed", async (_, tightLimits, done) => {
+      const repository = await holding([alexAndSam, bookTheCabin]);
+      if (done) await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      const addAnother = () => repository.add(alexAndSam.id, { actionItem: callTheInsurer, ...tightLimits });
+      expect((await addAnother()).ok).toBe(false);
+
+      await repository.remove(alexAndSam.id, bookTheCabin.id);
+
+      expect((await addAnother()).ok).toBe(true);
+    });
+
     it("deletes a Household's ActionItems, again without complaint, and no other's", async () => {
       const repository = await holding([alexAndSam, bookTheCabin], [jordanAndRiley, jordansErrand]);
       await repository.markDone(alexAndSam.id, bookTheCabinDone);

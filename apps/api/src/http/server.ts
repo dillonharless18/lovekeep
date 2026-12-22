@@ -1,7 +1,6 @@
 import {
   ActionItemId,
   ActionItemList,
-  ActionItemView,
   AgendaView,
   DeviceRegistration,
   EXPORTS_PER_MINUTE,
@@ -13,6 +12,7 @@ import {
   ImportantDateList,
   ImportantDateToAdd,
   ImportantDateView,
+  ListedActionItemView,
   LocalDate,
   MeetingScheduleSaved,
   MeetingScheduleSetting,
@@ -183,6 +183,7 @@ const importantDateStatus: Readonly<
 const actionItemStatus: Readonly<Record<ActionItemErrors[keyof ActionItemErrors], number>> = {
   "household-not-set-up": 404,
   "action-item-not-found": 404,
+  "action-item-from-a-meeting": 409,
   "member-not-in-household": 422,
   "too-many-action-items-added-by-hand": 409,
 };
@@ -502,7 +503,26 @@ export const buildServer = (
 
       const result = await deps.actionItems.addActionItemFor(identityOf(request), body.data);
       if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
-      return reply.code(201).send(ActionItemView.parse(result.value));
+      return reply.code(201).send(ListedActionItemView.parse(result.value));
+    });
+
+    signedIn.put("/action-items/:id", async (request, reply) => {
+      const params = ActionItemParams.safeParse(request.params);
+      const body = NewActionItem.safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.editActionItemFor(identityOf(request), params.data.id, body.data);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return ListedActionItemView.parse(result.value);
+    });
+
+    signedIn.delete("/action-items/:id", async (request, reply) => {
+      const params = ActionItemParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.removeActionItemFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
     });
 
     signedIn.put("/action-items/:id/done", async (request, reply) => {

@@ -4,8 +4,8 @@ import {
   type ActionItemErrors,
   type ActionItemId,
   type ActionItemList,
-  type ActionItemView,
   type HouseholdId,
+  type ListedActionItemView,
   type NewActionItem,
   type Result,
 } from "@kin/shared";
@@ -17,8 +17,12 @@ import type { Identity } from "../sessions/core";
 import type { SummariesRepository } from "../summaries/ports";
 import {
   addActionItem,
+  afterActionItemRemoved,
+  afterActionItemReplaced,
   afterActionItemStored,
+  editActionItem,
   heldActionItemId,
+  removeActionItem,
   toActionItemList,
   toActionItemsExport,
   type HouseholdActionItems,
@@ -77,7 +81,7 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     addActionItemFor: async (
       identity: Identity,
       actionItem: NewActionItem,
-    ): Promise<Result<ActionItemView, ActionItemErrors["add"]>> => {
+    ): Promise<Result<ListedActionItemView, ActionItemErrors["add"]>> => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
       const added = addActionItem({
@@ -90,6 +94,30 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       if (!added.ok) return added;
       const stored = await actionItemsRepository.add(household.id, added.value);
       return afterActionItemStored(stored, added.value.actionItem);
+    },
+
+    editActionItemFor: async (
+      identity: Identity,
+      id: ActionItemId,
+      replacement: NewActionItem,
+    ): Promise<Result<ListedActionItemView, ActionItemErrors["edit"]>> => {
+      const loaded = await loadFor(identity);
+      if (!loaded.ok) return loaded;
+      const edited = editActionItem({ ...loaded.value, id, replacement });
+      if (!edited.ok) return edited;
+      const outcome = await actionItemsRepository.replace(loaded.value.household.id, edited.value);
+      return afterActionItemReplaced(outcome, edited.value);
+    },
+
+    removeActionItemFor: async (
+      identity: Identity,
+      id: ActionItemId,
+    ): Promise<Result<void, ActionItemErrors["remove"]>> => {
+      const loaded = await loadFor(identity);
+      if (!loaded.ok) return loaded;
+      const removed = removeActionItem(loaded.value, id);
+      if (!removed.ok) return removed;
+      return afterActionItemRemoved(await actionItemsRepository.remove(loaded.value.household.id, removed.value));
     },
 
     markActionItemDoneFor: async (

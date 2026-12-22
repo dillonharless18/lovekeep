@@ -1,6 +1,5 @@
 import {
   ActionItemList,
-  ActionItemView,
   AgendaView,
   DeviceToken,
   EXPORTS_PER_MINUTE,
@@ -10,6 +9,7 @@ import {
   ImportantDateId,
   ImportantDateList,
   ImportantDateView,
+  ListedActionItemView,
   MAX_AUDIO_BYTES,
   MAX_IMPORTANT_DATES,
   MAX_MEETINGS_PER_DAY,
@@ -2207,9 +2207,14 @@ describe("/action-items", () => {
     const { headers, partner } = await setUpWithMembers(test, "alex-apple-token");
 
     const added = await test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(partner) });
-    const actionItem = ActionItemView.parse(added.json());
+    const actionItem = ListedActionItemView.parse(added.json());
     expect(added.statusCode).toBe(201);
-    expect(actionItem).toEqual({ ...callTheInsurer(partner), id: expect.any(String), owner: { kind: "member", memberId: partner } });
+    expect(actionItem).toEqual({
+      ...callTheInsurer(partner),
+      id: expect.any(String),
+      owner: { kind: "member", memberId: partner },
+      addedByHand: true,
+    });
     expect(await listed(test.server, headers)).toEqual([actionItem]);
 
     const done = await test.server.inject({ method: "PUT", url: `/action-items/${actionItem.id}/done`, headers });
@@ -2221,13 +2226,107 @@ describe("/action-items", () => {
     expect(await listed(test.server, headers)).toEqual([actionItem]);
   });
 
+  it("edits and deletes an ActionItem added by hand", async () => {
+    const test = makeTestServer();
+    const { headers, you, partner } = await setUpWithMembers(test, "alex-apple-token");
+    const added = await test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(partner) });
+    const url = `/action-items/${ListedActionItemView.parse(added.json()).id}`;
+
+    const edited = await test.server.inject({
+      method: "PUT",
+      url,
+      headers,
+      payload: { text: "Call the bank", owner: you, dueOn: null },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({
+      ...ListedActionItemView.parse(added.json()),
+      text: "Call the bank",
+      owner: { kind: "member", memberId: you },
+      dueOn: null,
+    });
+    expect(await listed(test.server, headers)).toEqual([edited.json()]);
+
+    const removed = await test.server.inject({ method: "DELETE", url, headers });
+    expect(removed.statusCode).toBe(204);
+    expect(await listed(test.server, headers)).toEqual([]);
+  });
+
+  it("returns 409 action-item-from-a-meeting for an edit or delete of a Meeting's ActionItem", async () => {
+    const test = await alexAndSamSignedIn();
+    const { summary } = await summarizedMeeting(test);
+    const url = `/action-items/${summary.actionItems[0]?.id}`;
+
+    const edited = await test.server.inject({
+      method: "PUT",
+      url,
+      headers: test.headers,
+      payload: { text: "Call the insurer", owner: someId, dueOn: null },
+    });
+    const removed = await test.server.inject({ method: "DELETE", url, headers: test.headers });
+
+    for (const response of [edited, removed]) {
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ error: "action-item-from-a-meeting" });
+    }
+    expect((await listed(test.server, test.headers)).map(({ text }) => text)).toEqual(summary.actionItems.map(({ text }) => text));
+  });
+
+  it("answers an edit or delete of another Household's ActionItem as it does one that doesn't exist", async () => {
+    const test = makeTestServer();
+    const alex = await setUpWithMembers(test, "alex-apple-token");
+    const jordan = await setUpWithMembers(test, "jordan-apple-token", jordanAndRiley);
+    const added = await test.server.inject({
+      method: "POST",
+      url: "/action-items",
+      headers: jordan.headers,
+      payload: callTheInsurer(jordan.you),
+    });
+    const jordans = ListedActionItemView.parse(added.json());
+
+    for (const id of [jordans.id, someId]) {
+      for (const owner of [alex.you, jordan.you]) {
+        const edited = await test.server.inject({
+          method: "PUT",
+          url: `/action-items/${id}`,
+          headers: alex.headers,
+          payload: callTheInsurer(owner),
+        });
+        expect(edited.statusCode).toBe(404);
+        expect(edited.json()).toEqual({ error: "action-item-not-found" });
+      }
+      const removed = await test.server.inject({ method: "DELETE", url: `/action-items/${id}`, headers: alex.headers });
+      expect(removed.statusCode).toBe(404);
+      expect(removed.json()).toEqual({ error: "action-item-not-found" });
+    }
+    expect(await listed(test.server, jordan.headers)).toEqual([jordans]);
+  });
+
+  it("returns 422 for an edit that gives an ActionItem to someone outside the Household", async () => {
+    const test = makeTestServer();
+    const { headers, you } = await setUpWithMembers(test, "alex-apple-token");
+    const added = await test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(you) });
+    const actionItem = ListedActionItemView.parse(added.json());
+
+    const edited = await test.server.inject({
+      method: "PUT",
+      url: `/action-items/${actionItem.id}`,
+      headers,
+      payload: { text: "Call the bank", owner: someId, dueOn: null },
+    });
+
+    expect(edited.statusCode).toBe(422);
+    expect(edited.json()).toEqual({ error: "member-not-in-household" });
+    expect(await listed(test.server, headers)).toEqual([actionItem]);
+  });
+
   it("never shows, marks done or reopens another Household's ActionItem, nor gives one to its Members", async () => {
     const test = makeTestServer();
     const alex = await setUpWithMembers(test, "alex-apple-token");
     const jordan = await setUpWithMembers(test, "jordan-apple-token", jordanAndRiley);
     const add = (headers: { readonly authorization: string }, owner: MemberId) =>
       test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(owner) });
-    const jordans = ActionItemView.parse((await add(jordan.headers, jordan.you)).json());
+    const jordans = ListedActionItemView.parse((await add(jordan.headers, jordan.you)).json());
 
     const done = await test.server.inject({ method: "PUT", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
     const reopened = await test.server.inject({ method: "DELETE", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
@@ -2246,6 +2345,8 @@ describe("/action-items", () => {
   it.each([
     ["GET", "/action-items", undefined],
     ["POST", "/action-items", { text: "Call the insurer", owner: someId, dueOn: null }],
+    ["PUT", `/action-items/${someId}`, { text: "Call the insurer", owner: someId, dueOn: null }],
+    ["DELETE", `/action-items/${someId}`, undefined],
     ["PUT", `/action-items/${someId}/done`, undefined],
     ["DELETE", `/action-items/${someId}/done`, undefined],
   ] as const)("%s %s returns 404 household-not-set-up before setup", async (method, url, payload) => {
@@ -2261,6 +2362,10 @@ describe("/action-items", () => {
   it.each([
     ["POST", "/action-items", { text: " ", owner: someId, dueOn: null }],
     ["POST", "/action-items", { text: "Call the insurer", owner: someId, dueOn: "tomorrow" }],
+    ["PUT", `/action-items/${someId}`, { text: " ", owner: someId, dueOn: null }],
+    ["PUT", `/action-items/${someId}`, { text: "Call the insurer" }],
+    ["PUT", "/action-items/not-an-id", { text: "Call the insurer", owner: someId, dueOn: null }],
+    ["DELETE", "/action-items/not-an-id", undefined],
     ["PUT", "/action-items/not-an-id/done", undefined],
     ["DELETE", "/action-items/not-an-id/done", undefined],
   ] as const)("%s %s returns 400 for a malformed request", async (method, url, payload) => {

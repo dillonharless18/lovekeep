@@ -1,5 +1,5 @@
 import type { ActionItemId, HouseholdId, Result } from "@kin/shared";
-import type { ActionItemAddition, ActionItemCompletion, HandAddedActionItem } from "./core";
+import type { ActionItemAddition, ActionItemCompletion, ActionItemWriteOutcome, HandAddedActionItem } from "./core";
 
 export type ActionItemsRepository = {
   readonly addedByHand: (householdId: HouseholdId) => Promise<readonly HandAddedActionItem[]>;
@@ -7,6 +7,8 @@ export type ActionItemsRepository = {
     householdId: HouseholdId,
     addition: ActionItemAddition,
   ) => Promise<Result<void, "too-many-action-items-added-by-hand">>;
+  readonly replace: (householdId: HouseholdId, actionItem: HandAddedActionItem) => Promise<ActionItemWriteOutcome>;
+  readonly remove: (householdId: HouseholdId, id: ActionItemId) => Promise<ActionItemWriteOutcome>;
   readonly completions: (householdId: HouseholdId) => Promise<readonly ActionItemCompletion[]>;
   readonly markDone: (householdId: HouseholdId, completion: ActionItemCompletion) => Promise<void>;
   readonly reopen: (householdId: HouseholdId, id: ActionItemId) => Promise<void>;
