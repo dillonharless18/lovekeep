@@ -7,7 +7,6 @@ import {
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,
-  goneCountsAsRemoved,
   importantDateFrom,
   inCalendarOrder,
   statusOf,
@@ -221,12 +220,3 @@ describe("statusOf", () => {
   });
 });
 
-describe("goneCountsAsRemoved", () => {
-  it("counts a date another Member already deleted as removed", () => {
-    expect(goneCountsAsRemoved({ ok: false, error: "important-date-not-found" })).toEqual({ ok: true, value: undefined });
-  });
-
-  it("keeps any other failure", () => {
-    expect(goneCountsAsRemoved({ ok: false, error: "unreachable" })).toEqual({ ok: false, error: "unreachable" });
-  });
-});

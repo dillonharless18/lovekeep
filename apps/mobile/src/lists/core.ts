@@ -1,3 +1,5 @@
+import { ok, type Result } from "@kin/shared";
+
 export type ListDecision<Problem extends string> =
   | { readonly kind: "stay"; readonly problem: Problem }
   | { readonly kind: "load-failed" }
@@ -16,3 +18,6 @@ export const withReplaced = <T extends Listed>(items: readonly T[], replaced: T)
 
 export const withRemoved = <T extends Listed>(items: readonly T[], id: T["id"]): readonly T[] =>
   items.filter((item) => item.id !== id);
+
+export const goneCountsAsRemoved = <E extends string>(removed: Result<void, E>, gone: NoInfer<E>): Result<void, E> =>
+  !removed.ok && removed.error === gone ? ok(undefined) : removed;
