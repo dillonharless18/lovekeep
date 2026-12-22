@@ -1,0 +1,134 @@
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { youAndPartner } from "../household/core";
+import { ownerShown } from "../meetings/core";
+import { useHousehold } from "../session/SessionProvider";
+import { AvatarGroup } from "../ui/Avatar";
+import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
+import { Choice, Choices } from "../ui/Choice";
+import { memberColourOf } from "../ui/core";
+import { Fill, Row } from "../ui/Rows";
+import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
+import { TextField } from "../ui/TextField";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
+import { dueShown, type ActionItemForm, type ListedActionItem, type OwnerGroup } from "./core";
+import { useActionItems } from "./useActionItems";
+
+const AddForm = (props: { readonly busy: boolean; readonly onAdd: (form: ActionItemForm) => Promise<boolean> }) => {
+  const { t } = useTranslation();
+  const { you, partner } = youAndPartner(useHousehold());
+  const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: "" });
+  const set = (changes: Partial<ActionItemForm>) => setForm({ ...form, ...changes });
+
+  const add = async () => {
+    if (await props.onAdd(form)) set({ text: "", dueOn: "" });
+  };
+
+  return (
+    <Card>
+      <TextField
+        label={t("actionItems.text")}
+        value={form.text}
+        onChangeText={(text) => set({ text })}
+        maxLength={MAX_ANALYSIS_ITEM_LENGTH}
+      />
+      <Text variant="label">{t("actionItems.owner")}</Text>
+      <Choices>
+        {[you, partner].map(({ id, name }) => (
+          <Choice key={id} label={name} selected={form.owner === id} onPress={() => set({ owner: id })} />
+        ))}
+      </Choices>
+      <TextField
+        label={t("actionItems.dueOn")}
+        value={form.dueOn}
+        onChangeText={(dueOn) => set({ dueOn })}
+        keyboardType="numbers-and-punctuation"
+        autoCorrect={false}
+      />
+      <Button label={t("actionItems.add")} disabled={props.busy} onPress={add} />
+    </Card>
+  );
+};
+
+const ActionItemLine = (props: {
+  readonly actionItem: ListedActionItem;
+  readonly today: LocalDate;
+  readonly busy: boolean;
+  readonly onPress: () => void;
+}) => {
+  const { t } = useTranslation();
+  const household = useHousehold();
+  const { actionItem } = props;
+  const owner = ownerShown(actionItem.owner, household);
+  const due = dueShown(actionItem, props.today, household.language);
+  return (
+    <Checkbox
+      label={actionItem.text}
+      details={[
+        ...(owner.kind === "speaker" ? [t("summary.speakerOwner", { speaker: owner.speaker })] : []),
+        ...(due ? [t("summary.due", { day: due })] : []),
+      ]}
+      checked={actionItem.done}
+      disabled={props.busy}
+      onPress={props.onPress}
+    />
+  );
+};
+
+const OwnerCard = (props: {
+  readonly group: OwnerGroup;
+  readonly today: LocalDate;
+  readonly busy: boolean;
+  readonly onSetDone: (actionItem: ListedActionItem, done: boolean) => void;
+}) => {
+  const { t } = useTranslation();
+  const household = useHousehold();
+  const { owner, openCount, actionItems } = props.group;
+  return (
+    <Card>
+      <Row>
+        {owner && <AvatarGroup members={[{ name: owner.name, colour: memberColourOf(household, owner.id) }]} />}
+        <Fill>
+          <Heading level="heading">{owner?.name ?? t("summary.noOwner")}</Heading>
+        </Fill>
+        <Chip label={t("actionItems.open", { count: openCount })} />
+      </Row>
+      {actionItems.length === 0 && <Text tone="muted">{t("actionItems.none")}</Text>}
+      {actionItems.map((actionItem) => (
+        <ActionItemLine
+          key={actionItem.id}
+          actionItem={actionItem}
+          today={props.today}
+          busy={props.busy}
+          onPress={() => props.onSetDone(actionItem, !actionItem.done)}
+        />
+      ))}
+    </Card>
+  );
+};
+
+export const ActionItemsScreen = () => {
+  const { t } = useTranslation();
+  const { groups, today, loadFailed, problem, busy, load, add, setDone } = useActionItems();
+  return (
+    <Screen>
+      <Heading>{t("actionItems.title")}</Heading>
+      <Text tone="muted">{t("actionItems.intro")}</Text>
+      <AddForm busy={busy} onAdd={add} />
+      {problem && <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />}
+      {loadFailed && <UnreachableNotice onRetry={load} />}
+      {groups?.map((group) => (
+        <OwnerCard
+          key={group.owner?.id ?? "no-one"}
+          group={group}
+          today={today}
+          busy={busy}
+          onSetDone={setDone}
+        />
+      ))}
+    </Screen>
+  );
+};

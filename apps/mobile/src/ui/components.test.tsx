@@ -332,6 +332,14 @@ describe("Checkbox and Choice", () => {
     expect(checkbox).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
   });
 
+  it("shows a checkbox's details and reads them out after its label", async () => {
+    const details = ["Speaker 2", "by Friday"];
+    await render(<Checkbox label="Book the cabin" details={details} checked={false} disabled={false} onPress={() => {}} />);
+
+    for (const detail of details) expect(screen.getByText(detail)).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Book the cabin" })).toHaveAccessibilityValue({ text: "Speaker 2. by Friday" });
+  });
+
   it("reports a choice's selection and gives it a full-size target", async () => {
     await render(<Choice label="Every week" selected onPress={() => {}} />);
 
