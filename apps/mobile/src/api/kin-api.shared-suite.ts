@@ -695,6 +695,26 @@ export const describeKinApi = (
         expect(await subject.api.listActionItems(sessionToken)).toEqual({ ok: true, value: { actionItems: [] } });
       });
 
+      it("lists a Meeting's ActionItems first, then those added by hand in the order they were added", async () => {
+        const sessionToken = await signIn();
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        const addByHand = async (text: string, owner: MemberId) => {
+          const added = await subject.api.addActionItem(sessionToken, { text, owner, dueOn: null });
+          if (!added.ok) throw new Error(added.error);
+          return added.value;
+        };
+        const callTheInsurer = await addByHand("Call the insurer", sam.id);
+        const meeting = await summarizedMeeting(sessionToken);
+        const bookTheCabin = await addByHand("Book the cabin", alex.id);
+        const summary = await subject.api.getSummary(sessionToken, meeting.id);
+        if (!summary.ok) throw new Error(summary.error);
+
+        expect(await subject.api.listActionItems(sessionToken)).toEqual({
+          ok: true,
+          value: { actionItems: [...summary.value.actionItems, callTheInsurer, bookTheCabin] },
+        });
+      });
+
       it.each(["getSummary", "getTranscript"] as const)("can't %s before the Meeting is summarized", async (call) => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
@@ -1150,6 +1170,7 @@ export const describeKinApi = (
         expect(await subject.api.markActionItemDone(sessionToken, added.value.id)).toEqual(done);
         expect(await subject.api.markActionItemDone(sessionToken, added.value.id)).toEqual(done);
         expect(await openIn(sessionToken)).toEqual([]);
+        expect(await subject.api.reopenActionItem(sessionToken, added.value.id)).toEqual(done);
         expect(await subject.api.reopenActionItem(sessionToken, added.value.id)).toEqual(done);
         expect(await openIn(sessionToken)).toEqual([added.value]);
       });

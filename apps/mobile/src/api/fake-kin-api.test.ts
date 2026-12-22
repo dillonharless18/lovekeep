@@ -1,4 +1,4 @@
-import { ActionItemId, DecisionId } from "@kin/shared";
+import { ActionItemId, DecisionId, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
 import { describeKinApi } from "./kin-api.shared-suite";
 
@@ -34,4 +34,33 @@ describeKinApi("in-memory fake", async () => {
     },
     uploadThrough: async (slot, audio) => api.receiveUpload(slot, audio.byteLength),
   };
+});
+
+it("refuses another ActionItem once it stores as many as the API does, even with every one done", async () => {
+  const api = makeFakeKinApi();
+  api.registerIdentityToken("alex-apple-token", "apple");
+  const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
+  if (!signedIn.ok) throw new Error(signedIn.error);
+  const { sessionToken } = signedIn.value;
+  const household = await api.setUpHousehold(sessionToken, {
+    yourName: "Alex",
+    otherMembers: [{ name: "Sam" }],
+    language: "en",
+    timeZone: "America/New_York",
+  });
+  const you = household.ok && household.value.members.find((member) => member.you);
+  if (!you) throw new Error("Alex wasn't set up");
+  const callTheInsurer = { text: "Call the insurer", owner: you.id, dueOn: null };
+
+  for (let stored = 0; stored < MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND; stored += 1) {
+    const added = await api.addActionItem(sessionToken, callTheInsurer);
+    if (!added.ok) throw new Error(added.error);
+    await api.markActionItemDone(sessionToken, added.value.id);
+  }
+
+  expect(await api.listActionItems(sessionToken)).toEqual({ ok: true, value: { actionItems: [] } });
+  expect(await api.addActionItem(sessionToken, callTheInsurer)).toEqual({
+    ok: false,
+    error: "too-many-action-items-added-by-hand",
+  });
 });

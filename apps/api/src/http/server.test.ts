@@ -2221,7 +2221,7 @@ describe("/action-items", () => {
     expect(await listed(test.server, headers)).toEqual([actionItem]);
   });
 
-  it("never shows or marks done another Household's ActionItem, nor gives one to its Members", async () => {
+  it("never shows, marks done or reopens another Household's ActionItem, nor gives one to its Members", async () => {
     const test = makeTestServer();
     const alex = await setUpWithMembers(test, "alex-apple-token");
     const jordan = await setUpWithMembers(test, "jordan-apple-token", jordanAndRiley);
@@ -2230,10 +2230,13 @@ describe("/action-items", () => {
     const jordans = ActionItemView.parse((await add(jordan.headers, jordan.you)).json());
 
     const done = await test.server.inject({ method: "PUT", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
+    const reopened = await test.server.inject({ method: "DELETE", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
     const givenAway = await add(alex.headers, jordan.you);
 
     expect(done.statusCode).toBe(404);
     expect(done.json()).toEqual({ error: "action-item-not-found" });
+    expect(reopened.statusCode).toBe(404);
+    expect(reopened.json()).toEqual({ error: "action-item-not-found" });
     expect(givenAway.statusCode).toBe(422);
     expect(givenAway.json()).toEqual({ error: "member-not-in-household" });
     expect(await listed(test.server, alex.headers)).toEqual([]);

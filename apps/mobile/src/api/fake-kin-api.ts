@@ -9,6 +9,7 @@ import {
   MAX_DEVICE_TOKENS_PER_MEMBER,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+  MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   err,
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
@@ -562,7 +563,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity, household } = found.value;
       if (!household.members.some(({ id }) => id === owner)) return err("member-not-in-household");
       const held = actionItemsAddedBy(identity);
-      if (held.filter(isOpen).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND) return err("too-many-action-items-added-by-hand");
+      if (
+        held.filter(isOpen).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND ||
+        held.length >= MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND
+      ) {
+        return err("too-many-action-items-added-by-hand");
+      }
       const added: ActionItemView = {
         id: ActionItemId.parse(nextUuid()),
         text,
