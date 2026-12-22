@@ -1,6 +1,7 @@
 import {
   err,
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+  MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   ok,
   type ActionItemErrors,
   type ActionItemId,
@@ -11,7 +12,7 @@ import {
   type Result,
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
-import type { ActionItem } from "../summaries/core";
+import type { ActionItem, MeetingActionItems } from "../summaries/core";
 
 export type HandAddedActionItem = NewActionItem & {
   readonly id: ActionItemId;
@@ -24,10 +25,15 @@ export type ActionItemCompletion = {
 };
 
 export type HouseholdActionItems = {
-  readonly fromMeetings: readonly ActionItem[];
+  readonly fromMeetings: readonly MeetingActionItems[];
   readonly addedByHand: readonly HandAddedActionItem[];
   readonly completions: readonly ActionItemCompletion[];
 };
+
+const oldestMeetingFirst = (fromMeetings: readonly MeetingActionItems[]): readonly ActionItem[] =>
+  fromMeetings
+    .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime() || a.meetingId.localeCompare(b.meetingId))
+    .flatMap(({ actionItems }) => actionItems);
 
 const inOrderAdded = (addedByHand: readonly HandAddedActionItem[]): readonly HandAddedActionItem[] =>
   addedByHand.toSorted((a, b) => a.addedAt.getTime() - b.addedAt.getTime() || a.id.localeCompare(b.id));
@@ -55,12 +61,16 @@ export const toActionItemList = ({
   addedByHand,
   completions,
 }: HouseholdActionItems): ActionItemList => ({
-  actionItems: openAmong([...fromMeetings, ...inOrderAdded(addedByHand).map(toActionItemView)], completions),
+  actionItems: openAmong(
+    [...oldestMeetingFirst(fromMeetings), ...inOrderAdded(addedByHand).map(toActionItemView)],
+    completions,
+  ),
 });
 
 export type ActionItemAddition = {
   readonly actionItem: HandAddedActionItem;
   readonly openAddedByHandAtMost: number;
+  readonly addedByHandAtMost: number;
 };
 
 export const addActionItem = (input: {
@@ -73,12 +83,16 @@ export const addActionItem = (input: {
 }): Result<ActionItemAddition, Exclude<ActionItemErrors["add"], "household-not-set-up">> => {
   const { household, addedByHand, completions, id, now, actionItem } = input;
   if (!isMemberOf(household, actionItem.owner)) return err("member-not-in-household");
-  if (openAmong(addedByHand, completions).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND) {
+  if (
+    openAmong(addedByHand, completions).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND ||
+    addedByHand.length >= MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND
+  ) {
     return err("too-many-action-items-added-by-hand");
   }
   return ok({
     actionItem: { ...actionItem, id, addedAt: now },
     openAddedByHandAtMost: MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+    addedByHandAtMost: MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   });
 };
 
@@ -87,11 +101,11 @@ export const afterActionItemStored = (
   actionItem: HandAddedActionItem,
 ): Result<ActionItemView, "too-many-action-items-added-by-hand"> => (stored.ok ? ok(toActionItemView(actionItem)) : stored);
 
-export const findActionItem = (
+export const heldActionItemId = (
   { fromMeetings, addedByHand }: Pick<HouseholdActionItems, "fromMeetings" | "addedByHand">,
   id: ActionItemId,
 ): Result<ActionItemId, "action-item-not-found"> =>
-  [...fromMeetings, ...addedByHand].some((actionItem) => actionItem.id === id) ? ok(id) : err("action-item-not-found");
+  [...oldestMeetingFirst(fromMeetings), ...addedByHand].some((actionItem) => actionItem.id === id) ? ok(id) : err("action-item-not-found");
 
 export const toActionItemsExport = ({
   addedByHand,

@@ -34,14 +34,14 @@ it("refuses an ActionItem whose owner is a Member of another Household", async (
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
 
   await expect(
-    makePostgresActionItemsRepository(db).add(alexAndSam.id, { actionItem: jordansErrand, openAddedByHandAtMost: 1 }),
+    makePostgresActionItemsRepository(db).add(alexAndSam.id, { actionItem: jordansErrand, openAddedByHandAtMost: 1, addedByHandAtMost: 1 }),
   ).rejects.toThrow(/action_items_owner_fkey/);
 });
 
 it("goes with its Household when the Household is deleted", async () => {
   await storeHouseholds(db, [alexAndSam]);
   const repository = makePostgresActionItemsRepository(db);
-  await repository.add(alexAndSam.id, { actionItem: bookTheCabin, openAddedByHandAtMost: 1 });
+  await repository.add(alexAndSam.id, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
   await repository.markDone(alexAndSam.id, { id: bookTheCabin.id, doneAt: bookTheCabin.addedAt });
   expect(await repository.addedByHand(alexAndSam.id)).toHaveLength(1);
   expect(await repository.completions(alexAndSam.id)).toHaveLength(1);

@@ -18,26 +18,27 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
     return rows.map(toHandAddedActionItem);
   },
 
-  add: (householdId, { actionItem, openAddedByHandAtMost }) =>
+  add: (householdId, { actionItem, openAddedByHandAtMost, addedByHandAtMost }) =>
     db.transaction().execute(async (trx) => {
       // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
       await trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
-      const { count } = await trx
+      const { stored, done } = await trx
         .selectFrom("action_items")
-        .select((eb) => eb.fn.countAll<string>().as("count"))
-        .where("household_id", "=", householdId)
-        .where(({ not, exists, selectFrom }) =>
-          not(
-            exists(
-              selectFrom("action_item_completions")
-                .select("action_item_id")
-                .whereRef("action_item_completions.household_id", "=", "action_items.household_id")
-                .whereRef("action_item_completions.action_item_id", "=", "action_items.id"),
-            ),
-          ),
+        .leftJoin("action_item_completions", (join) =>
+          join
+            .onRef("action_item_completions.household_id", "=", "action_items.household_id")
+            .onRef("action_item_completions.action_item_id", "=", "action_items.id"),
         )
+        .select((eb) => [
+          eb.fn.countAll<string>().as("stored"),
+          eb.fn.count<string>("action_item_completions.action_item_id").as("done"),
+        ])
+        .where("action_items.household_id", "=", householdId)
         .executeTakeFirstOrThrow();
-      if (Number(count) >= openAddedByHandAtMost) return err("too-many-action-items-added-by-hand");
+      const open = Number(stored) - Number(done);
+      if (open >= openAddedByHandAtMost || Number(stored) >= addedByHandAtMost) {
+        return err("too-many-action-items-added-by-hand");
+      }
 
       await trx
         .insertInto("action_items")

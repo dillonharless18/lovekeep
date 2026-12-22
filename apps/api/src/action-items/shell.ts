@@ -17,7 +17,7 @@ import type { SummariesRepository } from "../summaries/ports";
 import {
   addActionItem,
   afterActionItemStored,
-  findActionItem,
+  heldActionItemId,
   toActionItemList,
   toActionItemsExport,
   type HouseholdActionItems,
@@ -32,10 +32,12 @@ export type ActionItemsDeps = {
   readonly clock: Clock;
 };
 
+type HeldActionItem = { readonly householdId: HouseholdId; readonly id: ActionItemId };
+
 export const makeActionItems = (deps: ActionItemsDeps) => {
   const { householdsRepository, summariesRepository, actionItemsRepository, idGenerator, clock } = deps;
 
-  const kept = async (householdId: HouseholdId) => {
+  const loadAddedByHandAndDone = async (householdId: HouseholdId) => {
     const [addedByHand, completions] = await Promise.all([
       actionItemsRepository.addedByHand(householdId),
       actionItemsRepository.completions(householdId),
@@ -44,11 +46,21 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
   };
 
   const load = async (householdId: HouseholdId): Promise<HouseholdActionItems> => {
-    const [fromMeetings, keptHere] = await Promise.all([
+    const [fromMeetings, addedByHandAndDone] = await Promise.all([
       summariesRepository.actionItemsFor(householdId),
-      kept(householdId),
+      loadAddedByHandAndDone(householdId),
     ]);
-    return { fromMeetings, ...keptHere };
+    return { fromMeetings, ...addedByHandAndDone };
+  };
+
+  const loadHeldActionItem = async (
+    identity: Identity,
+    id: ActionItemId,
+  ): Promise<Result<HeldActionItem, ActionItemErrors["markDone" | "reopen"]>> => {
+    const household = await householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+    const held = heldActionItemId(await load(household.id), id);
+    return held.ok ? ok({ householdId: household.id, id: held.value }) : held;
   };
 
   return {
@@ -66,7 +78,7 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       if (!household) return err("household-not-set-up");
       const added = addActionItem({
         household,
-        ...(await kept(household.id)),
+        ...(await loadAddedByHandAndDone(household.id)),
         id: idGenerator.newActionItemId(),
         now: clock.now(),
         actionItem,
@@ -80,11 +92,9 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       identity: Identity,
       id: ActionItemId,
     ): Promise<Result<void, ActionItemErrors["markDone"]>> => {
-      const household = await householdsRepository.findByIdentity(identity);
-      if (!household) return err("household-not-set-up");
-      const found = findActionItem(await load(household.id), id);
-      if (!found.ok) return found;
-      await actionItemsRepository.markDone(household.id, { id: found.value, doneAt: clock.now() });
+      const held = await loadHeldActionItem(identity, id);
+      if (!held.ok) return held;
+      await actionItemsRepository.markDone(held.value.householdId, { id: held.value.id, doneAt: clock.now() });
       return ok(undefined);
     },
 
@@ -92,18 +102,16 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       identity: Identity,
       id: ActionItemId,
     ): Promise<Result<void, ActionItemErrors["reopen"]>> => {
-      const household = await householdsRepository.findByIdentity(identity);
-      if (!household) return err("household-not-set-up");
-      const found = findActionItem(await load(household.id), id);
-      if (!found.ok) return found;
-      await actionItemsRepository.reopen(household.id, found.value);
+      const held = await loadHeldActionItem(identity, id);
+      if (!held.ok) return held;
+      await actionItemsRepository.reopen(held.value.householdId, held.value.id);
       return ok(undefined);
     },
 
     householdData: {
       module: "actionItems",
       deleteHouseholdData: (household) => actionItemsRepository.deleteFor(household.id),
-      exportHouseholdData: async (household) => toActionItemsExport(await kept(household.id)),
+      exportHouseholdData: async (household) => toActionItemsExport(await loadAddedByHandAndDone(household.id)),
     } satisfies HouseholdDataOwner,
   };
 };

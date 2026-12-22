@@ -94,7 +94,7 @@ export const describeSummariesRepository = (name: string, makeSubject: () => Pro
       expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
     });
 
-    it("lists the ActionItems of a Household's summarized Meetings, in the order they were summarized", async () => {
+    it("lists the ActionItems of a Household's summarized Meetings, each with its Meeting, and only its own", async () => {
       const { repository, meetingsRepository } = await makeSubject();
       await saved(repository, secondSummary, jordanAndRileysSummary, firstSummary);
       const endSummarized = (meeting: Meeting) =>
@@ -102,14 +102,21 @@ export const describeSummariesRepository = (name: string, makeSubject: () => Pro
       await endSummarized(alexAndSamsSecond);
       await endSummarized(jordanAndRileys);
 
-      expect(await repository.actionItemsFor(alexAndSam.id)).toEqual(secondSummary.actionItems);
+      const ofFirst = {
+        meetingId: alexAndSamsFirst.id,
+        startedAt: alexAndSamsFirst.startedAt,
+        actionItems: firstSummary.actionItems,
+      };
+      const ofSecond = {
+        meetingId: alexAndSamsSecond.id,
+        startedAt: alexAndSamsSecond.startedAt,
+        actionItems: secondSummary.actionItems,
+      };
+      expect(await repository.actionItemsFor(alexAndSam.id)).toEqual([ofSecond]);
 
       await endSummarized(alexAndSamsFirst);
 
-      expect(await repository.actionItemsFor(alexAndSam.id)).toEqual([
-        ...firstSummary.actionItems,
-        ...secondSummary.actionItems,
-      ]);
+      expect(new Set(await repository.actionItemsFor(alexAndSam.id))).toEqual(new Set([ofFirst, ofSecond]));
     });
 
     it("deletes a Household's Summaries, again without complaint, and no other's", async () => {

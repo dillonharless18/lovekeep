@@ -36,7 +36,8 @@ export const actionItemsOwnerSubject = (repositories: {
       if (!owner) throw new Error("The signed-in Member belongs to the Household");
       const added = await actionItems.addActionItemFor(identity, { text: "Book the cabin", owner, dueOn: null });
       if (!added.ok) throw new Error(added.error);
-      await actionItems.markActionItemDoneFor(identity, added.value.id);
+      const done = await actionItems.markActionItemDoneFor(identity, added.value.id);
+      if (!done.ok) throw new Error(done.error);
     },
     holdsDataFor: async ({ id }) =>
       [...(await actionItemsRepository.addedByHand(id)), ...(await actionItemsRepository.completions(id))].length > 0,

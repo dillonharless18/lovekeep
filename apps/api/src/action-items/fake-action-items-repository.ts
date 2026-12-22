@@ -11,10 +11,13 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
 
   return {
     addedByHand: async (householdId) => listOf(householdId),
-    add: async (householdId, { actionItem, openAddedByHandAtMost }) => {
-      const open = listOf(householdId).filter(({ id }) => !isDone(householdId, id));
-      if (open.length >= openAddedByHandAtMost) return err("too-many-action-items-added-by-hand");
-      lists.set(householdId, [...listOf(householdId), actionItem]);
+    add: async (householdId, { actionItem, openAddedByHandAtMost, addedByHandAtMost }) => {
+      const stored = listOf(householdId);
+      const open = stored.filter(({ id }) => !isDone(householdId, id));
+      if (open.length >= openAddedByHandAtMost || stored.length >= addedByHandAtMost) {
+        return err("too-many-action-items-added-by-hand");
+      }
+      lists.set(householdId, [...stored, actionItem]);
       return ok(undefined);
     },
     completions: async (householdId) => doneOf(householdId),

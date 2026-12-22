@@ -1,10 +1,15 @@
-import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
+import {
+  ActionItemId,
+  MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+  MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
+  MeetingId,
+} from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { bookTheCabin, callTheInsurer } from "../testing/action-items";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
-import { addActionItem, findActionItem, toActionItemList, toActionItemsExport } from "./core";
+import { addActionItem, heldActionItemId, toActionItemList, toActionItemsExport } from "./core";
 
 const now = new Date("2026-11-21T09:30:00.000Z");
 const addedWithTheCabin = {
@@ -20,10 +25,15 @@ const { actionItems: fromAMeeting } = summaryFixture(
   "2026-11-20T18:00:00.000Z",
   1,
 );
+const aMeeting = {
+  meetingId: firstMeetingId,
+  startedAt: new Date("2026-11-20T17:00:00.000Z"),
+  actionItems: fromAMeeting,
+};
 
 describe("toActionItemList", () => {
   it("lists the Meetings' ActionItems, then those added by hand, each with its owner", () => {
-    const list = toActionItemList({ fromMeetings: fromAMeeting, addedByHand: [bookTheCabin, callTheInsurer], completions: [] });
+    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions: [] });
 
     expect(list.actionItems).toEqual([
       ...fromAMeeting,
@@ -32,7 +42,21 @@ describe("toActionItemList", () => {
     ]);
   });
 
-  it("lists them in the order they were added, then by id", () => {
+  it("lists the oldest Meeting's first, then by Meeting id", () => {
+    const meetingWith = (idEnd: number, startedAt: string) => ({
+      meetingId: MeetingId.parse(`7a000000-0000-4000-8000-00000000000${idEnd}`),
+      startedAt: new Date(startedAt),
+      actionItems: [{ ...bookTheCabin, owner: null, id: ActionItemId.parse(`2c000000-0000-4000-8000-00000000000${idEnd}`) }],
+    });
+    const newest = meetingWith(1, "2026-11-20T17:00:00.000Z");
+    const startedTogether = [meetingWith(3, "2026-11-13T17:00:00.000Z"), meetingWith(2, "2026-11-13T17:00:00.000Z")];
+
+    const list = toActionItemList({ fromMeetings: [newest, ...startedTogether], addedByHand: [], completions: [] });
+
+    expect(list.actionItems.map(({ id }) => id.at(-1))).toEqual(["2", "3", "1"]);
+  });
+
+  it("lists those added by hand in the order they were added, then by id", () => {
     expect(toActionItemList({ fromMeetings: [], addedByHand: outOfOrder, completions: [] }).actionItems.map(({ id }) => id)).toEqual(inOrder);
   });
 
@@ -47,7 +71,7 @@ describe("toActionItemList", () => {
     if (!fromTheMeeting || !stillOpen) throw new Error("The Meeting has two ActionItems");
     const completions = [fromTheMeeting, bookTheCabin].map(({ id }) => ({ id, doneAt: now }));
 
-    const list = toActionItemList({ fromMeetings: fromAMeeting, addedByHand: [bookTheCabin, callTheInsurer], completions });
+    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions });
 
     expect(list.actionItems.map(({ id }) => id)).toEqual([stillOpen.id, callTheInsurer.id]);
   });
@@ -63,6 +87,7 @@ describe("addActionItem", () => {
       value: {
         actionItem: { id: newId, ...renewPassports, addedAt: now },
         openAddedByHandAtMost: MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+        addedByHandAtMost: MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
       },
     });
   });
@@ -82,14 +107,25 @@ describe("addActionItem", () => {
     const completions = [{ id: bookTheCabin.id, doneAt: now }];
     expect(addActionItem({ ...adding, addedByHand: full, completions }).ok).toBe(true);
   });
+
+  it("refuses another once the Household stores as many as it may, even with every one done", () => {
+    const stored = Array.from({ length: MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND }, () => bookTheCabin);
+    const allDone = { ...adding, completions: [{ id: bookTheCabin.id, doneAt: now }] };
+
+    expect(addActionItem({ ...allDone, addedByHand: stored.slice(1) }).ok).toBe(true);
+    expect(addActionItem({ ...allDone, addedByHand: stored })).toEqual({
+      ok: false,
+      error: "too-many-action-items-added-by-hand",
+    });
+  });
 });
 
-describe("findActionItem", () => {
+describe("heldActionItemId", () => {
   it("finds one from a Meeting or added by hand, and no other", () => {
-    const held = { fromMeetings: fromAMeeting, addedByHand: [bookTheCabin] };
+    const held = { fromMeetings: [aMeeting], addedByHand: [bookTheCabin] };
 
-    for (const { id } of [...fromAMeeting, bookTheCabin]) expect(findActionItem(held, id)).toEqual({ ok: true, value: id });
-    expect(findActionItem(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
+    for (const { id } of [...fromAMeeting, bookTheCabin]) expect(heldActionItemId(held, id)).toEqual({ ok: true, value: id });
+    expect(heldActionItemId(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
   });
 });
 

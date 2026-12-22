@@ -1,10 +1,15 @@
-import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
+import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { bookTheCabin, callTheInsurer, jordansErrand } from "../testing/action-items";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
+
+const limits = {
+  openAddedByHandAtMost: MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+  addedByHandAtMost: MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
+};
 
 const errandNumbered = (n: number): HandAddedActionItem => ({
   ...callTheInsurer,
@@ -28,7 +33,7 @@ export const describeActionItemsRepository = (
       for (const [household, actionItem] of held) {
         const added = await repository.add(household.id, {
           actionItem,
-          openAddedByHandAtMost: MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+          ...limits,
         });
         if (!added.ok) throw new Error(added.error);
       }
@@ -53,7 +58,7 @@ export const describeActionItemsRepository = (
     it("counts only the Household's own ActionItems toward its limit", async () => {
       const repository = await holding([jordanAndRiley, jordansErrand]);
 
-      expect(await repository.add(alexAndSam.id, { actionItem: bookTheCabin, openAddedByHandAtMost: 1 })).toEqual({
+      expect(await repository.add(alexAndSam.id, { actionItem: bookTheCabin, ...limits, openAddedByHandAtMost: 1 })).toEqual({
         ok: true,
         value: undefined,
       });
@@ -64,7 +69,7 @@ export const describeActionItemsRepository = (
 
       const racing = await Promise.all(
         [1, 2, 3, 4].map((n) =>
-          repository.add(alexAndSam.id, { actionItem: errandNumbered(n), openAddedByHandAtMost: 2 }),
+          repository.add(alexAndSam.id, { actionItem: errandNumbered(n), ...limits, openAddedByHandAtMost: 2 }),
         ),
       );
 
@@ -77,10 +82,28 @@ export const describeActionItemsRepository = (
       const repository = await holding([alexAndSam, bookTheCabin]);
       await repository.markDone(alexAndSam.id, bookTheCabinDone);
 
-      expect(await repository.add(alexAndSam.id, { actionItem: callTheInsurer, openAddedByHandAtMost: 1 })).toEqual({
+      expect(await repository.add(alexAndSam.id, { actionItem: callTheInsurer, ...limits, openAddedByHandAtMost: 1 })).toEqual({
         ok: true,
         value: undefined,
       });
+    });
+
+    it("refuses another once it stores as many as it may, however many are done", async () => {
+      const repository = await holding();
+      const addThenFinish = async (n: number) => {
+        const actionItem = errandNumbered(n);
+        const added = await repository.add(alexAndSam.id, { actionItem, openAddedByHandAtMost: 1, addedByHandAtMost: 3 });
+        await repository.markDone(alexAndSam.id, { id: actionItem.id, doneAt: actionItem.addedAt });
+        return added.ok;
+      };
+
+      expect([await addThenFinish(1), await addThenFinish(2), await addThenFinish(3), await addThenFinish(4)]).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+      expect(await repository.addedByHand(alexAndSam.id)).toHaveLength(3);
     });
 
     it("keeps when each ActionItem was first marked done, a Meeting's included, only for its Household", async () => {

@@ -27,6 +27,12 @@ export type MeetingSummary = {
   readonly memories: readonly Memory[];
 };
 
+export type MeetingActionItems = {
+  readonly meetingId: MeetingId;
+  readonly startedAt: Date;
+  readonly actionItems: readonly ActionItem[];
+};
+
 export const shownSummary = (
   meeting: Meeting,
   summary: MeetingSummary | undefined,

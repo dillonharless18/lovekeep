@@ -4,6 +4,7 @@ import { AnalyzedActionItem } from "./meeting-analysis";
 import { ActionItemView } from "./summaries";
 
 export const MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND = 100;
+export const MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND = 1000;
 
 export const NewActionItem = AnalyzedActionItem.extend({ owner: MemberId });
 export type NewActionItem = z.infer<typeof NewActionItem>;

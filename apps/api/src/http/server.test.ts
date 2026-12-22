@@ -2163,7 +2163,7 @@ const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, lead
 
 it("exports the ActionItems a Household added by hand and those done, and deletes them with the Household", async () => {
   const { server, headers, householdId, actionItemsRepository } = await alexAndSamSignedIn();
-  await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, openAddedByHandAtMost: 1 });
+  await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
   await actionItemsRepository.markDone(householdId, { id: bookTheCabin.id, doneAt: now });
 
   const exported = await server.inject({ method: "GET", url: "/household/export", headers });

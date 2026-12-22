@@ -65,12 +65,15 @@ export const makePostgresSummariesRepository = (db: Kysely<Database>): Summaries
     const rows = await db
       .selectFrom("summaries")
       .innerJoin("meetings", "meetings.id", "summaries.meeting_id")
-      .select(sql<unknown>`summaries.items -> 'actionItems'`.as("action_items"))
+      .select(["meetings.id", "meetings.started_at", sql<unknown>`summaries.items -> 'actionItems'`.as("action_items")])
       .where("summaries.household_id", "=", householdId)
       .where("meetings.status", "=", "summarized")
-      .orderBy("summaries.summarized_at")
       .execute();
-    return rows.flatMap((row) => SummaryItems.shape.actionItems.parse(row.action_items));
+    return rows.map((row) => ({
+      meetingId: MeetingId.parse(row.id),
+      startedAt: row.started_at,
+      actionItems: SummaryItems.shape.actionItems.parse(row.action_items),
+    }));
   },
 
   deleteFor: async (householdId) => {
