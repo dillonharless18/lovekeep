@@ -1,3 +1,4 @@
+import { ActionItemId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -88,11 +89,40 @@ describe("ActionItems", () => {
     expect(await listedFor(jordan)).toEqual([]);
   });
 
+  it("takes an ActionItem off the list once it's done, and puts it back when it's reopened", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    await holdASummarizedMeeting();
+    await actionItems.addActionItemFor(alex, callTheInsurer);
+    const everything = await listedFor(alex);
+
+    for (const { id } of everything) {
+      expect(await actionItems.markActionItemDoneFor(alex, id)).toEqual({ ok: true, value: undefined });
+      expect(await listedFor(alex)).toEqual(everything.filter((each) => each.id !== id));
+
+      expect(await actionItems.reopenActionItemFor(alex, id)).toEqual({ ok: true, value: undefined });
+      expect(await listedFor(alex)).toEqual(everything);
+    }
+  });
+
+  it("never marks done or reopens another Household's ActionItem", async () => {
+    const { actionItems, listedFor } = makeTestActionItems();
+    const jordans = await actionItems.addActionItemFor(jordan, pickUpTheDryCleaning);
+    if (!jordans.ok) throw new Error(jordans.error);
+    const notFound = { ok: false, error: "action-item-not-found" };
+
+    expect(await actionItems.markActionItemDoneFor(alex, jordans.value.id)).toEqual(notFound);
+    expect(await actionItems.reopenActionItemFor(alex, jordans.value.id)).toEqual(notFound);
+    expect(await listedFor(jordan)).toEqual([jordans.value]);
+  });
+
   it("does nothing for someone without a Household", async () => {
     const { actionItems } = makeTestActionItems();
     const notSetUp = { ok: false, error: "household-not-set-up" };
 
     expect(await actionItems.listActionItemsFor(stranger)).toEqual(notSetUp);
     expect(await actionItems.addActionItemFor(stranger, callTheInsurer)).toEqual(notSetUp);
+    const anyId = ActionItemId.parse("4e000000-0000-4000-8000-000000000001");
+    expect(await actionItems.markActionItemDoneFor(stranger, anyId)).toEqual(notSetUp);
+    expect(await actionItems.reopenActionItemFor(stranger, anyId)).toEqual(notSetUp);
   });
 });

@@ -118,9 +118,9 @@ Reminders owns every time-based notification, and is the only module that sends 
 
 ### 2e. ActionItems
 
-- **Core** (`action-items/core.ts`): the Household's list of ActionItems, and adding one by hand: its owner must be a Member of the Household, linked or not, and a Household holds at most `MAX_ACTION_ITEMS_ADDED_BY_HAND` of them. One added by hand needs no Meeting.
-- **Storage:** `ActionItemsRepository` holds only the ActionItems added by hand (`action_items`); `add` enforces the limit in one step, so adds racing for the last place can't both land.
-- **Household data:** the `actionItems` section lists those added by hand, with when each was added. Deleting the Household deletes them.
+- **Core** (`action-items/core.ts`): the Household's list of open ActionItems, those of its summarized Meetings first and then those added by hand; and adding one by hand: its owner must be a Member of the Household, linked or not, and a Household holds at most `MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND` open ones. One added by hand needs no Meeting.
+- **Storage:** `ActionItemsRepository` holds the ActionItems added by hand (`action_items`) and when each one was marked done (`action_item_completions`). A Meeting's ActionItems stay in its Summary, their only home, and `SummariesRepository.actionItemsFor` reads them. Marking one done, whichever kind it is, stores its completion; reopening removes it. `add` enforces the limit in one step, so adds racing for the last place can't both land.
+- **Household data:** the `actionItems` section lists those added by hand, with when each was added, and the ids of those done, with when. Deleting the Household deletes both.
 
 ### 3. Ports, fakes, shared suites and adapters
 

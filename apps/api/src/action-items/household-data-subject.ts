@@ -12,7 +12,7 @@ import { makeFakeSummariesRepository } from "../summaries/fake-summaries-reposit
 import type { ActionItemsRepository } from "./ports";
 import { makeActionItems } from "./shell";
 
-export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [] } };
+export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [], done: [] } };
 
 export const actionItemsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
@@ -36,7 +36,9 @@ export const actionItemsOwnerSubject = (repositories: {
       if (!owner) throw new Error("The signed-in Member belongs to the Household");
       const added = await actionItems.addActionItemFor(identity, { text: "Book the cabin", owner, dueOn: null });
       if (!added.ok) throw new Error(added.error);
+      await actionItems.markActionItemDoneFor(identity, added.value.id);
     },
-    holdsDataFor: async (household) => (await actionItemsRepository.addedByHand(household.id)).length > 0,
+    holdsDataFor: async ({ id }) =>
+      [...(await actionItemsRepository.addedByHand(id)), ...(await actionItemsRepository.completions(id))].length > 0,
   };
 };

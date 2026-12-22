@@ -1,19 +1,31 @@
-import { err, ok, type HouseholdId } from "@kin/shared";
-import type { HandAddedActionItem } from "./core";
+import { err, ok, type ActionItemId, type HouseholdId } from "@kin/shared";
+import type { ActionItemCompletion, HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
 export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
   const lists = new Map<HouseholdId, readonly HandAddedActionItem[]>();
+  const done = new Map<HouseholdId, readonly ActionItemCompletion[]>();
   const listOf = (householdId: HouseholdId) => lists.get(householdId) ?? [];
+  const doneOf = (householdId: HouseholdId) => done.get(householdId) ?? [];
+  const isDone = (householdId: HouseholdId, id: ActionItemId) => doneOf(householdId).some((each) => each.id === id);
 
   return {
     addedByHand: async (householdId) => listOf(householdId),
-    add: async (householdId, { actionItem, addedByHandAtMost }) => {
-      if (listOf(householdId).length >= addedByHandAtMost) return err("too-many-action-items-added-by-hand");
+    add: async (householdId, { actionItem, openAddedByHandAtMost }) => {
+      const open = listOf(householdId).filter(({ id }) => !isDone(householdId, id));
+      if (open.length >= openAddedByHandAtMost) return err("too-many-action-items-added-by-hand");
       lists.set(householdId, [...listOf(householdId), actionItem]);
       return ok(undefined);
     },
+    completions: async (householdId) => doneOf(householdId),
+    markDone: async (householdId, completion) => {
+      if (!isDone(householdId, completion.id)) done.set(householdId, [...doneOf(householdId), completion]);
+    },
+    reopen: async (householdId, id) => {
+      done.set(householdId, doneOf(householdId).filter((each) => each.id !== id));
+    },
     deleteFor: async (householdId) => {
+      done.delete(householdId);
       lists.delete(householdId);
     },
   };
