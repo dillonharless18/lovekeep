@@ -10,6 +10,7 @@ import {
   type Result,
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
@@ -32,6 +33,8 @@ export type ActionItemsDeps = {
   readonly clock: Clock;
 };
 
+type LoadedActionItems = HouseholdActionItems & { readonly household: Household };
+
 type HeldActionItem = { readonly householdId: HouseholdId; readonly id: ActionItemId };
 
 export const makeActionItems = (deps: ActionItemsDeps) => {
@@ -45,29 +48,30 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     return { addedByHand, completions };
   };
 
-  const load = async (householdId: HouseholdId): Promise<HouseholdActionItems> => {
+  const loadFor = async (identity: Identity): Promise<Result<LoadedActionItems, "household-not-set-up">> => {
+    const household = await householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
     const [fromMeetings, addedByHandAndDone] = await Promise.all([
-      summariesRepository.actionItemsFor(householdId),
-      loadAddedByHandAndDone(householdId),
+      summariesRepository.actionItemsFor(household.id),
+      loadAddedByHandAndDone(household.id),
     ]);
-    return { fromMeetings, ...addedByHandAndDone };
+    return ok({ household, fromMeetings, ...addedByHandAndDone });
   };
 
   const loadHeldActionItem = async (
     identity: Identity,
     id: ActionItemId,
   ): Promise<Result<HeldActionItem, ActionItemErrors["markDone" | "reopen"]>> => {
-    const household = await householdsRepository.findByIdentity(identity);
-    if (!household) return err("household-not-set-up");
-    const held = heldActionItemId(await load(household.id), id);
-    return held.ok ? ok({ householdId: household.id, id: held.value }) : held;
+    const loaded = await loadFor(identity);
+    if (!loaded.ok) return loaded;
+    const held = heldActionItemId(loaded.value, id);
+    return held.ok ? ok({ householdId: loaded.value.household.id, id: held.value }) : held;
   };
 
   return {
     listActionItemsFor: async (identity: Identity): Promise<Result<ActionItemList, ActionItemErrors["list"]>> => {
-      const household = await householdsRepository.findByIdentity(identity);
-      if (!household) return err("household-not-set-up");
-      return ok(toActionItemList(await load(household.id)));
+      const loaded = await loadFor(identity);
+      return loaded.ok ? ok(toActionItemList(loaded.value)) : loaded;
     },
 
     addActionItemFor: async (
