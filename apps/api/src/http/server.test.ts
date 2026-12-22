@@ -30,6 +30,8 @@ import {
 } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
+import { makeActionItems } from "../action-items/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { tokensOf } from "../testing/device-tokens";
@@ -151,6 +153,12 @@ const makeTestServer = (
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
+  const actionItems = makeActionItems({
+    householdsRepository,
+    actionItemsRepository: makeFakeActionItemsRepository(),
+    idGenerator,
+    clock,
+  });
   const server = buildServer({
     sessions,
     households: makeHouseholds({
@@ -162,6 +170,7 @@ const makeTestServer = (
         topics,
         scheduling,
         summaries,
+        actionItems,
         meetings,
         reminders,
         importantDates,
@@ -865,7 +874,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
+        sections: { actionItems: { addedByHand: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
       });
     });
 

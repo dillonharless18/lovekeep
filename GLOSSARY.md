@@ -26,7 +26,7 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Meeting analysis**: what the Meeting analyzer reads from a Transcript, before it becomes a Summary: Decisions, ActionItems and Memories, each item's text in the Household's language. _Avoid_: LLM output, extraction.
 - **Summary**: the structured outcome of a Meeting: Decisions, ActionItems, Memories, detected dates and the Topics covered.
 - **Decision**: something the Members agreed on.
-- **ActionItem**: a task with an owner Member and an optional due date. Until the Speaker Mapping is confirmed, its owner may be only a **speaker label** (Speaker 1, Speaker 2), or no one when the analysis names no owner.
+- **ActionItem**: a task with an owner Member and an optional due date. Until the Speaker Mapping is confirmed, its owner may be only a **speaker label** (Speaker 1, Speaker 2), or no one when the analysis names no owner. It comes from a Meeting's Summary or is **added by hand**, always with an owner Member.
 - **Memory**: a durable fact worth keeping (for example "wants to visit Asheville" or "stressed about daycare costs"). The Memory store is the core asset, and resurfacing and Date Ideas read from it. Each Memory has a **Memory kind**: a fact, a preference, an intention or promise (`intention`), or a concern.
 - **Resurfacing**: bringing an old Memory or promise back at the right time (for example "3 weeks ago: plan a weekend away").
 - **ImportantDate**: a birthday, an anniversary or a custom date, with lead-time reminders.

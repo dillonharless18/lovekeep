@@ -1,3 +1,5 @@
+import { makePostgresActionItemsRepository } from "../action-items/postgres-action-items-repository";
+import { makeActionItems } from "../action-items/shell";
 import { makeAgenda } from "../agenda/shell";
 import { makeBlobAudioStore, type BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
@@ -90,6 +92,12 @@ export const composeWithPostgres = async (config: {
     meetingsRepository,
     summariesRepository: makePostgresSummariesRepository(db),
   });
+  const actionItems = makeActionItems({
+    householdsRepository,
+    actionItemsRepository: makePostgresActionItemsRepository(db),
+    idGenerator,
+    clock,
+  });
 
   return {
     dispatchesRemindersInProcess: false,
@@ -103,6 +111,7 @@ export const composeWithPostgres = async (config: {
         topics,
         scheduling,
         summaries,
+        actionItems,
         meetings,
         reminders,
         importantDates,

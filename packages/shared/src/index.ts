@@ -19,3 +19,4 @@ export * from "./visible-text";
 export * from "./transcript";
 export * from "./meeting-analysis";
 export * from "./summaries";
+export * from "./action-items";
