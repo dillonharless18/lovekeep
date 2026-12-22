@@ -28,6 +28,7 @@ import {
   TopicId,
   upcomingImportantDates,
   type ActionItemView,
+  type ListedActionItemView,
   type AgendaMeeting,
   type DeviceToken,
   type HouseholdView,
@@ -117,10 +118,13 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
 
   const actionItemsAddedBy = (identity: IdentityToken) => actionItemsAddedByIdentityToken.get(identity) ?? [];
+  const listedByHand = (actionItem: ActionItemView): ListedActionItemView => ({ ...actionItem, addedByHand: true });
   const isOpen = ({ id }: ActionItemView) => !actionItemsDone.has(id);
-  const actionItemsOf = (identity: IdentityToken) => [
-    ...meetingsOf(identity).flatMap(({ id }) => summariesByMeeting.get(id)?.summary.actionItems ?? []),
-    ...actionItemsAddedBy(identity),
+  const actionItemsOf = (identity: IdentityToken): readonly ListedActionItemView[] => [
+    ...meetingsOf(identity)
+      .flatMap(({ id }) => summariesByMeeting.get(id)?.summary.actionItems ?? [])
+      .map((actionItem) => ({ ...actionItem, addedByHand: false })),
+    ...actionItemsAddedBy(identity).map(listedByHand),
   ];
 
   const signedInAs = (
@@ -576,7 +580,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         dueOn,
       };
       actionItemsAddedByIdentityToken.set(identity, [...held, added]);
-      return ok(added);
+      return ok(listedByHand(added));
     },
 
     markActionItemDone: async (sessionToken, id) => {

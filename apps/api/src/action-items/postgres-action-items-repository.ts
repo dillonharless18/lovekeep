@@ -54,6 +54,32 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
       return ok(undefined);
     }),
 
+  replace: async (householdId, { id, text, owner, dueOn }) => {
+    const updated = await db
+      .updateTable("action_items")
+      .set({ text, owner_member_id: owner, due_on: dueOn })
+      .where("household_id", "=", householdId)
+      .where("id", "=", id)
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? "matched" : "missed";
+  },
+
+  remove: (householdId, id) =>
+    db.transaction().execute(async (trx) => {
+      const deleted = await trx
+        .deleteFrom("action_items")
+        .where("household_id", "=", householdId)
+        .where("id", "=", id)
+        .executeTakeFirst();
+      if (deleted.numDeletedRows === 0n) return "missed";
+      await trx
+        .deleteFrom("action_item_completions")
+        .where("household_id", "=", householdId)
+        .where("action_item_id", "=", id)
+        .execute();
+      return "matched";
+    }),
+
   completions: async (householdId) => {
     const rows = await db
       .selectFrom("action_item_completions")
@@ -63,13 +89,26 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
     return rows.map((row) => ({ id: ActionItemId.parse(row.action_item_id), doneAt: row.done_at }));
   },
 
-  markDone: async (householdId, { id, doneAt }) => {
-    await db
-      .insertInto("action_item_completions")
-      .values({ household_id: householdId, action_item_id: id, done_at: doneAt })
-      .onConflict((conflict) => conflict.doNothing())
-      .execute();
-  },
+  markDone: (householdId, { id, doneAt }, kind) =>
+    db.transaction().execute(async (trx) => {
+      if (kind === "added-by-hand") {
+        // KEY SHARE makes a racing remove wait, so it deletes this completion too.
+        const held = await trx
+          .selectFrom("action_items")
+          .select("id")
+          .where("household_id", "=", householdId)
+          .where("id", "=", id)
+          .forKeyShare()
+          .executeTakeFirst();
+        if (!held) return "missed";
+      }
+      await trx
+        .insertInto("action_item_completions")
+        .values({ household_id: householdId, action_item_id: id, done_at: doneAt })
+        .onConflict((conflict) => conflict.doNothing())
+        .execute();
+      return "matched";
+    }),
 
   reopen: async (householdId, id) => {
     await db

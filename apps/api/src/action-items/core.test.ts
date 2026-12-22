@@ -9,7 +9,16 @@ import { bookTheCabin, callTheInsurer } from "../testing/action-items";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
-import { addActionItem, heldActionItemId, toActionItemList, toActionItemsExport } from "./core";
+import {
+  addActionItem,
+  afterActionItemFound,
+  afterActionItemReplaced,
+  editActionItem,
+  heldActionItem,
+  removeActionItem,
+  toActionItemList,
+  toActionItemsExport,
+} from "./core";
 
 const now = new Date("2026-11-21T09:30:00.000Z");
 const addedWithTheCabin = {
@@ -32,13 +41,25 @@ const aMeeting = {
 };
 
 describe("toActionItemList", () => {
-  it("lists the Meetings' ActionItems, then those added by hand, each with its owner", () => {
+  it("lists the Meetings' ActionItems, then those added by hand, each with its owner and which kind it is", () => {
     const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions: [] });
 
     expect(list.actionItems).toEqual([
-      ...fromAMeeting,
-      { id: bookTheCabin.id, text: "Book the cabin", owner: { kind: "member", memberId: alexId }, dueOn: "2026-12-12" },
-      { id: callTheInsurer.id, text: "Call the insurer", owner: { kind: "member", memberId: samId }, dueOn: null },
+      ...fromAMeeting.map((actionItem) => ({ ...actionItem, addedByHand: false })),
+      {
+        id: bookTheCabin.id,
+        text: "Book the cabin",
+        owner: { kind: "member", memberId: alexId },
+        dueOn: "2026-12-12",
+        addedByHand: true,
+      },
+      {
+        id: callTheInsurer.id,
+        text: "Call the insurer",
+        owner: { kind: "member", memberId: samId },
+        dueOn: null,
+        addedByHand: true,
+      },
     ]);
   });
 
@@ -120,12 +141,72 @@ describe("addActionItem", () => {
   });
 });
 
-describe("heldActionItemId", () => {
-  it("finds one from a Meeting or added by hand, and no other", () => {
+describe("heldActionItem", () => {
+  it("finds one from a Meeting or added by hand, saying which, and no other", () => {
     const held = { fromMeetings: [aMeeting], addedByHand: [bookTheCabin] };
 
-    for (const { id } of [...fromAMeeting, bookTheCabin]) expect(heldActionItemId(held, id)).toEqual({ ok: true, value: id });
-    expect(heldActionItemId(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
+    for (const { id } of fromAMeeting) {
+      expect(heldActionItem(held, id)).toEqual({ ok: true, value: { id, kind: "from-a-meeting" } });
+    }
+    expect(heldActionItem(held, bookTheCabin.id)).toEqual({ ok: true, value: { id: bookTheCabin.id, kind: "added-by-hand" } });
+    expect(heldActionItem(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
+  });
+});
+
+describe("editActionItem", () => {
+  const bookTheLodge = { text: "Book the lodge", owner: samId, dueOn: null };
+  const editing = {
+    household: alexAndSam,
+    fromMeetings: [aMeeting],
+    addedByHand: [callTheInsurer, bookTheCabin],
+    id: bookTheCabin.id,
+    replacement: bookTheLodge,
+  };
+
+  it("replaces the text, owner and due date, keeping the id and when it was added", () => {
+    expect(editActionItem(editing)).toEqual({
+      ok: true,
+      value: { ...bookTheLodge, id: bookTheCabin.id, addedAt: bookTheCabin.addedAt },
+    });
+  });
+
+  it("refuses an owner outside the Household", () => {
+    expect(editActionItem({ ...editing, replacement: { ...bookTheLodge, owner: jordanId } })).toEqual({
+      ok: false,
+      error: "member-not-in-household",
+    });
+  });
+
+  it("refuses a Meeting's ActionItem, and says one it doesn't hold isn't there, whoever the new owner is", () => {
+    for (const owner of [samId, jordanId]) {
+      const replacement = { ...bookTheLodge, owner };
+      for (const { id } of fromAMeeting) {
+        expect(editActionItem({ ...editing, id, replacement })).toEqual({ ok: false, error: "action-item-from-a-meeting" });
+      }
+      expect(editActionItem({ ...editing, id: newId, replacement })).toEqual({ ok: false, error: "action-item-not-found" });
+    }
+  });
+});
+
+describe("removeActionItem", () => {
+  it("picks out one added by hand, and refuses a Meeting's and one it doesn't hold", () => {
+    const held = { fromMeetings: [aMeeting], addedByHand: [callTheInsurer, bookTheCabin] };
+
+    expect(removeActionItem(held, bookTheCabin.id)).toEqual({ ok: true, value: bookTheCabin.id });
+    for (const { id } of fromAMeeting) {
+      expect(removeActionItem(held, id)).toEqual({ ok: false, error: "action-item-from-a-meeting" });
+    }
+    expect(removeActionItem(held, newId)).toEqual({ ok: false, error: "action-item-not-found" });
+  });
+});
+
+describe("after a write", () => {
+  it("says the ActionItem isn't there when it was deleted before the write landed", () => {
+    const notFound = { ok: false, error: "action-item-not-found" };
+
+    expect(afterActionItemReplaced("missed", bookTheCabin)).toEqual(notFound);
+    expect(afterActionItemFound("missed")).toEqual(notFound);
+    expect(afterActionItemFound("matched")).toEqual({ ok: true, value: undefined });
   });
 });
 

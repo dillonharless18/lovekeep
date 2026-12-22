@@ -689,7 +689,10 @@ export const describeKinApi = (
         const { actionItems } = summary.value;
         expect(actionItems.length).toBeGreaterThan(0);
 
-        expect(await subject.api.listActionItems(sessionToken)).toEqual({ ok: true, value: { actionItems } });
+        expect(await subject.api.listActionItems(sessionToken)).toEqual({
+          ok: true,
+          value: { actionItems: actionItems.map((actionItem) => ({ ...actionItem, addedByHand: false })) },
+        });
         for (const { id } of actionItems) await subject.api.markActionItemDone(sessionToken, id);
 
         expect(await subject.api.listActionItems(sessionToken)).toEqual({ ok: true, value: { actionItems: [] } });
@@ -708,10 +711,11 @@ export const describeKinApi = (
         const bookTheCabin = await addByHand("Book the cabin", alex.id);
         const summary = await subject.api.getSummary(sessionToken, meeting.id);
         if (!summary.ok) throw new Error(summary.error);
+        const fromTheMeeting = summary.value.actionItems.map((actionItem) => ({ ...actionItem, addedByHand: false }));
 
         expect(await subject.api.listActionItems(sessionToken)).toEqual({
           ok: true,
-          value: { actionItems: [...summary.value.actionItems, callTheInsurer, bookTheCabin] },
+          value: { actionItems: [...fromTheMeeting, callTheInsurer, bookTheCabin] },
         });
       });
 
@@ -1165,6 +1169,7 @@ export const describeKinApi = (
           ...callTheInsurer,
           id: expect.any(String),
           owner: { kind: "member", memberId: callTheInsurer.owner },
+          addedByHand: true,
         });
         expect(await openIn(sessionToken)).toEqual([added.value]);
         expect(await subject.api.markActionItemDone(sessionToken, added.value.id)).toEqual(done);
@@ -1227,7 +1232,14 @@ export const describeKinApi = (
 
         const exported = await subject.api.exportHousehold(sessionToken);
         expect(exported.ok && exported.value.sections["actionItems"]).toEqual({
-          addedByHand: [{ ...added.value, addedAt: expect.any(String) }],
+          addedByHand: [
+            {
+              ...callTheInsurer,
+              id: added.value.id,
+              owner: { kind: "member", memberId: callTheInsurer.owner },
+              addedAt: expect.any(String),
+            },
+          ],
           done: [{ id: added.value.id, doneAt: expect.any(String) }],
         });
 

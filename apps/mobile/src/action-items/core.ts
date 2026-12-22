@@ -7,6 +7,7 @@ import {
   type ActionItemView,
   type HouseholdView,
   type Language,
+  type ListedActionItemView,
   type LocalDate,
   type MemberId,
   type MemberView,
@@ -69,9 +70,9 @@ export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<N
   return parsedDueOn !== null && parsedDueOn < EARLIEST_DUE_ON ? err("actionItems.dueInvalid") : ok(parsed.data);
 };
 
-export type ListedActionItem = ActionItemView & { readonly done: boolean };
+export type ListedActionItem = ListedActionItemView & { readonly done: boolean };
 
-export const asOpen = (actionItem: ActionItemView): ListedActionItem => ({ ...actionItem, done: false });
+export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
 
 export type OwnerGroup = {
   readonly owner: MemberView | undefined;

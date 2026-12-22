@@ -23,6 +23,7 @@ const listed = (n: number, item: Partial<ListedActionItem>): ListedActionItem =>
   text: `Task ${n}`,
   owner: { kind: "member", memberId: alex.id },
   dueOn: null,
+  addedByHand: true,
   done: false,
   ...item,
 });

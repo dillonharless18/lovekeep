@@ -1,11 +1,11 @@
 import {
   ActionItemList,
-  ActionItemView,
   AgendaViewWithLaterSections,
   HouseholdExport,
   HouseholdView,
   ImportantDateList,
   ImportantDateView,
+  ListedActionItemView,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
@@ -327,7 +327,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   addActionItem: (sessionToken, actionItem) =>
-    request(`${baseUrl}/action-items`, withJsonBody("POST", actionItem, sessionToken), ActionItemView, {
+    request(`${baseUrl}/action-items`, withJsonBody("POST", actionItem, sessionToken), ListedActionItemView, {
       401: "signed-out",
       404: "household-not-set-up",
       409: "too-many-action-items-added-by-hand",

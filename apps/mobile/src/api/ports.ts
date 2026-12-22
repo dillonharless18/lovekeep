@@ -1,7 +1,6 @@
 import type {
   ActionItemId,
   ActionItemList,
-  ActionItemView,
   AgendaView,
   DeviceToken,
   HouseholdChanges,
@@ -14,6 +13,7 @@ import type {
   NewActionItem,
   NewImportantDate,
   NewTopic,
+  ListedActionItemView,
   LocalDate,
   MeetingId,
   MeetingScheduleSaved,
@@ -171,7 +171,7 @@ export type KinApi = {
   readonly addActionItem: (
     sessionToken: string,
     actionItem: NewActionItem,
-  ) => Promise<Result<ActionItemView, AddActionItemError>>;
+  ) => Promise<Result<ListedActionItemView, AddActionItemError>>;
   readonly markActionItemDone: (
     sessionToken: string,
     id: ActionItemId,

@@ -42,7 +42,7 @@ it("goes with its Household when the Household is deleted", async () => {
   await storeHouseholds(db, [alexAndSam]);
   const repository = makePostgresActionItemsRepository(db);
   await repository.add(alexAndSam.id, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
-  await repository.markDone(alexAndSam.id, { id: bookTheCabin.id, doneAt: bookTheCabin.addedAt });
+  await repository.markDone(alexAndSam.id, { id: bookTheCabin.id, doneAt: bookTheCabin.addedAt }, "added-by-hand");
   expect(await repository.addedByHand(alexAndSam.id)).toHaveLength(1);
   expect(await repository.completions(alexAndSam.id)).toHaveLength(1);
 
@@ -50,6 +50,20 @@ it("goes with its Household when the Household is deleted", async () => {
 
   expect(await repository.addedByHand(alexAndSam.id)).toEqual([]);
   expect(await repository.completions(alexAndSam.id)).toEqual([]);
+});
+
+it("leaves no completion behind when an ActionItem is marked done while it's being deleted", async () => {
+  await storeHouseholds(db, [alexAndSam]);
+  const repository = makePostgresActionItemsRepository(db);
+
+  for (let raced = 0; raced < 50; raced += 1) {
+    await repository.add(alexAndSam.id, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
+    await Promise.all([
+      repository.remove(alexAndSam.id, bookTheCabin.id),
+      repository.markDone(alexAndSam.id, { id: bookTheCabin.id, doneAt: bookTheCabin.addedAt }, "added-by-hand"),
+    ]);
+    expect(await repository.completions(alexAndSam.id)).toEqual([]);
+  }
 });
 
 describeHouseholdDataOwner(

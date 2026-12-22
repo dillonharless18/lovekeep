@@ -4,22 +4,28 @@ import {
   type ActionItemErrors,
   type ActionItemId,
   type ActionItemList,
-  type ActionItemView,
   type HouseholdId,
+  type ListedActionItemView,
   type NewActionItem,
   type Result,
 } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import type { SummariesRepository } from "../summaries/ports";
 import {
   addActionItem,
+  afterActionItemFound,
+  afterActionItemReplaced,
   afterActionItemStored,
-  heldActionItemId,
+  editActionItem,
+  heldActionItem,
+  removeActionItem,
   toActionItemList,
   toActionItemsExport,
+  type ActionItemKind,
   type HouseholdActionItems,
 } from "./core";
 import type { ActionItemsRepository } from "./ports";
@@ -32,7 +38,13 @@ export type ActionItemsDeps = {
   readonly clock: Clock;
 };
 
-type HeldActionItem = { readonly householdId: HouseholdId; readonly id: ActionItemId };
+type LoadedActionItems = HouseholdActionItems & { readonly household: Household };
+
+type HeldActionItem = {
+  readonly householdId: HouseholdId;
+  readonly id: ActionItemId;
+  readonly kind: ActionItemKind;
+};
 
 export const makeActionItems = (deps: ActionItemsDeps) => {
   const { householdsRepository, summariesRepository, actionItemsRepository, idGenerator, clock } = deps;
@@ -45,35 +57,36 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     return { addedByHand, completions };
   };
 
-  const load = async (householdId: HouseholdId): Promise<HouseholdActionItems> => {
+  const loadFor = async (identity: Identity): Promise<Result<LoadedActionItems, "household-not-set-up">> => {
+    const household = await householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
     const [fromMeetings, addedByHandAndDone] = await Promise.all([
-      summariesRepository.actionItemsFor(householdId),
-      loadAddedByHandAndDone(householdId),
+      summariesRepository.actionItemsFor(household.id),
+      loadAddedByHandAndDone(household.id),
     ]);
-    return { fromMeetings, ...addedByHandAndDone };
+    return ok({ household, fromMeetings, ...addedByHandAndDone });
   };
 
   const loadHeldActionItem = async (
     identity: Identity,
     id: ActionItemId,
   ): Promise<Result<HeldActionItem, ActionItemErrors["markDone" | "reopen"]>> => {
-    const household = await householdsRepository.findByIdentity(identity);
-    if (!household) return err("household-not-set-up");
-    const held = heldActionItemId(await load(household.id), id);
-    return held.ok ? ok({ householdId: household.id, id: held.value }) : held;
+    const loaded = await loadFor(identity);
+    if (!loaded.ok) return loaded;
+    const held = heldActionItem(loaded.value, id);
+    return held.ok ? ok({ householdId: loaded.value.household.id, ...held.value }) : held;
   };
 
   return {
     listActionItemsFor: async (identity: Identity): Promise<Result<ActionItemList, ActionItemErrors["list"]>> => {
-      const household = await householdsRepository.findByIdentity(identity);
-      if (!household) return err("household-not-set-up");
-      return ok(toActionItemList(await load(household.id)));
+      const loaded = await loadFor(identity);
+      return loaded.ok ? ok(toActionItemList(loaded.value)) : loaded;
     },
 
     addActionItemFor: async (
       identity: Identity,
       actionItem: NewActionItem,
-    ): Promise<Result<ActionItemView, ActionItemErrors["add"]>> => {
+    ): Promise<Result<ListedActionItemView, ActionItemErrors["add"]>> => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
       const added = addActionItem({
@@ -88,14 +101,40 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       return afterActionItemStored(stored, added.value.actionItem);
     },
 
+    editActionItemFor: async (
+      identity: Identity,
+      id: ActionItemId,
+      replacement: NewActionItem,
+    ): Promise<Result<ListedActionItemView, ActionItemErrors["edit"]>> => {
+      const loaded = await loadFor(identity);
+      if (!loaded.ok) return loaded;
+      const edited = editActionItem({ ...loaded.value, id, replacement });
+      if (!edited.ok) return edited;
+      const outcome = await actionItemsRepository.replace(loaded.value.household.id, edited.value);
+      return afterActionItemReplaced(outcome, edited.value);
+    },
+
+    removeActionItemFor: async (
+      identity: Identity,
+      id: ActionItemId,
+    ): Promise<Result<void, ActionItemErrors["remove"]>> => {
+      const loaded = await loadFor(identity);
+      if (!loaded.ok) return loaded;
+      const removed = removeActionItem(loaded.value, id);
+      if (!removed.ok) return removed;
+      return afterActionItemFound(await actionItemsRepository.remove(loaded.value.household.id, removed.value));
+    },
+
     markActionItemDoneFor: async (
       identity: Identity,
       id: ActionItemId,
     ): Promise<Result<void, ActionItemErrors["markDone"]>> => {
       const held = await loadHeldActionItem(identity, id);
       if (!held.ok) return held;
-      await actionItemsRepository.markDone(held.value.householdId, { id: held.value.id, doneAt: clock.now() });
-      return ok(undefined);
+      const { householdId, kind } = held.value;
+      return afterActionItemFound(
+        await actionItemsRepository.markDone(householdId, { id: held.value.id, doneAt: clock.now() }, kind),
+      );
     },
 
     reopenActionItemFor: async (

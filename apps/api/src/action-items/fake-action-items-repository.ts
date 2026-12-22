@@ -8,6 +8,9 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
   const listOf = (householdId: HouseholdId) => lists.get(householdId) ?? [];
   const doneOf = (householdId: HouseholdId) => done.get(householdId) ?? [];
   const isDone = (householdId: HouseholdId, id: ActionItemId) => doneOf(householdId).some((each) => each.id === id);
+  const holds = (householdId: HouseholdId, id: ActionItemId) => listOf(householdId).some((each) => each.id === id);
+  const reopen = (householdId: HouseholdId, id: ActionItemId) =>
+    done.set(householdId, doneOf(householdId).filter((each) => each.id !== id));
 
   return {
     addedByHand: async (householdId) => listOf(householdId),
@@ -20,12 +23,25 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
       lists.set(householdId, [...stored, actionItem]);
       return ok(undefined);
     },
+    replace: async (householdId, { addedAt, ...changed }) => {
+      if (!holds(householdId, changed.id)) return "missed";
+      lists.set(householdId, listOf(householdId).map((each) => (each.id === changed.id ? { ...each, ...changed } : each)));
+      return "matched";
+    },
+    remove: async (householdId, id) => {
+      if (!holds(householdId, id)) return "missed";
+      lists.set(householdId, listOf(householdId).filter((each) => each.id !== id));
+      reopen(householdId, id);
+      return "matched";
+    },
     completions: async (householdId) => doneOf(householdId),
-    markDone: async (householdId, completion) => {
+    markDone: async (householdId, completion, kind) => {
+      if (kind === "added-by-hand" && !holds(householdId, completion.id)) return "missed";
       if (!isDone(householdId, completion.id)) done.set(householdId, [...doneOf(householdId), completion]);
+      return "matched";
     },
     reopen: async (householdId, id) => {
-      done.set(householdId, doneOf(householdId).filter((each) => each.id !== id));
+      reopen(householdId, id);
     },
     deleteFor: async (householdId) => {
       done.delete(householdId);
