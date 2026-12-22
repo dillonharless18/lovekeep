@@ -1,6 +1,6 @@
 import {
   err,
-  formatDayOfYear,
+  formatWeekdayDayAndYear,
   NewActionItem,
   ok,
   type ActionItemErrors,
@@ -44,6 +44,8 @@ export type ActionItemForm = {
   readonly dueOn: string;
 };
 
+const EARLIEST_DUE_ON: LocalDate = "2000-01-01";
+
 type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
 
 const problemWith = (issues: readonly Issue[]): ActionItemFormProblem => {
@@ -62,7 +64,9 @@ const problemWith = (issues: readonly Issue[]): ActionItemFormProblem => {
 
 export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<NewActionItem, ActionItemFormProblem> => {
   const parsed = NewActionItem.safeParse({ text, owner, dueOn: dueOn.trim() || null });
-  return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
+  if (!parsed.success) return err(problemWith(parsed.error.issues));
+  const { dueOn: parsedDueOn } = parsed.data;
+  return parsedDueOn !== null && parsedDueOn < EARLIEST_DUE_ON ? err("actionItems.dueInvalid") : ok(parsed.data);
 };
 
 export type ListedActionItem = ActionItemView & { readonly done: boolean };
@@ -92,7 +96,7 @@ export const groupedByOwner = (
     const owned = actionItems.filter((actionItem) => ownerOf(actionItem) === owner?.id);
     return { owner, openCount: owned.filter(({ done }) => !done).length, actionItems: soonestDueFirst(owned) };
   };
-  const youFirst = household.members.toSorted((a, b) => Number(b.you) - Number(a.you));
+  const youFirst = [...household.members].sort((a, b) => Number(b.you) - Number(a.you));
   const ownerToConfirm = groupOf(undefined);
   return [...youFirst.map(groupOf), ...(ownerToConfirm.actionItems.length > 0 ? [ownerToConfirm] : [])];
 };
@@ -103,8 +107,7 @@ export const dueShown = (
   language: Language,
 ): string | undefined => {
   if (dueOn === null || dueOn.slice(0, 4) === today.slice(0, 4)) return dueDay({ dueOn }, language);
-  const [year, month, day] = dueOn.split("-").map(Number);
-  return formatDayOfYear({ year, month: month ?? 1, day: day ?? 1 }, language);
+  return formatWeekdayDayAndYear(dueOn, language);
 };
 
 export type ActionItemsDecision = ListDecision<"common.unreachable" | "actionItems.tooMany" | "actionItems.gone">;

@@ -8,6 +8,7 @@ import {
   formatWeekday,
   formatWeekdayAndDay,
   formatWeekdayDayAndTime,
+  formatWeekdayDayAndYear,
   onePerLanguage,
 } from "./dates";
 
@@ -62,6 +63,12 @@ describe("formatMonth", () => {
 describe("formatWeekdayAndDay", () => {
   it("names the weekday and the day of a local date", () => {
     expect(formatWeekdayAndDay("2027-03-03", "en")).toBe("Wednesday, March 3");
+  });
+});
+
+describe("formatWeekdayDayAndYear", () => {
+  it("names the weekday, the day and the year of a local date", () => {
+    expect(formatWeekdayDayAndYear("2027-03-03", "en")).toBe("Wednesday, March 3, 2027");
   });
 });
 

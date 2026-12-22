@@ -63,6 +63,13 @@ const weekdayAndDayFormatIn = onePerLanguage(
 export const formatWeekdayAndDay = (on: LocalDate, language: Language): string =>
   weekdayAndDayFormatIn(language).format(new Date(`${on}T00:00:00.000Z`));
 
+const weekdayDayAndYearFormatIn = onePerLanguage(
+  (language) => new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "UTC" }),
+);
+
+export const formatWeekdayDayAndYear = (on: LocalDate, language: Language): string =>
+  weekdayDayAndYearFormatIn(language).format(new Date(`${on}T00:00:00.000Z`));
+
 const weekdayDayAndTimeFormatsIn = onePerLanguage(() => new Map<TimeZone, Intl.DateTimeFormat>());
 
 export const formatWeekdayDayAndTime = (instant: Date, timeZone: TimeZone, language: Language): string => {

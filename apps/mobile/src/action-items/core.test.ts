@@ -43,6 +43,7 @@ describe("actionItemFrom", () => {
     [{ text: "Call \u202Ererusni" }, "actionItems.textInvalid"],
     [{ dueOn: "next week" }, "actionItems.dueInvalid"],
     [{ dueOn: "2026-02-30" }, "actionItems.dueInvalid"],
+    [{ dueOn: "0026-12-24" }, "actionItems.dueInvalid"],
     [{ text: "", dueOn: "next week" }, "actionItems.textRequired"],
   ])("refuses %o", (change, problem) => {
     expect(actionItemFrom({ ...form, ...change })).toEqual({ ok: false, error: problem });
@@ -102,7 +103,7 @@ describe("asOpen", () => {
 describe("dueShown", () => {
   it("names the weekday this year, the year in any other, and nothing without a due date", () => {
     expect(dueShown({ dueOn: "2026-12-11" }, "2026-11-21", "en")).toBe("Friday, December 11");
-    expect(dueShown({ dueOn: "2027-01-05" }, "2026-11-21", "en")).toBe("January 5, 2027");
+    expect(dueShown({ dueOn: "2027-01-05" }, "2026-11-21", "en")).toBe("Tuesday, January 5, 2027");
     expect(dueShown({ dueOn: null }, "2026-11-21", "en")).toBeUndefined();
   });
 });

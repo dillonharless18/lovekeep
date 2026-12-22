@@ -1,6 +1,7 @@
 import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
 import { ownerShown } from "../meetings/core";
 import { useHousehold } from "../session/SessionProvider";
@@ -10,14 +11,14 @@ import { Checkbox } from "../ui/Checkbox";
 import { Choice, Choices } from "../ui/Choice";
 import { memberColourOf } from "../ui/core";
 import { Fill, Row, RowActions, Stack } from "../ui/Rows";
-import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
+import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { dueShown, type ActionItemForm, type ListedActionItem, type OwnerGroup } from "./core";
 import { useActionItems } from "./useActionItems";
 
-const AddForm = (props: { readonly busy: boolean; readonly onAdd: (form: ActionItemForm) => Promise<boolean> }) => {
+const AddForm = (props: { readonly disabled: boolean; readonly onAdd: (form: ActionItemForm) => Promise<boolean> }) => {
   const { t } = useTranslation();
   const { you, partner } = youAndPartner(useHousehold());
   const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: "" });
@@ -48,7 +49,7 @@ const AddForm = (props: { readonly busy: boolean; readonly onAdd: (form: ActionI
         keyboardType="numbers-and-punctuation"
         autoCorrect={false}
       />
-      <Button label={t("actionItems.add")} disabled={props.busy} onPress={add} />
+      <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
     </Card>
   );
 };
@@ -123,12 +124,17 @@ const OwnerCard = (props: {
 export const ActionItemsScreen = () => {
   const { t } = useTranslation();
   const { groups, today, loadFailed, problem, busy, load, add, setDone } = useActionItems();
+  const scroll = useRef<ScrollViewInstance>(null);
   return (
-    <Screen>
+    <Screen ref={scroll}>
       <Heading>{t("actionItems.title")}</Heading>
       <Text tone="muted">{t("actionItems.intro")}</Text>
-      <AddForm busy={busy} onAdd={add} />
-      {problem && <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />}
+      <AddForm disabled={busy || !groups} onAdd={add} />
+      {problem && (
+        <ScrollAnchor onPlaced={(y) => scroll.current?.scrollTo({ y, animated: true })}>
+          <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />
+        </ScrollAnchor>
+      )}
       {loadFailed && <UnreachableNotice onRetry={load} />}
       {groups?.map((group) => (
         <OwnerCard

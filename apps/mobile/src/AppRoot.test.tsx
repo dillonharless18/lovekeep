@@ -2244,6 +2244,7 @@ describe("the Topic Inbox", () => {
 
 describe("ActionItems", () => {
   const now = new Date("2026-11-21T15:00:00.000Z");
+  const UNREACHABLE = "We couldn't reach Kin. Please try again.";
 
   const deviceWithActionItems = async (...texts: readonly string[]) => {
     const device = await signedInDevice({ withHousehold: true });
@@ -2333,6 +2334,7 @@ describe("ActionItems", () => {
   it("says what's wrong with what was typed, and keeps it", async () => {
     const device = await deviceWithActionItems();
     await openList(device);
+    await screen.findAllByText("Nothing to do right now.");
 
     await fireEvent.changeText(screen.getByLabelText("Something to do"), "Book the cabin");
     await fireEvent.changeText(screen.getByLabelText(/^By when/), "Friday");
@@ -2343,16 +2345,52 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual([]);
   });
 
+  it("keeps what was typed when Kin can't be reached to add it", async () => {
+    const device = await deviceWithActionItems();
+    await openList(device);
+    await screen.findAllByText("Nothing to do right now.");
+    device.api.setUnreachable(true);
+
+    await fireEvent.changeText(screen.getByLabelText("Something to do"), "Book the cabin");
+    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
+
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Something to do")).toHaveDisplayValue("Book the cabin");
+  });
+
+  it("leaves an ActionItem as it was when Kin can't be reached to mark it done or to undo that", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    const tick = await screen.findByRole("checkbox", { name: "Call the insurer" });
+
+    device.api.setUnreachable(true);
+    await fireEvent.press(tick);
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Call the insurer" })).not.toBeChecked();
+
+    device.api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Call the insurer" }));
+    const undo = await screen.findByRole("button", { name: "Undo “Call the insurer”" });
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
+
+    device.api.setUnreachable(true);
+    await fireEvent.press(undo);
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Call the insurer" })).toBeChecked();
+  });
+
   it("can try loading again when Kin can't be reached", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     device.api.setUnreachable(new Set(["listActionItems"]));
     await openList(device);
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add to the list" })).toBeDisabled();
     device.api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Call the insurer")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add to the list" })).toBeEnabled();
   });
 });
 
