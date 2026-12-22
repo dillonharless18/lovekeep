@@ -1,7 +1,131 @@
-import type { ActionItemErrors } from "@kin/shared";
+import {
+  err,
+  formatWeekdayDayAndYear,
+  NewActionItem,
+  ok,
+  type ActionItemErrors,
+  type ActionItemView,
+  type HouseholdView,
+  type Language,
+  type LocalDate,
+  type MemberId,
+  type MemberView,
+  type Result,
+} from "@kin/shared";
+import type { ListDecision } from "../lists/core";
+import { dueDay, ownerShown } from "../meetings/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListActionItemsError = ActionItemErrors["list"] | RequestFailure;
 export type AddActionItemError = ActionItemErrors["add"] | RequestFailure;
 export type MarkActionItemDoneError = ActionItemErrors["markDone"] | RequestFailure;
 export type ReopenActionItemError = ActionItemErrors["reopen"] | RequestFailure;
+export type ActionItemCallError =
+  | ListActionItemsError
+  | AddActionItemError
+  | MarkActionItemDoneError
+  | ReopenActionItemError;
+
+export type ActionItemFormProblem =
+  | "actionItems.textRequired"
+  | "actionItems.textTooLong"
+  | "actionItems.textInvalid"
+  | "actionItems.dueInvalid";
+
+export type ActionItemProblem =
+  | ActionItemFormProblem
+  | "actionItems.tooMany"
+  | "actionItems.gone"
+  | "common.unreachable";
+
+export type ActionItemForm = {
+  readonly text: string;
+  readonly owner: MemberId;
+  readonly dueOn: string;
+};
+
+const EARLIEST_DUE_ON: LocalDate = "2000-01-01";
+
+type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
+
+const problemWith = (issues: readonly Issue[]): ActionItemFormProblem => {
+  const textIssue = issues.find(({ path }) => path[0] === "text");
+  switch (textIssue?.code) {
+    case undefined:
+      return "actionItems.dueInvalid";
+    case "too_small":
+      return "actionItems.textRequired";
+    case "too_big":
+      return "actionItems.textTooLong";
+    default:
+      return "actionItems.textInvalid";
+  }
+};
+
+export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<NewActionItem, ActionItemFormProblem> => {
+  const parsed = NewActionItem.safeParse({ text, owner, dueOn: dueOn.trim() || null });
+  if (!parsed.success) return err(problemWith(parsed.error.issues));
+  const { dueOn: parsedDueOn } = parsed.data;
+  return parsedDueOn !== null && parsedDueOn < EARLIEST_DUE_ON ? err("actionItems.dueInvalid") : ok(parsed.data);
+};
+
+export type ListedActionItem = ActionItemView & { readonly done: boolean };
+
+export const asOpen = (actionItem: ActionItemView): ListedActionItem => ({ ...actionItem, done: false });
+
+export type OwnerGroup = {
+  readonly owner: MemberView | undefined;
+  readonly openCount: number;
+  readonly actionItems: readonly ListedActionItem[];
+};
+
+const soonestDueFirst = (actionItems: readonly ListedActionItem[]): readonly ListedActionItem[] => [
+  ...actionItems.filter(({ dueOn }) => dueOn !== null).sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? "")),
+  ...actionItems.filter(({ dueOn }) => dueOn === null),
+];
+
+export const groupedByOwner = (
+  actionItems: readonly ListedActionItem[],
+  household: HouseholdView,
+): readonly OwnerGroup[] => {
+  const ownerOf = (actionItem: ListedActionItem) => {
+    const shown = ownerShown(actionItem.owner, household);
+    return shown.kind === "member" ? shown.member.id : undefined;
+  };
+  const groupOf = (owner: MemberView | undefined): OwnerGroup => {
+    const owned = actionItems.filter((actionItem) => ownerOf(actionItem) === owner?.id);
+    return { owner, openCount: owned.filter(({ done }) => !done).length, actionItems: soonestDueFirst(owned) };
+  };
+  const youFirst = [...household.members].sort((a, b) => Number(b.you) - Number(a.you));
+  const ownerToConfirm = groupOf(undefined);
+  return [...youFirst.map(groupOf), ...(ownerToConfirm.actionItems.length > 0 ? [ownerToConfirm] : [])];
+};
+
+export const dueShown = (
+  { dueOn }: Pick<ActionItemView, "dueOn">,
+  today: LocalDate,
+  language: Language,
+): string | undefined => {
+  if (dueOn === null || dueOn.slice(0, 4) === today.slice(0, 4)) return dueDay({ dueOn }, language);
+  return formatWeekdayDayAndYear(dueOn, language);
+};
+
+export type ActionItemsDecision = ListDecision<"common.unreachable" | "actionItems.tooMany" | "actionItems.gone">;
+
+export const afterActionItemsLoadFailed = (error: ListActionItemsError): ActionItemsDecision =>
+  error === "unreachable" ? { kind: "load-failed" } : { kind: "check-session" };
+
+export const afterActionItemCallFailed = (error: ActionItemCallError): ActionItemsDecision => {
+  switch (error) {
+    case "unreachable":
+      return { kind: "stay", problem: "common.unreachable" };
+    case "too-many-action-items-added-by-hand":
+      return { kind: "stay", problem: "actionItems.tooMany" };
+    case "action-item-not-found":
+      return { kind: "reload", problem: "actionItems.gone" };
+    case "signed-out":
+    case "household-not-set-up":
+    case "member-not-in-household":
+      return { kind: "check-session" };
+  }
+};

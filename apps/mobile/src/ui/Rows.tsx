@@ -78,8 +78,6 @@ export const TileRow = ({ children }: { readonly children: ReactNode }) => (
   <View style={{ flexDirection: "row", alignItems: "stretch", gap: spacing.md }}>{children}</View>
 );
 
-export const TileFiller = () => <View style={{ flex: 1 }} />;
-
 export const TileGrid = ({ children }: { readonly children: ReactNode }) => (
   <View style={{ gap: spacing.md }}>{children}</View>
 );
