@@ -18,16 +18,27 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
     return rows.map(toHandAddedActionItem);
   },
 
-  add: (householdId, { actionItem, addedByHandAtMost }) =>
+  add: (householdId, { actionItem, openAddedByHandAtMost, addedByHandAtMost }) =>
     db.transaction().execute(async (trx) => {
       // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
       await trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
-      const { count } = await trx
+      const { stored, done } = await trx
         .selectFrom("action_items")
-        .select((eb) => eb.fn.countAll<string>().as("count"))
-        .where("household_id", "=", householdId)
+        .leftJoin("action_item_completions", (join) =>
+          join
+            .onRef("action_item_completions.household_id", "=", "action_items.household_id")
+            .onRef("action_item_completions.action_item_id", "=", "action_items.id"),
+        )
+        .select((eb) => [
+          eb.fn.countAll<string>().as("stored"),
+          eb.fn.count<string>("action_item_completions.action_item_id").as("done"),
+        ])
+        .where("action_items.household_id", "=", householdId)
         .executeTakeFirstOrThrow();
-      if (Number(count) >= addedByHandAtMost) return err("too-many-action-items-added-by-hand");
+      const open = Number(stored) - Number(done);
+      if (open >= openAddedByHandAtMost || Number(stored) >= addedByHandAtMost) {
+        return err("too-many-action-items-added-by-hand");
+      }
 
       await trx
         .insertInto("action_items")
@@ -43,7 +54,33 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
       return ok(undefined);
     }),
 
+  completions: async (householdId) => {
+    const rows = await db
+      .selectFrom("action_item_completions")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .execute();
+    return rows.map((row) => ({ id: ActionItemId.parse(row.action_item_id), doneAt: row.done_at }));
+  },
+
+  markDone: async (householdId, { id, doneAt }) => {
+    await db
+      .insertInto("action_item_completions")
+      .values({ household_id: householdId, action_item_id: id, done_at: doneAt })
+      .onConflict((conflict) => conflict.doNothing())
+      .execute();
+  },
+
+  reopen: async (householdId, id) => {
+    await db
+      .deleteFrom("action_item_completions")
+      .where("household_id", "=", householdId)
+      .where("action_item_id", "=", id)
+      .execute();
+  },
+
   deleteFor: async (householdId) => {
+    await db.deleteFrom("action_item_completions").where("household_id", "=", householdId).execute();
     await db.deleteFrom("action_items").where("household_id", "=", householdId).execute();
   },
 });

@@ -7,10 +7,12 @@ import type {
 import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import type { ActionItemsRepository } from "./ports";
 import { makeActionItems } from "./shell";
 
-export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [] } };
+export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [], done: [] } };
 
 export const actionItemsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
@@ -20,6 +22,7 @@ export const actionItemsOwnerSubject = (repositories: {
   const actionItems = makeActionItems({
     householdsRepository,
     actionItemsRepository,
+    summariesRepository: makeFakeSummariesRepository({ meetingsRepository: makeFakeMeetingsRepository() }),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),
   });
@@ -33,7 +36,10 @@ export const actionItemsOwnerSubject = (repositories: {
       if (!owner) throw new Error("The signed-in Member belongs to the Household");
       const added = await actionItems.addActionItemFor(identity, { text: "Book the cabin", owner, dueOn: null });
       if (!added.ok) throw new Error(added.error);
+      const done = await actionItems.markActionItemDoneFor(identity, added.value.id);
+      if (!done.ok) throw new Error(done.error);
     },
-    holdsDataFor: async (household) => (await actionItemsRepository.addedByHand(household.id)).length > 0,
+    holdsDataFor: async ({ id }) =>
+      [...(await actionItemsRepository.addedByHand(id)), ...(await actionItemsRepository.completions(id))].length > 0,
   };
 };

@@ -6,6 +6,7 @@ describeSummariesRepository("in-memory fake", async () => {
   const meetingsRepository = makeFakeMeetingsRepository();
   await storeMeetingsBeingSummarized(meetingsRepository);
   return {
+    meetingsRepository,
     repository: makeFakeSummariesRepository({ meetingsRepository }),
     deleteHousehold: (household) => meetingsRepository.deleteFor(household.id),
   };

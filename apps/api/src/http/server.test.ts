@@ -157,6 +157,7 @@ const makeTestServer = (
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
   const actionItems = makeActionItems({
     householdsRepository,
+    summariesRepository,
     actionItemsRepository,
     idGenerator,
     clock,
@@ -877,7 +878,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { actionItems: { addedByHand: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
+        sections: { actionItems: { addedByHand: [], done: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
       });
     });
 
@@ -2160,18 +2161,21 @@ describe("reminders in deletion and export", () => {
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 
-it("exports the ActionItems a Household added by hand and deletes them with the Household", async () => {
+it("exports the ActionItems a Household added by hand and those done, and deletes them with the Household", async () => {
   const { server, headers, householdId, actionItemsRepository } = await alexAndSamSignedIn();
-  await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, addedByHandAtMost: 1 });
+  await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
+  await actionItemsRepository.markDone(householdId, { id: bookTheCabin.id, doneAt: now });
 
   const exported = await server.inject({ method: "GET", url: "/household/export", headers });
   expect(HouseholdExport.parse(exported.json()).sections["actionItems"]).toEqual({
     addedByHand: [expect.objectContaining({ id: bookTheCabin.id, text: "Book the cabin" })],
+    done: [{ id: bookTheCabin.id, doneAt: now.toISOString() }],
   });
 
   const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
   expect(deleted.statusCode).toBe(204);
   expect(await actionItemsRepository.addedByHand(householdId)).toEqual([]);
+  expect(await actionItemsRepository.completions(householdId)).toEqual([]);
 });
 
 const addImportantDate = async (

@@ -87,13 +87,11 @@ export const composeWithPostgres = async (config: {
   });
 
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
-  const summaries = makeSummaries({
-    householdsRepository,
-    meetingsRepository,
-    summariesRepository: makePostgresSummariesRepository(db),
-  });
+  const summariesRepository = makePostgresSummariesRepository(db);
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
   const actionItems = makeActionItems({
     householdsRepository,
+    summariesRepository,
     actionItemsRepository: makePostgresActionItemsRepository(db),
     idGenerator,
     clock,

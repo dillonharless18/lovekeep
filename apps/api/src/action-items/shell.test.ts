@@ -1,7 +1,11 @@
+import { ActionItemId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { processingLease } from "../meetings/core";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import {
   alexAndSam,
   alexIdentity as alex,
@@ -10,6 +14,8 @@ import {
   jordanIdentity as jordan,
   samId,
 } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
+import { summaryFixture } from "../testing/summaries";
 import { makeFakeActionItemsRepository } from "./fake-action-items-repository";
 import { makeActionItems } from "./shell";
 
@@ -19,12 +25,26 @@ const callTheInsurer = { text: "Call the insurer", owner: samId, dueOn: "2026-12
 const pickUpTheDryCleaning = { text: "Pick up the dry cleaning", owner: jordanId, dueOn: null };
 
 const makeTestActionItems = () => {
+  const meetingsRepository = makeFakeMeetingsRepository();
+  const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const actionItems = makeActionItems({
     householdsRepository: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    summariesRepository,
     actionItemsRepository: makeFakeActionItemsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
   });
+
+  const holdASummarizedMeeting = async () => {
+    const meeting = { id: firstMeetingId, householdId: alexAndSam.id, status: "uploaded", startedAt: now } as const;
+    const lease = processingLease(now);
+    const summary = summaryFixture(meeting, now.toISOString(), 1);
+    await meetingsRepository.add(meeting);
+    await meetingsRepository.startProcessing(alexAndSam.id, meeting.id, lease);
+    await summariesRepository.save(summary, lease);
+    await meetingsRepository.endProcessing(alexAndSam.id, meeting.id, lease, { status: "summarized" });
+    return summary;
+  };
 
   const listedFor = async (identity: typeof alex) => {
     const listed = await actionItems.listActionItemsFor(identity);
@@ -32,7 +52,7 @@ const makeTestActionItems = () => {
     return listed.value.actionItems;
   };
 
-  return { actionItems, listedFor };
+  return { actionItems, holdASummarizedMeeting, listedFor };
 };
 
 describe("ActionItems", () => {
@@ -47,6 +67,17 @@ describe("ActionItems", () => {
     expect(await listedFor(jordan)).toEqual([]);
   });
 
+  it("lists a Meeting's ActionItems beside those added by hand", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    const summary = await holdASummarizedMeeting();
+    await actionItems.addActionItemFor(alex, callTheInsurer);
+
+    expect((await listedFor(alex)).map(({ text }) => text)).toEqual([
+      ...summary.actionItems.map(({ text }) => text),
+      "Call the insurer",
+    ]);
+  });
+
   it("adds nothing for an owner in another Household", async () => {
     const { actionItems, listedFor } = makeTestActionItems();
 
@@ -58,11 +89,40 @@ describe("ActionItems", () => {
     expect(await listedFor(jordan)).toEqual([]);
   });
 
+  it("takes an ActionItem off the list once it's done, and puts it back when it's reopened", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    await holdASummarizedMeeting();
+    await actionItems.addActionItemFor(alex, callTheInsurer);
+    const everything = await listedFor(alex);
+
+    for (const { id } of everything) {
+      expect(await actionItems.markActionItemDoneFor(alex, id)).toEqual({ ok: true, value: undefined });
+      expect(await listedFor(alex)).toEqual(everything.filter((each) => each.id !== id));
+
+      expect(await actionItems.reopenActionItemFor(alex, id)).toEqual({ ok: true, value: undefined });
+      expect(await listedFor(alex)).toEqual(everything);
+    }
+  });
+
+  it("never marks done or reopens another Household's ActionItem", async () => {
+    const { actionItems, listedFor } = makeTestActionItems();
+    const jordans = await actionItems.addActionItemFor(jordan, pickUpTheDryCleaning);
+    if (!jordans.ok) throw new Error(jordans.error);
+    const notFound = { ok: false, error: "action-item-not-found" };
+
+    expect(await actionItems.markActionItemDoneFor(alex, jordans.value.id)).toEqual(notFound);
+    expect(await actionItems.reopenActionItemFor(alex, jordans.value.id)).toEqual(notFound);
+    expect(await listedFor(jordan)).toEqual([jordans.value]);
+  });
+
   it("does nothing for someone without a Household", async () => {
     const { actionItems } = makeTestActionItems();
     const notSetUp = { ok: false, error: "household-not-set-up" };
 
     expect(await actionItems.listActionItemsFor(stranger)).toEqual(notSetUp);
     expect(await actionItems.addActionItemFor(stranger, callTheInsurer)).toEqual(notSetUp);
+    const anyId = ActionItemId.parse("4e000000-0000-4000-8000-000000000001");
+    expect(await actionItems.markActionItemDoneFor(stranger, anyId)).toEqual(notSetUp);
+    expect(await actionItems.reopenActionItemFor(stranger, anyId)).toEqual(notSetUp);
   });
 });
