@@ -1,4 +1,6 @@
 import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
+import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
+import { makeActionItems } from "../action-items/shell";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
@@ -130,6 +132,12 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
   });
 
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
+  const actionItems = makeActionItems({
+    householdsRepository,
+    actionItemsRepository: makeFakeActionItemsRepository(),
+    idGenerator,
+    clock,
+  });
 
   return {
     dispatchesRemindersInProcess: true,
@@ -143,6 +151,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
         topics,
         scheduling,
         summaries,
+        actionItems,
         meetings,
         reminders,
         importantDates,

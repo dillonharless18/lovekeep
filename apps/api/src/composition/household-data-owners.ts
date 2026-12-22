@@ -1,3 +1,4 @@
+import type { ActionItems } from "../action-items/shell";
 import type { Devices } from "../devices/shell";
 import type { HouseholdDataOwners } from "../households/ports";
 import type { ImportantDates } from "../important-dates/shell";
@@ -13,6 +14,7 @@ export type DataOwningModules = {
   readonly topics: Topics;
   readonly scheduling: Scheduling;
   readonly summaries: Summaries;
+  readonly actionItems: ActionItems;
   readonly meetings: Meetings;
   readonly reminders: Reminders;
   readonly importantDates: ImportantDates;
@@ -25,6 +27,7 @@ export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOw
     modules.topics.householdData,
     modules.scheduling.householdData,
     modules.summaries.householdData,
+    modules.actionItems.householdData,
     modules.meetings.householdData,
     modules.importantDates.householdData,
     modules.devices.householdData,

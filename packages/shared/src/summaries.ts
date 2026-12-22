@@ -16,12 +16,16 @@ export type ActionItemView = z.infer<typeof ActionItemView>;
 export const MemoryView = AnalyzedMemory.extend({ id: MemoryId });
 export type MemoryView = z.infer<typeof MemoryView>;
 
-export const SummaryView = z.object({
-  meetingId: MeetingId,
-  startedAt: z.iso.datetime(),
+export const SummaryItems = z.strictObject({
   decisions: z.array(DecisionView).readonly(),
   actionItems: z.array(ActionItemView).readonly(),
   memories: z.array(MemoryView).readonly(),
+});
+
+export const SummaryView = z.object({
+  meetingId: MeetingId,
+  startedAt: z.iso.datetime(),
+  ...SummaryItems.shape,
 });
 export type SummaryView = z.infer<typeof SummaryView>;
 
