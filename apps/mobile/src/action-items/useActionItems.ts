@@ -10,6 +10,7 @@ import {
   afterActionItemsLoadFailed,
   asOpen,
   changeShown,
+  deletionCounts,
   groupedByOwner,
   type ActionItemCallError,
   type ActionItemChange,
@@ -28,6 +29,7 @@ export const useActionItems = () => {
   const { sessionToken, household } = state;
 
   const [openChange, setOpenChange] = useState<ActionItemChange>();
+  const [changeStartedAt, setChangeStartedAt] = useState(() => clock.now());
   const [lastCallWasTheChange, setLastCallWasTheChange] = useState(false);
 
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
@@ -72,7 +74,8 @@ export const useActionItems = () => {
     return saved;
   };
 
-  const remove = (id: ActionItemId): Promise<boolean> => {
+  const remove = async (id: ActionItemId): Promise<boolean> => {
+    if (!deletionCounts(changeStartedAt, clock.now())) return false;
     setLastCallWasTheChange(true);
     return run(
       async () => goneCountsAsRemoved(await api.removeActionItem(sessionToken, id), "action-item-not-found"),
@@ -94,6 +97,7 @@ export const useActionItems = () => {
   const startChange = (next: ActionItemChange | undefined) => {
     clearProblem();
     setOpenChange(next);
+    setChangeStartedAt(clock.now());
   };
 
   const change = changeShown(items, openChange);

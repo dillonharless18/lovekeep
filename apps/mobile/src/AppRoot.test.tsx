@@ -2243,7 +2243,13 @@ describe("the Topic Inbox", () => {
 });
 
 describe("ActionItems", () => {
-  const now = new Date("2026-11-21T15:00:00.000Z");
+  let now: Date;
+  beforeEach(() => {
+    now = new Date("2026-11-21T15:00:00.000Z");
+  });
+  const aSecondPasses = () => {
+    now = new Date(now.getTime() + 1000);
+  };
   const UNREACHABLE = "We couldn't reach Kin. Please try again.";
 
   const deviceWithActionItems = async (...texts: readonly string[]) => {
@@ -2256,7 +2262,7 @@ describe("ActionItems", () => {
   };
 
   const openList = async ({ api, sessionStore }: Awaited<ReturnType<typeof signedInDevice>>) => {
-    await renderApp({ api, sessionStore, clock: makeFakeClock(now) });
+    await renderApp({ api, sessionStore, clock: { now: () => now } });
     await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.actionItems }));
     await screen.findByRole("header", { name: "Who's doing what" });
   };
@@ -2339,10 +2345,16 @@ describe("ActionItems", () => {
     return editor;
   };
 
-  const askToDelete = async (text: string) => {
+  const openDeleteQuestion = async (text: string) => {
     await fireEvent.press(await screen.findByRole("button", { name: `Delete “${text}”` }));
     const question = within(await screen.findByTestId("action-item-deletion"));
     expect(question.getByText(`Delete “${text}”? You can't get it back.`)).toBeOnTheScreen();
+    return question;
+  };
+
+  const askToDelete = async (text: string) => {
+    const question = await openDeleteQuestion(text);
+    aSecondPasses();
     return question;
   };
 
@@ -2444,7 +2456,7 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
-  it("puts keeping one before deleting it, so a second tap where Delete was doesn't delete", async () => {
+  it("offers keeping one before deleting it", async () => {
     await openList(await deviceWithActionItems("Call the insurer"));
 
     const question = await askToDelete("Call the insurer");
@@ -2452,6 +2464,22 @@ describe("ActionItems", () => {
     const [first, second] = question.getAllByRole("button");
     expect(first).toHaveAccessibleName("Keep it");
     expect(second).toHaveAccessibleName("Delete it");
+  });
+
+  it("ignores a confirmation in the first second of each question, so a double tap deletes nothing", async () => {
+    const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
+    await openList(device);
+    await askToDelete("Call the insurer");
+
+    const question = await openDeleteQuestion("Book the cabin");
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    expect(await openTexts(device)).toEqual(["Call the insurer", "Book the cabin"]);
+    expect(question.getByRole("button", { name: "Delete it" })).toBeEnabled();
+
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    expect(await screen.findByText("1 to do")).toBeOnTheScreen();
+    expect(await openTexts(device)).toEqual(["Call the insurer"]);
   });
 
   it("holds back Edit and Delete on the others while one is being edited, but not ticking", async () => {
@@ -2529,6 +2557,7 @@ describe("ActionItems", () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     await fireEvent.press(await screen.findByRole("button", { name: open }));
+    aSecondPasses();
     device.api.endSession(device.sessionToken);
 
     await fireEvent.press(await screen.findByRole("button", { name: confirm }));
