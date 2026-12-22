@@ -43,6 +43,7 @@ const emptySummary: MeetingSummary = {
 };
 
 export type SummariesRepositorySubject = {
+  readonly meetingsRepository: MeetingsRepository;
   readonly repository: SummariesRepository;
   readonly deleteHousehold: (household: Household) => Promise<void>;
 };
@@ -91,6 +92,24 @@ export const describeSummariesRepository = (name: string, makeSubject: () => Pro
 
       expect(await repository.allFor(alexAndSam.id)).toEqual([firstSummary, secondSummary]);
       expect(await repository.allFor(jordanAndRiley.id)).toEqual([jordanAndRileysSummary]);
+    });
+
+    it("lists the ActionItems of a Household's summarized Meetings, in the order they were summarized", async () => {
+      const { repository, meetingsRepository } = await makeSubject();
+      await saved(repository, secondSummary, jordanAndRileysSummary, firstSummary);
+      const endSummarized = (meeting: Meeting) =>
+        meetingsRepository.endProcessing(meeting.householdId, meeting.id, summarizingLease, { status: "summarized" });
+      await endSummarized(alexAndSamsSecond);
+      await endSummarized(jordanAndRileys);
+
+      expect(await repository.actionItemsFor(alexAndSam.id)).toEqual(secondSummary.actionItems);
+
+      await endSummarized(alexAndSamsFirst);
+
+      expect(await repository.actionItemsFor(alexAndSam.id)).toEqual([
+        ...firstSummary.actionItems,
+        ...secondSummary.actionItems,
+      ]);
     });
 
     it("deletes a Household's Summaries, again without complaint, and no other's", async () => {

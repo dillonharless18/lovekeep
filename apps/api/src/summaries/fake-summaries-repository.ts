@@ -1,7 +1,7 @@
 import { err, ok, type HouseholdId } from "@kin/shared";
-import { isHeldUnder } from "../meetings/core";
+import { isHeldUnder, isSummarized } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
-import type { MeetingSummary } from "./core";
+import type { ActionItem, MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
 
 export const makeFakeSummariesRepository = (deps: {
@@ -33,6 +33,14 @@ export const makeFakeSummariesRepository = (deps: {
     find: async (householdId, meetingId) =>
       (await held()).find((summary) => summary.householdId === householdId && summary.meetingId === meetingId),
     allFor,
+    actionItemsFor: async (householdId) => {
+      const actionItems: ActionItem[] = [];
+      for (const summary of await allFor(householdId)) {
+        const meeting = await deps.meetingsRepository.find(householdId, summary.meetingId);
+        if (meeting && isSummarized(meeting)) actionItems.push(...summary.actionItems);
+      }
+      return actionItems;
+    },
     deleteFor: async (householdId) => {
       summaries = summaries.filter((summary) => summary.householdId !== householdId);
     },

@@ -11,6 +11,7 @@ import {
   type Result,
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
+import type { ActionItem } from "../summaries/core";
 
 export type HandAddedActionItem = NewActionItem & {
   readonly id: ActionItemId;
@@ -20,6 +21,11 @@ export type HandAddedActionItem = NewActionItem & {
 const inOrderAdded = (addedByHand: readonly HandAddedActionItem[]): readonly HandAddedActionItem[] =>
   addedByHand.toSorted((a, b) => a.addedAt.getTime() - b.addedAt.getTime() || a.id.localeCompare(b.id));
 
+export type HouseholdActionItems = {
+  readonly fromMeetings: readonly ActionItem[];
+  readonly addedByHand: readonly HandAddedActionItem[];
+};
+
 const toActionItemView = ({ id, text, owner, dueOn }: HandAddedActionItem): ActionItemView => ({
   id,
   text,
@@ -27,8 +33,8 @@ const toActionItemView = ({ id, text, owner, dueOn }: HandAddedActionItem): Acti
   dueOn,
 });
 
-export const toActionItemList = (addedByHand: readonly HandAddedActionItem[]): ActionItemList => ({
-  actionItems: inOrderAdded(addedByHand).map(toActionItemView),
+export const toActionItemList = ({ fromMeetings, addedByHand }: HouseholdActionItems): ActionItemList => ({
+  actionItems: [...fromMeetings, ...inOrderAdded(addedByHand).map(toActionItemView)],
 });
 
 export type ActionItemAddition = {

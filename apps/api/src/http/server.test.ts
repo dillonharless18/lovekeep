@@ -157,6 +157,7 @@ const makeTestServer = (
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
   const actionItems = makeActionItems({
     householdsRepository,
+    summariesRepository,
     actionItemsRepository,
     idGenerator,
     clock,

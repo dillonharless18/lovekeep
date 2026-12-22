@@ -7,6 +7,8 @@ import type {
 import { signedInMemberOfStored } from "../households/household-data-owner.stored-household";
 import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
+import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import type { ActionItemsRepository } from "./ports";
 import { makeActionItems } from "./shell";
 
@@ -20,6 +22,7 @@ export const actionItemsOwnerSubject = (repositories: {
   const actionItems = makeActionItems({
     householdsRepository,
     actionItemsRepository,
+    summariesRepository: makeFakeSummariesRepository({ meetingsRepository: makeFakeMeetingsRepository() }),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(new Date("2026-11-20T09:30:00.000Z")),
   });

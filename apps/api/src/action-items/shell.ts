@@ -11,24 +11,30 @@ import type { Clock } from "../clock/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
+import type { SummariesRepository } from "../summaries/ports";
 import { addActionItem, afterActionItemStored, toActionItemList, toActionItemsExport } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
 export type ActionItemsDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly summariesRepository: Pick<SummariesRepository, "actionItemsFor">;
   readonly actionItemsRepository: ActionItemsRepository;
   readonly idGenerator: Pick<IdGenerator, "newActionItemId">;
   readonly clock: Clock;
 };
 
 export const makeActionItems = (deps: ActionItemsDeps) => {
-  const { householdsRepository, actionItemsRepository, idGenerator, clock } = deps;
+  const { householdsRepository, summariesRepository, actionItemsRepository, idGenerator, clock } = deps;
 
   return {
     listActionItemsFor: async (identity: Identity): Promise<Result<ActionItemList, ActionItemErrors["list"]>> => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
-      return ok(toActionItemList(await actionItemsRepository.addedByHand(household.id)));
+      const [fromMeetings, addedByHand] = await Promise.all([
+        summariesRepository.actionItemsFor(household.id),
+        actionItemsRepository.addedByHand(household.id),
+      ]);
+      return ok(toActionItemList({ fromMeetings, addedByHand }));
     },
 
     addActionItemFor: async (

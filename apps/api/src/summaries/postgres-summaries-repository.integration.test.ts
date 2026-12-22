@@ -34,6 +34,7 @@ describeSummariesRepository("Postgres", async () => {
   const meetingsRepository = makePostgresMeetingsRepository(db);
   await storeMeetingsBeingSummarized(meetingsRepository);
   return {
+    meetingsRepository,
     repository: makePostgresSummariesRepository(db),
     deleteHousehold: (household) => householdsRepository.deleteHousehold(household.id),
   };
