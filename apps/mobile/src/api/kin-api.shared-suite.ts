@@ -45,8 +45,6 @@ const alexAndSam: HouseholdSetup = {
 
 export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
-const untilTheClockMovesOn = () => new Promise((resolve) => setTimeout(resolve, 5));
-
 export const someActionItemId = ActionItemId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someMemberId = MemberId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
@@ -1166,9 +1164,11 @@ export const describeKinApi = (
     describe("ActionItems", () => {
       const readyForActionItems = async () => {
         const sessionToken = await signIn();
-        const { sam } = await setUpAlexAndSam(sessionToken);
-        return { sessionToken, callTheInsurer: { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" } };
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        return { sessionToken, alex, callTheInsurer: { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" } };
       };
+
+      const untilTheClockMovesOn = () => new Promise((resolve) => setTimeout(resolve, 5));
 
       const openIn = async (sessionToken: string) => {
         const listed = await subject.api.listActionItems(sessionToken);
@@ -1199,12 +1199,12 @@ export const describeKinApi = (
       });
 
       it("edits one added by hand where it stands, leaving it done if it was", async () => {
-        const { sessionToken, callTheInsurer } = await readyForActionItems();
+        const { sessionToken, alex, callTheInsurer } = await readyForActionItems();
         const added = await subject.api.addActionItem(sessionToken, callTheInsurer);
         const last = await subject.api.addActionItem(sessionToken, { ...callTheInsurer, text: "Book the cabin" });
         if (!added.ok || !last.ok) throw new Error("The ActionItems weren't added");
-        const callTheBank = { ...added.value, text: "Call the bank", dueOn: null };
-        const replacement = { text: "Call the bank", owner: callTheInsurer.owner, dueOn: null };
+        const replacement = { text: "Call the bank", owner: alex.id, dueOn: null };
+        const callTheBank = { ...added.value, ...replacement, owner: { kind: "member", memberId: alex.id } };
 
         expect(await subject.api.updateActionItem(sessionToken, added.value.id, replacement)).toEqual({
           ok: true,

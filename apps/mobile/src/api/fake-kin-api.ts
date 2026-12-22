@@ -40,6 +40,7 @@ import {
   type MeetingView,
   type ProcessingFailureReason,
   type MemberView,
+  type NewActionItem,
   type SummaryView,
   type Transcript,
   type UploadSlotView,
@@ -118,6 +119,13 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
 
   const actionItemsAddedBy = (identity: IdentityToken) => actionItemsAddedByIdentityToken.get(identity) ?? [];
+  const isMemberOf = (household: HouseholdView, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
+  const actionItemViewOf = (id: ActionItemId, { text, owner, dueOn }: NewActionItem): ActionItemView => ({
+    id,
+    text,
+    owner: { kind: "member", memberId: owner },
+    dueOn,
+  });
   const listedByHand = (actionItem: ActionItemView): ListedActionItemView => ({ ...actionItem, addedByHand: true });
   const isOpen = ({ id }: ActionItemView) => !actionItemsDone.has(id);
   const actionItemsOf = (identity: IdentityToken): readonly ListedActionItemView[] => [
@@ -570,11 +578,11 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return found.ok ? ok({ actionItems: actionItemsOf(found.value.identity).filter(isOpen) }) : found;
     },
 
-    addActionItem: async (sessionToken, { text, owner, dueOn }) => {
+    addActionItem: async (sessionToken, actionItem) => {
       const found = householdOf("addActionItem", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      if (!household.members.some(({ id }) => id === owner)) return err("member-not-in-household");
+      if (!isMemberOf(household, actionItem.owner)) return err("member-not-in-household");
       const held = actionItemsAddedBy(identity);
       if (
         held.filter(isOpen).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND ||
@@ -582,22 +590,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       ) {
         return err("too-many-action-items-added-by-hand");
       }
-      const added: ActionItemView = {
-        id: ActionItemId.parse(nextUuid()),
-        text,
-        owner: { kind: "member", memberId: owner },
-        dueOn,
-      };
+      const added = actionItemViewOf(ActionItemId.parse(nextUuid()), actionItem);
       actionItemsAddedByIdentityToken.set(identity, [...held, added]);
       return ok(listedByHand(added));
     },
 
-    updateActionItem: async (sessionToken, id, { text, owner, dueOn }) => {
+    updateActionItem: async (sessionToken, id, replacement) => {
       const held = addedByHandHeld("updateActionItem", sessionToken, id);
       if (!held.ok) return held;
       const { identity, household } = held.value;
-      if (!household.members.some((member) => member.id === owner)) return err("member-not-in-household");
-      const replaced: ActionItemView = { id, text, owner: { kind: "member", memberId: owner }, dueOn };
+      if (!isMemberOf(household, replacement.owner)) return err("member-not-in-household");
+      const replaced = actionItemViewOf(id, replacement);
       actionItemsAddedByIdentityToken.set(
         identity,
         actionItemsAddedBy(identity).map((each) => (each.id === id ? replaced : each)),
