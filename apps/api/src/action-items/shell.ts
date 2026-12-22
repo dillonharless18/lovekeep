@@ -17,14 +17,15 @@ import type { Identity } from "../sessions/core";
 import type { SummariesRepository } from "../summaries/ports";
 import {
   addActionItem,
-  afterActionItemRemoved,
+  afterActionItemFound,
   afterActionItemReplaced,
   afterActionItemStored,
   editActionItem,
-  heldActionItemId,
+  heldActionItem,
   removeActionItem,
   toActionItemList,
   toActionItemsExport,
+  type ActionItemKind,
   type HouseholdActionItems,
 } from "./core";
 import type { ActionItemsRepository } from "./ports";
@@ -39,7 +40,11 @@ export type ActionItemsDeps = {
 
 type LoadedActionItems = HouseholdActionItems & { readonly household: Household };
 
-type HeldActionItem = { readonly householdId: HouseholdId; readonly id: ActionItemId };
+type HeldActionItem = {
+  readonly householdId: HouseholdId;
+  readonly id: ActionItemId;
+  readonly kind: ActionItemKind;
+};
 
 export const makeActionItems = (deps: ActionItemsDeps) => {
   const { householdsRepository, summariesRepository, actionItemsRepository, idGenerator, clock } = deps;
@@ -68,8 +73,8 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
   ): Promise<Result<HeldActionItem, ActionItemErrors["markDone" | "reopen"]>> => {
     const loaded = await loadFor(identity);
     if (!loaded.ok) return loaded;
-    const held = heldActionItemId(loaded.value, id);
-    return held.ok ? ok({ householdId: loaded.value.household.id, id: held.value }) : held;
+    const held = heldActionItem(loaded.value, id);
+    return held.ok ? ok({ householdId: loaded.value.household.id, ...held.value }) : held;
   };
 
   return {
@@ -117,7 +122,7 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       if (!loaded.ok) return loaded;
       const removed = removeActionItem(loaded.value, id);
       if (!removed.ok) return removed;
-      return afterActionItemRemoved(await actionItemsRepository.remove(loaded.value.household.id, removed.value));
+      return afterActionItemFound(await actionItemsRepository.remove(loaded.value.household.id, removed.value));
     },
 
     markActionItemDoneFor: async (
@@ -126,8 +131,10 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     ): Promise<Result<void, ActionItemErrors["markDone"]>> => {
       const held = await loadHeldActionItem(identity, id);
       if (!held.ok) return held;
-      await actionItemsRepository.markDone(held.value.householdId, { id: held.value.id, doneAt: clock.now() });
-      return ok(undefined);
+      const { householdId, kind } = held.value;
+      return afterActionItemFound(
+        await actionItemsRepository.markDone(householdId, { id: held.value.id, doneAt: clock.now() }, kind),
+      );
     },
 
     reopenActionItemFor: async (

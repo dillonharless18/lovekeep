@@ -1,5 +1,5 @@
 import type { ActionItemId, HouseholdId, Result } from "@kin/shared";
-import type { ActionItemAddition, ActionItemCompletion, ActionItemWriteOutcome, HandAddedActionItem } from "./core";
+import type { ActionItemAddition, ActionItemCompletion, ActionItemKind, ActionItemWriteOutcome, HandAddedActionItem } from "./core";
 
 export type ActionItemsRepository = {
   readonly addedByHand: (householdId: HouseholdId) => Promise<readonly HandAddedActionItem[]>;
@@ -10,7 +10,11 @@ export type ActionItemsRepository = {
   readonly replace: (householdId: HouseholdId, actionItem: HandAddedActionItem) => Promise<ActionItemWriteOutcome>;
   readonly remove: (householdId: HouseholdId, id: ActionItemId) => Promise<ActionItemWriteOutcome>;
   readonly completions: (householdId: HouseholdId) => Promise<readonly ActionItemCompletion[]>;
-  readonly markDone: (householdId: HouseholdId, completion: ActionItemCompletion) => Promise<void>;
+  readonly markDone: (
+    householdId: HouseholdId,
+    completion: ActionItemCompletion,
+    kind: ActionItemKind,
+  ) => Promise<ActionItemWriteOutcome>;
   readonly reopen: (householdId: HouseholdId, id: ActionItemId) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
 };

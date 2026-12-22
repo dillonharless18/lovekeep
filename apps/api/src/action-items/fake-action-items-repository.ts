@@ -23,9 +23,9 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
       lists.set(householdId, [...stored, actionItem]);
       return ok(undefined);
     },
-    replace: async (householdId, actionItem) => {
-      if (!holds(householdId, actionItem.id)) return "missed";
-      lists.set(householdId, listOf(householdId).map((each) => (each.id === actionItem.id ? actionItem : each)));
+    replace: async (householdId, { addedAt, ...changed }) => {
+      if (!holds(householdId, changed.id)) return "missed";
+      lists.set(householdId, listOf(householdId).map((each) => (each.id === changed.id ? { ...each, ...changed } : each)));
       return "matched";
     },
     remove: async (householdId, id) => {
@@ -35,8 +35,10 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
       return "matched";
     },
     completions: async (householdId) => doneOf(householdId),
-    markDone: async (householdId, completion) => {
+    markDone: async (householdId, completion, kind) => {
+      if (kind === "added-by-hand" && !holds(householdId, completion.id)) return "missed";
       if (!isDone(householdId, completion.id)) done.set(householdId, [...doneOf(householdId), completion]);
+      return "matched";
     },
     reopen: async (householdId, id) => {
       reopen(householdId, id);

@@ -11,10 +11,10 @@ import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
 import {
   addActionItem,
-  afterActionItemRemoved,
+  afterActionItemFound,
   afterActionItemReplaced,
   editActionItem,
-  heldActionItemId,
+  heldActionItem,
   removeActionItem,
   toActionItemList,
   toActionItemsExport,
@@ -141,12 +141,15 @@ describe("addActionItem", () => {
   });
 });
 
-describe("heldActionItemId", () => {
-  it("finds one from a Meeting or added by hand, and no other", () => {
+describe("heldActionItem", () => {
+  it("finds one from a Meeting or added by hand, saying which, and no other", () => {
     const held = { fromMeetings: [aMeeting], addedByHand: [bookTheCabin] };
 
-    for (const { id } of [...fromAMeeting, bookTheCabin]) expect(heldActionItemId(held, id)).toEqual({ ok: true, value: id });
-    expect(heldActionItemId(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
+    for (const { id } of fromAMeeting) {
+      expect(heldActionItem(held, id)).toEqual({ ok: true, value: { id, kind: "from-a-meeting" } });
+    }
+    expect(heldActionItem(held, bookTheCabin.id)).toEqual({ ok: true, value: { id: bookTheCabin.id, kind: "added-by-hand" } });
+    expect(heldActionItem(held, callTheInsurer.id)).toEqual({ ok: false, error: "action-item-not-found" });
   });
 });
 
@@ -202,8 +205,8 @@ describe("after a write", () => {
     const notFound = { ok: false, error: "action-item-not-found" };
 
     expect(afterActionItemReplaced("missed", bookTheCabin)).toEqual(notFound);
-    expect(afterActionItemRemoved("missed")).toEqual(notFound);
-    expect(afterActionItemRemoved("matched")).toEqual({ ok: true, value: undefined });
+    expect(afterActionItemFound("missed")).toEqual(notFound);
+    expect(afterActionItemFound("matched")).toEqual({ ok: true, value: undefined });
   });
 });
 

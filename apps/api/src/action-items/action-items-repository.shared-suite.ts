@@ -80,7 +80,7 @@ export const describeActionItemsRepository = (
 
     it("counts only open ActionItems toward the limit", async () => {
       const repository = await holding([alexAndSam, bookTheCabin]);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
 
       expect(await repository.add(alexAndSam.id, { actionItem: callTheInsurer, ...limits, openAddedByHandAtMost: 1 })).toEqual({
         ok: true,
@@ -93,7 +93,7 @@ export const describeActionItemsRepository = (
       const addThenFinish = async (n: number) => {
         const actionItem = errandNumbered(n);
         const added = await repository.add(alexAndSam.id, { actionItem, openAddedByHandAtMost: 1, addedByHandAtMost: 3 });
-        await repository.markDone(alexAndSam.id, { id: actionItem.id, doneAt: actionItem.addedAt });
+        await repository.markDone(alexAndSam.id, { id: actionItem.id, doneAt: actionItem.addedAt }, "added-by-hand");
         return added.ok;
       };
 
@@ -109,17 +109,28 @@ export const describeActionItemsRepository = (
     it("keeps when each ActionItem was first marked done, a Meeting's included, only for its Household", async () => {
       const repository = await holding([alexAndSam, bookTheCabin]);
 
-      await repository.markDone(alexAndSam.id, meetingsItemDone);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
-      await repository.markDone(alexAndSam.id, { ...bookTheCabinDone, doneAt: new Date("2026-11-25T08:00:00.000Z") });
+      await repository.markDone(alexAndSam.id, meetingsItemDone, "from-a-meeting");
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
+      await repository.markDone(alexAndSam.id, { ...bookTheCabinDone, doneAt: new Date("2026-11-25T08:00:00.000Z") }, "added-by-hand");
 
       expect(new Set(await repository.completions(alexAndSam.id))).toEqual(new Set([bookTheCabinDone, meetingsItemDone]));
       expect(await repository.completions(jordanAndRiley.id)).toEqual([]);
     });
 
+    it("misses when marking done one added by hand that it doesn't hold, and stores nothing", async () => {
+      const repository = await holding([jordanAndRiley, jordansErrand]);
+
+      expect(await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand")).toBe("missed");
+      expect(await repository.markDone(alexAndSam.id, jordansErrandDone, "added-by-hand")).toBe("missed");
+      expect(await repository.completions(alexAndSam.id)).toEqual([]);
+
+      expect(await repository.markDone(alexAndSam.id, meetingsItemDone, "from-a-meeting")).toBe("matched");
+      expect(await repository.completions(alexAndSam.id)).toEqual([meetingsItemDone]);
+    });
+
     it("reopens a done ActionItem, again without complaint, and never through another Household", async () => {
       const repository = await holding([alexAndSam, bookTheCabin]);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
 
       await repository.reopen(jordanAndRiley.id, bookTheCabin.id);
       expect(await repository.completions(alexAndSam.id)).toEqual([bookTheCabinDone]);
@@ -131,10 +142,11 @@ export const describeActionItemsRepository = (
 
     it("replaces an ActionItem's text, owner and due date, leaving the rest and whether it's done", async () => {
       const repository = await holding([alexAndSam, bookTheCabin], [alexAndSam, callTheInsurer]);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
       const bookTheLodge = { ...bookTheCabin, text: "Book the lodge", owner: callTheInsurer.owner, dueOn: null };
 
-      expect(await repository.replace(alexAndSam.id, bookTheLodge)).toBe("matched");
+      const addedLater = { ...bookTheLodge, addedAt: new Date("2026-11-25T08:00:00.000Z") };
+      expect(await repository.replace(alexAndSam.id, addedLater)).toBe("matched");
 
       expect(new Set(await repository.addedByHand(alexAndSam.id))).toEqual(new Set([bookTheLodge, callTheInsurer]));
       expect(await repository.completions(alexAndSam.id)).toEqual([bookTheCabinDone]);
@@ -152,8 +164,8 @@ export const describeActionItemsRepository = (
 
     it("removes an ActionItem and its completion, and misses once it's gone", async () => {
       const repository = await holding([alexAndSam, bookTheCabin], [alexAndSam, callTheInsurer]);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
-      await repository.markDone(alexAndSam.id, meetingsItemDone);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
+      await repository.markDone(alexAndSam.id, meetingsItemDone, "from-a-meeting");
 
       expect(await repository.remove(alexAndSam.id, bookTheCabin.id)).toBe("matched");
       expect(await repository.remove(alexAndSam.id, bookTheCabin.id)).toBe("missed");
@@ -164,8 +176,8 @@ export const describeActionItemsRepository = (
 
     it("never removes another Household's ActionItem, nor the completion of one it doesn't hold", async () => {
       const repository = await holding([jordanAndRiley, jordansErrand]);
-      await repository.markDone(jordanAndRiley.id, jordansErrandDone);
-      await repository.markDone(alexAndSam.id, meetingsItemDone);
+      await repository.markDone(jordanAndRiley.id, jordansErrandDone, "added-by-hand");
+      await repository.markDone(alexAndSam.id, meetingsItemDone, "from-a-meeting");
 
       expect(await repository.remove(alexAndSam.id, jordansErrand.id)).toBe("missed");
       expect(await repository.remove(alexAndSam.id, meetingsItemDone.id)).toBe("missed");
@@ -180,7 +192,7 @@ export const describeActionItemsRepository = (
       ["stored", { openAddedByHandAtMost: 9, addedByHandAtMost: 1 }, true],
     ] as const)("frees a place among those %s when one is removed", async (_, tightLimits, done) => {
       const repository = await holding([alexAndSam, bookTheCabin]);
-      if (done) await repository.markDone(alexAndSam.id, bookTheCabinDone);
+      if (done) await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
       const addAnother = () => repository.add(alexAndSam.id, { actionItem: callTheInsurer, ...tightLimits });
       expect((await addAnother()).ok).toBe(false);
 
@@ -191,8 +203,8 @@ export const describeActionItemsRepository = (
 
     it("deletes a Household's ActionItems, again without complaint, and no other's", async () => {
       const repository = await holding([alexAndSam, bookTheCabin], [jordanAndRiley, jordansErrand]);
-      await repository.markDone(alexAndSam.id, bookTheCabinDone);
-      await repository.markDone(jordanAndRiley.id, jordansErrandDone);
+      await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
+      await repository.markDone(jordanAndRiley.id, jordansErrandDone, "added-by-hand");
 
       await repository.deleteFor(alexAndSam.id);
       await repository.deleteFor(alexAndSam.id);

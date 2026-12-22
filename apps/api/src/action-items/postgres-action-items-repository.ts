@@ -89,13 +89,26 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
     return rows.map((row) => ({ id: ActionItemId.parse(row.action_item_id), doneAt: row.done_at }));
   },
 
-  markDone: async (householdId, { id, doneAt }) => {
-    await db
-      .insertInto("action_item_completions")
-      .values({ household_id: householdId, action_item_id: id, done_at: doneAt })
-      .onConflict((conflict) => conflict.doNothing())
-      .execute();
-  },
+  markDone: (householdId, { id, doneAt }, kind) =>
+    db.transaction().execute(async (trx) => {
+      if (kind === "added-by-hand") {
+        // KEY SHARE makes a racing remove wait, so it deletes this completion too.
+        const held = await trx
+          .selectFrom("action_items")
+          .select("id")
+          .where("household_id", "=", householdId)
+          .where("id", "=", id)
+          .forKeyShare()
+          .executeTakeFirst();
+        if (!held) return "missed";
+      }
+      await trx
+        .insertInto("action_item_completions")
+        .values({ household_id: householdId, action_item_id: id, done_at: doneAt })
+        .onConflict((conflict) => conflict.doNothing())
+        .execute();
+      return "matched";
+    }),
 
   reopen: async (householdId, id) => {
     await db

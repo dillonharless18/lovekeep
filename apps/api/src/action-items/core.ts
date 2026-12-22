@@ -25,6 +25,8 @@ export type ActionItemCompletion = {
   readonly doneAt: Date;
 };
 
+export type ActionItemKind = "added-by-hand" | "from-a-meeting";
+
 export type ActionItemWriteOutcome = "matched" | "missed";
 
 export type HouseholdActionItems = {
@@ -114,19 +116,22 @@ export const afterActionItemStored = (
 
 type HeldActionItems = Pick<HouseholdActionItems, "fromMeetings" | "addedByHand">;
 
-export const heldActionItemId = (
+export const heldActionItem = (
   { fromMeetings, addedByHand }: HeldActionItems,
   id: ActionItemId,
-): Result<ActionItemId, "action-item-not-found"> =>
-  [...oldestMeetingFirst(fromMeetings), ...addedByHand].some((actionItem) => actionItem.id === id) ? ok(id) : err("action-item-not-found");
+): Result<{ readonly id: ActionItemId; readonly kind: ActionItemKind }, "action-item-not-found"> => {
+  const isIt = (actionItem: { readonly id: ActionItemId }) => actionItem.id === id;
+  if (addedByHand.some(isIt)) return ok({ id, kind: "added-by-hand" });
+  return oldestMeetingFirst(fromMeetings).some(isIt) ? ok({ id, kind: "from-a-meeting" }) : err("action-item-not-found");
+};
 
 const findAddedByHand = (
   held: HeldActionItems,
   id: ActionItemId,
 ): Result<HandAddedActionItem, "action-item-not-found" | "action-item-from-a-meeting"> => {
-  const addedByHand = held.addedByHand.find((actionItem) => actionItem.id === id);
-  if (addedByHand) return ok(addedByHand);
-  return heldActionItemId(held, id).ok ? err("action-item-from-a-meeting") : err("action-item-not-found");
+  const existing = held.addedByHand.find((actionItem) => actionItem.id === id);
+  if (existing) return ok(existing);
+  return heldActionItem(held, id).ok ? err("action-item-from-a-meeting") : err("action-item-not-found");
 };
 
 export const editActionItem = (
@@ -157,7 +162,7 @@ export const removeActionItem = (
   return existing.ok ? ok(existing.value.id) : existing;
 };
 
-export const afterActionItemRemoved = (outcome: ActionItemWriteOutcome): Result<void, "action-item-not-found"> =>
+export const afterActionItemFound = (outcome: ActionItemWriteOutcome): Result<void, "action-item-not-found"> =>
   outcome === "matched" ? ok(undefined) : err("action-item-not-found");
 
 export const toActionItemsExport = ({
