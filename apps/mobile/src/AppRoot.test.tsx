@@ -2291,7 +2291,7 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
-  it("marks one done, leaving it ticked so a mistaken tap can be undone", async () => {
+  it("marks one done and offers to undo it right away", async () => {
     const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
     await openList(device);
 
@@ -2300,12 +2300,13 @@ describe("ActionItems", () => {
     expect(screen.getByRole("checkbox", { name: "Call the insurer" })).toBeChecked();
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
 
-    await fireEvent.press(screen.getByRole("checkbox", { name: "Call the insurer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Undo “Call the insurer”" }));
     expect(await screen.findByText("2 to do")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
     expect(await openTexts(device)).toEqual(["Call the insurer", "Book the cabin"]);
   });
 
-  it("shows a Meeting's ActionItem whose speaker isn't confirmed under No one yet", async () => {
+  it("shows a Meeting's ActionItem whose speaker isn't confirmed under Owner to confirm", async () => {
     const device = await deviceWithActionItems();
     const started = await device.api.startMeeting(device.sessionToken);
     if (!started.ok) throw new Error(started.error);
@@ -2324,9 +2325,9 @@ describe("ActionItems", () => {
     });
     await openList(device);
 
-    expect(await screen.findByRole("header", { name: "No one yet" })).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "Owner to confirm" })).toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Look at cabins" })).toBeOnTheScreen();
-    expect(screen.getByText("Speaker 2, until you confirm who's who")).toBeOnTheScreen();
+    expect(screen.getByText("Speaker 2 in the meeting it came from")).toBeOnTheScreen();
   });
 
   it("says what's wrong with what was typed, and keeps it", async () => {

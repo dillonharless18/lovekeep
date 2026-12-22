@@ -68,17 +68,18 @@ describe("groupedByOwner", () => {
     expect(groups.map(({ actionItems }) => actionItems)).toEqual([[sooner, later, undated], [sams]]);
   });
 
-  it("gathers those with a speaker, no owner or an unknown Member in a last group", () => {
+  it("gathers those with a speaker, no owner or an unknown Member in one last group, never one per speaker label", () => {
     const speakers = listed(1, { owner: { kind: "speaker", speaker: "Speaker 2" } });
+    const sameLabelElsewhere = listed(4, { owner: { kind: "speaker", speaker: "Speaker 2" } });
     const noOnes = listed(2, { owner: null });
     const strangers = listed(3, {
       owner: { kind: "member", memberId: MemberId.parse("8d4a5f6e-7b8c-4d9e-8f0a-2b3c4d5e6f7a") },
     });
 
-    expect(groupedByOwner([speakers, noOnes, strangers], household).at(-1)).toEqual({
+    expect(groupedByOwner([speakers, noOnes, strangers, sameLabelElsewhere], household).at(-1)).toEqual({
       owner: undefined,
-      openCount: 3,
-      actionItems: [speakers, noOnes, strangers],
+      openCount: 4,
+      actionItems: [speakers, noOnes, strangers, sameLabelElsewhere],
     });
   });
 

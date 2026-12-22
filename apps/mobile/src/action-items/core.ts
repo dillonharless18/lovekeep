@@ -93,8 +93,8 @@ export const groupedByOwner = (
     return { owner, openCount: owned.filter(({ done }) => !done).length, actionItems: soonestDueFirst(owned) };
   };
   const youFirst = household.members.toSorted((a, b) => Number(b.you) - Number(a.you));
-  const noOne = groupOf(undefined);
-  return [...youFirst.map(groupOf), ...(noOne.actionItems.length > 0 ? [noOne] : [])];
+  const ownerToConfirm = groupOf(undefined);
+  return [...youFirst.map(groupOf), ...(ownerToConfirm.actionItems.length > 0 ? [ownerToConfirm] : [])];
 };
 
 export const dueShown = (

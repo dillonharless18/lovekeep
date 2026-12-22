@@ -9,7 +9,7 @@ import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { Choice, Choices } from "../ui/Choice";
 import { memberColourOf } from "../ui/core";
-import { Fill, Row } from "../ui/Rows";
+import { Fill, Row, RowActions, Stack } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
@@ -65,16 +65,26 @@ const ActionItemLine = (props: {
   const owner = ownerShown(actionItem.owner, household);
   const due = dueShown(actionItem, props.today, household.language);
   return (
-    <Checkbox
-      label={actionItem.text}
-      details={[
-        ...(owner.kind === "speaker" ? [t("summary.speakerOwner", { speaker: owner.speaker })] : []),
-        ...(due ? [t("summary.due", { day: due })] : []),
-      ]}
-      checked={actionItem.done}
-      disabled={props.busy}
-      onPress={props.onPress}
-    />
+    <Stack gap="sm">
+      <Checkbox
+        label={actionItem.text}
+        details={[
+          ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
+          ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
+          ...(due ? [t("summary.due", { day: due })] : []),
+        ]}
+        checked={actionItem.done}
+        disabled={props.busy}
+        onPress={props.onPress}
+      />
+      {actionItem.done && (
+        <RowActions
+          context={t("actionItems.undoContext", { text: actionItem.text })}
+          busy={props.busy}
+          actions={[{ label: t("actionItems.undo"), onPress: props.onPress }]}
+        />
+      )}
+    </Stack>
   );
 };
 
@@ -92,7 +102,7 @@ const OwnerCard = (props: {
       <Row>
         {owner && <AvatarGroup members={[{ name: owner.name, colour: memberColourOf(household, owner.id) }]} />}
         <Fill>
-          <Heading level="heading">{owner?.name ?? t("summary.noOwner")}</Heading>
+          <Heading level="heading">{owner?.name ?? t("actionItems.ownerToConfirm")}</Heading>
         </Fill>
         <Chip label={t("actionItems.open", { count: openCount })} />
       </Row>
@@ -122,7 +132,7 @@ export const ActionItemsScreen = () => {
       {loadFailed && <UnreachableNotice onRetry={load} />}
       {groups?.map((group) => (
         <OwnerCard
-          key={group.owner?.id ?? "no-one"}
+          key={group.owner?.id ?? "owner-to-confirm"}
           group={group}
           today={today}
           busy={busy}
