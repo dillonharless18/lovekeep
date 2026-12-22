@@ -14,7 +14,7 @@ import {
   type IdentityProvider,
   type ProcessingFailureReason,
 } from "@kin/shared";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import * as ReactNative from "react-native";
@@ -2329,6 +2329,186 @@ describe("ActionItems", () => {
     expect(await screen.findByRole("header", { name: "Owner to confirm" })).toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Look at cabins" })).toBeOnTheScreen();
     expect(screen.getByText("Speaker 2 in the meeting it came from")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^(Edit|Delete)/ })).toBeNull();
+  });
+
+  const startEditing = async (text: string) => {
+    await fireEvent.press(await screen.findByRole("button", { name: `Edit “${text}”` }));
+    const editor = within(await screen.findByTestId("action-item-editor"));
+    expect(editor.getByRole("header", { name: `Change “${text}”` })).toBeOnTheScreen();
+    return editor;
+  };
+
+  const askToDelete = async (text: string) => {
+    await fireEvent.press(await screen.findByRole("button", { name: `Delete “${text}”` }));
+    const question = within(await screen.findByTestId("action-item-deletion"));
+    expect(question.getByText(`Delete “${text}”? You can't get it back.`)).toBeOnTheScreen();
+    return question;
+  };
+
+  const deleteElsewhere = async ({ api, sessionToken }: Awaited<ReturnType<typeof signedInDevice>>, text: string) => {
+    const listed = await api.listActionItems(sessionToken);
+    const actionItem = listed.ok && listed.value.actionItems.find((each) => each.text === text);
+    if (!actionItem) throw new Error(`${text} isn't on the list`);
+    await api.removeActionItem(sessionToken, actionItem.id);
+  };
+
+  it("edits the text, owner and due date of one added by hand", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+
+    const editor = await startEditing("Call the insurer");
+    expect(editor.getByLabelText("Something to do")).toHaveDisplayValue("Call the insurer");
+    expect(editor.getByRole("radio", { name: "Alex" })).toBeSelected();
+    await fireEvent.changeText(editor.getByLabelText("Something to do"), "Call the bank");
+    await fireEvent.press(editor.getByRole("radio", { name: "Sam" }));
+    await fireEvent.changeText(editor.getByLabelText(/^By when/), "2026-12-11");
+    await fireEvent.press(editor.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("checkbox", { name: "Call the bank" })).toBeOnTheScreen();
+    expect(screen.getByText("by Friday, December 11")).toBeOnTheScreen();
+    expect(screen.queryByTestId("action-item-editor")).toBeNull();
+    const household = await device.api.getHousehold(device.sessionToken);
+    const sam = household.ok && household.value.members.find(({ name }) => name === "Sam");
+    if (!sam) throw new Error("Sam wasn't set up");
+    const listed = await device.api.listActionItems(device.sessionToken);
+    expect(listed.ok && listed.value.actionItems).toEqual([
+      expect.objectContaining({ text: "Call the bank", owner: { kind: "member", memberId: sam.id }, dueOn: "2026-12-11" }),
+    ]);
+  });
+
+  it("leaves one as it was when the edit is cancelled", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+
+    const editor = await startEditing("Call the insurer");
+    await fireEvent.changeText(editor.getByLabelText("Something to do"), "Call the bank");
+    await fireEvent.press(editor.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("checkbox", { name: "Call the insurer" })).toBeOnTheScreen();
+    expect(await openTexts(device)).toEqual(["Call the insurer"]);
+  });
+
+  it("says beside the edit what's wrong with it or that Kin can't be reached, and keeps what was typed", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    const editor = await startEditing("Call the insurer");
+
+    await fireEvent.changeText(editor.getByLabelText("Something to do"), "Call the bank");
+    await fireEvent.changeText(editor.getByLabelText(/^By when/), "0026-12-24");
+    await fireEvent.press(editor.getByRole("button", { name: "Save" }));
+    expect(await editor.findByText("Enter a real date like 2026-12-24, or leave it empty.")).toBeOnTheScreen();
+
+    device.api.setUnreachable(true);
+    await fireEvent.changeText(editor.getByLabelText(/^By when/), "");
+    await fireEvent.press(editor.getByRole("button", { name: "Save" }));
+    expect(await editor.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(editor.getByLabelText("Something to do")).toHaveDisplayValue("Call the bank");
+
+    device.api.setUnreachable(false);
+    expect(await openTexts(device)).toEqual(["Call the insurer"]);
+    await fireEvent.press(editor.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("checkbox", { name: "Call the bank" })).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says one is gone when it was deleted elsewhere before the edit was saved", async () => {
+    const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
+    await openList(device);
+    const editor = await startEditing("Call the insurer");
+    await deleteElsewhere(device, "Call the insurer");
+
+    await fireEvent.press(editor.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("That's no longer on the list.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("action-item-editor")).toBeNull();
+    expect(screen.queryByText("Call the insurer")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Book the cabin" })).toBeOnTheScreen();
+  });
+
+  it("deletes one added by hand only once that's confirmed", async () => {
+    const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
+    await openList(device);
+
+    const kept = await askToDelete("Call the insurer");
+    await fireEvent.press(kept.getByRole("button", { name: "Keep it" }));
+    expect(await screen.findByRole("checkbox", { name: "Call the insurer" })).toBeOnTheScreen();
+    expect(await openTexts(device)).toEqual(["Call the insurer", "Book the cabin"]);
+
+    const question = await askToDelete("Call the insurer");
+    expect(await openTexts(device)).toEqual(["Call the insurer", "Book the cabin"]);
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await screen.findByText("1 to do")).toBeOnTheScreen();
+    expect(screen.queryByText(/Call the insurer/)).toBeNull();
+    expect(await openTexts(device)).toEqual(["Book the cabin"]);
+  });
+
+  it("deletes one just marked done, leaving nothing of it to export", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "Call the insurer" }));
+    await screen.findByRole("button", { name: "Undo “Call the insurer”" });
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+
+    const question = await askToDelete("Call the insurer");
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await screen.findAllByText("Nothing to do right now.")).toHaveLength(2);
+    const exported = await device.api.exportHousehold(device.sessionToken);
+    expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [] });
+  });
+
+  it("says beside the question when Kin can't be reached to delete one, which stays", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    const question = await askToDelete("Call the insurer");
+
+    device.api.setUnreachable(true);
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    expect(await question.findByText(UNREACHABLE)).toBeOnTheScreen();
+
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+    expect(await screen.findByRole("checkbox", { name: "Call the insurer" })).toBeOnTheScreen();
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
+  });
+
+  it("takes one already deleted elsewhere off the list without complaint", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    const question = await askToDelete("Call the insurer");
+    await deleteElsewhere(device, "Call the insurer");
+
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await screen.findAllByText("Nothing to do right now.")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says a tick failed at the top, not beside an edit open on another", async () => {
+    const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
+    await openList(device);
+    const editor = await startEditing("Call the insurer");
+    device.api.setUnreachable(true);
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Book the cabin" }));
+
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(editor.queryByText(UNREACHABLE)).toBeNull();
+  });
+
+  it.each([
+    ["an edit", "Edit “Call the insurer”", "Save"],
+    ["a delete", "Delete “Call the insurer”", "Delete it"],
+  ])("leaves for onboarding when %s finds Kin no longer accepts the session", async (_, open, confirm) => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    await fireEvent.press(await screen.findByRole("button", { name: open }));
+    device.api.endSession(device.sessionToken);
+
+    await fireEvent.press(await screen.findByRole("button", { name: confirm }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
   it("says what's wrong with what was typed, and keeps it", async () => {

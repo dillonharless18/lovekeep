@@ -21,6 +21,7 @@ export const Screen = ({
         ref={ref}
         contentContainerStyle={{ padding: spacing.xxl, gap: spacing.lg }}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
         {children}
       </ScrollView>
@@ -44,10 +45,12 @@ export const Card = (props: {
   readonly children: ReactNode;
   readonly tone?: CardTone;
   readonly shape?: keyof typeof CARD_SHAPES;
+  readonly testID?: string;
 }) => {
   const { colours } = useTheme();
   return (
     <View
+      testID={props.testID}
       style={{
         ...CARD_SHAPES[props.shape ?? "card"],
         backgroundColor: colours[props.tone ?? "surface"],

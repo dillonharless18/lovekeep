@@ -4,6 +4,7 @@ import {
   NewActionItem,
   ok,
   type ActionItemErrors,
+  type ActionItemId,
   type ActionItemView,
   type HouseholdView,
   type Language,
@@ -26,6 +27,8 @@ export type ReopenActionItemError = ActionItemErrors["reopen"] | RequestFailure;
 export type ActionItemCallError =
   | ListActionItemsError
   | AddActionItemError
+  | EditActionItemError
+  | RemoveActionItemError
   | MarkActionItemDoneError
   | ReopenActionItemError;
 
@@ -39,6 +42,7 @@ export type ActionItemProblem =
   | ActionItemFormProblem
   | "actionItems.tooMany"
   | "actionItems.gone"
+  | "actionItems.fromAMeeting"
   | "common.unreachable";
 
 export type ActionItemForm = {
@@ -75,6 +79,19 @@ export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<N
 export type ListedActionItem = ListedActionItemView & { readonly done: boolean };
 
 export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
+
+export const isListed = (actionItems: readonly ListedActionItem[] | undefined, id: ActionItemId | undefined): boolean =>
+  actionItems?.some((actionItem) => actionItem.id === id) ?? false;
+
+export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem): ActionItemForm | undefined =>
+  addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn: dueOn ?? "" } : undefined;
+
+export type ActionItemAction = "undo" | "edit" | "delete";
+
+export const actionsFor = ({ addedByHand, done }: ListedActionItem): readonly ActionItemAction[] => {
+  if (!addedByHand) return done ? ["undo"] : [];
+  return done ? ["undo", "delete"] : ["edit", "delete"];
+};
 
 export type OwnerGroup = {
   readonly owner: MemberView | undefined;
@@ -113,7 +130,7 @@ export const dueShown = (
   return formatWeekdayDayAndYear(dueOn, language);
 };
 
-export type ActionItemsDecision = ListDecision<"common.unreachable" | "actionItems.tooMany" | "actionItems.gone">;
+export type ActionItemsDecision = ListDecision<Exclude<ActionItemProblem, ActionItemFormProblem>>;
 
 export const afterActionItemsLoadFailed = (error: ListActionItemsError): ActionItemsDecision =>
   error === "unreachable" ? { kind: "load-failed" } : { kind: "check-session" };
@@ -126,6 +143,8 @@ export const afterActionItemCallFailed = (error: ActionItemCallError): ActionIte
       return { kind: "stay", problem: "actionItems.tooMany" };
     case "action-item-not-found":
       return { kind: "reload", problem: "actionItems.gone" };
+    case "action-item-from-a-meeting":
+      return { kind: "reload", problem: "actionItems.fromAMeeting" };
     case "signed-out":
     case "household-not-set-up":
     case "member-not-in-household":

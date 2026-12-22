@@ -1,11 +1,14 @@
 import { ActionItemId, HouseholdId, MAX_ANALYSIS_ITEM_LENGTH, MemberId, type HouseholdView } from "@kin/shared";
 import {
   actionItemFrom,
+  actionsFor,
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
   dueShown,
+  formToEdit,
   groupedByOwner,
+  isListed,
   type ListedActionItem,
 } from "./core";
 
@@ -101,6 +104,42 @@ describe("asOpen", () => {
   });
 });
 
+describe("actionsFor", () => {
+  it("offers to edit and delete one added by hand, and only to undo or delete it once it's done", () => {
+    expect(actionsFor(listed(1, {}))).toEqual(["edit", "delete"]);
+    expect(actionsFor(listed(1, { done: true }))).toEqual(["undo", "delete"]);
+  });
+
+  it("never offers to edit or delete a Meeting's", () => {
+    expect(actionsFor(listed(1, { addedByHand: false }))).toEqual([]);
+    expect(actionsFor(listed(1, { addedByHand: false, done: true }))).toEqual(["undo"]);
+  });
+});
+
+describe("formToEdit", () => {
+  it("starts from the text, owner and due date it has", () => {
+    const forSam = { owner: { kind: "member", memberId: sam.id } } as const;
+
+    expect(formToEdit(listed(1, { ...forSam, dueOn: "2026-12-12" }))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "2026-12-12" });
+    expect(formToEdit(listed(1, forSam))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "" });
+  });
+
+  it("has nothing to start from for a Meeting's", () => {
+    expect(formToEdit(listed(1, { addedByHand: false }))).toBeUndefined();
+  });
+});
+
+describe("isListed", () => {
+  it("knows an ActionItem still on the list from one that's gone, and from none", () => {
+    const [first, second] = [listed(1, {}), listed(2, {})];
+
+    expect(isListed([first], first.id)).toBe(true);
+    expect(isListed([first], second.id)).toBe(false);
+    expect(isListed([first], undefined)).toBe(false);
+    expect(isListed(undefined, first.id)).toBe(false);
+  });
+});
+
 describe("dueShown", () => {
   it("names the weekday this year, the year in any other, and nothing without a due date", () => {
     expect(dueShown({ dueOn: "2026-12-11" }, "2026-11-21", "en")).toBe("Friday, December 11");
@@ -120,6 +159,7 @@ describe("after a failure", () => {
     ["unreachable", { kind: "stay", problem: "common.unreachable" }],
     ["too-many-action-items-added-by-hand", { kind: "stay", problem: "actionItems.tooMany" }],
     ["action-item-not-found", { kind: "reload", problem: "actionItems.gone" }],
+    ["action-item-from-a-meeting", { kind: "reload", problem: "actionItems.fromAMeeting" }],
     ["member-not-in-household", { kind: "check-session" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],
