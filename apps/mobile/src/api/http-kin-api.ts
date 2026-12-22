@@ -334,6 +334,30 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       422: "member-not-in-household",
     }),
 
+  updateActionItem: (sessionToken, id, replacement) =>
+    request(
+      `${baseUrl}/action-items/${encodeURIComponent(id)}`,
+      withJsonBody("PUT", replacement, sessionToken),
+      ListedActionItemView,
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "action-item-not-found"],
+        409: "action-item-from-a-meeting",
+        422: "member-not-in-household",
+      },
+    ),
+
+  removeActionItem: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/action-items/${encodeURIComponent(id)}`,
+      withoutBody("DELETE", sessionToken),
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "action-item-not-found"],
+        409: "action-item-from-a-meeting",
+      },
+    ),
+
   markActionItemDone: (sessionToken, id) =>
     sendExpectingNoContent(
       `${baseUrl}/action-items/${encodeURIComponent(id)}/done`,

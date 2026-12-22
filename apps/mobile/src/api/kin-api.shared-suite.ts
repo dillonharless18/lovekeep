@@ -719,6 +719,22 @@ export const describeKinApi = (
         });
       });
 
+      it("refuses to edit or delete a Meeting's ActionItem, which stays as it was", async () => {
+        const sessionToken = await signIn();
+        const { sam } = await setUpAlexAndSam(sessionToken);
+        await summarizedMeeting(sessionToken);
+        const before = await subject.api.listActionItems(sessionToken);
+        const [fromTheMeeting] = before.ok ? before.value.actionItems : [];
+        if (!fromTheMeeting) throw new Error("The Meeting has no ActionItem");
+        const refused = { ok: false, error: "action-item-from-a-meeting" };
+
+        expect(
+          await subject.api.updateActionItem(sessionToken, fromTheMeeting.id, { text: "Call", owner: sam.id, dueOn: null }),
+        ).toEqual(refused);
+        expect(await subject.api.removeActionItem(sessionToken, fromTheMeeting.id)).toEqual(refused);
+        expect(await subject.api.listActionItems(sessionToken)).toEqual(before);
+      });
+
       it.each(["getSummary", "getTranscript"] as const)("can't %s before the Meeting is summarized", async (call) => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
@@ -1148,9 +1164,11 @@ export const describeKinApi = (
     describe("ActionItems", () => {
       const readyForActionItems = async () => {
         const sessionToken = await signIn();
-        const { sam } = await setUpAlexAndSam(sessionToken);
-        return { sessionToken, callTheInsurer: { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" } };
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        return { sessionToken, alex, callTheInsurer: { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" } };
       };
+
+      const untilTheClockMovesOn = () => new Promise((resolve) => setTimeout(resolve, 5));
 
       const openIn = async (sessionToken: string) => {
         const listed = await subject.api.listActionItems(sessionToken);
@@ -1180,6 +1198,41 @@ export const describeKinApi = (
         expect(await openIn(sessionToken)).toEqual([added.value]);
       });
 
+      it("edits one added by hand where it stands, leaving it done if it was", async () => {
+        const { sessionToken, alex, callTheInsurer } = await readyForActionItems();
+        const added = await subject.api.addActionItem(sessionToken, callTheInsurer);
+        const last = await subject.api.addActionItem(sessionToken, { ...callTheInsurer, text: "Book the cabin" });
+        if (!added.ok || !last.ok) throw new Error("The ActionItems weren't added");
+        const replacement = { text: "Call the bank", owner: alex.id, dueOn: null };
+        const callTheBank = { ...added.value, ...replacement, owner: { kind: "member", memberId: alex.id } };
+
+        expect(await subject.api.updateActionItem(sessionToken, added.value.id, replacement)).toEqual({
+          ok: true,
+          value: callTheBank,
+        });
+        expect(await openIn(sessionToken)).toEqual([callTheBank, last.value]);
+
+        await subject.api.markActionItemDone(sessionToken, added.value.id);
+        expect((await subject.api.updateActionItem(sessionToken, added.value.id, replacement)).ok).toBe(true);
+        expect(await openIn(sessionToken)).toEqual([last.value]);
+      });
+
+      it("deletes one added by hand, and leaves nothing of it in the export even when it was done", async () => {
+        const { sessionToken, callTheInsurer } = await readyForActionItems();
+        const added = await subject.api.addActionItem(sessionToken, callTheInsurer);
+        if (!added.ok) throw new Error(added.error);
+        await subject.api.markActionItemDone(sessionToken, added.value.id);
+
+        expect(await subject.api.removeActionItem(sessionToken, added.value.id)).toEqual({ ok: true, value: undefined });
+
+        const exported = await subject.api.exportHousehold(sessionToken);
+        expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [] });
+        expect(await subject.api.removeActionItem(sessionToken, added.value.id)).toEqual({
+          ok: false,
+          error: "action-item-not-found",
+        });
+      });
+
       it("refuses an owner outside the Household, and an ActionItem it doesn't hold", async () => {
         const { sessionToken, callTheInsurer } = await readyForActionItems();
         const notFound = { ok: false, error: "action-item-not-found" };
@@ -1188,11 +1241,19 @@ export const describeKinApi = (
           ok: false,
           error: "member-not-in-household",
         });
+        const added = await subject.api.addActionItem(sessionToken, callTheInsurer);
+        if (!added.ok) throw new Error(added.error);
+        expect(
+          await subject.api.updateActionItem(sessionToken, added.value.id, { ...callTheInsurer, owner: someMemberId }),
+        ).toEqual({ ok: false, error: "member-not-in-household" });
+        expect(await openIn(sessionToken)).toEqual([added.value]);
+        expect(await subject.api.updateActionItem(sessionToken, someActionItemId, callTheInsurer)).toEqual(notFound);
+        expect(await subject.api.removeActionItem(sessionToken, someActionItemId)).toEqual(notFound);
         expect(await subject.api.markActionItemDone(sessionToken, someActionItemId)).toEqual(notFound);
         expect(await subject.api.reopenActionItem(sessionToken, someActionItemId)).toEqual(notFound);
       });
 
-      it("refuses one more once the list is full, until one is done", async () => {
+      it("refuses one more once the list is full, until one is done or deleted", async () => {
         const { sessionToken, callTheInsurer } = await readyForActionItems();
         for (let i = 0; i < MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND; i++) {
           await subject.api.addActionItem(sessionToken, callTheInsurer);
@@ -1203,9 +1264,12 @@ export const describeKinApi = (
           error: "too-many-action-items-added-by-hand",
         });
 
-        const [first] = await openIn(sessionToken);
-        if (!first) throw new Error("The list is empty");
+        const [first, second] = await openIn(sessionToken);
+        if (!first || !second) throw new Error("The list is empty");
         await subject.api.markActionItemDone(sessionToken, first.id);
+        expect((await subject.api.addActionItem(sessionToken, callTheInsurer)).ok).toBe(true);
+        expect((await subject.api.addActionItem(sessionToken, callTheInsurer)).ok).toBe(false);
+        await subject.api.removeActionItem(sessionToken, second.id);
         expect((await subject.api.addActionItem(sessionToken, callTheInsurer)).ok).toBe(true);
       });
 
@@ -1219,9 +1283,29 @@ export const describeKinApi = (
           const refused = { ok: false, error };
           expect(await subject.api.listActionItems(token)).toEqual(refused);
           expect(await subject.api.addActionItem(token, { text: "Call", owner: someMemberId, dueOn: null })).toEqual(refused);
+          expect(
+            await subject.api.updateActionItem(token, someActionItemId, { text: "Call", owner: someMemberId, dueOn: null }),
+          ).toEqual(refused);
+          expect(await subject.api.removeActionItem(token, someActionItemId)).toEqual(refused);
           expect(await subject.api.markActionItemDone(token, someActionItemId)).toEqual(refused);
           expect(await subject.api.reopenActionItem(token, someActionItemId)).toEqual(refused);
         }
+      });
+
+      it("exports those done in the order they were done, whatever order they were added", async () => {
+        const { sessionToken, callTheInsurer } = await readyForActionItems();
+        const first = await subject.api.addActionItem(sessionToken, callTheInsurer);
+        const second = await subject.api.addActionItem(sessionToken, callTheInsurer);
+        if (!first.ok || !second.ok) throw new Error("The ActionItems weren't added");
+
+        await subject.api.markActionItemDone(sessionToken, second.value.id);
+        await untilTheClockMovesOn();
+        await subject.api.markActionItemDone(sessionToken, first.value.id);
+
+        const exported = await subject.api.exportHousehold(sessionToken);
+        expect(exported.ok && exported.value.sections["actionItems"]).toMatchObject({
+          done: [{ id: second.value.id }, { id: first.value.id }],
+        });
       });
 
       it("exports those added by hand and those done, and deletes them with the Household", async () => {

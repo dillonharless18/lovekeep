@@ -119,6 +119,11 @@ const callsThatReadA404 = [
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
   ["listActionItems", (api: KinApi) => api.listActionItems("any")],
   ["addActionItem", (api: KinApi) => api.addActionItem("any", { text: "Call", owner: someMemberId, dueOn: null })],
+  [
+    "updateActionItem",
+    (api: KinApi) => api.updateActionItem("any", someActionItemId, { text: "Call", owner: someMemberId, dueOn: null }),
+  ],
+  ["removeActionItem", (api: KinApi) => api.removeActionItem("any", someActionItemId)],
   ["markActionItemDone", (api: KinApi) => api.markActionItemDone("any", someActionItemId)],
   ["reopenActionItem", (api: KinApi) => api.reopenActionItem("any", someActionItemId)],
   ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
@@ -162,6 +167,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
     expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.removeActionItem("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.markActionItemDone("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.reopenActionItem("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({

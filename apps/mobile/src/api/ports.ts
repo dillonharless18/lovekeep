@@ -35,8 +35,10 @@ import type {
 } from "@kin/shared";
 import type {
   AddActionItemError,
+  EditActionItemError,
   ListActionItemsError,
   MarkActionItemDoneError,
+  RemoveActionItemError,
   ReopenActionItemError,
 } from "../action-items/core";
 import type { LoadAgendaError } from "../agenda/core";
@@ -172,6 +174,15 @@ export type KinApi = {
     sessionToken: string,
     actionItem: NewActionItem,
   ) => Promise<Result<ListedActionItemView, AddActionItemError>>;
+  readonly updateActionItem: (
+    sessionToken: string,
+    id: ActionItemId,
+    replacement: NewActionItem,
+  ) => Promise<Result<ListedActionItemView, EditActionItemError>>;
+  readonly removeActionItem: (
+    sessionToken: string,
+    id: ActionItemId,
+  ) => Promise<Result<void, RemoveActionItemError>>;
   readonly markActionItemDone: (
     sessionToken: string,
     id: ActionItemId,
