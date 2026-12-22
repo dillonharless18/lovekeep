@@ -1,4 +1,4 @@
-import { MAX_ANALYSIS_ITEM_LENGTH, type ActionItemId, type LocalDate } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
@@ -20,14 +20,13 @@ import {
   dueShown,
   formToEdit,
   type ActionItemAction,
+  type ActionItemChange,
   type ActionItemForm,
   type ActionItemProblem,
   type ListedActionItem,
   type OwnerGroup,
 } from "./core";
 import { useActionItems } from "./useActionItems";
-
-type Change = { readonly id: ActionItemId; readonly kind: "edit" | "delete" };
 
 const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
   const { t } = useTranslation();
@@ -109,13 +108,13 @@ const DeleteQuestion = (props: ChangeProps & { readonly onConfirm: () => void })
     <Card tone="dangerTint" shape="tile" testID="action-item-deletion">
       <Text>{t("actionItems.deleteQuestion", { text: props.text })}</Text>
       {props.problem && <ProblemNotice problem={props.problem} />}
+      <Button variant="secondary" label={t("actionItems.keep")} disabled={props.busy} onPress={props.onCancel} />
       <Button
         variant="destructive"
         label={t("actionItems.deleteConfirm")}
         disabled={props.busy}
         onPress={props.onConfirm}
       />
-      <Button variant="secondary" label={t("actionItems.keep")} disabled={props.busy} onPress={props.onCancel} />
     </Card>
   );
 };
@@ -125,7 +124,8 @@ const ActionItemLine = (props: {
   readonly today: LocalDate;
   readonly busy: boolean;
   readonly onSetDone: () => void;
-  readonly onChange: (kind: Change["kind"]) => void;
+  readonly changesHeldBack: boolean;
+  readonly onChange: (kind: ActionItemChange["kind"]) => void;
 }) => {
   const { t } = useTranslation();
   const household = useHousehold();
@@ -154,7 +154,7 @@ const ActionItemLine = (props: {
       {actions.length > 0 && (
         <RowActions
           context={t("actionItems.actionContext", { text: actionItem.text })}
-          busy={props.busy}
+          busy={props.busy || props.changesHeldBack}
           actions={actions.map((action) => ({ label: t(`actionItems.${action}`), onPress: onAction[action] }))}
         />
       )}
@@ -186,27 +186,29 @@ const OwnerCard = (props: {
 
 export const ActionItemsScreen = () => {
   const { t } = useTranslation();
-  const { groups, today, loadFailed, problem, changeProblem, clearProblem, busy, load, add, edit, remove, setDone } =
-    useActionItems();
-  const [change, setChange] = useState<Change>();
+  const {
+    groups,
+    today,
+    loadFailed,
+    problem,
+    change,
+    changeProblem,
+    startChange,
+    busy,
+    load,
+    add,
+    edit,
+    remove,
+    setDone,
+  } = useActionItems();
   const scroll = useRef<ScrollViewInstance>(null);
-
-  const startChange = (next: Change | undefined) => {
-    clearProblem();
-    setChange(next);
-  };
 
   const lineFor = (actionItem: ListedActionItem) => {
     const { id, text } = actionItem;
     const kind = change?.id === id ? change.kind : undefined;
     const form = kind === "edit" ? formToEdit(actionItem) : undefined;
     const changeProps = { text, problem: changeProblem, busy, onCancel: () => startChange(undefined) };
-    if (form) {
-      const save = async (edited: ActionItemForm) => {
-        if (await edit(id, edited)) setChange(undefined);
-      };
-      return <EditForm key={id} {...changeProps} initial={form} onSave={save} />;
-    }
+    if (form) return <EditForm key={id} {...changeProps} initial={form} onSave={(edited) => edit(id, edited)} />;
     if (kind === "delete") return <DeleteQuestion key={id} {...changeProps} onConfirm={() => remove(id)} />;
     return (
       <ActionItemLine
@@ -214,6 +216,7 @@ export const ActionItemsScreen = () => {
         actionItem={actionItem}
         today={today}
         busy={busy}
+        changesHeldBack={change?.kind === "edit"}
         onSetDone={() => setDone(actionItem, !actionItem.done)}
         onChange={(next) => startChange({ id, kind: next })}
       />

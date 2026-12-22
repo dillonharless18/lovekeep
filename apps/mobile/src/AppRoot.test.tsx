@@ -2444,6 +2444,31 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
+  it("puts keeping one before deleting it, so a second tap where Delete was doesn't delete", async () => {
+    await openList(await deviceWithActionItems("Call the insurer"));
+
+    const question = await askToDelete("Call the insurer");
+
+    const [first, second] = question.getAllByRole("button");
+    expect(first).toHaveAccessibleName("Keep it");
+    expect(second).toHaveAccessibleName("Delete it");
+  });
+
+  it("holds back Edit and Delete on the others while one is being edited, but not ticking", async () => {
+    await openList(await deviceWithActionItems("Call the insurer", "Book the cabin"));
+    const others = () => ["Edit “Book the cabin”", "Delete “Book the cabin”"].map((name) => screen.getByRole("button", { name }));
+
+    const editor = await startEditing("Call the insurer");
+    for (const button of others()) expect(button).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Book the cabin" })).toBeEnabled();
+
+    await fireEvent.press(editor.getByRole("button", { name: "Cancel" }));
+    for (const button of others()) expect(button).toBeEnabled();
+
+    await askToDelete("Call the insurer");
+    for (const button of others()) expect(button).toBeEnabled();
+  });
+
   it("deletes one just marked done, leaving nothing of it to export", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);

@@ -80,17 +80,26 @@ export type ListedActionItem = ListedActionItemView & { readonly done: boolean }
 
 export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
 
-export const isListed = (actionItems: readonly ListedActionItem[] | undefined, id: ActionItemId | undefined): boolean =>
-  actionItems?.some((actionItem) => actionItem.id === id) ?? false;
-
 export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem): ActionItemForm | undefined =>
   addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn: dueOn ?? "" } : undefined;
 
 export type ActionItemAction = "undo" | "edit" | "delete";
 
-export const actionsFor = ({ addedByHand, done }: ListedActionItem): readonly ActionItemAction[] => {
+export const actionsFor = (actionItem: ListedActionItem): readonly ActionItemAction[] => {
+  const { addedByHand, done } = actionItem;
   if (!addedByHand) return done ? ["undo"] : [];
-  return done ? ["undo", "delete"] : ["edit", "delete"];
+  if (done) return ["undo", "delete"];
+  return formToEdit(actionItem) ? ["edit", "delete"] : ["delete"];
+};
+
+export type ActionItemChange = { readonly id: ActionItemId; readonly kind: Exclude<ActionItemAction, "undo"> };
+
+export const changeShown = (
+  actionItems: readonly ListedActionItem[] | undefined,
+  change: ActionItemChange | undefined,
+): ActionItemChange | undefined => {
+  const actionItem = actionItems?.find(({ id }) => id === change?.id);
+  return change && actionItem && actionsFor(actionItem).includes(change.kind) ? change : undefined;
 };
 
 export type OwnerGroup = {

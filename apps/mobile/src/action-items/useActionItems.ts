@@ -9,9 +9,10 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  changeShown,
   groupedByOwner,
-  isListed,
   type ActionItemCallError,
+  type ActionItemChange,
   type ActionItemForm,
   type ActionItemProblem,
   type ListActionItemsError,
@@ -26,7 +27,8 @@ export const useActionItems = () => {
   if (state.status !== "ready") throw new Error(`ActionItems used while ${state.status}`);
   const { sessionToken, household } = state;
 
-  const [changedId, setChangedId] = useState<ActionItemId>();
+  const [openChange, setOpenChange] = useState<ActionItemChange>();
+  const [lastCallWasTheChange, setLastCallWasTheChange] = useState(false);
 
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
   const { items, loadFailed, problem, busy, load, run, showProblem, clearProblem } = useListResource<
@@ -43,7 +45,7 @@ export const useActionItems = () => {
   });
 
   const add = async (form: ActionItemForm): Promise<boolean> => {
-    setChangedId(undefined);
+    setLastCallWasTheChange(false);
     const actionItem = actionItemFrom(form);
     if (!actionItem.ok) {
       showProblem(actionItem.error);
@@ -56,20 +58,22 @@ export const useActionItems = () => {
   };
 
   const edit = async (id: ActionItemId, form: ActionItemForm): Promise<boolean> => {
-    setChangedId(id);
+    setLastCallWasTheChange(true);
     const replacement = actionItemFrom(form);
     if (!replacement.ok) {
       showProblem(replacement.error);
       return false;
     }
-    return run(
+    const saved = await run(
       () => api.updateActionItem(sessionToken, id, replacement.value),
       (edited, current) => withReplaced(current, asOpen(edited)),
     );
+    if (saved) setOpenChange(undefined);
+    return saved;
   };
 
   const remove = (id: ActionItemId): Promise<boolean> => {
-    setChangedId(id);
+    setLastCallWasTheChange(true);
     return run(
       async () => goneCountsAsRemoved(await api.removeActionItem(sessionToken, id), "action-item-not-found"),
       (_, current) => withRemoved(current, id),
@@ -77,7 +81,7 @@ export const useActionItems = () => {
   };
 
   const setDone = (actionItem: ListedActionItem, done: boolean): Promise<boolean> => {
-    setChangedId(undefined);
+    setLastCallWasTheChange(false);
     return run(
       () =>
         done
@@ -87,7 +91,13 @@ export const useActionItems = () => {
     );
   };
 
-  const problemIsBesideChange = isListed(items, changedId);
+  const startChange = (next: ActionItemChange | undefined) => {
+    clearProblem();
+    setOpenChange(next);
+  };
+
+  const change = changeShown(items, openChange);
+  const problemIsBesideChange = change !== undefined && lastCallWasTheChange;
 
   return {
     groups: items && groupedByOwner(items, household),
@@ -95,7 +105,8 @@ export const useActionItems = () => {
     loadFailed,
     problem: problemIsBesideChange ? undefined : problem,
     changeProblem: problemIsBesideChange ? problem : undefined,
-    clearProblem,
+    change,
+    startChange,
     busy,
     load,
     add,

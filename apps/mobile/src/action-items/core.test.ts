@@ -5,10 +5,10 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  changeShown,
   dueShown,
   formToEdit,
   groupedByOwner,
-  isListed,
   type ListedActionItem,
 } from "./core";
 
@@ -110,6 +110,10 @@ describe("actionsFor", () => {
     expect(actionsFor(listed(1, { done: true }))).toEqual(["undo", "delete"]);
   });
 
+  it("offers to edit only what the form can start from", () => {
+    expect(actionsFor(listed(1, { owner: null }))).toEqual(["delete"]);
+  });
+
   it("never offers to edit or delete a Meeting's", () => {
     expect(actionsFor(listed(1, { addedByHand: false }))).toEqual([]);
     expect(actionsFor(listed(1, { addedByHand: false, done: true }))).toEqual(["undo"]);
@@ -129,14 +133,26 @@ describe("formToEdit", () => {
   });
 });
 
-describe("isListed", () => {
-  it("knows an ActionItem still on the list from one that's gone, and from none", () => {
-    const [first, second] = [listed(1, {}), listed(2, {})];
+describe("changeShown", () => {
+  const item = listed(1, {});
+  const editing = { id: item.id, kind: "edit" } as const;
+  const deleting = { id: item.id, kind: "delete" } as const;
 
-    expect(isListed([first], first.id)).toBe(true);
-    expect(isListed([first], second.id)).toBe(false);
-    expect(isListed([first], undefined)).toBe(false);
-    expect(isListed(undefined, first.id)).toBe(false);
+  it("shows the change while its ActionItem is listed and still offers it", () => {
+    expect(changeShown([item, listed(2, {})], editing)).toEqual(editing);
+    expect(changeShown([{ ...item, done: true }], deleting)).toEqual(deleting);
+  });
+
+  it("shows none once the ActionItem is gone, is a Meeting's or no longer offers it", () => {
+    expect(changeShown([listed(2, {})], editing)).toBeUndefined();
+    expect(changeShown(undefined, editing)).toBeUndefined();
+    expect(changeShown([{ ...item, addedByHand: false }], editing)).toBeUndefined();
+    expect(changeShown([{ ...item, addedByHand: false }], deleting)).toBeUndefined();
+    expect(changeShown([{ ...item, done: true }], editing)).toBeUndefined();
+  });
+
+  it("shows none when none is open", () => {
+    expect(changeShown([item], undefined)).toBeUndefined();
   });
 });
 
