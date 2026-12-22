@@ -2392,6 +2392,28 @@ describe("ActionItems", () => {
     expect(await screen.findByText("Call the insurer")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Add to the list" })).toBeEnabled();
   });
+
+  it("leaves for onboarding when a tick finds Kin no longer accepts the session", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    const tick = await screen.findByRole("checkbox", { name: "Call the insurer" });
+    device.api.endSession(device.sessionToken);
+
+    await fireEvent.press(tick);
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  });
+
+  it("leaves for onboarding when opened after Kin stopped accepting the session", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithActionItems();
+    await renderApp({ api, sessionStore, clock: makeFakeClock(now) });
+    const tile = await screen.findByRole("button", { name: HOME_TILES.actionItems });
+    api.endSession(sessionToken);
+
+    await fireEvent.press(tile);
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  });
 });
 
 describe("ImportantDates", () => {

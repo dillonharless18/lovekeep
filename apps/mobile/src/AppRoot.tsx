@@ -47,6 +47,7 @@ const Screens = () => {
         <Stack.Screen name="meetings" />
         <Stack.Screen name="summary" />
         <Stack.Screen name="transcript" />
+        <Stack.Screen name="action-items" />
       </Stack.Protected>
     </Stack>
   );
