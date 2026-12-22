@@ -121,6 +121,7 @@ export const composeWithPostgres = async (config: {
     scheduling,
     meetings,
     summaries,
+    actionItems,
     reminders,
     preMeetingReminders,
     agenda: makeAgenda({

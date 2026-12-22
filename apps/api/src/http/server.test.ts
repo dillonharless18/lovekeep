@@ -1,4 +1,6 @@
 import {
+  ActionItemList,
+  ActionItemView,
   AgendaView,
   DeviceToken,
   EXPORTS_PER_MINUTE,
@@ -185,6 +187,7 @@ const makeTestServer = (
     scheduling,
     meetings,
     summaries,
+    actionItems,
     agenda: makeAgenda({
       householdsRepository,
       topicsRepository,
@@ -2186,6 +2189,89 @@ const addImportantDate = async (
   const added = await server.inject({ method: "POST", url: "/important-dates", headers, payload });
   return ImportantDateView.parse(added.json());
 };
+
+describe("/action-items", () => {
+  const setUpWithMembers = async (test: ReturnType<typeof makeTestServer>, token: string, household?: typeof jordanAndRiley) => {
+    const headers = await test.signIn(token);
+    const [you, partner] = await setUp(test.server, headers, household);
+    if (!you || !partner) throw new Error("The Household wasn't set up");
+    return { headers, you: you.id, partner: partner.id };
+  };
+  const callTheInsurer = (owner: MemberId) => ({ text: "Call the insurer", owner, dueOn: "2026-12-01" });
+  const listed = async (server: TestServer, headers: { readonly authorization: string }) =>
+    ActionItemList.parse((await server.inject({ method: "GET", url: "/action-items", headers })).json()).actionItems;
+  const someId = "4e000000-0000-4000-8000-000000000001";
+
+  it("adds an ActionItem by hand, marks it done and reopens it", async () => {
+    const test = makeTestServer();
+    const { headers, partner } = await setUpWithMembers(test, "alex-apple-token");
+
+    const added = await test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(partner) });
+    const actionItem = ActionItemView.parse(added.json());
+    expect(added.statusCode).toBe(201);
+    expect(actionItem).toEqual({ ...callTheInsurer(partner), id: expect.any(String), owner: { kind: "member", memberId: partner } });
+    expect(await listed(test.server, headers)).toEqual([actionItem]);
+
+    const done = await test.server.inject({ method: "PUT", url: `/action-items/${actionItem.id}/done`, headers });
+    expect(done.statusCode).toBe(204);
+    expect(await listed(test.server, headers)).toEqual([]);
+
+    const reopened = await test.server.inject({ method: "DELETE", url: `/action-items/${actionItem.id}/done`, headers });
+    expect(reopened.statusCode).toBe(204);
+    expect(await listed(test.server, headers)).toEqual([actionItem]);
+  });
+
+  it("never shows, marks done or reopens another Household's ActionItem, nor gives one to its Members", async () => {
+    const test = makeTestServer();
+    const alex = await setUpWithMembers(test, "alex-apple-token");
+    const jordan = await setUpWithMembers(test, "jordan-apple-token", jordanAndRiley);
+    const add = (headers: { readonly authorization: string }, owner: MemberId) =>
+      test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(owner) });
+    const jordans = ActionItemView.parse((await add(jordan.headers, jordan.you)).json());
+
+    const done = await test.server.inject({ method: "PUT", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
+    const reopened = await test.server.inject({ method: "DELETE", url: `/action-items/${jordans.id}/done`, headers: alex.headers });
+    const givenAway = await add(alex.headers, jordan.you);
+
+    expect(done.statusCode).toBe(404);
+    expect(done.json()).toEqual({ error: "action-item-not-found" });
+    expect(reopened.statusCode).toBe(404);
+    expect(reopened.json()).toEqual({ error: "action-item-not-found" });
+    expect(givenAway.statusCode).toBe(422);
+    expect(givenAway.json()).toEqual({ error: "member-not-in-household" });
+    expect(await listed(test.server, alex.headers)).toEqual([]);
+    expect(await listed(test.server, jordan.headers)).toEqual([jordans]);
+  });
+
+  it.each([
+    ["GET", "/action-items", undefined],
+    ["POST", "/action-items", { text: "Call the insurer", owner: someId, dueOn: null }],
+    ["PUT", `/action-items/${someId}/done`, undefined],
+    ["DELETE", `/action-items/${someId}/done`, undefined],
+  ] as const)("%s %s returns 404 household-not-set-up before setup", async (method, url, payload) => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    const response = await server.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it.each([
+    ["POST", "/action-items", { text: " ", owner: someId, dueOn: null }],
+    ["POST", "/action-items", { text: "Call the insurer", owner: someId, dueOn: "tomorrow" }],
+    ["PUT", "/action-items/not-an-id/done", undefined],
+    ["DELETE", "/action-items/not-an-id/done", undefined],
+  ] as const)("%s %s returns 400 for a malformed request", async (method, url, payload) => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
 
 describe("/important-dates", () => {
   const titlesOf = async (server: TestServer, headers: { readonly authorization: string }) => {

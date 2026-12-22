@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, someImportantDateId, someMeetingId, someTopicId } from "./kin-api.shared-suite";
+import { describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -117,6 +117,10 @@ const callsThatReadA404 = [
   ["requestUploadSlot", (api: KinApi) => api.requestUploadSlot("any", someMeetingId)],
   ["confirmUpload", (api: KinApi) => api.confirmUpload("any", someMeetingId)],
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
+  ["listActionItems", (api: KinApi) => api.listActionItems("any")],
+  ["addActionItem", (api: KinApi) => api.addActionItem("any", { text: "Call", owner: someMemberId, dueOn: null })],
+  ["markActionItemDone", (api: KinApi) => api.markActionItemDone("any", someActionItemId)],
+  ["reopenActionItem", (api: KinApi) => api.reopenActionItem("any", someActionItemId)],
   ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
   ["addImportantDate", (api: KinApi) => api.addImportantDate("any", momsBirthday)],
   [
@@ -158,6 +162,8 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
     expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.markActionItemDone("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.reopenActionItem("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeImportantDate("any", someImportantDateId)).toEqual({
       ok: false,
       error: "unreachable",
