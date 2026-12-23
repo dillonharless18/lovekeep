@@ -253,15 +253,15 @@ describe("homeAgendaAfterLoading", () => {
   const agenda: AgendaView = { meeting: { kind: "unscheduled" }, sections: [] };
 
   it("shows the loaded Agenda", () => {
-    expect(homeAgendaAfterLoading(ok(agenda))).toEqual({ kind: "show", agenda });
+    expect(homeAgendaAfterLoading(ok(agenda))).toEqual(agenda);
   });
 
   it("keeps what's shown, with no second alert, when Kin can't be reached", () => {
-    expect(homeAgendaAfterLoading(err("unreachable"))).toEqual({ kind: "keep-shown" });
+    expect(homeAgendaAfterLoading(err("unreachable"))).toBeUndefined();
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
-    expect(homeAgendaAfterLoading(err(error))).toEqual({ kind: "keep-shown" });
+    expect(homeAgendaAfterLoading(err(error))).toBeUndefined();
   });
 });
 

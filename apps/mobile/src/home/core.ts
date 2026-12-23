@@ -163,11 +163,9 @@ export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, no
   };
 };
 
-export type HomeAgendaLoad = { readonly kind: "show"; readonly agenda: AgendaView } | { readonly kind: "keep-shown" };
-
-export const homeAgendaAfterLoading = (result: Result<AgendaView, LoadAgendaError>): HomeAgendaLoad => {
+export const homeAgendaAfterLoading = (result: Result<AgendaView, LoadAgendaError>): AgendaView | undefined => {
   const screen = screenAfterLoading(result);
-  return screen?.kind === "loaded" ? { kind: "show", agenda: screen.agenda } : { kind: "keep-shown" };
+  return screen?.kind === "loaded" ? screen.agenda : undefined;
 };
 
 export const homeMeetingsAfterLoading = (
