@@ -2676,29 +2676,32 @@ describe("the Topic Inbox", () => {
 
   const from = (name: string) => screen.getByRole("radio", { name: `From ${name}` });
 
-  it("comes from you unless your partner is chosen, and stays on them for the next one", async () => {
+  it("comes from you unless your partner is chosen, and goes back to you for the next one", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     const add = async (text: string) => {
       await fireEvent.changeText(await screen.findByLabelText("New topic"), text);
       await fireEvent.press(screen.getByRole("button", { name: "Add" }));
-      await screen.findByText(`Added to your list: “${text}”`);
     };
 
     await add("Plan a weekend away");
+    expect(await screen.findByText("Added to your list: “Plan a weekend away”")).toBeOnTheScreen();
     expect(from("Alex")).toBeSelected();
     expect(from("Sam")).not.toBeSelected();
     await fireEvent.press(from("Sam"));
     await add("Daycare costs");
-    expect(from("Sam")).toBeSelected();
+    expect(await screen.findByText("Added to your list, from Sam: “Daycare costs”")).toBeOnTheScreen();
+    expect(from("Alex")).toBeSelected();
+    expect(from("Sam")).not.toBeSelected();
     await add("Swim lessons");
+    expect(await screen.findByText("Added to your list: “Swim lessons”")).toBeOnTheScreen();
 
     const household = await api.getHousehold(sessionToken);
     const [alex, sam] = household.ok ? household.value.members : [];
     expect(await topicsKept(api, sessionToken)).toMatchObject([
       { text: "Plan a weekend away", author: alex?.id },
       { text: "Daycare costs", author: sam?.id },
-      { text: "Swim lessons", author: sam?.id },
+      { text: "Swim lessons", author: alex?.id },
     ]);
   });
 
@@ -2720,21 +2723,31 @@ describe("the Topic Inbox", () => {
     expect(screen.queryByText(/^\d+ from Alex$/)).toBeNull();
   });
 
-  it("offers making a Topic private only while it's your own", async () => {
+  it("offers making a Topic private only while it's your own, and says when choosing your partner drops it", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     const privateSwitch = () => screen.queryByRole("switch", { name: "Make it private" });
+    const notPrivate = () => screen.queryByText("Only your own topics can be private. This one won't be.");
     await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare costs");
+    await fireEvent.press(from("Sam"));
+    expect(privateSwitch()).toBeNull();
+    expect(notPrivate()).toBeNull();
+    await fireEvent.press(from("Alex"));
     await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
 
     await fireEvent.press(from("Sam"));
     expect(privateSwitch()).toBeNull();
     expect(screen.queryByText(/^A private topic is kept out/)).toBeNull();
+    expect(notPrivate()).toBeOnTheScreen();
+    await fireEvent.press(from("Alex"));
+    expect(privateSwitch()).toBeChecked();
+    expect(notPrivate()).toBeNull();
+    await fireEvent.press(from("Sam"));
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("Added to your list: “Daycare costs”")).toBeOnTheScreen();
+    expect(await screen.findByText("Added to your list, from Sam: “Daycare costs”")).toBeOnTheScreen();
     expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs", private: false }]);
-    await fireEvent.press(from("Alex"));
+    expect(notPrivate()).toBeNull();
     expect(privateSwitch()).not.toBeChecked();
   });
 
@@ -2820,16 +2833,18 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });
 
-  it("keeps what was typed, and says so, when adding can't reach Kin", async () => {
+  it("keeps what was typed and whose it is, and says so, when adding can't reach Kin", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["addTopic"]));
 
     await fireEvent.changeText(await screen.findByLabelText("New topic"), "Plan a weekend away");
+    await fireEvent.press(from("Sam"));
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     expect(screen.getByLabelText("New topic").props.value).toBe("Plan a weekend away");
+    expect(from("Sam")).toBeSelected();
     api.setUnreachable(false);
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });

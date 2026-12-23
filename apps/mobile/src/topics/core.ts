@@ -42,7 +42,11 @@ export type TopicForm = {
   readonly isPrivate: boolean;
 };
 
+export const newTopicForm = (you: MemberId): TopicForm => ({ text: "", author: you, isPrivate: false });
+
 export const canChangePrivacy = ({ author }: Pick<TopicView, "author">, you: MemberId): boolean => author === you;
+
+export const losesPrivacy = (form: TopicForm, you: MemberId): boolean => form.isPrivate && !canChangePrivacy(form, you);
 
 export const topicFrom = (form: TopicForm, you: MemberId): Result<NewTopic, TopicTextProblem> => {
   const { text, author, isPrivate } = form;
@@ -62,15 +66,23 @@ export const topicChangesFrom = (
   return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
-export type TopicAdded = { readonly kind: "private" } | { readonly kind: "named"; readonly text: string };
+export type TopicAdded =
+  | { readonly kind: "private" }
+  | { readonly kind: "named"; readonly text: string }
+  | { readonly kind: "from-partner"; readonly text: string; readonly name: string };
 
 export const topicAdded = (
   topics: readonly TopicView[] | undefined,
   justAdded: TopicId | undefined,
+  household: HouseholdView,
 ): TopicAdded | undefined => {
   const topic = topics?.find(({ id }) => id === justAdded);
   if (!topic) return undefined;
-  return topic.private ? { kind: "private" } : { kind: "named", text: topic.text };
+  if (topic.private) return { kind: "private" };
+  const author = topicAuthor(household, topic);
+  return author && !author.you
+    ? { kind: "from-partner", text: topic.text, name: author.name }
+    : { kind: "named", text: topic.text };
 };
 
 export const topicAuthor = (household: HouseholdView, topic: TopicView): MemberView | undefined =>

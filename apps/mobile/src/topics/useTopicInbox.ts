@@ -42,7 +42,8 @@ export const useTopicInbox = (): TopicInboxState => {
   const { state } = useSession();
   if (state.status !== "ready") throw new Error(`Topic Inbox used while ${state.status}`);
   const { sessionToken } = state;
-  const { you } = youAndPartner(useHousehold());
+  const household = useHousehold();
+  const { you } = youAndPartner(household);
 
   const list = useCallback(() => api.listTopics(sessionToken), [api, sessionToken]);
   const inbox = useListResource<TopicView, TopicInbox, TopicProblem, ListTopicsError, TopicCallError>({
@@ -122,7 +123,7 @@ export const useTopicInbox = (): TopicInboxState => {
     loadFailed: inbox.loadFailed,
     problem: inbox.problem,
     addingProblem: inbox.addingProblem,
-    added: topicAdded(topics, addedId),
+    added: topicAdded(topics, addedId, household),
     question: inbox.question,
     busy: inbox.busy,
     load: inbox.load,

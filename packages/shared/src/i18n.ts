@@ -193,10 +193,12 @@ export const translations = {
       from: "From {{name}}",
       add: "Add",
       added: "Added to your list: “{{topic}}”",
+      addedFrom: "Added to your list, from {{name}}: “{{topic}}”",
       addedPrivate: "Private topic added to your list",
       addPrivate: "Make it private",
       privateHint:
         "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",
+      privateOnlyYourOwn: "Only your own topics can be private. This one won't be.",
       private: "Private",
       editTopic: "Edit topic",
       actionContext: "“{{topic}}”",

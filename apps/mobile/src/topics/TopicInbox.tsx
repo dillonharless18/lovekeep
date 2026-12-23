@@ -10,7 +10,14 @@ import { Heading, Text } from "../ui/Text";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { canChangePrivacy, type TopicAdded, type TopicForm, type TopicProblem } from "./core";
+import {
+  canChangePrivacy,
+  losesPrivacy,
+  newTopicForm,
+  type TopicAdded,
+  type TopicForm,
+  type TopicProblem,
+} from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
 import type { TopicInboxState } from "./useTopicInbox";
 
@@ -26,6 +33,8 @@ const AddedNotice = ({ added }: { readonly added: TopicAdded }) => {
       return <Notice message={t("topics.addedPrivate")} />;
     case "named":
       return <Notice message={t("topics.added", { topic: added.text })} />;
+    case "from-partner":
+      return <Notice message={t("topics.addedFrom", { name: added.name, topic: added.text })} />;
   }
 };
 
@@ -47,11 +56,11 @@ export const AddTopic = (props: {
 }) => {
   const { inbox, you, leads } = props;
   const { t } = useTranslation();
-  const [form, setForm] = useState<TopicForm>({ text: "", author: you, isPrivate: false });
+  const [form, setForm] = useState(() => newTopicForm(you));
   const set = (changes: Partial<TopicForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const add = async () => {
-    if (await inbox.add(form)) set({ text: "", isPrivate: false });
+    if (await inbox.add(form)) setForm(newTopicForm(you));
   };
 
   return (
@@ -84,6 +93,7 @@ export const AddTopic = (props: {
           )}
         </>
       )}
+      {losesPrivacy(form, you) && <Notice message={t("topics.privateOnlyYourOwn")} />}
       {inbox.addingProblem && <ProblemNotice problem={inbox.addingProblem} />}
       {inbox.added && <AddedNotice added={inbox.added} />}
       <Button
