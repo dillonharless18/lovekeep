@@ -1,5 +1,6 @@
 import { ActionItemId, HouseholdId, MAX_ANALYSIS_ITEM_LENGTH, MemberId, type HouseholdView } from "@kin/shared";
 import {
+  actionItemAdded,
   actionItemFrom,
   actionsFor,
   afterActionItemCallFailed,
@@ -195,5 +196,21 @@ describe("after a failure", () => {
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("%s leads to %o", (error, decision) => {
     expect(afterActionItemCallFailed(error)).toEqual(decision);
+  });
+});
+
+describe("actionItemAdded", () => {
+  it("names what was added and whose list it went to", () => {
+    expect(actionItemAdded({ text: "Book the cabin", owner: sam.id, dueOn: null }, household)).toEqual({
+      text: "Book the cabin",
+      owner: "Sam",
+    });
+  });
+
+  it("says nothing before anything is added, or for an owner no longer in the Household", () => {
+    const alexAlone = { ...household, members: [alex] };
+
+    expect(actionItemAdded(undefined, household)).toBeUndefined();
+    expect(actionItemAdded({ text: "Book the cabin", owner: sam.id, dueOn: null }, alexAlone)).toBeUndefined();
   });
 });

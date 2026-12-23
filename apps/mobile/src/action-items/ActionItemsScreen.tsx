@@ -20,6 +20,7 @@ import {
   dueShown,
   formToEdit,
   type ActionItemAction,
+  type ActionItemAdded,
   type ActionItemChange,
   type ActionItemForm,
   type ActionItemProblem,
@@ -61,7 +62,11 @@ const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (c
   );
 };
 
-const AddForm = (props: { readonly disabled: boolean; readonly onAdd: (form: ActionItemForm) => Promise<boolean> }) => {
+const AddForm = (props: {
+  readonly disabled: boolean;
+  readonly added: ActionItemAdded | undefined;
+  readonly onAdd: (form: ActionItemForm) => Promise<boolean>;
+}) => {
   const { t } = useTranslation();
   const { you } = youAndPartner(useHousehold());
   const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: "" });
@@ -75,6 +80,7 @@ const AddForm = (props: { readonly disabled: boolean; readonly onAdd: (form: Act
     <Card>
       <Fields form={form} set={set} />
       <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
+      {props.added && <Notice message={t("actionItems.added", props.added)} />}
     </Card>
   );
 };
@@ -188,6 +194,7 @@ export const ActionItemsScreen = () => {
   const { t } = useTranslation();
   const {
     groups,
+    added,
     today,
     loadFailed,
     problem,
@@ -227,7 +234,7 @@ export const ActionItemsScreen = () => {
     <Screen ref={scroll}>
       <Heading>{t("actionItems.title")}</Heading>
       <Text tone="muted">{t("actionItems.intro")}</Text>
-      <AddForm disabled={busy || !groups} onAdd={add} />
+      <AddForm disabled={busy || !groups} added={added} onAdd={add} />
       {problem && (
         <ScrollAnchor onPlaced={(y) => scroll.current?.scrollTo({ y, animated: true })}>
           <ProblemNotice problem={problem} />

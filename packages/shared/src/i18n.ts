@@ -267,6 +267,7 @@ export const translations = {
       owner: "Who's doing it",
       dueOn: "By when (optional, like 2026-12-24)",
       add: "Add to the list",
+      added: "Added to {{owner}}'s list: “{{text}}”",
       open: "{{count}} to do",
       none: "Nothing to do right now.",
       ownerToConfirm: "Owner to confirm",

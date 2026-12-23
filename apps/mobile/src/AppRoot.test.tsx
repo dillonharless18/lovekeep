@@ -2453,6 +2453,41 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
+  const addFor = async (owner: string, text: string) => {
+    await fireEvent.changeText(screen.getByLabelText("Something to do"), text);
+    await fireEvent.press(screen.getByRole("radio", { name: owner }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
+  };
+
+  it("says beside the form what was added and to whose list, each time", async () => {
+    await openList(await deviceWithActionItems("Call the insurer"));
+    await screen.findByText("Call the insurer");
+
+    await addFor("Sam", "Book the cabin");
+    expect(await screen.findByText("Added to Sam's list: “Book the cabin”")).toBeOnTheScreen();
+
+    await addFor("Alex", "Renew the passport");
+    expect(await screen.findByText("Added to Alex's list: “Renew the passport”")).toBeOnTheScreen();
+    expect(screen.queryByText("Added to Sam's list: “Book the cabin”")).not.toBeOnTheScreen();
+  });
+
+  it("stops saying one was added once another add fails, or a change begins", async () => {
+    const device = await deviceWithActionItems("Call the insurer");
+    await openList(device);
+    await screen.findByText("Call the insurer");
+    await addFor("Sam", "Book the cabin");
+    await screen.findByText(/^Added to/);
+
+    await addFor("Sam", "");
+    expect(await screen.findByText("Write what there is to do first.")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Added to/)).not.toBeOnTheScreen();
+
+    await addFor("Sam", "Renew the passport");
+    await screen.findByText(/^Added to/);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Renew the passport”" }));
+    expect(screen.queryByText(/^Added to/)).not.toBeOnTheScreen();
+  });
+
   it("marks one done and offers to undo it right away", async () => {
     const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
     await openList(device);

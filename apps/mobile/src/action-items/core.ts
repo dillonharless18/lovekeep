@@ -76,6 +76,16 @@ export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<N
   return parsedDueOn !== null && parsedDueOn < EARLIEST_DUE_ON ? err("actionItems.dueInvalid") : ok(parsed.data);
 };
 
+export type ActionItemAdded = { readonly text: string; readonly owner: string };
+
+export const actionItemAdded = (
+  justAdded: NewActionItem | undefined,
+  household: HouseholdView,
+): ActionItemAdded | undefined => {
+  const owner = household.members.find(({ id }) => id === justAdded?.owner);
+  return justAdded && owner && { text: justAdded.text, owner: owner.name };
+};
+
 export type ListedActionItem = ListedActionItemView & { readonly done: boolean };
 
 export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
