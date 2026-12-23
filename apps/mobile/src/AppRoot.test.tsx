@@ -2457,7 +2457,7 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
-  it("says beside the form what was added and to whose list, each time", async () => {
+  it("says in the form what was added and to whose list, each time", async () => {
     await openList(await deviceWithActionItems("Call the insurer"));
     await screen.findByText("Call the insurer");
 
