@@ -236,10 +236,13 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     ),
 
   getMeeting: (sessionToken, meetingId) =>
-    request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}`, withSession(sessionToken), MeetingView, {
-      401: "signed-out",
-      404: ["household-not-set-up", "meeting-not-found"],
-    }),
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}`,
+      withSession(sessionToken),
+      MeetingView,
+      { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"] },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
 
   retryProcessing: (sessionToken, meetingId) =>
     request(

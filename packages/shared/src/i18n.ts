@@ -93,7 +93,7 @@ export const translations = {
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
       recorded: {
-        uploaded: { label: "Uploaded", notice: "Your meeting is uploaded." },
+        uploaded: { label: "Kin is working on it", notice: "Your meeting is uploaded." },
         processing: { label: "Kin is writing the summary", notice: "Kin is writing your meeting's summary." },
         summarized: { label: "Summary ready", notice: "Your meeting's summary is ready." },
         failed: {

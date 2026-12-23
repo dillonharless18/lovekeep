@@ -1,4 +1,5 @@
 import {
+  formatDateTime,
   formatDayOf,
   formatWeekdayAndDay,
   keepsAudioAfter,
@@ -19,7 +20,8 @@ import {
   type SummaryLookupError,
   type TimeZone,
 } from "@kin/shared";
-import { isUploadedOrLater } from "../recording/core";
+import { withRemoved, withReplaced } from "../lists/core";
+import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
@@ -52,8 +54,10 @@ export const pastMeetingsAfterLoading = (result: PastMeetingsAnswer): PastMeetin
 
 export const pastMeetingsWithEarlier = (
   shown: PastMeetingsShown,
+  before: string,
   result: PastMeetingsAnswer,
-): PastMeetingsShown | undefined => {
+): PastMeetingsShown => {
+  if (shown.nextBefore !== before) return shown;
   if (result.ok) {
     return {
       kind: "loaded",
@@ -62,7 +66,7 @@ export const pastMeetingsWithEarlier = (
       earlierUnreachable: false,
     };
   }
-  return isLeftToTheSession(result.error) ? undefined : { ...shown, earlierUnreachable: true };
+  return isLeftToTheSession(result.error) ? shown : { ...shown, earlierUnreachable: true };
 };
 
 export type RecordedMeeting = MeetingView & { readonly status: RecordedStatus };
@@ -71,11 +75,14 @@ export const isRecorded = (meeting: MeetingView): meeting is RecordedMeeting => 
 
 export const isSummarized = (status: MeetingStatus) => status === "summarized";
 
+type FailureReasonKey = `meetings.failures.${ProcessingFailureReason}`;
+
 export type RecordedMeetingShown = {
   readonly key: `meetings.recorded.${RecordedStatus}`;
+  readonly statusLineKey: `meetings.recorded.${RecordedStatus}.label` | FailureReasonKey;
   readonly flagged: boolean;
   readonly summaryId: MeetingId | undefined;
-  readonly reasonKey: `meetings.failures.${ProcessingFailureReason}` | undefined;
+  readonly reasonKey: FailureReasonKey | undefined;
   readonly offersRetry: boolean;
 };
 
@@ -85,11 +92,14 @@ const mayRetryAfter = (reason: ProcessingFailureReason | null) =>
 export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => {
   const failed = meeting.status === "failed";
   const reason = failed ? meeting.failureReason : null;
+  const key = `meetings.recorded.${meeting.status}` as const;
+  const reasonKey = reason === null ? undefined : (`meetings.failures.${reason}` as const);
   return {
-    key: `meetings.recorded.${meeting.status}`,
+    key,
+    statusLineKey: reasonKey ?? `${key}.label`,
     flagged: failed,
     summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
-    reasonKey: reason === null ? undefined : `meetings.failures.${reason}`,
+    reasonKey,
     offersRetry: failed && mayRetryAfter(reason),
   };
 };
@@ -101,6 +111,9 @@ export const transcriptOf = (meetingId: MeetingId) =>
 
 export const meetingDay = (meeting: Pick<MeetingView, "startedAt">, timeZone: TimeZone, language: Language) =>
   formatDayOf(new Date(meeting.startedAt), timeZone, language);
+
+export const meetingStart = (meeting: Pick<MeetingView, "startedAt">, timeZone: TimeZone, language: Language) =>
+  formatDateTime(new Date(meeting.startedAt), { language, timeZone });
 
 export type ReadingScreen<T> =
   | { readonly kind: "unreachable" }
@@ -139,6 +152,18 @@ export type RetryOutcome =
   | { readonly kind: "ended"; readonly key: `meetings.retryRefusals.${PermanentRetryRefusal}` }
   | { readonly kind: "reload" };
 
+export type RetryRefused = Extract<RetryOutcome, { readonly kind: "refused" | "ended" }>;
+
+export const pastMeetingRowShown = (meeting: RecordedMeeting, refused: RetryRefused | undefined) => {
+  const { statusLineKey, summaryId, offersRetry } = recordedMeetingShown(meeting);
+  const offerEnded = meeting.status === "failed" && refused?.kind === "ended";
+  return {
+    statusLineKey: offerEnded ? undefined : statusLineKey,
+    summaryId,
+    offersRetry: offersRetry && !offerEnded,
+  };
+};
+
 export const retryOutcome = (result: Result<MeetingView, RetryProcessingError>): RetryOutcome | undefined => {
   if (result.ok) return isRecorded(result.value) ? { kind: "retried", meeting: result.value } : { kind: "reload" };
   switch (result.error) {
@@ -158,7 +183,48 @@ export const retryOutcome = (result: Result<MeetingView, RetryProcessingError>):
   }
 };
 
-export const pastMeetingsWithRetried = (shown: PastMeetingsShown, retried: RecordedMeeting): PastMeetingsShown => ({
+export const pastMeetingsWithUpdated = (shown: PastMeetingsShown, updated: RecordedMeeting): PastMeetingsShown => ({
   ...shown,
-  meetings: shown.meetings.map((meeting) => (meeting.id === retried.id ? retried : meeting)),
+  meetings: withReplaced(shown.meetings, updated),
 });
+
+const isKinWorkingOn = ({ status }: RecordedMeeting) => status === "uploaded" || status === "processing";
+
+export type MeetingChecks = { readonly turn: number; readonly unchangedInARow: number };
+
+export const NO_CHECKS_YET: MeetingChecks = { turn: 0, unchangedInARow: 0 };
+
+const SHORTEST_CHECK_WAIT_MS = 3000;
+const LONGEST_CHECK_WAIT_MS = 30_000;
+
+export const checkWaitMs = ({ unchangedInARow }: MeetingChecks) =>
+  Math.min(SHORTEST_CHECK_WAIT_MS * 2 ** unchangedInARow, LONGEST_CHECK_WAIT_MS);
+
+export const checksStartedAgain = (checks: MeetingChecks): MeetingChecks => ({ ...checks, unchangedInARow: 0 });
+
+export const meetingToCheck = (
+  meetings: readonly RecordedMeeting[],
+  { turn }: MeetingChecks,
+): RecordedMeeting | undefined => {
+  const waiting = meetings.filter(isKinWorkingOn);
+  return waiting.length === 0 ? undefined : waiting[turn % waiting.length];
+};
+
+type CheckAnswer = Result<MeetingView, GetMeetingError>;
+
+const changesTheRow = (checked: RecordedMeeting, answer: CheckAnswer) =>
+  answer.ok ? answer.value.status !== checked.status : answer.error === "meeting-not-found";
+
+export const checksAfter = (checks: MeetingChecks, checked: RecordedMeeting, answer: CheckAnswer): MeetingChecks => ({
+  turn: checks.turn + 1,
+  unchangedInARow: changesTheRow(checked, answer) ? 0 : checks.unchangedInARow + 1,
+});
+
+export const pastMeetingsAfterCheck = (
+  shown: PastMeetingsShown,
+  checked: MeetingId,
+  answer: CheckAnswer,
+): PastMeetingsShown => {
+  if (answer.ok) return isRecorded(answer.value) ? pastMeetingsWithUpdated(shown, answer.value) : shown;
+  return answer.error === "meeting-not-found" ? { ...shown, meetings: withRemoved(shown.meetings, checked) } : shown;
+};
