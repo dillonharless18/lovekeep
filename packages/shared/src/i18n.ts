@@ -7,6 +7,7 @@ export const translations = {
     common: {
       unreachable: "We couldn't reach Kin. Please try again.",
       retry: "Try again",
+      back: "Back",
       labelWithContext: "{{label}} {{context}}",
     },
     onboarding: {

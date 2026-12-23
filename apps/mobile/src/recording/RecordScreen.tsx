@@ -68,6 +68,11 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
   );
 };
 
+const BackHome = () => {
+  const { t } = useTranslation();
+  return <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
+};
+
 const CAPTURE_CHECK_MILLISECONDS = 1000;
 
 const CaptureChecker = ({
@@ -362,17 +367,20 @@ const RecorderStageView = ({
   readonly actions: RecorderActions;
 }) => {
   const { t } = useTranslation();
-  const backHome = <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
   const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
 
   switch (stage.kind) {
     case "opening":
-      return <Layout>{null}</Layout>;
+      return (
+        <Layout>
+          <BackHome />
+        </Layout>
+      );
     case "opened":
       return (
         <Layout>
           <OpenedView opening={stage.opening} onGiveConsent={actions.onGiveConsent} onRetry={actions.onOpen} />
-          {backHome}
+          <BackHome />
         </Layout>
       );
     case "ready":
@@ -380,7 +388,7 @@ const RecorderStageView = ({
       return (
         <Layout>
           <ReadyView stage={stage} recordingMember={recordingMember} message={message} onStart={actions.onStart} />
-          {backHome}
+          <BackHome />
         </Layout>
       );
     case "recording":
@@ -410,7 +418,7 @@ const RecorderStageView = ({
             onRetryUpload={actions.onRetryUpload}
             onDiscard={actions.onDiscard}
           />
-          {backHome}
+          <BackHome />
         </Layout>
       );
   }
@@ -466,6 +474,7 @@ export const RecordScreen = () => {
     return (
       <Layout>
         <Text>{t("consent.meetingNotFound")}</Text>
+        <BackHome />
       </Layout>
     );
   }

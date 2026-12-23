@@ -83,8 +83,9 @@ const googleUnavailable = makeFakeSignIn("google", { available: false });
 
 const renderApp = ({
   signInWith,
+  openedAt = "/",
   ...overrides
-}: FakeDepsOverrides & Pick<Deps, "api" | "sessionStore">) => {
+}: FakeDepsOverrides & Pick<Deps, "api" | "sessionStore"> & { readonly openedAt?: string }) => {
   const deps = makeFakeDeps({
     ...overrides,
     signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
@@ -107,7 +108,7 @@ const renderApp = ({
     summary: SummaryRoute,
     transcript: TranscriptRoute,
     "+native-intent": NativeIntent,
-  });
+  }, { initialUrl: openedAt });
 };
 
 const apiKnowingAlex = (now?: () => Date) => {
@@ -1562,6 +1563,31 @@ describe("recording a Meeting", () => {
     return device;
   };
 
+  it("offers the way home while the Meeting is still loading", async () => {
+    await recorderOpenedOn(({ api }) => {
+      api.getMeeting = () => new Promise(() => {});
+    });
+
+    expect(await screen.findByRole("button", { name: "Back to home" })).toBeOnTheScreen();
+  });
+
+  it("offers the way home when a link names no Meeting", async () => {
+    const { api, sessionStore } = await recordingSetUp();
+    const app = await renderApp({ api, sessionStore, openedAt: "/record" });
+    await screen.findByText("This meeting can't be found. Start it again from home.");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+
+    expect(app.getPathname()).toBe("/");
+  });
+
+  it("offers no unasked way out while recording, only discarding, which asks first", async () => {
+    await recordingFromHome();
+
+    expect(screen.queryByRole("button", { name: /^Back/ })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Discard the recording" })).toBeOnTheScreen();
+  });
+
   it("offers a retry when the Meeting can't be loaded, then asks for Consent once Kin answers", async () => {
     const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
 
@@ -1914,6 +1940,135 @@ describe("Home's tiles", () => {
     expect(firstRow).toHaveStyle({ gap: MOCKUP_TILE_GAP });
     expect(firstRow?.parent).toBe(secondRow?.parent);
     expect(firstRow?.parent).toHaveStyle({ gap: MOCKUP_TILE_GAP });
+  });
+});
+
+describe("the way back", () => {
+  const pressBack = async () => fireEvent.press(await screen.findByRole("button", { name: "Back" }));
+
+  it.each([
+    HOME_TILES.agenda,
+    HOME_TILES.schedule,
+    HOME_TILES.importantDates,
+    HOME_TILES.pastMeetings,
+    HOME_TILES.actionItems,
+    "Edit names",
+    "Your data",
+    "Start a meeting now",
+  ])("leads home from the screen %s opens", async (opener) => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const app = await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: opener }));
+    expect(app.getPathname()).not.toBe("/");
+
+    await pressBack();
+
+    expect(app.getPathname()).toBe("/");
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+
+  it("goes one screen at a time, not straight home", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const app = await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.pastMeetings }));
+    await act(() => router.push("/transcript"));
+
+    await pressBack();
+
+    expect(app.getPathname()).toBe("/meetings");
+  });
+
+  it("leads home from a screen a link opened the app on, with nothing behind it", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const app = await renderApp({ api, sessionStore, openedAt: "/agenda" });
+    await screen.findByText("Next meeting's agenda");
+
+    await pressBack();
+
+    expect(app.getPathname()).toBe("/");
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+  });
+
+  it.each([
+    [HOME_TILES.agenda, "getAgenda"],
+    [HOME_TILES.schedule, "getMeetingSchedule"],
+    [HOME_TILES.pastMeetings, "listPastMeetings"],
+  ] as const)("is there while the screen %s opens is still loading", async (opener, call) => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    const app = await renderApp({ api, sessionStore });
+    const tile = await screen.findByRole("button", { name: opener });
+    api.holdReplies(call);
+    await fireEvent.press(tile);
+
+    await pressBack();
+
+    expect(app.getPathname()).toBe("/");
+  });
+
+  it("leaves a Member where they went when a save they walked away from goes through", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    const app = await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
+    await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Samuel");
+    const release = api.holdReplies("updateHousehold");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await pressBack();
+    await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.schedule }));
+
+    release();
+    await act(() => new Promise((settled) => realSetImmediate(settled)));
+
+    const household = await api.getHousehold(sessionToken);
+    expect(household.ok && household.value.members[1]?.name).toBe("Samuel");
+    expect(app.getPathname()).toBe("/schedule");
+  });
+
+  it("waits while the Household is being deleted, so a failed deletion is seen", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    const release = api.holdReplies("deleteHousehold");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+
+    api.setUnreachable(new Set(["deleteHousehold"]));
+    release();
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+  });
+
+  it.each([
+    ["Export our data", "exportHousehold"],
+    ["Sign out", "unregisterDeviceToken"],
+  ] as const)("stays open during %s", async (action, call) => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    api.holdReplies(call);
+    const button = await screen.findByRole("button", { name: action });
+    await fireEvent.press(button);
+
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+  });
+
+  it("leads from signing in back to what Kin is", async () => {
+    const app = await renderApp({ api: apiKnowingAlex(), sessionStore: makeFakeSessionStore() });
+    await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
+
+    await pressBack();
+
+    expect(app.getPathname()).toBe("/onboarding");
+  });
+
+  it("isn't offered on home, where there is nothing to go back to", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await screen.findByText("Welcome, Alex & Sam");
+
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
   });
 });
 

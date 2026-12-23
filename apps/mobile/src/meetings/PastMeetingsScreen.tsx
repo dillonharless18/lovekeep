@@ -101,7 +101,7 @@ export const PastMeetingsScreen = () => {
     }
   };
 
-  if (loaded.kind === "loading") return null;
+  if (loaded.kind === "loading") return <Screen />;
 
   return (
     <Screen>

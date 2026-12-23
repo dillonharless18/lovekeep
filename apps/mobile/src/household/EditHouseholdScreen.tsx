@@ -1,11 +1,12 @@
-import { router } from "expo-router";
+import { useNavigation } from "expo-router";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { HouseholdForm } from "./HouseholdForm";
-import { changesFrom, youAndPartner } from "./core";
+import { afterEditSaved, changesFrom, youAndPartner } from "./core";
 
 export const EditHouseholdScreen = () => {
   const { updateHousehold } = useSession();
   const household = useHousehold();
+  const navigation = useNavigation();
   const { you, partner } = youAndPartner(household);
 
   return (
@@ -26,7 +27,7 @@ export const EditHouseholdScreen = () => {
 
         const saved = await updateHousehold(changes.value);
         if (!saved.ok) return "common.unreachable";
-        router.back();
+        if (afterEditSaved({ isFocused: navigation.isFocused() }).kind === "leave") navigation.goBack();
         return undefined;
       }}
     />

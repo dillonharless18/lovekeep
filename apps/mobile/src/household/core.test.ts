@@ -1,5 +1,6 @@
 import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@kin/shared";
 import {
+  afterEditSaved,
   changesFrom,
   setupFrom,
   youAndPartner,
@@ -189,5 +190,15 @@ describe("youAndPartner", () => {
     ],
   ])("fails loudly when %s", (_, household) => {
     expect(() => youAndPartner(household)).toThrow();
+  });
+});
+
+describe("afterEditSaved", () => {
+  it("leaves the edit screen when it's still the one on show", () => {
+    expect(afterEditSaved({ isFocused: true })).toEqual({ kind: "leave" });
+  });
+
+  it("stays put when the Member has already gone elsewhere", () => {
+    expect(afterEditSaved({ isFocused: false })).toEqual({ kind: "stay" });
   });
 });

@@ -1,4 +1,4 @@
-import { Switch as NativeSwitch } from "react-native";
+import { Keyboard, Switch as NativeSwitch } from "react-native";
 import { switchColoursOf } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 
@@ -12,7 +12,10 @@ export const Switch = (props: {
     <NativeSwitch
       accessibilityLabel={props.accessibilityLabel}
       value={props.value}
-      onValueChange={props.onValueChange}
+      onValueChange={(value) => {
+        Keyboard.dismiss();
+        props.onValueChange(value);
+      }}
       trackColor={{ false: off, true: on }}
       thumbColor={thumb}
       ios_backgroundColor={off}

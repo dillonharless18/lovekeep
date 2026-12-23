@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { Text, View, type ViewStyle } from "react-native";
 import { Button } from "./Button";
 import { pressableOpacityOf } from "./core";
 import { Chip } from "./Surfaces";
+import { Tappable } from "./Tappable";
 import { Text as ThemedText } from "./Text";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, radii, sizes, spacing, typeScale } from "./tokens";
@@ -10,7 +11,7 @@ import { MIN_TOUCH_TARGET, radii, sizes, spacing, typeScale } from "./tokens";
 export const Tile = (props: { readonly label: string; readonly icon: ReactNode; readonly onPress: () => void }) => {
   const { colours } = useTheme();
   return (
-    <Pressable
+    <Tappable
       accessibilityRole="button"
       accessibilityLabel={props.label}
       onPress={props.onPress}
@@ -29,7 +30,7 @@ export const Tile = (props: { readonly label: string; readonly icon: ReactNode; 
         {props.icon}
       </View>
       <Text style={[typeScale.bodyStrong, { color: colours.ink }]}>{props.label}</Text>
-    </Pressable>
+    </Tappable>
   );
 };
 
@@ -142,9 +143,9 @@ export const ListRow = (
     </View>
   );
   return props.onPress ? (
-    <Pressable accessibilityRole="button" onPress={props.onPress} style={style}>
+    <Tappable accessibilityRole="button" onPress={props.onPress} style={style}>
       {content}
-    </Pressable>
+    </Tappable>
   ) : (
     <View style={style}>
       {content}

@@ -5,7 +5,7 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type YourDataAction, type YourDataFailure, failureOffer } from "./core";
+import { type FailureOffer, type ProblemsByAction, type YourDataAction, backWaitsFor, failureOffer } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -13,23 +13,21 @@ export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<YourDataAction>();
+  const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
 
-  const run = async <Problem extends string>(
-    call: () => Promise<Result<void, Problem>>,
-    failureOf: (problem: Problem) => YourDataFailure,
+  const run = async <Action extends YourDataAction>(
+    action: Action,
+    call: () => Promise<Result<void, ProblemsByAction[Action]>>,
   ) => {
-    setBusy(true);
+    setRunning(action);
     setFailed(undefined);
     try {
       const result = await call();
-      if (!result.ok) {
-        const failure = failureOf(result.error);
-        setFailed({ action: failure.action, offer: failureOffer(failure) });
-      }
+      if (!result.ok) setFailed({ action, offer: failureOffer({ action, problem: result.error }) });
     } finally {
-      setBusy(false);
+      setRunning(undefined);
     }
   };
 
@@ -42,7 +40,7 @@ export const YourDataScreen = () => {
     ) : null;
 
   return (
-    <Screen>
+    <Screen wayBackDisabled={backWaitsFor(running)}>
       <Heading>{t("yourData.title")}</Heading>
 
       <Card>
@@ -51,7 +49,7 @@ export const YourDataScreen = () => {
         <Button
           label={t("yourData.export")}
           disabled={busy}
-          onPress={() => run(exportHousehold, (problem) => ({ action: "export", problem }))}
+          onPress={() => run("export", exportHousehold)}
         />
         {problemWith("export")}
       </Card>
@@ -76,7 +74,7 @@ export const YourDataScreen = () => {
             variant="destructive"
             label={t("yourData.confirmDelete")}
             disabled={busy}
-            onPress={() => run(deleteHousehold, (problem) => ({ action: "delete", problem }))}
+            onPress={() => run("delete", deleteHousehold)}
           />
           <Button
             variant="secondary"
@@ -97,7 +95,7 @@ export const YourDataScreen = () => {
         <Button
           label={t("yourData.signOut")}
           disabled={busy}
-          onPress={() => run(signOut, (problem) => ({ action: "sign-out", problem }))}
+          onPress={() => run("sign-out", signOut)}
         />
         {problemWith("sign-out")}
       </Card>

@@ -8,6 +8,7 @@ import {
   memberColourOf,
   themeFor,
   pressableOpacityOf,
+  scrollThatClearsKeyboard,
 } from "./core";
 import { COLOUR_TOKENS, MEMBER_COLOURS, opacities } from "./tokens";
 
@@ -139,5 +140,27 @@ describe("pressableOpacityOf", () => {
     ["disabled, even while pressed", { disabled: true, pressed: true }, opacities.disabled],
   ])("shows a control that is %s at the design system's opacity for it", (_, state, opacity) => {
     expect(pressableOpacityOf(state)).toBe(opacity);
+  });
+});
+
+describe("scrollThatClearsKeyboard", () => {
+  const keyboard = { screenY: 500, height: 300 };
+
+  it.each([
+    ["flush against the keyboard", 500, 136],
+    ["partly behind the keyboard", 530, 166],
+    ["closer to the keyboard than the gap", 490, 126],
+  ])("scrolls a field %s until it's 16 pt above", (_, fieldBottom, scrollTo) => {
+    expect(scrollThatClearsKeyboard({ fieldBottom, keyboard, scrolledTo: 120 })).toBe(scrollTo);
+  });
+
+  it("leaves a field that already has the gap where it is", () => {
+    expect(scrollThatClearsKeyboard({ fieldBottom: 484, keyboard, scrolledTo: 120 })).toBeUndefined();
+  });
+
+  it("scrolls nothing for the empty frame iOS reports when Prefer Cross-Fade Transitions is on", () => {
+    expect(
+      scrollThatClearsKeyboard({ fieldBottom: 500, keyboard: { screenY: 0, height: 0 }, scrolledTo: 120 }),
+    ).toBeUndefined();
   });
 });
