@@ -3345,16 +3345,51 @@ describe("ActionItems", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says a tick failed at the top, not beside an edit open on another", async () => {
+  it.each([
+    ["an edit", "Edit", "action-item-editor", "Cancel"],
+    ["a delete question", "Delete", "delete-action-item", "Keep it"],
+  ])("says a tick failed at the top, not beside %s open on another, until that closes", async (_, open, testId, close) => {
     const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
     await openList(device);
-    const editor = await startEditing("Call the insurer");
+    await fireEvent.press(await screen.findByRole("button", { name: `${open} “Call the insurer”` }));
+    const change = within(await screen.findByTestId(testId));
     device.api.setUnreachable(true);
 
     await fireEvent.press(screen.getByRole("checkbox", { name: "Book the cabin" }));
-
     expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
-    expect(editor.queryByText(UNREACHABLE)).toBeNull();
+    expect(change.queryByText(UNREACHABLE)).toBeNull();
+
+    await fireEvent.press(change.getByRole("button", { name: close }));
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
+  });
+
+  it.each(["Edit", "Delete"])("clears a problem at the top on %s", async (open) => {
+    await openList(await deviceWithActionItems("Call the insurer"));
+    await screen.findByText("Call the insurer");
+    await addFor("Sam", "");
+    await screen.findByText("Write what there is to do first.");
+
+    await fireEvent.press(screen.getByRole("button", { name: `${open} “Call the insurer”` }));
+
+    expect(screen.queryByText("Write what there is to do first.")).toBeNull();
+  });
+
+  it.each([
+    ["Edit", "action-item-editor"],
+    ["Delete", "delete-action-item"],
+  ])("closes a delete question, and clears its failure, on %s for another", async (open, testId) => {
+    const device = await deviceWithActionItems("Call the insurer", "Book the cabin");
+    await openList(device);
+    const question = await askToDelete("Call the insurer");
+    device.api.setUnreachable(true);
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    await question.findByText(UNREACHABLE);
+
+    await fireEvent.press(screen.getByRole("button", { name: `${open} “Book the cabin”` }));
+
+    expect(within(screen.getByTestId(testId)).getByText(/Book the cabin/)).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Call the insurer" })).toBeOnTheScreen();
+    expect(screen.queryByText(UNREACHABLE)).toBeNull();
   });
 
   it.each([
