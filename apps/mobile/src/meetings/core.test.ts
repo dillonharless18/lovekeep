@@ -121,10 +121,6 @@ describe("isLeftToTheSession", () => {
 const recordedStatuses = MeetingStatus.options.filter(isUploadedOrLater);
 
 describe("recordedMeetingShown", () => {
-  it.each(recordedStatuses)("words the %s Meeting from the catalog", (status) => {
-    expect(recordedMeetingShown({ ...meeting, status }).statusLineKey).toBe(`meetings.recorded.${status}.label`);
-  });
-
   it("opens the Summary of a summarized Meeting only", () => {
     expect(recordedMeetingShown(meeting).summaryId).toBe(meeting.id);
     expect(recordedMeetingShown({ ...meeting, status: "processing" }).summaryId).toBeUndefined();
@@ -233,7 +229,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
 
   it("says only that it failed, and offers to try again, when Kin gave no reason", () => {
     expect(recordedMeetingShown(failedAs(null))).toMatchObject({
-      statusLineKey: "meetings.recorded.failed.label",
+      statusLineKey: "meetings.recorded.failed",
       offersRetry: true,
     });
   });
@@ -242,7 +238,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     "gives its status, no reason and no retry for a Meeting %s",
     (status) => {
       expect(recordedMeetingShown({ ...meeting, status })).toMatchObject({
-          statusLineKey: `meetings.recorded.${status}.label`,
+        statusLineKey: `meetings.recorded.${status}`,
         offersRetry: false,
       });
     },

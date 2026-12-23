@@ -60,7 +60,7 @@ describe("afterMeetingStarted", () => {
   });
 
   it.each(["uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as recorded once it's %s", (status) => {
-    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "recorded", meeting: { ...meeting, status } });
+    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "recorded", meetingId: meeting.id });
   });
 
   it("says a sixth Meeting in a day can't start", () => {
@@ -78,10 +78,7 @@ describe("afterMeetingStarted", () => {
 
 describe("afterMeetingLoaded", () => {
   it("shows the Meeting as it is now", () => {
-    expect(afterMeetingLoaded(ok({ ...meeting, status: "summarized" }))).toEqual({
-      kind: "recorded",
-      meeting: { ...meeting, status: "summarized" },
-    });
+    expect(afterMeetingLoaded(ok({ ...meeting, status: "summarized" }))).toEqual({ kind: "recorded", meetingId: meeting.id });
   });
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
@@ -93,7 +90,7 @@ describe("leadingAction", () => {
   const startMeeting = { kind: "start-meeting" };
   const agreeToRecording = { kind: "agree-to-recording", meetingId: meeting.id };
   const record = { kind: "record", meetingId: meeting.id };
-  const uploaded = { kind: "recorded", meeting: { ...meeting, status: "uploaded" } } as const;
+  const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
 
   it("is starting a Meeting while none is under way, or before the Agenda has loaded", () => {
     expect(leadingAction({ agendaMeeting: unscheduled, start: undefined })).toEqual(startMeeting);
@@ -149,7 +146,7 @@ describe("meetingToFollow", () => {
   });
 
   it("is none once the Meeting is recorded, or when there is none", () => {
-    const uploaded = { kind: "recorded", meeting: { ...meeting, status: "uploaded" } } as const;
+    const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
 
     expect(meetingToFollow({ agendaMeeting: underWay, start: uploaded })).toBeUndefined();
     expect(meetingToFollow({ agendaMeeting: unscheduled, start: undefined })).toBeUndefined();

@@ -40,11 +40,11 @@ export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | 
 export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
-  | { readonly kind: "recorded"; readonly meeting: RecordedMeeting }
+  | { readonly kind: "recorded"; readonly meetingId: MeetingId }
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isRecorded(meeting)) return { kind: "recorded", meeting };
+  if (isRecorded(meeting)) return { kind: "recorded", meetingId: meeting.id };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
@@ -61,7 +61,7 @@ const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWa
     const consentedInAgenda = inAgenda?.meetingId === start.meetingId && inAgenda.consented;
     return { meetingId: start.meetingId, consented: start.kind === "started" || consentedInAgenda };
   }
-  const recordedSince = start?.kind === "recorded" && start.meeting.id === inAgenda?.meetingId;
+  const recordedSince = start?.kind === "recorded" && start.meetingId === inAgenda?.meetingId;
   return recordedSince ? undefined : inAgenda;
 };
 

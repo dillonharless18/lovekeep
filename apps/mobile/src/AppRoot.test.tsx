@@ -3731,6 +3731,32 @@ describe("Home after a Meeting", () => {
     expect(screen.getByRole("button", tryAgain)).toBeOnTheScreen();
   });
 
+  it("leaves out a refusal that arrives after the Member has left Home, still offering Try again", async () => {
+    const device = await deviceAfterAFailedMeeting();
+    await renderApp(device);
+    await screen.findByRole("button", tryAgain);
+    device.api.setUnreachable(new Set(["retryProcessing"]));
+    const release = device.api.holdReplies("retryProcessing");
+    await fireEvent.press(screen.getByRole("button", tryAgain));
+    await act(() => router.push("/agenda"));
+
+    release();
+    await act(() => new Promise((settled) => realSetImmediate(settled)));
+    await act(() => router.back());
+
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", tryAgain)).toBeEnabled();
+  });
+
+  it("says a summarized Meeting decided nothing, and still opens its Summary", async () => {
+    const device = await householdDevice();
+    device.api.summarizeMeeting("alex-apple-token", await device.holdMeeting(FIRST_EVENING), summaryDeciding());
+    await renderApp(device);
+
+    expect(await screen.findByText("No decisions this time.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Read the summary" })).toBeOnTheScreen();
+  });
+
   it("keeps what it shows when Kin can't be reached on coming back", async () => {
     const device = await deviceAfterAFailedMeeting();
     await renderApp(device);

@@ -94,11 +94,11 @@ export const translations = {
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
       recorded: {
-        uploaded: { label: "Kin is working on it" },
-        processing: { label: "Kin is writing the summary" },
-        summarized: { label: "Summary ready" },
-        failed: { label: "Kin couldn't write the summary" },
-      } satisfies Record<RecordedStatus, { readonly label: string }>,
+        uploaded: "Kin is working on it",
+        processing: "Kin is writing the summary",
+        summarized: "Summary ready",
+        failed: "Kin couldn't write the summary",
+      } satisfies Record<RecordedStatus, string>,
       failures: {
         "audio-missing": "The recording didn't reach Kin, so there's nothing to try again.",
         "audio-empty": "The recording was empty, so there's nothing to try again.",

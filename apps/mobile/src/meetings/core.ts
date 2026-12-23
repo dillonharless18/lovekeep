@@ -78,7 +78,7 @@ export const isSummarized = (status: MeetingStatus) => status === "summarized";
 type FailureReasonKey = `meetings.failures.${ProcessingFailureReason}`;
 
 export type RecordedMeetingShown = {
-  readonly statusLineKey: `meetings.recorded.${RecordedStatus}.label` | FailureReasonKey;
+  readonly statusLineKey: `meetings.recorded.${RecordedStatus}` | FailureReasonKey;
   readonly summaryId: MeetingId | undefined;
   readonly offersRetry: boolean;
 };
@@ -90,7 +90,7 @@ export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingS
   const failed = meeting.status === "failed";
   const reason = failed ? meeting.failureReason : null;
   return {
-    statusLineKey: reason === null ? `meetings.recorded.${meeting.status}.label` : `meetings.failures.${reason}`,
+    statusLineKey: reason === null ? `meetings.recorded.${meeting.status}` : `meetings.failures.${reason}`,
     summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
     offersRetry: failed && mayRetryAfter(reason),
   };
