@@ -1,7 +1,10 @@
-import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@kin/shared";
+import { err, ok, type HouseholdId, type MemberChanges, type Result } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
+import type { HouseholdInvite, ReplaceConflict } from "./household-invites-core";
 import type { HouseholdsRepository } from "./ports";
+
+type InvitedMember = Pick<HouseholdInvite, "householdId" | "memberId">;
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
   if (!write) return member;
@@ -56,21 +59,29 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     },
   };
 
-  const linkMember = (
-    { householdId, memberId }: { readonly householdId: HouseholdId; readonly memberId: MemberId },
-    identity: Identity,
-  ): Result<void, "member-already-linked" | "identity-already-linked"> => {
+  const householdToJoin = ({ householdId, memberId }: InvitedMember): Result<Household, ReplaceConflict> => {
     const stored = households.get(householdId);
-    const unlinked = stored?.members.some(({ id, identity: linked }) => id === memberId && !linked);
-    if (!stored || !unlinked) return err("member-already-linked");
+    if (!stored) return err("household-gone");
+    const unlinked = stored.members.some(({ id, identity }) => id === memberId && !identity);
+    return unlinked ? ok(stored) : err("member-already-linked");
+  };
+
+  const linkMember = (
+    invited: InvitedMember,
+    identity: Identity,
+  ): Result<void, ReplaceConflict | "identity-already-linked"> => {
+    const joined = householdToJoin(invited);
+    if (!joined.ok) return joined;
     if (householdOf(identity)) return err("identity-already-linked");
-    const link = (member: Member) => (member.id === memberId ? { ...member, identity } : member);
-    households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(link)) });
+    const link = (member: Member) => (member.id === invited.memberId ? { ...member, identity } : member);
+    const members = membersOrThrow(joined.value.members.map(link));
+    households.set(invited.householdId, { ...joined.value, members });
     return ok(undefined);
   };
 
   return {
     ...repository,
+    householdToJoin,
     linkMember,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;

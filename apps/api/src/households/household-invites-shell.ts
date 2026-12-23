@@ -1,13 +1,12 @@
-import { err, ok, type HouseholdView, type Result } from "@kin/shared";
+import { err, type HouseholdInviteErrors, type HouseholdView, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Identity } from "../sessions/core";
 import {
+  afterCreatedOrRaced,
   afterRedeemedOrRaced,
   createHouseholdInvite,
-  formatJoinCode,
   readJoinCode,
   redeemableInvite,
-  type HouseholdInviteErrors,
   type NewHouseholdInvite,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
@@ -20,7 +19,7 @@ export type HouseholdInvitesDeps = {
 };
 
 export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
-  createInviteFor: async (
+  createHouseholdInviteFor: async (
     identity: Identity,
   ): Promise<Result<NewHouseholdInvite, HouseholdInviteErrors["create"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
@@ -28,11 +27,11 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     if (!created.ok) return created;
 
     const joinCode = deps.joinCodeGenerator.newJoinCode();
-    await deps.householdInvitesRepository.replace(created.value, joinCode);
-    return ok({ joinCode: formatJoinCode(joinCode), expiresAt: created.value.expiresAt });
+    const stored = await deps.householdInvitesRepository.replace(created.value, joinCode);
+    return afterCreatedOrRaced(stored, created.value, joinCode);
   },
 
-  cancelInviteFor: async (
+  cancelHouseholdInviteFor: async (
     identity: Identity,
   ): Promise<Result<void, HouseholdInviteErrors["cancel"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);

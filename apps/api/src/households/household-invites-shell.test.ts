@@ -24,18 +24,18 @@ const makeTestInvites = () => {
     clock,
   });
   const createdCode = async () => {
-    const created = await invites.createInviteFor(alexIdentity);
+    const created = await invites.createHouseholdInviteFor(alexIdentity);
     if (!created.ok) throw new Error(created.error);
     return created.value.joinCode;
   };
   return { invites, householdsRepository, clock, createdCode };
 };
 
-describe("createInviteFor", () => {
+describe("createHouseholdInviteFor", () => {
   it("gives the Household's linked Member a join code that lasts seven days", async () => {
     const { invites } = makeTestInvites();
 
-    expect(await invites.createInviteFor(alexIdentity)).toEqual(
+    expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(
       ok({ joinCode: "11111-11111", expiresAt: sevenDaysLater }),
     );
   });
@@ -51,20 +51,20 @@ describe("createInviteFor", () => {
 
   it("refuses someone linked to no Household, and a Household whose Members are all linked", async () => {
     const { invites, createdCode } = makeTestInvites();
-    expect(await invites.createInviteFor(sam)).toEqual(err("household-not-set-up"));
+    expect(await invites.createHouseholdInviteFor(sam)).toEqual(err("household-not-set-up"));
 
     await invites.redeemJoinCodeFor(sam, await createdCode());
 
-    expect(await invites.createInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
+    expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
   });
 });
 
-describe("cancelInviteFor", () => {
+describe("cancelHouseholdInviteFor", () => {
   it("ends the invite's code", async () => {
     const { invites, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
 
-    expect(await invites.cancelInviteFor(alexIdentity)).toEqual(ok(undefined));
+    expect(await invites.cancelHouseholdInviteFor(alexIdentity)).toEqual(ok(undefined));
 
     expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(err("join-code-not-valid"));
   });
@@ -73,8 +73,8 @@ describe("cancelInviteFor", () => {
     const { invites, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
 
-    expect(await invites.cancelInviteFor(stranger)).toEqual(err("household-not-set-up"));
-    expect(await invites.cancelInviteFor(jordanIdentity)).toEqual(err("no-household-invite"));
+    expect(await invites.cancelHouseholdInviteFor(stranger)).toEqual(err("household-not-set-up"));
+    expect(await invites.cancelHouseholdInviteFor(jordanIdentity)).toEqual(err("no-household-invite"));
 
     expect((await invites.redeemJoinCodeFor(sam, joinCode)).ok).toBe(true);
   });
@@ -127,9 +127,8 @@ describe("redeemJoinCodeFor", () => {
     const { invites, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
 
-    for (const member of [jordanIdentity, alexIdentity]) {
-      expect(await invites.redeemJoinCodeFor(member, joinCode)).toEqual(err("household-already-set-up"));
-    }
+    expect(await invites.redeemJoinCodeFor(jordanIdentity, joinCode)).toEqual(err("household-already-set-up"));
+    expect(await invites.redeemJoinCodeFor(alexIdentity, joinCode)).toEqual(err("already-in-this-household"));
 
     expect((await invites.redeemJoinCodeFor(sam, joinCode)).ok).toBe(true);
   });

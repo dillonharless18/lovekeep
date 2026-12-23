@@ -1,18 +1,20 @@
-import { err, ok, type HouseholdId, type HouseholdView, type MemberId, type Result } from "@kin/shared";
-import { z } from "zod";
+import {
+  err,
+  JoinCode,
+  JOIN_CODE_ALPHABET,
+  JOIN_CODE_LENGTH,
+  ok,
+  type HouseholdId,
+  type HouseholdInviteErrors,
+  type HouseholdView,
+  type MemberId,
+  type Result,
+} from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import { toHouseholdView, type Household } from "./core";
 
-const JOIN_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const JOIN_CODE_GROUP_LENGTH = 5;
-export const JOIN_CODE_LENGTH = 2 * JOIN_CODE_GROUP_LENGTH;
+const JOIN_CODE_GROUP_LENGTH = JOIN_CODE_LENGTH / 2;
 const HOUSEHOLD_INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-
-const JoinCode = z
-  .string()
-  .regex(new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`))
-  .brand<"JoinCode">();
-export type JoinCode = z.infer<typeof JoinCode>;
 
 export type HouseholdInvite = {
   readonly householdId: HouseholdId;
@@ -25,16 +27,8 @@ export type NewHouseholdInvite = {
   readonly expiresAt: Date;
 };
 
-export type RedeemConflict =
-  | "join-code-not-valid"
-  | "member-already-linked"
-  | "identity-already-linked";
-
-export type HouseholdInviteErrors = {
-  readonly create: "household-not-set-up" | "every-member-linked" | "several-members-unlinked";
-  readonly cancel: "household-not-set-up" | "no-household-invite";
-  readonly redeem: "household-already-set-up" | "join-code-not-valid" | "member-already-linked";
-};
+export type ReplaceConflict = "household-gone" | "member-already-linked";
+export type RedeemConflict = "join-code-not-valid" | "identity-already-linked";
 
 export const joinCodeFrom = (randomBytes: Uint8Array): JoinCode =>
   JoinCode.parse(
@@ -70,13 +64,24 @@ export const createHouseholdInvite = (
   });
 };
 
+export const afterCreatedOrRaced = (
+  stored: Result<void, ReplaceConflict>,
+  invite: HouseholdInvite,
+  joinCode: JoinCode,
+): Result<NewHouseholdInvite, HouseholdInviteErrors["create"]> => {
+  if (stored.ok) return ok({ joinCode: formatJoinCode(joinCode), expiresAt: invite.expiresAt });
+  return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
+};
+
 export const redeemableInvite = (input: {
   readonly existing: Household | undefined;
   readonly invite: HouseholdInvite | undefined;
   readonly now: Date;
 }): Result<HouseholdInvite, HouseholdInviteErrors["redeem"]> => {
   const { existing, invite, now } = input;
-  if (existing) return err("household-already-set-up");
+  if (existing) {
+    return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
+  }
   return invite && now < invite.expiresAt ? ok(invite) : err("join-code-not-valid");
 };
 

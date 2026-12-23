@@ -1,12 +1,12 @@
-import { err, ok } from "@kin/shared";
+import { err, ok, type JoinCode } from "@kin/shared";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
-import type { HouseholdInvite, JoinCode } from "./household-invites-core";
+import type { HouseholdInvite } from "./household-invites-core";
 import type { HouseholdInvitesRepository } from "./ports";
 
 export const makeFakeHouseholdInvitesRepository = (deps: {
   readonly householdsRepository: Pick<
     ReturnType<typeof makeFakeHouseholdsRepository>,
-    "findById" | "linkMember"
+    "findById" | "householdToJoin" | "linkMember"
   >;
 }): HouseholdInvitesRepository => {
   const { householdsRepository } = deps;
@@ -25,8 +25,11 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
   return {
     replace: async (invite, joinCode) => {
+      const household = householdsRepository.householdToJoin(invite);
+      if (!household.ok) return household;
       removeInvitesOf(invite.householdId);
       invites.set(joinCode, invite);
+      return ok(undefined);
     },
     findByJoinCode,
     cancel: async (householdId) =>
@@ -35,7 +38,8 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       const invite = await findByJoinCode(joinCode);
       if (!invite || !invites.has(joinCode)) return err("join-code-not-valid");
       const linked = householdsRepository.linkMember(invite, joiner);
-      if (linked.ok || linked.error === "member-already-linked") invites.delete(joinCode);
+      if (!linked.ok) return err(linked.error === "identity-already-linked" ? linked.error : "join-code-not-valid");
+      invites.delete(joinCode);
       return linked;
     },
   };

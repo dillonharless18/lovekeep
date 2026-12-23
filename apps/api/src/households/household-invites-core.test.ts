@@ -1,16 +1,17 @@
-import { err, MemberId, ok } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { alexAndSam, alexId, alexIdentity, jordanIdentity, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
 import { toHouseholdView, type Household } from "./core";
 import {
+  afterCreatedOrRaced,
   afterRedeemedOrRaced,
   createHouseholdInvite,
   formatJoinCode,
   joinCodeFrom,
-  JOIN_CODE_LENGTH,
   readJoinCode,
   redeemableInvite,
   type HouseholdInvite,
+  type ReplaceConflict,
 } from "./household-invites-core";
 
 const now = new Date("2026-12-23T18:00:00.000Z");
@@ -45,10 +46,17 @@ describe("createHouseholdInvite", () => {
   });
 
   it("refuses when it can't tell which of several unlinked Members is meant", () => {
-    const robin = { id: MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f"), name: "Robin" };
-    const withRobin: Household = { ...alexAndSam, members: [...alexAndSam.members, robin] };
+    expect(createHouseholdInvite(alexSamAndRobin, now)).toEqual(err("several-members-unlinked"));
+  });
+});
 
-    expect(createHouseholdInvite(withRobin, now)).toEqual(err("several-members-unlinked"));
+describe("afterCreatedOrRaced", () => {
+  it("says why no invite was made when the Household changed meanwhile", () => {
+    const after = (lost: ReplaceConflict) =>
+      afterCreatedOrRaced(err(lost), inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH)));
+
+    expect(after("household-gone")).toEqual(err("household-not-set-up"));
+    expect(after("member-already-linked")).toEqual(err("every-member-linked"));
   });
 });
 
@@ -67,12 +75,18 @@ describe("redeemableInvite", () => {
     );
   });
 
-  it("refuses a caller who already has a Household, whether or not the code works", () => {
+  it("refuses a caller who already has another Household, whether or not the code works", () => {
     for (const invite of [inviteForSam, undefined]) {
-      expect(redeemableInvite({ existing: alexAndSam, invite, now })).toEqual(
+      expect(redeemableInvite({ existing: jordanAndRiley, invite, now })).toEqual(
         err("household-already-set-up"),
       );
     }
+  });
+
+  it("tells a caller already in the Household the code is for that they're in the right one", () => {
+    expect(redeemableInvite({ existing: alexAndSam, invite: inviteForSam, now })).toEqual(
+      err("already-in-this-household"),
+    );
   });
 });
 
@@ -89,10 +103,10 @@ describe("afterRedeemedOrRaced", () => {
     );
   });
 
-  it("tells a joiner whose code was spent, or whose Member was linked, meanwhile", () => {
-    for (const lost of ["join-code-not-valid", "member-already-linked"] as const) {
-      expect(afterRedeemedOrRaced(err(lost), undefined, jordanIdentity)).toEqual(err(lost));
-    }
+  it("tells a joiner whose code was spent meanwhile", () => {
+    expect(afterRedeemedOrRaced(err("join-code-not-valid"), undefined, jordanIdentity)).toEqual(
+      err("join-code-not-valid"),
+    );
   });
 
   it("treats the code as dead when the Household was deleted just after joining", () => {
