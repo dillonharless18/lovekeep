@@ -14,7 +14,7 @@ import {
   type MemberView,
   type Result,
 } from "@kin/shared";
-import type { ListDecision } from "../lists/core";
+import type { ListDecision, ProblemShown } from "../lists/core";
 import { dueDay, ownerShown } from "../meetings/core";
 import type { RequestFailure } from "../session/core";
 
@@ -111,6 +111,14 @@ export const changeShown = (
   const actionItem = actionItems?.find(({ id }) => id === change?.id);
   return change && actionItem && actionsFor(actionItem).includes(change.kind) ? change : undefined;
 };
+
+type ProblemPlaces = Pick<ProblemShown<ActionItemProblem>, "atTheTop" | "besideTheQuestion">;
+
+export const problemPlaced = (
+  shown: ActionItemChange | undefined,
+  { atTheTop, besideTheQuestion }: ProblemPlaces,
+): ProblemPlaces =>
+  shown ? { atTheTop, besideTheQuestion } : { atTheTop: atTheTop ?? besideTheQuestion, besideTheQuestion: undefined };
 
 export type OwnerGroup = {
   readonly owner: MemberView | undefined;

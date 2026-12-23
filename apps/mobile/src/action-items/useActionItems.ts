@@ -12,6 +12,7 @@ import {
   asOpen,
   changeShown,
   groupedByOwner,
+  problemPlaced,
   type ActionItemCallError,
   type ActionItemChange,
   type ActionItemForm,
@@ -119,6 +120,8 @@ export const useActionItems = () => {
   };
 
   const openChange = question.about && changeKind ? { id: question.about, kind: changeKind } : undefined;
+  const change = changeShown(items, openChange);
+  const { atTheTop, besideTheQuestion } = problemPlaced(change, { atTheTop: problem, besideTheQuestion: question.problem });
 
   return {
     items,
@@ -127,9 +130,9 @@ export const useActionItems = () => {
     added: actionItemAdded(justAdded, household),
     today: todayFor(household, clock.now()),
     loadFailed,
-    problem,
-    change: changeShown(items, openChange),
-    question: { problem: question.problem, keep },
+    problem: atTheTop,
+    change,
+    question: { problem: besideTheQuestion, keep },
     startChange,
     busy,
     load,

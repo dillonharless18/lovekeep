@@ -10,6 +10,7 @@ import {
   dueShown,
   formToEdit,
   groupedByOwner,
+  problemPlaced,
   type ListedActionItem,
 } from "./core";
 
@@ -154,6 +155,22 @@ describe("changeShown", () => {
 
   it("shows none when none is open", () => {
     expect(changeShown([item], undefined)).toBeUndefined();
+  });
+});
+
+describe("problemPlaced", () => {
+  const editing = { id: listed(1, {}).id, kind: "edit" } as const;
+  const beside = { atTheTop: undefined, besideTheQuestion: "actionItems.fromAMeeting" } as const;
+  const top = { atTheTop: "actionItems.fromAMeeting", besideTheQuestion: undefined } as const;
+
+  it("keeps a failure beside its change while that shows", () => {
+    expect(problemPlaced(editing, beside)).toEqual(beside);
+    expect(problemPlaced(editing, top)).toEqual(top);
+  });
+
+  it("moves it to the top once its change no longer shows", () => {
+    expect(problemPlaced(undefined, beside)).toEqual(top);
+    expect(problemPlaced(undefined, top)).toEqual(top);
   });
 });
 
