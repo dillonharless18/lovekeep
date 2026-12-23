@@ -2,11 +2,12 @@ import type { Result } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
+import { uploadUnderWay } from "../recording/upload-under-way";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type YourDataAction, backWaitsFor, failureOffer } from "./core";
+import { type FailureOffer, type ProblemsByAction, type YourDataAction, afterSignOutPressed, backWaitsFor, failureOffer } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -14,6 +15,7 @@ export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
+  const [askingToSignOut, setAskingToSignOut] = useState(false);
   const [running, setRunning] = useState<YourDataAction>();
   const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
@@ -30,6 +32,13 @@ export const YourDataScreen = () => {
     } finally {
       setRunning(undefined);
     }
+  };
+
+  const signOutNow = () => run("sign-out", signOut);
+
+  const signOutPressed = () => {
+    if (afterSignOutPressed(uploadUnderWay.isOne()) === "ask") return setAskingToSignOut(true);
+    signOutNow();
   };
 
   const problemWith = (action: YourDataAction) =>
@@ -85,13 +94,26 @@ export const YourDataScreen = () => {
       <Card>
         <Heading level="heading">{t("yourData.signOutTitle")}</Heading>
         <Text>{t("yourData.signOutBody")}</Text>
-        <Button
-          label={t("yourData.signOut")}
-          disabled={busy}
-          onPress={() => run("sign-out", signOut)}
-        />
-        {problemWith("sign-out")}
+        {!askingToSignOut && (
+          <>
+            <Button label={t("yourData.signOut")} disabled={busy} onPress={signOutPressed} />
+            {problemWith("sign-out")}
+          </>
+        )}
       </Card>
+      {askingToSignOut && (
+        <DestructiveQuestion
+          asks="sign-out-during-upload"
+          text={t("yourData.signOutDuringUploadQuestion")}
+          problem={problemWith("sign-out")}
+          busy={busy}
+          onKeep={() => {
+            setAskingToSignOut(false);
+            setFailed(undefined);
+          }}
+          onConfirm={signOutNow}
+        />
+      )}
     </Screen>
   );
 };

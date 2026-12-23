@@ -150,6 +150,7 @@ export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }
   | { readonly kind: "needs-consent" }
   | { readonly kind: "uploaded" }
+  | { readonly kind: "upload-under-way" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "unreachable" };
 

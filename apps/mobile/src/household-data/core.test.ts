@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { type YourDataFailure, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -49,6 +49,13 @@ describe("backWaitsFor", () => {
 
   it.each(["export", "sign-out", undefined] as const)("leaves Back open when what runs is %s", (running) => {
     expect(backWaitsFor(running)).toBe(false);
+  });
+});
+
+describe("afterSignOutPressed", () => {
+  it("asks first only while a recording uploads", () => {
+    expect(afterSignOutPressed(true)).toBe("ask");
+    expect(afterSignOutPressed(false)).toBe("sign-out");
   });
 });
 

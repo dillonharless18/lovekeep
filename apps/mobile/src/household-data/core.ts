@@ -37,6 +37,11 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
 
 export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
 
+export type AfterSignOutPressed = "ask" | "sign-out";
+
+export const afterSignOutPressed = (uploadIsUnderWay: boolean): AfterSignOutPressed =>
+  uploadIsUnderWay ? "ask" : "sign-out";
+
 type NextStep = "retry" | "sign-in-again";
 
 const offers = {
