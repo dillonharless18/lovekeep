@@ -3227,21 +3227,26 @@ describe("past Meetings", () => {
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
-  const theNextCheck = () =>
+  const afterSeconds = (seconds: number) =>
     act(async () => {
-      jest.advanceTimersByTime(3000);
+      jest.advanceTimersByTime(seconds * 1000);
     });
 
-  it("shows how a retried Meeting turned out without leaving the screen, and offers Try again if it failed again", async () => {
+  const followingARetriedMeeting = async () => {
     jest.useFakeTimers();
-    const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
-    await renderApp({ api, sessionStore });
+    const device = await deviceWithFailedMeeting("transcription-failed");
+    await renderApp(device);
     await openPastMeetings();
     await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
     await screen.findByText("Kin is working on it");
+    return device;
+  };
+
+  it("shows how a retried Meeting turned out without leaving the screen, and offers Try again if it failed again", async () => {
+    const { api, meetingId } = await followingARetriedMeeting();
 
     api.failMeeting("alex-apple-token", meetingId, "analysis-failed");
-    await theNextCheck();
+    await afterSeconds(3);
 
     expect(
       screen.getByText("Kin couldn't write up what you said. The recording is kept, so you can try again."),
@@ -3250,12 +3255,7 @@ describe("past Meetings", () => {
   });
 
   it("shows the Summary is ready without leaving the screen, after a check that couldn't reach Kin", async () => {
-    jest.useFakeTimers();
-    const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
-    await renderApp({ api, sessionStore });
-    await openPastMeetings();
-    await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
-    await screen.findByText("Kin is working on it");
+    const { api, meetingId } = await followingARetriedMeeting();
     api.summarizeMeeting("alex-apple-token", meetingId, {
       transcript: { segments: [] },
       decisions: [],
@@ -3264,12 +3264,62 @@ describe("past Meetings", () => {
     });
 
     api.setUnreachable(new Set(["getMeeting"]));
-    await theNextCheck();
+    await afterSeconds(3);
     expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
     api.setUnreachable(false);
-    await theNextCheck();
+    await afterSeconds(5);
+    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    await afterSeconds(1);
 
     expect(screen.getByRole("button", { name: /Summary ready/ })).toBeOnTheScreen();
+  });
+
+  it("checks 3 seconds after a Member comes back to the screen, however long the wait had grown", async () => {
+    const { api, meetingId } = await followingARetriedMeeting();
+    for (const unchangedAfter of [3, 6, 12]) await afterSeconds(unchangedAfter);
+
+    await act(() => router.push("/agenda"));
+    await act(() => router.back());
+    api.failMeeting("alex-apple-token", meetingId, "analysis-failed");
+    await afterSeconds(3);
+
+    expect(screen.getByRole("button", tryAgainFailedMeeting)).toBeOnTheScreen();
+  });
+
+  it("keeps how a Meeting turned out when that's learned while earlier Meetings load", async () => {
+    jest.useFakeTimers();
+    let now = new Date("2026-10-01T23:30:00.000Z");
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true, now: () => now });
+    let newest: MeetingId | undefined;
+    for (let held = 0; held <= PAST_MEETINGS_PAGE_SIZE; held += 1) {
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      newest = started.value.id;
+      api.uploadMeeting("alex-apple-token", newest);
+      now = new Date(now.getTime() + 24 * 60 * 60_000);
+    }
+    if (!newest) throw new Error("No Meeting was held");
+    let answerWithEarlier = () => {};
+    const earlierAnswered = new Promise<void>((answer) => {
+      answerWithEarlier = answer;
+    });
+    const earlierHeldBack: KinApi = {
+      ...api,
+      listPastMeetings: async (token, before) => {
+        if (before !== undefined) await earlierAnswered;
+        return api.listPastMeetings(token, before);
+      },
+    };
+    await renderApp({ api: earlierHeldBack, sessionStore });
+    await openPastMeetings();
+    await fireEvent.press(await screen.findByRole("button", { name: "Show earlier meetings" }));
+
+    api.failMeeting("alex-apple-token", newest, "transcription-failed");
+    await afterSeconds(3);
+    await act(async () => answerWithEarlier());
+
+    expect(await screen.findByText("Thursday, October 1, 2026 at 7:30 PM")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try again Wednesday, October 21, 2026 at 7:30 PM" })).toBeOnTheScreen();
   });
 
   it("keeps each Meeting retried when Members try two again at once", async () => {
@@ -3343,6 +3393,7 @@ describe("past Meetings", () => {
     expect(
       await screen.findByText("Kin has tried this one as many times as it can. This doesn't count against your next meeting."),
     ).toBeOnTheScreen();
+    expect(screen.queryByText(/Kin couldn't make out the recording/)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 

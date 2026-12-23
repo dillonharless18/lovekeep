@@ -9,9 +9,13 @@ import { Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
+  checksAfter,
+  checksStartedAgain,
+  checkWaitMs,
   meetingStart,
   meetingToCheck,
-  recordedMeetingShown,
+  NO_CHECKS_YET,
+  pastMeetingRowShown,
   summaryOf,
   pastMeetingsAfterCheck,
   pastMeetingsAfterLoading,
@@ -21,11 +25,8 @@ import {
   type PastMeetingsShown,
   type RecordedMeeting,
   type RetryOutcome,
+  type RetryRefused,
 } from "./core";
-
-const MEETING_CHECK_MILLISECONDS = 3000;
-
-type RetryRefusalKey = Extract<RetryOutcome, { readonly kind: "refused" | "ended" }>["key"];
 
 const PastMeetingRow = (props: {
   readonly meeting: RecordedMeeting;
@@ -37,21 +38,18 @@ const PastMeetingRow = (props: {
   const { call } = useSession();
   const { timeZone, language } = useHousehold();
   const [retrying, setRetrying] = useState(false);
-  const [refusal, setRefusal] = useState<RetryRefusalKey>();
-  const [offerEnded, setOfferEnded] = useState(false);
-  const { rowKey, summaryId, offersRetry } = recordedMeetingShown(meeting);
+  const [refused, setRefused] = useState<RetryRefused>();
+  const { statusLineKey, summaryId, offersRetry } = pastMeetingRowShown(meeting, refused);
   const startedAt = meetingStart(meeting, timeZone, language);
-  const row = { title: startedAt, status: { text: t(rowKey) } };
+  const row = { title: startedAt, ...(statusLineKey && { status: { text: t(statusLineKey) } }) };
 
   const followRetryOutcome = (outcome: RetryOutcome) => {
     switch (outcome.kind) {
       case "retried":
         return props.onRetried(outcome.meeting);
       case "refused":
-        return setRefusal(outcome.key);
       case "ended":
-        setRefusal(outcome.key);
-        return setOfferEnded(true);
+        return setRefused(outcome);
       case "reload":
         return props.onMovedOn();
     }
@@ -59,7 +57,7 @@ const PastMeetingRow = (props: {
 
   const tryAgain = async () => {
     setRetrying(true);
-    setRefusal(undefined);
+    setRefused(undefined);
     try {
       const outcome = retryOutcome(await call((api, token) => api.retryProcessing(token, meeting.id)));
       if (outcome) followRetryOutcome(outcome);
@@ -71,10 +69,10 @@ const PastMeetingRow = (props: {
   return (
     <>
       {summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />}
-      {offersRetry && !offerEnded && (
+      {offersRetry && (
         <Button variant="secondary" label={t("common.retry")} context={startedAt} disabled={retrying} onPress={tryAgain} />
       )}
-      {refusal && <Notice tone="error" message={t(refusal)} />}
+      {refused && <Notice tone="error" message={t(refused.key)} />}
     </>
   );
 };
@@ -86,42 +84,53 @@ export const PastMeetingsScreen = () => {
   const { loaded, load, setLoaded, stillShowing } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
 
-  const [checksMade, setChecksMade] = useState(0);
-  const checkNext = loaded.kind === "loaded" ? meetingToCheck(loaded.meetings, checksMade) : undefined;
+  const [checks, setChecks] = useState(NO_CHECKS_YET);
+  const checkNext = loaded.kind === "loaded" ? meetingToCheck(loaded.meetings, checks) : undefined;
+
+  const updateShown = useCallback(
+    (update: (shown: PastMeetingsShown) => PastMeetingsShown) =>
+      setLoaded((current) => (current.kind === "loaded" ? update(current) : current)),
+    [setLoaded],
+  );
+
+  useFocusEffect(useCallback(() => setChecks(checksStartedAgain), []));
 
   useFocusEffect(
     useCallback(() => {
       if (!checkNext) return;
       let stillWanted = true;
       const waiting = setTimeout(async () => {
-        const answer = await call((api, token) => api.getMeeting(token, checkNext));
+        const answer = await call((api, token) => api.getMeeting(token, checkNext.id));
         if (!stillWanted) return;
-        setLoaded((current) => (current.kind === "loaded" ? pastMeetingsAfterCheck(current, answer) : current));
-        setChecksMade(checksMade + 1);
-      }, MEETING_CHECK_MILLISECONDS);
+        updateShown((shown) => pastMeetingsAfterCheck(shown, checkNext.id, answer));
+        setChecks(checksAfter(checks, checkNext, answer));
+      }, checkWaitMs(checks));
       return () => {
         stillWanted = false;
         clearTimeout(waiting);
       };
-    }, [call, checkNext, checksMade, setLoaded]),
+    }, [call, checkNext, checks, updateShown]),
   );
 
-  const showEarlier = async (shown: PastMeetingsShown) => {
-    const before = shown.nextBefore;
-    if (before === null) return;
+  const showRetried = (retried: RecordedMeeting) => {
+    updateShown((shown) => pastMeetingsWithUpdated(shown, retried));
+    setChecks(checksStartedAgain);
+  };
+
+  const showEarlier = async (before: string) => {
     const current = stillShowing();
     setLoadingEarlier(true);
     try {
       const answer = await call((api, token) => api.listPastMeetings(token, before));
       if (!current()) return;
-      const after = pastMeetingsWithEarlier(shown, answer);
-      if (after) setLoaded(after);
+      updateShown((shown) => pastMeetingsWithEarlier(shown, before, answer));
     } finally {
       setLoadingEarlier(false);
     }
   };
 
   if (loaded.kind === "loading") return <Screen />;
+  const earlierThan = loaded.kind === "loaded" ? loaded.nextBefore : null;
 
   return (
     <Screen>
@@ -135,19 +144,17 @@ export const PastMeetingsScreen = () => {
             <PastMeetingRow
               key={meeting.id}
               meeting={meeting}
-              onRetried={(retried) =>
-                setLoaded((current) => (current.kind === "loaded" ? pastMeetingsWithUpdated(current, retried) : current))
-              }
+              onRetried={showRetried}
               onMovedOn={load}
             />
           ))}
           {loaded.earlierUnreachable && <Notice tone="error" message={t("common.unreachable")} />}
-          {loaded.nextBefore !== null && (
+          {earlierThan !== null && (
             <Button
               variant="secondary"
               label={t("meetings.showEarlier")}
               disabled={loadingEarlier}
-              onPress={() => showEarlier(loaded)}
+              onPress={() => showEarlier(earlierThan)}
             />
           )}
         </>
