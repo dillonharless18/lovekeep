@@ -1,10 +1,12 @@
 import { createContext, useCallback, useRef, type RefObject } from "react";
-import type {
-  KeyboardEvent,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollViewInstance,
-  TextInputInstance,
+import {
+  Keyboard,
+  type KeyboardEvent,
+  type KeyboardMetrics,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from "react-native";
 import { scrollThatClearsKeyboard } from "./core";
 
@@ -18,29 +20,36 @@ export const useKeyboardClearance = (scroll: RefObject<ScrollViewInstance | null
   const scrolledTo = useRef(0);
   const focusedField = useRef<Field>(undefined);
 
-  const onFieldFocus = useCallback((field: Field, focused: boolean) => {
-    if (focused) focusedField.current = field;
-    else if (focusedField.current === field) focusedField.current = undefined;
-  }, []);
+  const clearKeyboard = useCallback(
+    (keyboard: KeyboardMetrics) =>
+      focusedField.current?.current?.measureInWindow((_x, y, _width, height) => {
+        const clear = scrollThatClearsKeyboard({ fieldBottom: y + height, keyboard, scrolledTo: scrolledTo.current });
+        if (clear !== undefined) scroll.current?.scrollTo({ y: clear, animated: true });
+      }),
+    [scroll],
+  );
 
-  const clearKeyboard = ({ endCoordinates }: KeyboardEvent) =>
-    focusedField.current?.current?.measureInWindow((_x, y, _width, height) => {
-      const clear = scrollThatClearsKeyboard({
-        fieldBottom: y + height,
-        keyboard: endCoordinates,
-        scrolledTo: scrolledTo.current,
-      });
-      if (clear !== undefined) scroll.current?.scrollTo({ y: clear, animated: true });
-    });
+  const onFieldFocusChange = useCallback(
+    (field: Field, focused: boolean) => {
+      if (!focused) {
+        if (focusedField.current === field) focusedField.current = undefined;
+        return;
+      }
+      focusedField.current = field;
+      const keyboardAlreadyUp = Keyboard.metrics();
+      if (keyboardAlreadyUp) clearKeyboard(keyboardAlreadyUp);
+    },
+    [clearKeyboard],
+  );
 
   return {
-    onFieldFocus,
+    onFieldFocusChange,
     scrollProps: {
       scrollEventThrottle: SCROLL_EVENT_THROTTLE_MS,
       onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
         scrolledTo.current = nativeEvent.contentOffset.y;
       },
-      onKeyboardDidShow: clearKeyboard,
+      onKeyboardDidShow: ({ endCoordinates }: KeyboardEvent) => clearKeyboard(endCoordinates),
     },
   };
 };

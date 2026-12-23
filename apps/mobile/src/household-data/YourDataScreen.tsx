@@ -13,14 +13,16 @@ export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<YourDataAction>();
+  const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
 
   const run = async <Problem extends string>(
+    action: YourDataAction,
     call: () => Promise<Result<void, Problem>>,
     failureOf: (problem: Problem) => YourDataFailure,
   ) => {
-    setBusy(true);
+    setRunning(action);
     setFailed(undefined);
     try {
       const result = await call();
@@ -29,7 +31,7 @@ export const YourDataScreen = () => {
         setFailed({ action: failure.action, offer: failureOffer(failure) });
       }
     } finally {
-      setBusy(false);
+      setRunning(undefined);
     }
   };
 
@@ -42,7 +44,7 @@ export const YourDataScreen = () => {
     ) : null;
 
   return (
-    <Screen>
+    <Screen wayBackDisabled={running === "delete"}>
       <Heading>{t("yourData.title")}</Heading>
 
       <Card>
@@ -51,7 +53,7 @@ export const YourDataScreen = () => {
         <Button
           label={t("yourData.export")}
           disabled={busy}
-          onPress={() => run(exportHousehold, (problem) => ({ action: "export", problem }))}
+          onPress={() => run("export", exportHousehold, (problem) => ({ action: "export", problem }))}
         />
         {problemWith("export")}
       </Card>
@@ -76,7 +78,7 @@ export const YourDataScreen = () => {
             variant="destructive"
             label={t("yourData.confirmDelete")}
             disabled={busy}
-            onPress={() => run(deleteHousehold, (problem) => ({ action: "delete", problem }))}
+            onPress={() => run("delete", deleteHousehold, (problem) => ({ action: "delete", problem }))}
           />
           <Button
             variant="secondary"
@@ -97,7 +99,7 @@ export const YourDataScreen = () => {
         <Button
           label={t("yourData.signOut")}
           disabled={busy}
-          onPress={() => run(signOut, (problem) => ({ action: "sign-out", problem }))}
+          onPress={() => run("sign-out", signOut, (problem) => ({ action: "sign-out", problem }))}
         />
         {problemWith("sign-out")}
       </Card>

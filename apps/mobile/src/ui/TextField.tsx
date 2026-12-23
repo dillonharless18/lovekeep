@@ -18,15 +18,15 @@ export const TextField = (
   const { colours } = theme;
   const { label, error, ...input } = props;
   const field = useRef<TextInputInstance>(null);
-  const onFieldFocus = useContext(FieldFocusContext);
+  const onFieldFocusChange = useContext(FieldFocusContext);
   return (
     <View style={{ gap: spacing.xs }}>
       <Text style={[typeScale.label, { color: colours.ink }]}>{label}</Text>
       <TextInput
         {...input}
         ref={field}
-        onFocus={() => onFieldFocus(field, true)}
-        onBlur={() => onFieldFocus(field, false)}
+        onFocus={() => onFieldFocusChange(field, true)}
+        onBlur={() => onFieldFocusChange(field, false)}
         accessibilityLabel={label}
         placeholderTextColor={colours.muted}
         style={[

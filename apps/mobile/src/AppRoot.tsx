@@ -2,7 +2,7 @@ import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import type { ReactElement } from "react";
 import { DepsProvider, type Deps } from "./deps";
-import { showsBack } from "./navigation/core";
+import { showsBack, wayBackFrom } from "./navigation/core";
 import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { Screen } from "./ui/Surfaces";
@@ -22,7 +22,14 @@ const withWayBack = (screen: {
   readonly children: ReactElement;
 }) => {
   const { navigation } = screen;
-  const goBack = () => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"));
+  const goBack = () => {
+    switch (wayBackFrom({ canGoBack: navigation.canGoBack() }).kind) {
+      case "back":
+        return navigation.goBack();
+      case "home":
+        return router.replace("/");
+    }
+  };
   return <WayBackProvider goBack={showsBack(screen.route.name) ? goBack : undefined}>{screen.children}</WayBackProvider>;
 };
 

@@ -324,7 +324,7 @@ export const MeetingScheduleScreen = () => {
   const moveOne = (meeting: UpcomingMeeting, date: string, time: string) =>
     changeWhenValid(moveFrom(date, time), (move) => changeOccurrence(meeting, move));
 
-  if (loaded.kind === "loading") return null;
+  if (loaded.kind === "loading") return <Screen />;
 
   return (
     <Screen>

@@ -13,7 +13,7 @@ export const AgendaScreen = () => {
   const { language } = useHousehold();
   const { loaded, load } = useAgenda();
 
-  if (loaded.kind === "loading") return null;
+  if (loaded.kind === "loading") return <Screen />;
 
   if (loaded.kind === "unreachable") {
     return (

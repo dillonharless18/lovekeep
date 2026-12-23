@@ -1,7 +1,8 @@
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
-import { Keyboard, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./colourRoles";
+import { OutsideFields } from "./OutsideFields";
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 import { FieldFocusContext, useKeyboardClearance } from "./useKeyboardClearance";
@@ -10,19 +11,21 @@ import { WayBack } from "./WayBack";
 export const Screen = ({
   children,
   footer,
+  wayBackDisabled = false,
   ref,
 }: {
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
   readonly footer?: ReactNode;
+  readonly wayBackDisabled?: boolean;
   readonly ref?: Ref<ScrollViewInstance>;
 }) => {
   const { colours } = useTheme();
   const scroll = useRef<ScrollViewInstance>(null);
   useImperativeHandle<ScrollViewInstance | null, ScrollViewInstance | null>(ref, () => scroll.current);
-  const { onFieldFocus, scrollProps } = useKeyboardClearance(scroll);
+  const { onFieldFocusChange, scrollProps } = useKeyboardClearance(scroll);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.ground }}>
-      <WayBack />
+      <WayBack disabled={wayBackDisabled} />
       <ScrollView
         ref={scroll}
         contentContainerStyle={{ flexGrow: 1 }}
@@ -31,15 +34,9 @@ export const Screen = ({
         automaticallyAdjustKeyboardInsets
         {...scrollProps}
       >
-        <Pressable
-          accessible={false}
-          focusable={false}
-          android_disableSound
-          onPress={Keyboard.dismiss}
-          style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}
-        >
-          <FieldFocusContext value={onFieldFocus}>{children}</FieldFocusContext>
-        </Pressable>
+        <OutsideFields style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}>
+          <FieldFocusContext value={onFieldFocusChange}>{children}</FieldFocusContext>
+        </OutsideFields>
       </ScrollView>
       {footer && <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxl }}>{footer}</View>}
     </SafeAreaView>

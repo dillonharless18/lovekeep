@@ -9,6 +9,8 @@ import { Screen } from "./Surfaces";
 import { Switch } from "./Switch";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
+import { spacing } from "./tokens";
+import { WayBackProvider } from "./WayBack";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -43,7 +45,7 @@ describe("the keyboard", () => {
     expect(closeKeyboard).toHaveBeenCalled();
   });
 
-  it("closes when the screen is scrolled", async () => {
+  it("is set to close on a drag, through the scroll view's keyboardDismissMode", async () => {
     await render(
       <Screen>
         <Text>Important dates</Text>
@@ -51,6 +53,21 @@ describe("the keyboard", () => {
     );
 
     expect(scrollViewAround("Important dates").props.keyboardDismissMode).toBe("on-drag");
+  });
+
+  it("closes on a tap beside the Back button", async () => {
+    const closeKeyboard = spyOnClosingTheKeyboard();
+    await render(
+      <WayBackProvider goBack={() => {}}>
+        <Screen>
+          <TextField label="Day" keyboardType="number-pad" />
+        </Screen>
+      </WayBackProvider>,
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }).parent!);
+
+    expect(closeKeyboard).toHaveBeenCalled();
   });
 
   it.each([
@@ -79,33 +96,52 @@ describe("the keyboard", () => {
 });
 
 describe("a focused field flush against the keyboard", () => {
-  const keyboardAppears = { endCoordinates: { screenX: 0, screenY: 500, width: 400, height: 300 } };
+  const KEYBOARD_TOP = 500;
+  const SCROLLED_TO = 120;
+  const GAP = spacing.lg;
+  const keyboardFrame = { screenX: 0, screenY: KEYBOARD_TOP, width: 400, height: 300 };
+  const scrolled = { nativeEvent: { contentOffset: { x: 0, y: SCROLLED_TO } } };
 
   // Mocks, since the test renderer lays nothing out: it can neither measure a field nor scroll.
-  const layFieldsOutEndingAt = (bottom: number) =>
+  const layFieldsOutFlush = () =>
     jest
       .spyOn(TextInput.prototype, "measureInWindow")
-      .mockImplementation((report) => (report as MeasureInWindowOnSuccessCallback)(0, bottom - 44, 300, 44));
+      .mockImplementation((report) => (report as MeasureInWindowOnSuccessCallback)(0, KEYBOARD_TOP - 44, 300, 44));
   const spyOnScrolling = () => jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
 
-  it("is scrolled up from where the screen was scrolled to, leaving a gap", async () => {
-    layFieldsOutEndingAt(500);
-    const scrollTo = spyOnScrolling();
-    await render(
+  const renderDayField = () =>
+    render(
       <Screen>
         <TextField label="Day" keyboardType="number-pad" />
       </Screen>,
     );
 
-    await fireEvent(screen.getByLabelText("Day"), "focus");
-    await fireEvent(scrollViewAround("Day"), "scroll", { nativeEvent: { contentOffset: { x: 0, y: 120 } } });
-    await fireEvent(scrollViewAround("Day"), "keyboardDidShow", keyboardAppears);
+  it("is scrolled up from where the screen was scrolled to, leaving a gap", async () => {
+    layFieldsOutFlush();
+    const scrollTo = spyOnScrolling();
+    await renderDayField();
 
-    expect(scrollTo).toHaveBeenCalledWith({ y: 136, animated: true });
+    await fireEvent(screen.getByLabelText("Day"), "focus");
+    await fireEvent(scrollViewAround("Day"), "scroll", scrolled);
+    await fireEvent(scrollViewAround("Day"), "keyboardDidShow", { endCoordinates: keyboardFrame });
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: SCROLLED_TO + GAP, animated: true });
+  });
+
+  it("is scrolled clear on focus when the keyboard is already up for another field", async () => {
+    layFieldsOutFlush();
+    const scrollTo = spyOnScrolling();
+    jest.spyOn(Keyboard, "metrics").mockReturnValue(keyboardFrame);
+    await renderDayField();
+
+    await fireEvent(scrollViewAround("Day"), "scroll", scrolled);
+    await fireEvent(screen.getByLabelText("Day"), "focus");
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: SCROLLED_TO + GAP, animated: true });
   });
 
   it("leaves a screen alone when the field isn't on it or has lost focus", async () => {
-    layFieldsOutEndingAt(500);
+    layFieldsOutFlush();
     const scrollTo = spyOnScrolling();
     await render(
       <>
@@ -119,9 +155,9 @@ describe("a focused field flush against the keyboard", () => {
     );
 
     await fireEvent(screen.getByLabelText("Day"), "focus");
-    await fireEvent(scrollViewAround("Home, behind"), "keyboardDidShow", keyboardAppears);
+    await fireEvent(scrollViewAround("Home, behind"), "keyboardDidShow", { endCoordinates: keyboardFrame });
     await fireEvent(screen.getByLabelText("Day"), "blur");
-    await fireEvent(scrollViewAround("Day"), "keyboardDidShow", keyboardAppears);
+    await fireEvent(scrollViewAround("Day"), "keyboardDidShow", { endCoordinates: keyboardFrame });
 
     expect(scrollTo).not.toHaveBeenCalled();
   });
