@@ -12,7 +12,7 @@ import {
 } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DestructiveQuestion } from "../questions/DestructiveQuestion";
+import { ListQuestion } from "../lists/ListQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
@@ -158,24 +158,18 @@ const DateRow = (props: {
   readonly onEdit: () => void;
 }) => {
   const { importantDate } = props.dated;
-  const { today, busy, problem, problemAbout, clearProblem, remove } = props.state;
+  const { today, busy, question, remove } = props.state;
   const { t } = useTranslation();
-  const [askingToDelete, setAskingToDelete] = useState(false);
   const context = t("importantDates.actionContext", { title: importantDate.title });
   const status = statusOf(props.dated, today, t);
 
-  if (askingToDelete) {
+  if (question.about === importantDate.id) {
     return (
-      <DestructiveQuestion
+      <ListQuestion
         asks="delete-important-date"
-        shape="tile"
         text={t("importantDates.removeQuestion", { title: importantDate.title })}
-        problem={problem && problemAbout === importantDate.id && <ProblemNotice problem={problem} />}
-        busy={busy}
-        onKeep={() => {
-          clearProblem();
-          setAskingToDelete(false);
-        }}
+        problem={question.problem && <ProblemNotice problem={question.problem} />}
+        list={props.state}
         onConfirm={() => remove(importantDate.id)}
       />
     );
@@ -194,7 +188,7 @@ const DateRow = (props: {
           busy={busy}
           actions={[
             { label: t("importantDates.edit"), onPress: props.onEdit },
-            { label: t("importantDates.remove"), onPress: () => setAskingToDelete(true) },
+            { label: t("importantDates.remove"), onPress: () => question.ask(importantDate.id) },
           ]}
         />
       }
@@ -284,7 +278,7 @@ export const ImportantDatesScreen = () => {
         onSaved={() => setEditingId(undefined)}
         onCancel={() => editOrAdd(undefined)}
       />
-      {state.problem && !state.problemAbout && <ProblemNotice problem={state.problem} />}
+      {state.problem && <ProblemNotice problem={state.problem} />}
       {state.loadFailed && <UnreachableNotice onRetry={state.load} />}
       <DateList state={state} language={language} onEdit={editOrAdd} />
     </Screen>

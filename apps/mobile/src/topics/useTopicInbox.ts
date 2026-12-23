@@ -2,7 +2,7 @@ import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
 import { useCallback } from "react";
 import { useDeps } from "../deps";
 import { withAdded, withRemoved, withReplaced } from "../lists/core";
-import { useListResource } from "../lists/useListResource";
+import { useListResource, type ListQuestionState } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
@@ -19,10 +19,9 @@ export type TopicInboxState = {
   readonly topics: readonly TopicView[] | undefined;
   readonly loadFailed: boolean;
   readonly problem: TopicProblem | undefined;
-  readonly problemAbout: string | undefined;
+  readonly question: ListQuestionState<TopicId, TopicProblem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
-  readonly clearProblem: () => void;
   readonly add: (text: string, isPrivate: boolean) => Promise<boolean>;
   readonly edit: (topic: TopicView, text: string, isPrivate: boolean) => Promise<boolean>;
   readonly remove: (id: TopicId) => Promise<boolean>;
@@ -94,10 +93,9 @@ export const useTopicInbox = (): TopicInboxState => {
     topics,
     loadFailed: inbox.loadFailed,
     problem: inbox.problem,
-    problemAbout: inbox.problemAbout,
+    question: inbox.question,
     busy: inbox.busy,
     load: inbox.load,
-    clearProblem: inbox.clearProblem,
     add,
     edit,
     remove,

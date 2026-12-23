@@ -1,7 +1,7 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DestructiveQuestion } from "../questions/DestructiveQuestion";
+import { ListQuestion } from "../lists/ListQuestion";
 import { Button } from "../ui/Button";
 import { ListRow, Row, RowActions, Stack } from "../ui/Rows";
 import { Card, Chip, Notice } from "../ui/Surfaces";
@@ -108,24 +108,19 @@ const TopicRow = (props: {
   readonly inbox: TopicInboxState;
 }) => {
   const { topic, inbox } = props;
+  const { question } = inbox;
   const { t } = useTranslation();
-  const [open, setOpen] = useState<"editor" | "removal">();
-  const close = () => setOpen(undefined);
+  const [editing, setEditing] = useState(false);
   const context = t("topics.actionContext", { topic: topic.text });
 
-  if (open === "editor") return <TopicEditor topic={topic} you={props.you} inbox={inbox} onDone={close} />;
-  if (open === "removal") {
+  if (editing) return <TopicEditor topic={topic} you={props.you} inbox={inbox} onDone={() => setEditing(false)} />;
+  if (question.about === topic.id) {
     return (
-      <DestructiveQuestion
+      <ListQuestion
         asks="remove-topic"
-        shape="tile"
         text={t("topics.removeQuestion", { topic: topic.text })}
-        problem={inbox.problem && inbox.problemAbout === topic.id && <ProblemNotice problem={inbox.problem} />}
-        busy={inbox.busy}
-        onKeep={() => {
-          inbox.clearProblem();
-          close();
-        }}
+        problem={question.problem && <ProblemNotice problem={question.problem} />}
+        list={inbox}
         onConfirm={() => inbox.remove(topic.id)}
       />
     );
@@ -144,8 +139,8 @@ const TopicRow = (props: {
           actions={[
             !props.first && { label: t("topics.moveUp"), onPress: () => inbox.move(topic.id, "up") },
             !props.last && { label: t("topics.moveDown"), onPress: () => inbox.move(topic.id, "down") },
-            { label: t("topics.edit"), onPress: () => setOpen("editor") },
-            { label: t("topics.remove"), onPress: () => setOpen("removal") },
+            { label: t("topics.edit"), onPress: () => setEditing(true) },
+            { label: t("topics.remove"), onPress: () => question.ask(topic.id) },
           ]}
         />
       }
@@ -161,7 +156,7 @@ export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
     <Stack>
       <Heading level="heading">{t("topics.title")}</Heading>
       <QuickAdd inbox={inbox} />
-      {inbox.problem && !inbox.problemAbout && <ProblemNotice problem={inbox.problem} />}
+      {inbox.problem && <ProblemNotice problem={inbox.problem} />}
       {inbox.loadFailed && <UnreachableNotice onRetry={inbox.load} />}
       {inbox.topics?.length === 0 && (
         <Text variant="small" tone="muted">

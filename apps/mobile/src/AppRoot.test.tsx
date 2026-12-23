@@ -2495,6 +2495,51 @@ describe("the Topic Inbox", () => {
     expect(question.queryByRole("alert")).toBeNull();
   });
 
+  it("asks about one Topic at a time, and ignores a double tap on the second question too", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
+    await renderApp({ api, sessionStore });
+    await askToRemove("Plan a weekend away");
+    aSecondPasses();
+
+    const question = await askToRemove("Daycare costs");
+    expect(screen.getAllByTestId("remove-topic")).toHaveLength(1);
+    expect(question.getByText(/^Remove “Daycare costs”/)).toBeOnTheScreen();
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+
+    expect(await topicsKept(api, sessionToken)).toHaveLength(2);
+  });
+
+  it("leaves a failed add at the top when a Topic is kept", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    await screen.findByText("Daycare costs");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText("Type something to talk about first.");
+
+    const question = await askToRemove("Daycare costs");
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.getByText("Type something to talk about first.")).toBeOnTheScreen();
+  });
+
+  it("says a removal failed beside its question even when a Topic was added from the keyboard meanwhile", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    const question = await askToRemove("Daycare costs");
+    aSecondPasses();
+    const release = api.holdReplies("removeTopic");
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Swim lessons");
+    await fireEvent(screen.getByLabelText("New topic"), "submitEditing");
+    await screen.findByText("Swim lessons");
+    api.setUnreachable(new Set(["removeTopic"]));
+    release();
+
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
   it("reorders Topics a place at a time", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics(
       "Plan a weekend away",
@@ -3164,6 +3209,34 @@ describe("ImportantDates", () => {
     await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+  });
+
+  it("asks about one date at a time, and ignores a double tap on the second question too", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Dad", month: 4, day: 3, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await askToDelete("Mom");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Dad”" }));
+    const question = within(screen.getByTestId("delete-important-date"));
+    expect(question.getByText(/^Delete “Dad”/)).toBeOnTheScreen();
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom", "Dad"]);
+  });
+
+  it("leaves a failed add at the top when a date is kept", async () => {
+    const { api, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+    await screen.findByText("Give the date a name first.");
+
+    const question = await askToDelete("Mom");
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.getByText("Give the date a name first.")).toBeOnTheScreen();
   });
 
   it("lists the soonest first, and marks a one-off date that has passed", async () => {
