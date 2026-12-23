@@ -20,5 +20,5 @@ export const useLoadedOnFocus = <Answer, Shown>(
     }, [load]),
   );
 
-  return { shown, load, setShown };
+  return { shown, load };
 };
