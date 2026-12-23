@@ -5,9 +5,12 @@ import {
   retryOutcome,
   isLeftToTheSession,
   meetingDay,
+  meetingStart,
+  meetingToCheck,
   isRecorded,
   recordedMeetingShown,
   ownerShown,
+  pastMeetingsAfterCheck,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
   readingAfterLoading,
@@ -125,6 +128,13 @@ describe("meetingDay", () => {
   });
 });
 
+describe("meetingStart", () => {
+  it("names the day and the time the Meeting started in the Household's time zone", () => {
+    expect(meetingStart(meeting, "America/New_York", "en")).toBe("Sunday, November 29, 2026 at 7:30 PM");
+    expect(meetingStart(meeting, "Europe/London", "en")).toBe("Monday, November 30, 2026 at 12:30 AM");
+  });
+});
+
 
 describe("readingAfterLoading", () => {
   it("shows what Kin gave", () => {
@@ -190,6 +200,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
         reasonKey: `meetings.failures.${reason}`,
+        rowKey: `meetings.failures.${reason}`,
         offersRetry: true,
       });
     },
@@ -200,19 +211,28 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
         reasonKey: `meetings.failures.${reason}`,
+        rowKey: `meetings.failures.${reason}`,
         offersRetry: false,
       });
     },
   );
 
-  it("offers to try again a failed Meeting Kin gave no reason for", () => {
-    expect(recordedMeetingShown(failedAs(null))).toMatchObject({ reasonKey: undefined, offersRetry: true });
+  it("says only that it failed, and offers to try again, when Kin gave no reason", () => {
+    expect(recordedMeetingShown(failedAs(null))).toMatchObject({
+      reasonKey: undefined,
+      rowKey: "meetings.recorded.failed.label",
+      offersRetry: true,
+    });
   });
 
   it.each(recordedStatuses.filter((status) => status !== "failed"))(
-    "gives no reason and offers no retry for a Meeting %s",
+    "gives its status, no reason and no retry for a Meeting %s",
     (status) => {
-      expect(recordedMeetingShown({ ...meeting, status })).toMatchObject({ reasonKey: undefined, offersRetry: false });
+      expect(recordedMeetingShown({ ...meeting, status })).toMatchObject({
+        reasonKey: undefined,
+        rowKey: `meetings.recorded.${status}.label`,
+        offersRetry: false,
+      });
     },
   );
 });
@@ -272,5 +292,36 @@ describe("pastMeetingsWithUpdated", () => {
     const retried: RecordedMeeting = { ...failed, status: "uploaded", failureReason: null };
 
     expect(pastMeetingsWithUpdated(shown, retried)).toEqual({ ...shown, meetings: [other, retried] });
+  });
+});
+
+describe("following the Meetings Kin is working on", () => {
+  const uploaded: RecordedMeeting = { ...meeting, status: "uploaded" };
+  const processing: RecordedMeeting = {
+    ...meeting,
+    id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+    status: "processing",
+  };
+  const failed: RecordedMeeting = { ...uploaded, status: "failed", failureReason: "analysis-failed" };
+  const shown = { kind: "loaded", meetings: [uploaded, processing], nextBefore: null, earlierUnreachable: false } as const;
+
+  it("checks them in turn, one at a time, passing over those that are done", () => {
+    const summarized: RecordedMeeting = { ...meeting, id: MeetingId.parse("9c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f") };
+    const checked = [0, 1, 2].map((checksMade) => meetingToCheck([summarized, uploaded, processing], checksMade));
+
+    expect(checked).toEqual([uploaded.id, processing.id, uploaded.id]);
+  });
+
+  it("checks nothing once every Meeting is summarized or failed", () => {
+    expect(meetingToCheck([meeting, failed], 3)).toBeUndefined();
+    expect(meetingToCheck([], 0)).toBeUndefined();
+  });
+
+  it("shows the Meeting as Kin now answers it", () => {
+    expect(pastMeetingsAfterCheck(shown, { ok: true, value: failed })).toEqual({ ...shown, meetings: [failed, processing] });
+  });
+
+  it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown when a check ends as %s", (error) => {
+    expect(pastMeetingsAfterCheck(shown, { ok: false, error })).toEqual(shown);
   });
 });

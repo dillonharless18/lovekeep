@@ -1,4 +1,5 @@
 import {
+  formatDateTime,
   formatDayOf,
   formatWeekdayAndDay,
   keepsAudioAfter,
@@ -20,7 +21,7 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { withReplaced } from "../lists/core";
-import { isUploadedOrLater } from "../recording/core";
+import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
@@ -72,11 +73,14 @@ export const isRecorded = (meeting: MeetingView): meeting is RecordedMeeting => 
 
 export const isSummarized = (status: MeetingStatus) => status === "summarized";
 
+type FailureReasonKey = `meetings.failures.${ProcessingFailureReason}`;
+
 export type RecordedMeetingShown = {
   readonly key: `meetings.recorded.${RecordedStatus}`;
+  readonly rowKey: `meetings.recorded.${RecordedStatus}.label` | FailureReasonKey;
   readonly flagged: boolean;
   readonly summaryId: MeetingId | undefined;
-  readonly reasonKey: `meetings.failures.${ProcessingFailureReason}` | undefined;
+  readonly reasonKey: FailureReasonKey | undefined;
   readonly offersRetry: boolean;
 };
 
@@ -86,11 +90,14 @@ const mayRetryAfter = (reason: ProcessingFailureReason | null) =>
 export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => {
   const failed = meeting.status === "failed";
   const reason = failed ? meeting.failureReason : null;
+  const key = `meetings.recorded.${meeting.status}` as const;
+  const reasonKey = reason === null ? undefined : (`meetings.failures.${reason}` as const);
   return {
-    key: `meetings.recorded.${meeting.status}`,
+    key,
+    rowKey: reasonKey ?? `${key}.label`,
     flagged: failed,
     summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
-    reasonKey: reason === null ? undefined : `meetings.failures.${reason}`,
+    reasonKey,
     offersRetry: failed && mayRetryAfter(reason),
   };
 };
@@ -102,6 +109,9 @@ export const transcriptOf = (meetingId: MeetingId) =>
 
 export const meetingDay = (meeting: Pick<MeetingView, "startedAt">, timeZone: TimeZone, language: Language) =>
   formatDayOf(new Date(meeting.startedAt), timeZone, language);
+
+export const meetingStart = (meeting: Pick<MeetingView, "startedAt">, timeZone: TimeZone, language: Language) =>
+  formatDateTime(new Date(meeting.startedAt), { language, timeZone });
 
 export type ReadingScreen<T> =
   | { readonly kind: "unreachable" }
@@ -163,3 +173,15 @@ export const pastMeetingsWithUpdated = (shown: PastMeetingsShown, updated: Recor
   ...shown,
   meetings: withReplaced(shown.meetings, updated),
 });
+
+const isKinWorkingOn = ({ status }: RecordedMeeting) => status === "uploaded" || status === "processing";
+
+export const meetingToCheck = (meetings: readonly RecordedMeeting[], checksMade: number): MeetingId | undefined => {
+  const waiting = meetings.filter(isKinWorkingOn);
+  return waiting.length === 0 ? undefined : waiting[checksMade % waiting.length]?.id;
+};
+
+export const pastMeetingsAfterCheck = (
+  shown: PastMeetingsShown,
+  result: Result<MeetingView, GetMeetingError>,
+): PastMeetingsShown => (result.ok && isRecorded(result.value) ? pastMeetingsWithUpdated(shown, result.value) : shown);

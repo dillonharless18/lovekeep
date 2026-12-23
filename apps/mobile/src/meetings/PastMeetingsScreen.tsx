@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
@@ -9,9 +9,11 @@ import { Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
-  meetingDay,
+  meetingStart,
+  meetingToCheck,
   recordedMeetingShown,
   summaryOf,
+  pastMeetingsAfterCheck,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
   pastMeetingsWithUpdated,
@@ -20,6 +22,8 @@ import {
   type RecordedMeeting,
   type RetryOutcome,
 } from "./core";
+
+const MEETING_CHECK_MILLISECONDS = 3000;
 
 type RetryRefusalKey = Extract<RetryOutcome, { readonly kind: "refused" | "ended" }>["key"];
 
@@ -35,13 +39,9 @@ const PastMeetingRow = (props: {
   const [retrying, setRetrying] = useState(false);
   const [refusal, setRefusal] = useState<RetryRefusalKey>();
   const [offerEnded, setOfferEnded] = useState(false);
-  const { key, flagged, summaryId, reasonKey, offersRetry } = recordedMeetingShown(meeting);
-  const day = meetingDay(meeting, timeZone, language);
-  const row = {
-    title: day,
-    status: { text: t(`${key}.label`), flagged },
-    ...(reasonKey ? { detail: t(reasonKey) } : {}),
-  };
+  const { rowKey, summaryId, offersRetry } = recordedMeetingShown(meeting);
+  const startedAt = meetingStart(meeting, timeZone, language);
+  const row = { title: startedAt, status: { text: t(rowKey) } };
 
   const followRetryOutcome = (outcome: RetryOutcome) => {
     switch (outcome.kind) {
@@ -72,7 +72,7 @@ const PastMeetingRow = (props: {
     <>
       {summaryId ? <ListRow {...row} onPress={() => router.push(summaryOf(summaryId))} /> : <ListRow {...row} />}
       {offersRetry && !offerEnded && (
-        <Button variant="secondary" label={t("common.retry")} context={day} disabled={retrying} onPress={tryAgain} />
+        <Button variant="secondary" label={t("common.retry")} context={startedAt} disabled={retrying} onPress={tryAgain} />
       )}
       {refusal && <Notice tone="error" message={t(refusal)} />}
     </>
@@ -85,6 +85,26 @@ export const PastMeetingsScreen = () => {
   const fetchPastMeetings = useCallback(() => call((api, token) => api.listPastMeetings(token)), [call]);
   const { loaded, load, setLoaded, stillShowing } = useLoadedScreen(fetchPastMeetings, pastMeetingsAfterLoading);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+
+  const [checksMade, setChecksMade] = useState(0);
+  const checkNext = loaded.kind === "loaded" ? meetingToCheck(loaded.meetings, checksMade) : undefined;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!checkNext) return;
+      let stillWanted = true;
+      const waiting = setTimeout(async () => {
+        const answer = await call((api, token) => api.getMeeting(token, checkNext));
+        if (!stillWanted) return;
+        setLoaded((current) => (current.kind === "loaded" ? pastMeetingsAfterCheck(current, answer) : current));
+        setChecksMade(checksMade + 1);
+      }, MEETING_CHECK_MILLISECONDS);
+      return () => {
+        stillWanted = false;
+        clearTimeout(waiting);
+      };
+    }, [call, checkNext, checksMade, setLoaded]),
+  );
 
   const showEarlier = async (shown: PastMeetingsShown) => {
     const before = shown.nextBefore;
