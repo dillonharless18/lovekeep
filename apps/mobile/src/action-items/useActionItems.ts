@@ -1,7 +1,7 @@
 import { todayFor, type ActionItemId, type ActionItemList, type NewActionItem } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
-import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";
+import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced, type FailureAbout } from "../lists/core";
 import { useListResource } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
@@ -28,12 +28,11 @@ export const useActionItems = () => {
   if (state.status !== "ready") throw new Error(`ActionItems used while ${state.status}`);
   const { sessionToken, household } = state;
 
-  const [openChange, setOpenChange] = useState<ActionItemChange>();
-  const [lastCallWasTheChange, setLastCallWasTheChange] = useState(false);
+  const [changeKind, setChangeKind] = useState<ActionItemChange["kind"]>();
   const [justAdded, setJustAdded] = useState<NewActionItem>();
 
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
-  const { items, loadFailed, problem, busy, load, run, showProblem, clearProblem } = useListResource<
+  const { items, loadFailed, problem, question, busy, load, run, showProblem, clearProblem } = useListResource<
     ListedActionItem,
     ActionItemList,
     ActionItemProblem,
@@ -46,20 +45,19 @@ export const useActionItems = () => {
     afterCallFailed: afterActionItemCallFailed,
   });
 
-  const beginCall = ({ isTheChange }: { readonly isTheChange: boolean }) => {
-    setLastCallWasTheChange(isTheChange);
-    setJustAdded(undefined);
-  };
-
-  const saveWhenValid = async (form: ActionItemForm, save: (actionItem: NewActionItem) => Promise<boolean>) => {
+  const saveWhenValid = async (
+    form: ActionItemForm,
+    save: (actionItem: NewActionItem) => Promise<boolean>,
+    about?: FailureAbout<ActionItemId>,
+  ) => {
     const actionItem = actionItemFrom(form);
     if (actionItem.ok) return save(actionItem.value);
-    showProblem(actionItem.error);
+    showProblem(actionItem.error, about);
     return false;
   };
 
   const add = (form: ActionItemForm): Promise<boolean> => {
-    beginCall({ isTheChange: false });
+    setJustAdded(undefined);
     return saveWhenValid(form, async (actionItem) => {
       const saved = await run(
         () => api.addActionItem(sessionToken, actionItem),
@@ -71,27 +69,33 @@ export const useActionItems = () => {
   };
 
   const edit = async (id: ActionItemId, form: ActionItemForm): Promise<boolean> => {
-    beginCall({ isTheChange: true });
-    const saved = await saveWhenValid(form, (replacement) =>
-      run(
-        () => api.updateActionItem(sessionToken, id, replacement),
-        (edited, current) => withReplaced(current, asOpen(edited)),
-      ),
+    setJustAdded(undefined);
+    const about = { kind: "item", id } as const;
+    const saved = await saveWhenValid(
+      form,
+      (replacement) =>
+        run(
+          () => api.updateActionItem(sessionToken, id, replacement),
+          (edited, current) => withReplaced(current, asOpen(edited)),
+          about,
+        ),
+      about,
     );
-    if (saved) setOpenChange(undefined);
+    if (saved) question.keep();
     return saved;
   };
 
   const remove = async (id: ActionItemId): Promise<boolean> => {
-    beginCall({ isTheChange: true });
+    setJustAdded(undefined);
     return run(
       async () => goneCountsAsRemoved(await api.removeActionItem(sessionToken, id), "action-item-not-found"),
       (_, current) => withRemoved(current, id),
+      { kind: "item", id },
     );
   };
 
   const setDone = (actionItem: ListedActionItem, done: boolean): Promise<boolean> => {
-    beginCall({ isTheChange: false });
+    setJustAdded(undefined);
     return run(
       () =>
         done
@@ -101,14 +105,20 @@ export const useActionItems = () => {
     );
   };
 
-  const startChange = (next: ActionItemChange | undefined) => {
+  const startChange = ({ id, kind }: ActionItemChange) => {
     clearProblem();
     setJustAdded(undefined);
-    setOpenChange(next);
+    setChangeKind(kind);
+    question.ask(id);
   };
 
-  const change = changeShown(items, openChange);
-  const problemIsBesideChange = change !== undefined && lastCallWasTheChange;
+  const keep = () => {
+    clearProblem();
+    setJustAdded(undefined);
+    question.keep();
+  };
+
+  const openChange = question.about && changeKind ? { id: question.about, kind: changeKind } : undefined;
 
   return {
     items,
@@ -117,9 +127,9 @@ export const useActionItems = () => {
     added: actionItemAdded(justAdded, household),
     today: todayFor(household, clock.now()),
     loadFailed,
-    problem: problemIsBesideChange ? undefined : problem,
-    changeProblem: problemIsBesideChange ? problem : undefined,
-    change,
+    problem,
+    change: changeShown(items, openChange),
+    question: { problem: question.problem, keep },
     startChange,
     busy,
     load,
