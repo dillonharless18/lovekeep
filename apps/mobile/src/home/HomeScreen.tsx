@@ -7,7 +7,8 @@ import { ProblemNotice } from "../action-items/ActionItemLine";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
-import { TopicInbox } from "../topics/TopicInbox";
+import { AddTopic, TopicInbox } from "../topics/TopicInbox";
+import { useTopicInbox } from "../topics/useTopicInbox";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
@@ -45,21 +46,41 @@ const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
   }
 };
 
+const StartMeeting = (props: {
+  readonly variant: "primary" | "secondary";
+  readonly notice: MeetingStartNotice | undefined;
+  readonly starting: boolean;
+  readonly onStart: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button variant={props.variant} label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
+      {props.notice && <StartNotice key={props.notice.kind} notice={props.notice} />}
+    </>
+  );
+};
+
 const NextStep = (props: {
   readonly action: LeadingAction;
   readonly starting: boolean;
   readonly onStart: () => void;
 }) => {
   const { t } = useTranslation();
-  const { action } = props;
+  const { action, ...start } = props;
   switch (action.kind) {
-    case "start-meeting":
+    case "pick-when-to-meet":
       return (
         <>
-          <Button label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
-          {action.notice && <StartNotice key={action.notice.kind} notice={action.notice} />}
+          <Button label={t("home.pickWhenToMeet")} onPress={() => open("/schedule")} />
+          <StartMeeting {...start} variant="secondary" notice={action.notice} />
         </>
       );
+    case "start-meeting":
+      return <StartMeeting {...start} variant="primary" notice={action.notice} />;
+    case "add-topic":
+    case "not-known-yet":
+      return <StartMeeting {...start} variant="secondary" notice={action.notice} />;
     case "agree-to-recording":
       return (
         <>
@@ -79,21 +100,24 @@ const NextStep = (props: {
 
 const NextMeetingDetails = ({ card }: { readonly card: NextMeetingCard }) => {
   const { t } = useTranslation();
+  const hasChips = card.topicCounts.length > 0 || card.importantDateSoon !== undefined;
   return (
     <>
       <Chip label={t(card.when.key, card.when.values)} />
       {card.startsAt && <Heading level="title">{card.startsAt}</Heading>}
-      <Row wrap>
-        {card.topicCounts.map(({ memberId, name, tone, count }) => (
-          <Chip key={memberId} tone={tone} label={t("home.topicsFrom", { count, name })} />
-        ))}
-        {card.importantDateSoon && (
-          <Chip
-            tone="highlight"
-            label={t("home.importantDateSoon", { kind: t(`importantDates.kinds.${card.importantDateSoon}`) })}
-          />
-        )}
-      </Row>
+      {hasChips && (
+        <Row wrap>
+          {card.topicCounts.map(({ memberId, name, tone, count }) => (
+            <Chip key={memberId} tone={tone} label={t("home.topicsFrom", { count, name })} />
+          ))}
+          {card.importantDateSoon && (
+            <Chip
+              tone="highlight"
+              label={t("home.importantDateSoon", { kind: t(`importantDates.kinds.${card.importantDateSoon}`) })}
+            />
+          )}
+        </Row>
+      )}
     </>
   );
 };
@@ -106,10 +130,11 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
+  const inbox = useTopicInbox();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
   const meetings = { agendaMeeting: agenda?.meeting, start };
-  const action = leadingAction(meetings);
+  const action = leadingAction(meetings, clock.now());
   const followedMeetingId = meetingToFollow(meetings);
   const scroll = useRef<ScrollViewInstance>(null);
   const topicInboxAt = useRef(0);
@@ -137,6 +162,7 @@ export const HomeScreen = () => {
   };
 
   const reloadHome = () => {
+    inbox.load();
     loadAgenda();
     reload();
   };
@@ -158,6 +184,7 @@ export const HomeScreen = () => {
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
+      <AddTopic inbox={inbox} leads={action.kind === "add-topic"} />
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
       {!actionItems && actionItemControls.problem && <ProblemNotice problem={actionItemControls.problem} />}
@@ -184,7 +211,7 @@ export const HomeScreen = () => {
         </TileRow>
       </TileGrid>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
-        <TopicInbox you={you.id} onTryAgain={reloadHome} />
+        <TopicInbox inbox={inbox} you={you.id} onTryAgain={reloadHome} />
       </ScrollAnchor>
       <Row spread>
         <Button variant="secondary" label={t("home.editHousehold")} onPress={() => open("/household")} />

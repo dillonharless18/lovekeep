@@ -57,6 +57,17 @@ export const topicChangesFrom = (
   return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
+export type TopicAdded = { readonly kind: "private" } | { readonly kind: "named"; readonly text: string };
+
+export const topicAdded = (
+  topics: readonly TopicView[] | undefined,
+  justAdded: TopicId | undefined,
+): TopicAdded | undefined => {
+  const topic = topics?.find(({ id }) => id === justAdded);
+  if (!topic) return undefined;
+  return topic.private ? { kind: "private" } : { kind: "named", text: topic.text };
+};
+
 export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;
 
 export const topicAuthor = (household: HouseholdView, topic: TopicView): MemberView | undefined =>

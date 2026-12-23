@@ -2,6 +2,7 @@ import type { IdentityProvider } from "@kin/shared";
 import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
 import type { Clock } from "./clock/ports";
+import type { AppForeground } from "./foreground/ports";
 import type { ExportSharer } from "./household-data/ports";
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import type { AudioRecorder, RecordingUploader } from "./recording/ports";
@@ -17,6 +18,7 @@ export type Deps = {
   readonly useLastNotificationTap: LastNotificationTap;
   readonly deviceTimeZone: () => string;
   readonly clock: Clock;
+  readonly appForeground: AppForeground;
   readonly recordingLeftovers: Pick<AudioRecorder, "clearLeftovers">;
   readonly useAudioRecorder: () => AudioRecorder;
   readonly recordingUploader: RecordingUploader;

@@ -132,7 +132,7 @@ export const isOccurrence = (rule: MeetingRule, date: LocalDate): boolean => {
   return !first.done && first.value === date;
 };
 
-const endsAfter = (start: Date, now: Date) => start.getTime() + MEETING_LENGTH_MS > now.getTime();
+export const endsAfter = (start: Date, now: Date) => start.getTime() + MEETING_LENGTH_MS > now.getTime();
 
 const heldAt = (rule: MeetingRule, occurrence: LocalDate, change: ChangedOccurrence | undefined) =>
   change?.kind === "moved"
