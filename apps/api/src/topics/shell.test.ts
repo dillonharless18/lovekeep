@@ -9,7 +9,7 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { jordanAndRiley, jordanId, jordanIdentity as jordan } from "../testing/households";
+import { alexAndSam as alexAndUnlinkedSam, jordanAndRiley, jordanId, jordanIdentity as jordan } from "../testing/households";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
 import { makeTopics } from "./shell";
@@ -75,10 +75,6 @@ describe("Topics", () => {
   });
 
   it("keeps a Topic added for a Member theirs once they sign in on their own phone", async () => {
-    const samBeforeLinking: Household = {
-      ...alexAndSam,
-      members: [{ id: alexId, name: "Alex", identity: alex }, { id: samId, name: "Sam" }],
-    };
     const topicsRepository = makeFakeTopicsRepository();
     const topicsOf = (household: Household) =>
       makeTopics({
@@ -88,7 +84,7 @@ describe("Topics", () => {
         idGenerator: makeFakeIdGenerator(),
         clock: makeFakeClock(now),
       });
-    const added = await topicsOf(samBeforeLinking).addTopicFor(alex, {
+    const added = await topicsOf(alexAndUnlinkedSam).addTopicFor(alex, {
       text: "Daycare costs",
       private: false,
       author: samId,

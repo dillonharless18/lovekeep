@@ -22,6 +22,8 @@ describe("NewTopic", () => {
 
   it.each([
     ["an author that isn't a Member id", { text: "Daycare costs", private: false, author: "Sam" }],
+    ["a null author", { text: "Daycare costs", private: false, author: null }],
+    ["an empty author", { text: "Daycare costs", private: false, author: "" }],
     ["blank text", { text: "   ", private: false }],
     ["text past the limit", { text: "a".repeat(MAX_TOPIC_LENGTH + 1), private: false }],
     ["no private flag", { text: "Daycare costs" }],

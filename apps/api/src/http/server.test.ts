@@ -1219,6 +1219,8 @@ describe("/topics", () => {
     ["POST", "/topics", { text: "   ", private: false }],
     ["POST", "/topics", { text: "Daycare costs" }],
     ["POST", "/topics", { text: "Daycare costs", private: false, author: "Sam" }],
+    ["POST", "/topics", { text: "Daycare costs", private: false, author: null }],
+    ["POST", "/topics", { text: "Daycare costs", private: false, author: "" }],
     ["POST", "/topics", { text: "Daycare \u202Estsoc", private: false }],
     ["POST", "/topics", { text: "Daycare\u2028costs", private: false }],
     ["POST", "/topics", { text: "\u200B\u200B", private: false }],

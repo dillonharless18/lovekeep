@@ -88,6 +88,9 @@ describe("toTopicInbox", () => {
 });
 
 describe("addTopic", () => {
+  const addByAlex = (topic: NewTopic) =>
+    addTopic({ topics: [], household: alexAndSam, viewer: alex, id: topicId(9), now, topic });
+
   it("adds the Topic at the end of the inbox, by its author, at the current time, while there's room", () => {
     const added = addTopic({
       topics: [weekendAway, samsSurprise],
@@ -115,14 +118,7 @@ describe("addTopic", () => {
   });
 
   it("starts an empty inbox at the first position", () => {
-    const added = addTopic({
-      topics: [],
-      household: alexAndSam,
-      viewer: alex,
-      id: topicId(9),
-      now,
-      topic: { text: "Daycare costs", private: false },
-    });
+    const added = addByAlex({ text: "Daycare costs", private: false });
 
     expect(added.ok && added.value.topic.position).toBe(0);
   });
@@ -144,10 +140,7 @@ describe("addTopic", () => {
     ).toEqual({ ok: false, error: "topic-inbox-full" });
   });
 
-  const addByAlex = (topic: NewTopic) =>
-    addTopic({ topics: [], household: alexAndSam, viewer: alex, id: topicId(9), now, topic });
-
-  it("takes a Topic from another Member of the Household, linked or not, as that Member's", () => {
+  it("takes a Topic from a Member who hasn't signed in, as that Member's", () => {
     const added = addByAlex({ text: "Daycare costs", private: false, author: samId });
 
     expect(added.ok && added.value.topic.author).toBe(samId);

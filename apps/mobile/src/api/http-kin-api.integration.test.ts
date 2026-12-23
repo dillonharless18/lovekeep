@@ -280,6 +280,15 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.updateTopic("any", someTopicId, { private: true })).toEqual({ ok: false, error });
   });
 
+  it.each([
+    [{ status: 422, contentType: "text/html", body: "<h1>Unprocessable</h1>" }, "unreachable"],
+    [json(422, '{"error":"member-not-in-household"}'), "member-not-in-household"],
+  ])("reads %j as %s for a new Topic's author", async (answer, error) => {
+    const api = stranger.apiAnswering(answer);
+
+    expect(await api.addTopic("any", { text: "Daycare costs", private: false, author: someMemberId })).toEqual({ ok: false, error });
+  });
+
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
     const api = stranger.apiAnswering({
       status: 409,
