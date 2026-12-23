@@ -1,5 +1,5 @@
 import { MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
-import { router, Stack as Screens, useLocalSearchParams } from "expo-router";
+import { router, Stack as NavigationStack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +30,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
+  afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
   recordingToRemoveOnceLeft,
@@ -75,7 +76,7 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
 
 const goHome = () => router.dismissTo("/");
 
-const BackHome = ({ onPress = goHome }: { readonly onPress?: () => void }) => {
+const BackHome = ({ onPress }: { readonly onPress: () => void }) => {
   const { t } = useTranslation();
   return <Button variant="secondary" label={t("consent.backHome")} onPress={onPress} />;
 };
@@ -283,12 +284,14 @@ const FinishedView = ({
   onGiveConsent,
   onRetryUpload,
   onHeldDiscardAsked,
+  onBackHome,
 }: {
   readonly stage: FinishedStage;
   readonly message: string;
   readonly onGiveConsent: () => void;
   readonly onRetryUpload: (recording: Recording) => void;
-  readonly onHeldDiscardAsked: (afterwards: AfterHeldDiscard) => void;
+  readonly onHeldDiscardAsked: () => void;
+  readonly onBackHome: () => void;
 }) => {
   const { t } = useTranslation();
   return (
@@ -298,15 +301,9 @@ const FinishedView = ({
       {held && canTryAgainAfter(end) && (
         <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />
       )}
-      {held ? (
-        <>
-          <Button variant="destructive" label={t("record.discard")} onPress={() => onHeldDiscardAsked("record-again")} />
-          <Text>{t("record.leavingDiscards")}</Text>
-          <BackHome onPress={() => onHeldDiscardAsked("go-home")} />
-        </>
-      ) : (
-        <BackHome />
-      )}
+      {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
+      {held && <Text>{t("record.leavingDiscards")}</Text>}
+      <BackHome onPress={onBackHome} />
     </>
   );
 };
@@ -356,6 +353,7 @@ const RecordingControls = ({
 };
 
 type RecorderActions = {
+  readonly onBackHome: () => void;
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
@@ -365,7 +363,7 @@ type RecorderActions = {
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscardAsked: () => void;
-  readonly onHeldDiscardAsked: (afterwards: AfterHeldDiscard) => void;
+  readonly onHeldDiscardAsked: () => void;
   readonly onDiscardKept: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
   readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
@@ -391,14 +389,14 @@ const RecorderStageView = ({
     case "opening":
       return (
         <Layout>
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "opened":
       return (
         <Layout>
           <OpenedView opening={stage.opening} onGiveConsent={actions.onGiveConsent} onRetry={actions.onOpen} />
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "ready":
@@ -406,7 +404,7 @@ const RecorderStageView = ({
       return (
         <Layout>
           <ReadyView stage={stage} recordingMember={recordingMember} message={message} onStart={actions.onStart} />
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "recording":
@@ -435,6 +433,7 @@ const RecorderStageView = ({
             onGiveConsent={actions.onGiveConsent}
             onRetryUpload={actions.onRetryUpload}
             onHeldDiscardAsked={actions.onHeldDiscardAsked}
+            onBackHome={actions.onBackHome}
           />
         </Layout>
       );
@@ -503,7 +502,7 @@ export const RecordScreen = () => {
     return (
       <Layout>
         <Text>{t("consent.meetingNotFound")}</Text>
-        <BackHome />
+        <BackHome onPress={goHome} />
       </Layout>
     );
   }
@@ -572,19 +571,26 @@ export const RecordScreen = () => {
 
   const heldDiscardConfirmed = async ({ held, afterwards }: HeldDiscardStage) => {
     if (afterwards === "go-home") return goHome();
+    moveTo({ kind: "ready" });
     await recorder.discard(held);
-    setStage({ kind: "ready" });
+  };
+
+  const backHome = () => {
+    const next = afterBackHomePressed(stage);
+    if (next.kind === "ask") return setStage(next.stage);
+    goHome();
   };
 
   return (
     <>
-      <Screens.Screen options={{ gestureEnabled: swipeMayLeave(stage) }} />
+      <NavigationStack.Screen options={{ gestureEnabled: swipeMayLeave(stage) }} />
       <RecorderStageView
         stage={stage}
         recorder={recorder}
         recordingMember={recordingMember}
         meterColour={you && memberColourOf(household, you)}
         actions={{
+          onBackHome: backHome,
           onOpen: open,
           onGiveConsent: () => openConsent(meeting),
           onStart: start,
@@ -594,7 +600,7 @@ export const RecordScreen = () => {
           onCaptureChecked: captureChecked,
           onRetryUpload: upload,
           onDiscardAsked: () => setStage(stageAfterDiscardAsked),
-          onHeldDiscardAsked: (afterwards) => setStage((current) => stageAfterHeldDiscardAsked(current, afterwards)),
+          onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "record-again")),
           onDiscardKept: () => setStage(stageAfterDiscardKept),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,

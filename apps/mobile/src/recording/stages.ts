@@ -137,6 +137,15 @@ export const stageAfterHeldDiscardAsked = (stage: RecorderStage, afterwards: Aft
     ? { kind: "confirming-held-discard", end: stage.end, held: stage.held, afterwards }
     : stage;
 
+export type AfterBackHomePressed =
+  | { readonly kind: "go-home" }
+  | { readonly kind: "ask"; readonly stage: HeldDiscardStage };
+
+export const afterBackHomePressed = (stage: RecorderStage): AfterBackHomePressed => {
+  const asked = stageAfterHeldDiscardAsked(stage, "go-home");
+  return asked.kind === "confirming-held-discard" ? { kind: "ask", stage: asked } : { kind: "go-home" };
+};
+
 export const stageAfterDiscardKept = (stage: RecorderStage): RecorderStage => {
   switch (stage.kind) {
     case "confirming-discard":

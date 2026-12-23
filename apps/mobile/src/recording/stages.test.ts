@@ -1,5 +1,6 @@
 import { MeetingId, type MeetingView } from "@kin/shared";
 import {
+  afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
   followsOutsideLinks,
@@ -321,6 +322,14 @@ describe("a recording held after an upload that couldn't reach storage", () => {
 
     expect(stageAfterHeldDiscardAsked(nothingHeld, "go-home")).toBe(nothingHeld);
   });
+
+  it("asks before Back to home goes, and goes at once when nothing is held", () => {
+    expect(afterBackHomePressed(held)).toEqual({
+      kind: "ask",
+      stage: { kind: "confirming-held-discard", end, held: recording, afterwards: "go-home" },
+    });
+    expect(afterBackHomePressed({ kind: "finished", end: { kind: "too-large" } })).toEqual({ kind: "go-home" });
+  });
 });
 
 describe("swipeMayLeave", () => {
@@ -335,7 +344,7 @@ describe("swipeMayLeave", () => {
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
     [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" }, false],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
-  ] as const)("on %j is %s, so a swipe never discards a recording unasked", (stage, may) => {
+  ] as const)("on %j is %s, off while recording and while a recording is held", (stage, may) => {
     expect(swipeMayLeave(stage)).toBe(may);
   });
 });
