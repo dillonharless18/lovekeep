@@ -1,9 +1,9 @@
-import { TimeZone } from "@kin/shared";
+import { TimeZone, type LocalDate } from "@kin/shared";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { initI18n } from "../i18n";
 import { pickOnPhone, pickTimeOnPhone } from "../test-support/phone-picker";
-import { DateField, TimeField } from "./PickerField";
+import { DateField, OptionalDateField, TimeField } from "./PickerField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
 
@@ -106,5 +106,67 @@ describe("a field answered with the phone's picker", () => {
     expect(timeField()).toHaveStyle({ backgroundColor: colours.surface, minHeight: MIN_TOUCH_TARGET });
     expect(screen.getByText("7:00 PM")).toHaveStyle({ color: colours.ink });
     expect(screen.getByTestId("Time picker")).toHaveProp("themeVariant", scheme);
+  });
+});
+
+describe("a date that may be left out", () => {
+  const DueDate = (props: { readonly initial: LocalDate | null }) => {
+    const [date, setDate] = useState(props.initial);
+    return (
+      <OptionalDateField label="By when" date={date} today="2026-11-21" timeZone={chicago} language="en" onPick={setDate} />
+    );
+  };
+
+  const dueField = () => screen.getByRole("button", { name: "By when" });
+  const clear = () => screen.queryByRole("button", { name: "Clear By when" });
+
+  it("says there's no date, and offers nothing to clear", async () => {
+    await render(<DueDate initial={null} />);
+
+    expect(dueField()).toHaveAccessibilityValue({ text: "No date" });
+    expect(clear()).not.toBeOnTheScreen();
+  });
+
+  it("takes today as soon as it opens, and keeps it on Done", async () => {
+    await render(<DueDate initial={null} />);
+
+    await fireEvent.press(dueField());
+    expect(dueField()).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+    expect(dueField()).toBeExpanded();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Done By when" }));
+    expect(dueField()).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+    expect(dueField()).toBeCollapsed();
+  });
+
+  it("keeps the date it has when it opens", async () => {
+    await render(<DueDate initial="2026-12-11" />);
+
+    await fireEvent.press(dueField());
+
+    expect(dueField()).toHaveAccessibilityValue({ text: "Friday, December 11, 2026" });
+  });
+
+  it("keeps the picker open while a first date is picked", async () => {
+    await render(<DueDate initial={null} />);
+
+    await fireEvent.press(dueField());
+    await pickOnPhone("By when", new Date("2026-12-11T18:00:00.000Z"));
+
+    expect(dueField()).toHaveAccessibilityValue({ text: "Friday, December 11, 2026" });
+    expect(dueField()).toBeExpanded();
+  });
+
+  it("is cleared in one tap, which closes the picker, and can be picked again", async () => {
+    await render(<DueDate initial="2026-12-11" />);
+
+    await fireEvent.press(dueField());
+    await fireEvent.press(clear()!);
+    expect(dueField()).toHaveAccessibilityValue({ text: "No date" });
+    expect(dueField()).toBeCollapsed();
+
+    await fireEvent.press(dueField());
+    await pickOnPhone("By when", new Date("2026-12-11T18:00:00.000Z"));
+    expect(dueField()).toHaveAccessibilityValue({ text: "Friday, December 11, 2026" });
   });
 });

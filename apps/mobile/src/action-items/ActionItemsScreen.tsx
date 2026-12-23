@@ -1,4 +1,4 @@
-import { MAX_ANALYSIS_ITEM_LENGTH } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
@@ -9,6 +9,7 @@ import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
+import { OptionalDateField } from "../ui/PickerField";
 import { Fill, Row } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
@@ -25,8 +26,15 @@ import {
 } from "./core";
 import { useActionItems } from "./useActionItems";
 
-const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (changes: Partial<ActionItemForm>) => void }) => {
+const Fields = (props: {
+  readonly form: ActionItemForm;
+  readonly today: LocalDate;
+  readonly timesAdded?: number;
+  readonly set: (changes: Partial<ActionItemForm>) => void;
+}) => {
   const { t } = useTranslation();
+  const { language, timeZone } = useHousehold();
+  const { form, set } = props;
   return (
     <>
       <TextField
@@ -37,34 +45,40 @@ const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (c
       />
       <Text variant="label">{t("actionItems.owner")}</Text>
       <MemberChoice chosen={form.owner} onChoose={(owner) => set({ owner })} />
-      <TextField
+      <OptionalDateField
+        key={props.timesAdded}
         label={t("actionItems.dueOn")}
-        value={form.dueOn}
-        onChangeText={(dueOn) => set({ dueOn })}
-        keyboardType="numbers-and-punctuation"
-        autoCorrect={false}
+        date={form.dueOn}
+        today={props.today}
+        timeZone={timeZone}
+        language={language}
+        onPick={(dueOn) => set({ dueOn })}
       />
     </>
   );
 };
 
 const AddForm = (props: {
+  readonly today: LocalDate;
   readonly disabled: boolean;
   readonly added: ActionItemAdded | undefined;
   readonly onAdd: (form: ActionItemForm) => Promise<boolean>;
 }) => {
   const { t } = useTranslation();
   const { you } = youAndPartner(useHousehold());
-  const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: "" });
-  const set = (changes: Partial<ActionItemForm>) => setForm({ ...form, ...changes });
+  const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: null });
+  const [timesAdded, setTimesAdded] = useState(0);
+  const set = (changes: Partial<ActionItemForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const add = async () => {
-    if (await props.onAdd(form)) set({ text: "", dueOn: "" });
+    if (!(await props.onAdd(form))) return;
+    set({ text: "", dueOn: null });
+    setTimesAdded(timesAdded + 1);
   };
 
   return (
     <Card>
-      <Fields form={form} set={set} />
+      <Fields form={form} today={props.today} timesAdded={timesAdded} set={set} />
       {props.added && <Notice message={t("actionItems.added", props.added)} />}
       <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
     </Card>
@@ -73,6 +87,7 @@ const AddForm = (props: {
 
 const EditForm = (props: {
   readonly text: string;
+  readonly today: LocalDate;
   readonly problem: ActionItemProblem | undefined;
   readonly busy: boolean;
   readonly initial: ActionItemForm;
@@ -84,7 +99,7 @@ const EditForm = (props: {
   return (
     <Card tone="highlight" shape="tile" testID="action-item-editor">
       <Heading level="heading">{t("actionItems.editTitle", { text: props.text })}</Heading>
-      <Fields form={form} set={(changes) => setForm({ ...form, ...changes })} />
+      <Fields form={form} today={props.today} set={(changes) => setForm((current) => ({ ...current, ...changes }))} />
       {props.problem && <ProblemNotice problem={props.problem} />}
       <Button label={t("actionItems.save")} disabled={props.busy} onPress={() => props.onSave(form)} />
       <Button variant="secondary" label={t("actionItems.cancel")} disabled={props.busy} onPress={props.onCancel} />
@@ -144,6 +159,7 @@ export const ActionItemsScreen = () => {
         <EditForm
           key={id}
           text={text}
+          today={today}
           problem={question.problem}
           busy={busy}
           initial={form}
@@ -181,7 +197,7 @@ export const ActionItemsScreen = () => {
     <Screen ref={scroll}>
       <Heading>{t("actionItems.title")}</Heading>
       <Text tone="muted">{t("actionItems.intro")}</Text>
-      <AddForm disabled={busy || !groups} added={added} onAdd={add} />
+      <AddForm today={today} disabled={busy || !groups} added={added} onAdd={add} />
       {problem && (
         <ScrollAnchor onPlaced={(y) => scroll.current?.scrollTo({ y, animated: true })}>
           <ProblemNotice problem={problem} />
