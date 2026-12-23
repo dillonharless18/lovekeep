@@ -1087,10 +1087,15 @@ describe("Home's next step", () => {
     return { ...device, upcoming: saved.value.schedule.upcoming };
   };
 
+  const isPrimary = (button: ReturnType<typeof screen.getByRole>) =>
+    ReactNative.StyleSheet.flatten(button.props.style)?.backgroundColor === themes.light.colours.primary;
+
+  const expectPrimaryButtons = (...names: readonly string[]) =>
+    expect(screen.getAllByRole("button").filter(isPrimary).map((button) => button.props.accessibilityLabel)).toEqual(names);
+
   const expectOnlyPrimary = (primary: { readonly name: string }, others: readonly { readonly name: string }[]) => {
-    const { colours } = themes.light;
-    expect(screen.getByRole("button", primary)).toHaveStyle({ backgroundColor: colours.primary });
-    for (const other of others) expect(screen.getByRole("button", other)).toHaveStyle({ backgroundColor: colours.fill });
+    expectPrimaryButtons(primary.name);
+    for (const other of others) expect(screen.getByRole("button", other)).toBeOnTheScreen();
   };
 
   it("is picking when to meet while there is no Meeting Schedule, until one is saved", async () => {

@@ -73,7 +73,7 @@ type ScheduledMeeting = Extract<AgendaMeeting, { readonly kind: "scheduled" }>;
 const daysUntil = ({ startsAt, timeZone }: ScheduledMeeting, now: Date) =>
   daysBetween(localDateOf(now, timeZone), localDateOf(new Date(startsAt), timeZone));
 
-const isTodayOrBeganLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
+const isDueTodayOrLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
 
 type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic";
 
@@ -87,7 +87,7 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
     case "unscheduled":
       return "pick-when-to-meet";
     case "scheduled":
-      return isTodayOrBeganLastNight(nextMeeting, now) ? "start-meeting" : "add-topic";
+      return isDueTodayOrLastNight(nextMeeting, now) ? "start-meeting" : "add-topic";
     case "in-progress":
     case undefined:
       return "add-topic";
@@ -151,7 +151,7 @@ const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
     case "unscheduled":
       return { key: "home.noMeetingScheduled" };
     case "scheduled": {
-      if (isTodayOrBeganLastNight(meeting, now)) return { key: "home.nextMeetingToday" };
+      if (isDueTodayOrLastNight(meeting, now)) return { key: "home.nextMeetingToday" };
       const days = daysUntil(meeting, now);
       if (days === 1) return { key: "home.nextMeetingTomorrow" };
       return { key: "home.nextMeetingInDays", values: { count: days } };

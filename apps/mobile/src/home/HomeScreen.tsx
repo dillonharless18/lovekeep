@@ -46,31 +46,40 @@ const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
   }
 };
 
+const StartMeeting = (props: {
+  readonly variant: "primary" | "secondary";
+  readonly notice: MeetingStartNotice | undefined;
+  readonly starting: boolean;
+  readonly onStart: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button variant={props.variant} label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
+      {props.notice && <StartNotice key={props.notice.kind} notice={props.notice} />}
+    </>
+  );
+};
+
 const NextStep = (props: {
   readonly action: LeadingAction;
   readonly starting: boolean;
   readonly onStart: () => void;
 }) => {
   const { t } = useTranslation();
-  const { action } = props;
+  const { action, ...start } = props;
   switch (action.kind) {
     case "pick-when-to-meet":
-    case "start-meeting":
-    case "add-topic":
       return (
         <>
-          {action.kind === "pick-when-to-meet" && (
-            <Button label={t("home.pickWhenToMeet")} onPress={() => open("/schedule")} />
-          )}
-          <Button
-            variant={action.kind === "start-meeting" ? "primary" : "secondary"}
-            label={t("home.startMeeting")}
-            disabled={props.starting}
-            onPress={props.onStart}
-          />
-          {action.notice && <StartNotice key={action.notice.kind} notice={action.notice} />}
+          <Button label={t("home.pickWhenToMeet")} onPress={() => open("/schedule")} />
+          <StartMeeting {...start} variant="secondary" notice={action.notice} />
         </>
       );
+    case "start-meeting":
+      return <StartMeeting {...start} variant="primary" notice={action.notice} />;
+    case "add-topic":
+      return <StartMeeting {...start} variant="secondary" notice={action.notice} />;
     case "agree-to-recording":
       return (
         <>
