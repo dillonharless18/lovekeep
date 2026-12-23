@@ -7,7 +7,6 @@ import {
   afterActionItemsLoadFailed,
   asOpen,
   changeShown,
-  deletionCounts,
   dueShown,
   formToEdit,
   groupedByOwner,
@@ -155,19 +154,6 @@ describe("changeShown", () => {
 
   it("shows none when none is open", () => {
     expect(changeShown([item], undefined)).toBeUndefined();
-  });
-});
-
-describe("deletionCounts", () => {
-  const askedAt = new Date("2026-11-21T15:00:00.000Z");
-
-  it.each([
-    ["at once", "2026-11-21T15:00:00.000Z", false],
-    ["just under a second later", "2026-11-21T15:00:00.999Z", false],
-    ["a second later", "2026-11-21T15:00:01.000Z", true],
-    ["after the phone's clock moved back", "2026-11-21T14:59:00.000Z", false],
-  ])("answers a confirmation %s", (_, now, counts) => {
-    expect(deletionCounts(askedAt, new Date(now))).toBe(counts);
   });
 });
 

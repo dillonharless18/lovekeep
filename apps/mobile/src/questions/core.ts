@@ -1,0 +1,23 @@
+const LABELS = {
+  "delete-action-item": { safe: "actionItems.keep", destructive: "actionItems.deleteConfirm" },
+  "delete-household": { safe: "yourData.cancel", destructive: "yourData.confirmDelete" },
+  "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
+  "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },
+} as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
+
+export type QuestionAsked = keyof typeof LABELS;
+
+export type Answer = {
+  readonly kind: "safe" | "destructive";
+  readonly label: (typeof LABELS)[QuestionAsked]["safe" | "destructive"];
+};
+
+export const answersTo = (question: QuestionAsked): readonly Answer[] => [
+  { kind: "safe", label: LABELS[question].safe },
+  { kind: "destructive", label: LABELS[question].destructive },
+];
+
+const CONFIRMATION_COUNTS_AFTER_MS = 1000;
+
+export const confirmationCounts = (askedAt: Date, now: Date): boolean =>
+  now.getTime() - askedAt.getTime() >= CONFIRMATION_COUNTS_AFTER_MS;

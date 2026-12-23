@@ -24,7 +24,7 @@ import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
 import RecordRoute from "./app/record";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
-import { makeFakeClock } from "./clock/fake-clock";
+import { makeFakeClock, type FakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
 import ActionItemsRoute from "./app/action-items";
@@ -48,6 +48,7 @@ import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-re
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
+import { ancestorsOf } from "./test-support/ancestors";
 import { backgroundsAround } from "./ui/backgrounds-around";
 import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -76,6 +77,32 @@ const openLink = (url: string) =>
     for (const listener of listenersExpoRouterRegisters) listener({ url });
   });
 
+let phoneClock: FakeClock;
+beforeEach(() => {
+  phoneClock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z"));
+});
+const aSecondPasses = () => phoneClock.advance(1000);
+
+const expectAnswersInOrder = (
+  question: ReturnType<typeof within>,
+  [safe, destructive]: readonly [safe: string, destructive: string],
+  scheme: ThemeScheme = "light",
+) => {
+  const { colours } = themes[scheme];
+  const [first, second, ...others] = question.getAllByRole("button");
+  expect(first).toHaveAccessibleName(safe);
+  expect(first).toHaveStyle({ backgroundColor: colours.fill });
+  expect(second).toHaveAccessibleName(destructive);
+  expect(second).toHaveStyle({ backgroundColor: colours.destructive });
+  expect(others).toEqual([]);
+};
+
+const confirmDeletingEverything = async () => {
+  const confirm = await screen.findByRole("button", { name: "Delete everything" });
+  aSecondPasses();
+  await fireEvent.press(confirm);
+};
+
 const alexSignsIn = makeFakeSignIn("apple", {
   outcomes: [ok({ identityToken: "alex-apple-token", givenName: "Alex" })],
 });
@@ -87,6 +114,7 @@ const renderApp = ({
   ...overrides
 }: FakeDepsOverrides & Pick<Deps, "api" | "sessionStore"> & { readonly openedAt?: string }) => {
   const deps = makeFakeDeps({
+    clock: phoneClock,
     ...overrides,
     signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
   });
@@ -421,7 +449,7 @@ describe("a partner's data", () => {
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     api.setUnreachable(new Set(["deleteHousehold"]));
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
@@ -480,7 +508,7 @@ describe("a partner's data", () => {
     await waitFor(() => expect(exportSharer.leftovers()).toHaveLength(1));
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete account" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(exportSharer.leftovers()).toEqual([]);
@@ -507,7 +535,7 @@ describe("a partner's data", () => {
     await openYourData();
 
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
@@ -520,11 +548,24 @@ describe("a partner's data", () => {
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     expect(await screen.findByText(/can't be undone/)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
     expect(await api.getHousehold(sessionToken)).toEqual({ ok: false, error: "signed-out" });
+  });
+
+  it("offers backing out before deleting everything, and ignores a double tap", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+
+    await openYourData();
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+
+    const question = within(await screen.findByTestId("delete-household"));
+    expectAnswersInOrder(question, ["Cancel", "Delete everything"]);
+    await fireEvent.press(question.getByRole("button", { name: "Delete everything" }));
+    expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });
 
   it("is kept when the partner backs out of deleting", async () => {
@@ -547,7 +588,7 @@ describe("a partner's data", () => {
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     api.setUnreachable(new Set(["deleteHousehold"]));
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
@@ -562,7 +603,7 @@ describe("a partner's data", () => {
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     api.endSession(sessionToken);
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByText(/couldn't delete anything\. Sign in again/)).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
@@ -675,7 +716,7 @@ describe("reminders on this phone", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     api.endSession(sessionToken);
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
     api.setUnreachable(new Set(["unregisterDeviceToken"]));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
 
@@ -691,7 +732,7 @@ describe("reminders on this phone", () => {
 
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
@@ -1425,6 +1466,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     expect(screen.getByText(/Discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
+    aSecondPasses();
     void fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
     await new Promise((settled) => realSetImmediate(settled));
 
@@ -1445,6 +1487,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     const release = audioRecorder.holdStop();
 
+    now = new Date("2026-11-21T15:00:01.000Z");
     const discarding = fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
     await new Promise((settled) => realSetImmediate(settled));
     now = new Date("2026-11-21T18:00:00.000Z");
@@ -1460,6 +1503,34 @@ describe("recording a Meeting", () => {
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
     expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+  });
+
+  it("offers to keep recording before discarding, and ignores a double tap", async () => {
+    const { audioRecorder } = await recordingFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Discard the recording" }));
+
+    const question = within(screen.getByTestId("discard-while-recording"));
+    expectAnswersInOrder(question, ["Keep recording", "Discard it"], "dark");
+    await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
+    expect(audioRecorder.isRecording()).toBe(true);
+    expect(question.getByRole("button", { name: "Discard it" })).toBeOnTheScreen();
+  });
+
+  it("closes the edge swipe while it would discard the recording unasked", async () => {
+    const swipeEnabled = () =>
+      ancestorsOf(screen.getByRole("header", { name: "Record your meeting" })).find(
+        ({ props }) => props.gestureEnabled !== undefined,
+      )?.props.gestureEnabled;
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    expect(swipeEnabled()).toBe(true);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop and upload" });
+
+    expect(swipeEnabled()).toBe(false);
   });
 
   it("keeps recording when the discard is called off, and uploads on Stop", async () => {
@@ -1727,25 +1798,56 @@ describe("recording a Meeting", () => {
     expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
   });
 
-  it("discards a recording it couldn't upload when asked, leaving nothing on the phone", async () => {
-    const { audioRecorder } = await recordingWithStorageUnreachable();
+  const heldRecordingAsked = async (asking: "Discard the recording" | "Back to home") => {
+    const device = await recordingWithStorageUnreachable();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await fireEvent.press(await screen.findByRole("button", { name: asking }));
+    const question = within(await screen.findByTestId("discard-held-recording"));
+    return { ...device, question };
+  };
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
+  it("discards a recording it couldn't upload once you confirm, leaving nothing on the phone", async () => {
+    const { audioRecorder, question } = await heldRecordingAsked("Discard the recording");
+    expect(question.getByText(/^Discard this recording\?/)).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
 
-    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
+
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("says that leaving discards a recording it still holds, and discards it on Back to home", async () => {
-    const { audioRecorder } = await recordingWithStorageUnreachable();
+  it("says that leaving discards a recording it still holds, and goes home without it once you confirm", async () => {
+    const { app, audioRecorder } = await recordingWithStorageUnreachable();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     expect(await screen.findByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    expect(screen.getByText(/^Go home and discard this recording\?/)).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    aSecondPasses();
+    await fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
 
     await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
+    expect(app.getPathname()).toBe("/");
   });
+
+  it.each(["Discard the recording", "Back to home"] as const)(
+    "offers to keep a recording it couldn't upload first after %s, and can still upload it",
+    async (asking) => {
+      const { audioRecorder, recordingUploader, question } = await heldRecordingAsked(asking);
+      expectAnswersInOrder(question, ["Keep it", "Discard it"], "dark");
+      await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
+      expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+
+      await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+      recordingUploader.setReachable(true);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try the upload again" }));
+
+      expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    },
+  );
 
   it("stops and removes the recording when leaving the screen mid-recording", async () => {
     const { audioRecorder } = await recordingFromHome();
@@ -2033,7 +2135,7 @@ describe("the way back", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
     const release = api.holdReplies("deleteHousehold");
-    await fireEvent.press(screen.getByRole("button", { name: "Delete everything" }));
+    await confirmDeletingEverything();
 
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
 
@@ -2402,13 +2504,6 @@ describe("the Topic Inbox", () => {
 });
 
 describe("ActionItems", () => {
-  let now: Date;
-  beforeEach(() => {
-    now = new Date("2026-11-21T15:00:00.000Z");
-  });
-  const aSecondPasses = () => {
-    now = new Date(now.getTime() + 1000);
-  };
   const UNREACHABLE = "We couldn't reach Kin. Please try again.";
 
   const deviceWithActionItems = async (...texts: readonly string[]) => {
@@ -2421,7 +2516,7 @@ describe("ActionItems", () => {
   };
 
   const openList = async ({ api, sessionStore }: Awaited<ReturnType<typeof signedInDevice>>) => {
-    await renderApp({ api, sessionStore, clock: { now: () => now } });
+    await renderApp({ api, sessionStore });
     await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.actionItems }));
     await screen.findByRole("header", { name: "Who's doing what" });
   };
@@ -2539,7 +2634,7 @@ describe("ActionItems", () => {
 
   const openDeleteQuestion = async (text: string) => {
     await fireEvent.press(await screen.findByRole("button", { name: `Delete “${text}”` }));
-    const question = within(await screen.findByTestId("action-item-deletion"));
+    const question = within(await screen.findByTestId("delete-action-item"));
     expect(question.getByText(`Delete “${text}”? You can't get it back.`)).toBeOnTheScreen();
     return question;
   };
@@ -2653,9 +2748,7 @@ describe("ActionItems", () => {
 
     const question = await askToDelete("Call the insurer");
 
-    const [first, second] = question.getAllByRole("button");
-    expect(first).toHaveAccessibleName("Keep it");
-    expect(second).toHaveAccessibleName("Delete it");
+    expectAnswersInOrder(question, ["Keep it", "Delete it"]);
   });
 
   it("ignores a confirmation in the first second of each question, so a double tap deletes nothing", async () => {
@@ -2832,7 +2925,7 @@ describe("ActionItems", () => {
 
   it("leaves for onboarding when opened after Kin stopped accepting the session", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithActionItems();
-    await renderApp({ api, sessionStore, clock: makeFakeClock(now) });
+    await renderApp({ api, sessionStore });
     const tile = await screen.findByRole("button", { name: HOME_TILES.actionItems });
     api.endSession(sessionToken);
 

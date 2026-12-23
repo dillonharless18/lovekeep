@@ -1,11 +1,12 @@
 import { MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack as NavigationStack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
+import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { memberColourOf, type MeterBars } from "../ui/core";
@@ -29,6 +30,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import {
+  afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
   recordingToRemoveOnceLeft,
@@ -38,14 +40,18 @@ import {
   afterCaptureChecked,
   stageAfterDiscardAsked,
   stageAfterDiscardKept,
+  stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  swipeMayLeave,
+  type AfterHeldDiscard,
   type Capture,
   type CaptureCheck,
   type FinishedStage,
+  type HeldDiscardStage,
   type OpenedStage,
   type RecorderNotice,
   type RecorderStage,
@@ -68,9 +74,11 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
   );
 };
 
-const BackHome = () => {
+const goHome = () => router.dismissTo("/");
+
+const BackHome = ({ onPress }: { readonly onPress: () => void }) => {
   const { t } = useTranslation();
-  return <Button variant="secondary" label={t("consent.backHome")} onPress={() => router.dismissTo("/")} />;
+  return <Button variant="secondary" label={t("consent.backHome")} onPress={onPress} />;
 };
 
 const CAPTURE_CHECK_MILLISECONDS = 1000;
@@ -275,13 +283,15 @@ const FinishedView = ({
   message,
   onGiveConsent,
   onRetryUpload,
-  onDiscard,
+  onHeldDiscardAsked,
+  onBackHome,
 }: {
   readonly stage: FinishedStage;
   readonly message: string;
   readonly onGiveConsent: () => void;
   readonly onRetryUpload: (recording: Recording) => void;
-  readonly onDiscard: (recording: Recording) => void;
+  readonly onHeldDiscardAsked: () => void;
+  readonly onBackHome: () => void;
 }) => {
   const { t } = useTranslation();
   return (
@@ -291,22 +301,17 @@ const FinishedView = ({
       {held && canTryAgainAfter(end) && (
         <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />
       )}
-      {held && <Button variant="destructive" label={t("record.discard")} onPress={() => onDiscard(held)} />}
+      {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
       {held && <Text>{t("record.leavingDiscards")}</Text>}
+      <BackHome onPress={onBackHome} />
     </>
   );
 };
 
-const DiscardConfirmation = ({ capture, actions }: { readonly capture: Capture; readonly actions: RecorderActions }) => {
-  const { t } = useTranslation();
-  return (
-    <Card tone="dangerTint">
-      <Text>{t("record.discardQuestion")}</Text>
-      <Button variant="destructive" label={t("record.discardConfirm")} onPress={() => actions.onDiscardConfirmed(capture)} />
-      <Button variant="secondary" label={t("record.keepRecording")} onPress={actions.onDiscardKept} />
-    </Card>
-  );
-};
+const HELD_DISCARD_QUESTIONS = {
+  "record-again": "record.discardQuestion",
+  "go-home": "record.leaveQuestion",
+} as const satisfies Record<AfterHeldDiscard, string>;
 
 const RecordingControls = ({
   stage,
@@ -316,7 +321,16 @@ const RecordingControls = ({
   readonly actions: RecorderActions;
 }) => {
   const { t } = useTranslation();
-  if (stage.kind === "confirming-discard") return <DiscardConfirmation capture={stage.capture} actions={actions} />;
+  if (stage.kind === "confirming-discard") {
+    return (
+      <DestructiveQuestion
+        asks="discard-while-recording"
+        text={t("record.discardQuestion")}
+        onKeep={actions.onDiscardKept}
+        onConfirm={() => actions.onDiscardConfirmed(stage.capture)}
+      />
+    );
+  }
   const running = stage.capture.kind === "running";
   const stopping = stage.kind === "stopping";
   return (
@@ -339,6 +353,7 @@ const RecordingControls = ({
 };
 
 type RecorderActions = {
+  readonly onBackHome: () => void;
   readonly onOpen: () => void;
   readonly onGiveConsent: () => void;
   readonly onStart: () => void;
@@ -347,10 +362,11 @@ type RecorderActions = {
   readonly onStop: (capture: Capture) => void;
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: (recording: Recording) => void;
-  readonly onDiscard: (recording: Recording) => void;
   readonly onDiscardAsked: () => void;
+  readonly onHeldDiscardAsked: () => void;
   readonly onDiscardKept: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
+  readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
 };
 
 const RecorderStageView = ({
@@ -373,14 +389,14 @@ const RecorderStageView = ({
     case "opening":
       return (
         <Layout>
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "opened":
       return (
         <Layout>
           <OpenedView opening={stage.opening} onGiveConsent={actions.onGiveConsent} onRetry={actions.onOpen} />
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "ready":
@@ -388,7 +404,7 @@ const RecorderStageView = ({
       return (
         <Layout>
           <ReadyView stage={stage} recordingMember={recordingMember} message={message} onStart={actions.onStart} />
-          <BackHome />
+          <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
     case "recording":
@@ -416,9 +432,21 @@ const RecorderStageView = ({
             message={message(uploadEndMessage(stage.end))}
             onGiveConsent={actions.onGiveConsent}
             onRetryUpload={actions.onRetryUpload}
-            onDiscard={actions.onDiscard}
+            onHeldDiscardAsked={actions.onHeldDiscardAsked}
+            onBackHome={actions.onBackHome}
           />
-          <BackHome />
+        </Layout>
+      );
+    case "confirming-held-discard":
+      return (
+        <Layout>
+          <Notice tone={noticeToneOf(stage.end)} message={message(uploadEndMessage(stage.end))} />
+          <DestructiveQuestion
+            asks="discard-held-recording"
+            text={t(HELD_DISCARD_QUESTIONS[stage.afterwards])}
+            onKeep={actions.onDiscardKept}
+            onConfirm={() => actions.onHeldDiscardConfirmed(stage)}
+          />
         </Layout>
       );
   }
@@ -474,7 +502,7 @@ export const RecordScreen = () => {
     return (
       <Layout>
         <Text>{t("consent.meetingNotFound")}</Text>
-        <BackHome />
+        <BackHome onPress={goHome} />
       </Layout>
     );
   }
@@ -541,31 +569,43 @@ export const RecordScreen = () => {
     setStage({ kind: "ready" });
   };
 
-  const discard = async (recording: Recording) => {
-    await recorder.discard(recording);
-    setStage({ kind: "ready" });
+  const heldDiscardConfirmed = async ({ held, afterwards }: HeldDiscardStage) => {
+    if (afterwards === "go-home") return goHome();
+    moveTo({ kind: "ready" });
+    await recorder.discard(held);
+  };
+
+  const backHome = () => {
+    const next = afterBackHomePressed(stage);
+    if (next.kind === "ask") return setStage(next.stage);
+    goHome();
   };
 
   return (
-    <RecorderStageView
-      stage={stage}
-      recorder={recorder}
-      recordingMember={recordingMember}
-      meterColour={you && memberColourOf(household, you)}
-      actions={{
-        onOpen: open,
-        onGiveConsent: () => openConsent(meeting),
-        onStart: start,
-        onPause: pause,
-        onResume: resume,
-        onStop: stop,
-        onCaptureChecked: captureChecked,
-        onRetryUpload: upload,
-        onDiscard: discard,
-        onDiscardAsked: () => setStage(stageAfterDiscardAsked),
-        onDiscardKept: () => setStage(stageAfterDiscardKept),
-        onDiscardConfirmed: discardConfirmed,
-      }}
-    />
+    <>
+      <NavigationStack.Screen options={{ gestureEnabled: swipeMayLeave(stage) }} />
+      <RecorderStageView
+        stage={stage}
+        recorder={recorder}
+        recordingMember={recordingMember}
+        meterColour={you && memberColourOf(household, you)}
+        actions={{
+          onBackHome: backHome,
+          onOpen: open,
+          onGiveConsent: () => openConsent(meeting),
+          onStart: start,
+          onPause: pause,
+          onResume: resume,
+          onStop: stop,
+          onCaptureChecked: captureChecked,
+          onRetryUpload: upload,
+          onDiscardAsked: () => setStage(stageAfterDiscardAsked),
+          onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "record-again")),
+          onDiscardKept: () => setStage(stageAfterDiscardKept),
+          onDiscardConfirmed: discardConfirmed,
+          onHeldDiscardConfirmed: heldDiscardConfirmed,
+        }}
+      />
+    </>
   );
 };

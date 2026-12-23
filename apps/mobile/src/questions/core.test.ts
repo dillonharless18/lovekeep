@@ -1,0 +1,31 @@
+import { answersTo, confirmationCounts } from "./core";
+
+describe("answersTo", () => {
+  it.each([
+    ["delete-action-item", "actionItems.keep", "actionItems.deleteConfirm"],
+    ["delete-household", "yourData.cancel", "yourData.confirmDelete"],
+    ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
+    ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
+  ] as const)(
+    "offers the safe answer to %s first, and the destructive one second",
+    (question, safe, destructive) => {
+      expect(answersTo(question)).toEqual([
+        { kind: "safe", label: safe },
+        { kind: "destructive", label: destructive },
+      ]);
+    },
+  );
+});
+
+describe("confirmationCounts", () => {
+  const askedAt = new Date("2026-11-21T15:00:00.000Z");
+
+  it.each([
+    ["at once", "2026-11-21T15:00:00.000Z", false],
+    ["just under a second later", "2026-11-21T15:00:00.999Z", false],
+    ["a second later", "2026-11-21T15:00:01.000Z", true],
+    ["after the phone's clock moved back", "2026-11-21T14:59:00.000Z", false],
+  ])("answers a confirmation %s", (_, now, counts) => {
+    expect(confirmationCounts(askedAt, new Date(now))).toBe(counts);
+  });
+});
