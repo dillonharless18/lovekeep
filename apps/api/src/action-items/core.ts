@@ -9,6 +9,7 @@ import {
   type ActionItemView,
   type JsonValue,
   type ListedActionItemView,
+  type MemberId,
   type NewActionItem,
   type Result,
 } from "@kin/shared";
@@ -23,6 +24,11 @@ export type HandAddedActionItem = NewActionItem & {
 export type ActionItemCompletion = {
   readonly id: ActionItemId;
   readonly doneAt: Date;
+};
+
+export type ChosenOwner = {
+  readonly id: ActionItemId;
+  readonly memberId: MemberId;
 };
 
 export type ActionItemKind = "added-by-hand" | "from-a-meeting";
@@ -168,10 +174,16 @@ export const afterActionItemFound = (outcome: ActionItemWriteOutcome): Result<vo
 export const toActionItemsExport = ({
   addedByHand,
   completions,
-}: Pick<HouseholdActionItems, "addedByHand" | "completions">): JsonValue => ({
+  chosenOwners,
+}: Pick<HouseholdActionItems, "addedByHand" | "completions"> & {
+  readonly chosenOwners: readonly ChosenOwner[];
+}): JsonValue => ({
   addedByHand: inOrderAdded(addedByHand).map((actionItem) => ({
     ...toActionItemView(actionItem),
     addedAt: actionItem.addedAt.toISOString(),
   })),
   done: inOrderDone(completions).map(({ id, doneAt }) => ({ id, doneAt: doneAt.toISOString() })),
+  chosenOwners: chosenOwners
+    .toSorted((a, b) => a.id.localeCompare(b.id))
+    .map(({ id, memberId }) => ({ id, memberId })),
 });

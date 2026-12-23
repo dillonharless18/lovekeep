@@ -1,6 +1,7 @@
 import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
+import { isForeignKeyViolation } from "../postgres/errors";
 import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
@@ -121,7 +122,29 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
       .execute();
   },
 
+  chosenOwners: async (householdId) => {
+    const rows = await db.selectFrom("action_item_owners").selectAll().where("household_id", "=", householdId).execute();
+    return rows.map((row) => ({ id: ActionItemId.parse(row.action_item_id), memberId: MemberId.parse(row.owner_member_id) }));
+  },
+
+  chooseOwner: async (householdId, { id, memberId }) => {
+    try {
+      await db
+        .insertInto("action_item_owners")
+        .values({ household_id: householdId, action_item_id: id, owner_member_id: memberId })
+        .onConflict((conflict) =>
+          conflict.columns(["household_id", "action_item_id"]).doUpdateSet({ owner_member_id: memberId }),
+        )
+        .execute();
+      return ok(undefined);
+    } catch (error) {
+      if (isForeignKeyViolation(error)) return err("member-not-in-household");
+      throw error;
+    }
+  },
+
   deleteFor: async (householdId) => {
+    await db.deleteFrom("action_item_owners").where("household_id", "=", householdId).execute();
     await db.deleteFrom("action_item_completions").where("household_id", "=", householdId).execute();
     await db.deleteFrom("action_items").where("household_id", "=", householdId).execute();
   },

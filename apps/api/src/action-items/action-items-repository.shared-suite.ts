@@ -2,7 +2,7 @@ import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND, MAX_STORED_ACTION_IT
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { bookTheCabin, callTheInsurer, jordansErrand } from "../testing/action-items";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
@@ -201,10 +201,56 @@ export const describeActionItemsRepository = (
       expect((await addAnother()).ok).toBe(true);
     });
 
+    it("keeps the last owner chosen for each of a Meeting's ActionItems", async () => {
+      const repository = await holding();
+      const anotherMeetingsItem = ActionItemId.parse("2a000000-0000-4000-8000-000000000002");
+
+      expect(await repository.chooseOwner(alexAndSam.id, { id: meetingsItemDone.id, memberId: alexId })).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      await repository.chooseOwner(alexAndSam.id, { id: anotherMeetingsItem, memberId: alexId });
+      await repository.chooseOwner(alexAndSam.id, { id: meetingsItemDone.id, memberId: samId });
+
+      expect(new Set(await repository.chosenOwners(alexAndSam.id))).toEqual(
+        new Set([
+          { id: meetingsItemDone.id, memberId: samId },
+          { id: anotherMeetingsItem, memberId: alexId },
+        ]),
+      );
+    });
+
+    it("never changes the owner another Household chose for the same id", async () => {
+      const repository = await holding();
+      const jordans = { id: meetingsItemDone.id, memberId: jordanId };
+      await repository.chooseOwner(jordanAndRiley.id, jordans);
+      expect(await repository.chosenOwners(alexAndSam.id)).toEqual([]);
+
+      await repository.chooseOwner(alexAndSam.id, { id: meetingsItemDone.id, memberId: alexId });
+
+      expect(await repository.chosenOwners(jordanAndRiley.id)).toEqual([jordans]);
+    });
+
+    it("refuses an owner who isn't a Member of the Household, and keeps the one it had", async () => {
+      const repository = await holding();
+      const alexs = { id: meetingsItemDone.id, memberId: alexId };
+      await repository.chooseOwner(alexAndSam.id, alexs);
+
+      expect(await repository.chooseOwner(alexAndSam.id, { ...alexs, memberId: jordanId })).toEqual({
+        ok: false,
+        error: "member-not-in-household",
+      });
+
+      expect(await repository.chosenOwners(alexAndSam.id)).toEqual([alexs]);
+    });
+
     it("deletes a Household's ActionItems, again without complaint, and no other's", async () => {
       const repository = await holding([alexAndSam, bookTheCabin], [jordanAndRiley, jordansErrand]);
       await repository.markDone(alexAndSam.id, bookTheCabinDone, "added-by-hand");
       await repository.markDone(jordanAndRiley.id, jordansErrandDone, "added-by-hand");
+      const jordans = { id: meetingsItemDone.id, memberId: jordanId };
+      await repository.chooseOwner(alexAndSam.id, { id: meetingsItemDone.id, memberId: alexId });
+      await repository.chooseOwner(jordanAndRiley.id, jordans);
 
       await repository.deleteFor(alexAndSam.id);
       await repository.deleteFor(alexAndSam.id);
@@ -213,6 +259,8 @@ export const describeActionItemsRepository = (
       expect(await repository.completions(alexAndSam.id)).toEqual([]);
       expect(await repository.addedByHand(jordanAndRiley.id)).toEqual([jordansErrand]);
       expect(await repository.completions(jordanAndRiley.id)).toEqual([jordansErrandDone]);
+      expect(await repository.chosenOwners(alexAndSam.id)).toEqual([]);
+      expect(await repository.chosenOwners(jordanAndRiley.id)).toEqual([jordans]);
     });
   });
 };

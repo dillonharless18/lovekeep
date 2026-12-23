@@ -150,7 +150,13 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     householdData: {
       module: "actionItems",
       deleteHouseholdData: (household) => actionItemsRepository.deleteFor(household.id),
-      exportHouseholdData: async (household) => toActionItemsExport(await loadAddedByHandAndDone(household.id)),
+      exportHouseholdData: async (household) => {
+        const [addedByHandAndDone, chosenOwners] = await Promise.all([
+          loadAddedByHandAndDone(household.id),
+          actionItemsRepository.chosenOwners(household.id),
+        ]);
+        return toActionItemsExport({ ...addedByHandAndDone, chosenOwners });
+      },
     } satisfies HouseholdDataOwner,
   };
 };

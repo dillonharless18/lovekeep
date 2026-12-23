@@ -212,7 +212,7 @@ describe("after a write", () => {
 
 describe("toActionItemsExport", () => {
   it("writes each ActionItem added by hand with when it was added, and when each one done was marked", () => {
-    expect(toActionItemsExport({ addedByHand: [bookTheCabin], completions: [{ id: callTheInsurer.id, doneAt: now }] })).toEqual({
+    expect(toActionItemsExport({ addedByHand: [bookTheCabin], completions: [{ id: callTheInsurer.id, doneAt: now }], chosenOwners: [] })).toEqual({
       addedByHand: [
         {
           id: bookTheCabin.id,
@@ -223,6 +223,18 @@ describe("toActionItemsExport", () => {
         },
       ],
       done: [{ id: callTheInsurer.id, doneAt: "2026-11-21T09:30:00.000Z" }],
+      chosenOwners: [],
+    });
+  });
+
+  it("writes the owner chosen for each of the Meetings' ActionItems, in the order of their ids", () => {
+    const [first, second] = fromAMeeting.map(({ id }) => ({ id, memberId: samId }));
+    if (!first || !second) throw new Error("The Meeting has two ActionItems");
+
+    expect(toActionItemsExport({ addedByHand: [], completions: [], chosenOwners: [second, first] })).toEqual({
+      addedByHand: [],
+      done: [],
+      chosenOwners: [first, second],
     });
   });
 
@@ -230,9 +242,10 @@ describe("toActionItemsExport", () => {
     const doneAt = now.toISOString();
     const completions = outOfOrder.map(({ id }) => ({ id, doneAt: now }));
 
-    expect(toActionItemsExport({ addedByHand: outOfOrder, completions })).toEqual({
+    expect(toActionItemsExport({ addedByHand: outOfOrder, completions, chosenOwners: [] })).toEqual({
       addedByHand: inOrder.map((id) => expect.objectContaining({ id })),
       done: [...inOrder].sort().map((id) => ({ id, doneAt })),
+      chosenOwners: [],
     });
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ActionItemId,
   ActionItemList,
   AgendaView,
   DeviceToken,
@@ -144,7 +145,7 @@ const makeTestServer = (
   });
   const entitlementProvider = makeFakeEntitlementProvider();
   const meetings = makeMeetings({ householdsRepository, meetingsRepository, audioStore, workQueue: makeIdleWorkQueue(), entitlementProvider, idGenerator, clock });
-  const actionItemsRepository = makeFakeActionItemsRepository();
+  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
   const importantDatesRepository = makeFakeImportantDatesRepository();
   const importantDates = makeImportantDates({
     households: householdsRepository,
@@ -881,7 +882,7 @@ describe("/household", () => {
             { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
           ],
         },
-        sections: { actionItems: { addedByHand: [], done: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
+        sections: { actionItems: { addedByHand: [], done: [], chosenOwners: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
       });
     });
 
@@ -2164,21 +2165,27 @@ describe("reminders in deletion and export", () => {
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 
-it("exports the ActionItems a Household added by hand and those done, and deletes them with the Household", async () => {
-  const { server, headers, householdId, actionItemsRepository } = await alexAndSamSignedIn();
+it("exports the ActionItems a Household added by hand and those done and the owners chosen, and deletes them with the Household", async () => {
+  const { server, headers, householdId, householdsRepository, actionItemsRepository } = await alexAndSamSignedIn();
+  const memberId = (await householdsRepository.findById(householdId))?.members[1]?.id;
+  if (!memberId) throw new Error("Sam wasn't set up");
+  const chosen = { id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"), memberId };
   await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
   await actionItemsRepository.markDone(householdId, { id: bookTheCabin.id, doneAt: now }, "added-by-hand");
+  await actionItemsRepository.chooseOwner(householdId, chosen);
 
   const exported = await server.inject({ method: "GET", url: "/household/export", headers });
   expect(HouseholdExport.parse(exported.json()).sections["actionItems"]).toEqual({
     addedByHand: [expect.objectContaining({ id: bookTheCabin.id, text: "Book the cabin" })],
     done: [{ id: bookTheCabin.id, doneAt: now.toISOString() }],
+    chosenOwners: [chosen],
   });
 
   const deleted = await server.inject({ method: "DELETE", url: "/household", headers });
   expect(deleted.statusCode).toBe(204);
   expect(await actionItemsRepository.addedByHand(householdId)).toEqual([]);
   expect(await actionItemsRepository.completions(householdId)).toEqual([]);
+  expect(await actionItemsRepository.chosenOwners(householdId)).toEqual([]);
 });
 
 const addImportantDate = async (

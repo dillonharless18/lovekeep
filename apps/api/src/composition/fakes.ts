@@ -135,7 +135,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
   const actionItems = makeActionItems({
     householdsRepository,
     summariesRepository,
-    actionItemsRepository: makeFakeActionItemsRepository(),
+    actionItemsRepository: makeFakeActionItemsRepository({ householdsRepository }),
     idGenerator,
     clock,
   });

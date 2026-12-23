@@ -5,10 +5,12 @@ import { actionItemsExportSection, actionItemsOwnerSubject } from "./household-d
 
 describeHouseholdDataOwner(
   "ActionItems over the in-memory fakes",
-  async () =>
-    actionItemsOwnerSubject({
-      householdsRepository: makeFakeHouseholdsRepository(),
-      actionItemsRepository: makeFakeActionItemsRepository(),
-    }),
+  async () => {
+    const householdsRepository = makeFakeHouseholdsRepository();
+    return actionItemsOwnerSubject({
+      householdsRepository,
+      actionItemsRepository: makeFakeActionItemsRepository({ householdsRepository }),
+    });
+  },
   actionItemsExportSection,
 );
