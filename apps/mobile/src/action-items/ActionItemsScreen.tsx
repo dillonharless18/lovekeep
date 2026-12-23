@@ -79,8 +79,8 @@ const AddForm = (props: {
   return (
     <Card>
       <Fields form={form} set={set} />
-      <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
       {props.added && <Notice message={t("actionItems.added", props.added)} />}
+      <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
     </Card>
   );
 };

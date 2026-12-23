@@ -203,7 +203,7 @@ describe("actionItemAdded", () => {
   it("names what was added and whose list it went to", () => {
     expect(actionItemAdded({ text: "Book the cabin", owner: sam.id, dueOn: null }, household)).toEqual({
       text: "Book the cabin",
-      owner: "Sam",
+      ownerName: "Sam",
     });
   });
 

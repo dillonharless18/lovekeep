@@ -2436,15 +2436,19 @@ describe("ActionItems", () => {
       expect(await screen.findByText("Call the insurer")).toHaveStyle({ color: themes[scheme].colours.ink });
     }));
 
+  const addFor = async (owner: string, text: string, dueOn = "") => {
+    await fireEvent.changeText(screen.getByLabelText("Something to do"), text);
+    await fireEvent.press(screen.getByRole("radio", { name: owner }));
+    await fireEvent.changeText(screen.getByLabelText(/^By when/), dueOn);
+    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
+  };
+
   it("adds one by hand for either Member, with no Meeting behind it", async () => {
     const device = await deviceWithActionItems();
     await openList(device);
     expect(await screen.findAllByText("Nothing to do right now.")).toHaveLength(2);
 
-    await fireEvent.changeText(screen.getByLabelText("Something to do"), "Book the cabin");
-    await fireEvent.press(screen.getByRole("radio", { name: "Sam" }));
-    await fireEvent.changeText(screen.getByLabelText(/^By when/), "2026-12-11");
-    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
+    await addFor("Sam", "Book the cabin", "2026-12-11");
 
     expect(await screen.findByRole("checkbox", { name: "Book the cabin" })).not.toBeChecked();
     expect(screen.getByText("by Friday, December 11")).toBeOnTheScreen();
@@ -2452,12 +2456,6 @@ describe("ActionItems", () => {
     expect(screen.getByLabelText("Something to do")).toHaveDisplayValue("");
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
-
-  const addFor = async (owner: string, text: string) => {
-    await fireEvent.changeText(screen.getByLabelText("Something to do"), text);
-    await fireEvent.press(screen.getByRole("radio", { name: owner }));
-    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
-  };
 
   it("says beside the form what was added and to whose list, each time", async () => {
     await openList(await deviceWithActionItems("Call the insurer"));
