@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
+import { MemberChoice } from "../household/MemberChoice";
 import { ListQuestion } from "../lists/ListQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
@@ -22,7 +23,6 @@ import {
   type ListedActionItem,
   type OwnerGroup,
 } from "./core";
-import { OwnerChoice } from "./OwnerChoice";
 import { useActionItems } from "./useActionItems";
 
 const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (changes: Partial<ActionItemForm>) => void }) => {
@@ -36,7 +36,7 @@ const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (c
         maxLength={MAX_ANALYSIS_ITEM_LENGTH}
       />
       <Text variant="label">{t("actionItems.owner")}</Text>
-      <OwnerChoice owner={form.owner} onChoose={(owner) => set({ owner })} />
+      <MemberChoice chosen={form.owner} onChoose={(owner) => set({ owner })} />
       <TextField
         label={t("actionItems.dueOn")}
         value={form.dueOn}

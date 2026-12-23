@@ -1,5 +1,6 @@
 import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate, type MemberId } from "@kin/shared";
 import { useTranslation } from "react-i18next";
+import { MemberChoice } from "../household/MemberChoice";
 import { ownerShown } from "../meetings/core";
 import { useHousehold } from "../session/SessionProvider";
 import { Checkbox } from "../ui/Checkbox";
@@ -14,7 +15,6 @@ import {
   type ActionItemProblem,
   type ListedActionItem,
 } from "./core";
-import { OwnerChoice } from "./OwnerChoice";
 
 export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
   const { t } = useTranslation();
@@ -60,8 +60,8 @@ export const ActionItemLine = (props: {
         onPress={props.onSetDone}
       />
       {onChooseOwner && offersOwnerChoice(actionItem) && (
-        <OwnerChoice
-          owner={owner.kind === "member" ? owner.member.id : undefined}
+        <MemberChoice
+          chosen={owner.kind === "member" ? owner.member.id : undefined}
           context={context}
           disabled={props.busy}
           onChoose={onChooseOwner}
