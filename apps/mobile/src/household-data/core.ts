@@ -22,13 +22,20 @@ export const isExportFileName = (name: string): boolean =>
   name.endsWith(EXPORT_FILE_EXTENSION) &&
   EXPORT_DAY.test(name.slice(EXPORT_FILE_PREFIX.length, -EXPORT_FILE_EXTENSION.length));
 
-export type YourDataFailure =
-  | { readonly action: "export"; readonly problem: StayProblem | "share-failed" }
-  | { readonly action: "delete"; readonly problem: RequestFailure }
-  | { readonly action: "sign-out"; readonly problem: StayProblem };
+export type ProblemsByAction = {
+  readonly export: StayProblem | "share-failed";
+  readonly delete: RequestFailure;
+  readonly "sign-out": StayProblem;
+};
 
-export type YourDataAction = YourDataFailure["action"];
-type YourDataProblem = YourDataFailure["problem"];
+export type YourDataAction = keyof ProblemsByAction;
+type YourDataProblem = ProblemsByAction[YourDataAction];
+
+export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
+  readonly [Each in Action]: { readonly action: Each; readonly problem: ProblemsByAction[Each] };
+}[Action];
+
+export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
 
 type NextStep = "retry" | "sign-in-again";
 
@@ -46,5 +53,5 @@ export type FailureOffer = {
   readonly next: NextStep;
 };
 
-export const failureOffer = (failure: YourDataFailure): FailureOffer =>
+export const failureOffer = <Action extends YourDataAction>(failure: YourDataFailure<Action>): FailureOffer =>
   failure.action === "sign-out" && failure.problem === "rate-limited" ? signOutRateLimited : offers[failure.problem];

@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "./Button";
-import { OutsideFields } from "./OutsideFields";
+import { ClosesKeyboardOnTap } from "./ClosesKeyboardOnTap";
 import { spacing } from "./tokens";
 
 const WayBackContext = createContext<(() => void) | undefined>(undefined);
@@ -15,8 +15,8 @@ export const WayBack = ({ disabled }: { readonly disabled: boolean }) => {
   const goBack = useContext(WayBackContext);
   if (!goBack) return null;
   return (
-    <OutsideFields style={{ alignItems: "flex-start", paddingHorizontal: spacing.xxl, paddingVertical: spacing.sm }}>
+    <ClosesKeyboardOnTap style={{ alignItems: "flex-start", paddingHorizontal: spacing.xxl, paddingVertical: spacing.sm }}>
       <Button variant="secondary" label={t("common.back")} disabled={disabled} onPress={goBack} />
-    </OutsideFields>
+    </ClosesKeyboardOnTap>
   );
 };

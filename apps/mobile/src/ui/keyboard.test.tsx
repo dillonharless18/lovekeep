@@ -102,7 +102,7 @@ describe("a focused field flush against the keyboard", () => {
   const keyboardFrame = { screenX: 0, screenY: KEYBOARD_TOP, width: 400, height: 300 };
   const scrolled = { nativeEvent: { contentOffset: { x: 0, y: SCROLLED_TO } } };
 
-  // Mocks, since the test renderer lays nothing out: it can neither measure a field nor scroll.
+  // Mocks, since the test renderer lays nothing out: it has no keyboard to be up, and can neither measure a field nor scroll.
   const layFieldsOutFlush = () =>
     jest
       .spyOn(TextInput.prototype, "measureInWindow")

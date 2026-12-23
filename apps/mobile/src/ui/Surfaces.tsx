@@ -1,8 +1,8 @@
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ClosesKeyboardOnTap } from "./ClosesKeyboardOnTap";
 import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./colourRoles";
-import { OutsideFields } from "./OutsideFields";
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 import { FieldFocusContext, useKeyboardClearance } from "./useKeyboardClearance";
@@ -34,9 +34,9 @@ export const Screen = ({
         automaticallyAdjustKeyboardInsets
         {...scrollProps}
       >
-        <OutsideFields style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}>
+        <ClosesKeyboardOnTap style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}>
           <FieldFocusContext value={onFieldFocusChange}>{children}</FieldFocusContext>
-        </OutsideFields>
+        </ClosesKeyboardOnTap>
       </ScrollView>
       {footer && <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxl }}>{footer}</View>}
     </SafeAreaView>

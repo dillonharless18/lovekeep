@@ -90,3 +90,8 @@ export const youAndPartner = (household: HouseholdView): YouAndPartner => {
   if (!partner || more.length > 0) throw new Error("These screens serve a Household of two");
   return { you, partner };
 };
+
+export type AfterEditSaved = { readonly kind: "leave" } | { readonly kind: "stay" };
+
+export const afterEditSaved = ({ isFocused }: { readonly isFocused: boolean }): AfterEditSaved =>
+  isFocused ? { kind: "leave" } : { kind: "stay" };

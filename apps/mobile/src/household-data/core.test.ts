@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { type YourDataFailure, exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -40,6 +40,16 @@ describe("isExportFileName", () => {
       expect(isExportFileName(name)).toBe(false);
     },
   );
+});
+
+describe("backWaitsFor", () => {
+  it("holds Back while the Household is being deleted", () => {
+    expect(backWaitsFor("delete")).toBe(true);
+  });
+
+  it.each(["export", "sign-out", undefined] as const)("leaves Back open when what runs is %s", (running) => {
+    expect(backWaitsFor(running)).toBe(false);
+  });
 });
 
 describe("failureOffer", () => {
