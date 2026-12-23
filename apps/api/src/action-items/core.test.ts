@@ -13,6 +13,7 @@ import {
   addActionItem,
   afterActionItemFound,
   afterActionItemReplaced,
+  chooseActionItemOwner,
   editActionItem,
   heldActionItem,
   removeActionItem,
@@ -42,7 +43,7 @@ const aMeeting = {
 
 describe("toActionItemList", () => {
   it("lists the Meetings' ActionItems, then those added by hand, each with its owner and which kind it is", () => {
-    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions: [] });
+    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions: [], chosenOwners: [] });
 
     expect(list.actionItems).toEqual([
       ...fromAMeeting.map((actionItem) => ({ ...actionItem, addedByHand: false })),
@@ -72,19 +73,26 @@ describe("toActionItemList", () => {
     const newest = meetingWith(1, "2026-11-20T17:00:00.000Z");
     const startedTogether = [meetingWith(3, "2026-11-13T17:00:00.000Z"), meetingWith(2, "2026-11-13T17:00:00.000Z")];
 
-    const list = toActionItemList({ fromMeetings: [newest, ...startedTogether], addedByHand: [], completions: [] });
+    const list = toActionItemList({ fromMeetings: [newest, ...startedTogether], addedByHand: [], completions: [], chosenOwners: [] });
 
     expect(list.actionItems.map(({ id }) => id.at(-1))).toEqual(["2", "3", "1"]);
   });
 
   it("lists those added by hand in the order they were added, then by id", () => {
-    expect(toActionItemList({ fromMeetings: [], addedByHand: outOfOrder, completions: [] }).actionItems.map(({ id }) => id)).toEqual(inOrder);
+    expect(toActionItemList({ fromMeetings: [], addedByHand: outOfOrder, completions: [], chosenOwners: [] }).actionItems.map(({ id }) => id)).toEqual(inOrder);
   });
 
   it("lists those added by hand when the Household has had no Meeting", () => {
-    const list = toActionItemList({ fromMeetings: [], addedByHand: [callTheInsurer], completions: [] });
+    const list = toActionItemList({ fromMeetings: [], addedByHand: [callTheInsurer], completions: [], chosenOwners: [] });
 
     expect(list.actionItems.map(({ text }) => text)).toEqual(["Call the insurer"]);
+  });
+
+  it("passes over a chosen owner that matches none of the Meetings' ActionItems", () => {
+    const held = { fromMeetings: [aMeeting], addedByHand: [callTheInsurer], completions: [] };
+    const strays = [newId, callTheInsurer.id].map((id) => ({ id, memberId: alexId }));
+
+    expect(toActionItemList({ ...held, chosenOwners: strays })).toEqual(toActionItemList({ ...held, chosenOwners: [] }));
   });
 
   it("leaves out those that are done, wherever they came from", () => {
@@ -92,7 +100,7 @@ describe("toActionItemList", () => {
     if (!fromTheMeeting || !stillOpen) throw new Error("The Meeting has two ActionItems");
     const completions = [fromTheMeeting, bookTheCabin].map(({ id }) => ({ id, doneAt: now }));
 
-    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions });
+    const list = toActionItemList({ fromMeetings: [aMeeting], addedByHand: [bookTheCabin, callTheInsurer], completions, chosenOwners: [] });
 
     expect(list.actionItems.map(({ id }) => id)).toEqual([stillOpen.id, callTheInsurer.id]);
   });
@@ -207,6 +215,35 @@ describe("after a write", () => {
     expect(afterActionItemReplaced("missed", bookTheCabin)).toEqual(notFound);
     expect(afterActionItemFound("missed")).toEqual(notFound);
     expect(afterActionItemFound("matched")).toEqual({ ok: true, value: undefined });
+  });
+});
+
+describe("chooseActionItemOwner", () => {
+  const [cabin] = fromAMeeting;
+  if (!cabin) throw new Error("The Meeting has an ActionItem");
+  const choosing = {
+    household: alexAndSam,
+    fromMeetings: [aMeeting],
+    addedByHand: [callTheInsurer],
+    id: cabin.id,
+    memberId: samId,
+  };
+
+  it("gives a Meeting's ActionItem to a Member of the Household, and shows it as theirs", () => {
+    const chosen = chooseActionItemOwner(choosing);
+
+    expect(chosen).toEqual({ ok: true, value: { id: cabin.id, memberId: samId } });
+    if (!chosen.ok) return;
+    const list = toActionItemList({ ...choosing, completions: [], chosenOwners: [chosen.value] });
+    expect(list.actionItems.find(({ id }) => id === cabin.id)?.owner).toEqual({ kind: "member", memberId: samId });
+  });
+
+  it.each([
+    ["one the Household doesn't hold, whoever it's for", { fromMeetings: [], memberId: jordanId }, "action-item-not-found"],
+    ["one added by hand", { id: callTheInsurer.id }, "action-item-added-by-hand"],
+    ["someone outside the Household", { memberId: jordanId }, "member-not-in-household"],
+  ])("refuses %s", (_, change, error) => {
+    expect(chooseActionItemOwner({ ...choosing, ...change })).toEqual({ ok: false, error });
   });
 });
 

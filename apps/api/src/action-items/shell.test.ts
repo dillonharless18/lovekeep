@@ -29,10 +29,11 @@ const makeTestActionItems = () => {
   const meetingsRepository = makeFakeMeetingsRepository();
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
   const actionItems = makeActionItems({
     householdsRepository,
     summariesRepository,
-    actionItemsRepository: makeFakeActionItemsRepository({ householdsRepository }),
+    actionItemsRepository,
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
   });
@@ -54,7 +55,7 @@ const makeTestActionItems = () => {
     return listed.value.actionItems;
   };
 
-  return { actionItems, holdASummarizedMeeting, listedFor };
+  return { actionItems, actionItemsRepository, holdASummarizedMeeting, listedFor };
 };
 
 describe("ActionItems", () => {
@@ -182,6 +183,60 @@ describe("ActionItems", () => {
     expect(await listedFor(alex)).toEqual(fromTheMeeting);
   });
 
+  it("gives a Meeting's ActionItem to one Member, then the other", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    const cabin = (await holdASummarizedMeeting()).actionItems[0];
+    if (!cabin) throw new Error("The Meeting has an ActionItem");
+    const ownerListed = async () => (await listedFor(alex)).find(({ id }) => id === cabin.id)?.owner;
+    expect(await ownerListed()).toEqual({ kind: "speaker", speaker: "Speaker 2" });
+
+    expect(await actionItems.chooseActionItemOwnerFor(alex, cabin.id, samId)).toEqual({ ok: true, value: undefined });
+    expect(await ownerListed()).toEqual({ kind: "member", memberId: samId });
+
+    await actionItems.chooseActionItemOwnerFor(alex, cabin.id, alexId);
+    expect(await ownerListed()).toEqual({ kind: "member", memberId: alexId });
+  });
+
+  it("gives a done ActionItem to a Member, who has it once it's reopened", async () => {
+    const { actionItems, holdASummarizedMeeting, listedFor } = makeTestActionItems();
+    const cabin = (await holdASummarizedMeeting()).actionItems[0];
+    if (!cabin) throw new Error("The Meeting has an ActionItem");
+    await actionItems.markActionItemDoneFor(alex, cabin.id);
+
+    expect(await actionItems.chooseActionItemOwnerFor(alex, cabin.id, samId)).toEqual({ ok: true, value: undefined });
+    expect((await listedFor(alex)).map(({ id }) => id)).not.toContain(cabin.id);
+
+    await actionItems.reopenActionItemFor(alex, cabin.id);
+    expect((await listedFor(alex)).find(({ id }) => id === cabin.id)?.owner).toEqual({ kind: "member", memberId: samId });
+  });
+
+  it("stores nothing when it refuses an owner, and leaves the ones already chosen", async () => {
+    const { actionItems, actionItemsRepository, holdASummarizedMeeting } = makeTestActionItems();
+    const cabin = (await holdASummarizedMeeting()).actionItems[0];
+    const alexsErrand = await actionItems.addActionItemFor(alex, callTheInsurer);
+    if (!cabin || !alexsErrand.ok) throw new Error("Alex and Sam have a Meeting's ActionItem and one added by hand");
+    const madeUpId = ActionItemId.parse("5f000000-0000-4000-8000-000000000001");
+    await actionItems.chooseActionItemOwnerFor(alex, cabin.id, samId);
+
+    const refusals = [
+      await actionItems.chooseActionItemOwnerFor(alex, madeUpId, alexId),
+      await actionItems.chooseActionItemOwnerFor(jordan, cabin.id, jordanId),
+      await actionItems.chooseActionItemOwnerFor(jordan, alexsErrand.value.id, jordanId),
+      await actionItems.chooseActionItemOwnerFor(alex, alexsErrand.value.id, alexId),
+      await actionItems.chooseActionItemOwnerFor(alex, cabin.id, jordanId),
+    ];
+
+    expect(refusals.map((refused) => !refused.ok && refused.error)).toEqual([
+      "action-item-not-found",
+      "action-item-not-found",
+      "action-item-not-found",
+      "action-item-added-by-hand",
+      "member-not-in-household",
+    ]);
+    expect(await actionItemsRepository.chosenOwners(alexAndSam.id)).toEqual([{ id: cabin.id, memberId: samId }]);
+    expect(await actionItemsRepository.chosenOwners(jordanAndRiley.id)).toEqual([]);
+  });
+
   it("does nothing for someone without a Household", async () => {
     const { actionItems } = makeTestActionItems();
     const notSetUp = { ok: false, error: "household-not-set-up" };
@@ -193,5 +248,6 @@ describe("ActionItems", () => {
     expect(await actionItems.reopenActionItemFor(stranger, anyId)).toEqual(notSetUp);
     expect(await actionItems.editActionItemFor(stranger, anyId, callTheInsurer)).toEqual(notSetUp);
     expect(await actionItems.removeActionItemFor(stranger, anyId)).toEqual(notSetUp);
+    expect(await actionItems.chooseActionItemOwnerFor(stranger, anyId, samId)).toEqual(notSetUp);
   });
 });

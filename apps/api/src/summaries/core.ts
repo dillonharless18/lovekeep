@@ -1,11 +1,13 @@
 import {
   err,
   ok,
+  type ActionItemId,
   type ActionItemView,
   type DecisionView,
   type HouseholdId,
   type JsonValue,
   type MeetingId,
+  type MemberId,
   type MemoryView,
   type Result,
   type SummaryView,
@@ -33,17 +35,37 @@ export type MeetingActionItems = {
   readonly actionItems: readonly ActionItem[];
 };
 
+export type ChosenOwner = {
+  readonly id: ActionItemId;
+  readonly memberId: MemberId;
+};
+
+export const withChosenOwners = (
+  actionItems: readonly ActionItem[],
+  chosenOwners: readonly ChosenOwner[],
+): readonly ActionItem[] => {
+  const chosen = new Map(chosenOwners.map(({ id, memberId }) => [id, memberId]));
+  return actionItems.map((actionItem) => {
+    const memberId = chosen.get(actionItem.id);
+    return memberId ? { ...actionItem, owner: { kind: "member", memberId } } : actionItem;
+  });
+};
+
 export const shownSummary = (
   meeting: Meeting,
   summary: MeetingSummary | undefined,
 ): Result<MeetingSummary, "not-summarized"> =>
   meeting.status === "summarized" && summary ? ok(summary) : err("not-summarized");
 
-export const toSummaryView = (meeting: Meeting, summary: MeetingSummary): SummaryView => ({
+export const toSummaryView = (
+  meeting: Meeting,
+  summary: MeetingSummary,
+  chosenOwners: readonly ChosenOwner[],
+): SummaryView => ({
   meetingId: summary.meetingId,
   startedAt: meeting.startedAt.toISOString(),
   decisions: summary.decisions,
-  actionItems: summary.actionItems,
+  actionItems: withChosenOwners(summary.actionItems, chosenOwners),
   memories: summary.memories,
 });
 

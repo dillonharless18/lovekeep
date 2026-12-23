@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { processingLease, type Meeting } from "../meetings/core";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
-import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
+import { alexAndSam, alexIdentity as alex, jordanAndRiley, jordanIdentity as jordan, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
 import { makeFakeSummariesRepository } from "./fake-summaries-repository";
@@ -28,11 +29,10 @@ const setUp = async (options: { readonly households?: readonly Household[]; read
     const end = options.ended === "summarized" ? { status: options.ended } : { status: options.ended, reason: "analysis-failed" as const };
     await meetingsRepository.endProcessing(alexAndSam.id, alexAndSamsMeeting.id, lease, end);
   }
-  return makeSummaries({
-    householdsRepository: makeFakeHouseholdsRepository(options.households ?? [alexAndSam, jordanAndRiley]),
-    meetingsRepository,
-    summariesRepository,
-  });
+  const householdsRepository = makeFakeHouseholdsRepository(options.households ?? [alexAndSam, jordanAndRiley]);
+  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository });
+  return { ...summaries, actionItemsRepository };
 };
 
 describe("summaryFor", () => {
@@ -49,6 +49,20 @@ describe("summaryFor", () => {
         memories: itsSummary.memories,
       },
     });
+  });
+
+  it("names the owner a Member chose in place of the speaker label, and exports the Summary as it was made", async () => {
+    const summaries = await setUp({ ended: "summarized" });
+    const [cabin, daycare] = itsSummary.actionItems;
+    if (!cabin || !daycare) throw new Error("The Summary has two ActionItems");
+    await summaries.actionItemsRepository.chooseOwner(alexAndSam.id, { id: cabin.id, memberId: samId });
+
+    const shown = await summaries.summaryFor(alex, alexAndSamsMeeting.id);
+
+    expect(shown.ok && shown.value.actionItems).toEqual([{ ...cabin, owner: { kind: "member", memberId: samId } }, daycare]);
+    expect(await summaries.householdData.exportHouseholdData(alexAndSam)).toEqual([
+      expect.objectContaining({ actionItems: itsSummary.actionItems }),
+    ]);
   });
 
   it.each([undefined, "failed"] as const)("refuses a Meeting not summarized, here ended %s", async (ended) => {

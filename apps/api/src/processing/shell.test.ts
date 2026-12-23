@@ -1,6 +1,7 @@
 import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
 import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
+import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
@@ -63,12 +64,13 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
     idGenerator,
     clock,
   });
+  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
   const households = makeHouseholds({
     householdsRepository,
     idGenerator,
     clock,
     dataOwners: {
-      beforeHousehold: [makeSummaries({ householdsRepository, meetingsRepository, summariesRepository }).householdData, meetings.householdData],
+      beforeHousehold: [makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository }).householdData, meetings.householdData],
       afterHousehold: [],
     },
     timeZoneFollowers: [],

@@ -2,6 +2,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { MeetingAnalysis, MeetingId } from "@kin/shared";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makePostgresActionItemsRepository } from "../action-items/postgres-action-items-repository";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
@@ -142,7 +143,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
       clock: systemClock,
       dataOwners: {
         beforeHousehold: [
-          makeSummaries(test).householdData,
+          makeSummaries({ ...test, actionItemsRepository: makePostgresActionItemsRepository(db) }).householdData,
           test.meetings.householdData,
         ],
         afterHousehold: [],

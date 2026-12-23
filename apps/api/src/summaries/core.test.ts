@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { alexAndSam } from "../testing/households";
+import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
 import type { Meeting } from "../meetings/core";
-import { shownSummary, toSummariesExport, toSummaryView } from "./core";
+import { shownSummary, toSummariesExport, toSummaryView, withChosenOwners } from "./core";
 
 const summary = summaryFixture({ householdId: alexAndSam.id, id: firstMeetingId }, "2026-11-20T18:00:00.000Z", 1);
 
@@ -28,9 +28,34 @@ describe("shownSummary", () => {
   });
 });
 
+describe("withChosenOwners", () => {
+  const [cabin, daycare] = summary.actionItems;
+  if (!cabin || !daycare) throw new Error("The Summary has two ActionItems");
+
+  it("puts the Member chosen in place of a speaker label, of no one, or of the Member the analysis named", () => {
+    const noOnes = { ...cabin, owner: null };
+
+    expect(withChosenOwners([cabin], [{ id: cabin.id, memberId: alexId }])).toEqual([
+      { ...cabin, owner: { kind: "member", memberId: alexId } },
+    ]);
+    expect(withChosenOwners([noOnes, daycare], [cabin, daycare].map(({ id }) => ({ id, memberId: samId })))).toEqual([
+      { ...cabin, owner: { kind: "member", memberId: samId } },
+      { ...daycare, owner: { kind: "member", memberId: samId } },
+    ]);
+  });
+
+  it("leaves the analysis's owner, such as the speaker label, on one with none chosen", () => {
+    expect(withChosenOwners([cabin, daycare], [])).toEqual([cabin, daycare]);
+  });
+
+  it("passes over a chosen owner that matches no ActionItem of the Summary", () => {
+    expect(withChosenOwners([cabin], [{ id: daycare.id, memberId: samId }])).toEqual([cabin]);
+  });
+});
+
 describe("toSummaryView", () => {
   it("gives the Meeting's start with its Decisions, ActionItems and Memories, leaving the Transcript out", () => {
-    const view = toSummaryView(meetingWhile("summarized"), summary);
+    const view = toSummaryView(meetingWhile("summarized"), summary, []);
 
     expect(view).toEqual({
       meetingId: firstMeetingId,

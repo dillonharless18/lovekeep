@@ -14,7 +14,7 @@ import {
   type Result,
 } from "@kin/shared";
 import { isMemberOf, type Household } from "../households/core";
-import type { ActionItem, MeetingActionItems } from "../summaries/core";
+import { withChosenOwners, type ActionItem, type ChosenOwner, type MeetingActionItems } from "../summaries/core";
 
 export type HandAddedActionItem = NewActionItem & {
   readonly id: ActionItemId;
@@ -26,11 +26,6 @@ export type ActionItemCompletion = {
   readonly doneAt: Date;
 };
 
-export type ChosenOwner = {
-  readonly id: ActionItemId;
-  readonly memberId: MemberId;
-};
-
 export type ActionItemKind = "added-by-hand" | "from-a-meeting";
 
 export type ActionItemWriteOutcome = "matched" | "missed";
@@ -39,6 +34,7 @@ export type HouseholdActionItems = {
   readonly fromMeetings: readonly MeetingActionItems[];
   readonly addedByHand: readonly HandAddedActionItem[];
   readonly completions: readonly ActionItemCompletion[];
+  readonly chosenOwners: readonly ChosenOwner[];
 };
 
 const oldestMeetingFirst = (fromMeetings: readonly MeetingActionItems[]): readonly ActionItem[] =>
@@ -51,6 +47,9 @@ const inOrderAdded = (addedByHand: readonly HandAddedActionItem[]): readonly Han
 
 const inOrderDone = (completions: readonly ActionItemCompletion[]): readonly ActionItemCompletion[] =>
   completions.toSorted((a, b) => a.doneAt.getTime() - b.doneAt.getTime() || a.id.localeCompare(b.id));
+
+const inOrderOfId = (chosenOwners: readonly ChosenOwner[]): readonly ChosenOwner[] =>
+  chosenOwners.toSorted((a, b) => a.id.localeCompare(b.id));
 
 const openAmong = <T extends { readonly id: ActionItemId }>(
   actionItems: readonly T[],
@@ -76,10 +75,11 @@ export const toActionItemList = ({
   fromMeetings,
   addedByHand,
   completions,
+  chosenOwners,
 }: HouseholdActionItems): ActionItemList => ({
   actionItems: openAmong(
     [
-      ...oldestMeetingFirst(fromMeetings).map((actionItem) => ({ ...actionItem, addedByHand: false })),
+      ...withChosenOwners(oldestMeetingFirst(fromMeetings), chosenOwners).map((actionItem) => ({ ...actionItem, addedByHand: false })),
       ...inOrderAdded(addedByHand).map(toListedByHand),
     ],
     completions,
@@ -168,6 +168,20 @@ export const removeActionItem = (
   return existing.ok ? ok(existing.value.id) : existing;
 };
 
+export const chooseActionItemOwner = (
+  input: HeldActionItems & {
+    readonly household: Household;
+    readonly id: ActionItemId;
+    readonly memberId: MemberId;
+  },
+): Result<ChosenOwner, Exclude<ActionItemErrors["chooseOwner"], "household-not-set-up">> => {
+  const { household, id, memberId } = input;
+  const held = heldActionItem(input, id);
+  if (!held.ok) return held;
+  if (held.value.kind === "added-by-hand") return err("action-item-added-by-hand");
+  return isMemberOf(household, memberId) ? ok({ id, memberId }) : err("member-not-in-household");
+};
+
 export const afterActionItemFound = (outcome: ActionItemWriteOutcome): Result<void, "action-item-not-found"> =>
   outcome === "matched" ? ok(undefined) : err("action-item-not-found");
 
@@ -175,15 +189,11 @@ export const toActionItemsExport = ({
   addedByHand,
   completions,
   chosenOwners,
-}: Pick<HouseholdActionItems, "addedByHand" | "completions"> & {
-  readonly chosenOwners: readonly ChosenOwner[];
-}): JsonValue => ({
+}: Pick<HouseholdActionItems, "addedByHand" | "completions" | "chosenOwners">): JsonValue => ({
   addedByHand: inOrderAdded(addedByHand).map((actionItem) => ({
     ...toActionItemView(actionItem),
     addedAt: actionItem.addedAt.toISOString(),
   })),
   done: inOrderDone(completions).map(({ id, doneAt }) => ({ id, doneAt: doneAt.toISOString() })),
-  chosenOwners: chosenOwners
-    .toSorted((a, b) => a.id.localeCompare(b.id))
-    .map(({ id, memberId }) => ({ id, memberId })),
+  chosenOwners: inOrderOfId(chosenOwners).map(({ id, memberId }) => ({ id, memberId })),
 });

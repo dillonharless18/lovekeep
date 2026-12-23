@@ -1,3 +1,4 @@
+import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import type { Household } from "../households/core";
 import type {
   ExportSectionContract,
@@ -23,7 +24,7 @@ export const summariesOwnerSubject = (repositories: {
   const summarizedAt = new Date("2026-11-20T18:00:00Z");
 
   return {
-    owner: makeSummaries(repositories).householdData,
+    owner: makeSummaries({ ...repositories, actionItemsRepository: makeFakeActionItemsRepository(repositories) }).householdData,
     privateEntries: "none",
     keepDataFor: async (household: Household) => {
       await householdsRepository.create(household);

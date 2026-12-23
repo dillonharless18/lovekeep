@@ -131,11 +131,12 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     clock,
   });
 
-  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
+  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository });
   const actionItems = makeActionItems({
     householdsRepository,
     summariesRepository,
-    actionItemsRepository: makeFakeActionItemsRepository({ householdsRepository }),
+    actionItemsRepository,
     idGenerator,
     clock,
   });

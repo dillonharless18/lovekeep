@@ -1,4 +1,5 @@
 import { err, ok, type MeetingId, type Result, type SummaryErrors, type SummaryView, type Transcript } from "@kin/shared";
+import type { ActionItemsRepository } from "../action-items/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Meeting } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
@@ -10,11 +11,14 @@ export type SummariesDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly meetingsRepository: Pick<MeetingsRepository, "find">;
   readonly summariesRepository: SummariesRepository;
+  readonly actionItemsRepository: Pick<ActionItemsRepository, "chosenOwners">;
 };
 
 type ShownSummary = { readonly meeting: Meeting; readonly summary: MeetingSummary };
 
-export const makeSummaries = ({ householdsRepository, meetingsRepository, summariesRepository }: SummariesDeps) => {
+export const makeSummaries = (deps: SummariesDeps) => {
+  const { householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository } = deps;
+
   const loadSummary = async (
     identity: Identity,
     meetingId: MeetingId,
@@ -30,7 +34,9 @@ export const makeSummaries = ({ householdsRepository, meetingsRepository, summar
   return {
     summaryFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<SummaryView, SummaryErrors["get"]>> => {
       const loaded = await loadSummary(identity, meetingId);
-      return loaded.ok ? ok(toSummaryView(loaded.value.meeting, loaded.value.summary)) : loaded;
+      if (!loaded.ok) return loaded;
+      const { meeting, summary } = loaded.value;
+      return ok(toSummaryView(meeting, summary, await actionItemsRepository.chosenOwners(summary.householdId)));
     },
 
     transcriptFor: async (
