@@ -1,8 +1,11 @@
-import { err, ok, type MeetingScheduleView } from "@kin/shared";
+import { err, MemberId, ok, type MeetingScheduleView, type MemberView } from "@kin/shared";
 import {
   afterScheduleChanged,
   cadenceDescription,
   formValuesFor,
+  inviteRecipientsOf,
+  messageBeside,
+  messageNow,
   screenAfterLoading,
   settingFrom,
   type ScheduleFormValues,
@@ -92,15 +95,45 @@ describe("screenAfterLoading", () => {
   });
 });
 
+const member = (name: string, email?: string): MemberView => ({
+  id: MemberId.parse("0b9c1c52-6f0e-4a0e-9a55-0d5a5f0c1a11"),
+  name,
+  linked: false,
+  you: false,
+  ...(email ? { email } : {}),
+});
+
+describe("inviteRecipientsOf", () => {
+  it.each([
+    ["both", "alex@example.com", "sam@example.com"],
+    ["you", "alex@example.com", undefined],
+    ["partner", undefined, "sam@example.com"],
+    ["none", undefined, undefined],
+  ] as const)("is %s, by whose email is on file", (recipients, yourEmail, partnerEmail) => {
+    expect(inviteRecipientsOf({ you: member("Alex", yourEmail), partner: member("Sam", partnerEmail) })).toBe(recipients);
+  });
+});
+
 describe("afterScheduleChanged", () => {
   it.each([
-    ["sent", "schedule.invitesSent", false],
+    ["both", "schedule.invitesSent.both"],
+    ["you", "schedule.invitesSent.you"],
+    ["partner", "schedule.invitesSent.partner"],
+    ["none", "schedule.invitesSent.both"],
+  ] as const)("shows the saved schedule and says who the invites went to: %s", (recipients, key) => {
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites: "sent" }), recipients)).toEqual({
+      schedule: weeklyTuesdays,
+      message: { key, problem: false },
+    });
+  });
+
+  it.each([
     ["not-sent", "schedule.invitesNotSent", true],
     ["no-recipients", "schedule.noRecipients", false],
     ["over-budget", "schedule.invitesOverBudget", true],
     ["unchanged", "schedule.invitesUnchanged", false],
   ] as const)("shows the saved schedule and says the invites were %s", (invites, key, problem) => {
-    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }))).toEqual({
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }), "both")).toEqual({
       schedule: weeklyTuesdays,
       message: { key, problem },
     });
@@ -114,11 +147,48 @@ describe("afterScheduleChanged", () => {
     ["too-far-ahead", "schedule.tooFarAhead"],
     ["unreachable", "common.unreachable"],
   ] as const)("explains %s, keeping the schedule shown", (error, key) => {
-    expect(afterScheduleChanged(err(error))).toEqual({ message: { key, problem: true } });
+    expect(afterScheduleChanged(err(error), "both")).toEqual({ message: { key, problem: true } });
   });
 
   it("leaves a lost session or Household to the session", () => {
-    expect(afterScheduleChanged(err("signed-out"))).toEqual({});
-    expect(afterScheduleChanged(err("household-not-set-up"))).toEqual({});
+    expect(afterScheduleChanged(err("signed-out"), "both")).toEqual({});
+    expect(afterScheduleChanged(err("household-not-set-up"), "both")).toEqual({});
+  });
+});
+
+describe("messageNow", () => {
+  const noInviteSent = { key: "schedule.noRecipients", problem: false } as const;
+
+  it("offers the email fields while no email is on file", () => {
+    expect(messageNow(noInviteSent, "none")).toEqual({ ...noInviteSent, offersEmails: true });
+  });
+
+  it.each(["both", "you", "partner"] as const)("says how to send the invite once there's an email for %s", (recipients) => {
+    expect(messageNow(noInviteSent, recipients)).toEqual({
+      key: "schedule.invitesWaiting",
+      problem: false,
+      offersEmails: false,
+    });
+  });
+
+  it("keeps any other message as it was, whoever has an email by now", () => {
+    const sentToYou = { key: "schedule.invitesSent.you", problem: false } as const;
+    expect(messageNow(sentToYou, "both")).toEqual({ ...sentToYou, offersEmails: false });
+  });
+});
+
+describe("messageBeside", () => {
+  const upcoming = [{ occurrence: "2026-11-24" }, { occurrence: "2026-12-01" }];
+
+  it("puts what a save did beside the schedule", () => {
+    expect(messageBeside(undefined, upcoming)).toBeUndefined();
+  });
+
+  it("puts what a change to one Meeting did beside that Meeting", () => {
+    expect(messageBeside("2026-12-01", upcoming)).toBe("2026-12-01");
+  });
+
+  it("puts it beside the schedule when that Meeting is no longer listed", () => {
+    expect(messageBeside("2026-12-08", upcoming)).toBeUndefined();
   });
 });

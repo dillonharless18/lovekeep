@@ -140,8 +140,13 @@ export const translations = {
     },
     schedule: {
       title: "Meeting schedule",
-      intro:
-        "Pick when you'll meet. You'll both get a calendar invite, and it keeps up with every change.",
+      intro: {
+        both: "Pick when you'll meet. You'll both get a calendar invite, and it keeps up with every change.",
+        you: "Pick when you'll meet. You'll get a calendar invite, and it keeps up with every change. Kin doesn't have an email for {{partner}}, so they won't get one.",
+        partner:
+          "Pick when you'll meet. {{partner}} will get a calendar invite, and it keeps up with every change. Kin doesn't have an email for you, so you won't get one.",
+        none: "Pick when you'll meet. Kin doesn't have an email for either of you, so no calendar invites will go out.",
+      },
       howOften: "How often",
       cadences: {
         weekly: "Every week",
@@ -172,10 +177,17 @@ export const translations = {
       moveDate: "New date",
       moveTime: "New time",
       saveMove: "Move meeting",
-      invitesSent: "Calendar invites sent.",
+      invitesSent: {
+        both: "Calendar invites sent.",
+        you: "Calendar invite sent to you.",
+        partner: "Calendar invite sent to {{partner}}.",
+      },
       invitesNotSent:
         "Saved, but the calendar invites couldn't be sent. They'll go out with your next change.",
-      noRecipients: "Add your emails under Edit names to get calendar invites.",
+      noRecipients: "No calendar invite was sent, because Kin doesn't have an email for either of you.",
+      addEmails: "Add your emails",
+      invitesWaiting:
+        "Kin has an email now, but no calendar invite has gone out yet. To send it, tap Change schedule, then Save schedule.",
       invitesUnchanged: "Calendar invites are already up to date.",
       invitesOverBudget:
         "Saved, but the calendar invites weren't updated: you've changed the schedule a lot today. The limit resets within 24 hours, and your next change after that will update them.",

@@ -962,24 +962,97 @@ describe("the Meeting Schedule", () => {
     expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
   });
 
-  it("asks to add emails when no one would get the calendar invite", async () => {
+  const NO_INVITE_SENT = "No calendar invite was sent, because Kin doesn't have an email for either of you.";
+  const ADD_EMAILS = { name: "Add your emails" };
+
+  const inReadingOrder = (texts: RegExp) => screen.getAllByText(texts).map((text) => text.props.children);
+
+  it("says at the top that no invite was sent, and leads through the emails to sending it", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
+    const app = await renderApp({ api, sessionStore });
 
     await openSchedule();
-    await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
+    expect(
+      await screen.findByText(
+        "Pick when you'll meet. Kin doesn't have an email for either of you, so no calendar invites will go out.",
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
-    expect(await screen.findByText("Add your emails under Edit names to get calendar invites.")).toBeOnTheScreen();
+    await screen.findByText(NO_INVITE_SENT);
+    expect(inReadingOrder(/^(Every Sunday at .*|No calendar invite.*|Coming up)$/)).toEqual([
+      "Every Sunday at 7:00 PM",
+      NO_INVITE_SENT,
+      "Coming up",
+    ]);
+    await fireEvent.press(screen.getByRole("button", ADD_EMAILS));
+    await fireEvent.changeText(await screen.findByLabelText("Your email (optional)"), "alex@example.com");
+    expect(app.getPathname()).toBe("/household");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/no calendar invite has gone out yet/)).toBeOnTheScreen();
+    expect(app.getPathname()).toBe("/schedule");
+    expect(screen.queryByRole("button", ADD_EMAILS)).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Change schedule" }));
+    expect(screen.queryByText(/no calendar invite has gone out yet/)).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Calendar invite sent to you.")).toBeOnTheScreen();
   });
 
-  it("is told the calendar invites went out", async () => {
+  it("scrolls up to what a save did", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    // The test renderer lays nothing out or scrolls, so the call is the only trace.
+    const scrollTo = jest.spyOn(ReactNative.ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+    try {
+      await renderApp({ api, sessionStore });
+      await openSchedule();
+      await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
+
+      await fireEvent(await screen.findByText(NO_INVITE_SENT), "layout", { nativeEvent: { layout: { y: 300 } } });
+
+      expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: true });
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
+  it("promises an invite to the partner alone when only their email is on file, then says it went out", async () => {
     const { api, sessionStore } = await withPartnersEmail();
     await renderApp({ api, sessionStore });
 
     await openSchedule();
+    expect(await screen.findByText(/Sam will get a calendar invite.* Kin doesn't have an email for you/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+
+    expect(await screen.findByText("Calendar invite sent to Sam.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", ADD_EMAILS)).not.toBeOnTheScreen();
+  });
+
+  it("is told when the invites couldn't be sent", async () => {
+    const { api, sessionStore } = await withPartnersEmail();
+    api.reportInvitesAs("not-sent");
+    await renderApp({ api, sessionStore });
+
+    await openSchedule();
     await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
 
-    expect(await screen.findByText("Calendar invites sent.")).toBeOnTheScreen();
+    expect(await screen.findByText(/calendar invites couldn't be sent/)).toBeOnTheScreen();
+  });
+
+  it("is told under the form when a save can't reach Kin, until the form is closed", async () => {
+    const { api, sessionStore } = await withSchedule();
+    await renderApp({ api, sessionStore });
+    await openSchedule();
+    await fireEvent.press(await screen.findByRole("button", { name: "Change schedule" }));
+
+    api.setUnreachable(new Set(["setMeetingSchedule"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
   });
 
   it("is told the calendar invites are already up to date when saving with nothing changed", async () => {
@@ -1032,6 +1105,11 @@ describe("the Meeting Schedule", () => {
     );
 
     expect(await screen.findByText("Skipped")).toBeOnTheScreen();
+    expect(inReadingOrder(/^(Tuesday, (November 17|December 1), .*|No calendar invite.*)$/)).toEqual([
+      "Tuesday, November 17, 2026 at 7:00 PM",
+      NO_INVITE_SENT,
+      "Tuesday, December 1, 2026 at 7:00 PM",
+    ]);
     const skipped = await api.getMeetingSchedule(sessionToken);
     expect(skipped.ok && skipped.value.upcoming[1]?.status).toBe("skipped");
     expect(skipped.ok && skipped.value.cadence).toEqual(everyOtherTuesday.cadence);
@@ -1107,7 +1185,7 @@ describe("Home's next step", () => {
     expect(screen.queryByText(/^0 from/)).not.toBeOnTheScreen();
     await fireEvent.press(pickWhen);
     await fireEvent.press(await screen.findByRole("button", { name: "Save schedule" }));
-    await screen.findByText("Add your emails under Edit names to get calendar invites.");
+    await screen.findByText(/^No calendar invite was sent/);
     await act(() => router.back());
 
     expect(await screen.findByText(/^Next meeting/)).toBeOnTheScreen();

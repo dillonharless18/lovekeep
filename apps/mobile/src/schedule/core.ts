@@ -9,9 +9,11 @@ import {
   type MeetingScheduleSetting,
   type MeetingScheduleView,
   type Result,
+  type UpcomingMeeting,
   type Weekday,
   type WeekOfMonth,
 } from "@kin/shared";
+import type { YouAndPartner } from "../household/core";
 import type { Translate } from "../i18n";
 import type { RequestFailure } from "../session/core";
 
@@ -86,13 +88,27 @@ export const screenAfterLoading = (result: ScheduleLoadResult): ScheduleScreen |
   }
 };
 
-const inviteNotices = {
-  sent: { key: "schedule.invitesSent", problem: false },
+export type InviteRecipients = "both" | "you" | "partner" | "none";
+
+export const inviteRecipientsOf = ({ you, partner }: YouAndPartner): InviteRecipients => {
+  if (you.email && partner.email) return "both";
+  if (you.email) return "you";
+  return partner.email ? "partner" : "none";
+};
+
+const sentNotices = {
+  both: { key: "schedule.invitesSent.both", problem: false },
+  you: { key: "schedule.invitesSent.you", problem: false },
+  partner: { key: "schedule.invitesSent.partner", problem: false },
+  none: { key: "schedule.invitesSent.both", problem: false },
+} as const satisfies Readonly<Record<InviteRecipients, { key: string; problem: boolean }>>;
+
+const otherNotices = {
   "not-sent": { key: "schedule.invitesNotSent", problem: true },
   "no-recipients": { key: "schedule.noRecipients", problem: false },
   "over-budget": { key: "schedule.invitesOverBudget", problem: true },
   unchanged: { key: "schedule.invitesUnchanged", problem: false },
-} as const satisfies Readonly<Record<InviteDelivery, { key: string; problem: boolean }>>;
+} as const satisfies Readonly<Record<Exclude<InviteDelivery, "sent">, { key: string; problem: boolean }>>;
 
 type ChangeError = SetMeetingScheduleError | ChangeOccurrenceError;
 
@@ -112,7 +128,9 @@ const changeProblems = {
 
 export type ScheduleMessage = {
   readonly key:
-    | (typeof inviteNotices)[InviteDelivery]["key"]
+    | (typeof sentNotices)[InviteRecipients]["key"]
+    | (typeof otherNotices)[keyof typeof otherNotices]["key"]
+    | "schedule.invitesWaiting"
     | NonNullable<(typeof changeProblems)[ChangeError]>;
   readonly problem: boolean;
 };
@@ -122,8 +140,30 @@ export type AfterScheduleChange = {
   readonly message?: ScheduleMessage;
 };
 
-export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, ChangeError>): AfterScheduleChange => {
-  if (result.ok) return { schedule: result.value.schedule, message: inviteNotices[result.value.invites] };
+export const afterScheduleChanged = (
+  result: Result<MeetingScheduleSaved, ChangeError>,
+  recipients: InviteRecipients,
+): AfterScheduleChange => {
+  if (result.ok) {
+    const { schedule, invites } = result.value;
+    return { schedule, message: invites === "sent" ? sentNotices[recipients] : otherNotices[invites] };
+  }
   const key = changeProblems[result.error];
   return key ? { message: { key, problem: true } } : {};
 };
+
+export type ShownScheduleMessage = ScheduleMessage & { readonly offersEmails: boolean };
+
+export const messageNow = (message: ScheduleMessage, recipients: InviteRecipients): ShownScheduleMessage => {
+  if (message.key !== "schedule.noRecipients") return { ...message, offersEmails: false };
+  return recipients === "none"
+    ? { ...message, offersEmails: true }
+    : { key: "schedule.invitesWaiting", problem: false, offersEmails: false };
+};
+
+type Occurrence = UpcomingMeeting["occurrence"];
+
+export const messageBeside = (
+  changed: Occurrence | undefined,
+  upcoming: readonly Pick<UpcomingMeeting, "occurrence">[],
+): Occurrence | undefined => upcoming.find(({ occurrence }) => occurrence === changed)?.occurrence;
