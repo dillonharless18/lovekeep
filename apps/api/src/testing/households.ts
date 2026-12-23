@@ -24,6 +24,12 @@ export const alexAndSam: Household = {
   ],
 };
 
+export const robinId = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+export const alexSamAndRobin: Household = {
+  ...alexAndSam,
+  members: [...alexAndSam.members, { id: robinId, name: "Robin" }],
+};
+
 export const jordanAndRiley: Household = {
   id: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
   language: "en",

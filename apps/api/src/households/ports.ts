@@ -1,6 +1,7 @@
-import type { HouseholdId, JsonValue, MemberChanges, Result, TimeZone } from "@kin/shared";
+import type { HouseholdId, JoinCode, JsonValue, MemberChanges, Result, TimeZone } from "@kin/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
+import type { HouseholdInvite, RedeemConflict, ReplaceConflict } from "./household-invites-core";
 
 export type HouseholdsRepository = {
   readonly findByIdentity: (identity: Identity) => Promise<Household | undefined>;
@@ -13,6 +14,17 @@ export type HouseholdsRepository = {
   ) => Promise<void>;
   readonly setTimeZone: (householdId: HouseholdId, timeZone: TimeZone) => Promise<void>;
   readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
+};
+
+export type HouseholdInvitesRepository = {
+  readonly replace: (invite: HouseholdInvite, joinCode: JoinCode) => Promise<Result<void, ReplaceConflict>>;
+  readonly findByJoinCode: (joinCode: JoinCode) => Promise<HouseholdInvite | undefined>;
+  readonly cancel: (householdId: HouseholdId) => Promise<Result<void, "no-household-invite">>;
+  readonly redeem: (joinCode: JoinCode, joiner: Identity) => Promise<Result<void, RedeemConflict>>;
+};
+
+export type JoinCodeGenerator = {
+  readonly newJoinCode: () => JoinCode;
 };
 
 export type HouseholdTimeZoneFollower = {

@@ -1,7 +1,10 @@
-import { err, ok, type HouseholdId, type MemberChanges } from "@kin/shared";
+import { err, ok, type HouseholdId, type MemberChanges, type Result } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
+import type { HouseholdInvite, ReplaceConflict } from "./household-invites-core";
 import type { HouseholdsRepository } from "./ports";
+
+type InvitedMember = Pick<HouseholdInvite, "householdId" | "memberId">;
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
   if (!write) return member;
@@ -16,7 +19,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
   );
   let deleteOutage: Error | undefined;
 
-  const findByIdentity = async (identity: Identity) =>
+  const householdOf = (identity: Identity) =>
     [...households.values()].find((household) =>
       household.members.some((member) => isLinkedTo(member, identity)),
     );
@@ -25,7 +28,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     household.members.flatMap(({ identity }) => (identity ? [identity] : []));
 
   const repository: HouseholdsRepository = {
-    findByIdentity,
+    findByIdentity: async (identity) => householdOf(identity),
     findById: async (householdId) => households.get(householdId),
     existingHouseholdIds: async (householdIds) => householdIds.filter((householdId) => households.has(householdId)),
     create: async (household) => {
@@ -35,7 +38,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       );
       if (sharedWithin) return err("identity-already-linked");
       for (const identity of created) {
-        if (await findByIdentity(identity)) return err("identity-already-linked");
+        if (householdOf(identity)) return err("identity-already-linked");
       }
       households.set(household.id, household);
       return ok(undefined);
@@ -56,8 +59,30 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     },
   };
 
+  const householdToJoin = ({ householdId, memberId }: InvitedMember): Result<Household, ReplaceConflict> => {
+    const stored = households.get(householdId);
+    if (!stored) return err("household-gone");
+    const unlinked = stored.members.some(({ id, identity }) => id === memberId && !identity);
+    return unlinked ? ok(stored) : err("member-already-linked");
+  };
+
+  const linkMember = (
+    invited: InvitedMember,
+    identity: Identity,
+  ): Result<void, ReplaceConflict | "identity-already-linked"> => {
+    const joined = householdToJoin(invited);
+    if (!joined.ok) return joined;
+    if (householdOf(identity)) return err("identity-already-linked");
+    const link = (member: Member) => (member.id === invited.memberId ? { ...member, identity } : member);
+    const members = membersOrThrow(joined.value.members.map(link));
+    households.set(invited.householdId, { ...joined.value, members });
+    return ok(undefined);
+  };
+
   return {
     ...repository,
+    householdToJoin,
+    linkMember,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },
