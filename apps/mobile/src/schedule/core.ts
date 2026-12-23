@@ -9,9 +9,11 @@ import {
   type MeetingScheduleSetting,
   type MeetingScheduleView,
   type Result,
+  type UpcomingMeeting,
   type Weekday,
   type WeekOfMonth,
 } from "@kin/shared";
+import type { YouAndPartner } from "../household/core";
 import type { Translate } from "../i18n";
 import type { RequestFailure } from "../session/core";
 
@@ -86,6 +88,14 @@ export const screenAfterLoading = (result: ScheduleLoadResult): ScheduleScreen |
   }
 };
 
+export type InviteRecipients = "both" | "you" | "partner" | "none";
+
+export const inviteRecipientsOf = ({ you, partner }: YouAndPartner): InviteRecipients => {
+  if (you.email && partner.email) return "both";
+  if (you.email) return "you";
+  return partner.email ? "partner" : "none";
+};
+
 const inviteNotices = {
   sent: { key: "schedule.invitesSent", problem: false },
   "not-sent": { key: "schedule.invitesNotSent", problem: true },
@@ -127,3 +137,23 @@ export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, Change
   const key = changeProblems[result.error];
   return key ? { message: { key, problem: true } } : {};
 };
+
+export type ShownScheduleMessage = {
+  readonly key: ScheduleMessage["key"] | "schedule.invitesWaiting";
+  readonly problem: boolean;
+  readonly offersEmails: boolean;
+};
+
+export const messageNow = (message: ScheduleMessage, recipients: InviteRecipients): ShownScheduleMessage => {
+  if (message.key !== "schedule.noRecipients") return { ...message, offersEmails: false };
+  return recipients === "none"
+    ? { ...message, offersEmails: true }
+    : { key: "schedule.invitesWaiting", problem: false, offersEmails: false };
+};
+
+type Occurrence = UpcomingMeeting["occurrence"];
+
+export const meetingShowingMessage = (
+  changed: Occurrence | undefined,
+  upcoming: readonly Pick<UpcomingMeeting, "occurrence">[],
+): Occurrence | undefined => upcoming.find(({ occurrence }) => occurrence === changed)?.occurrence;
