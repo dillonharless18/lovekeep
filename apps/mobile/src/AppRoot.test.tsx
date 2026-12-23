@@ -2849,6 +2849,24 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });
 
+  it("keeps a Topic private when adding can't reach Kin, so trying again adds it as private", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    api.setUnreachable(new Set(["addTopic"]));
+
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Surprise party");
+    await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByRole("switch", { name: "Make it private" })).toBeChecked();
+    api.setUnreachable(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Private topic added to your list")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Surprise party", private: true }]);
+  });
+
   it("shows the Topics already in the inbox", async () => {
     const { api, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
     await renderApp({ api, sessionStore });
