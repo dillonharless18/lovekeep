@@ -1,6 +1,6 @@
 import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useDeps } from "../deps";
 import { ADDING, withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource, type ListQuestionState } from "../lists/useListResource";
@@ -9,9 +9,11 @@ import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
   orderAfterMoving,
+  topicAdded,
   topicChangesFrom,
   topicFrom,
   type ListTopicsError,
+  type TopicAdded,
   type TopicCallError,
   type TopicProblem,
 } from "./core";
@@ -21,7 +23,7 @@ export type TopicInboxState = {
   readonly loadFailed: boolean;
   readonly problem: TopicProblem | undefined;
   readonly addingProblem: TopicProblem | undefined;
-  readonly added: TopicView | undefined;
+  readonly added: TopicAdded | undefined;
   readonly question: ListQuestionState<TopicId, TopicProblem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
@@ -50,7 +52,16 @@ export const useTopicInbox = (): TopicInboxState => {
   const topics = inbox.items;
 
   const [addedId, setAddedId] = useState<TopicId>();
-  useFocusEffect(useCallback(() => () => setAddedId(undefined), []));
+  const timesLeft = useRef(0);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        timesLeft.current += 1;
+        setAddedId(undefined);
+      },
+      [],
+    ),
+  );
 
   const add = useCallback(
     async (text: string, isPrivate: boolean) => {
@@ -60,10 +71,11 @@ export const useTopicInbox = (): TopicInboxState => {
         showProblem(topic.error, ADDING);
         return false;
       }
+      const timesLeftBefore = timesLeft.current;
       return run(
         async () => {
           const added = await api.addTopic(sessionToken, topic.value);
-          if (added.ok) setAddedId(added.value.id);
+          if (added.ok && timesLeft.current === timesLeftBefore) setAddedId(added.value.id);
           return added;
         },
         (added, current) => withAdded(current, added),
@@ -107,7 +119,7 @@ export const useTopicInbox = (): TopicInboxState => {
     loadFailed: inbox.loadFailed,
     problem: inbox.problem,
     addingProblem: inbox.addingProblem,
-    added: topics?.find(({ id }) => id === addedId),
+    added: topicAdded(topics, addedId),
     question: inbox.question,
     busy: inbox.busy,
     load: inbox.load,

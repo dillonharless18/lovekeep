@@ -192,6 +192,7 @@ export const translations = {
       newTopicPlaceholder: "Something to talk about",
       add: "Add",
       added: "Added to your list: “{{topic}}”",
+      addedPrivate: "Private topic added to your list",
       addPrivate: "Make it private",
       privateHint:
         "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",

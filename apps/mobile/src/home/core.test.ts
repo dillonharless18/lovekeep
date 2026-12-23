@@ -98,6 +98,7 @@ describe("leadingAction", () => {
   const pickWhenToMeet = { kind: "pick-when-to-meet" };
   const startMeeting = { kind: "start-meeting" };
   const addTopic = { kind: "add-topic" };
+  const notKnownYet = { kind: "not-known-yet" };
   const agreeToRecording = { kind: "agree-to-recording", meetingId: meeting.id };
   const record = { kind: "record", meetingId: meeting.id };
   const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
@@ -116,8 +117,8 @@ describe("leadingAction", () => {
     expect(leadingAction({ agendaMeeting, start: undefined }, new Date(now))).toEqual(leads);
   });
 
-  it("is adding a Topic before the Agenda has loaded", () => {
-    expect(leadingAction({ agendaMeeting: undefined, start: undefined }, sundayMorning)).toEqual(addTopic);
+  it("isn't known before the Agenda has loaded", () => {
+    expect(leadingAction({ agendaMeeting: undefined, start: undefined }, sundayMorning)).toEqual(notKnownYet);
   });
 
   it("is agreeing to recording once a Meeting is under way that not everyone has agreed to record", () => {
@@ -160,7 +161,7 @@ describe("leadingAction", () => {
     ["too-many-meetings-today", unscheduled, pickWhenToMeet],
     ["too-many-meetings-today", sundayEvening, startMeeting],
     ["unreachable", sundayAWeekLater, addTopic],
-    ["unreachable", undefined, addTopic],
+    ["unreachable", undefined, notKnownYet],
   ] as const)("stays the same, with a notice, when starting a Meeting ended %s", (kind, agendaMeeting, leads) => {
     expect(leadingAction({ agendaMeeting, start: { kind } }, sundayMorning)).toEqual({ ...leads, notice: { kind } });
   });

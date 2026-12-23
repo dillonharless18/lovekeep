@@ -2,6 +2,7 @@ import type { IdentityProvider } from "@kin/shared";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import { makeFakeClock } from "./clock/fake-clock";
 import type { Deps } from "./deps";
+import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
@@ -25,6 +26,7 @@ export const makeFakeDeps = ({
   exportSharer: makeFakeExportSharer(),
   deviceTimeZone: () => "America/New_York",
   clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
+  appForeground: makeFakeAppForeground(),
   pushRegistration: makeFakePushRegistration(),
   useLastNotificationTap: () => undefined,
   recordingUploader: makeFakeRecordingUploader(() => "refused"),

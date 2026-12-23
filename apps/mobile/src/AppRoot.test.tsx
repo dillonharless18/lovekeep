@@ -24,6 +24,7 @@ import AgendaRoute from "./app/agenda";
 import ConsentRoute from "./app/consent";
 import RecordRoute from "./app/record";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
+import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeClock, type FakeClock } from "./clock/fake-clock";
 import HouseholdRoute from "./app/household";
 import HomeRoute from "./app/index";
@@ -1076,6 +1077,7 @@ describe("the Meeting Schedule", () => {
 
 describe("Home's next step", () => {
   const START = { name: "Start a meeting now" };
+  const A_DAY_MS = 24 * 60 * 60 * 1000;
   const PICK_WHEN = { name: "Pick when you'll meet" };
   const ADD = { name: "Add" };
 
@@ -1131,6 +1133,60 @@ describe("Home's next step", () => {
 
     expect(await screen.findByText("Next meeting · today")).toBeOnTheScreen();
     expectOnlyPrimary(START, [ADD]);
+  });
+
+  it("becomes starting the Meeting when Kin is brought back on its day, though Kin can't be reached", async () => {
+    const device = await onASaturdayWithMeetingsOn("sunday");
+    const appForeground = makeFakeAppForeground();
+    await renderApp({ ...device, appForeground });
+    await screen.findByText("Next meeting · tomorrow");
+    expectOnlyPrimary(ADD, [START]);
+
+    phoneClock.advance(A_DAY_MS);
+    device.api.setUnreachable(true);
+    await act(async () => appForeground.returnToKin());
+
+    expect(screen.getByText("Next meeting · today")).toBeOnTheScreen();
+    expectOnlyPrimary(START, [ADD]);
+  });
+
+  it("follows the next Meeting when Kin is brought back the day after one", async () => {
+    const device = await onASaturdayWithMeetingsOn("saturday");
+    const appForeground = makeFakeAppForeground();
+    await renderApp({ ...device, appForeground });
+    await screen.findByText("Next meeting · today");
+
+    phoneClock.advance(A_DAY_MS);
+    await act(async () => appForeground.returnToKin());
+
+    expect(await screen.findByText("Next meeting · in 6 days")).toBeOnTheScreen();
+    expectOnlyPrimary(ADD, [START]);
+  });
+
+  it("isn't named while the Agenda can't be loaded, even on the Meeting's day", async () => {
+    const device = await onASaturdayWithMeetingsOn("saturday");
+    device.api.setUnreachable(new Set(["getAgenda"]));
+    await renderApp(device);
+
+    expect(await screen.findByRole("button", START)).toBeEnabled();
+    expect(screen.getByRole("button", ADD)).toBeEnabled();
+    expectPrimaryButtons();
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Daycare costs");
+    await fireEvent.press(screen.getByRole("button", ADD));
+    expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", START));
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
+  });
+
+  it("is recording once everyone has agreed", async () => {
+    const device = await onASaturdayWithMeetingsOn("saturday");
+    const started = await device.api.startMeeting(device.sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await device.api.recordConsent(device.sessionToken, started.value.id);
+    await renderApp(device);
+
+    await screen.findByRole("button", { name: "Record the meeting" });
+    expectOnlyPrimary({ name: "Record the meeting" }, [ADD]);
   });
 
   it("is adding a Topic on the usual day once that Meeting is skipped", async () => {
@@ -2625,6 +2681,34 @@ describe("the Topic Inbox", () => {
     await act(() => router.back());
     expect(await screen.findByLabelText("New topic")).toBeOnTheScreen();
     expect(screen.queryByText(/^Added to your list/)).not.toBeOnTheScreen();
+  });
+
+  it("doesn't name a Topic whose answer lands after the Member has left Home", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare costs");
+    const release = api.holdReplies("addTopic");
+    await act(async () => {
+      void screen.getByLabelText("New topic").props.onSubmitEditing();
+    });
+
+    await act(() => router.push("/agenda"));
+    await act(async () => release());
+    await act(() => router.back());
+
+    expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Added to your list/)).not.toBeOnTheScreen();
+  });
+
+  it("confirms a private Topic without repeating what it says", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Surprise party");
+    await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Private topic added to your list")).toBeOnTheScreen();
+    expect(screen.getAllByText(/Surprise party/)).toHaveLength(1);
   });
 
   it("says in the form when adding failed, and by the list when moving a Topic did", async () => {

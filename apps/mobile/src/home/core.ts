@@ -75,7 +75,7 @@ const daysUntil = ({ startsAt, timeZone }: ScheduledMeeting, now: Date) =>
 
 const isDueTodayOrLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
 
-type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic";
+type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic" | "not-known-yet";
 
 export type LeadingAction =
   | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
@@ -89,8 +89,9 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
     case "scheduled":
       return isDueTodayOrLastNight(nextMeeting, now) ? "start-meeting" : "add-topic";
     case "in-progress":
-    case undefined:
       return "add-topic";
+    case undefined:
+      return "not-known-yet";
   }
 };
 

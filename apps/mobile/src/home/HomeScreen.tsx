@@ -79,6 +79,7 @@ const NextStep = (props: {
     case "start-meeting":
       return <StartMeeting {...start} variant="primary" notice={action.notice} />;
     case "add-topic":
+    case "not-known-yet":
       return <StartMeeting {...start} variant="secondary" notice={action.notice} />;
     case "agree-to-recording":
       return (

@@ -9,13 +9,23 @@ import { Heading, Text } from "../ui/Text";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { canChangePrivacy, type TopicProblem } from "./core";
+import { canChangePrivacy, type TopicAdded, type TopicProblem } from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
 import type { TopicInboxState } from "./useTopicInbox";
 
 const ProblemNotice = ({ problem }: { readonly problem: TopicProblem }) => {
   const { t } = useTranslation();
   return <Notice tone="error" message={t(problem, { max: MAX_TOPIC_LENGTH })} />;
+};
+
+const AddedNotice = ({ added }: { readonly added: TopicAdded }) => {
+  const { t } = useTranslation();
+  switch (added.kind) {
+    case "private":
+      return <Notice message={t("topics.addedPrivate")} />;
+    case "named":
+      return <Notice message={t("topics.added", { topic: added.text })} />;
+  }
 };
 
 const PrivateSwitch = (props: {
@@ -59,7 +69,7 @@ export const AddTopic = ({ inbox, leads }: { readonly inbox: TopicInboxState; re
         </Text>
       )}
       {inbox.addingProblem && <ProblemNotice problem={inbox.addingProblem} />}
-      {inbox.added && <Notice message={t("topics.added", { topic: inbox.added.text })} />}
+      {inbox.added && <AddedNotice added={inbox.added} />}
       <Button
         variant={leads ? "primary" : "secondary"}
         label={t("topics.add")}

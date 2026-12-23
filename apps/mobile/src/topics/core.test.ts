@@ -5,6 +5,7 @@ import {
   canChangePrivacy,
   topicFrom,
   orderAfterMoving,
+  topicAdded,
   topicChangesFrom,
   topicAuthor,
 } from "./core";
@@ -66,6 +67,24 @@ describe("topicChangesFrom", () => {
       error: "topics.textInvalid",
     });
     expect(topicChangesFrom(weekend, "  ", false)).toEqual({ ok: false, error: "topics.textRequired" });
+  });
+});
+
+describe("topicAdded", () => {
+  it("gives the text of the Topic just added", () => {
+    expect(topicAdded(inbox, daycare.id)).toEqual({ kind: "named", text: "Daycare costs" });
+  });
+
+  it("keeps a private Topic's text out", () => {
+    expect(topicAdded([{ ...daycare, private: true }], daycare.id)).toEqual({ kind: "private" });
+  });
+
+  it.each([
+    ["none was just added", inbox, undefined],
+    ["the Topics haven't loaded", undefined, daycare.id],
+    ["it has since been removed", [weekend, swimming], daycare.id],
+  ])("says nothing when %s", (_, topics, justAdded) => {
+    expect(topicAdded(topics, justAdded)).toBeUndefined();
   });
 });
 
