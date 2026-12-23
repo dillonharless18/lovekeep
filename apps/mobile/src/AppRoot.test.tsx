@@ -52,6 +52,7 @@ import { uploadUnderWay } from "./recording/upload-under-way";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { ancestorsOf } from "./test-support/ancestors";
+import { pickOnPhone } from "./test-support/phone-picker";
 import { backgroundsAround } from "./ui/backgrounds-around";
 import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -925,12 +926,13 @@ describe("the Meeting Schedule", () => {
     await openSchedule();
     await fireEvent.press(await screen.findByRole("radio", { name: "Every 2 weeks" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Tuesday" }));
-    await fireEvent.changeText(screen.getByLabelText("Time (24-hour, like 19:30)"), "19:00");
+    await fireEvent.press(screen.getByRole("button", { name: "Time" }));
+    await pickOnPhone("Time", new Date("2026-01-01T19:30:00.000Z"));
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
-    expect(await screen.findByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
-    expect(screen.getByText("Tuesday, November 3, 2026 at 7:00 PM")).toBeOnTheScreen();
-    expect(screen.getByText("Tuesday, November 17, 2026 at 7:00 PM")).toBeOnTheScreen();
+    expect(await screen.findByText("Every 2 weeks on Tuesday at 7:30 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Tuesday, November 3, 2026 at 7:30 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Tuesday, November 17, 2026 at 7:30 PM")).toBeOnTheScreen();
     const saved = await api.getMeetingSchedule(sessionToken);
     expect(saved.ok && saved.value.timeZone).toBe("America/New_York");
   });
@@ -1003,17 +1005,6 @@ describe("the Meeting Schedule", () => {
     expect((await api.getMeetingSchedule(sessionToken)).ok).toBe(true);
   });
 
-  it("asks again for a time it can't read", async () => {
-    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
-
-    await openSchedule();
-    await fireEvent.changeText(await screen.findByLabelText("Time (24-hour, like 19:30)"), "7pm");
-    await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
-
-    expect(await screen.findByText("Please enter the time as hours and minutes, like 19:30.")).toBeOnTheScreen();
-  });
-
   it("changes to the last Friday of every month", async () => {
     const { api, sessionToken, sessionStore } = await withSchedule();
     await renderApp({ api, sessionStore });
@@ -1055,8 +1046,10 @@ describe("the Meeting Schedule", () => {
 
     await openSchedule();
     await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
-    await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-11-04");
-    await fireEvent.changeText(screen.getByLabelText("New time (24-hour, like 19:30)"), "18:00");
+    await fireEvent.press(screen.getByRole("button", { name: "New date" }));
+    await pickOnPhone("New date", new Date("2026-11-04T17:00:00.000Z"));
+    await fireEvent.press(screen.getByRole("button", { name: "New time" }));
+    await pickOnPhone("New time", new Date("2026-01-01T18:00:00.000Z"));
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
 
     expect(await screen.findByText("Wednesday, November 4, 2026 at 6:00 PM")).toBeOnTheScreen();
@@ -1069,7 +1062,8 @@ describe("the Meeting Schedule", () => {
 
     await openSchedule();
     await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
-    await fireEvent.changeText(screen.getByLabelText("New date (like 2026-12-24)"), "2026-10-30");
+    await fireEvent.press(screen.getByRole("button", { name: "New date" }));
+    await pickOnPhone("New date", new Date("2026-10-30T16:00:00.000Z"));
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
 
     expect(await screen.findByText("Pick a time that hasn't passed yet.")).toBeOnTheScreen();

@@ -1,4 +1,12 @@
-import type { HouseholdView, MemberId } from "@kin/shared";
+import {
+  instantOf,
+  localDateOf,
+  type HouseholdView,
+  type LocalDate,
+  type LocalTime,
+  type MemberId,
+  type TimeZone,
+} from "@kin/shared";
 import { MEMBER_COLOURS, opacities, spacing, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
 
 export const memberColourOf = (household: HouseholdView, memberId: MemberId): MemberColour | undefined => {
@@ -104,3 +112,13 @@ export const scrollThatClearsKeyboard = (at: {
   const shortfall = at.fieldBottom + GAP_ABOVE_KEYBOARD - at.keyboard.screenY;
   return shortfall > 0 ? at.scrolledTo + shortfall : undefined;
 };
+
+export const TIME_PICKER_ZONE = "UTC";
+
+export const timeToPicker = (time: LocalTime): Date => new Date(`2026-01-01T${time}:00.000Z`);
+
+export const timePicked = (picked: Date): LocalTime => picked.toISOString().slice(11, 16);
+
+export const dayToPicker = (day: LocalDate, timeZone: TimeZone): Date => instantOf(day, "12:00", timeZone);
+
+export const dayPicked = (picked: Date, timeZone: TimeZone): LocalDate => localDateOf(picked, timeZone);

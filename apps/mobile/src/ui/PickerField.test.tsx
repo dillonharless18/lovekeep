@@ -1,0 +1,88 @@
+import { TimeZone } from "@kin/shared";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { useState } from "react";
+import { initI18n } from "../i18n";
+import { pickOnPhone } from "../test-support/phone-picker";
+import { DateField, TimeField } from "./PickerField";
+import { ThemeProvider } from "./ThemeProvider";
+import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
+
+const chicago = TimeZone.parse("America/Chicago");
+
+const MeetingTime = () => {
+  const [time, setTime] = useState("19:00");
+  return <TimeField label="Time" time={time} language="en" onPick={setTime} />;
+};
+
+const MeetingDate = () => {
+  const [date, setDate] = useState("2026-12-24");
+  return <DateField label="New date" date={date} timeZone={chicago} language="en" onPick={setDate} />;
+};
+
+const renderIn = (scheme: ThemeScheme) =>
+  render(
+    <ThemeProvider scheme={scheme}>
+      <MeetingTime />
+      <MeetingDate />
+    </ThemeProvider>,
+  );
+
+const timeField = () => screen.getByRole("button", { name: "Time" });
+const dateField = () => screen.getByRole("button", { name: "New date" });
+
+describe("a field answered with the phone's picker", () => {
+  it("reads out its label and its value, in the Member's language", async () => {
+    await renderIn("light");
+
+    expect(timeField()).toHaveAccessibilityValue({ text: "7:00 PM" });
+    expect(dateField()).toHaveAccessibilityValue({ text: "Thursday, December 24, 2026" });
+    expect(screen.getByText("7:00 PM")).toBeOnTheScreen();
+  });
+
+  it("opens the phone's picker when tapped, and closes it on Done or another tap", async () => {
+    await renderIn("light");
+    expect(timeField()).toBeCollapsed();
+
+    await fireEvent.press(timeField());
+    expect(timeField()).toBeExpanded();
+    await fireEvent.press(screen.getByRole("button", { name: "Done Time" }));
+    expect(screen.queryByTestId("Time picker")).not.toBeOnTheScreen();
+
+    await fireEvent.press(timeField());
+    await fireEvent.press(timeField());
+    expect(screen.queryByTestId("Time picker")).not.toBeOnTheScreen();
+  });
+
+  it("shows the time picked at once, before Done", async () => {
+    await renderIn("light");
+
+    await fireEvent.press(timeField());
+    await pickOnPhone("Time", new Date("2026-01-01T19:30:00.000Z"));
+
+    expect(timeField()).toHaveAccessibilityValue({ text: "7:30 PM" });
+  });
+
+  it("shows the day picked, as the Household's day", async () => {
+    await renderIn("light");
+
+    await fireEvent.press(dateField());
+    await pickOnPhone("New date", new Date("2027-01-01T02:00:00.000Z"));
+
+    expect(dateField()).toHaveAccessibilityValue({ text: "Thursday, December 31, 2026" });
+  });
+
+  it.each(["light", "dark"] as const)("puts the field and the phone's picker in the %s theme", async (scheme) => {
+    await renderIn(scheme);
+    const { colours } = themes[scheme];
+
+    await fireEvent.press(timeField());
+
+    expect(timeField()).toHaveStyle({ backgroundColor: colours.surface, minHeight: MIN_TOUCH_TARGET });
+    expect(screen.getByText("7:00 PM")).toHaveStyle({ color: colours.ink });
+    expect(screen.getByTestId("Time picker")).toHaveProp("themeVariant", scheme);
+  });
+});
