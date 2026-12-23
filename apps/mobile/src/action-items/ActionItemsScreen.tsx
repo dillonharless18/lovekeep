@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
-import { DestructiveQuestion } from "../questions/DestructiveQuestion";
+import { ListQuestion } from "../lists/ListQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
@@ -128,7 +128,7 @@ export const ActionItemsScreen = () => {
     loadFailed,
     problem,
     change,
-    changeProblem,
+    question,
     startChange,
     busy,
     load,
@@ -143,30 +143,27 @@ export const ActionItemsScreen = () => {
     const { id, text } = actionItem;
     const kind = change?.id === id ? change.kind : undefined;
     const form = kind === "edit" ? formToEdit(actionItem) : undefined;
-    const cancel = () => startChange(undefined);
     if (form) {
       return (
         <EditForm
           key={id}
           text={text}
-          problem={changeProblem}
+          problem={question.problem}
           busy={busy}
           initial={form}
           onSave={(edited) => edit(id, edited)}
-          onCancel={cancel}
+          onCancel={question.keep}
         />
       );
     }
     if (kind === "delete") {
       return (
-        <DestructiveQuestion
+        <ListQuestion
           key={id}
           asks="delete-action-item"
-          shape="tile"
           text={t("actionItems.deleteQuestion", { text })}
-          problem={changeProblem && <ProblemNotice problem={changeProblem} />}
-          busy={busy}
-          onKeep={cancel}
+          problem={question.problem && <ProblemNotice problem={question.problem} />}
+          list={{ busy, question }}
           onConfirm={() => remove(id)}
         />
       );

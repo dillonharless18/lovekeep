@@ -93,7 +93,7 @@ export const useImportantDates = (): ImportantDatesState => {
       run(
         async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id), "important-date-not-found"),
         (_, current) => withRemoved(current, id),
-        id,
+        { kind: "item", id },
       ),
     [api, run, sessionToken],
   );
