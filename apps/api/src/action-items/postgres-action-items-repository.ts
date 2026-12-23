@@ -13,6 +13,7 @@ const toHandAddedActionItem = (row: Selectable<Database["action_items"]>): HandA
   addedAt: row.added_at,
 });
 
+// KEY SHARE makes a racing remove wait, so it deletes this completion too.
 const holdAgainstARacingRemove = (trx: Transaction<Database>, householdId: HouseholdId, id: ActionItemId) =>
   trx
     .selectFrom("action_items")

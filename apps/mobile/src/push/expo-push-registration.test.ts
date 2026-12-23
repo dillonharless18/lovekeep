@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { expoPushRegistration } from "./expo-push-registration";
 import type * as StandInNotifications from "./stand-in-notifications";
 
+// A module mock: expo-notifications is native and can't run under Jest; the stand-in keeps state the tests assert on.
 jest.mock("expo-notifications", () => jest.requireActual("./stand-in-notifications").notifications);
 
 const { standIn } = jest.requireActual<typeof StandInNotifications>("./stand-in-notifications");

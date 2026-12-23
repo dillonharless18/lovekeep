@@ -248,6 +248,7 @@ describe("processMeeting", () => {
 
   it("transcribes once when two deliveries of one job arrive at the same time", async () => {
     let paidTranscriptionCalls = 0;
+    // A mock: a skipped run changes no state, so only the number of paid calls shows the second run did nothing.
     const test = setUp({
       wrapTranscriber: (transcriber) => ({
         transcribe: (request) => {

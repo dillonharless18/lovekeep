@@ -6,6 +6,8 @@ import { isForeignKeyViolation } from "../postgres/errors";
 import { readableReminders, soonestFirst, type StoredReminder, type Unreadable } from "./core";
 import type { RemindersRepository } from "./ports";
 
+// A Postgres uuid column holds any 128-bit value, but z.uuid() also demands an
+// RFC 9562 version and variant, so the stored ids are read with z.guid().
 const AnyPostgresUuid = z.guid();
 const StoredReminderId = AnyPostgresUuid.brand<"ReminderId">();
 const StoredHouseholdId = AnyPostgresUuid.brand<"HouseholdId">();
