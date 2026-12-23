@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type MemberChanges } from "@kin/shared";
+import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
@@ -56,8 +56,22 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     },
   };
 
+  const linkMember = (
+    { householdId, memberId }: { readonly householdId: HouseholdId; readonly memberId: MemberId },
+    identity: Identity,
+  ): Result<void, "member-already-linked" | "identity-already-linked"> => {
+    const stored = households.get(householdId);
+    const unlinked = stored?.members.some(({ id, identity: linked }) => id === memberId && !linked);
+    if (!stored || !unlinked) return err("member-already-linked");
+    if (householdOf(identity)) return err("identity-already-linked");
+    const link = (member: Member) => (member.id === memberId ? { ...member, identity } : member);
+    households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(link)) });
+    return ok(undefined);
+  };
+
   return {
     ...repository,
+    linkMember,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },
