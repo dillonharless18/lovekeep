@@ -2,7 +2,6 @@ import { renderHook } from "@testing-library/react-native";
 import { useExpoLastNotificationTap } from "./expo-notification-taps";
 import type * as StandInNotifications from "./stand-in-notifications";
 
-// A module mock: expo-notifications is native and can't run under Jest; the stand-in keeps state the tests assert on.
 jest.mock("expo-notifications", () => jest.requireActual("./stand-in-notifications").notifications);
 
 const { standIn, notifications } = jest.requireActual<typeof StandInNotifications>("./stand-in-notifications");
