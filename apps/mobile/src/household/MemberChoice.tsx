@@ -1,23 +1,25 @@
 import type { MemberId } from "@kin/shared";
-import { youAndPartner } from "../household/core";
 import { useHousehold } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
+import { youAndPartner } from "./core";
 
-export const OwnerChoice = (props: {
-  readonly owner: MemberId | undefined;
+export const MemberChoice = (props: {
+  readonly chosen: MemberId | undefined;
+  readonly labelOf?: (name: string) => string;
   readonly context?: string;
   readonly disabled?: boolean;
-  readonly onChoose: (owner: MemberId) => void;
+  readonly onChoose: (member: MemberId) => void;
 }) => {
+  const { labelOf = (name) => name } = props;
   const { you, partner } = youAndPartner(useHousehold());
   return (
     <Choices>
       {[you, partner].map(({ id, name }) => (
         <Choice
           key={id}
-          label={name}
+          label={labelOf(name)}
           context={props.context}
-          selected={props.owner === id}
+          selected={props.chosen === id}
           disabled={props.disabled}
           onPress={() => props.onChoose(id)}
         />

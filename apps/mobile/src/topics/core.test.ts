@@ -3,6 +3,8 @@ import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
   canChangePrivacy,
+  losesPrivacy,
+  newTopicForm,
   topicFrom,
   orderAfterMoving,
   topicAdded,
@@ -25,11 +27,44 @@ const daycare = topic(2, "Daycare costs");
 const swimming = topic(3, "Swim lessons");
 const inbox = [weekend, daycare, swimming];
 
+const household: HouseholdView = {
+  id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
+  language: "en",
+  timeZone: TimeZone.parse("Europe/London"),
+  members: [
+    { id: alex, name: "Alex", linked: true, you: true },
+    { id: sam, name: "Sam", linked: false, you: false },
+  ],
+};
+
+describe("newTopicForm", () => {
+  it("starts empty, from the signed-in Member and not private", () => {
+    expect(newTopicForm(alex)).toEqual({ text: "", author: alex, isPrivate: false });
+  });
+});
+
+describe("losesPrivacy", () => {
+  it.each([
+    ["private, from your partner", sam, true, true],
+    ["private, your own", alex, true, false],
+    ["not private, from your partner", sam, false, false],
+  ])("for a Topic %s", (_, author, isPrivate, loses) => {
+    expect(losesPrivacy({ text: "Daycare costs", author, isPrivate }, alex)).toBe(loses);
+  });
+});
+
 describe("topicFrom", () => {
   it("trims what was typed", () => {
-    expect(topicFrom("  Plan a weekend away ", true)).toEqual({
+    expect(topicFrom({ text: "  Plan a weekend away ", author: alex, isPrivate: true }, alex)).toEqual({
       ok: true,
-      value: { text: "Plan a weekend away", private: true },
+      value: { text: "Plan a weekend away", private: true, author: alex },
+    });
+  });
+
+  it("never makes the other Member's Topic private, even when private was chosen before them", () => {
+    expect(topicFrom({ text: "Daycare costs", author: sam, isPrivate: true }, alex)).toEqual({
+      ok: true,
+      value: { text: "Daycare costs", private: false, author: sam },
     });
   });
 
@@ -39,7 +74,7 @@ describe("topicFrom", () => {
     ["only zero-width characters", "\u200B\u200B", "topics.textInvalid"],
     ["a bidi override", "Daycare \u202Estsoc", "topics.textInvalid"],
   ] as const)("refuses %s", (_, text, problem) => {
-    expect(topicFrom(text, false)).toEqual({ ok: false, error: problem });
+    expect(topicFrom({ text, author: alex, isPrivate: false }, alex)).toEqual({ ok: false, error: problem });
   });
 });
 
@@ -72,11 +107,19 @@ describe("topicChangesFrom", () => {
 
 describe("topicAdded", () => {
   it("gives the text of the Topic just added", () => {
-    expect(topicAdded(inbox, daycare.id)).toEqual({ kind: "named", text: "Daycare costs" });
+    expect(topicAdded(inbox, daycare.id, household)).toEqual({ kind: "named", text: "Daycare costs" });
+  });
+
+  it("names the other Member when the Topic comes from them", () => {
+    expect(topicAdded([{ ...daycare, author: sam }], daycare.id, household)).toEqual({
+      kind: "from-partner",
+      text: "Daycare costs",
+      name: "Sam",
+    });
   });
 
   it("keeps a private Topic's text out", () => {
-    expect(topicAdded([{ ...daycare, private: true }], daycare.id)).toEqual({ kind: "private" });
+    expect(topicAdded([{ ...daycare, private: true }], daycare.id, household)).toEqual({ kind: "private" });
   });
 
   it.each([
@@ -84,7 +127,7 @@ describe("topicAdded", () => {
     ["the Topics haven't loaded", undefined, daycare.id],
     ["it has since been removed", [weekend, swimming], daycare.id],
   ])("says nothing when %s", (_, topics, justAdded) => {
-    expect(topicAdded(topics, justAdded)).toBeUndefined();
+    expect(topicAdded(topics, justAdded, household)).toBeUndefined();
   });
 });
 
@@ -133,16 +176,6 @@ describe("afterTopicCallFailed", () => {
 });
 
 describe("topicAuthor", () => {
-  const household: HouseholdView = {
-    id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
-    language: "en",
-    timeZone: TimeZone.parse("Europe/London"),
-    members: [
-      { id: alex, name: "Alex", linked: true, you: true },
-      { id: sam, name: "Sam", linked: false, you: false },
-    ],
-  };
-
   it("finds the Member who added the Topic", () => {
     expect(topicAuthor(household, { ...weekend, author: sam })?.name).toBe("Sam");
     expect(topicAuthor(household, weekend)?.name).toBe("Alex");
