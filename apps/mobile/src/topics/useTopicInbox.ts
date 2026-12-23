@@ -52,11 +52,11 @@ export const useTopicInbox = (): TopicInboxState => {
   const topics = inbox.items;
 
   const [addedId, setAddedId] = useState<TopicId>();
-  const timesLeft = useRef(0);
+  const departures = useRef(0);
   useFocusEffect(
     useCallback(
       () => () => {
-        timesLeft.current += 1;
+        departures.current += 1;
         setAddedId(undefined);
       },
       [],
@@ -71,11 +71,11 @@ export const useTopicInbox = (): TopicInboxState => {
         showProblem(topic.error, ADDING);
         return false;
       }
-      const timesLeftBefore = timesLeft.current;
+      const departuresBefore = departures.current;
       return run(
         async () => {
           const added = await api.addTopic(sessionToken, topic.value);
-          if (added.ok && timesLeft.current === timesLeftBefore) setAddedId(added.value.id);
+          if (added.ok && departures.current === departuresBefore) setAddedId(added.value.id);
           return added;
         },
         (added, current) => withAdded(current, added),

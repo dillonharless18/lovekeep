@@ -3,14 +3,14 @@ import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
 import { useSession } from "../session/SessionProvider";
-import { homeAgendaAfterLoading } from "./core";
+import { agendaUntilMeetingIsOver, homeAgendaAfterLoading } from "./core";
 
 export const useNextMeeting = () => {
   const { call } = useSession();
-  const { appForeground } = useDeps();
+  const { appForeground, clock } = useDeps();
   const [, redraw] = useState({});
   const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
-  const { shown: agenda, load: loadAgenda } = useLoadedOnFocus(fetchAgenda, homeAgendaAfterLoading);
+  const { shown: loadedAgenda, load: loadAgenda } = useLoadedOnFocus(fetchAgenda, homeAgendaAfterLoading);
 
   useFocusEffect(
     useCallback(
@@ -23,5 +23,5 @@ export const useNextMeeting = () => {
     ),
   );
 
-  return { agenda, loadAgenda };
+  return { agenda: agendaUntilMeetingIsOver(loadedAgenda, clock.now()), loadAgenda };
 };

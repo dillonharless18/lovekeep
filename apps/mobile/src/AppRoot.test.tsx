@@ -1097,7 +1097,9 @@ describe("Home's next step", () => {
 
   const expectOnlyPrimary = (primary: { readonly name: string }, others: readonly { readonly name: string }[]) => {
     expectPrimaryButtons(primary.name);
-    for (const other of others) expect(screen.getByRole("button", other)).toBeOnTheScreen();
+    for (const other of others) {
+      expect(screen.getByRole("button", other)).toHaveStyle({ backgroundColor: themes.light.colours.fill });
+    }
   };
 
   it("is picking when to meet while there is no Meeting Schedule, until one is saved", async () => {
@@ -1161,6 +1163,21 @@ describe("Home's next step", () => {
 
     expect(await screen.findByText("Next meeting · in 6 days")).toBeOnTheScreen();
     expectOnlyPrimary(ADD, [START]);
+  });
+
+  it("isn't named once the Meeting it knew of is over and Kin can't be reached", async () => {
+    const device = await onASaturdayWithMeetingsOn("sunday");
+    const appForeground = makeFakeAppForeground();
+    await renderApp({ ...device, appForeground });
+    await screen.findByText("Next meeting · tomorrow");
+
+    phoneClock.advance(3 * A_DAY_MS);
+    device.api.setUnreachable(true);
+    await act(async () => appForeground.returnToKin());
+
+    expect(screen.queryByText(/^Next meeting/)).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", START)).toBeEnabled();
+    expectPrimaryButtons();
   });
 
   it("isn't named while the Agenda can't be loaded, even on the Meeting's day", async () => {

@@ -20,6 +20,7 @@ import type { ListedActionItem } from "../action-items/core";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
+  agendaUntilMeetingIsOver,
   homeAgendaAfterLoading,
   homeMeetingsAfterLoading,
   homeSections,
@@ -164,6 +165,24 @@ describe("leadingAction", () => {
     ["unreachable", undefined, notKnownYet],
   ] as const)("stays the same, with a notice, when starting a Meeting ended %s", (kind, agendaMeeting, leads) => {
     expect(leadingAction({ agendaMeeting, start: { kind } }, sundayMorning)).toEqual({ ...leads, notice: { kind } });
+  });
+});
+
+describe("agendaUntilMeetingIsOver", () => {
+  const dueLateOnSunday = { kind: "scheduled", startsAt: "2026-11-30T04:30:00.000Z", timeZone: TimeZone.parse("America/New_York") } as const;
+  const agendaOf = (agendaMeeting: AgendaView["meeting"]): AgendaView => ({ meeting: agendaMeeting, sections: [] });
+  const daysLater = new Date("2026-12-02T15:00:00.000Z");
+
+  it("is the Agenda until an hour after its scheduled Meeting was due, past midnight included, then none", () => {
+    const agenda = agendaOf(dueLateOnSunday);
+
+    expect(agendaUntilMeetingIsOver(agenda, new Date("2026-11-30T05:29:59.000Z"))).toEqual(agenda);
+    expect(agendaUntilMeetingIsOver(agenda, new Date("2026-11-30T05:30:00.000Z"))).toBeUndefined();
+    expect(agendaUntilMeetingIsOver(agenda, daysLater)).toBeUndefined();
+  });
+
+  it.each([underWay, unscheduled])("stays the Agenda however old it is while its Meeting is $kind", (agendaMeeting) => {
+    expect(agendaUntilMeetingIsOver(agendaOf(agendaMeeting), daysLater)).toEqual(agendaOf(agendaMeeting));
   });
 });
 

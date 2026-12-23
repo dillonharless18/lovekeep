@@ -1,5 +1,6 @@
 import {
   daysBetween,
+  endsAfter,
   formatWeekdayDayAndTime,
   localDateOf,
   type AgendaMeeting,
@@ -74,6 +75,9 @@ const daysUntil = ({ startsAt, timeZone }: ScheduledMeeting, now: Date) =>
   daysBetween(localDateOf(now, timeZone), localDateOf(new Date(startsAt), timeZone));
 
 const isDueTodayOrLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
+
+export const agendaUntilMeetingIsOver = (agenda: AgendaView | undefined, now: Date): AgendaView | undefined =>
+  agenda?.meeting.kind === "scheduled" && !endsAfter(new Date(agenda.meeting.startsAt), now) ? undefined : agenda;
 
 type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic" | "not-known-yet";
 
