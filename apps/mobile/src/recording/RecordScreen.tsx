@@ -46,7 +46,7 @@ import {
   stageAfterSafeAnswer,
   stageAfterStopFailed,
   stageAfterUpload,
-  stageBeforeOpening,
+  stageOnArrival,
   swipeMayLeave,
   type AfterHeldDiscard,
   type Capture,
@@ -478,7 +478,7 @@ export const RecordScreen = () => {
   const recorder = useAudioRecorder();
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
-  const [stage, setStage] = useState(() => stageBeforeOpening(uploadUnderWay.isOne()));
+  const [stage, setStage] = useState(() => stageOnArrival(uploadUnderWay.isOne()));
   const [startedFor, setStartedFor] = useState<MeetingId>();
   const meeting = startedFor ?? linked;
   const [recordingMember, setRecordingMember] = useState("");

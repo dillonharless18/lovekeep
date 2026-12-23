@@ -1,13 +1,19 @@
-let ending: Promise<void> | undefined;
+let underWay: readonly Promise<void>[] = [];
 
 export const uploadUnderWay = {
-  isOne: () => ending !== undefined,
-  ended: () => ending ?? Promise.resolve(),
+  isOne: () => underWay.length > 0,
+  ended: async () => {
+    await Promise.all(underWay);
+  },
   during: (upload: Promise<void>): Promise<void> => {
     const ended = upload.finally(() => {
-      ending = undefined;
+      underWay = underWay.filter((other) => other !== held);
     });
-    ending = ended.catch(() => {});
+    const held = ended.catch(() => {});
+    underWay = [...underWay, held];
     return ended;
+  },
+  release: () => {
+    underWay = [];
   },
 };

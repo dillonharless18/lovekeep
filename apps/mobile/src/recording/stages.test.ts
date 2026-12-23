@@ -17,7 +17,7 @@ import {
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
-  stageBeforeOpening,
+  stageOnArrival,
   stageAfterUpload,
   swipeMayLeave,
   type RecorderStage,
@@ -34,14 +34,14 @@ const uploaded: MeetingView = {
 
 const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
-describe("stageBeforeOpening", () => {
+describe("stageOnArrival", () => {
   it("waits, without offering Start, while an upload is under way", () => {
-    expect(stageBeforeOpening(true)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
-    expect(stageBeforeOpening(false)).toEqual({ kind: "opening" });
+    expect(stageOnArrival(true)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
+    expect(stageOnArrival(false)).toEqual({ kind: "opening" });
   });
 
   it("goes home unasked while it waits", () => {
-    expect(afterBackHomePressed(stageBeforeOpening(true))).toEqual({ kind: "go-home" });
+    expect(afterBackHomePressed(stageOnArrival(true))).toEqual({ kind: "go-home" });
   });
 });
 

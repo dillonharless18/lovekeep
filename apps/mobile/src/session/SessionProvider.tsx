@@ -23,6 +23,7 @@ import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { exportFileFor } from "../household-data/core";
 import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
+import { uploadUnderWay } from "../recording/upload-under-way";
 import {
   afterDeviceTokenUnregistered,
   afterExportFailed,
@@ -81,6 +82,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           // No export or recording of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
           await recordingLeftovers.clearLeftovers();
+          uploadUnderWay.release();
           setState({ status: "signed-out" });
           return;
         case "check": {

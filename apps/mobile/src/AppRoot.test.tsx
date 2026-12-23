@@ -46,6 +46,7 @@ import { initI18n } from "./i18n";
 import { makeFakeNotificationTaps } from "./push/fake-notification-taps";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { uploadUnderWay } from "./recording/upload-under-way";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { ancestorsOf } from "./test-support/ancestors";
@@ -78,6 +79,8 @@ const openLink = (url: string) =>
   });
 
 let phoneClock: FakeClock;
+afterEach(() => uploadUnderWay.release());
+
 beforeEach(() => {
   phoneClock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z"));
 });
@@ -1923,7 +1926,7 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  const uploadUnderWay = async (storage: "reachable" | "unreachable") => {
+  const recordingUploading = async (storage: "reachable" | "unreachable") => {
     const { app, api, audioRecorder, recordingUploader } = await recordingWithStorage(storage);
     const release = recordingUploader.holdPuts();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
@@ -1941,7 +1944,7 @@ describe("recording a Meeting", () => {
   };
 
   const leaveDuringTheUpload = async (storage: "reachable" | "unreachable") => {
-    const upload = await uploadUnderWay(storage);
+    const upload = await recordingUploading(storage);
     const question = await upload.askToLeave();
     aSecondPasses();
     await fireEvent.press(question.getByRole("button", { name: "Go home" }));
@@ -1951,7 +1954,7 @@ describe("recording a Meeting", () => {
   };
 
   it("offers staying before going home during an upload, ignores a double tap, and uploads once you stay", async () => {
-    const { app, uploadEnds, askToLeave } = await uploadUnderWay("reachable");
+    const { app, uploadEnds, askToLeave } = await recordingUploading("reachable");
 
     const question = await askToLeave();
     expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed/)).toBeOnTheScreen();
@@ -1983,7 +1986,7 @@ describe("recording a Meeting", () => {
   });
 
   it("keeps the recording, and offers the upload again, when the upload fails while asked", async () => {
-    const { audioRecorder, uploadEnds, askToLeave } = await uploadUnderWay("unreachable");
+    const { audioRecorder, uploadEnds, askToLeave } = await recordingUploading("unreachable");
     await askToLeave();
 
     await uploadEnds();
@@ -2073,13 +2076,40 @@ describe("recording a Meeting", () => {
     expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
   });
 
-  it("signs out during an upload once you confirm, leaving nothing on the phone", async () => {
+  it("signs out during an upload once you confirm, leaving nothing on the phone or in the way of the next sign-in", async () => {
     const { audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
     aSecondPasses();
     await fireEvent.press(question.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Record the meeting" }));
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    await uploadEnds();
+  });
+
+  it("takes the sign-out question away when the upload ends first", async () => {
+    const { uploadEnds } = await signOutDuringTheUpload();
+
+    await uploadEnds();
+
+    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+
+  it("asks one question at a time about your data", async () => {
+    const { uploadEnds } = await leaveDuringTheUpload("reachable");
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(screen.getByTestId("sign-out-during-upload")).toBeOnTheScreen();
+    expect(screen.queryByTestId("delete-household")).toBeNull();
     await uploadEnds();
   });
 
@@ -2092,6 +2122,8 @@ describe("recording a Meeting", () => {
     expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     await uploadEnds();
+    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
   });
 
   it("signs out at once when the upload has ended", async () => {
