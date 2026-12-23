@@ -16,8 +16,7 @@ import type { RequestFailure } from "../session/core";
 
 export type ListTopicsError = TopicErrors["list"] | RequestFailure;
 export type AddTopicError = TopicErrors["add"] | RequestFailure;
-type NotPossibleWithOneLinkedMember = "not-topic-author";
-export type EditTopicError = Exclude<TopicErrors["edit"], NotPossibleWithOneLinkedMember> | RequestFailure;
+export type EditTopicError = TopicErrors["edit"] | RequestFailure;
 export type RemoveTopicError = TopicErrors["remove"] | RequestFailure;
 export type ReorderTopicsError = TopicErrors["reorder"] | RequestFailure;
 export type TopicCallError =
@@ -110,9 +109,11 @@ export const afterTopicCallFailed = (error: TopicCallError): TopicsDecision => {
       return { kind: "stay", problem: "topics.inboxFull" };
     case "topic-not-found":
     case "order-out-of-date":
+    case "not-topic-author":
       return { kind: "reload" };
     case "signed-out":
     case "household-not-set-up":
+    case "member-not-in-household":
       return { kind: "check-session" };
   }
 };

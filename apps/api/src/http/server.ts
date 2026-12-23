@@ -93,6 +93,7 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
   "household-not-set-up": 404,
   "topic-not-found": 404,
+  "member-not-in-household": 422,
   "not-topic-author": 403,
   "topic-inbox-full": 409,
   "order-out-of-date": 409,

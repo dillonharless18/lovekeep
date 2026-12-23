@@ -1,5 +1,6 @@
-import { MAX_OPEN_TOPICS, MemberId, TopicId } from "@kin/shared";
+import { MAX_OPEN_TOPICS, TopicId, type NewTopic } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   addTopic,
   afterTopicEdited,
@@ -13,9 +14,6 @@ import {
   type Topic,
   type TopicViewer,
 } from "./core";
-
-const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
 const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
@@ -90,10 +88,14 @@ describe("toTopicInbox", () => {
 });
 
 describe("addTopic", () => {
+  const addByAlex = (topic: NewTopic) =>
+    addTopic({ topics: [], household: alexAndSam, viewer: alex, id: topicId(9), now, topic });
+
   it("adds the Topic at the end of the inbox, by its author, at the current time, while there's room", () => {
     const added = addTopic({
       topics: [weekendAway, samsSurprise],
-      author: alexId,
+      household: alexAndSam,
+      viewer: alex,
       id: topicId(9),
       now,
       topic: { text: "Kids' swim lessons", private: true },
@@ -116,13 +118,7 @@ describe("addTopic", () => {
   });
 
   it("starts an empty inbox at the first position", () => {
-    const added = addTopic({
-      topics: [],
-      author: samId,
-      id: topicId(9),
-      now,
-      topic: { text: "Daycare costs", private: false },
-    });
+    const added = addByAlex({ text: "Daycare costs", private: false });
 
     expect(added.ok && added.value.topic.position).toBe(0);
   });
@@ -133,8 +129,41 @@ describe("addTopic", () => {
     );
 
     expect(
-      addTopic({ topics: full, author: alexId, id: topicId(9), now, topic: { text: "One more", private: false } }),
+      addTopic({
+        topics: full,
+        household: alexAndSam,
+        viewer: alex,
+        id: topicId(9),
+        now,
+        topic: { text: "One more", private: false },
+      }),
     ).toEqual({ ok: false, error: "topic-inbox-full" });
+  });
+
+  it("takes a Topic from a Member who hasn't signed in, as that Member's", () => {
+    const added = addByAlex({ text: "Daycare costs", private: false, author: samId });
+
+    expect(added.ok && added.value.topic.author).toBe(samId);
+  });
+
+  it("lets a Member name themselves as the author of a private Topic", () => {
+    const added = addByAlex({ text: "Feeling stretched at work", private: true, author: alexId });
+
+    expect(added.ok && added.value.topic).toMatchObject({ author: alexId, private: true });
+  });
+
+  it("refuses a private Topic from another Member", () => {
+    expect(addByAlex({ text: "Daycare costs", private: true, author: samId })).toEqual({
+      ok: false,
+      error: "not-topic-author",
+    });
+  });
+
+  it.each([false, true])("refuses a Topic from someone outside the Household (private: %s)", (isPrivate) => {
+    expect(addByAlex({ text: "Daycare costs", private: isPrivate, author: jordanId })).toEqual({
+      ok: false,
+      error: "member-not-in-household",
+    });
   });
 });
 

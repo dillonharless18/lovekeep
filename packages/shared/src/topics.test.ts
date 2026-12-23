@@ -14,7 +14,16 @@ describe("NewTopic", () => {
     });
   });
 
+  it("carries the Member it comes from, when the request names one", () => {
+    const fromSam = { text: "Daycare costs", private: false, author: "6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e" };
+
+    expect(NewTopic.parse(fromSam)).toEqual(fromSam);
+  });
+
   it.each([
+    ["an author that isn't a Member id", { text: "Daycare costs", private: false, author: "Sam" }],
+    ["a null author", { text: "Daycare costs", private: false, author: null }],
+    ["an empty author", { text: "Daycare costs", private: false, author: "" }],
     ["blank text", { text: "   ", private: false }],
     ["text past the limit", { text: "a".repeat(MAX_TOPIC_LENGTH + 1), private: false }],
     ["no private flag", { text: "Daycare costs" }],

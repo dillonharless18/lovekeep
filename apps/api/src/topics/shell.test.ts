@@ -9,7 +9,7 @@ import { makeFakeHouseholdsRepository } from "../households/fake-households-repo
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { jordanAndRiley, jordanIdentity as jordan } from "../testing/households";
+import { alexAndSam as alexAndUnlinkedSam, jordanAndRiley, jordanId, jordanIdentity as jordan } from "../testing/households";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
 import { makeTopics } from "./shell";
@@ -72,6 +72,46 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(["Plan a weekend away", "Daycare costs"]);
     expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Daycare costs"]);
     expect(await textsFor(jordan)).toEqual([]);
+  });
+
+  it("keeps a Topic added for a Member theirs once they sign in on their own phone", async () => {
+    const topicsRepository = makeFakeTopicsRepository();
+    const topicsOf = (household: Household) =>
+      makeTopics({
+        householdsRepository: makeFakeHouseholdsRepository([household]),
+        topicsRepository,
+        meetingsRepository: makeFakeMeetingsRepository(),
+        idGenerator: makeFakeIdGenerator(),
+        clock: makeFakeClock(now),
+      });
+    const added = await topicsOf(alexAndUnlinkedSam).addTopicFor(alex, {
+      text: "Daycare costs",
+      private: false,
+      author: samId,
+    });
+    if (!added.ok) throw new Error(added.error);
+
+    const markedBySam = await topicsOf(alexAndSam).editTopicFor(sam, added.value.id, { private: true });
+
+    expect(markedBySam).toEqual({
+      ok: true,
+      value: { id: added.value.id, text: "Daycare costs", private: true, author: samId },
+    });
+  });
+
+  it("stores nothing for a Topic from another Household's Member, or a private one from the other Member", async () => {
+    const { topics, topicsRepository } = makeTestTopics();
+
+    expect(await topics.addTopicFor(alex, { text: "Hello", private: false, author: jordanId })).toEqual({
+      ok: false,
+      error: "member-not-in-household",
+    });
+    expect(await topics.addTopicFor(alex, { text: "Hello", private: true, author: samId })).toEqual({
+      ok: false,
+      error: "not-topic-author",
+    });
+    expect(await topicsRepository.topicsOf(alexAndSam.id)).toEqual([]);
+    expect(await topicsRepository.topicsOf(jordanAndRiley.id)).toEqual([]);
   });
 
   it("shows a Private Topic only to its author", async () => {

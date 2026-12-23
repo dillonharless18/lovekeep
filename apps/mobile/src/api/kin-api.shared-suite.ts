@@ -920,8 +920,8 @@ export const describeKinApi = (
     describe("Topics", () => {
       const readyForTopics = async () => {
         const sessionToken = await signIn();
-        const { alex } = await setUpAlexAndSam(sessionToken);
-        return { sessionToken, alex };
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        return { sessionToken, alex, sam };
       };
 
       const add = async (sessionToken: string, text: string, isPrivate = false) => {
@@ -961,6 +961,39 @@ export const describeKinApi = (
             ],
           },
         });
+      });
+
+      it("adds a Topic from the partner, whose privacy the caller can't change", async () => {
+        const { sessionToken, sam } = await readyForTopics();
+
+        const added = await subject.api.addTopic(sessionToken, { text: "Daycare costs", private: false, author: sam.id });
+
+        expect(added).toEqual({
+          ok: true,
+          value: { id: expect.any(String), text: "Daycare costs", private: false, author: sam.id },
+        });
+        if (!added.ok) return;
+        expect(await subject.api.updateTopic(sessionToken, added.value.id, { private: true })).toEqual({
+          ok: false,
+          error: "not-topic-author",
+        });
+        expect(
+          await subject.api.updateTopic(sessionToken, added.value.id, { text: "Daycare next year", private: false }),
+        ).toEqual({ ok: true, value: { ...added.value, text: "Daycare next year" } });
+      });
+
+      it("refuses a private Topic from the partner, and any from someone outside the Household", async () => {
+        const { sessionToken, sam } = await readyForTopics();
+
+        expect(
+          await subject.api.addTopic(sessionToken, { text: "Daycare costs", private: true, author: sam.id }),
+        ).toEqual({ ok: false, error: "not-topic-author" });
+        for (const isPrivate of [false, true]) {
+          expect(
+            await subject.api.addTopic(sessionToken, { text: "Daycare costs", private: isPrivate, author: someMemberId }),
+          ).toEqual({ ok: false, error: "member-not-in-household" });
+        }
+        expect(await textsIn(sessionToken)).toEqual([]);
       });
 
       it("refuses a Topic once the inbox is full", async () => {

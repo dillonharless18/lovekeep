@@ -27,6 +27,7 @@ import type { KinApi } from "./ports";
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
 const KIN_NAMES_ITS_404 = [404];
+const KIN_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
 const KIN_NAMES_ITS_404_AND_429 = [404, 429];
 const KIN_NAMES_ITS_401_AND_404 = [401, 404];
 const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
@@ -162,11 +163,19 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   addTopic: (sessionToken, topic) =>
-    request(`${baseUrl}/topics`, withJsonBody("POST", topic, sessionToken), TopicView, {
-      401: "signed-out",
-      404: "household-not-set-up",
-      409: "topic-inbox-full",
-    }),
+    request(
+      `${baseUrl}/topics`,
+      withJsonBody("POST", topic, sessionToken),
+      TopicView,
+      {
+        401: "signed-out",
+        403: "not-topic-author",
+        404: "household-not-set-up",
+        409: "topic-inbox-full",
+        422: "member-not-in-household",
+      },
+      KIN_NAMES_ITS_TOPIC_REFUSALS,
+    ),
 
   updateTopic: (sessionToken, id, changes) =>
     request(
@@ -175,8 +184,10 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       TopicView,
       {
         401: "signed-out",
+        403: "not-topic-author",
         404: ["household-not-set-up", "topic-not-found"],
       },
+      KIN_NAMES_ITS_TOPIC_REFUSALS,
     ),
 
   removeTopic: (sessionToken, id) =>

@@ -75,7 +75,8 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const added = addTopic({
         topics: loaded.topics,
-        author: loaded.viewer.member,
+        household: loaded.household,
+        viewer: loaded.viewer,
         id: deps.idGenerator.newTopicId(),
         now: deps.clock.now(),
         topic,
