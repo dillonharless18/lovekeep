@@ -1,5 +1,4 @@
 import {
-  ADDING,
   failureAfterClosing,
   failureAfterTopCleared,
   goneCountsAsRemoved,
@@ -49,7 +48,7 @@ describe("goneCountsAsRemoved", () => {
 });
 
 describe("a question about one item", () => {
-  const failedRemoval = { problem: "unreachable", about: daycare.id } as const;
+  const failedRemoval = { problem: "unreachable", about: { kind: "item", id: daycare.id } } as const;
   const failedAdd = { problem: "unreachable" } as const;
   const atTheTop = { atTheTop: "unreachable", besideTheQuestion: undefined };
 
@@ -76,8 +75,8 @@ describe("a question about one item", () => {
   it("shows a failure to add an item only where it was being added, whatever question is open", () => {
     const whereAdding = { atTheTop: undefined, besideTheQuestion: undefined, whereAdding: "unreachable" };
 
-    expect(problemShown({ problem: "unreachable", about: ADDING }, daycare.id)).toEqual(whereAdding);
-    expect(problemShown({ problem: "unreachable", about: ADDING }, undefined)).toEqual(whereAdding);
+    expect(problemShown({ problem: "unreachable", about: { kind: "adding" } }, daycare.id)).toEqual(whereAdding);
+    expect(problemShown({ problem: "unreachable", about: { kind: "adding" } }, undefined)).toEqual(whereAdding);
   });
 
   it("clears only a failure about its item when it closes", () => {

@@ -2,7 +2,7 @@ import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useDeps } from "../deps";
-import { ADDING, withAdded, withRemoved, withReplaced } from "../lists/core";
+import { withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource, type ListQuestionState } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
@@ -68,7 +68,7 @@ export const useTopicInbox = (): TopicInboxState => {
       setAddedId(undefined);
       const topic = topicFrom(text, isPrivate);
       if (!topic.ok) {
-        showProblem(topic.error, ADDING);
+        showProblem(topic.error, { kind: "adding" });
         return false;
       }
       const departuresBefore = departures.current;
@@ -79,7 +79,7 @@ export const useTopicInbox = (): TopicInboxState => {
           return added;
         },
         (added, current) => withAdded(current, added),
-        ADDING,
+        { kind: "adding" },
       );
     },
     [api, run, sessionToken, showProblem],
@@ -101,7 +101,7 @@ export const useTopicInbox = (): TopicInboxState => {
 
   const remove = useCallback(
     (id: TopicId) =>
-      run(() => api.removeTopic(sessionToken, id), (_, current) => withRemoved(current, id), id),
+      run(() => api.removeTopic(sessionToken, id), (_, current) => withRemoved(current, id), { kind: "item", id }),
     [api, run, sessionToken],
   );
 
