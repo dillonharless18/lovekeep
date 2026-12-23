@@ -14,7 +14,7 @@ import {
   type UpcomingMeeting,
 } from "@kin/shared";
 import { router } from "expo-router";
-import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
@@ -33,7 +33,7 @@ import {
   CADENCE_CHOICES,
   formValuesFor,
   inviteRecipientsOf,
-  messageBeside,
+  meetingShowingMessage,
   messageNow,
   screenAfterLoading,
   settingFrom,
@@ -215,12 +215,12 @@ const UpcomingMeetingRow = (props: {
   );
 };
 
-const ScheduleNotice = (props: { readonly message: ShownScheduleMessage; readonly partner: string }) => {
+const ScheduleNotice = ({ message }: { readonly message: ShownScheduleMessage }) => {
   const { t } = useTranslation();
-  const { key, problem, offersEmails } = props.message;
+  const { key, problem, offersEmails } = message;
   return (
     <Stack>
-      <Notice tone={problem ? "error" : "info"} message={t(key, { partner: props.partner })} />
+      <Notice tone={problem ? "error" : "info"} message={t(key)} />
       {offersEmails && <Button label={t("schedule.addEmails")} onPress={() => router.push("/household")} />}
     </Stack>
   );
@@ -259,7 +259,7 @@ const ScheduleOverview = (props: {
   readonly moving: UpcomingMeeting["occurrence"] | undefined;
   readonly notice: ReactNode;
   readonly noticeBeside: UpcomingMeeting["occurrence"] | undefined;
-  readonly onScheduleNoticePlaced: () => void;
+  readonly onNoticePlaced: (scrollTo: number) => void;
   readonly onEdit: () => void;
   readonly onChange: (meeting: UpcomingMeeting, change: OccurrenceChange) => void;
   readonly onMove: (meeting: UpcomingMeeting, date: LocalDate, time: LocalTime) => void;
@@ -278,28 +278,38 @@ const ScheduleOverview = (props: {
         <Button variant="secondary" label={t("schedule.change")} onPress={props.onEdit} />
       </Card>
       {props.notice && !props.noticeBeside && (
-        <ScrollAnchor onPlaced={props.onScheduleNoticePlaced}>{props.notice}</ScrollAnchor>
+        <ScrollAnchor onPlaced={() => props.onNoticePlaced(0)}>{props.notice}</ScrollAnchor>
       )}
 
       <Heading level="heading">{t("schedule.upcoming")}</Heading>
-      {schedule.upcoming.map((meeting) => (
-        <Fragment key={meeting.occurrence}>
-          <UpcomingMeetingRow
-            meeting={meeting}
-            language={language}
-            timeZone={schedule.timeZone}
-            busy={props.busy}
-            moving={props.moving === meeting.occurrence}
-            onChange={(occurrenceChange) => props.onChange(meeting, occurrenceChange)}
-            onMove={(date, time) => props.onMove(meeting, date, time)}
-            onStartMove={() => props.onStartMove(meeting)}
-            onCancelMove={props.onCancelMove}
-          />
-          {props.noticeBeside === meeting.occurrence && props.notice}
-        </Fragment>
-      ))}
+      {schedule.upcoming.map((meeting) => {
+        const showsNotice = props.noticeBeside === meeting.occurrence;
+        return (
+          <ScrollAnchor key={meeting.occurrence} onPlaced={(y) => showsNotice && props.onNoticePlaced(y)}>
+            <Stack>
+              <UpcomingMeetingRow
+                meeting={meeting}
+                language={language}
+                timeZone={schedule.timeZone}
+                busy={props.busy}
+                moving={props.moving === meeting.occurrence}
+                onChange={(occurrenceChange) => props.onChange(meeting, occurrenceChange)}
+                onMove={(date, time) => props.onMove(meeting, date, time)}
+                onStartMove={() => props.onStartMove(meeting)}
+                onCancelMove={props.onCancelMove}
+              />
+              {showsNotice && props.notice}
+            </Stack>
+          </ScrollAnchor>
+        );
+      })}
     </>
   );
+};
+
+type ScheduleOutcome = {
+  readonly message: ScheduleMessage;
+  readonly occurrence: UpcomingMeeting["occurrence"] | undefined;
 };
 
 type PendingScheduleChange = Promise<Result<MeetingScheduleSaved, SetMeetingScheduleError | ChangeOccurrenceError>>;
@@ -316,29 +326,35 @@ export const MeetingScheduleScreen = () => {
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState<UpcomingMeeting["occurrence"] | undefined>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<ScheduleMessage | undefined>();
-  const [changed, setChanged] = useState<UpcomingMeeting["occurrence"] | undefined>();
+  const [outcome, setOutcome] = useState<ScheduleOutcome | undefined>();
+  const outcomeUnseen = useRef(false);
 
   const fetchSchedule = useCallback(() => call((api, token) => api.getMeetingSchedule(token)), [call]);
   const { loaded, load, setLoaded } = useLoadedScreen(fetchSchedule, screenAfterLoading);
 
   const showForm = (shown: boolean) => {
     setEditing(shown);
-    setMessage(undefined);
+    setOutcome(undefined);
+  };
+
+  const scrollToNewOutcome = (y: number) => {
+    if (!outcomeUnseen.current) return;
+    outcomeUnseen.current = false;
+    scroll.current?.scrollTo({ y, animated: true });
   };
 
   const change = async (request: () => PendingScheduleChange, occurrence?: UpcomingMeeting["occurrence"]) => {
     setBusy(true);
-    setMessage(undefined);
-    setChanged(occurrence);
+    setOutcome(undefined);
     try {
-      const after = afterScheduleChanged(await request(), recipients);
+      const after = afterScheduleChanged(await request());
       if (after.schedule) {
         setLoaded({ kind: "loaded", schedule: after.schedule });
         setEditing(false);
         setMoving(undefined);
       }
-      setMessage(after.message);
+      outcomeUnseen.current = true;
+      setOutcome(after.message && { message: after.message, occurrence });
     } finally {
       setBusy(false);
     }
@@ -358,7 +374,7 @@ export const MeetingScheduleScreen = () => {
 
   if (loaded.kind === "loading") return <Screen />;
 
-  const notice = message && <ScheduleNotice message={messageNow(message, recipients)} partner={partner} />;
+  const notice = outcome && <ScheduleNotice message={messageNow(outcome.message, recipients)} />;
 
   return (
     <Screen ref={scroll}>
@@ -384,8 +400,8 @@ export const MeetingScheduleScreen = () => {
           busy={busy}
           moving={moving}
           notice={notice}
-          noticeBeside={messageBeside(changed, loaded.schedule.upcoming)}
-          onScheduleNoticePlaced={() => scroll.current?.scrollTo({ y: 0, animated: true })}
+          noticeBeside={meetingShowingMessage(outcome?.occurrence, loaded.schedule.upcoming)}
+          onNoticePlaced={scrollToNewOutcome}
           onEdit={() => showForm(true)}
           onChange={changeOne}
           onMove={moveOne}

@@ -4,7 +4,7 @@ import {
   cadenceDescription,
   formValuesFor,
   inviteRecipientsOf,
-  messageBeside,
+  meetingShowingMessage,
   messageNow,
   screenAfterLoading,
   settingFrom,
@@ -116,24 +116,13 @@ describe("inviteRecipientsOf", () => {
 
 describe("afterScheduleChanged", () => {
   it.each([
-    ["both", "schedule.invitesSent.both"],
-    ["you", "schedule.invitesSent.you"],
-    ["partner", "schedule.invitesSent.partner"],
-    ["none", "schedule.invitesSent.both"],
-  ] as const)("shows the saved schedule and says who the invites went to: %s", (recipients, key) => {
-    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites: "sent" }), recipients)).toEqual({
-      schedule: weeklyTuesdays,
-      message: { key, problem: false },
-    });
-  });
-
-  it.each([
+    ["sent", "schedule.invitesSent", false],
     ["not-sent", "schedule.invitesNotSent", true],
     ["no-recipients", "schedule.noRecipients", false],
     ["over-budget", "schedule.invitesOverBudget", true],
     ["unchanged", "schedule.invitesUnchanged", false],
   ] as const)("shows the saved schedule and says the invites were %s", (invites, key, problem) => {
-    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }), "both")).toEqual({
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }))).toEqual({
       schedule: weeklyTuesdays,
       message: { key, problem },
     });
@@ -147,12 +136,12 @@ describe("afterScheduleChanged", () => {
     ["too-far-ahead", "schedule.tooFarAhead"],
     ["unreachable", "common.unreachable"],
   ] as const)("explains %s, keeping the schedule shown", (error, key) => {
-    expect(afterScheduleChanged(err(error), "both")).toEqual({ message: { key, problem: true } });
+    expect(afterScheduleChanged(err(error))).toEqual({ message: { key, problem: true } });
   });
 
   it("leaves a lost session or Household to the session", () => {
-    expect(afterScheduleChanged(err("signed-out"), "both")).toEqual({});
-    expect(afterScheduleChanged(err("household-not-set-up"), "both")).toEqual({});
+    expect(afterScheduleChanged(err("signed-out"))).toEqual({});
+    expect(afterScheduleChanged(err("household-not-set-up"))).toEqual({});
   });
 });
 
@@ -172,23 +161,23 @@ describe("messageNow", () => {
   });
 
   it("keeps any other message as it was, whoever has an email by now", () => {
-    const sentToYou = { key: "schedule.invitesSent.you", problem: false } as const;
-    expect(messageNow(sentToYou, "both")).toEqual({ ...sentToYou, offersEmails: false });
+    const invitesSent = { key: "schedule.invitesSent", problem: false } as const;
+    expect(messageNow(invitesSent, "both")).toEqual({ ...invitesSent, offersEmails: false });
   });
 });
 
-describe("messageBeside", () => {
+describe("meetingShowingMessage", () => {
   const upcoming = [{ occurrence: "2026-11-24" }, { occurrence: "2026-12-01" }];
 
   it("puts what a save did beside the schedule", () => {
-    expect(messageBeside(undefined, upcoming)).toBeUndefined();
+    expect(meetingShowingMessage(undefined, upcoming)).toBeUndefined();
   });
 
   it("puts what a change to one Meeting did beside that Meeting", () => {
-    expect(messageBeside("2026-12-01", upcoming)).toBe("2026-12-01");
+    expect(meetingShowingMessage("2026-12-01", upcoming)).toBe("2026-12-01");
   });
 
   it("puts it beside the schedule when that Meeting is no longer listed", () => {
-    expect(messageBeside("2026-12-08", upcoming)).toBeUndefined();
+    expect(meetingShowingMessage("2026-12-08", upcoming)).toBeUndefined();
   });
 });
