@@ -94,6 +94,12 @@ it("refuses a redeem that waits behind the Household's deletion", async () => {
   expect(await queuedBehindSamsLock(deleteHousehold, redeem)).toEqual([undefined, err("join-code-not-valid")]);
 });
 
+it("deletes the Household after a redeem that was under way first", async () => {
+  const { redeem, deleteHousehold } = await redeemAndRivals();
+
+  expect(await queuedBehindSamsLock(redeem, deleteHousehold)).toEqual([ok(undefined), undefined]);
+});
+
 // Reads the table directly: "store only a hash" is a property of the stored
 // data, which the repository's own interface can't show.
 it("stores no join code, as typed or as shown", async () => {
