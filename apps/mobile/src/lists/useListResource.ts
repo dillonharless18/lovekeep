@@ -10,6 +10,7 @@ import {
   type Listed,
   type ListFailure,
 } from "./core";
+import { makeOneAtATime } from "./oneAtATime";
 
 export type ListQuestionState<Id extends string, Problem extends string> = {
   readonly about: Id | undefined;
@@ -53,6 +54,7 @@ export const useListResource = <
   const [failure, setFailure] = useState<ListFailure<Problem, T["id"]>>();
   const [asked, setAsked] = useState<T["id"]>();
   const [busy, setBusy] = useState(false);
+  const [inTurn] = useState(makeOneAtATime);
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
   const optionsRef = useRef(options);
@@ -62,13 +64,6 @@ export const useListResource = <
     const { itemsIn, afterLoadFailed } = optionsRef.current;
     if (listed.ok) setItems(itemsIn(listed.value));
     else await carryOutRef.current(afterLoadFailed(listed.error));
-  }, []);
-
-  const lastInLine = useRef<Promise<unknown>>(Promise.resolve());
-  const inTurn = useCallback(<V>(step: () => Promise<V>): Promise<V> => {
-    const turn = lastInLine.current.then(step);
-    lastInLine.current = turn.catch(() => undefined);
-    return turn;
   }, []);
 
   const relist = useCallback(async () => settleListed(await list()), [list, settleListed]);

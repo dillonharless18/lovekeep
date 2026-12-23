@@ -32,7 +32,7 @@ const useActionItemsOnHome = () => {
 
 export const useHomeSections = () => {
   const { call } = useSession();
-  const { items, load: loadActionItems, ...actionItemsList } = useActionItemsOnHome();
+  const { items, load: loadActionItems, ...actionItemControls } = useActionItemsOnHome();
   const fetchMeetings = useCallback(() => call((api, token) => api.listPastMeetings(token)), [call]);
   const { shown, load, setShown } = useLoadedOnFocus(fetchMeetings, homeMeetingsAfterLoading);
 
@@ -71,5 +71,5 @@ export const useHomeSections = () => {
     loadActionItems();
   };
 
-  return { lastMeeting, actionItems, actionItemsList, reload, showRetried };
+  return { lastMeeting, actionItems, actionItemControls, reload, showRetried };
 };

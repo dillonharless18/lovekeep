@@ -1,39 +1,29 @@
-import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH } from "@kin/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
-import { ownerShown } from "../meetings/core";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { Checkbox } from "../ui/Checkbox";
 import { Choice, Choices } from "../ui/Choice";
 import { memberColourOf } from "../ui/core";
-import { Fill, Row, RowActions, Stack } from "../ui/Rows";
+import { Fill, Row } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
+import { ActionItemLine, ProblemNotice } from "./ActionItemLine";
 import {
-  actionsFor,
-  dueShown,
   formToEdit,
-  type ActionItemAction,
   type ActionItemAdded,
-  type ActionItemChange,
   type ActionItemForm,
   type ActionItemProblem,
   type ListedActionItem,
   type OwnerGroup,
 } from "./core";
 import { useActionItems } from "./useActionItems";
-
-export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
-  const { t } = useTranslation();
-  return <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />;
-};
 
 const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (changes: Partial<ActionItemForm>) => void }) => {
   const { t } = useTranslation();
@@ -104,53 +94,6 @@ const EditForm = (props: {
       <Button label={t("actionItems.save")} disabled={props.busy} onPress={() => props.onSave(form)} />
       <Button variant="secondary" label={t("actionItems.cancel")} disabled={props.busy} onPress={props.onCancel} />
     </Card>
-  );
-};
-
-export const ActionItemLine = (props: {
-  readonly actionItem: ListedActionItem;
-  readonly today: LocalDate;
-  readonly busy: boolean;
-  readonly onSetDone: () => void;
-  readonly namesOwner?: boolean;
-  readonly changes?: {
-    readonly heldBack: boolean;
-    readonly onChange: (kind: ActionItemChange["kind"]) => void;
-  };
-}) => {
-  const { t } = useTranslation();
-  const household = useHousehold();
-  const { actionItem, changes } = props;
-  const owner = ownerShown(actionItem.owner, household);
-  const due = dueShown(actionItem, props.today, household.language);
-  const actions = actionsFor(actionItem).filter((action) => action === "undo" || changes);
-  const onAction: Record<ActionItemAction, () => void> = {
-    undo: props.onSetDone,
-    edit: () => changes?.onChange("edit"),
-    delete: () => changes?.onChange("delete"),
-  };
-  return (
-    <Stack gap="sm">
-      <Checkbox
-        label={actionItem.text}
-        details={[
-          ...(props.namesOwner && owner.kind === "member" ? [owner.member.name] : []),
-          ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
-          ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
-          ...(due ? [t("summary.due", { day: due })] : []),
-        ]}
-        checked={actionItem.done}
-        disabled={props.busy}
-        onPress={props.onSetDone}
-      />
-      {actions.length > 0 && (
-        <RowActions
-          context={t("actionItems.actionContext", { text: actionItem.text })}
-          busy={props.busy || changes?.heldBack === true}
-          actions={actions.map((action) => ({ label: t(`actionItems.${action}`), onPress: onAction[action] }))}
-        />
-      )}
-    </Stack>
   );
 };
 

@@ -1,7 +1,7 @@
 import type { LocalDate } from "@kin/shared";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { ActionItemLine, ProblemNotice } from "../action-items/ActionItemsScreen";
+import { ActionItemLine, ProblemNotice } from "../action-items/ActionItemLine";
 import type { ActionItemProblem, ListedActionItem } from "../action-items/core";
 import { Button } from "../ui/Button";
 import { Fill, Row, Stack } from "../ui/Rows";

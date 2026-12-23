@@ -104,7 +104,7 @@ export const HomeScreen = () => {
   const household = useHousehold();
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
-  const { lastMeeting, actionItems, actionItemsList, reload, showRetried } = useHomeSections();
+  const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
   const meetings = { agendaMeeting: agenda?.meeting, start };
@@ -153,7 +153,7 @@ export const HomeScreen = () => {
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
-      {actionItems && <OpenActionItems shown={actionItems} {...actionItemsList} />}
+      {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
       <TileGrid>
         <TileRow>
           <Tile label={t("home.agenda")} icon={<Icon name="agenda" />} onPress={() => open("/agenda")} />

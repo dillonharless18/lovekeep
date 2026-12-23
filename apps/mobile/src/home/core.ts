@@ -17,7 +17,7 @@ import {
   type SummaryView,
   type TimeZone,
 } from "@kin/shared";
-import { soonestDueFirst, type ListedActionItem } from "../action-items/core";
+import { openCountOf, soonestDueFirst, type ListedActionItem } from "../action-items/core";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import {
   isRecorded,
@@ -223,7 +223,7 @@ const actionItemsShown = (listed: readonly ListedActionItem[]): ActionItemsShown
     ? undefined
     : {
         actionItems: soonestDueFirst(listed).slice(0, MAX_ACTION_ITEMS_ON_HOME),
-        openCount: listed.filter(({ done }) => !done).length,
+        openCount: openCountOf(listed),
         hasMore: listed.length > MAX_ACTION_ITEMS_ON_HOME,
       };
 
