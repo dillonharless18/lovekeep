@@ -7,7 +7,6 @@ import { ListQuestion } from "../lists/ListQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { Choice, Choices } from "../ui/Choice";
 import { memberColourOf } from "../ui/core";
 import { Fill, Row } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
@@ -23,11 +22,11 @@ import {
   type ListedActionItem,
   type OwnerGroup,
 } from "./core";
+import { OwnerChoice } from "./OwnerChoice";
 import { useActionItems } from "./useActionItems";
 
 const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (changes: Partial<ActionItemForm>) => void }) => {
   const { t } = useTranslation();
-  const { you, partner } = youAndPartner(useHousehold());
   return (
     <>
       <TextField
@@ -37,11 +36,7 @@ const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (c
         maxLength={MAX_ANALYSIS_ITEM_LENGTH}
       />
       <Text variant="label">{t("actionItems.owner")}</Text>
-      <Choices>
-        {[you, partner].map(({ id, name }) => (
-          <Choice key={id} label={name} selected={form.owner === id} onPress={() => set({ owner: id })} />
-        ))}
-      </Choices>
+      <OwnerChoice owner={form.owner} onChoose={(owner) => set({ owner })} />
       <TextField
         label={t("actionItems.dueOn")}
         value={form.dueOn}
@@ -109,7 +104,7 @@ const OwnerCard = (props: {
       <Row>
         {owner && <AvatarGroup members={[{ name: owner.name, colour: memberColourOf(household, owner.id) }]} />}
         <Fill>
-          <Heading level="heading">{owner?.name ?? t("actionItems.ownerToConfirm")}</Heading>
+          <Heading level="heading">{owner?.name ?? t("actionItems.noOwnerYet")}</Heading>
         </Fill>
         <Chip label={t("actionItems.open", { count: openCount })} />
       </Row>
@@ -136,6 +131,7 @@ export const ActionItemsScreen = () => {
     edit,
     remove,
     setDone,
+    chooseOwner,
   } = useActionItems();
   const scroll = useRef<ScrollViewInstance>(null);
 
@@ -175,6 +171,7 @@ export const ActionItemsScreen = () => {
         today={today}
         busy={busy}
         onSetDone={() => setDone(actionItem, !actionItem.done)}
+        onChooseOwner={(owner) => chooseOwner(actionItem, owner)}
         changes={{ heldBack: change?.kind === "edit", onChange: (next) => startChange({ id, kind: next }) }}
       />
     );
@@ -192,7 +189,7 @@ export const ActionItemsScreen = () => {
       )}
       {loadFailed && <UnreachableNotice onRetry={load} />}
       {groups?.map((group) => (
-        <OwnerCard key={group.owner?.id ?? "owner-to-confirm"} group={group}>
+        <OwnerCard key={group.owner?.id ?? "no-owner-yet"} group={group}>
           {lineFor}
         </OwnerCard>
       ))}

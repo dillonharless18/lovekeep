@@ -1,4 +1,4 @@
-import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate, type MemberId } from "@kin/shared";
 import { useTranslation } from "react-i18next";
 import { ownerShown } from "../meetings/core";
 import { useHousehold } from "../session/SessionProvider";
@@ -8,11 +8,13 @@ import { Notice } from "../ui/Surfaces";
 import {
   actionsFor,
   dueShown,
+  offersOwnerChoice,
   type ActionItemAction,
   type ActionItemChange,
   type ActionItemProblem,
   type ListedActionItem,
 } from "./core";
+import { OwnerChoice } from "./OwnerChoice";
 
 export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
   const { t } = useTranslation();
@@ -25,6 +27,7 @@ export const ActionItemLine = (props: {
   readonly busy: boolean;
   readonly onSetDone: () => void;
   readonly namesOwner?: boolean;
+  readonly onChooseOwner?: (owner: MemberId) => void;
   readonly changes?: {
     readonly heldBack: boolean;
     readonly onChange: (kind: ActionItemChange["kind"]) => void;
@@ -32,7 +35,8 @@ export const ActionItemLine = (props: {
 }) => {
   const { t } = useTranslation();
   const household = useHousehold();
-  const { actionItem, changes } = props;
+  const { actionItem, changes, onChooseOwner } = props;
+  const context = t("actionItems.actionContext", { text: actionItem.text });
   const owner = ownerShown(actionItem.owner, household);
   const due = dueShown(actionItem, props.today, household.language);
   const actions = actionsFor(actionItem).filter((action) => action === "undo" || changes);
@@ -48,16 +52,24 @@ export const ActionItemLine = (props: {
         details={[
           ...(props.namesOwner && owner.kind === "member" ? [owner.member.name] : []),
           ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
-          ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
+          ...(props.namesOwner && owner.kind === "no-one" ? [t("summary.noOwner")] : []),
           ...(due ? [t("summary.due", { day: due })] : []),
         ]}
         checked={actionItem.done}
         disabled={props.busy}
         onPress={props.onSetDone}
       />
+      {onChooseOwner && offersOwnerChoice(actionItem) && (
+        <OwnerChoice
+          owner={owner.kind === "member" ? owner.member.id : undefined}
+          context={context}
+          disabled={props.busy}
+          onChoose={onChooseOwner}
+        />
+      )}
       {actions.length > 0 && (
         <RowActions
-          context={t("actionItems.actionContext", { text: actionItem.text })}
+          context={context}
           busy={props.busy || changes?.heldBack === true}
           actions={actions.map((action) => ({ label: t(`actionItems.${action}`), onPress: onAction[action] }))}
         />

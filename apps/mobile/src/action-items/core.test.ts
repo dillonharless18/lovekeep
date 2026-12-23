@@ -6,11 +6,13 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  atTheTopUnlessChangeShown,
   changeShown,
   dueShown,
   formToEdit,
   groupedByOwner,
-  problemPlaced,
+  offersOwnerChoice,
+  withOwner,
   type ListedActionItem,
 } from "./core";
 
@@ -122,6 +124,21 @@ describe("actionsFor", () => {
   });
 });
 
+describe("the owner choice", () => {
+  const speakers = listed(1, { addedByHand: false, owner: { kind: "speaker", speaker: "Speaker 2" } });
+
+  it("is offered on a Meeting's open ActionItem, whoever owns it, and never on one added by hand", () => {
+    expect(offersOwnerChoice(speakers)).toBe(true);
+    expect(offersOwnerChoice(withOwner(speakers, sam.id))).toBe(true);
+    expect(offersOwnerChoice({ ...speakers, done: true })).toBe(false);
+    expect(offersOwnerChoice(listed(1, {}))).toBe(false);
+  });
+
+  it("gives the ActionItem to the Member chosen, in place of the speaker label", () => {
+    expect(withOwner(speakers, sam.id)).toEqual({ ...speakers, owner: { kind: "member", memberId: sam.id } });
+  });
+});
+
 describe("formToEdit", () => {
   it("starts from the text, owner and due date it has", () => {
     const forSam = { owner: { kind: "member", memberId: sam.id } } as const;
@@ -158,19 +175,19 @@ describe("changeShown", () => {
   });
 });
 
-describe("problemPlaced", () => {
+describe("atTheTopUnlessChangeShown", () => {
   const editing = { id: listed(1, {}).id, kind: "edit" } as const;
   const beside = { atTheTop: undefined, besideTheQuestion: "actionItems.fromAMeeting" } as const;
   const top = { atTheTop: "actionItems.fromAMeeting", besideTheQuestion: undefined } as const;
 
-  it("keeps a failure beside its change while that shows", () => {
-    expect(problemPlaced(editing, beside)).toEqual(beside);
-    expect(problemPlaced(editing, top)).toEqual(top);
+  it("keeps a failure where it is, beside its change or at the top, while a change shows", () => {
+    expect(atTheTopUnlessChangeShown(editing, beside)).toEqual(beside);
+    expect(atTheTopUnlessChangeShown(editing, top)).toEqual(top);
   });
 
-  it("moves it to the top once its change no longer shows", () => {
-    expect(problemPlaced(undefined, beside)).toEqual(top);
-    expect(problemPlaced(undefined, top)).toEqual(top);
+  it("shows a failure at the top once no change shows, wherever it was", () => {
+    expect(atTheTopUnlessChangeShown(undefined, beside)).toEqual(top);
+    expect(atTheTopUnlessChangeShown(undefined, top)).toEqual(top);
   });
 });
 
@@ -194,6 +211,7 @@ describe("after a failure", () => {
     ["too-many-action-items-added-by-hand", { kind: "stay", problem: "actionItems.tooMany" }],
     ["action-item-not-found", { kind: "reload", problem: "actionItems.gone" }],
     ["action-item-from-a-meeting", { kind: "reload", problem: "actionItems.fromAMeeting" }],
+    ["action-item-added-by-hand", { kind: "reload", problem: "actionItems.addedByHand" }],
     ["member-not-in-household", { kind: "check-session" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],

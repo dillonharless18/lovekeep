@@ -1,4 +1,4 @@
-import { todayFor, type ActionItemId, type ActionItemList, type NewActionItem } from "@kin/shared";
+import { todayFor, type ActionItemId, type ActionItemList, type MemberId, type NewActionItem } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced, type FailureAbout } from "../lists/core";
@@ -10,9 +10,10 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  atTheTopUnlessChangeShown,
   changeShown,
   groupedByOwner,
-  problemPlaced,
+  withOwner,
   type ActionItemCallError,
   type ActionItemChange,
   type ActionItemForm,
@@ -106,22 +107,33 @@ export const useActionItems = () => {
     );
   };
 
-  const startChange = ({ id, kind }: ActionItemChange) => {
+  const clearNotices = () => {
     clearProblem();
     setJustAdded(undefined);
+  };
+
+  const chooseOwner = (actionItem: ListedActionItem, owner: MemberId): Promise<boolean> => {
+    clearNotices();
+    return run(
+      () => api.chooseActionItemOwner(sessionToken, actionItem.id, owner),
+      (_, current) => withReplaced(current, withOwner(actionItem, owner)),
+    );
+  };
+
+  const startChange = ({ id, kind }: ActionItemChange) => {
+    clearNotices();
     setChangeKind(kind);
     question.ask(id);
   };
 
   const keep = () => {
-    clearProblem();
-    setJustAdded(undefined);
+    clearNotices();
     question.keep();
   };
 
   const openChange = question.about && changeKind ? { id: question.about, kind: changeKind } : undefined;
   const change = changeShown(items, openChange);
-  const { atTheTop, besideTheQuestion } = problemPlaced(change, { atTheTop: problem, besideTheQuestion: question.problem });
+  const { atTheTop, besideTheQuestion } = atTheTopUnlessChangeShown(change, { atTheTop: problem, besideTheQuestion: question.problem });
 
   return {
     items,
@@ -140,5 +152,6 @@ export const useActionItems = () => {
     edit,
     remove,
     setDone,
+    chooseOwner,
   };
 };

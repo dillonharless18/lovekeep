@@ -348,6 +348,13 @@ describe("Checkbox and Choice", () => {
     expect(choice).toHaveStyle({ minHeight: MIN_TOUCH_TARGET });
   });
 
+  it("names what a choice is about, and shows a disabled one as disabled", async () => {
+    await render(<Choice label="Sam" context="“Look at cabins”" selected={false} disabled onPress={() => {}} />);
+
+    expect(screen.getByRole("radio", { name: "Sam “Look at cabins”" })).toBeDisabled();
+    expect(screen.getByText("Sam")).toBeOnTheScreen();
+  });
+
   it("keeps a full-size target for a choice with a one-letter label", async () => {
     await render(<Choice label="3" selected={false} onPress={() => {}} />);
 

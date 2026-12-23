@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { useHousehold } from "../session/SessionProvider";
-import { Avatar } from "../ui/Avatar";
+import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
 import { Fill, Row } from "../ui/Rows";
@@ -27,10 +27,11 @@ const ActionItemLine = ({ item }: { readonly item: ActionItemView }) => {
   return (
     <Row>
       {owner.kind === "member" && (
-        <Avatar name={owner.member.name} colour={memberColourOf(household, owner.member.id)} />
+        <AvatarGroup members={[{ name: owner.member.name, colour: memberColourOf(household, owner.member.id) }]} />
       )}
       <Fill>
         <Text>{item.text}</Text>
+        {owner.kind === "member" && <Detail>{owner.member.name}</Detail>}
         {owner.kind === "speaker" && <Detail>{t("summary.speakerOwner", { speaker: owner.speaker })}</Detail>}
         {owner.kind === "no-one" && <Detail>{t("summary.noOwner")}</Detail>}
         {due && <Detail>{t("summary.due", { day: due })}</Detail>}

@@ -16,6 +16,7 @@ import type {
   ListedActionItemView,
   LocalDate,
   MeetingId,
+  MemberId,
   MeetingScheduleSaved,
   MeetingScheduleSetting,
   MeetingScheduleView,
@@ -35,6 +36,7 @@ import type {
 } from "@kin/shared";
 import type {
   AddActionItemError,
+  ChooseActionItemOwnerError,
   EditActionItemError,
   ListActionItemsError,
   MarkActionItemDoneError,
@@ -183,6 +185,11 @@ export type KinApi = {
     sessionToken: string,
     id: ActionItemId,
   ) => Promise<Result<void, RemoveActionItemError>>;
+  readonly chooseActionItemOwner: (
+    sessionToken: string,
+    id: ActionItemId,
+    owner: MemberId,
+  ) => Promise<Result<void, ChooseActionItemOwnerError>>;
   readonly markActionItemDone: (
     sessionToken: string,
     id: ActionItemId,

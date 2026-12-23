@@ -24,11 +24,13 @@ export type EditActionItemError = ActionItemErrors["edit"] | RequestFailure;
 export type RemoveActionItemError = ActionItemErrors["remove"] | RequestFailure;
 export type MarkActionItemDoneError = ActionItemErrors["markDone"] | RequestFailure;
 export type ReopenActionItemError = ActionItemErrors["reopen"] | RequestFailure;
+export type ChooseActionItemOwnerError = ActionItemErrors["chooseOwner"] | RequestFailure;
 export type ActionItemCallError =
   | ListActionItemsError
   | AddActionItemError
   | EditActionItemError
   | RemoveActionItemError
+  | ChooseActionItemOwnerError
   | MarkActionItemDoneError
   | ReopenActionItemError;
 
@@ -43,6 +45,7 @@ export type ActionItemProblem =
   | "actionItems.tooMany"
   | "actionItems.gone"
   | "actionItems.fromAMeeting"
+  | "actionItems.addedByHand"
   | "common.unreachable";
 
 export type ActionItemForm = {
@@ -93,6 +96,13 @@ export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({
 export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem): ActionItemForm | undefined =>
   addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn: dueOn ?? "" } : undefined;
 
+export const offersOwnerChoice = ({ addedByHand, done }: ListedActionItem): boolean => !addedByHand && !done;
+
+export const withOwner = (actionItem: ListedActionItem, memberId: MemberId): ListedActionItem => ({
+  ...actionItem,
+  owner: { kind: "member", memberId },
+});
+
 export type ActionItemAction = "undo" | "edit" | "delete";
 
 export const actionsFor = (actionItem: ListedActionItem): readonly ActionItemAction[] => {
@@ -114,7 +124,7 @@ export const changeShown = (
 
 type ProblemPlaces = Pick<ProblemShown<ActionItemProblem>, "atTheTop" | "besideTheQuestion">;
 
-export const problemPlaced = (
+export const atTheTopUnlessChangeShown = (
   shown: ActionItemChange | undefined,
   { atTheTop, besideTheQuestion }: ProblemPlaces,
 ): ProblemPlaces =>
@@ -147,8 +157,8 @@ export const groupedByOwner = (
     return { owner, openCount: openCountOf(owned), actionItems: soonestDueFirst(owned) };
   };
   const youFirst = [...household.members].sort((a, b) => Number(b.you) - Number(a.you));
-  const ownerToConfirm = groupOf(undefined);
-  return [...youFirst.map(groupOf), ...(ownerToConfirm.actionItems.length > 0 ? [ownerToConfirm] : [])];
+  const withoutOwner = groupOf(undefined);
+  return [...youFirst.map(groupOf), ...(withoutOwner.actionItems.length > 0 ? [withoutOwner] : [])];
 };
 
 export const dueShown = (
@@ -175,6 +185,8 @@ export const afterActionItemCallFailed = (error: ActionItemCallError): ActionIte
       return { kind: "reload", problem: "actionItems.gone" };
     case "action-item-from-a-meeting":
       return { kind: "reload", problem: "actionItems.fromAMeeting" };
+    case "action-item-added-by-hand":
+      return { kind: "reload", problem: "actionItems.addedByHand" };
     case "signed-out":
     case "household-not-set-up":
     case "member-not-in-household":
