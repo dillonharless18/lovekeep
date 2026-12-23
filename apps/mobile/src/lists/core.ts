@@ -22,9 +22,12 @@ export const withRemoved = <T extends Listed>(items: readonly T[], id: T["id"]):
 export const goneCountsAsRemoved = <E extends string>(removed: Result<void, E>, gone: NoInfer<E>): Result<void, E> =>
   !removed.ok && removed.error === gone ? ok(undefined) : removed;
 
+export const ADDING = "adding";
+export type FailureAbout<Id extends string> = Id | typeof ADDING;
+
 export type ListFailure<Problem extends string, Id extends string> = {
   readonly problem: Problem;
-  readonly about?: Id | undefined;
+  readonly about?: FailureAbout<Id> | undefined;
 };
 
 export const itemAskedAbout = <T extends Listed>(
@@ -35,15 +38,18 @@ export const itemAskedAbout = <T extends Listed>(
 export type ProblemShown<Problem extends string> = {
   readonly atTheTop: Problem | undefined;
   readonly besideTheQuestion: Problem | undefined;
+  readonly whereAdding: Problem | undefined;
 };
 
 export const problemShown = <Problem extends string, Id extends string>(
   failure: ListFailure<Problem, Id> | undefined,
   asked: Id | undefined,
-): ProblemShown<Problem> =>
-  failure?.about !== undefined && failure.about === asked
-    ? { atTheTop: undefined, besideTheQuestion: failure.problem }
-    : { atTheTop: failure?.problem, besideTheQuestion: undefined };
+): ProblemShown<Problem> => {
+  if (failure?.about === ADDING) return { atTheTop: undefined, besideTheQuestion: undefined, whereAdding: failure.problem };
+  return failure?.about !== undefined && failure.about === asked
+    ? { atTheTop: undefined, besideTheQuestion: failure.problem, whereAdding: undefined }
+    : { atTheTop: failure?.problem, besideTheQuestion: undefined, whereAdding: undefined };
+};
 
 export const failureAfterClosing = <Problem extends string, Id extends string>(
   failure: ListFailure<Problem, Id> | undefined,

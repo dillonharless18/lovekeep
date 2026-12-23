@@ -70,6 +70,7 @@ export const translations = {
       schedule: "Schedule",
       agenda: "Agenda",
       importantDates: "Important dates",
+      pickWhenToMeet: "Pick when you'll meet",
       startMeeting: "Start a meeting now",
       meetingStarted: "Your meeting has started.",
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
@@ -190,6 +191,7 @@ export const translations = {
       newTopic: "New topic",
       newTopicPlaceholder: "Something to talk about",
       add: "Add",
+      added: "Added to your list: “{{topic}}”",
       addPrivate: "Make it private",
       privateHint:
         "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",

@@ -6,6 +6,7 @@ import {
   failureAfterTopCleared,
   itemAskedAbout,
   problemShown,
+  type FailureAbout,
   type ListDecision,
   type Listed,
   type ListFailure,
@@ -23,15 +24,16 @@ export type ListResource<T extends Listed, Problem extends string, CallError ext
   readonly items: readonly T[] | undefined;
   readonly loadFailed: boolean;
   readonly problem: Problem | undefined;
+  readonly addingProblem: Problem | undefined;
   readonly question: ListQuestionState<T["id"], Problem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
-  readonly showProblem: (problem: Problem) => void;
+  readonly showProblem: (problem: Problem, about?: FailureAbout<T["id"]>) => void;
   readonly clearProblem: () => void;
   readonly run: <V>(
     call: () => Promise<Result<V, CallError>>,
     apply: (value: V, items: readonly T[]) => readonly T[],
-    about?: T["id"],
+    about?: FailureAbout<T["id"]>,
   ) => Promise<boolean>;
 };
 
@@ -58,7 +60,7 @@ export const useListResource = <
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
   const optionsRef = useRef(options);
-  const carryOutRef = useRef<(decision: ListDecision<Problem>, about?: T["id"]) => Promise<void>>(async () => {});
+  const carryOutRef = useRef<(decision: ListDecision<Problem>, about?: FailureAbout<T["id"]>) => Promise<void>>(async () => {});
 
   const settleListed = useCallback(async (listed: Result<ListAnswer, LoadError>) => {
     const { itemsIn, afterLoadFailed } = optionsRef.current;
@@ -68,7 +70,7 @@ export const useListResource = <
 
   const relist = useCallback(async () => settleListed(await list()), [list, settleListed]);
 
-  const carryOut = async (decision: ListDecision<Problem>, about?: T["id"]) => {
+  const carryOut = async (decision: ListDecision<Problem>, about?: FailureAbout<T["id"]>) => {
     switch (decision.kind) {
       case "stay":
         setFailure({ problem: decision.problem, about });
@@ -104,7 +106,7 @@ export const useListResource = <
     async <V>(
       call: () => Promise<Result<V, CallError>>,
       apply: (value: V, current: readonly T[]) => readonly T[],
-      about?: T["id"],
+      about?: FailureAbout<T["id"]>,
     ): Promise<boolean> => {
       setRunsInFlight((count) => count + 1);
       setFailure(undefined);
@@ -122,13 +124,16 @@ export const useListResource = <
     [inTurn],
   );
 
-  const showProblem = useCallback((problem: Problem) => setFailure({ problem }), []);
+  const showProblem = useCallback(
+    (problem: Problem, about?: FailureAbout<T["id"]>) => setFailure({ problem, about }),
+    [],
+  );
 
   const about = itemAskedAbout(items, asked);
 
   const clearProblem = useCallback(() => setFailure((current) => failureAfterTopCleared(current, about)), [about]);
 
-  const { atTheTop, besideTheQuestion } = problemShown(failure, about);
+  const { atTheTop, besideTheQuestion, whereAdding } = problemShown(failure, about);
   const closeAndAsk = (next: T["id"] | undefined) => {
     setFailure((current) => failureAfterClosing(current, about));
     setAsked(next);
@@ -138,6 +143,7 @@ export const useListResource = <
     items,
     loadFailed,
     problem: atTheTop,
+    addingProblem: whereAdding,
     question: { about, problem: besideTheQuestion, ask: closeAndAsk, keep: () => closeAndAsk(undefined) },
     busy: runsInFlight > 0,
     load,

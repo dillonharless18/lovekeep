@@ -1,4 +1,5 @@
 import {
+  ADDING,
   failureAfterClosing,
   failureAfterTopCleared,
   goneCountsAsRemoved,
@@ -70,6 +71,13 @@ describe("a question about one item", () => {
     ["whose question has closed or whose item has gone", failedRemoval, undefined],
   ])("shows a failure %s at the top", (_, failure, asked) => {
     expect(problemShown(failure, asked)).toEqual(atTheTop);
+  });
+
+  it("shows a failure to add an item only where it was being added, whatever question is open", () => {
+    const whereAdding = { atTheTop: undefined, besideTheQuestion: undefined, whereAdding: "unreachable" };
+
+    expect(problemShown({ problem: "unreachable", about: ADDING }, daycare.id)).toEqual(whereAdding);
+    expect(problemShown({ problem: "unreachable", about: ADDING }, undefined)).toEqual(whereAdding);
   });
 
   it("clears only a failure about its item when it closes", () => {

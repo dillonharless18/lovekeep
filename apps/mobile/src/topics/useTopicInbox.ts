@@ -1,7 +1,8 @@
 import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
-import { useCallback } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
-import { withAdded, withRemoved, withReplaced } from "../lists/core";
+import { ADDING, withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource, type ListQuestionState } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
@@ -19,6 +20,8 @@ export type TopicInboxState = {
   readonly topics: readonly TopicView[] | undefined;
   readonly loadFailed: boolean;
   readonly problem: TopicProblem | undefined;
+  readonly addingProblem: TopicProblem | undefined;
+  readonly added: TopicView | undefined;
   readonly question: ListQuestionState<TopicId, TopicProblem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
@@ -46,15 +49,25 @@ export const useTopicInbox = (): TopicInboxState => {
   const { run, showProblem } = inbox;
   const topics = inbox.items;
 
+  const [addedId, setAddedId] = useState<TopicId>();
+  useFocusEffect(useCallback(() => () => setAddedId(undefined), []));
+
   const add = useCallback(
     async (text: string, isPrivate: boolean) => {
+      setAddedId(undefined);
       const topic = topicFrom(text, isPrivate);
       if (!topic.ok) {
-        showProblem(topic.error);
+        showProblem(topic.error, ADDING);
         return false;
       }
-      return run(() => api.addTopic(sessionToken, topic.value), (added, current) =>
-        withAdded(current, added),
+      return run(
+        async () => {
+          const added = await api.addTopic(sessionToken, topic.value);
+          if (added.ok) setAddedId(added.value.id);
+          return added;
+        },
+        (added, current) => withAdded(current, added),
+        ADDING,
       );
     },
     [api, run, sessionToken, showProblem],
@@ -93,6 +106,8 @@ export const useTopicInbox = (): TopicInboxState => {
     topics,
     loadFailed: inbox.loadFailed,
     problem: inbox.problem,
+    addingProblem: inbox.addingProblem,
+    added: topics?.find(({ id }) => id === addedId),
     question: inbox.question,
     busy: inbox.busy,
     load: inbox.load,

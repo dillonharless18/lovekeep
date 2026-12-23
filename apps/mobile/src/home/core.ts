@@ -15,7 +15,6 @@ import {
   type PastMeetings,
   type Result,
   type SummaryView,
-  type TimeZone,
 } from "@kin/shared";
 import { openCountOf, soonestDueFirst, type ListedActionItem } from "../action-items/core";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
@@ -69,14 +68,35 @@ const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWa
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>
   start?.kind === "too-many-meetings-today" || start?.kind === "unreachable" ? start : undefined;
 
+type ScheduledMeeting = Extract<AgendaMeeting, { readonly kind: "scheduled" }>;
+
+const daysUntil = ({ startsAt, timeZone }: ScheduledMeeting, now: Date) =>
+  daysBetween(localDateOf(now, timeZone), localDateOf(new Date(startsAt), timeZone));
+
+const isTodayOrBeganLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
+
+type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic";
+
 export type LeadingAction =
-  | { readonly kind: "start-meeting"; readonly notice?: MeetingStartNotice | undefined }
+  | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
   | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId }
   | { readonly kind: "record"; readonly meetingId: MeetingId };
 
-export const leadingAction = (home: HomeMeetings): LeadingAction => {
+const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date): LeadsWithNoneUnderWay => {
+  switch (nextMeeting?.kind) {
+    case "unscheduled":
+      return "pick-when-to-meet";
+    case "scheduled":
+      return isTodayOrBeganLastNight(nextMeeting, now) ? "start-meeting" : "add-topic";
+    case "in-progress":
+    case undefined:
+      return "add-topic";
+  }
+};
+
+export const leadingAction = (home: HomeMeetings, now: Date): LeadingAction => {
   const underWay = meetingUnderWay(home);
-  if (!underWay) return { kind: "start-meeting", notice: noticeAfterStart(home.start) };
+  if (!underWay) return { kind: leadsWithNoneUnderWay(home.agendaMeeting, now), notice: noticeAfterStart(home.start) };
   return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
 };
 
@@ -124,9 +144,6 @@ export type NextMeetingCard = {
   readonly importantDateSoon?: ImportantDateKind;
 };
 
-const calendarDaysBetween = (from: Date, to: Date, timeZone: TimeZone) =>
-  daysBetween(localDateOf(from, timeZone), localDateOf(to, timeZone));
-
 const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
   switch (meeting.kind) {
     case "in-progress":
@@ -134,8 +151,8 @@ const whenOf = (meeting: AgendaMeeting, now: Date): NextMeetingWhen => {
     case "unscheduled":
       return { key: "home.noMeetingScheduled" };
     case "scheduled": {
-      const days = calendarDaysBetween(now, new Date(meeting.startsAt), meeting.timeZone);
-      if (days <= 0) return { key: "home.nextMeetingToday" };
+      if (isTodayOrBeganLastNight(meeting, now)) return { key: "home.nextMeetingToday" };
+      const days = daysUntil(meeting, now);
       if (days === 1) return { key: "home.nextMeetingTomorrow" };
       return { key: "home.nextMeetingInDays", values: { count: days } };
     }
@@ -149,16 +166,18 @@ const startsAtOf = (meeting: AgendaMeeting, language: Language) =>
 
 export const nextMeetingCard = (agenda: AgendaView, household: HouseholdView, now: Date): NextMeetingCard => {
   const topics = topicsToPreview(agenda);
+  const topicCounts = household.members.map((member): MemberTopicCount => ({
+    memberId: member.id,
+    name: member.name,
+    tone: memberColourOf(household, member.id) ?? "neutral",
+    count: topics.filter(({ author }) => author === member.id).length,
+  }));
   const [soonest] = [...importantDatesComingUp(agenda)].sort((first, second) => first.on.localeCompare(second.on));
   return {
     when: whenOf(agenda.meeting, now),
     startsAt: startsAtOf(agenda.meeting, household.language),
-    topicCounts: household.members.map((member) => ({
-      memberId: member.id,
-      name: member.name,
-      tone: memberColourOf(household, member.id) ?? "neutral",
-      count: topics.filter(({ author }) => author === member.id).length,
-    })),
+    topicCounts:
+      agenda.meeting.kind === "unscheduled" ? topicCounts.filter(({ count }) => count > 0) : topicCounts,
     importantDateSoon: soonest?.importantDate.kind,
   };
 };

@@ -89,54 +89,80 @@ describe("afterMeetingLoaded", () => {
 });
 
 describe("leadingAction", () => {
+  const newYork = TimeZone.parse("America/New_York");
+  const scheduledFor = (startsAt: string) => ({ kind: "scheduled", startsAt, timeZone: newYork }) as const;
+  const sundayEvening = scheduledFor("2026-11-30T00:30:00.000Z");
+  const sundayLateEvening = scheduledFor("2026-11-30T04:30:00.000Z");
+  const sundayAWeekLater = scheduledFor("2026-12-07T00:30:00.000Z");
+  const sundayMorning = new Date("2026-11-29T15:00:00.000Z");
+  const pickWhenToMeet = { kind: "pick-when-to-meet" };
   const startMeeting = { kind: "start-meeting" };
+  const addTopic = { kind: "add-topic" };
   const agreeToRecording = { kind: "agree-to-recording", meetingId: meeting.id };
   const record = { kind: "record", meetingId: meeting.id };
   const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
 
-  it("is starting a Meeting while none is under way, or before the Agenda has loaded", () => {
-    expect(leadingAction({ agendaMeeting: unscheduled, start: undefined })).toEqual(startMeeting);
-    expect(leadingAction({ agendaMeeting: undefined, start: undefined })).toEqual(startMeeting);
+  it("is picking when to meet while there is no Meeting Schedule", () => {
+    expect(leadingAction({ agendaMeeting: unscheduled, start: undefined }, sundayMorning)).toEqual(pickWhenToMeet);
+  });
+
+  it.each([
+    ["adding a Topic a second before the day of the Meeting begins", "2026-11-29T04:59:59.000Z", sundayEvening, addTopic],
+    ["starting it from the day's first second", "2026-11-29T05:00:00.000Z", sundayEvening, startMeeting],
+    ["starting it that evening, when it's already the next day in UTC", "2026-11-30T00:45:00.000Z", sundayEvening, startMeeting],
+    ["starting it just after midnight, when it was due late the evening before", "2026-11-30T05:10:00.000Z", sundayLateEvening, startMeeting],
+    ["adding a Topic on the usual day, when that Meeting was skipped or moved to another day", "2026-11-29T15:00:00.000Z", sundayAWeekLater, addTopic],
+  ])("is, in the Household's time zone, %s", (_, now, agendaMeeting, leads) => {
+    expect(leadingAction({ agendaMeeting, start: undefined }, new Date(now))).toEqual(leads);
+  });
+
+  it("is adding a Topic before the Agenda has loaded", () => {
+    expect(leadingAction({ agendaMeeting: undefined, start: undefined }, sundayMorning)).toEqual(addTopic);
   });
 
   it("is agreeing to recording once a Meeting is under way that not everyone has agreed to record", () => {
-    expect(leadingAction({ agendaMeeting: underWay, start: undefined })).toEqual(agreeToRecording);
+    expect(leadingAction({ agendaMeeting: underWay, start: undefined }, sundayMorning)).toEqual(agreeToRecording);
   });
 
   it("is recording once everyone has agreed", () => {
-    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start: undefined })).toEqual(record);
+    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start: undefined }, sundayMorning)).toEqual(record);
   });
 
   it("follows the Meeting just started here before the Agenda catches up", () => {
-    expect(leadingAction({ agendaMeeting: unscheduled, start: { kind: "needs-consent", meetingId: meeting.id } })).toEqual(agreeToRecording);
-    expect(leadingAction({ agendaMeeting: underWay, start: { kind: "started", meetingId: meeting.id } })).toEqual(record);
+    expect(leadingAction({ agendaMeeting: unscheduled, start: { kind: "needs-consent", meetingId: meeting.id } }, sundayMorning)).toEqual(agreeToRecording);
+    expect(leadingAction({ agendaMeeting: underWay, start: { kind: "started", meetingId: meeting.id } }, sundayMorning)).toEqual(record);
   });
 
   it("is recording as soon as the Agenda says everyone agreed to record the Meeting started here", () => {
     const start = { kind: "needs-consent", meetingId: meeting.id } as const;
 
-    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start })).toEqual(record);
+    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start }, sundayMorning)).toEqual(record);
   });
 
   it("follows the Meeting started here when the Agenda has a different one under way", () => {
     const another = { ...underWay, meetingId: anotherMeetingId, consented: true };
 
-    expect(leadingAction({ agendaMeeting: another, start: { kind: "needs-consent", meetingId: meeting.id } })).toEqual(agreeToRecording);
+    expect(leadingAction({ agendaMeeting: another, start: { kind: "needs-consent", meetingId: meeting.id } }, sundayMorning)).toEqual(agreeToRecording);
   });
 
-  it("is starting another Meeting once the one started here is recorded, even while the Agenda still has that under way", () => {
-    expect(leadingAction({ agendaMeeting: underWay, start: uploaded })).toEqual(startMeeting);
+  it("is adding a Topic once the Meeting started here is recorded, even while the Agenda still has that under way", () => {
+    expect(leadingAction({ agendaMeeting: underWay, start: uploaded }, sundayMorning)).toEqual(addTopic);
   });
 
   it("is agreeing to recording a new Meeting under way after an earlier one was recorded", () => {
-    expect(leadingAction({ agendaMeeting: { ...underWay, meetingId: anotherMeetingId }, start: uploaded })).toEqual({
+    expect(leadingAction({ agendaMeeting: { ...underWay, meetingId: anotherMeetingId }, start: uploaded }, sundayMorning)).toEqual({
       kind: "agree-to-recording",
       meetingId: anotherMeetingId,
     });
   });
 
-  it.each(["too-many-meetings-today", "unreachable"] as const)("is still starting a Meeting, with a notice, when starting one ended %s", (kind) => {
-    expect(leadingAction({ agendaMeeting: unscheduled, start: { kind } })).toEqual({ ...startMeeting, notice: { kind } });
+  it.each([
+    ["too-many-meetings-today", unscheduled, pickWhenToMeet],
+    ["too-many-meetings-today", sundayEvening, startMeeting],
+    ["unreachable", sundayAWeekLater, addTopic],
+    ["unreachable", undefined, addTopic],
+  ] as const)("stays the same, with a notice, when starting a Meeting ended %s", (kind, agendaMeeting, leads) => {
+    expect(leadingAction({ agendaMeeting, start: { kind } }, sundayMorning)).toEqual({ ...leads, notice: { kind } });
   });
 });
 
@@ -199,6 +225,13 @@ describe("nextMeetingCard", () => {
       { memberId: alex.id, name: "Alex", tone: "coral", count: 1 },
       { memberId: sam.id, name: "Sam", tone: "teal", count: 2 },
     ]);
+  });
+
+  it("counts only Members with new Topics while there is no Meeting Schedule", () => {
+    const topics = agendaWith({ meeting: unscheduled, sections: [{ kind: "new-topics", topics: [topic(1, sam.id)] }] });
+
+    expect(nextMeetingCard(topics, household, mondayMorning).topicCounts).toMatchObject([{ name: "Sam", count: 1 }]);
+    expect(nextMeetingCard(agendaWith({ meeting: unscheduled }), household, mondayMorning).topicCounts).toEqual([]);
   });
 
   it("leaves private Topics out of the counts until the Meeting is under way", () => {

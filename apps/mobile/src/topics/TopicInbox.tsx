@@ -29,7 +29,7 @@ const PrivateSwitch = (props: {
   </Row>
 );
 
-const AddTopic = ({ inbox }: { readonly inbox: TopicInboxState }) => {
+export const AddTopic = ({ inbox, leads }: { readonly inbox: TopicInboxState; readonly leads: boolean }) => {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [isPrivate, setPrivate] = useState(false);
@@ -42,7 +42,7 @@ const AddTopic = ({ inbox }: { readonly inbox: TopicInboxState }) => {
   };
 
   return (
-    <Card>
+    <Card testID="add-topic">
       <TextField
         label={t("topics.newTopic")}
         placeholder={t("topics.newTopicPlaceholder")}
@@ -58,7 +58,14 @@ const AddTopic = ({ inbox }: { readonly inbox: TopicInboxState }) => {
           {t("topics.privateHint")}
         </Text>
       )}
-      <Button label={t("topics.add")} disabled={inbox.busy} onPress={add} />
+      {inbox.addingProblem && <ProblemNotice problem={inbox.addingProblem} />}
+      {inbox.added && <Notice message={t("topics.added", { topic: inbox.added.text })} />}
+      <Button
+        variant={leads ? "primary" : "secondary"}
+        label={t("topics.add")}
+        disabled={inbox.busy}
+        onPress={add}
+      />
     </Card>
   );
 };
@@ -159,7 +166,6 @@ export const TopicInbox = (props: {
   return (
     <Stack>
       <Heading level="heading">{t("topics.title")}</Heading>
-      <AddTopic inbox={inbox} />
       {inbox.problem && <ProblemNotice problem={inbox.problem} />}
       {inbox.loadFailed && <UnreachableNotice onRetry={props.onTryAgain} />}
       {inbox.topics?.length === 0 && (
