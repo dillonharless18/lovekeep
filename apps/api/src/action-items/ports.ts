@@ -1,5 +1,6 @@
 import type { ActionItemId, HouseholdId, Result } from "@kin/shared";
-import type { ActionItemAddition, ActionItemCompletion, ActionItemKind, ActionItemWriteOutcome, ChosenOwner, HandAddedActionItem } from "./core";
+import type { ChosenOwner } from "../summaries/core";
+import type { ActionItemAddition, ActionItemCompletion, ActionItemKind, ActionItemWriteOutcome, HandAddedActionItem } from "./core";
 
 export type ActionItemsRepository = {
   readonly addedByHand: (householdId: HouseholdId) => Promise<readonly HandAddedActionItem[]>;

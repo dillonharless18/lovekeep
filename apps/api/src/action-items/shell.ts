@@ -6,6 +6,7 @@ import {
   type ActionItemList,
   type HouseholdId,
   type ListedActionItemView,
+  type MemberId,
   type NewActionItem,
   type Result,
 } from "@kin/shared";
@@ -20,6 +21,7 @@ import {
   afterActionItemFound,
   afterActionItemReplaced,
   afterActionItemStored,
+  chooseOwner,
   editActionItem,
   heldActionItem,
   removeActionItem,
@@ -57,14 +59,22 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     return { addedByHand, completions };
   };
 
+  const loadStored = async (householdId: HouseholdId) => {
+    const [addedByHandAndDone, chosenOwners] = await Promise.all([
+      loadAddedByHandAndDone(householdId),
+      actionItemsRepository.chosenOwners(householdId),
+    ]);
+    return { ...addedByHandAndDone, chosenOwners };
+  };
+
   const loadFor = async (identity: Identity): Promise<Result<LoadedActionItems, "household-not-set-up">> => {
     const household = await householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
-    const [fromMeetings, addedByHandAndDone] = await Promise.all([
+    const [fromMeetings, stored] = await Promise.all([
       summariesRepository.actionItemsFor(household.id),
-      loadAddedByHandAndDone(household.id),
+      loadStored(household.id),
     ]);
-    return ok({ household, fromMeetings, ...addedByHandAndDone });
+    return ok({ household, fromMeetings, ...stored });
   };
 
   const loadHeldActionItem = async (
@@ -125,6 +135,18 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
       return afterActionItemFound(await actionItemsRepository.remove(loaded.value.household.id, removed.value));
     },
 
+    chooseActionItemOwnerFor: async (
+      identity: Identity,
+      id: ActionItemId,
+      memberId: MemberId,
+    ): Promise<Result<void, ActionItemErrors["chooseOwner"]>> => {
+      const loaded = await loadFor(identity);
+      if (!loaded.ok) return loaded;
+      const chosen = chooseOwner({ ...loaded.value, id, memberId });
+      if (!chosen.ok) return chosen;
+      return actionItemsRepository.chooseOwner(loaded.value.household.id, chosen.value);
+    },
+
     markActionItemDoneFor: async (
       identity: Identity,
       id: ActionItemId,
@@ -150,13 +172,7 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     householdData: {
       module: "actionItems",
       deleteHouseholdData: (household) => actionItemsRepository.deleteFor(household.id),
-      exportHouseholdData: async (household) => {
-        const [addedByHandAndDone, chosenOwners] = await Promise.all([
-          loadAddedByHandAndDone(household.id),
-          actionItemsRepository.chosenOwners(household.id),
-        ]);
-        return toActionItemsExport({ ...addedByHandAndDone, chosenOwners });
-      },
+      exportHouseholdData: async (household) => toActionItemsExport(await loadStored(household.id)),
     } satisfies HouseholdDataOwner,
   };
 };

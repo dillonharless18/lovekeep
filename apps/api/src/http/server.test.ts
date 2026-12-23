@@ -156,7 +156,7 @@ const makeTestServer = (
   const deviceTokensRepository = makeFakeDeviceTokensRepository();
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
-  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository });
+  const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository });
   const actionItems = makeActionItems({
     householdsRepository,
     summariesRepository,
@@ -2278,6 +2278,90 @@ describe("/action-items", () => {
     expect((await listed(test.server, test.headers)).map(({ text }) => text)).toEqual(summary.actionItems.map(({ text }) => text));
   });
 
+  it("gives a Meeting's ActionItem to a Member, shown in the list and in the Meeting's Summary", async () => {
+    const test = await alexAndSamSignedIn();
+    const { meeting, summary } = await summarizedMeeting(test);
+    const [cabin, daycare] = summary.actionItems;
+    const sam = (await test.householdsRepository.findById(test.householdId))?.members[1];
+    if (!cabin || !daycare || !sam) throw new Error("The Meeting wasn't summarized for Alex and Sam");
+
+    const chosen = await test.server.inject({
+      method: "PUT",
+      url: `/action-items/${cabin.id}/owner`,
+      headers: test.headers,
+      payload: { owner: sam.id },
+    });
+
+    expect(chosen.statusCode).toBe(204);
+    const cabinForSam = { ...cabin, owner: { kind: "member", memberId: sam.id } };
+    expect(await listed(test.server, test.headers)).toEqual([
+      { ...cabinForSam, addedByHand: false },
+      { ...daycare, addedByHand: false },
+    ]);
+    const shown = await test.server.inject({ method: "GET", url: `/meetings/${meeting.id}/summary`, headers: test.headers });
+    expect(SummaryView.parse(shown.json()).actionItems).toEqual([cabinForSam, daycare]);
+  });
+
+  it("returns 422 for a Meeting's ActionItem given to someone outside the Household", async () => {
+    const test = await alexAndSamSignedIn();
+    const { summary } = await summarizedMeeting(test);
+
+    const chosen = await test.server.inject({
+      method: "PUT",
+      url: `/action-items/${summary.actionItems[0]?.id}/owner`,
+      headers: test.headers,
+      payload: { owner: someId },
+    });
+
+    expect(chosen.statusCode).toBe(422);
+    expect(chosen.json()).toEqual({ error: "member-not-in-household" });
+  });
+
+  it("returns 409 action-item-added-by-hand for choosing the owner of one added by hand", async () => {
+    const test = makeTestServer();
+    const { headers, you, partner } = await setUpWithMembers(test, "alex-apple-token");
+    const added = await test.server.inject({ method: "POST", url: "/action-items", headers, payload: callTheInsurer(partner) });
+    const actionItem = ListedActionItemView.parse(added.json());
+
+    const chosen = await test.server.inject({
+      method: "PUT",
+      url: `/action-items/${actionItem.id}/owner`,
+      headers,
+      payload: { owner: you },
+    });
+
+    expect(chosen.statusCode).toBe(409);
+    expect(chosen.json()).toEqual({ error: "action-item-added-by-hand" });
+    expect(await listed(test.server, headers)).toEqual([actionItem]);
+  });
+
+  it("answers choosing the owner of another Household's ActionItem as it does one that doesn't exist", async () => {
+    const test = await alexAndSamSignedIn();
+    const { summary } = await summarizedMeeting(test);
+    const before = await listed(test.server, test.headers);
+    const jordan = await setUpWithMembers(test, "jordan-apple-token", jordanAndRiley);
+
+    for (const id of [summary.actionItems[0]?.id, someId]) {
+      const chosen = await test.server.inject({
+        method: "PUT",
+        url: `/action-items/${id}/owner`,
+        headers: jordan.headers,
+        payload: { owner: jordan.you },
+      });
+      expect(chosen.statusCode).toBe(404);
+      expect(chosen.json()).toEqual({ error: "action-item-not-found" });
+    }
+    expect(await listed(test.server, test.headers)).toEqual(before);
+  });
+
+  it("returns 401 for choosing an owner without a Session", async () => {
+    const { server } = makeTestServer();
+
+    const chosen = await server.inject({ method: "PUT", url: `/action-items/${someId}/owner`, payload: { owner: someId } });
+
+    expect(chosen.statusCode).toBe(401);
+  });
+
   it("answers an edit or delete of another Household's ActionItem as it does one that doesn't exist", async () => {
     const test = makeTestServer();
     const alex = await setUpWithMembers(test, "alex-apple-token");
@@ -2353,6 +2437,7 @@ describe("/action-items", () => {
     ["POST", "/action-items", { text: "Call the insurer", owner: someId, dueOn: null }],
     ["PUT", `/action-items/${someId}`, { text: "Call the insurer", owner: someId, dueOn: null }],
     ["DELETE", `/action-items/${someId}`, undefined],
+    ["PUT", `/action-items/${someId}/owner`, { owner: someId }],
     ["PUT", `/action-items/${someId}/done`, undefined],
     ["DELETE", `/action-items/${someId}/done`, undefined],
   ] as const)("%s %s returns 404 household-not-set-up before setup", async (method, url, payload) => {
@@ -2372,6 +2457,9 @@ describe("/action-items", () => {
     ["PUT", `/action-items/${someId}`, { text: "Call the insurer" }],
     ["PUT", "/action-items/not-an-id", { text: "Call the insurer", owner: someId, dueOn: null }],
     ["DELETE", "/action-items/not-an-id", undefined],
+    ["PUT", "/action-items/not-an-id/owner", { owner: someId }],
+    ["PUT", `/action-items/${someId}/owner`, { owner: "Sam" }],
+    ["PUT", `/action-items/${someId}/owner`, { owner: null }],
     ["PUT", "/action-items/not-an-id/done", undefined],
     ["DELETE", "/action-items/not-an-id/done", undefined],
   ] as const)("%s %s returns 400 for a malformed request", async (method, url, payload) => {

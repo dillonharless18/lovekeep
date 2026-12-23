@@ -1,7 +1,8 @@
 import { err, ok, type ActionItemId, type HouseholdId } from "@kin/shared";
 import { isMemberOf } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
-import type { ActionItemCompletion, ChosenOwner, HandAddedActionItem } from "./core";
+import type { ChosenOwner } from "../summaries/core";
+import type { ActionItemCompletion, HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
 export const makeFakeActionItemsRepository = (deps: {

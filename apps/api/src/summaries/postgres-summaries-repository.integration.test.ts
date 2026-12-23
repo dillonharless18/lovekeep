@@ -1,18 +1,21 @@
+import { ActionItemId } from "@kin/shared";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makePostgresActionItemsRepository } from "../action-items/postgres-action-items-repository";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { processingLease } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
 import { summaryFixture } from "../testing/summaries";
 import { storeHouseholds } from "../testing/postgres-households";
 import { summariesExportSection, summariesOwnerSubject } from "./household-data-subject";
 import { makePostgresSummariesRepository } from "./postgres-summaries-repository";
+import { makeSummaries } from "./shell";
 import { describeSummariesRepository, storeMeetingsBeingSummarized } from "./summaries-repository.shared-suite";
 
 let container: StartedPostgreSqlContainer;
@@ -52,6 +55,38 @@ describeHouseholdDataOwner(
   },
   summariesExportSection,
 );
+
+it("names the owner chosen for an ActionItem in a Summary stored before owners could be chosen, leaving what's stored", async () => {
+  const householdsRepository = await storeHouseholds(db, [alexAndSam]);
+  const lookAtCabins = "2a000000-0000-4000-8000-000000000001";
+  const stored = {
+    decisions: [],
+    actionItems: [{ id: lookAtCabins, text: "Look at cabins", owner: { kind: "speaker", speaker: "Speaker 2" }, dueOn: null }],
+    memories: [],
+  };
+  await sql`insert into meetings (id, household_id, status, started_at)
+    values (${firstMeetingId}, ${alexAndSam.id}, 'summarized', '2026-11-20T17:00:00Z')`.execute(db);
+  await sql`insert into summaries (meeting_id, household_id, summarized_at, transcript, items)
+    values (${firstMeetingId}, ${alexAndSam.id}, '2026-11-20T18:00:00Z', '{"segments": []}', ${JSON.stringify(stored)})`.execute(db);
+  const actionItemsRepository = makePostgresActionItemsRepository(db);
+  const summaries = makeSummaries({
+    householdsRepository,
+    meetingsRepository: makePostgresMeetingsRepository(db),
+    summariesRepository: makePostgresSummariesRepository(db),
+    actionItemsRepository,
+  });
+  const ownerShown = async () => {
+    const shown = await summaries.summaryFor(alexIdentity, firstMeetingId);
+    return shown.ok && shown.value.actionItems[0]?.owner;
+  };
+  expect(await ownerShown()).toEqual({ kind: "speaker", speaker: "Speaker 2" });
+
+  await actionItemsRepository.chooseOwner(alexAndSam.id, { id: ActionItemId.parse(lookAtCabins), memberId: samId });
+
+  expect(await ownerShown()).toEqual({ kind: "member", memberId: samId });
+  const { rows } = await sql<{ items: unknown }>`select items from summaries`.execute(db);
+  expect(rows).toEqual([{ items: stored }]);
+});
 
 describe("SummariesRepository: Postgres, while another run reclaims the Meeting", () => {
   const untilASaveWaitsOnALock = async () => {

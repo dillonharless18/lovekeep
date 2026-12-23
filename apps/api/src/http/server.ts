@@ -1,5 +1,6 @@
 import {
   ActionItemId,
+  ActionItemOwnerChoice,
   ActionItemList,
   AgendaView,
   DeviceRegistration,
@@ -184,6 +185,7 @@ const actionItemStatus: Readonly<Record<ActionItemErrors[keyof ActionItemErrors]
   "household-not-set-up": 404,
   "action-item-not-found": 404,
   "action-item-from-a-meeting": 409,
+  "action-item-added-by-hand": 409,
   "member-not-in-household": 422,
   "too-many-action-items-added-by-hand": 409,
 };
@@ -521,6 +523,16 @@ export const buildServer = (
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
       const result = await deps.actionItems.removeActionItemFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
+    signedIn.put("/action-items/:id/owner", async (request, reply) => {
+      const params = ActionItemParams.safeParse(request.params);
+      const body = ActionItemOwnerChoice.safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.actionItems.chooseActionItemOwnerFor(identityOf(request), params.data.id, body.data.owner);
       if (!result.ok) return reply.code(actionItemStatus[result.error]).send({ error: result.error });
       return reply.code(204).send();
     });
