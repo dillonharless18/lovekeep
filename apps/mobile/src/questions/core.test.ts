@@ -8,6 +8,8 @@ describe("answersTo", () => {
     ["delete-household", "yourData.cancel", "yourData.confirmDelete"],
     ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
     ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
+    ["leave-during-upload", "record.stayHere", "record.leaveUploadConfirm"],
+    ["sign-out-during-upload", "yourData.staySignedIn", "yourData.signOut"],
   ] as const)(
     "offers the safe answer to %s first, and the destructive one second",
     (question, safe, destructive) => {

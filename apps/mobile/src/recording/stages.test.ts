@@ -9,14 +9,15 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
-  stageAfterDiscardKept,
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
+  stageAfterSafeAnswer,
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
+  stageOnArrival,
   stageAfterUpload,
   swipeMayLeave,
   type RecorderStage,
@@ -32,6 +33,17 @@ const uploaded: MeetingView = {
 };
 
 const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
+
+describe("stageOnArrival", () => {
+  it("waits, without offering Start, while an upload is under way", () => {
+    expect(stageOnArrival(true)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
+    expect(stageOnArrival(false)).toEqual({ kind: "opening" });
+  });
+
+  it("goes home unasked while it waits", () => {
+    expect(afterBackHomePressed(stageOnArrival(true))).toEqual({ kind: "go-home" });
+  });
+});
 
 describe("stageAfterOpening", () => {
   it("is ready to record once the Meeting may be recorded, and otherwise says why not", () => {
@@ -252,7 +264,7 @@ describe("a capture check while the discard question shows", () => {
       kind: "show",
       stage: { kind: "confirming-discard", capture: { kind: "paused", recordedMs: 65_000, by: "system" } },
     });
-    expect(checked.kind === "show" && stageAfterDiscardKept(checked.stage)).toEqual({
+    expect(checked.kind === "show" && stageAfterSafeAnswer(checked.stage)).toEqual({
       kind: "recording",
       capture: { kind: "paused", recordedMs: 65_000, by: "system" },
     });
@@ -268,13 +280,13 @@ describe("a capture check while the discard question shows", () => {
   });
 });
 
-describe("stageAfterDiscardKept", () => {
+describe("stageAfterSafeAnswer", () => {
   it("goes back to the recording as it was", () => {
-    expect(stageAfterDiscardKept({ kind: "confirming-discard", capture })).toEqual({ kind: "recording", capture });
+    expect(stageAfterSafeAnswer({ kind: "confirming-discard", capture })).toEqual({ kind: "recording", capture });
   });
 
   it("leaves every other stage alone", () => {
-    expect(stageAfterDiscardKept({ kind: "ready" })).toEqual({ kind: "ready" });
+    expect(stageAfterSafeAnswer({ kind: "ready" })).toEqual({ kind: "ready" });
   });
 });
 
@@ -314,7 +326,7 @@ describe("a recording held after an upload that couldn't reach storage", () => {
     const asked = stageAfterHeldDiscardAsked(held, afterwards);
 
     expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, afterwards });
-    expect(stageAfterDiscardKept(asked)).toEqual(held);
+    expect(stageAfterSafeAnswer(asked)).toEqual(held);
   });
 
   it("has nothing to ask about once nothing is held", () => {
@@ -325,10 +337,33 @@ describe("a recording held after an upload that couldn't reach storage", () => {
 
   it("asks before Back to home goes, and goes at once when nothing is held", () => {
     expect(afterBackHomePressed(held)).toEqual({
-      kind: "ask",
+      kind: "stay",
       stage: { kind: "confirming-held-discard", end, held: recording, afterwards: "go-home" },
     });
     expect(afterBackHomePressed({ kind: "finished", end: { kind: "too-large" } })).toEqual({ kind: "go-home" });
+  });
+});
+
+describe("Back to home during an upload", () => {
+  const asked = { kind: "confirming-leave-during-upload", recording } as const;
+
+  it("asks first, and staying goes back to the upload", () => {
+    expect(afterBackHomePressed({ kind: "uploading", recording })).toEqual({ kind: "stay", stage: asked });
+    expect(stageAfterSafeAnswer(asked)).toEqual({ kind: "uploading", recording });
+  });
+
+  it("leaves how the upload ended as it is when staying comes after it", () => {
+    const failed = { kind: "finished", end: { kind: "unreachable" }, held: recording } as const;
+
+    expect(stageAfterSafeAnswer(failed)).toBe(failed);
+  });
+
+  it.each([
+    [{ kind: "stopping", capture }],
+    [asked],
+    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" }],
+  ] as const)("stays at %j, which never goes home unasked", (stage) => {
+    expect(afterBackHomePressed(stage)).toEqual({ kind: "stay", stage });
   });
 });
 
@@ -339,12 +374,13 @@ describe("swipeMayLeave", () => {
     [{ kind: "starting" }, true],
     [{ kind: "recording", capture }, false],
     [{ kind: "confirming-discard", capture }, false],
-    [{ kind: "stopping", capture }, true],
-    [{ kind: "uploading", recording }, true],
+    [{ kind: "stopping", capture }, false],
+    [{ kind: "uploading", recording }, false],
+    [{ kind: "confirming-leave-during-upload", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
     [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" }, false],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
-  ] as const)("on %j is %s, off while recording and while a recording is held", (stage, may) => {
+  ] as const)("on %j is %s, so a swipe never discards a recording unasked", (stage, may) => {
     expect(swipeMayLeave(stage)).toBe(may);
   });
 });
@@ -359,6 +395,7 @@ describe("leavingTheRecorder", () => {
     [{ kind: "confirming-discard", capture }, { kind: "stop-and-discard" }],
     [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "confirming-leave-during-upload", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
     [
       { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" },
@@ -381,6 +418,7 @@ describe("followsOutsideLinks", () => {
     [{ kind: "confirming-discard", capture }, false],
     [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
+    [{ kind: "confirming-leave-during-upload", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
   ] as const)("on %j is %s", (stage, follows) => {
     expect(followsOutsideLinks(stage)).toBe(follows);

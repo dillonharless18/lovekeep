@@ -261,8 +261,13 @@ export const translations = {
       discardQuestion: "Discard this recording? It's removed from this phone and never sent to Kin.",
       discardConfirm: "Discard it",
       keepRecording: "Keep recording",
-      leaveQuestion: "Go home and discard this recording? It's removed from this phone and never sent to Kin.",
+      discardHeldQuestion: "Discard this recording? It's removed from this phone, and you can't get it back.",
+      leaveHeldQuestion: "Go home and discard this recording? It's removed from this phone, and you can't get it back.",
       keepHeldRecording: "Keep it",
+      leaveDuringUploadQuestion:
+        "Go home while this uploads? The upload carries on. If it can't get through, the recording is removed from this phone.",
+      leaveUploadConfirm: "Go home",
+      stayHere: "Stay here",
       leavingDiscards: "Leaving this screen discards the recording.",
     },
     actionItems: {
@@ -365,6 +370,9 @@ export const translations = {
       signOutBody: "Sign this phone out of Kin. Your reminders stop coming to it.",
       signOutRateLimited: "Kin is getting a lot from this phone just now. Please wait a minute and try again.",
       signOut: "Sign out",
+      signOutDuringUploadQuestion:
+        "Sign out while your recording uploads? It's removed from this phone and may never reach Kin.",
+      staySignedIn: "Stay signed in",
     },
     notifications: {
       remindersChannel: "Reminders",

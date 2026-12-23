@@ -46,6 +46,7 @@ import { initI18n } from "./i18n";
 import { makeFakeNotificationTaps } from "./push/fake-notification-taps";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { uploadUnderWay } from "./recording/upload-under-way";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { ancestorsOf } from "./test-support/ancestors";
@@ -78,6 +79,8 @@ const openLink = (url: string) =>
   });
 
 let phoneClock: FakeClock;
+afterEach(() => uploadUnderWay.release());
+
 beforeEach(() => {
   phoneClock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z"));
 });
@@ -1268,12 +1271,12 @@ describe("recording a Meeting", () => {
     return { app, api, sessionToken, audioRecorder, meeting: api.meetingInProgress("alex-apple-token") };
   };
 
-  const recordingWithStorageUnreachable = async () => {
+  const recordingWithStorage = async (storage: "reachable" | "unreachable") => {
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     const app = await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
     await consentedFromHome();
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    recordingUploader.setReachable(false);
+    recordingUploader.setReachable(storage === "reachable");
     return { app, api, audioRecorder, recordingUploader };
   };
 
@@ -1799,7 +1802,7 @@ describe("recording a Meeting", () => {
   });
 
   const heldRecordingAsked = async (asking: "Discard the recording" | "Back to home") => {
-    const device = await recordingWithStorageUnreachable();
+    const device = await recordingWithStorage("unreachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await fireEvent.press(await screen.findByRole("button", { name: asking }));
     const question = within(await screen.findByTestId("discard-held-recording"));
@@ -1808,7 +1811,6 @@ describe("recording a Meeting", () => {
 
   it("discards a recording it couldn't upload once you confirm, leaving nothing on the phone", async () => {
     const { audioRecorder, question } = await heldRecordingAsked("Discard the recording");
-    expect(question.getByText(/^Discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
 
     aSecondPasses();
@@ -1819,7 +1821,7 @@ describe("recording a Meeting", () => {
   });
 
   it("says that leaving discards a recording it still holds, and goes home without it once you confirm", async () => {
-    const { app, audioRecorder } = await recordingWithStorageUnreachable();
+    const { app, audioRecorder } = await recordingWithStorage("unreachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     expect(await screen.findByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
 
@@ -1831,6 +1833,15 @@ describe("recording a Meeting", () => {
 
     await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
     expect(app.getPathname()).toBe("/");
+  });
+
+  it.each([
+    ["Discard the recording", "Discard this recording? It's removed from this phone, and you can't get it back."],
+    ["Back to home", "Go home and discard this recording? It's removed from this phone, and you can't get it back."],
+  ] as const)("asks after %s only what holds even if Kin already has the audio", async (asking, text) => {
+    const { question } = await heldRecordingAsked(asking);
+
+    expect(question.getByText(text)).toBeOnTheScreen();
   });
 
   it.each(["Discard the recording", "Back to home"] as const)(
@@ -1901,7 +1912,7 @@ describe("recording a Meeting", () => {
   });
 
   it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
-    const { audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    const { audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
     const release = recordingUploader.holdPuts();
     const stopping = fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await new Promise((settled) => realSetImmediate(settled));
@@ -1913,6 +1924,215 @@ describe("recording a Meeting", () => {
 
     expect(audioRecorder.isRecording()).toBe(false);
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  const recordingUploading = async (storage: "reachable" | "unreachable") => {
+    const { app, api, audioRecorder, recordingUploader } = await recordingWithStorage(storage);
+    const release = recordingUploader.holdPuts();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Uploading your recording…");
+    const uploadEnds = () =>
+      act(async () => {
+        release();
+        await new Promise((settled) => realSetImmediate(settled));
+      });
+    const askToLeave = async () => {
+      await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+      return within(screen.getByTestId("leave-during-upload"));
+    };
+    return { app, api, audioRecorder, uploadEnds, askToLeave };
+  };
+
+  const leaveDuringTheUpload = async (storage: "reachable" | "unreachable") => {
+    const upload = await recordingUploading(storage);
+    const question = await upload.askToLeave();
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Go home" }));
+    expect(upload.app.getPathname()).toBe("/");
+    expect(upload.audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    return upload;
+  };
+
+  it("offers staying before going home during an upload, ignores a double tap, and uploads once you stay", async () => {
+    const { app, uploadEnds, askToLeave } = await recordingUploading("reachable");
+
+    const question = await askToLeave();
+    expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed/)).toBeOnTheScreen();
+    expectAnswersInOrder(question, ["Stay here", "Go home"], "dark");
+    await fireEvent.press(question.getByRole("button", { name: "Go home" }));
+    expect(app.getPathname()).toBe("/record");
+
+    await fireEvent.press(question.getByRole("button", { name: "Stay here" }));
+    expect(screen.getByText("Uploading your recording…")).toBeOnTheScreen();
+    expect(screen.queryByTestId("leave-during-upload")).toBeNull();
+    await uploadEnds();
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  });
+
+  it("uploads the Meeting after you go home during the upload", async () => {
+    const { api, audioRecorder, uploadEnds } = await leaveDuringTheUpload("reachable");
+    await uploadEnds();
+
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("leaves nothing on the phone when an upload you went home from can't get through", async () => {
+    const { api, audioRecorder, uploadEnds } = await leaveDuringTheUpload("unreachable");
+    await uploadEnds();
+
+    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("keeps the recording, and offers the upload again, when the upload fails while asked", async () => {
+    const { audioRecorder, uploadEnds, askToLeave } = await recordingUploading("unreachable");
+    await askToLeave();
+
+    await uploadEnds();
+
+    expect(await screen.findByRole("button", { name: "Try the upload again" })).toBeOnTheScreen();
+    expect(screen.queryByTestId("leave-during-upload")).toBeNull();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  const openTheRecorderAgain = async (storage: "reachable" | "unreachable") => {
+    const upload = await leaveDuringTheUpload(storage);
+    await fireEvent.press(await screen.findByRole("button", { name: "Record the meeting" }));
+    expect(await screen.findByText("Uploading your recording…")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+    expect(upload.audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    return upload;
+  };
+
+  it("offers no Start while an earlier recording uploads, then says it's uploaded", async () => {
+    const { uploadEnds } = await openTheRecorderAgain("reachable");
+
+    await uploadEnds();
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  });
+
+  it("offers Start again once an earlier recording couldn't upload, with nothing left on the phone", async () => {
+    const { audioRecorder, uploadEnds } = await openTheRecorderAgain("unreachable");
+
+    await uploadEnds();
+
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("goes home unasked while an earlier recording uploads, and loads nothing once that ends", async () => {
+    const { app, api, uploadEnds } = await openTheRecorderAgain("reachable");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+    expect(app.getPathname()).toBe("/");
+    await screen.findByRole("button", { name: "Record the meeting" });
+    // Only the call itself shows this: a screen that has gone displays nothing.
+    const getMeeting = jest.spyOn(api, "getMeeting");
+
+    await uploadEnds();
+
+    expect(getMeeting).not.toHaveBeenCalled();
+  });
+
+  it("asks about the upload, not the held recording, when Back to home follows Try again at once", async () => {
+    const { audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    const tryAgain = await screen.findByRole("button", { name: "Try the upload again" });
+    const backToHome = screen.getByRole("button", { name: "Back to home" });
+    const release = recordingUploader.holdPuts();
+
+    await act(async () => {
+      await fireEvent.press(tryAgain);
+      await fireEvent.press(backToHome);
+    });
+
+    expect(screen.getByTestId("leave-during-upload")).toBeOnTheScreen();
+    expect(screen.queryByTestId("discard-held-recording")).toBeNull();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    await act(async () => release());
+  });
+
+  const signOutDuringTheUpload = async () => {
+    const upload = await leaveDuringTheUpload("reachable");
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+    const question = within(await screen.findByTestId("sign-out-during-upload"));
+    return { ...upload, question };
+  };
+
+  it("offers staying signed in before signing out during an upload, which then finishes", async () => {
+    const { api, audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
+    expect(
+      question.getByText("Sign out while your recording uploads? It's removed from this phone and may never reach Kin."),
+    ).toBeOnTheScreen();
+    expectAnswersInOrder(question, ["Stay signed in", "Sign out"]);
+
+    await fireEvent.press(question.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    await uploadEnds();
+
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
+  });
+
+  it("signs out during an upload once you confirm, leaving nothing on the phone or in the way of the next sign-in", async () => {
+    const { audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Get started" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Record the meeting" }));
+    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    await uploadEnds();
+  });
+
+  it("takes the sign-out question away when the upload ends first", async () => {
+    const { uploadEnds } = await signOutDuringTheUpload();
+
+    await uploadEnds();
+
+    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  });
+
+  it("asks one question at a time about your data", async () => {
+    const { uploadEnds } = await leaveDuringTheUpload("reachable");
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
+    expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(screen.getByTestId("sign-out-during-upload")).toBeOnTheScreen();
+    expect(screen.queryByTestId("delete-household")).toBeNull();
+    await uploadEnds();
+  });
+
+  it("says beside the question when signing out during an upload couldn't reach Kin", async () => {
+    const { api, audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
+    api.setUnreachable(new Set(["unregisterDeviceToken"]));
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Sign out" }));
+
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    await uploadEnds();
+    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+  });
+
+  it("signs out at once when the upload has ended", async () => {
+    const { uploadEnds } = await leaveDuringTheUpload("reachable");
+    await uploadEnds();
+    await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
   it("removes what a failed stop left on the phone, and offers recording again", async () => {
@@ -1945,7 +2165,7 @@ describe("recording a Meeting", () => {
   });
 
   it("keeps the recording when storage can't be reached, and uploads it on a retry", async () => {
-    const { api, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    const { api, audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
 
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
@@ -1975,7 +2195,7 @@ describe("recording a Meeting", () => {
   );
 
   it("keeps a recording held for a retry when a link is opened", async () => {
-    const { app, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    const { app, audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await screen.findByRole("button", { name: "Try the upload again" });
 

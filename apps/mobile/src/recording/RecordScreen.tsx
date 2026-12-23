@@ -39,13 +39,14 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
-  stageAfterDiscardKept,
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterRecorderStarted,
+  stageAfterSafeAnswer,
   stageAfterStopFailed,
   stageAfterUpload,
+  stageOnArrival,
   swipeMayLeave,
   type AfterHeldDiscard,
   type Capture,
@@ -57,6 +58,7 @@ import {
   type RecorderStage,
 } from "./stages";
 import { uploadRecording } from "./upload-recording";
+import { uploadUnderWay } from "./upload-under-way";
 
 const openConsent = (meetingId: MeetingId) =>
   router.replace({ pathname: "/consent", params: { meeting: meetingId } });
@@ -273,6 +275,8 @@ const OpenedView = ({
       );
     case "uploaded":
       return <Text>{t("record.uploaded")}</Text>;
+    case "upload-under-way":
+      return <Text>{t("record.uploading")}</Text>;
     case "meeting-not-found":
       return <Text>{t("consent.meetingNotFound")}</Text>;
   }
@@ -309,8 +313,8 @@ const FinishedView = ({
 };
 
 const HELD_DISCARD_QUESTIONS = {
-  "record-again": "record.discardQuestion",
-  "go-home": "record.leaveQuestion",
+  "record-again": "record.discardHeldQuestion",
+  "go-home": "record.leaveHeldQuestion",
 } as const satisfies Record<AfterHeldDiscard, string>;
 
 const RecordingControls = ({
@@ -326,7 +330,7 @@ const RecordingControls = ({
       <DestructiveQuestion
         asks="discard-while-recording"
         text={t("record.discardQuestion")}
-        onKeep={actions.onDiscardKept}
+        onKeep={actions.onKeep}
         onConfirm={() => actions.onDiscardConfirmed(stage.capture)}
       />
     );
@@ -364,9 +368,10 @@ type RecorderActions = {
   readonly onRetryUpload: (recording: Recording) => void;
   readonly onDiscardAsked: () => void;
   readonly onHeldDiscardAsked: () => void;
-  readonly onDiscardKept: () => void;
+  readonly onKeep: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
   readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
+  readonly onLeaveDuringUploadConfirmed: () => void;
 };
 
 const RecorderStageView = ({
@@ -422,6 +427,19 @@ const RecorderStageView = ({
       return (
         <Layout>
           <Text>{t("record.uploading")}</Text>
+          <BackHome onPress={actions.onBackHome} />
+        </Layout>
+      );
+    case "confirming-leave-during-upload":
+      return (
+        <Layout>
+          <Text>{t("record.uploading")}</Text>
+          <DestructiveQuestion
+            asks="leave-during-upload"
+            text={t("record.leaveDuringUploadQuestion")}
+            onKeep={actions.onKeep}
+            onConfirm={actions.onLeaveDuringUploadConfirmed}
+          />
         </Layout>
       );
     case "finished":
@@ -444,7 +462,7 @@ const RecorderStageView = ({
           <DestructiveQuestion
             asks="discard-held-recording"
             text={t(HELD_DISCARD_QUESTIONS[stage.afterwards])}
-            onKeep={actions.onDiscardKept}
+            onKeep={actions.onKeep}
             onConfirm={() => actions.onHeldDiscardConfirmed(stage)}
           />
         </Layout>
@@ -460,7 +478,7 @@ export const RecordScreen = () => {
   const recorder = useAudioRecorder();
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
-  const [stage, setStage] = useState<RecorderStage>({ kind: "opening" });
+  const [stage, setStage] = useState(() => stageOnArrival(uploadUnderWay.isOne()));
   const [startedFor, setStartedFor] = useState<MeetingId>();
   const meeting = startedFor ?? linked;
   const [recordingMember, setRecordingMember] = useState("");
@@ -493,7 +511,15 @@ export const RecordScreen = () => {
   }, []);
 
   useEffect(() => {
-    fetchOpening().then(show);
+    let gone = false;
+    const openOnceNothingUploads = async () => {
+      await uploadUnderWay.ended();
+      if (!gone) show(await fetchOpening());
+    };
+    openOnceNothingUploads();
+    return () => {
+      gone = true;
+    };
   }, [fetchOpening, show]);
 
   const open = async () => show(await fetchOpening());
@@ -506,8 +532,8 @@ export const RecordScreen = () => {
       </Layout>
     );
   }
-  const upload = async (recording: Recording) => {
-    setStage({ kind: "uploading", recording });
+  const uploadToItsEnd = async (recording: Recording) => {
+    moveTo({ kind: "uploading", recording });
     const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder }, meeting, recording);
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
@@ -515,8 +541,10 @@ export const RecordScreen = () => {
       return;
     }
     const next = stageAfterUpload(outcome, recording);
-    if (next) setStage(next);
+    if (next) moveTo(next);
   };
+
+  const upload = (recording: Recording) => uploadUnderWay.during(uploadToItsEnd(recording));
 
   const start = async () => {
     setStartedFor(meeting);
@@ -576,9 +604,11 @@ export const RecordScreen = () => {
   };
 
   const backHome = () => {
-    const next = afterBackHomePressed(stage);
-    if (next.kind === "ask") return setStage(next.stage);
-    goHome();
+    if (afterBackHomePressed(stage).kind === "go-home") return goHome();
+    setStage((current) => {
+      const now = afterBackHomePressed(current);
+      return now.kind === "stay" ? now.stage : current;
+    });
   };
 
   return (
@@ -601,9 +631,10 @@ export const RecordScreen = () => {
           onRetryUpload: upload,
           onDiscardAsked: () => setStage(stageAfterDiscardAsked),
           onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "record-again")),
-          onDiscardKept: () => setStage(stageAfterDiscardKept),
+          onKeep: () => setStage(stageAfterSafeAnswer),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,
+          onLeaveDuringUploadConfirmed: goHome,
         }}
       />
     </>

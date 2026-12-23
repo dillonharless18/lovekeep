@@ -5,6 +5,8 @@ const LABELS = {
   "delete-household": { safe: "yourData.cancel", destructive: "yourData.confirmDelete" },
   "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
   "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },
+  "leave-during-upload": { safe: "record.stayHere", destructive: "record.leaveUploadConfirm" },
+  "sign-out-during-upload": { safe: "yourData.staySignedIn", destructive: "yourData.signOut" },
 } as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
 
 export type QuestionAsked = keyof typeof LABELS;

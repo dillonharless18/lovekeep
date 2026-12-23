@@ -2,18 +2,20 @@ import type { Result } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
+import { uploadUnderWay } from "../recording/upload-under-way";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type YourDataAction, backWaitsFor, failureOffer } from "./core";
+import { type FailureOffer, type ProblemsByAction, type YourDataAction, afterSignOutPressed, backWaitsFor, failureOffer } from "./core";
 
+type Asking = Extract<YourDataAction, "delete" | "sign-out">;
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
-  const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState<Asking>();
   const [running, setRunning] = useState<YourDataAction>();
   const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
@@ -30,6 +32,20 @@ export const YourDataScreen = () => {
     } finally {
       setRunning(undefined);
     }
+  };
+
+  const ask = (next: Asking | undefined) => {
+    setAsking(next);
+    setFailed(undefined);
+  };
+
+  const signOutNow = () => run("sign-out", signOut);
+
+  const signOutPressed = async () => {
+    if (afterSignOutPressed(uploadUnderWay.isOne()) === "sign-out") return signOutNow();
+    ask("sign-out");
+    await uploadUnderWay.ended();
+    setAsking((current) => (current === "sign-out" ? undefined : current));
   };
 
   const problemWith = (action: YourDataAction) =>
@@ -58,26 +74,23 @@ export const YourDataScreen = () => {
       <Card>
         <Heading level="heading">{t("yourData.deleteTitle")}</Heading>
         <Text>{t("yourData.deleteBody")}</Text>
-        {!confirming && (
+        {asking !== "delete" && (
           <Button
             variant="destructive"
             label={t("yourData.delete")}
             disabled={busy}
-            onPress={() => setConfirming(true)}
+            onPress={() => ask("delete")}
           />
         )}
       </Card>
-      {confirming && (
+      {asking === "delete" && (
         <DestructiveQuestion
           asks="delete-household"
           title={t("yourData.confirmTitle")}
           text={t("yourData.confirmBody")}
           problem={problemWith("delete")}
           busy={busy}
-          onKeep={() => {
-            setConfirming(false);
-            setFailed(undefined);
-          }}
+          onKeep={() => ask(undefined)}
           onConfirm={() => run("delete", deleteHousehold)}
         />
       )}
@@ -85,13 +98,23 @@ export const YourDataScreen = () => {
       <Card>
         <Heading level="heading">{t("yourData.signOutTitle")}</Heading>
         <Text>{t("yourData.signOutBody")}</Text>
-        <Button
-          label={t("yourData.signOut")}
-          disabled={busy}
-          onPress={() => run("sign-out", signOut)}
-        />
-        {problemWith("sign-out")}
+        {asking !== "sign-out" && (
+          <>
+            <Button label={t("yourData.signOut")} disabled={busy} onPress={signOutPressed} />
+            {problemWith("sign-out")}
+          </>
+        )}
       </Card>
+      {asking === "sign-out" && (
+        <DestructiveQuestion
+          asks="sign-out-during-upload"
+          text={t("yourData.signOutDuringUploadQuestion")}
+          problem={problemWith("sign-out")}
+          busy={busy}
+          onKeep={() => ask(undefined)}
+          onConfirm={signOutNow}
+        />
+      )}
     </Screen>
   );
 };
