@@ -42,7 +42,7 @@ const writtenColumns = ({ name, email }: MemberChanges) => ({
   ...(email === undefined ? {} : { email }),
 });
 
-const isIdentityTaken = (error: unknown) => isUniqueViolation(error, "members_identity_key");
+export const isIdentityTaken = (error: unknown) => isUniqueViolation(error, "members_identity_key");
 
 type HouseholdRow = Pick<Selectable<Database["households"]>, "id" | "language" | "time_zone">;
 

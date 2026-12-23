@@ -1,8 +1,8 @@
-import { err, JOIN_CODE_LENGTH, ok } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, ok, type Result } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import { alexAndSam, alexIdentity, alexSamAndRobin, jordanAndRiley, rileyId, robinId, samId } from "../testing/households";
-import type { Household } from "./core";
+import { linkedIdentities, type Household } from "./core";
 import { joinCodeFrom, type HouseholdInvite } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository } from "./ports";
 
@@ -10,6 +10,8 @@ export type HouseholdInvitesSubject = {
   readonly householdsRepository: HouseholdsRepository;
   readonly householdInvitesRepository: HouseholdInvitesRepository;
 };
+
+const ROUNDS_OF_EACH_RACE = 10;
 
 const joinCodeOf = (byte: number) => joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(byte));
 const samsCode = joinCodeOf(1);
@@ -22,6 +24,13 @@ const inviteForRiley: HouseholdInvite = { householdId: jordanAndRiley.id, member
 
 const sam: Identity = { provider: "google", subject: "google-sam" };
 const stranger: Identity = { provider: "apple", subject: "apple-stranger" };
+const strangers: readonly Identity[] = ["one", "two", "three", "four"].map((subject) => ({
+  provider: "apple",
+  subject,
+}));
+
+const errorsOf = (results: readonly Result<void, string>[]) =>
+  results.flatMap((result) => (result.ok ? [] : [result.error]));
 
 export const describeHouseholdInvitesRepository = (
   name: string,
@@ -32,6 +41,12 @@ export const describeHouseholdInvitesRepository = (
     await subject.householdInvitesRepository.replace(inviteForSam, samsCode);
     await subject.householdInvitesRepository.replace(inviteForRiley, rileysCode);
     return subject;
+  };
+
+  const inEachRound = async (race: (subject: HouseholdInvitesSubject) => Promise<void>) => {
+    for (let round = 0; round < ROUNDS_OF_EACH_RACE; round += 1) {
+      await race(await withInvitesForSamAndRiley());
+    }
   };
 
   describe(`HouseholdInvitesRepository: ${name}`, () => {
@@ -115,6 +130,56 @@ export const describeHouseholdInvitesRepository = (
       );
 
       expect(await householdInvitesRepository.redeem(rileysCode, sam)).toEqual(ok(undefined));
+    });
+
+    it("lets one person in when several redeem the same code at once", async () => {
+      await inEachRound(async ({ householdsRepository, householdInvitesRepository }) => {
+        const redeemed = await Promise.all(
+          strangers.map((joiner) => householdInvitesRepository.redeem(samsCode, joiner)),
+        );
+
+        expect(errorsOf(redeemed)).toEqual(["join-code-not-valid", "join-code-not-valid", "join-code-not-valid"]);
+        const winner = strangers[redeemed.findIndex((result) => result.ok)];
+        const household = await householdsRepository.findById(alexAndSam.id);
+        expect(household && linkedIdentities(household)).toEqual([alexIdentity, winner]);
+      });
+    });
+
+    it("lets a person into one Household when they redeem two Households' codes at once", async () => {
+      await inEachRound(async ({ householdsRepository, householdInvitesRepository }) => {
+        const redeemed = await Promise.all([
+          householdInvitesRepository.redeem(samsCode, sam),
+          householdInvitesRepository.redeem(rileysCode, sam),
+        ]);
+
+        expect(errorsOf(redeemed)).toEqual(["identity-already-linked"]);
+        const joined = redeemed[0]?.ok ? alexAndSam : jordanAndRiley;
+        expect((await householdsRepository.findByIdentity(sam))?.id).toBe(joined.id);
+      });
+    });
+
+    it("either cancels or redeems an invite when both are tried at once, never both", async () => {
+      await inEachRound(async ({ householdsRepository, householdInvitesRepository }) => {
+        const [cancelled, redeemed] = await Promise.all([
+          householdInvitesRepository.cancel(alexAndSam.id),
+          householdInvitesRepository.redeem(samsCode, sam),
+        ]);
+
+        expect(cancelled.ok).toBe(!redeemed.ok);
+        expect((await householdsRepository.findByIdentity(sam)) !== undefined).toBe(redeemed.ok);
+      });
+    });
+
+    it("either replaces or redeems an invite when both are tried at once, never both", async () => {
+      await inEachRound(async ({ householdInvitesRepository }) => {
+        const [redeemed, replaced] = await Promise.all([
+          householdInvitesRepository.redeem(samsCode, sam),
+          householdInvitesRepository.replace(inviteForSam, newerCode),
+        ]);
+
+        expect(replaced.ok).toBe(!redeemed.ok);
+        expect((await householdInvitesRepository.findByJoinCode(newerCode)) !== undefined).toBe(replaced.ok);
+      });
     });
 
     it("forgets the invite of a deleted Household, and keeps no new one for it", async () => {
