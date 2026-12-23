@@ -27,6 +27,7 @@ export type ImportantDatesState = {
   readonly today: LocalDate;
   readonly loadFailed: boolean;
   readonly problem: ImportantDateProblem | undefined;
+  readonly problemAbout: string | undefined;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly clearProblem: () => void;
@@ -92,6 +93,7 @@ export const useImportantDates = (): ImportantDatesState => {
       run(
         async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id), "important-date-not-found"),
         (_, current) => withRemoved(current, id),
+        id,
       ),
     [api, run, sessionToken],
   );
@@ -102,6 +104,7 @@ export const useImportantDates = (): ImportantDatesState => {
     today,
     loadFailed: dates.loadFailed,
     problem: dates.problem,
+    problemAbout: dates.problemAbout,
     busy: dates.busy,
     load: dates.load,
     clearProblem: dates.clearProblem,

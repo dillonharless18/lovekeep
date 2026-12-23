@@ -9,10 +9,10 @@ import {
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
-  type LocalDate,
 } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
@@ -21,7 +21,7 @@ import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm } from "./core";
+import { statusOf, whenItFalls, type DatedImportantDate, type ImportantDateForm, type ImportantDateProblem } from "./core";
 import { useImportantDates, type ImportantDatesState } from "./useImportantDates";
 
 const KINDS: readonly ImportantDateKind[] = ["birthday", "anniversary", "custom"];
@@ -137,18 +137,49 @@ const DateForm = (props: {
   );
 };
 
+const ProblemNotice = ({ problem }: { readonly problem: ImportantDateProblem }) => {
+  const { t } = useTranslation();
+  return (
+    <Notice
+      tone="error"
+      message={t(problem, {
+        max: MAX_IMPORTANT_DATE_TITLE_LENGTH,
+        earliest: EARLIEST_IMPORTANT_DATE_YEAR,
+        latest: LATEST_IMPORTANT_DATE_YEAR,
+      })}
+    />
+  );
+};
+
 const DateRow = (props: {
   readonly dated: DatedImportantDate;
-  readonly today: LocalDate;
+  readonly state: ImportantDatesState;
   readonly language: Language;
-  readonly busy: boolean;
   readonly onEdit: () => void;
-  readonly onRemove: () => void;
 }) => {
   const { importantDate } = props.dated;
+  const { today, busy, problem, problemAbout, clearProblem, remove } = props.state;
   const { t } = useTranslation();
+  const [askingToDelete, setAskingToDelete] = useState(false);
   const context = t("importantDates.actionContext", { title: importantDate.title });
-  const status = statusOf(props.dated, props.today, t);
+  const status = statusOf(props.dated, today, t);
+
+  if (askingToDelete) {
+    return (
+      <DestructiveQuestion
+        asks="delete-important-date"
+        shape="tile"
+        text={t("importantDates.removeQuestion", { title: importantDate.title })}
+        problem={problem && problemAbout === importantDate.id && <ProblemNotice problem={problem} />}
+        busy={busy}
+        onKeep={() => {
+          clearProblem();
+          setAskingToDelete(false);
+        }}
+        onConfirm={() => remove(importantDate.id)}
+      />
+    );
+  }
 
   return (
     <ListRow
@@ -160,10 +191,10 @@ const DateRow = (props: {
       actions={
         <RowActions
           context={context}
-          busy={props.busy}
+          busy={busy}
           actions={[
             { label: t("importantDates.edit"), onPress: props.onEdit },
-            { label: t("importantDates.remove"), onPress: props.onRemove },
+            { label: t("importantDates.remove"), onPress: () => setAskingToDelete(true) },
           ]}
         />
       }
@@ -216,18 +247,16 @@ const DateList = (props: {
   readonly onEdit: (id: ImportantDateId) => void;
 }) => {
   const { t } = useTranslation();
-  const { importantDates, today, busy, remove } = props.state;
+  const { importantDates } = props.state;
   if (!importantDates) return null;
   if (importantDates.length === 0) return <Text tone="muted">{t("importantDates.empty")}</Text>;
   return importantDates.map((dated) => (
     <DateRow
       key={dated.importantDate.id}
       dated={dated}
-      today={today}
+      state={props.state}
       language={props.language}
-      busy={busy}
       onEdit={() => props.onEdit(dated.importantDate.id)}
-      onRemove={() => remove(dated.importantDate.id)}
     />
   ));
 };
@@ -255,16 +284,7 @@ export const ImportantDatesScreen = () => {
         onSaved={() => setEditingId(undefined)}
         onCancel={() => editOrAdd(undefined)}
       />
-      {state.problem && (
-        <Notice
-          tone="error"
-          message={t(state.problem, {
-            max: MAX_IMPORTANT_DATE_TITLE_LENGTH,
-            earliest: EARLIEST_IMPORTANT_DATE_YEAR,
-            latest: LATEST_IMPORTANT_DATE_YEAR,
-          })}
-        />
-      )}
+      {state.problem && !state.problemAbout && <ProblemNotice problem={state.problem} />}
       {state.loadFailed && <UnreachableNotice onRetry={state.load} />}
       <DateList state={state} language={language} onEdit={editOrAdd} />
     </Screen>

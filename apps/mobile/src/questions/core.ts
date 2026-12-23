@@ -1,5 +1,7 @@
 const LABELS = {
   "delete-action-item": { safe: "actionItems.keep", destructive: "actionItems.deleteConfirm" },
+  "delete-important-date": { safe: "importantDates.keep", destructive: "importantDates.removeConfirm" },
+  "remove-topic": { safe: "topics.keep", destructive: "topics.removeConfirm" },
   "delete-household": { safe: "yourData.cancel", destructive: "yourData.confirmDelete" },
   "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
   "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },

@@ -7,6 +7,7 @@ export type ListResource<T, Problem extends string, CallError extends string> = 
   readonly items: readonly T[] | undefined;
   readonly loadFailed: boolean;
   readonly problem: Problem | undefined;
+  readonly problemAbout: string | undefined;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly showProblem: (problem: Problem) => void;
@@ -14,6 +15,7 @@ export type ListResource<T, Problem extends string, CallError extends string> = 
   readonly run: <V>(
     call: () => Promise<Result<V, CallError>>,
     apply: (value: V, items: readonly T[]) => readonly T[],
+    about?: string,
   ) => Promise<boolean>;
 };
 
@@ -34,6 +36,7 @@ export const useListResource = <
   const [items, setItems] = useState<readonly T[]>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [problem, setProblem] = useState<Problem>();
+  const [problemAbout, setProblemAbout] = useState<string>();
   const [busy, setBusy] = useState(false);
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
@@ -84,9 +87,11 @@ export const useListResource = <
     async <V>(
       call: () => Promise<Result<V, CallError>>,
       apply: (value: V, current: readonly T[]) => readonly T[],
+      about?: string,
     ): Promise<boolean> => {
       setBusy(true);
       setProblem(undefined);
+      setProblemAbout(about);
       try {
         const result = await call();
         if (result.ok) setItems((current) => apply(result.value, current ?? []));
@@ -99,7 +104,22 @@ export const useListResource = <
     [],
   );
 
+  const showProblem = useCallback((shown: Problem) => {
+    setProblem(shown);
+    setProblemAbout(undefined);
+  }, []);
+
   const clearProblem = useCallback(() => setProblem(undefined), []);
 
-  return { items, loadFailed, problem, busy, load, showProblem: setProblem, clearProblem, run };
+  return {
+    items,
+    loadFailed,
+    problem,
+    problemAbout: problem && problemAbout,
+    busy,
+    load,
+    showProblem,
+    clearProblem,
+    run,
+  };
 };
