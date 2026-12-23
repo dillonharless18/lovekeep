@@ -2,6 +2,9 @@ import { ActionItemId } from "@kin/shared";
 import type { HandAddedActionItem } from "../action-items/core";
 import { alexId, jordanId, samId } from "./households";
 
+export const aMeetingsActionItemId = ActionItemId.parse("2a000000-0000-4000-8000-000000000001");
+export const anotherMeetingsActionItemId = ActionItemId.parse("2a000000-0000-4000-8000-000000000002");
+
 export const bookTheCabin: HandAddedActionItem = {
   id: ActionItemId.parse("4e000000-0000-4000-8000-000000000001"),
   text: "Book the cabin",

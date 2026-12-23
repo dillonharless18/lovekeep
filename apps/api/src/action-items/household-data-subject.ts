@@ -1,4 +1,3 @@
-import { ActionItemId } from "@kin/shared";
 import { makeFakeClock } from "../clock/fake-clock";
 import { memberIdOf } from "../households/core";
 import type {
@@ -10,12 +9,11 @@ import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
+import { aMeetingsActionItemId } from "../testing/action-items";
 import type { ActionItemsRepository } from "./ports";
 import { makeActionItems } from "./shell";
 
 export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [], done: [], chosenOwners: [] } };
-
-const aMeetingsActionItem = ActionItemId.parse("2a000000-0000-4000-8000-000000000001");
 
 export const actionItemsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
@@ -41,7 +39,7 @@ export const actionItemsOwnerSubject = (repositories: {
       if (!added.ok) throw new Error(added.error);
       const done = await actionItems.markActionItemDoneFor(identity, added.value.id);
       if (!done.ok) throw new Error(done.error);
-      const chosen = await actionItemsRepository.chooseOwner(household.id, { id: aMeetingsActionItem, memberId: owner });
+      const chosen = await actionItemsRepository.chooseOwner(household.id, { id: aMeetingsActionItemId, memberId: owner });
       if (!chosen.ok) throw new Error(chosen.error);
     },
     holdsDataFor: async ({ id }) =>

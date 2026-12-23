@@ -1,5 +1,4 @@
 import {
-  ActionItemId,
   ActionItemList,
   AgendaView,
   DeviceToken,
@@ -37,7 +36,7 @@ import { makeFakeActionItemsRepository } from "../action-items/fake-action-items
 import { makeActionItems } from "../action-items/shell";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
-import { bookTheCabin } from "../testing/action-items";
+import { aMeetingsActionItemId, bookTheCabin } from "../testing/action-items";
 import { tokensOf } from "../testing/device-tokens";
 import { recording, recordingVersion } from "../testing/recording";
 import type { Household } from "../households/core";
@@ -2169,7 +2168,7 @@ it("exports the ActionItems a Household added by hand and those done and the own
   const { server, headers, householdId, householdsRepository, actionItemsRepository } = await alexAndSamSignedIn();
   const memberId = (await householdsRepository.findById(householdId))?.members[1]?.id;
   if (!memberId) throw new Error("Sam wasn't set up");
-  const chosen = { id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"), memberId };
+  const chosen = { id: aMeetingsActionItemId, memberId };
   await actionItemsRepository.add(householdId, { actionItem: bookTheCabin, openAddedByHandAtMost: 1, addedByHandAtMost: 1 });
   await actionItemsRepository.markDone(householdId, { id: bookTheCabin.id, doneAt: now }, "added-by-hand");
   await actionItemsRepository.chooseOwner(householdId, chosen);
