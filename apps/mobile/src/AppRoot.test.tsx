@@ -907,6 +907,16 @@ describe("the Meeting Schedule", () => {
     return device;
   };
 
+  const withPartnersEmail = async () => {
+    const device = await signedInDevice({ withHousehold: true });
+    const household = await device.api.getHousehold(device.sessionToken);
+    const partner = household.ok ? household.value.members[1] : undefined;
+    await device.api.updateHousehold(device.sessionToken, {
+      members: [{ id: partner!.id, email: "sam@example.com" }],
+    });
+    return device;
+  };
+
   it.each(SCHEMES)("follows the phone into the %s theme, listing the Meetings on its surface", (scheme) =>
     inThePhonesTheme(scheme, async () => {
       const { api, sessionStore } = await withSchedule();
@@ -963,10 +973,7 @@ describe("the Meeting Schedule", () => {
   });
 
   it("is told the calendar invites went out", async () => {
-    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    const household = await api.getHousehold(sessionToken);
-    const partner = household.ok ? household.value.members[1] : undefined;
-    await api.updateHousehold(sessionToken, { members: [{ id: partner!.id, email: "sam@example.com" }] });
+    const { api, sessionStore } = await withPartnersEmail();
     await renderApp({ api, sessionStore });
 
     await openSchedule();
@@ -976,10 +983,7 @@ describe("the Meeting Schedule", () => {
   });
 
   it("is told the calendar invites are already up to date when saving with nothing changed", async () => {
-    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    const household = await api.getHousehold(sessionToken);
-    const partner = household.ok ? household.value.members[1] : undefined;
-    await api.updateHousehold(sessionToken, { members: [{ id: partner!.id, email: "sam@example.com" }] });
+    const { api, sessionToken, sessionStore } = await withPartnersEmail();
     await api.setMeetingSchedule(sessionToken, everyOtherTuesday);
     await renderApp({ api, sessionStore });
 
@@ -991,10 +995,7 @@ describe("the Meeting Schedule", () => {
   });
 
   it("is told when the invites weren't updated because the day's limit is reached", async () => {
-    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    const household = await api.getHousehold(sessionToken);
-    const partner = household.ok ? household.value.members[1] : undefined;
-    await api.updateHousehold(sessionToken, { members: [{ id: partner!.id, email: "sam@example.com" }] });
+    const { api, sessionToken, sessionStore } = await withPartnersEmail();
     api.reportInvitesAs("over-budget");
     await renderApp({ api, sessionStore });
 
