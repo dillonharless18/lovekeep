@@ -78,11 +78,8 @@ export const isSummarized = (status: MeetingStatus) => status === "summarized";
 type FailureReasonKey = `meetings.failures.${ProcessingFailureReason}`;
 
 export type RecordedMeetingShown = {
-  readonly key: `meetings.recorded.${RecordedStatus}`;
   readonly statusLineKey: `meetings.recorded.${RecordedStatus}.label` | FailureReasonKey;
-  readonly flagged: boolean;
   readonly summaryId: MeetingId | undefined;
-  readonly reasonKey: FailureReasonKey | undefined;
   readonly offersRetry: boolean;
 };
 
@@ -92,14 +89,9 @@ const mayRetryAfter = (reason: ProcessingFailureReason | null) =>
 export const recordedMeetingShown = (meeting: RecordedMeeting): RecordedMeetingShown => {
   const failed = meeting.status === "failed";
   const reason = failed ? meeting.failureReason : null;
-  const key = `meetings.recorded.${meeting.status}` as const;
-  const reasonKey = reason === null ? undefined : (`meetings.failures.${reason}` as const);
   return {
-    key,
-    statusLineKey: reasonKey ?? `${key}.label`,
-    flagged: failed,
+    statusLineKey: reason === null ? `meetings.recorded.${meeting.status}.label` : `meetings.failures.${reason}`,
     summaryId: isSummarized(meeting.status) ? meeting.id : undefined,
-    reasonKey,
     offersRetry: failed && mayRetryAfter(reason),
   };
 };
@@ -156,11 +148,13 @@ export type RetryRefused = Extract<RetryOutcome, { readonly kind: "refused" | "e
 
 export const pastMeetingRowShown = (meeting: RecordedMeeting, refused: RetryRefused | undefined) => {
   const { statusLineKey, summaryId, offersRetry } = recordedMeetingShown(meeting);
-  const offerEnded = meeting.status === "failed" && refused?.kind === "ended";
+  const refusal = meeting.status === "failed" ? refused : undefined;
+  const offerEnded = refusal?.kind === "ended";
   return {
     statusLineKey: offerEnded ? undefined : statusLineKey,
     summaryId,
     offersRetry: offersRetry && !offerEnded,
+    refusalKey: refusal?.key,
   };
 };
 

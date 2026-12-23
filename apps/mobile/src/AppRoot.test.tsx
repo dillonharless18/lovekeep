@@ -1698,7 +1698,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await screen.findByText("Meeting status: uploaded. Kin has your recording.");
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
+    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Record the meeting" })).not.toBeOnTheScreen();
   });
@@ -1716,54 +1716,6 @@ describe("recording a Meeting", () => {
 
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
     expect(screen.queryByRole("header", { name: "What you talked about" })).not.toBeOnTheScreen();
-  });
-
-  it("tells home once the Meeting's summary is ready, and opens it", async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
-    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    await screen.findByText("Your meeting is uploaded.");
-    const listed = await api.listPastMeetings(sessionToken);
-    const meetingId = listed.ok ? listed.value.meetings[0]?.id : undefined;
-    if (!meetingId) throw new Error("The uploaded Meeting isn't listed");
-    const nothingSaid = { transcript: { segments: [] }, decisions: [], actionItems: [], memories: [] };
-    api.summarizeMeeting("alex-apple-token", meetingId, nothingSaid);
-
-    await fireEvent.press(screen.getByRole("button", { name: HOME_TILES.pastMeetings }));
-    await act(() => router.back());
-
-    expect(await screen.findByText("Your meeting's summary is ready.")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Read the summary" }));
-    expect(await screen.findByRole("header", { name: "What you talked about" })).toBeOnTheScreen();
-  });
-
-  it("tells home why the Meeting failed, pointing to past Meetings", async () => {
-    const { api, sessionToken, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
-    await renderApp({ api, sessionStore, audioRecorder, recordingUploader });
-    await consentedFromHome();
-    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
-    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    await screen.findByText("Your meeting is uploaded.");
-    const listed = await api.listPastMeetings(sessionToken);
-    const meetingId = listed.ok ? listed.value.meetings[0]?.id : undefined;
-    if (!meetingId) throw new Error("The uploaded Meeting isn't listed");
-    api.failMeeting("alex-apple-token", meetingId, "analysis-failed");
-
-    await fireEvent.press(screen.getByRole("button", { name: HOME_TILES.pastMeetings }));
-    await act(() => router.back());
-
-    expect(
-      await screen.findByText("Kin couldn't write your meeting's summary. You'll find the meeting in Past meetings."),
-    ).toBeOnTheScreen();
-    expect(
-      screen.getByText("Kin couldn't write up what you said. The recording is kept, so you can try again."),
-    ).toBeOnTheScreen();
   });
 
   it("tells a sixth Meeting in a day on home, before Consent or anything is recorded", async () => {
@@ -3597,6 +3549,172 @@ describe("ImportantDates", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Mom")).toBeOnTheScreen();
+  });
+});
+
+describe("Home after a Meeting", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const FROM_LAST_MEETING = { name: "From your last meeting" };
+  const FIRST_EVENING = "2026-11-01T23:30:00.000Z";
+  const NEXT_EVENING = "2026-11-08T23:30:00.000Z";
+  const tryAgain = { name: "Try again Sunday, November 8, 2026 at 6:30 PM" };
+  const whyItFailed = "Kin couldn't make out the recording. It's kept, so you can try again.";
+
+  const summaryDeciding = (...decisions: readonly string[]) => ({
+    transcript: { segments: [] },
+    decisions: decisions.map((text, n) => ({ id: DecisionId.parse(`3a000000-0000-4000-8000-00000000000${n}`), text })),
+    actionItems: [],
+    memories: [],
+  });
+
+  const householdDevice = async () => {
+    let now = new Date(FIRST_EVENING);
+    const device = await signedInDevice({ withHousehold: true, now: () => now });
+    const holdMeeting = async (startedAt: string) => {
+      now = new Date(startedAt);
+      const started = await device.api.startMeeting(device.sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      device.api.uploadMeeting("alex-apple-token", started.value.id);
+      return started.value.id;
+    };
+    return { ...device, holdMeeting };
+  };
+
+  const deviceAfterAFailedMeeting = async () => {
+    const device = await householdDevice();
+    device.api.summarizeMeeting("alex-apple-token", await device.holdMeeting(FIRST_EVENING), summaryDeciding("Visit Asheville"));
+    const failedId = await device.holdMeeting(NEXT_EVENING);
+    device.api.failMeeting("alex-apple-token", failedId, "transcription-failed");
+    return { ...device, failedId };
+  };
+
+  const leaveHomeAndComeBack = async () => {
+    await act(() => router.push("/agenda"));
+    await act(() => router.back());
+  };
+
+  it("says nothing of a last Meeting before the first is recorded", async () => {
+    await renderApp(await householdDevice());
+
+    expect(await screen.findByText("No meeting scheduled yet")).toBeOnTheScreen();
+    expect(screen.queryByRole("header", FROM_LAST_MEETING)).not.toBeOnTheScreen();
+  });
+
+  it("shows the day and the first Decisions of the last Meeting, and opens its Summary", async () => {
+    const device = await householdDevice();
+    const summary = summaryDeciding("Visit Asheville", "Swap school runs", "Keep Fridays free", "Repaint the hall");
+    device.api.summarizeMeeting("alex-apple-token", await device.holdMeeting(FIRST_EVENING), summary);
+    await renderApp(device);
+
+    expect(await screen.findByText("Keep Fridays free")).toBeOnTheScreen();
+    expect(screen.getByRole("header", FROM_LAST_MEETING)).toBeOnTheScreen();
+    expect(screen.getByText("Sunday, November 1, 2026")).toBeOnTheScreen();
+    expect(screen.getByText("Visit Asheville")).toBeOnTheScreen();
+    expect(screen.queryByText("Repaint the hall")).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Read the summary" }));
+
+    expect(await screen.findByRole("header", { name: "What you talked about" })).toBeOnTheScreen();
+    expect(screen.getByText("Repaint the hall")).toBeOnTheScreen();
+  });
+
+  it.each(SCHEMES)("shows the Decisions in ink in the %s theme", (scheme) =>
+    inThePhonesTheme(scheme, async () => {
+      await renderApp(await deviceAfterAFailedMeeting());
+
+      expect(await screen.findByText("Visit Asheville")).toHaveStyle({ color: themes[scheme].colours.ink });
+      expectInkOnGround(scheme, screen.getByRole("header", FROM_LAST_MEETING));
+    }));
+
+  it("still opens the Summary when its Decisions can't be loaded, and shows them on coming back once they can", async () => {
+    const device = await householdDevice();
+    device.api.summarizeMeeting("alex-apple-token", await device.holdMeeting(FIRST_EVENING), summaryDeciding("Visit Asheville"));
+    device.api.setUnreachable(new Set(["getSummary"]));
+    await renderApp(device);
+    expect(await screen.findByRole("button", { name: "Read the summary" })).toBeOnTheScreen();
+    expect(screen.queryByText("No decisions this time.")).not.toBeOnTheScreen();
+
+    device.api.setUnreachable(false);
+    await leaveHomeAndComeBack();
+
+    expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
+  });
+
+  it("gives a failed Meeting's one reason above the last Decisions, and follows it to its Summary once tried again", async () => {
+    jest.useFakeTimers();
+    const device = await deviceAfterAFailedMeeting();
+    await renderApp(device);
+    expect(await screen.findByText(whyItFailed)).toBeOnTheScreen();
+    expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole("button", tryAgain));
+    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.queryByText(whyItFailed)).not.toBeOnTheScreen();
+    device.api.summarizeMeeting("alex-apple-token", device.failedId, summaryDeciding("Swap school runs"));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+
+    expect(await screen.findByText("Swap school runs")).toBeOnTheScreen();
+    expect(screen.getByText("Sunday, November 8, 2026")).toBeOnTheScreen();
+    expect(screen.queryByText("Visit Asheville")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Kin is working on it")).not.toBeOnTheScreen();
+  });
+
+  it("keeps the Meeting tried again when an older answer about the Meetings arrives after it", async () => {
+    const device = await deviceAfterAFailedMeeting();
+    let holdsBackTheNext = false;
+    let releaseOlderAnswer = () => {};
+    const olderAnswerLate: KinApi = {
+      ...device.api,
+      listPastMeetings: async (token, before) => {
+        const answer = await device.api.listPastMeetings(token, before);
+        if (holdsBackTheNext) {
+          holdsBackTheNext = false;
+          await new Promise<void>((release) => (releaseOlderAnswer = release));
+        }
+        return answer;
+      },
+    };
+    await renderApp({ ...device, api: olderAnswerLate });
+    await screen.findByRole("button", tryAgain);
+    holdsBackTheNext = true;
+    await leaveHomeAndComeBack();
+
+    await fireEvent.press(screen.getByRole("button", tryAgain));
+    await screen.findByText("Kin is working on it");
+    await act(async () => releaseOlderAnswer());
+
+    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgain)).not.toBeOnTheScreen();
+  });
+
+  it("says when Kin can't be reached to try again, until the Member leaves Home", async () => {
+    const device = await deviceAfterAFailedMeeting();
+    await renderApp(device);
+    await screen.findByRole("button", tryAgain);
+    device.api.setUnreachable(new Set(["retryProcessing"]));
+
+    await fireEvent.press(screen.getByRole("button", tryAgain));
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    await leaveHomeAndComeBack();
+
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", tryAgain)).toBeOnTheScreen();
+  });
+
+  it("keeps what it shows when Kin can't be reached on coming back", async () => {
+    const device = await deviceAfterAFailedMeeting();
+    await renderApp(device);
+    await screen.findByText("Visit Asheville");
+
+    device.api.setUnreachable(new Set(["listPastMeetings", "getSummary"]));
+    await leaveHomeAndComeBack();
+
+    expect(screen.getByText("Visit Asheville")).toBeOnTheScreen();
+    expect(screen.getByText(whyItFailed)).toBeOnTheScreen();
   });
 });
 

@@ -267,14 +267,17 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         401: "signed-out",
         404: "household-not-set-up",
       },
+      KIN_NAMES_ITS_401_AND_404,
     ),
 
   getSummary: (sessionToken, meetingId) =>
-    request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}/summary`, withSession(sessionToken), SummaryView, {
-      401: "signed-out",
-      404: ["household-not-set-up", "meeting-not-found"],
-      409: "not-summarized",
-    }),
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/summary`,
+      withSession(sessionToken),
+      SummaryView,
+      { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"], 409: "not-summarized" },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
 
   getTranscript: (sessionToken, meetingId) =>
     request(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}/transcript`, withSession(sessionToken), Transcript, {

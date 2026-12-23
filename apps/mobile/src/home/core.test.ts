@@ -1,4 +1,5 @@
 import {
+  DecisionId,
   err,
   HouseholdId,
   ImportantDateId,
@@ -11,12 +12,16 @@ import {
   type HouseholdView,
   type ImportantDateView,
   type MeetingView,
+  type SummaryView,
   type TopicView,
 } from "@kin/shared";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
   homeAgendaAfterLoading,
+  homeMeetingsAfterLoading,
+  homeSections,
+  homeSummaryAfterLoading,
   leadingAction,
   meetingToFollow,
   nextMeetingCard,
@@ -120,8 +125,8 @@ describe("leadingAction", () => {
     expect(leadingAction({ agendaMeeting: another, start: { kind: "needs-consent", meetingId: meeting.id } })).toEqual(agreeToRecording);
   });
 
-  it("is starting another Meeting, with a notice of the recorded one, even while the Agenda still has that under way", () => {
-    expect(leadingAction({ agendaMeeting: underWay, start: uploaded })).toEqual({ ...startMeeting, notice: uploaded });
+  it("is starting another Meeting once the one started here is recorded, even while the Agenda still has that under way", () => {
+    expect(leadingAction({ agendaMeeting: underWay, start: uploaded })).toEqual(startMeeting);
   });
 
   it("is agreeing to recording a new Meeting under way after an earlier one was recorded", () => {
@@ -137,22 +142,16 @@ describe("leadingAction", () => {
 });
 
 describe("meetingToFollow", () => {
-  it.each(["uploaded", "processing", "failed"] as const)("is a recorded Meeting while it's %s, as it can still change", (status) => {
-    const start = { kind: "recorded", meeting: { ...meeting, status } } as const;
-
-    expect(meetingToFollow({ agendaMeeting: unscheduled, start })).toBe(meeting.id);
-  });
-
   it("is the Meeting under way, whether it was started here or the Agenda names it", () => {
     expect(meetingToFollow({ agendaMeeting: undefined, start: { kind: "needs-consent", meetingId: meeting.id } })).toBe(meeting.id);
     expect(meetingToFollow({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id } })).toBe(meeting.id);
     expect(meetingToFollow({ agendaMeeting: underWay, start: undefined })).toBe(meeting.id);
   });
 
-  it("is none once the Meeting is summarized, or when there is none", () => {
-    const summarized = { kind: "recorded", meeting: { ...meeting, status: "summarized" } } as const;
+  it("is none once the Meeting is recorded, or when there is none", () => {
+    const uploaded = { kind: "recorded", meeting: { ...meeting, status: "uploaded" } } as const;
 
-    expect(meetingToFollow({ agendaMeeting: underWay, start: summarized })).toBeUndefined();
+    expect(meetingToFollow({ agendaMeeting: underWay, start: uploaded })).toBeUndefined();
     expect(meetingToFollow({ agendaMeeting: unscheduled, start: undefined })).toBeUndefined();
   });
 });
@@ -264,5 +263,96 @@ describe("homeAgendaAfterLoading", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
     expect(homeAgendaAfterLoading(err(error))).toEqual({ kind: "keep-shown" });
+  });
+});
+
+describe("homeSections", () => {
+  const decisions = [1, 2, 3, 4].map((n) => ({
+    id: DecisionId.parse(`3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6${n}`),
+    text: `Decision ${n}`,
+  }));
+  const summarized = { ...meeting, status: "summarized" } as const;
+  const later = { ...meeting, id: anotherMeetingId, startedAt: "2026-11-08T09:30:00.000Z" };
+  const summary: SummaryView = {
+    meetingId: meeting.id,
+    startedAt: meeting.startedAt,
+    decisions: decisions.slice(0, 2),
+    actionItems: [],
+    memories: [],
+  };
+  const summaryShown = { meetingId: meeting.id, startedAt: meeting.startedAt, decisions: decisions.slice(0, 2) };
+
+  it("shows nothing of a last Meeting before one is recorded, or before the Meetings have loaded", () => {
+    expect(homeSections({ meetings: [], summary: undefined }).lastMeeting).toBeUndefined();
+    expect(homeSections({ meetings: undefined, summary: undefined }).lastMeeting).toBeUndefined();
+  });
+
+  it("shows the Decisions of the newest summarized Meeting", () => {
+    const older = { ...summarized, id: anotherMeetingId, startedAt: "2026-10-25T09:30:00.000Z" };
+
+    expect(homeSections({ meetings: [summarized, older], summary }).lastMeeting).toEqual({
+      withoutSummary: undefined,
+      summarized: summaryShown,
+    });
+  });
+
+  it("shows the first three Decisions when there are more", () => {
+    const { lastMeeting } = homeSections({ meetings: [summarized], summary: { ...summary, decisions } });
+
+    expect(lastMeeting?.summarized?.decisions?.map(({ text }) => text)).toEqual(["Decision 1", "Decision 2", "Decision 3"]);
+  });
+
+  it("knows no Decisions until the newest summarized Meeting's own Summary has loaded", () => {
+    const newlySummarized = { ...later, status: "summarized" } as const;
+    const decisionsUnknown = { meetingId: later.id, startedAt: later.startedAt, decisions: undefined };
+
+    expect(homeSections({ meetings: [newlySummarized, summarized], summary }).lastMeeting?.summarized).toEqual(decisionsUnknown);
+    expect(homeSections({ meetings: [newlySummarized], summary: undefined }).lastMeeting?.summarized).toEqual(decisionsUnknown);
+  });
+
+  it.each(["uploaded", "processing", "failed"] as const)("shows the newest Meeting while it's %s, above the last one summarized", (status) => {
+    const withoutSummary = { ...later, status };
+
+    expect(homeSections({ meetings: [withoutSummary, summarized], summary }).lastMeeting).toEqual({
+      withoutSummary,
+      summarized: summaryShown,
+    });
+  });
+
+  it("leaves a failed Meeting to past Meetings once a later one is recorded", () => {
+    const failed = { ...meeting, status: "failed" } as const;
+    const newlySummarized = { ...later, status: "summarized" } as const;
+    const newlyFailed = { ...later, status: "failed" } as const;
+
+    expect(homeSections({ meetings: [newlySummarized, failed], summary: undefined }).lastMeeting?.withoutSummary).toBeUndefined();
+    expect(homeSections({ meetings: [newlyFailed, failed], summary: undefined }).lastMeeting?.withoutSummary).toEqual(newlyFailed);
+  });
+});
+
+describe("homeMeetingsAfterLoading", () => {
+  it("shows the recorded Meetings Kin listed", () => {
+    const failed = { ...meeting, status: "failed" } as const;
+
+    expect(homeMeetingsAfterLoading(ok({ meetings: [meeting, failed], nextBefore: null }))?.meetings).toEqual([failed]);
+  });
+
+  it.each(["unreachable", "signed-out", "household-not-set-up"] as const)("keeps what's shown on %s", (error) => {
+    expect(homeMeetingsAfterLoading(err(error))).toBeUndefined();
+  });
+});
+
+describe("homeSummaryAfterLoading", () => {
+  const summary: SummaryView = { meetingId: meeting.id, startedAt: meeting.startedAt, decisions: [], actionItems: [], memories: [] };
+
+  it("shows the loaded Summary", () => {
+    expect(homeSummaryAfterLoading(ok(summary))).toEqual(summary);
+  });
+
+  it.each(["unreachable", "not-summarized", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
+    expect(homeSummaryAfterLoading(err(error))).toBeUndefined();
+  });
+
+  it("keeps what's shown when there was no Summary to ask for", () => {
+    expect(homeSummaryAfterLoading(undefined)).toBeUndefined();
   });
 });
