@@ -1,4 +1,4 @@
-import { todayFor, type ActionItemId, type ActionItemList } from "@kin/shared";
+import { todayFor, type ActionItemId, type ActionItemList, type NewActionItem } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";
@@ -46,29 +46,30 @@ export const useActionItems = () => {
     afterCallFailed: afterActionItemCallFailed,
   });
 
-  const add = async (form: ActionItemForm): Promise<boolean> => {
-    setLastCallWasTheChange(false);
+  const saveWhenValid = async (form: ActionItemForm, save: (actionItem: NewActionItem) => Promise<boolean>) => {
     const actionItem = actionItemFrom(form);
-    if (!actionItem.ok) {
-      showProblem(actionItem.error);
-      return false;
-    }
-    return run(
-      () => api.addActionItem(sessionToken, actionItem.value),
-      (added, current) => withAdded(current, asOpen(added)),
+    if (actionItem.ok) return save(actionItem.value);
+    showProblem(actionItem.error);
+    return false;
+  };
+
+  const add = (form: ActionItemForm): Promise<boolean> => {
+    setLastCallWasTheChange(false);
+    return saveWhenValid(form, (actionItem) =>
+      run(
+        () => api.addActionItem(sessionToken, actionItem),
+        (added, current) => withAdded(current, asOpen(added)),
+      ),
     );
   };
 
   const edit = async (id: ActionItemId, form: ActionItemForm): Promise<boolean> => {
     setLastCallWasTheChange(true);
-    const replacement = actionItemFrom(form);
-    if (!replacement.ok) {
-      showProblem(replacement.error);
-      return false;
-    }
-    const saved = await run(
-      () => api.updateActionItem(sessionToken, id, replacement.value),
-      (edited, current) => withReplaced(current, asOpen(edited)),
+    const saved = await saveWhenValid(form, (replacement) =>
+      run(
+        () => api.updateActionItem(sessionToken, id, replacement),
+        (edited, current) => withReplaced(current, asOpen(edited)),
+      ),
     );
     if (saved) setOpenChange(undefined);
     return saved;
