@@ -1,6 +1,7 @@
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { checkboxColoursOf } from "./colourRoles";
 import { pressableOpacityOf } from "./core";
+import { Tappable } from "./Tappable";
 import { Text as ThemedText } from "./Text";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, borderWidths, radii, sizes, spacing, typeScale } from "./tokens";
@@ -19,7 +20,7 @@ export const Checkbox = (props: {
   const box = checkboxColoursOf(theme, props.checked);
   const boxSize = sizes.checkbox * useWindowDimensions().fontScale;
   return (
-    <Pressable
+    <Tappable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
       accessibilityLabel={props.label}
@@ -58,6 +59,6 @@ export const Checkbox = (props: {
           </ThemedText>
         ))}
       </View>
-    </Pressable>
+    </Tappable>
   );
 };

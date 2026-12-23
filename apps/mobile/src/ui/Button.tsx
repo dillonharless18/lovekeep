@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text } from "react-native";
+import { Text } from "react-native";
 import { buttonColoursOf, type ButtonVariant } from "./colourRoles";
 import { pressableOpacityOf } from "./core";
+import { Tappable } from "./Tappable";
 import { useTheme } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, radii, spacing, typeScale } from "./tokens";
 
@@ -37,7 +38,7 @@ export const Button = (
   const { t } = useTranslation();
   const disabled = props.disabled ?? false;
   return (
-    <Pressable
+    <Tappable
       accessibilityRole="button"
       accessibilityLabel={spokenNameOf(props, t)}
       accessibilityState={{ disabled }}
@@ -56,6 +57,6 @@ export const Button = (
       })}
     >
       {props.icon ?? <Text style={[typeScale.bodyStrong, { color: text }]}>{props.label}</Text>}
-    </Pressable>
+    </Tappable>
   );
 };
