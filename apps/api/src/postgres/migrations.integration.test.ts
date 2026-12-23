@@ -414,6 +414,34 @@ describe("migration 202612201840-meeting-processing-attempts", () => {
   });
 });
 
+describe("migration 202612231828-action-item-owners", () => {
+  it("adds the table beside the completions already stored, and going down takes only it away", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const alex = "5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const lookAtCabins = "2a000000-0000-4000-8000-000000000001";
+    const completions = async () =>
+      (await sql<{ action_item_id: string }>`select action_item_id from action_item_completions`.execute(db)).rows;
+    await migrateTo(db, "202612222113-action-item-completions");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into members (id, household_id, position, name) values (${alex}, ${alexAndSams}, 0, 'Alex')`.execute(db);
+    await sql`insert into action_item_completions (household_id, action_item_id, done_at)
+      values (${alexAndSams}, ${lookAtCabins}, '2026-11-21T17:00:00Z')`.execute(db);
+
+    await migrateTo(db, "202612231828-action-item-owners");
+    await sql`insert into action_item_owners (household_id, action_item_id, owner_member_id)
+      values (${alexAndSams}, ${lookAtCabins}, ${alex})`.execute(db);
+    expect(await completions()).toEqual([{ action_item_id: lookAtCabins }]);
+
+    await migrateTo(db, "202612222113-action-item-completions");
+    expect(await tableExists(db, "action_item_owners")).toBe(false);
+    expect(await completions()).toEqual([{ action_item_id: lookAtCabins }]);
+
+    await migrateTo(db, "202612231828-action-item-owners");
+    expect(await tableExists(db, "action_item_owners")).toBe(true);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

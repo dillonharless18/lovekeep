@@ -37,6 +37,7 @@ import * as meetingProcessingAttempts from "./migrations/202612201840-meeting-pr
 import * as reminderOpens from "./migrations/202612211200-reminder-opens";
 import * as actionItems from "./migrations/202612222110-action-items";
 import * as actionItemCompletions from "./migrations/202612222113-action-item-completions";
+import * as actionItemOwners from "./migrations/202612231828-action-item-owners";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -120,6 +121,11 @@ export type Database = {
     household_id: string;
     action_item_id: string;
     done_at: Date;
+  };
+  action_item_owners: {
+    household_id: string;
+    action_item_id: string;
+    owner_member_id: string;
   };
   reminders: {
     id: string;
@@ -224,6 +230,7 @@ export const migrations: Record<string, Migration> = {
   "202612211200-reminder-opens": reminderOpens,
   "202612222110-action-items": actionItems,
   "202612222113-action-item-completions": actionItemCompletions,
+  "202612231828-action-item-owners": actionItemOwners,
 };
 
 export const makeMigrator = (

@@ -347,6 +347,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
             done: [...actionItemsDone]
               .filter((doneId) => actionItemsOf(identity).some(({ id }) => id === doneId))
               .map((id) => ({ id, doneAt: exportedAt })),
+            chosenOwners: [],
           },
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },

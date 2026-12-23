@@ -1245,7 +1245,7 @@ export const describeKinApi = (
         expect(await subject.api.removeActionItem(sessionToken, added.value.id)).toEqual({ ok: true, value: undefined });
 
         const exported = await subject.api.exportHousehold(sessionToken);
-        expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [] });
+        expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [], chosenOwners: [] });
         expect(await subject.api.removeActionItem(sessionToken, added.value.id)).toEqual({
           ok: false,
           error: "action-item-not-found",
@@ -1344,6 +1344,7 @@ export const describeKinApi = (
             },
           ],
           done: [{ id: added.value.id, doneAt: expect.any(String) }],
+          chosenOwners: [],
         });
 
         await subject.api.deleteHousehold(sessionToken);

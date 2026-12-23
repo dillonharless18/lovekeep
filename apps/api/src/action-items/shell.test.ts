@@ -28,10 +28,11 @@ const pickUpTheDryCleaning = { text: "Pick up the dry cleaning", owner: jordanId
 const makeTestActionItems = () => {
   const meetingsRepository = makeFakeMeetingsRepository();
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
+  const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const actionItems = makeActionItems({
-    householdsRepository: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    householdsRepository,
     summariesRepository,
-    actionItemsRepository: makeFakeActionItemsRepository(),
+    actionItemsRepository: makeFakeActionItemsRepository({ householdsRepository }),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
   });
@@ -156,7 +157,11 @@ describe("ActionItems", () => {
     expect(await actionItems.removeActionItemFor(alex, added.value.id)).toEqual({ ok: true, value: undefined });
 
     expect(await listedFor(alex)).toEqual([]);
-    expect(await actionItems.householdData.exportHouseholdData(alexAndSam)).toEqual({ addedByHand: [], done: [] });
+    expect(await actionItems.householdData.exportHouseholdData(alexAndSam)).toEqual({
+      addedByHand: [],
+      done: [],
+      chosenOwners: [],
+    });
     expect(await actionItems.removeActionItemFor(alex, added.value.id)).toEqual({
       ok: false,
       error: "action-item-not-found",

@@ -9,10 +9,11 @@ import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
+import { aMeetingsActionItemId } from "../testing/action-items";
 import type { ActionItemsRepository } from "./ports";
 import { makeActionItems } from "./shell";
 
-export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [], done: [] } };
+export const actionItemsExportSection: ExportSectionContract = { empty: { addedByHand: [], done: [], chosenOwners: [] } };
 
 export const actionItemsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
@@ -38,8 +39,14 @@ export const actionItemsOwnerSubject = (repositories: {
       if (!added.ok) throw new Error(added.error);
       const done = await actionItems.markActionItemDoneFor(identity, added.value.id);
       if (!done.ok) throw new Error(done.error);
+      const chosen = await actionItemsRepository.chooseOwner(household.id, { id: aMeetingsActionItemId, memberId: owner });
+      if (!chosen.ok) throw new Error(chosen.error);
     },
     holdsDataFor: async ({ id }) =>
-      [...(await actionItemsRepository.addedByHand(id)), ...(await actionItemsRepository.completions(id))].length > 0,
+      [
+        ...(await actionItemsRepository.addedByHand(id)),
+        ...(await actionItemsRepository.completions(id)),
+        ...(await actionItemsRepository.chosenOwners(id)),
+      ].length > 0,
   };
 };

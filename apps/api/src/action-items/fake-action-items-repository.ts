@@ -1,12 +1,18 @@
 import { err, ok, type ActionItemId, type HouseholdId } from "@kin/shared";
-import type { ActionItemCompletion, HandAddedActionItem } from "./core";
+import { isMemberOf } from "../households/core";
+import type { HouseholdsRepository } from "../households/ports";
+import type { ActionItemCompletion, ChosenOwner, HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
-export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
+export const makeFakeActionItemsRepository = (deps: {
+  readonly householdsRepository: Pick<HouseholdsRepository, "findById">;
+}): ActionItemsRepository => {
   const lists = new Map<HouseholdId, readonly HandAddedActionItem[]>();
   const done = new Map<HouseholdId, readonly ActionItemCompletion[]>();
+  const owners = new Map<HouseholdId, readonly ChosenOwner[]>();
   const listOf = (householdId: HouseholdId) => lists.get(householdId) ?? [];
   const doneOf = (householdId: HouseholdId) => done.get(householdId) ?? [];
+  const ownersOf = (householdId: HouseholdId) => owners.get(householdId) ?? [];
   const isDone = (householdId: HouseholdId, id: ActionItemId) => doneOf(householdId).some((each) => each.id === id);
   const holds = (householdId: HouseholdId, id: ActionItemId) => listOf(householdId).some((each) => each.id === id);
   const reopen = (householdId: HouseholdId, id: ActionItemId) =>
@@ -43,7 +49,15 @@ export const makeFakeActionItemsRepository = (): ActionItemsRepository => {
     reopen: async (householdId, id) => {
       reopen(householdId, id);
     },
+    chosenOwners: async (householdId) => ownersOf(householdId),
+    chooseOwner: async (householdId, chosen) => {
+      const household = await deps.householdsRepository.findById(householdId);
+      if (!household || !isMemberOf(household, chosen.memberId)) return err("member-not-in-household");
+      owners.set(householdId, [...ownersOf(householdId).filter(({ id }) => id !== chosen.id), chosen]);
+      return ok(undefined);
+    },
     deleteFor: async (householdId) => {
+      owners.delete(householdId);
       done.delete(householdId);
       lists.delete(householdId);
     },

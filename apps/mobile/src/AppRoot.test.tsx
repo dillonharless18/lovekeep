@@ -3316,7 +3316,7 @@ describe("ActionItems", () => {
 
     expect(await screen.findAllByText("Nothing to do right now.")).toHaveLength(2);
     const exported = await device.api.exportHousehold(device.sessionToken);
-    expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [] });
+    expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [], chosenOwners: [] });
   });
 
   it("says beside the question when Kin can't be reached to delete one, which stays", async () => {
