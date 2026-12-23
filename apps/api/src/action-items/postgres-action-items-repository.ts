@@ -1,5 +1,5 @@
-import { ActionItemId, err, LocalDate, MemberId, ok } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@kin/shared";
+import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
@@ -12,6 +12,18 @@ const toHandAddedActionItem = (row: Selectable<Database["action_items"]>): HandA
   addedAt: row.added_at,
 });
 
+const serialiseAddsWithoutBlockingForeignKeyChecks = (trx: Transaction<Database>, householdId: HouseholdId) =>
+  trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
+
+const holdSoARacingRemoveWaits = (trx: Transaction<Database>, householdId: HouseholdId, id: ActionItemId) =>
+  trx
+    .selectFrom("action_items")
+    .select("id")
+    .where("household_id", "=", householdId)
+    .where("id", "=", id)
+    .forKeyShare()
+    .executeTakeFirst();
+
 export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionItemsRepository => ({
   addedByHand: async (householdId) => {
     const rows = await db.selectFrom("action_items").selectAll().where("household_id", "=", householdId).execute();
@@ -20,8 +32,7 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
 
   add: (householdId, { actionItem, openAddedByHandAtMost, addedByHandAtMost }) =>
     db.transaction().execute(async (trx) => {
-      // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
-      await trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
+      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
       const { stored, done } = await trx
         .selectFrom("action_items")
         .leftJoin("action_item_completions", (join) =>
@@ -92,14 +103,7 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
   markDone: (householdId, { id, doneAt }, kind) =>
     db.transaction().execute(async (trx) => {
       if (kind === "added-by-hand") {
-        // KEY SHARE makes a racing remove wait, so it deletes this completion too.
-        const held = await trx
-          .selectFrom("action_items")
-          .select("id")
-          .where("household_id", "=", householdId)
-          .where("id", "=", id)
-          .forKeyShare()
-          .executeTakeFirst();
+        const held = await holdSoARacingRemoveWaits(trx, householdId, id);
         if (!held) return "missed";
       }
       await trx
