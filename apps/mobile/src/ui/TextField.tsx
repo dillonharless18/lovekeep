@@ -1,8 +1,8 @@
 import { useContext, useRef } from "react";
 import { Text, TextInput, View, type TextInputInstance, type TextInputProps } from "react-native";
-import { fieldBorderOf } from "./colourRoles";
+import { fieldBoxOf } from "./fieldBox";
 import { useTheme } from "./ThemeProvider";
-import { MIN_TOUCH_TARGET, borderWidths, radii, spacing, typeScale } from "./tokens";
+import { spacing, typeScale } from "./tokens";
 import { FieldFocusContext } from "./useKeyboardClearance";
 
 export const TextField = (
@@ -29,19 +29,7 @@ export const TextField = (
         onBlur={() => onFieldFocusChange(field, false)}
         accessibilityLabel={label}
         placeholderTextColor={colours.muted}
-        style={[
-          typeScale.body,
-          {
-            minHeight: MIN_TOUCH_TARGET,
-            color: colours.ink,
-            backgroundColor: colours.surface,
-            borderWidth: borderWidths.thin,
-            borderColor: fieldBorderOf(theme, Boolean(error)),
-            borderRadius: radii.field,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.md,
-          },
-        ]}
+        style={[typeScale.body, fieldBoxOf(theme, Boolean(error)), { color: colours.ink }]}
       />
       {error && (
         <Text accessibilityRole="alert" style={[typeScale.small, { color: colours.danger }]}>

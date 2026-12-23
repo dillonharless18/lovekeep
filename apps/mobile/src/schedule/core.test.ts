@@ -3,7 +3,6 @@ import {
   afterScheduleChanged,
   cadenceDescription,
   formValuesFor,
-  moveFrom,
   screenAfterLoading,
   settingFrom,
   type ScheduleFormValues,
@@ -29,32 +28,15 @@ const weeklyTuesdays = schedule({ kind: "every-n-weeks", interval: 1, weekday: "
 describe("settingFrom", () => {
   it("repeats every N weeks on the weekday, at the time, leaving the zone to the Household", () => {
     expect(settingFrom(everyOtherTuesday)).toEqual({
-      ok: true,
-      value: {
-        cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
-        time: "19:00",
-      },
+      cadence: { kind: "every-n-weeks", interval: 2, weekday: "tuesday" },
+      time: "19:00",
     });
   });
 
   it("repeats monthly on the chosen week's weekday", () => {
-    expect(settingFrom({ ...everyOtherTuesday, cadence: "monthly", week: "last" })).toMatchObject({
-      ok: true,
-      value: { cadence: { kind: "monthly", week: "last", weekday: "tuesday" } },
-    });
-  });
-
-  it("takes a time typed without a leading zero", () => {
-    expect(settingFrom({ ...everyOtherTuesday, time: " 7:05 " })).toMatchObject({
-      ok: true,
-      value: { time: "07:05" },
-    });
-  });
-
-  it.each(["7pm", "25:00", ""])("asks again for a time of %j", (time) => {
-    expect(settingFrom({ ...everyOtherTuesday, time })).toEqual({
-      ok: false,
-      error: "schedule.timeInvalid",
+    expect(settingFrom({ ...everyOtherTuesday, cadence: "monthly", week: "last" })).toEqual({
+      cadence: { kind: "monthly", week: "last", weekday: "tuesday" },
+      time: "19:00",
     });
   });
 });
@@ -94,22 +76,6 @@ describe("cadenceDescription", () => {
       (strings[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name]));
 
     expect(cadenceDescription(schedule(cadence), "en", t)).toBe(words);
-  });
-});
-
-describe("moveFrom", () => {
-  it("moves to the typed date and time", () => {
-    expect(moveFrom("2026-12-24", "18:30")).toEqual({
-      ok: true,
-      value: { kind: "move", date: "2026-12-24", time: "18:30" },
-    });
-  });
-
-  it.each([
-    ["24/12/2026", "18:30"],
-    ["2026-12-24", "half six"],
-  ])("asks again for %s at %s", (date, time) => {
-    expect(moveFrom(date, time)).toEqual({ ok: false, error: "schedule.moveInvalid" });
   });
 });
 

@@ -4,10 +4,13 @@ import {
   WEEKDAYS,
   WeekOfMonth,
   type Language,
+  type LocalDate,
+  type LocalTime,
   type MeetingScheduleSaved,
   type MeetingScheduleView,
   type OccurrenceChange,
   type Result,
+  type TimeZone,
   type UpcomingMeeting,
 } from "@kin/shared";
 import { useCallback, useState } from "react";
@@ -16,22 +19,19 @@ import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
+import { DateField, TimeField } from "../ui/PickerField";
 import { ListRow, Row, RowActions } from "../ui/Rows";
 import { Card, Chip, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   afterScheduleChanged,
   cadenceDescription,
   CADENCE_CHOICES,
-  formProblem,
   formValuesFor,
-  moveFrom,
   screenAfterLoading,
   settingFrom,
   type ChangeOccurrenceError,
-  type ScheduleFormProblem,
   type ScheduleFormValues,
   type ScheduleMessage,
   type SetMeetingScheduleError,
@@ -90,11 +90,11 @@ const ScheduleForm = (props: {
         ))}
       </Choices>
 
-      <TextField
+      <TimeField
         label={t("schedule.time")}
-        value={values.time}
-        onChangeText={(time) => set({ time })}
-        keyboardType="numbers-and-punctuation"
+        time={values.time}
+        language={props.language}
+        onPick={(time) => set({ time })}
       />
 
       <Button label={t("schedule.save")} disabled={props.saving} onPress={() => props.onSave(values)} />
@@ -105,8 +105,10 @@ const ScheduleForm = (props: {
 
 const MoveForm = (props: {
   readonly meeting: UpcomingMeeting;
+  readonly language: Language;
+  readonly timeZone: TimeZone;
   readonly busy: boolean;
-  readonly onMove: (date: string, time: string) => void;
+  readonly onMove: (date: LocalDate, time: LocalTime) => void;
   readonly onCancel: () => void;
 }) => {
   const { t } = useTranslation();
@@ -115,18 +117,14 @@ const MoveForm = (props: {
 
   return (
     <>
-      <TextField
+      <DateField
         label={t("schedule.moveDate")}
-        value={date}
-        onChangeText={setDate}
-        keyboardType="numbers-and-punctuation"
+        date={date}
+        timeZone={props.timeZone}
+        language={props.language}
+        onPick={setDate}
       />
-      <TextField
-        label={t("schedule.moveTime")}
-        value={time}
-        onChangeText={setTime}
-        keyboardType="numbers-and-punctuation"
-      />
+      <TimeField label={t("schedule.moveTime")} time={time} language={props.language} onPick={setTime} />
       <Row wrap>
         <Button label={t("schedule.saveMove")} disabled={props.busy} onPress={() => props.onMove(date, time)} />
         <Button variant="secondary" label={t("schedule.cancel")} onPress={props.onCancel} />
@@ -170,11 +168,11 @@ const MeetingActions = (props: {
 const UpcomingMeetingRow = (props: {
   readonly meeting: UpcomingMeeting;
   readonly language: Language;
-  readonly timeZone: MeetingScheduleView["timeZone"];
+  readonly timeZone: TimeZone;
   readonly busy: boolean;
   readonly moving: boolean;
   readonly onChange: (change: OccurrenceChange) => void;
-  readonly onMove: (date: string, time: string) => void;
+  readonly onMove: (date: LocalDate, time: LocalTime) => void;
   readonly onStartMove: () => void;
   readonly onCancelMove: () => void;
 }) => {
@@ -187,7 +185,14 @@ const UpcomingMeetingRow = (props: {
       trailing={meeting.status !== "scheduled" && <Chip label={t(`schedule.${meeting.status}`)} />}
       actions={
         props.moving ? (
-          <MoveForm meeting={meeting} busy={busy} onMove={props.onMove} onCancel={props.onCancelMove} />
+          <MoveForm
+            meeting={meeting}
+            language={props.language}
+            timeZone={props.timeZone}
+            busy={busy}
+            onMove={props.onMove}
+            onCancel={props.onCancelMove}
+          />
         ) : (
           <MeetingActions
             meeting={meeting}
@@ -236,7 +241,7 @@ const ScheduleOverview = (props: {
   readonly moving: UpcomingMeeting["occurrence"] | undefined;
   readonly onEdit: () => void;
   readonly onChange: (meeting: UpcomingMeeting, change: OccurrenceChange) => void;
-  readonly onMove: (meeting: UpcomingMeeting, date: string, time: string) => void;
+  readonly onMove: (meeting: UpcomingMeeting, date: LocalDate, time: LocalTime) => void;
   readonly onStartMove: (meeting: UpcomingMeeting) => void;
   readonly onCancelMove: () => void;
 }) => {
@@ -301,28 +306,17 @@ export const MeetingScheduleScreen = () => {
     }
   };
 
-  const changeWhenValid = <Value,>(
-    parsed: Result<Value, ScheduleFormProblem>,
-    request: (value: Value) => PendingScheduleChange,
-  ) => {
-    if (!parsed.ok) {
-      setMessage(formProblem(parsed.error));
-      return;
-    }
-    return change(() => request(parsed.value));
-  };
-
   const changeOccurrence = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
     call((api, token) => api.changeOccurrence(token, meeting.occurrence, occurrenceChange));
 
   const save = (values: ScheduleFormValues) =>
-    changeWhenValid(settingFrom(values), (setting) => call((api, token) => api.setMeetingSchedule(token, setting)));
+    change(() => call((api, token) => api.setMeetingSchedule(token, settingFrom(values))));
 
   const changeOne = (meeting: UpcomingMeeting, occurrenceChange: OccurrenceChange) =>
     change(() => changeOccurrence(meeting, occurrenceChange));
 
-  const moveOne = (meeting: UpcomingMeeting, date: string, time: string) =>
-    changeWhenValid(moveFrom(date, time), (move) => changeOccurrence(meeting, move));
+  const moveOne = (meeting: UpcomingMeeting, date: LocalDate, time: LocalTime) =>
+    changeOne(meeting, { kind: "move", date, time });
 
   if (loaded.kind === "loading") return <Screen />;
 

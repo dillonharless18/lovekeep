@@ -3,12 +3,16 @@ import {
   CONTRAST_PAIRS,
   contrastRatio,
   contrastShortfalls,
+  dayPicked,
+  dayToPicker,
   flatColoursOf,
   initialOf,
   memberColourOf,
   themeFor,
   pressableOpacityOf,
   scrollThatClearsKeyboard,
+  timePicked,
+  timeToPicker,
 } from "./core";
 import { COLOUR_TOKENS, MEMBER_COLOURS, opacities } from "./tokens";
 
@@ -162,5 +166,36 @@ describe("scrollThatClearsKeyboard", () => {
     expect(
       scrollThatClearsKeyboard({ fieldBottom: 500, keyboard: { screenY: 0, height: 0 }, scrolledTo: 120 }),
     ).toBeUndefined();
+  });
+});
+
+describe("a time on its way to the phone's picker and back", () => {
+  it.each(["00:00", "07:05", "19:30", "23:59"])("keeps %s", (time) => {
+    expect(timePicked(timeToPicker(time))).toBe(time);
+  });
+
+  it("is read as the stored time, whatever day the picker answers with", () => {
+    expect(timePicked(new Date("2026-03-08T19:30:00.000Z"))).toBe("19:30");
+  });
+});
+
+describe("a day on its way to the phone's picker and back", () => {
+  const zone = (name: string) => TimeZone.parse(name);
+
+  it("reaches the picker as midday in the Household's time zone", () => {
+    expect(dayToPicker("2026-12-24", zone("America/Chicago"))).toEqual(new Date("2026-12-24T18:00:00.000Z"));
+  });
+
+  it.each(["Pacific/Kiritimati", "Pacific/Pago_Pago", "America/Chicago", "Asia/Kolkata"])(
+    "is the same day in %s, clock changes and leap days included",
+    (name) => {
+      for (const day of ["2026-03-08", "2026-11-01", "2028-02-29", "2026-12-31"]) {
+        expect(dayPicked(dayToPicker(day, zone(name)), zone(name))).toBe(day);
+      }
+    },
+  );
+
+  it("is the Household's day when UTC has already reached the next one", () => {
+    expect(dayPicked(new Date("2026-12-25T02:00:00.000Z"), zone("America/Chicago"))).toBe("2026-12-24");
   });
 });

@@ -1,15 +1,12 @@
 import {
-  err,
   formatLocalTime,
   formatWeekday,
-  LocalTime,
-  MeetingScheduleSetting,
-  OccurrenceChange,
-  ok,
   type InviteDelivery,
   type Language,
+  type LocalTime,
   type MeetingScheduleErrors,
   type MeetingScheduleSaved,
+  type MeetingScheduleSetting,
   type MeetingScheduleView,
   type Result,
   type Weekday,
@@ -39,7 +36,7 @@ export type ScheduleFormValues = {
   readonly cadence: CadenceChoice;
   readonly week: WeekOfMonth;
   readonly weekday: Weekday;
-  readonly time: string;
+  readonly time: LocalTime;
 };
 
 export const formValuesFor = (schedule: MeetingScheduleView | undefined): ScheduleFormValues => {
@@ -50,30 +47,13 @@ export const formValuesFor = (schedule: MeetingScheduleView | undefined): Schedu
     : { cadence: choiceForWeeks(cadence.interval), week: "first", weekday: cadence.weekday, time };
 };
 
-const typedTime = (text: string): LocalTime | undefined => {
-  const trimmed = text.trim();
-  const parsed = LocalTime.safeParse(/^\d:\d{2}$/.test(trimmed) ? `0${trimmed}` : trimmed);
-  return parsed.success ? parsed.data : undefined;
-};
-
-export const settingFrom = (values: ScheduleFormValues): Result<MeetingScheduleSetting, "schedule.timeInvalid"> => {
-  const time = typedTime(values.time);
-  if (!time) return err("schedule.timeInvalid");
-  const setting = MeetingScheduleSetting.safeParse({
-    cadence:
-      values.cadence === "monthly"
-        ? { kind: "monthly", week: values.week, weekday: values.weekday }
-        : { kind: "every-n-weeks", interval: WEEKS_BETWEEN[values.cadence], weekday: values.weekday },
-    time,
-  });
-  if (!setting.success) throw new Error(`The schedule form built an invalid setting: ${setting.error.message}`);
-  return ok(setting.data);
-};
-
-export const moveFrom = (date: string, time: string): Result<OccurrenceChange, "schedule.moveInvalid"> => {
-  const move = OccurrenceChange.safeParse({ kind: "move", date: date.trim(), time: typedTime(time) });
-  return move.success ? ok(move.data) : err("schedule.moveInvalid");
-};
+export const settingFrom = ({ cadence, week, weekday, time }: ScheduleFormValues): MeetingScheduleSetting => ({
+  cadence:
+    cadence === "monthly"
+      ? { kind: "monthly", week, weekday }
+      : { kind: "every-n-weeks", interval: WEEKS_BETWEEN[cadence], weekday },
+  time,
+});
 
 export const cadenceDescription = (schedule: MeetingScheduleView, language: Language, t: Translate): string => {
   const { cadence } = schedule;
@@ -133,9 +113,7 @@ const changeProblems = {
 export type ScheduleMessage = {
   readonly key:
     | (typeof inviteNotices)[InviteDelivery]["key"]
-    | NonNullable<(typeof changeProblems)[ChangeError]>
-    | "schedule.timeInvalid"
-    | "schedule.moveInvalid";
+    | NonNullable<(typeof changeProblems)[ChangeError]>;
   readonly problem: boolean;
 };
 
@@ -149,10 +127,3 @@ export const afterScheduleChanged = (result: Result<MeetingScheduleSaved, Change
   const key = changeProblems[result.error];
   return key ? { message: { key, problem: true } } : {};
 };
-
-export type ScheduleFormProblem = "schedule.timeInvalid" | "schedule.moveInvalid";
-
-export const formProblem = (key: ScheduleFormProblem): ScheduleMessage => ({
-  key,
-  problem: true,
-});
