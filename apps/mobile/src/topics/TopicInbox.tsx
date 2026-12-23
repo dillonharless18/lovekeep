@@ -148,16 +148,21 @@ const TopicRow = (props: {
   );
 };
 
-export const TopicInbox = ({ you }: { readonly you: MemberId }) => {
+export const TopicInbox = ({ you, onTryAgain }: { readonly you: MemberId; readonly onTryAgain: () => void }) => {
   const { t } = useTranslation();
   const inbox = useTopicInbox();
+
+  const tryAgain = () => {
+    inbox.load();
+    onTryAgain();
+  };
 
   return (
     <Stack>
       <Heading level="heading">{t("topics.title")}</Heading>
       <QuickAdd inbox={inbox} />
       {inbox.problem && <ProblemNotice problem={inbox.problem} />}
-      {inbox.loadFailed && <UnreachableNotice onRetry={inbox.load} />}
+      {inbox.loadFailed && <UnreachableNotice onRetry={tryAgain} />}
       {inbox.topics?.length === 0 && (
         <Text variant="small" tone="muted">
           {t("topics.empty")}

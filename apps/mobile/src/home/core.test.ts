@@ -1,4 +1,5 @@
 import {
+  ActionItemId,
   DecisionId,
   err,
   HouseholdId,
@@ -15,6 +16,7 @@ import {
   type SummaryView,
   type TopicView,
 } from "@kin/shared";
+import type { ListedActionItem } from "../action-items/core";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
@@ -277,24 +279,35 @@ describe("homeSections", () => {
     actionItems: [],
     memories: [],
   };
+  const actionItem = (n: number, changes: Partial<ListedActionItem> = {}): ListedActionItem => ({
+    id: ActionItemId.parse(`4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7${n}`),
+    text: `To do ${n}`,
+    owner: null,
+    dueOn: null,
+    addedByHand: false,
+    done: false,
+    ...changes,
+  });
   const summaryShown = { meetingId: meeting.id, startedAt: meeting.startedAt, decisions: decisions.slice(0, 2) };
 
-  it("shows nothing of a last Meeting before one is recorded, or before the Meetings have loaded", () => {
-    expect(homeSections({ meetings: [], summary: undefined }).lastMeeting).toBeUndefined();
-    expect(homeSections({ meetings: undefined, summary: undefined }).lastMeeting).toBeUndefined();
+  it("shows nothing before a Meeting is recorded, or before the Meetings have loaded, not even an ActionItem added by hand", () => {
+    const nothing = { lastMeeting: undefined, actionItems: undefined };
+
+    expect(homeSections({ meetings: [], summary: undefined, actionItems: [actionItem(1)] })).toEqual(nothing);
+    expect(homeSections({ meetings: undefined, summary: undefined, actionItems: [actionItem(1)] })).toEqual(nothing);
   });
 
   it("shows the Decisions of the newest summarized Meeting", () => {
     const older = { ...summarized, id: anotherMeetingId, startedAt: "2026-10-25T09:30:00.000Z" };
 
-    expect(homeSections({ meetings: [summarized, older], summary }).lastMeeting).toEqual({
+    expect(homeSections({ meetings: [summarized, older], summary, actionItems: [] }).lastMeeting).toEqual({
       withoutSummary: undefined,
       summarized: summaryShown,
     });
   });
 
   it("shows the first three Decisions when there are more", () => {
-    const { lastMeeting } = homeSections({ meetings: [summarized], summary: { ...summary, decisions } });
+    const { lastMeeting } = homeSections({ meetings: [summarized], summary: { ...summary, decisions }, actionItems: [] });
 
     expect(lastMeeting?.summarized?.decisions?.map(({ text }) => text)).toEqual(["Decision 1", "Decision 2", "Decision 3"]);
   });
@@ -303,14 +316,14 @@ describe("homeSections", () => {
     const newlySummarized = { ...later, status: "summarized" } as const;
     const decisionsUnknown = { meetingId: later.id, startedAt: later.startedAt, decisions: undefined };
 
-    expect(homeSections({ meetings: [newlySummarized, summarized], summary }).lastMeeting?.summarized).toEqual(decisionsUnknown);
-    expect(homeSections({ meetings: [newlySummarized], summary: undefined }).lastMeeting?.summarized).toEqual(decisionsUnknown);
+    expect(homeSections({ meetings: [newlySummarized, summarized], summary, actionItems: [] }).lastMeeting?.summarized).toEqual(decisionsUnknown);
+    expect(homeSections({ meetings: [newlySummarized], summary: undefined, actionItems: [] }).lastMeeting?.summarized).toEqual(decisionsUnknown);
   });
 
   it.each(["uploaded", "processing", "failed"] as const)("shows the newest Meeting while it's %s, above the last one summarized", (status) => {
     const withoutSummary = { ...later, status };
 
-    expect(homeSections({ meetings: [withoutSummary, summarized], summary }).lastMeeting).toEqual({
+    expect(homeSections({ meetings: [withoutSummary, summarized], summary, actionItems: [] }).lastMeeting).toEqual({
       withoutSummary,
       summarized: summaryShown,
     });
@@ -321,8 +334,39 @@ describe("homeSections", () => {
     const newlySummarized = { ...later, status: "summarized" } as const;
     const newlyFailed = { ...later, status: "failed" } as const;
 
-    expect(homeSections({ meetings: [newlySummarized, failed], summary: undefined }).lastMeeting?.withoutSummary).toBeUndefined();
-    expect(homeSections({ meetings: [newlyFailed, failed], summary: undefined }).lastMeeting?.withoutSummary).toEqual(newlyFailed);
+    expect(homeSections({ meetings: [newlySummarized, failed], summary: undefined, actionItems: [] }).lastMeeting?.withoutSummary).toBeUndefined();
+    expect(homeSections({ meetings: [newlyFailed, failed], summary: undefined, actionItems: [] }).lastMeeting?.withoutSummary).toEqual(newlyFailed);
+  });
+
+  const actionItemsShown = (...actionItems: readonly ListedActionItem[]) =>
+    homeSections({ meetings: [summarized], summary, actionItems }).actionItems;
+
+  it("shows no ActionItems when there are none, or before they have loaded", () => {
+    expect(actionItemsShown()).toBeUndefined();
+    expect(homeSections({ meetings: [summarized], summary, actionItems: undefined }).actionItems).toBeUndefined();
+  });
+
+  it("shows the ActionItems soonest due first, whoever they belong to, those without a due date last", () => {
+    const [undated, later, sooner] = [actionItem(1), actionItem(2, { dueOn: "2026-11-20" }), actionItem(3, { dueOn: "2026-11-10" })];
+
+    expect(actionItemsShown(undated, later, sooner)).toEqual({
+      actionItems: [sooner, later, undated],
+      openCount: 3,
+      hasMore: false,
+    });
+  });
+
+  it("shows five at most, and says there are more", () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => actionItem(n));
+
+    expect(actionItemsShown(...six)).toEqual({ actionItems: six.slice(0, 5), openCount: 6, hasMore: true });
+    expect(actionItemsShown(...six.slice(0, 5))?.hasMore).toBe(false);
+  });
+
+  it("keeps one just marked done in its place, no longer counted as open", () => {
+    const [ticked, open] = [actionItem(1, { done: true }), actionItem(2)];
+
+    expect(actionItemsShown(ticked, open)).toEqual({ actionItems: [ticked, open], openCount: 1, hasMore: false });
   });
 });
 

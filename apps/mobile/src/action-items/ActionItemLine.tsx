@@ -1,0 +1,67 @@
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
+import { useTranslation } from "react-i18next";
+import { ownerShown } from "../meetings/core";
+import { useHousehold } from "../session/SessionProvider";
+import { Checkbox } from "../ui/Checkbox";
+import { RowActions, Stack } from "../ui/Rows";
+import { Notice } from "../ui/Surfaces";
+import {
+  actionsFor,
+  dueShown,
+  type ActionItemAction,
+  type ActionItemChange,
+  type ActionItemProblem,
+  type ListedActionItem,
+} from "./core";
+
+export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
+  const { t } = useTranslation();
+  return <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />;
+};
+
+export const ActionItemLine = (props: {
+  readonly actionItem: ListedActionItem;
+  readonly today: LocalDate;
+  readonly busy: boolean;
+  readonly onSetDone: () => void;
+  readonly namesOwner?: boolean;
+  readonly changes?: {
+    readonly heldBack: boolean;
+    readonly onChange: (kind: ActionItemChange["kind"]) => void;
+  };
+}) => {
+  const { t } = useTranslation();
+  const household = useHousehold();
+  const { actionItem, changes } = props;
+  const owner = ownerShown(actionItem.owner, household);
+  const due = dueShown(actionItem, props.today, household.language);
+  const actions = actionsFor(actionItem).filter((action) => action === "undo" || changes);
+  const onAction: Record<ActionItemAction, () => void> = {
+    undo: props.onSetDone,
+    edit: () => changes?.onChange("edit"),
+    delete: () => changes?.onChange("delete"),
+  };
+  return (
+    <Stack gap="sm">
+      <Checkbox
+        label={actionItem.text}
+        details={[
+          ...(props.namesOwner && owner.kind === "member" ? [owner.member.name] : []),
+          ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
+          ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
+          ...(due ? [t("summary.due", { day: due })] : []),
+        ]}
+        checked={actionItem.done}
+        disabled={props.busy}
+        onPress={props.onSetDone}
+      />
+      {actions.length > 0 && (
+        <RowActions
+          context={t("actionItems.actionContext", { text: actionItem.text })}
+          busy={props.busy || changes?.heldBack === true}
+          actions={actions.map((action) => ({ label: t(`actionItems.${action}`), onPress: onAction[action] }))}
+        />
+      )}
+    </Stack>
+  );
+};

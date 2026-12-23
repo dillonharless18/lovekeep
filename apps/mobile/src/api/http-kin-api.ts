@@ -327,10 +327,13 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     ),
 
   listActionItems: (sessionToken) =>
-    request(`${baseUrl}/action-items`, withSession(sessionToken), ActionItemList, {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    request(
+      `${baseUrl}/action-items`,
+      withSession(sessionToken),
+      ActionItemList,
+      { 401: "signed-out", 404: "household-not-set-up" },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
 
   addActionItem: (sessionToken, actionItem) =>
     request(`${baseUrl}/action-items`, withJsonBody("POST", actionItem, sessionToken), ListedActionItemView, {

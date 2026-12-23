@@ -118,7 +118,10 @@ export type OwnerGroup = {
   readonly actionItems: readonly ListedActionItem[];
 };
 
-const soonestDueFirst = (actionItems: readonly ListedActionItem[]): readonly ListedActionItem[] => [
+export const openCountOf = (actionItems: readonly ListedActionItem[]): number =>
+  actionItems.filter(({ done }) => !done).length;
+
+export const soonestDueFirst = (actionItems: readonly ListedActionItem[]): readonly ListedActionItem[] => [
   ...actionItems.filter(({ dueOn }) => dueOn !== null).sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? "")),
   ...actionItems.filter(({ dueOn }) => dueOn === null),
 ];
@@ -133,7 +136,7 @@ export const groupedByOwner = (
   };
   const groupOf = (owner: MemberView | undefined): OwnerGroup => {
     const owned = actionItems.filter((actionItem) => ownerOf(actionItem) === owner?.id);
-    return { owner, openCount: owned.filter(({ done }) => !done).length, actionItems: soonestDueFirst(owned) };
+    return { owner, openCount: openCountOf(owned), actionItems: soonestDueFirst(owned) };
   };
   const youFirst = [...household.members].sort((a, b) => Number(b.you) - Number(a.you));
   const ownerToConfirm = groupOf(undefined);

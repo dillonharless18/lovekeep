@@ -10,6 +10,7 @@ import {
   type Listed,
   type ListFailure,
 } from "./core";
+import { makeOneAtATime } from "./oneAtATime";
 
 export type ListQuestionState<Id extends string, Problem extends string> = {
   readonly about: Id | undefined;
@@ -52,7 +53,8 @@ export const useListResource = <
   const [loadFailed, setLoadFailed] = useState(false);
   const [failure, setFailure] = useState<ListFailure<Problem, T["id"]>>();
   const [asked, setAsked] = useState<T["id"]>();
-  const [busy, setBusy] = useState(false);
+  const [runsInFlight, setRunsInFlight] = useState(0);
+  const [inTurn] = useState(makeOneAtATime);
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
   const optionsRef = useRef(options);
@@ -90,13 +92,13 @@ export const useListResource = <
   });
 
   useEffect(() => {
-    list().then(settleListed);
-  }, [list, settleListed]);
+    inTurn(relist);
+  }, [inTurn, relist]);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
-    await relist();
-  }, [relist]);
+    await inTurn(relist);
+  }, [inTurn, relist]);
 
   const run = useCallback(
     async <V>(
@@ -104,18 +106,20 @@ export const useListResource = <
       apply: (value: V, current: readonly T[]) => readonly T[],
       about?: T["id"],
     ): Promise<boolean> => {
-      setBusy(true);
+      setRunsInFlight((count) => count + 1);
       setFailure(undefined);
       try {
-        const result = await call();
-        if (result.ok) setItems((current) => apply(result.value, current ?? []));
-        else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error), about);
-        return result.ok;
+        return await inTurn(async () => {
+          const result = await call();
+          if (result.ok) setItems((current) => apply(result.value, current ?? []));
+          else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error), about);
+          return result.ok;
+        });
       } finally {
-        setBusy(false);
+        setRunsInFlight((count) => count - 1);
       }
     },
-    [],
+    [inTurn],
   );
 
   const showProblem = useCallback((problem: Problem) => setFailure({ problem }), []);
@@ -135,7 +139,7 @@ export const useListResource = <
     loadFailed,
     problem: atTheTop,
     question: { about, problem: besideTheQuestion, ask: closeAndAsk, keep: () => closeAndAsk(undefined) },
-    busy,
+    busy: runsInFlight > 0,
     load,
     showProblem,
     clearProblem,
