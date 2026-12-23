@@ -16,7 +16,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
   );
   let deleteOutage: Error | undefined;
 
-  const findByIdentity = async (identity: Identity) =>
+  const householdOf = (identity: Identity) =>
     [...households.values()].find((household) =>
       household.members.some((member) => isLinkedTo(member, identity)),
     );
@@ -25,7 +25,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     household.members.flatMap(({ identity }) => (identity ? [identity] : []));
 
   const repository: HouseholdsRepository = {
-    findByIdentity,
+    findByIdentity: async (identity) => householdOf(identity),
     findById: async (householdId) => households.get(householdId),
     existingHouseholdIds: async (householdIds) => householdIds.filter((householdId) => households.has(householdId)),
     create: async (household) => {
@@ -35,7 +35,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       );
       if (sharedWithin) return err("identity-already-linked");
       for (const identity of created) {
-        if (await findByIdentity(identity)) return err("identity-already-linked");
+        if (householdOf(identity)) return err("identity-already-linked");
       }
       households.set(household.id, household);
       return ok(undefined);
