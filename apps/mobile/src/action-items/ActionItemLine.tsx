@@ -52,7 +52,7 @@ export const ActionItemLine = (props: {
         details={[
           ...(props.namesOwner && owner.kind === "member" ? [owner.member.name] : []),
           ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
-          ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
+          ...(props.namesOwner && owner.kind === "no-one" ? [t("summary.noOwner")] : []),
           ...(due ? [t("summary.due", { day: due })] : []),
         ]}
         checked={actionItem.done}

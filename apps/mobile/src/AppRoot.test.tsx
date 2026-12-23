@@ -3123,7 +3123,9 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Call the insurer", "Book the cabin"]);
   });
 
-  const deviceWithAMeetingsActionItem = async (...addedByHand: readonly string[]) => {
+  const cabinsId = ActionItemId.parse("2a000000-0000-4000-8000-000000000001");
+
+  const deviceWithAMeetingsActionItemOwnedBy = async (owner: ActionItemView["owner"], ...addedByHand: readonly string[]) => {
     const device = await deviceWithActionItems(...addedByHand);
     const started = await device.api.startMeeting(device.sessionToken);
     if (!started.ok) throw new Error(started.error);
@@ -3132,16 +3134,14 @@ describe("ActionItems", () => {
       decisions: [],
       memories: [],
       actionItems: [
-        {
-          id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"),
-          text: "Look at cabins",
-          owner: { kind: "speaker", speaker: "Speaker 2" },
-          dueOn: null,
-        },
+        { id: cabinsId, text: "Look at cabins", owner, dueOn: null },
       ],
     });
     return device;
   };
+
+  const deviceWithAMeetingsActionItem = (...addedByHand: readonly string[]) =>
+    deviceWithAMeetingsActionItemOwnedBy({ kind: "speaker", speaker: "Speaker 2" }, ...addedByHand);
 
   const ownerOption = (name: string) => screen.getByRole("radio", { name: `${name} “Look at cabins”` });
 
@@ -3172,6 +3172,56 @@ describe("ActionItems", () => {
     await waitFor(() => expect(ownerOption("Alex")).toBeSelected());
     expect(ownerOption("Sam")).not.toBeSelected();
     expect(openCounts()).toEqual(["1 to do", "0 to do"]);
+  });
+
+  it("gives a Meeting's ActionItem back to the Member shown when the other was chosen elsewhere", async () => {
+    const device = await deviceWithAMeetingsActionItem();
+    const household = await device.api.getHousehold(device.sessionToken);
+    const [alex, sam] = household.ok ? household.value.members.map(({ id }) => id) : [];
+    if (!alex || !sam) throw new Error("Alex and Sam weren't set up");
+    const ownerHeld = async () => {
+      const listed = await device.api.listActionItems(device.sessionToken);
+      return listed.ok && listed.value.actionItems.find(({ id }) => id === cabinsId)?.owner;
+    };
+    await openList(device);
+    await screen.findByRole("header", { name: "No owner yet" });
+    await fireEvent.press(ownerOption("Alex"));
+    await waitFor(() => expect(ownerOption("Alex")).toBeSelected());
+    await device.api.chooseActionItemOwner(device.sessionToken, cabinsId, sam);
+
+    await fireEvent.press(ownerOption("Alex"));
+
+    await waitFor(async () => expect(await ownerHeld()).toEqual({ kind: "member", memberId: alex }));
+    expect(ownerOption("Alex")).toBeSelected();
+  });
+
+  it("holds the owner choice and the row's tick until Kin answers, and keeps what was typed in another's edit", async () => {
+    const device = await deviceWithAMeetingsActionItem("Call the insurer");
+    await openList(device);
+    const editor = await startEditing("Call the insurer");
+    await fireEvent.changeText(editor.getByLabelText("Something to do"), "Call the bank");
+    const release = device.api.holdReplies("chooseActionItemOwner");
+    const rowControls = () => [ownerOption("Alex"), ownerOption("Sam"), screen.getByRole("checkbox", { name: "Look at cabins" })];
+
+    await fireEvent.press(ownerOption("Alex"));
+    for (const control of rowControls()) expect(control).toBeDisabled();
+    expect(ownerOption("Alex")).not.toBeSelected();
+
+    await act(async () => release());
+    await waitFor(() => expect(ownerOption("Alex")).toBeSelected());
+    for (const control of rowControls()) expect(control).toBeEnabled();
+    expect(editor.getByLabelText("Something to do")).toHaveDisplayValue("Call the bank");
+  });
+
+  it("says once that a Meeting's ActionItem nobody took has no owner yet, and lets either Member be chosen", async () => {
+    await openList(await deviceWithAMeetingsActionItemOwnedBy(null));
+
+    expect(await screen.findByRole("header", { name: "No owner yet" })).toBeOnTheScreen();
+    expect(screen.queryByText("No one yet")).toBeNull();
+
+    await fireEvent.press(ownerOption("Sam"));
+    await waitFor(() => expect(ownerOption("Sam")).toBeSelected());
+    expect(screen.queryByRole("header", { name: "No owner yet" })).toBeNull();
   });
 
   it("offers no owner choice on one added by hand, nor on one just marked done", async () => {
@@ -3227,7 +3277,6 @@ describe("ActionItems", () => {
     expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
     expect(within(screen.getByTestId(testId)).queryByText(UNREACHABLE)).toBeNull();
   });
-
 
   const startEditing = async (text: string) => {
     await fireEvent.press(await screen.findByRole("button", { name: `Edit “${text}”` }));
@@ -4753,7 +4802,8 @@ describe("a Meeting's Summary", () => {
     expect(screen.getByText("Visit Asheville in the spring")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Who's doing what" })).toBeOnTheScreen();
     expect(screen.getByText("Look at cabins")).toBeOnTheScreen();
-    expect(screen.getByRole("image", { name: "Sam" })).toHaveTextContent("S");
+    expect(screen.getByText("Sam")).toBeOnTheScreen();
+    expect(screen.queryByRole("image", { name: "Sam" })).toBeNull();
     expect(screen.getByText("by Friday, December 11")).toBeOnTheScreen();
     expect(screen.getByText("Speaker 1 in the meeting")).toBeOnTheScreen();
     expect(screen.getByText("No one yet")).toBeOnTheScreen();

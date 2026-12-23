@@ -98,9 +98,6 @@ export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem
 
 export const offersOwnerChoice = ({ addedByHand, done }: ListedActionItem): boolean => !addedByHand && !done;
 
-export const isOwnedBy = ({ owner }: ListedActionItem, memberId: MemberId): boolean =>
-  owner?.kind === "member" && owner.memberId === memberId;
-
 export const withOwner = (actionItem: ListedActionItem, memberId: MemberId): ListedActionItem => ({
   ...actionItem,
   owner: { kind: "member", memberId },

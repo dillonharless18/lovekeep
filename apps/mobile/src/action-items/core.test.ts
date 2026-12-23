@@ -11,7 +11,6 @@ import {
   dueShown,
   formToEdit,
   groupedByOwner,
-  isOwnedBy,
   offersOwnerChoice,
   withOwner,
   type ListedActionItem,
@@ -136,10 +135,7 @@ describe("the owner choice", () => {
   });
 
   it("gives the ActionItem to the Member chosen, in place of the speaker label", () => {
-    const sams = withOwner(speakers, sam.id);
-
-    expect(sams).toEqual({ ...speakers, owner: { kind: "member", memberId: sam.id } });
-    expect([isOwnedBy(speakers, sam.id), isOwnedBy(sams, sam.id), isOwnedBy(sams, alex.id)]).toEqual([false, true, false]);
+    expect(withOwner(speakers, sam.id)).toEqual({ ...speakers, owner: { kind: "member", memberId: sam.id } });
   });
 });
 

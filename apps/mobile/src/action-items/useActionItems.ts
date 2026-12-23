@@ -13,7 +13,6 @@ import {
   atTheTopUnlessChangeShown,
   changeShown,
   groupedByOwner,
-  isOwnedBy,
   withOwner,
   type ActionItemCallError,
   type ActionItemChange,
@@ -113,9 +112,8 @@ export const useActionItems = () => {
     setJustAdded(undefined);
   };
 
-  const chooseOwner = async (actionItem: ListedActionItem, owner: MemberId): Promise<boolean> => {
+  const chooseOwner = (actionItem: ListedActionItem, owner: MemberId): Promise<boolean> => {
     clearNotices();
-    if (isOwnedBy(actionItem, owner)) return true;
     return run(
       () => api.chooseActionItemOwner(sessionToken, actionItem.id, owner),
       (_, current) => withReplaced(current, withOwner(actionItem, owner)),
