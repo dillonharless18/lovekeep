@@ -1,7 +1,8 @@
 import {
   failureAfterClosing,
+  failureAfterTopCleared,
   goneCountsAsRemoved,
-  openQuestion,
+  itemAskedAbout,
   problemShown,
   withAdded,
   withRemoved,
@@ -52,10 +53,10 @@ describe("a question about one item", () => {
   const atTheTop = { atTheTop: "unreachable", besideTheQuestion: undefined };
 
   it("is open only while the list holds the item", () => {
-    expect(openQuestion(list, daycare.id)).toBe(daycare.id);
-    expect(openQuestion([weekend], daycare.id)).toBeUndefined();
-    expect(openQuestion(list, undefined)).toBeUndefined();
-    expect(openQuestion(undefined, daycare.id)).toBeUndefined();
+    expect(itemAskedAbout(list, daycare.id)).toBe(daycare.id);
+    expect(itemAskedAbout([weekend], daycare.id)).toBeUndefined();
+    expect(itemAskedAbout(list, undefined)).toBeUndefined();
+    expect(itemAskedAbout(undefined, daycare.id)).toBeUndefined();
   });
 
   it("shows a failure about its item beside it, and nothing at the top", () => {
@@ -77,5 +78,13 @@ describe("a question about one item", () => {
     expect(failureAfterClosing(failedRemoval, undefined)).toBe(failedRemoval);
     expect(failureAfterClosing(failedAdd, daycare.id)).toBe(failedAdd);
     expect(failureAfterClosing(failedAdd, undefined)).toBe(failedAdd);
+  });
+
+  it("keeps the failure beside it when the one at the top is cleared", () => {
+    expect(failureAfterTopCleared(failedRemoval, daycare.id)).toBe(failedRemoval);
+    expect(failureAfterTopCleared(failedRemoval, weekend.id)).toBeUndefined();
+    expect(failureAfterTopCleared(failedRemoval, undefined)).toBeUndefined();
+    expect(failureAfterTopCleared(failedAdd, daycare.id)).toBeUndefined();
+    expect(failureAfterTopCleared(undefined, daycare.id)).toBeUndefined();
   });
 });

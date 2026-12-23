@@ -1,7 +1,15 @@
 import type { Result } from "@kin/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../session/SessionProvider";
-import { failureAfterClosing, openQuestion, problemShown, type ListDecision, type Listed, type ListFailure } from "./core";
+import {
+  failureAfterClosing,
+  failureAfterTopCleared,
+  itemAskedAbout,
+  problemShown,
+  type ListDecision,
+  type Listed,
+  type ListFailure,
+} from "./core";
 
 export type ListQuestionState<Id extends string, Problem extends string> = {
   readonly about: Id | undefined;
@@ -28,13 +36,13 @@ export type ListResource<T extends Listed, Problem extends string, CallError ext
 
 export const useListResource = <
   T extends Listed,
-  Answer,
+  ListAnswer,
   Problem extends string,
   LoadError extends string,
   CallError extends string,
 >(options: {
-  readonly list: () => Promise<Result<Answer, LoadError>>;
-  readonly itemsIn: (listed: Answer) => readonly T[];
+  readonly list: () => Promise<Result<ListAnswer, LoadError>>;
+  readonly itemsIn: (listed: ListAnswer) => readonly T[];
   readonly afterLoadFailed: (error: LoadError) => ListDecision<Problem>;
   readonly afterCallFailed: (error: CallError) => ListDecision<Problem>;
 }): ListResource<T, Problem, CallError> => {
@@ -50,7 +58,7 @@ export const useListResource = <
   const optionsRef = useRef(options);
   const carryOutRef = useRef<(decision: ListDecision<Problem>, about?: T["id"]) => Promise<void>>(async () => {});
 
-  const settleListed = useCallback(async (listed: Result<Answer, LoadError>) => {
+  const settleListed = useCallback(async (listed: Result<ListAnswer, LoadError>) => {
     const { itemsIn, afterLoadFailed } = optionsRef.current;
     if (listed.ok) setItems(itemsIn(listed.value));
     else await carryOutRef.current(afterLoadFailed(listed.error));
@@ -112,9 +120,10 @@ export const useListResource = <
 
   const showProblem = useCallback((problem: Problem) => setFailure({ problem }), []);
 
-  const clearProblem = useCallback(() => setFailure(undefined), []);
+  const about = itemAskedAbout(items, asked);
 
-  const about = openQuestion(items, asked);
+  const clearProblem = useCallback(() => setFailure((current) => failureAfterTopCleared(current, about)), [about]);
+
   const { atTheTop, besideTheQuestion } = problemShown(failure, about);
   const closeAndAsk = (next: T["id"] | undefined) => {
     setFailure((current) => failureAfterClosing(current, about));

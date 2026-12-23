@@ -27,7 +27,7 @@ export type ListFailure<Problem extends string, Id extends string> = {
   readonly about?: Id | undefined;
 };
 
-export const openQuestion = <T extends Listed>(
+export const itemAskedAbout = <T extends Listed>(
   items: readonly T[] | undefined,
   asked: T["id"] | undefined,
 ): T["id"] | undefined => items?.find(({ id }) => id === asked)?.id;
@@ -49,3 +49,8 @@ export const failureAfterClosing = <Problem extends string, Id extends string>(
   failure: ListFailure<Problem, Id> | undefined,
   closed: Id | undefined,
 ): ListFailure<Problem, Id> | undefined => (problemShown(failure, closed).besideTheQuestion ? undefined : failure);
+
+export const failureAfterTopCleared = <Problem extends string, Id extends string>(
+  failure: ListFailure<Problem, Id> | undefined,
+  asked: Id | undefined,
+): ListFailure<Problem, Id> | undefined => (problemShown(failure, asked).atTheTop ? undefined : failure);

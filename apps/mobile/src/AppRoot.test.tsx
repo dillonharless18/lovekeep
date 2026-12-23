@@ -3226,6 +3226,24 @@ describe("ImportantDates", () => {
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom", "Dad"]);
   });
 
+  it("keeps a failed deletion beside its question while another date is edited", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Dad", month: 4, day: 3, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    const question = await askToDelete("Mom");
+    api.setUnreachable(new Set(["removeImportantDate"]));
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    const unreachable = "We couldn't reach Kin. Please try again.";
+    expect(await question.findByRole("alert")).toHaveTextContent(unreachable);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit “Dad”" }));
+    expect(question.getByRole("alert")).toHaveTextContent(unreachable);
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(question.getByRole("alert")).toHaveTextContent(unreachable);
+  });
+
   it("leaves a failed add at the top when a date is kept", async () => {
     const { api, sessionStore } = await deviceWithMomsBirthday();
     await renderApp({ api, sessionStore });
