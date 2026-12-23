@@ -1,9 +1,11 @@
-import type { ReactNode, Ref } from "react";
-import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
+import { Keyboard, Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type NoticeTone } from "./colourRoles";
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
+import { FieldFocusContext, useKeyboardClearance } from "./useKeyboardClearance";
+import { WayBack } from "./WayBack";
 
 export const Screen = ({
   children,
@@ -15,15 +17,29 @@ export const Screen = ({
   readonly ref?: Ref<ScrollViewInstance>;
 }) => {
   const { colours } = useTheme();
+  const scroll = useRef<ScrollViewInstance>(null);
+  useImperativeHandle<ScrollViewInstance | null, ScrollViewInstance | null>(ref, () => scroll.current);
+  const { onFieldFocus, scrollProps } = useKeyboardClearance(scroll);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.ground }}>
+      <WayBack />
       <ScrollView
-        ref={ref}
-        contentContainerStyle={{ padding: spacing.xxl, gap: spacing.lg }}
+        ref={scroll}
+        contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        {...scrollProps}
       >
-        {children}
+        <Pressable
+          accessible={false}
+          focusable={false}
+          android_disableSound
+          onPress={Keyboard.dismiss}
+          style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}
+        >
+          <FieldFocusContext value={onFieldFocus}>{children}</FieldFocusContext>
+        </Pressable>
       </ScrollView>
       {footer && <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxl }}>{footer}</View>}
     </SafeAreaView>

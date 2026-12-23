@@ -1,5 +1,5 @@
 import type { HouseholdView, MemberId } from "@kin/shared";
-import { MEMBER_COLOURS, opacities, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
+import { MEMBER_COLOURS, opacities, spacing, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
 
 export const memberColourOf = (household: HouseholdView, memberId: MemberId): MemberColour | undefined => {
   const position = household.members.findIndex(({ id }) => id === memberId);
@@ -91,4 +91,16 @@ export const CONTRAST_PAIRS: readonly ContrastPair<ThemeToken>[] = [
 export const pressableOpacityOf = (state: { readonly disabled?: boolean; readonly pressed?: boolean }): number => {
   if (state.disabled) return opacities.disabled;
   return state.pressed ? opacities.pressed : 1;
+};
+
+const GAP_ABOVE_KEYBOARD = spacing.lg;
+
+export const scrollThatClearsKeyboard = (at: {
+  readonly fieldBottom: number;
+  readonly keyboard: { readonly screenY: number; readonly height: number };
+  readonly scrolledTo: number;
+}): number | undefined => {
+  if (at.keyboard.height === 0) return undefined;
+  const shortfall = at.fieldBottom + GAP_ABOVE_KEYBOARD - at.keyboard.screenY;
+  return shortfall > 0 ? at.scrolledTo + shortfall : undefined;
 };

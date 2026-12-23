@@ -1,3 +1,11 @@
-import { Pressable, type PressableProps } from "react-native";
+import { Keyboard, Pressable, type PressableProps } from "react-native";
 
-export const Tappable = (props: PressableProps & { readonly onPress: () => void }) => <Pressable {...props} />;
+export const Tappable = (props: PressableProps & { readonly onPress: () => void }) => (
+  <Pressable
+    {...props}
+    onPress={() => {
+      Keyboard.dismiss();
+      props.onPress();
+    }}
+  />
+);

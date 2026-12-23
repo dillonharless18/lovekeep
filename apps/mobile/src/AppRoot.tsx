@@ -1,17 +1,30 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import type { ReactElement } from "react";
 import { DepsProvider, type Deps } from "./deps";
+import { showsBack } from "./navigation/core";
 import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
 import { UnreachableNotice } from "./ui/UnreachableNotice";
+import { WayBackProvider } from "./ui/WayBack";
 
 const redirectFor = {
   "signed-out": "/onboarding",
   "needs-setup": "/setup",
   ready: "/",
 } as const;
+
+const withWayBack = (screen: {
+  readonly route: { readonly name: string };
+  readonly navigation: { readonly canGoBack: () => boolean; readonly goBack: () => void };
+  readonly children: ReactElement;
+}) => {
+  const { navigation } = screen;
+  const goBack = () => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"));
+  return <WayBackProvider goBack={showsBack(screen.route.name) ? goBack : undefined}>{screen.children}</WayBackProvider>;
+};
 
 const Screens = () => {
   const { state, retry } = useSession();
@@ -27,7 +40,7 @@ const Screens = () => {
 
   const redirectTo = redirectFor[state.status];
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false }} screenLayout={withWayBack}>
       <Stack.Protected guard={state.status === "signed-out"} redirectTo={redirectTo}>
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="sign-in" />
