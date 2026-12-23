@@ -1,7 +1,7 @@
-import { todayFor, type ActionItemList } from "@kin/shared";
-import { useCallback } from "react";
+import { todayFor, type ActionItemId, type ActionItemList } from "@kin/shared";
+import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
-import { withAdded, withReplaced } from "../lists/core";
+import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
@@ -9,8 +9,11 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  changeShown,
+  deletionCounts,
   groupedByOwner,
   type ActionItemCallError,
+  type ActionItemChange,
   type ActionItemForm,
   type ActionItemProblem,
   type ListActionItemsError,
@@ -25,8 +28,12 @@ export const useActionItems = () => {
   if (state.status !== "ready") throw new Error(`ActionItems used while ${state.status}`);
   const { sessionToken, household } = state;
 
+  const [openChange, setOpenChange] = useState<ActionItemChange>();
+  const [changeStartedAt, setChangeStartedAt] = useState(() => clock.now());
+  const [lastCallWasTheChange, setLastCallWasTheChange] = useState(false);
+
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
-  const { items, loadFailed, problem, busy, load, run, showProblem } = useListResource<
+  const { items, loadFailed, problem, busy, load, run, showProblem, clearProblem } = useListResource<
     ListedActionItem,
     ActionItemList,
     ActionItemProblem,
@@ -40,6 +47,7 @@ export const useActionItems = () => {
   });
 
   const add = async (form: ActionItemForm): Promise<boolean> => {
+    setLastCallWasTheChange(false);
     const actionItem = actionItemFrom(form);
     if (!actionItem.ok) {
       showProblem(actionItem.error);
@@ -51,23 +59,63 @@ export const useActionItems = () => {
     );
   };
 
-  const setDone = (actionItem: ListedActionItem, done: boolean): Promise<boolean> =>
-    run(
+  const edit = async (id: ActionItemId, form: ActionItemForm): Promise<boolean> => {
+    setLastCallWasTheChange(true);
+    const replacement = actionItemFrom(form);
+    if (!replacement.ok) {
+      showProblem(replacement.error);
+      return false;
+    }
+    const saved = await run(
+      () => api.updateActionItem(sessionToken, id, replacement.value),
+      (edited, current) => withReplaced(current, asOpen(edited)),
+    );
+    if (saved) setOpenChange(undefined);
+    return saved;
+  };
+
+  const remove = async (id: ActionItemId): Promise<boolean> => {
+    if (!deletionCounts(changeStartedAt, clock.now())) return false;
+    setLastCallWasTheChange(true);
+    return run(
+      async () => goneCountsAsRemoved(await api.removeActionItem(sessionToken, id), "action-item-not-found"),
+      (_, current) => withRemoved(current, id),
+    );
+  };
+
+  const setDone = (actionItem: ListedActionItem, done: boolean): Promise<boolean> => {
+    setLastCallWasTheChange(false);
+    return run(
       () =>
         done
           ? api.markActionItemDone(sessionToken, actionItem.id)
           : api.reopenActionItem(sessionToken, actionItem.id),
       (_, current) => withReplaced(current, { ...actionItem, done }),
     );
+  };
+
+  const startChange = (next: ActionItemChange | undefined) => {
+    clearProblem();
+    setOpenChange(next);
+    setChangeStartedAt(clock.now());
+  };
+
+  const change = changeShown(items, openChange);
+  const problemIsBesideChange = change !== undefined && lastCallWasTheChange;
 
   return {
     groups: items && groupedByOwner(items, household),
     today: todayFor(household, clock.now()),
     loadFailed,
-    problem,
+    problem: problemIsBesideChange ? undefined : problem,
+    changeProblem: problemIsBesideChange ? problem : undefined,
+    change,
+    startChange,
     busy,
     load,
     add,
+    edit,
+    remove,
     setDone,
   };
 };

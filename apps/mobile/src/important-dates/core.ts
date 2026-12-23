@@ -147,11 +147,6 @@ export type ImportantDatesDecision = ListDecision<
   "common.unreachable" | "importantDates.tooMany" | "importantDates.gone"
 >;
 
-export const goneCountsAsRemoved = (
-  removed: Result<void, RemoveImportantDateError>,
-): Result<void, RemoveImportantDateError> =>
-  !removed.ok && removed.error === "important-date-not-found" ? ok(undefined) : removed;
-
 export const afterImportantDatesLoadFailed = (
   error: ListImportantDatesError,
 ): ImportantDatesDecision => {

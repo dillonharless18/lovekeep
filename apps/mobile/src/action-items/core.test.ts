@@ -1,10 +1,14 @@
 import { ActionItemId, HouseholdId, MAX_ANALYSIS_ITEM_LENGTH, MemberId, type HouseholdView } from "@kin/shared";
 import {
   actionItemFrom,
+  actionsFor,
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  changeShown,
+  deletionCounts,
   dueShown,
+  formToEdit,
   groupedByOwner,
   type ListedActionItem,
 } from "./core";
@@ -101,6 +105,71 @@ describe("asOpen", () => {
   });
 });
 
+describe("actionsFor", () => {
+  it("offers to edit and delete one added by hand, and only to undo or delete it once it's done", () => {
+    expect(actionsFor(listed(1, {}))).toEqual(["edit", "delete"]);
+    expect(actionsFor(listed(1, { done: true }))).toEqual(["undo", "delete"]);
+  });
+
+  it("offers to edit only what the form can start from", () => {
+    expect(actionsFor(listed(1, { owner: null }))).toEqual(["delete"]);
+  });
+
+  it("never offers to edit or delete a Meeting's", () => {
+    expect(actionsFor(listed(1, { addedByHand: false }))).toEqual([]);
+    expect(actionsFor(listed(1, { addedByHand: false, done: true }))).toEqual(["undo"]);
+  });
+});
+
+describe("formToEdit", () => {
+  it("starts from the text, owner and due date it has", () => {
+    const forSam = { owner: { kind: "member", memberId: sam.id } } as const;
+
+    expect(formToEdit(listed(1, { ...forSam, dueOn: "2026-12-12" }))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "2026-12-12" });
+    expect(formToEdit(listed(1, forSam))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "" });
+  });
+
+  it("has nothing to start from for a Meeting's", () => {
+    expect(formToEdit(listed(1, { addedByHand: false }))).toBeUndefined();
+  });
+});
+
+describe("changeShown", () => {
+  const item = listed(1, {});
+  const editing = { id: item.id, kind: "edit" } as const;
+  const deleting = { id: item.id, kind: "delete" } as const;
+
+  it("shows the change while its ActionItem is listed and still offers it", () => {
+    expect(changeShown([item, listed(2, {})], editing)).toEqual(editing);
+    expect(changeShown([{ ...item, done: true }], deleting)).toEqual(deleting);
+  });
+
+  it("shows none once the ActionItem is gone, is a Meeting's or no longer offers it", () => {
+    expect(changeShown([listed(2, {})], editing)).toBeUndefined();
+    expect(changeShown(undefined, editing)).toBeUndefined();
+    expect(changeShown([{ ...item, addedByHand: false }], editing)).toBeUndefined();
+    expect(changeShown([{ ...item, addedByHand: false }], deleting)).toBeUndefined();
+    expect(changeShown([{ ...item, done: true }], editing)).toBeUndefined();
+  });
+
+  it("shows none when none is open", () => {
+    expect(changeShown([item], undefined)).toBeUndefined();
+  });
+});
+
+describe("deletionCounts", () => {
+  const askedAt = new Date("2026-11-21T15:00:00.000Z");
+
+  it.each([
+    ["at once", "2026-11-21T15:00:00.000Z", false],
+    ["just under a second later", "2026-11-21T15:00:00.999Z", false],
+    ["a second later", "2026-11-21T15:00:01.000Z", true],
+    ["after the phone's clock moved back", "2026-11-21T14:59:00.000Z", false],
+  ])("answers a confirmation %s", (_, now, counts) => {
+    expect(deletionCounts(askedAt, new Date(now))).toBe(counts);
+  });
+});
+
 describe("dueShown", () => {
   it("names the weekday this year, the year in any other, and nothing without a due date", () => {
     expect(dueShown({ dueOn: "2026-12-11" }, "2026-11-21", "en")).toBe("Friday, December 11");
@@ -120,6 +189,7 @@ describe("after a failure", () => {
     ["unreachable", { kind: "stay", problem: "common.unreachable" }],
     ["too-many-action-items-added-by-hand", { kind: "stay", problem: "actionItems.tooMany" }],
     ["action-item-not-found", { kind: "reload", problem: "actionItems.gone" }],
+    ["action-item-from-a-meeting", { kind: "reload", problem: "actionItems.fromAMeeting" }],
     ["member-not-in-household", { kind: "check-session" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],

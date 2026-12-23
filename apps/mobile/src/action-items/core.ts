@@ -4,6 +4,7 @@ import {
   NewActionItem,
   ok,
   type ActionItemErrors,
+  type ActionItemId,
   type ActionItemView,
   type HouseholdView,
   type Language,
@@ -26,6 +27,8 @@ export type ReopenActionItemError = ActionItemErrors["reopen"] | RequestFailure;
 export type ActionItemCallError =
   | ListActionItemsError
   | AddActionItemError
+  | EditActionItemError
+  | RemoveActionItemError
   | MarkActionItemDoneError
   | ReopenActionItemError;
 
@@ -39,6 +42,7 @@ export type ActionItemProblem =
   | ActionItemFormProblem
   | "actionItems.tooMany"
   | "actionItems.gone"
+  | "actionItems.fromAMeeting"
   | "common.unreachable";
 
 export type ActionItemForm = {
@@ -75,6 +79,33 @@ export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<N
 export type ListedActionItem = ListedActionItemView & { readonly done: boolean };
 
 export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
+
+export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem): ActionItemForm | undefined =>
+  addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn: dueOn ?? "" } : undefined;
+
+export type ActionItemAction = "undo" | "edit" | "delete";
+
+export const actionsFor = (actionItem: ListedActionItem): readonly ActionItemAction[] => {
+  const { addedByHand, done } = actionItem;
+  if (!addedByHand) return done ? ["undo"] : [];
+  if (done) return ["undo", "delete"];
+  return formToEdit(actionItem) ? ["edit", "delete"] : ["delete"];
+};
+
+export type ActionItemChange = { readonly id: ActionItemId; readonly kind: Exclude<ActionItemAction, "undo"> };
+
+export const changeShown = (
+  actionItems: readonly ListedActionItem[] | undefined,
+  change: ActionItemChange | undefined,
+): ActionItemChange | undefined => {
+  const actionItem = actionItems?.find(({ id }) => id === change?.id);
+  return change && actionItem && actionsFor(actionItem).includes(change.kind) ? change : undefined;
+};
+
+const DELETION_COUNTS_AFTER_MS = 1000;
+
+export const deletionCounts = (askedAt: Date, now: Date): boolean =>
+  now.getTime() - askedAt.getTime() >= DELETION_COUNTS_AFTER_MS;
 
 export type OwnerGroup = {
   readonly owner: MemberView | undefined;
@@ -113,7 +144,7 @@ export const dueShown = (
   return formatWeekdayDayAndYear(dueOn, language);
 };
 
-export type ActionItemsDecision = ListDecision<"common.unreachable" | "actionItems.tooMany" | "actionItems.gone">;
+export type ActionItemsDecision = ListDecision<Exclude<ActionItemProblem, ActionItemFormProblem>>;
 
 export const afterActionItemsLoadFailed = (error: ListActionItemsError): ActionItemsDecision =>
   error === "unreachable" ? { kind: "load-failed" } : { kind: "check-session" };
@@ -126,6 +157,8 @@ export const afterActionItemCallFailed = (error: ActionItemCallError): ActionIte
       return { kind: "stay", problem: "actionItems.tooMany" };
     case "action-item-not-found":
       return { kind: "reload", problem: "actionItems.gone" };
+    case "action-item-from-a-meeting":
+      return { kind: "reload", problem: "actionItems.fromAMeeting" };
     case "signed-out":
     case "household-not-set-up":
     case "member-not-in-household":

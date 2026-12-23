@@ -7,13 +7,12 @@ import {
 } from "@kin/shared";
 import { useCallback } from "react";
 import { useDeps } from "../deps";
-import { withAdded, withRemoved, withReplaced } from "../lists/core";
+import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,
-  goneCountsAsRemoved,
   importantDateFrom,
   inCalendarOrder,
   type DatedImportantDate,
@@ -91,7 +90,7 @@ export const useImportantDates = (): ImportantDatesState => {
   const remove = useCallback(
     (id: ImportantDateId) =>
       run(
-        async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id)),
+        async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id), "important-date-not-found"),
         (_, current) => withRemoved(current, id),
       ),
     [api, run, sessionToken],
