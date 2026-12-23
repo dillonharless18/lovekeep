@@ -9,6 +9,7 @@ import {
   afterCaptureChecked,
   stageAfterDiscardAsked,
   stageAfterDiscardKept,
+  stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterOpening,
@@ -16,6 +17,7 @@ import {
   stageAfterRecorderStarted,
   stageAfterStopFailed,
   stageAfterUpload,
+  swipeMayLeave,
   type RecorderStage,
 } from "./stages";
 
@@ -303,6 +305,41 @@ describe("stageAfterUpload", () => {
   });
 });
 
+describe("a recording held after an upload that couldn't reach storage", () => {
+  const end = { kind: "unreachable" } as const;
+  const held = { kind: "finished", end, held: recording } as const;
+
+  it.each(["record-again", "go-home"] as const)("asks before it's discarded to %s, and is held again once kept", (afterwards) => {
+    const asked = stageAfterHeldDiscardAsked(held, afterwards);
+
+    expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, afterwards });
+    expect(stageAfterDiscardKept(asked)).toEqual(held);
+  });
+
+  it("has nothing to ask about once nothing is held", () => {
+    const nothingHeld = { kind: "finished", end: { kind: "too-large" } } as const;
+
+    expect(stageAfterHeldDiscardAsked(nothingHeld, "go-home")).toBe(nothingHeld);
+  });
+});
+
+describe("swipeMayLeave", () => {
+  it.each([
+    [{ kind: "opening" }, true],
+    [{ kind: "ready" }, true],
+    [{ kind: "starting" }, true],
+    [{ kind: "recording", capture }, false],
+    [{ kind: "confirming-discard", capture }, false],
+    [{ kind: "stopping", capture }, true],
+    [{ kind: "uploading", recording }, true],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
+    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" }, false],
+    [{ kind: "finished", end: { kind: "too-large" } }, true],
+  ] as const)("on %j is %s, so a swipe never discards a recording unasked", (stage, may) => {
+    expect(swipeMayLeave(stage)).toBe(may);
+  });
+});
+
 describe("leavingTheRecorder", () => {
   it.each([
     [{ kind: "opening" }, { kind: "nothing-held" }],
@@ -314,6 +351,10 @@ describe("leavingTheRecorder", () => {
     [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
+    [
+      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" },
+      { kind: "discard-held", recording },
+    ],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],
   ] as const)("leaving %j means %j", (stage, leaving) => {
     expect(leavingTheRecorder(stage)).toEqual(leaving);

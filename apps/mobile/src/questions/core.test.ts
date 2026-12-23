@@ -1,7 +1,12 @@
 import { answersTo, confirmationCounts } from "./core";
 
 describe("answersTo", () => {
-  it.each([["delete-action-item", "actionItems.keep", "actionItems.deleteConfirm"]] as const)(
+  it.each([
+    ["delete-action-item", "actionItems.keep", "actionItems.deleteConfirm"],
+    ["delete-household", "yourData.cancel", "yourData.confirmDelete"],
+    ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
+    ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
+  ] as const)(
     "offers the safe answer to %s first, and the destructive one second",
     (question, safe, destructive) => {
       expect(answersTo(question)).toEqual([

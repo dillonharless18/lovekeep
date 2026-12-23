@@ -258,6 +258,8 @@ export const translations = {
       discardQuestion: "Discard this recording? It's removed from this phone and never sent to Kin.",
       discardConfirm: "Discard it",
       keepRecording: "Keep recording",
+      leaveQuestion: "Go home and discard this recording? It's removed from this phone and never sent to Kin.",
+      keepHeldRecording: "Keep it",
       leavingDiscards: "Leaving this screen discards the recording.",
     },
     actionItems: {

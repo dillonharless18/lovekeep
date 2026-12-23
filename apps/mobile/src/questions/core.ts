@@ -1,5 +1,8 @@
 const LABELS = {
   "delete-action-item": { safe: "actionItems.keep", destructive: "actionItems.deleteConfirm" },
+  "delete-household": { safe: "yourData.cancel", destructive: "yourData.confirmDelete" },
+  "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
+  "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },
 } as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
 
 export type QuestionAsked = keyof typeof LABELS;

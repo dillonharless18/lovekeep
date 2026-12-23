@@ -1,6 +1,7 @@
 import type { Result } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
@@ -67,26 +68,18 @@ export const YourDataScreen = () => {
         )}
       </Card>
       {confirming && (
-        <Card tone="dangerTint">
-          <Heading level="heading">{t("yourData.confirmTitle")}</Heading>
-          <Text>{t("yourData.confirmBody")}</Text>
-          <Button
-            variant="destructive"
-            label={t("yourData.confirmDelete")}
-            disabled={busy}
-            onPress={() => run("delete", deleteHousehold)}
-          />
-          <Button
-            variant="secondary"
-            label={t("yourData.cancel")}
-            disabled={busy}
-            onPress={() => {
-              setConfirming(false);
-              setFailed(undefined);
-            }}
-          />
-          {problemWith("delete")}
-        </Card>
+        <DestructiveQuestion
+          asks="delete-household"
+          title={t("yourData.confirmTitle")}
+          text={t("yourData.confirmBody")}
+          problem={problemWith("delete")}
+          busy={busy}
+          onKeep={() => {
+            setConfirming(false);
+            setFailed(undefined);
+          }}
+          onConfirm={() => run("delete", deleteHousehold)}
+        />
       )}
 
       <Card>
