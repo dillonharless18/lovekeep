@@ -1,4 +1,3 @@
-import type { MeetingId } from "@kin/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useSession } from "../session/SessionProvider";
@@ -14,7 +13,7 @@ import {
 
 export const useMeetingChecks = (
   meetings: readonly RecordedMeeting[],
-  onChecked: (checked: MeetingId, answer: CheckAnswer) => void,
+  onChecked: (checked: RecordedMeeting, answer: CheckAnswer) => void,
 ) => {
   const { call } = useSession();
   const [checks, setChecks] = useState(NO_CHECKS_YET);
@@ -31,7 +30,7 @@ export const useMeetingChecks = (
       const waiting = setTimeout(async () => {
         const answer = await call((api, token) => api.getMeeting(token, checkNext.id));
         if (!stillWanted) return;
-        onChecked(checkNext.id, answer);
+        onChecked(checkNext, answer);
         setChecks(checksAfter(checks, checkNext, answer));
       }, checkWaitMs(checks));
       return () => {

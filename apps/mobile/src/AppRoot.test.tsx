@@ -3596,6 +3596,23 @@ describe("Home after a Meeting", () => {
     await act(() => router.back());
   };
 
+  const answeringLateAboutTheMeetings = (kin: KinApi) => {
+    let holdsBackTheNext = false;
+    let release = () => {};
+    const api: KinApi = {
+      ...kin,
+      listPastMeetings: async (token, before) => {
+        const answer = await kin.listPastMeetings(token, before);
+        if (holdsBackTheNext) {
+          holdsBackTheNext = false;
+          await new Promise<void>((released) => (release = released));
+        }
+        return answer;
+      },
+    };
+    return { api, holdBackTheNextAnswer: () => (holdsBackTheNext = true), releaseIt: () => release() };
+  };
+
   it("says nothing of a last Meeting before the first is recorded", async () => {
     await renderApp(await householdDevice());
 
@@ -3665,30 +3682,39 @@ describe("Home after a Meeting", () => {
 
   it("keeps the Meeting tried again when an older answer about the Meetings arrives after it", async () => {
     const device = await deviceAfterAFailedMeeting();
-    let holdsBackTheNext = false;
-    let releaseOlderAnswer = () => {};
-    const olderAnswerLate: KinApi = {
-      ...device.api,
-      listPastMeetings: async (token, before) => {
-        const answer = await device.api.listPastMeetings(token, before);
-        if (holdsBackTheNext) {
-          holdsBackTheNext = false;
-          await new Promise<void>((release) => (releaseOlderAnswer = release));
-        }
-        return answer;
-      },
-    };
-    await renderApp({ ...device, api: olderAnswerLate });
+    const { api, holdBackTheNextAnswer, releaseIt } = answeringLateAboutTheMeetings(device.api);
+    await renderApp({ ...device, api });
     await screen.findByRole("button", tryAgain);
-    holdsBackTheNext = true;
+    holdBackTheNextAnswer();
     await leaveHomeAndComeBack();
 
     await fireEvent.press(screen.getByRole("button", tryAgain));
     await screen.findByText("Kin is working on it");
-    await act(async () => releaseOlderAnswer());
+    await act(async () => releaseIt());
 
     expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgain)).not.toBeOnTheScreen();
+  });
+
+  it("keeps the Summary a check found ready when an older answer about the Meetings arrives after it", async () => {
+    jest.useFakeTimers();
+    const device = await householdDevice();
+    const meetingId = await device.holdMeeting(FIRST_EVENING);
+    const { api, holdBackTheNextAnswer, releaseIt } = answeringLateAboutTheMeetings(device.api);
+    await renderApp({ ...device, api });
+    await screen.findByText("Kin is working on it");
+    holdBackTheNextAnswer();
+    await leaveHomeAndComeBack();
+    device.api.summarizeMeeting("alex-apple-token", meetingId, summaryDeciding("Visit Asheville"));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await screen.findByText("Visit Asheville");
+
+    await act(async () => releaseIt());
+
+    expect(screen.getByText("Visit Asheville")).toBeOnTheScreen();
+    expect(screen.queryByText("Kin is working on it")).not.toBeOnTheScreen();
   });
 
   it("says when Kin can't be reached to try again, until the Member leaves Home", async () => {

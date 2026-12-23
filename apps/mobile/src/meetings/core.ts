@@ -206,7 +206,7 @@ export const meetingToCheck = (
 
 export type CheckAnswer = Result<MeetingView, GetMeetingError>;
 
-const changesTheRow = (checked: RecordedMeeting, answer: CheckAnswer) =>
+export const changesTheRow = (checked: RecordedMeeting, answer: CheckAnswer) =>
   answer.ok ? answer.value.status !== checked.status : answer.error === "meeting-not-found";
 
 export const checksAfter = (checks: MeetingChecks, checked: RecordedMeeting, answer: CheckAnswer): MeetingChecks => ({

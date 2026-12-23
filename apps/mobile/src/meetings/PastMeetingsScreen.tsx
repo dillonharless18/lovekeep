@@ -1,4 +1,3 @@
-import type { MeetingId } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
@@ -33,7 +32,7 @@ export const PastMeetingsScreen = () => {
   );
 
   const showChecked = useCallback(
-    (checked: MeetingId, answer: CheckAnswer) => updateShown((shown) => pastMeetingsAfterCheck(shown, checked, answer)),
+    ({ id }: RecordedMeeting, answer: CheckAnswer) => updateShown((shown) => pastMeetingsAfterCheck(shown, id, answer)),
     [updateShown],
   );
   const { startChecksAgain } = useMeetingChecks(loaded.kind === "loaded" ? loaded.meetings : [], showChecked);

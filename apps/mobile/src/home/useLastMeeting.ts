@@ -1,7 +1,7 @@
-import type { MeetingId } from "@kin/shared";
 import { useCallback } from "react";
 import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
 import {
+  changesTheRow,
   pastMeetingsAfterCheck,
   pastMeetingsWithUpdated,
   type CheckAnswer,
@@ -29,9 +29,11 @@ export const useLastMeeting = () => {
     [setShown],
   );
   const showChecked = useCallback(
-    (checked: MeetingId, answer: CheckAnswer) =>
-      updateShown((current) => pastMeetingsAfterCheck(current, checked, answer)),
-    [updateShown],
+    (checked: RecordedMeeting, answer: CheckAnswer) => {
+      updateShown((current) => pastMeetingsAfterCheck(current, checked.id, answer));
+      if (changesTheRow(checked, answer)) load();
+    },
+    [load, updateShown],
   );
 
   const { lastMeeting } = homeSections({ meetings: shown?.meetings, summary });
