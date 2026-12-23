@@ -41,7 +41,7 @@ export const useHomeSections = () => {
     async () => (summarizedId ? call((api, token) => api.getSummary(token, summarizedId)) : undefined),
     [call, summarizedId],
   );
-  const { shown: summary } = useLoadedOnFocus(fetchSummary, homeSummaryAfterLoading);
+  const { shown: summary, load: loadSummary } = useLoadedOnFocus(fetchSummary, homeSummaryAfterLoading);
 
   const updateShown = useCallback(
     (update: (current: PastMeetingsShown) => PastMeetingsShown) => setShown((current) => current && update(current)),
@@ -68,6 +68,7 @@ export const useHomeSections = () => {
 
   const reload = () => {
     load();
+    loadSummary();
     loadActionItems();
   };
 

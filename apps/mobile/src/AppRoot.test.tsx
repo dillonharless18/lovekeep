@@ -3935,6 +3935,20 @@ describe("Home after a Meeting", () => {
     expect(await screen.findByText("No meeting scheduled yet")).toBeOnTheScreen();
   });
 
+  it("brings back the Decisions when the Member tries again after only the Summary and the Topics failed", async () => {
+    const device = await deviceWithActionItems();
+    device.api.setUnreachable(new Set(["listTopics", "getSummary"]));
+    await renderApp(device);
+    const tryAgainForAll = await screen.findByRole("button", { name: "Try again" });
+    expect(await screen.findByRole("button", { name: "Read the summary" })).toBeOnTheScreen();
+    expect(screen.queryByText("Visit Asheville")).not.toBeOnTheScreen();
+
+    device.api.setUnreachable(false);
+    await fireEvent.press(tryAgainForAll);
+
+    expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
+  });
+
   it("shows the five due soonest, and opens the whole list for the rest", async () => {
     const dueOnDay = (day: number) => actionItemNumbered(day, `Due on day ${day}`, `2026-11-0${day}`);
     await renderApp(await deviceWithActionItems(...[6, 5, 4, 3, 2, 1].map(dueOnDay)));
