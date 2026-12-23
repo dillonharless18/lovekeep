@@ -210,7 +210,7 @@ export const meetingToCheck = (
   return waiting.length === 0 ? undefined : waiting[turn % waiting.length];
 };
 
-type CheckAnswer = Result<MeetingView, GetMeetingError>;
+export type CheckAnswer = Result<MeetingView, GetMeetingError>;
 
 const changesTheRow = (checked: RecordedMeeting, answer: CheckAnswer) =>
   answer.ok ? answer.value.status !== checked.status : answer.error === "meeting-not-found";

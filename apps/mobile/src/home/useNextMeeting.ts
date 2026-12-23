@@ -1,26 +1,18 @@
-import type { AgendaView } from "@kin/shared";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import type { AgendaView, Result } from "@kin/shared";
+import { useCallback } from "react";
+import type { LoadAgendaError } from "../agenda/core";
+import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
 import { useSession } from "../session/SessionProvider";
 import { homeAgendaAfterLoading } from "./core";
 
+const agendaToShow = (answer: Result<AgendaView, LoadAgendaError>) => {
+  const load = homeAgendaAfterLoading(answer);
+  return load.kind === "show" ? load.agenda : undefined;
+};
+
 export const useNextMeeting = () => {
   const { call } = useSession();
-  const [agenda, setAgenda] = useState<AgendaView | undefined>();
-  const latestRequest = useRef(0);
-
-  const loadAgenda = useCallback(async () => {
-    const request = ++latestRequest.current;
-    const load = homeAgendaAfterLoading(await call((api, token) => api.getAgenda(token)));
-    if (request !== latestRequest.current) return;
-    if (load.kind === "show") setAgenda(load.agenda);
-  }, [call]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadAgenda();
-    }, [loadAgenda]),
-  );
-
+  const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
+  const { shown: agenda, load: loadAgenda } = useLoadedOnFocus(fetchAgenda, agendaToShow);
   return { agenda, loadAgenda };
 };
