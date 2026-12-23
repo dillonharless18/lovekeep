@@ -1422,7 +1422,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     expect(screen.getByText(/Discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
-    const discarding = fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
+    void fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
     await new Promise((settled) => realSetImmediate(settled));
 
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
