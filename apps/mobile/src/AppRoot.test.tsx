@@ -2539,7 +2539,7 @@ describe("ActionItems", () => {
 
   const openDeleteQuestion = async (text: string) => {
     await fireEvent.press(await screen.findByRole("button", { name: `Delete “${text}”` }));
-    const question = within(await screen.findByTestId("action-item-deletion"));
+    const question = within(await screen.findByTestId("delete-action-item"));
     expect(question.getByText(`Delete “${text}”? You can't get it back.`)).toBeOnTheScreen();
     return question;
   };

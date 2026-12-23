@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
 import { ownerShown } from "../meetings/core";
+import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
@@ -85,16 +86,14 @@ const AddForm = (props: {
   );
 };
 
-type ChangeProps = {
+const EditForm = (props: {
   readonly text: string;
   readonly problem: ActionItemProblem | undefined;
   readonly busy: boolean;
+  readonly initial: ActionItemForm;
+  readonly onSave: (form: ActionItemForm) => void;
   readonly onCancel: () => void;
-};
-
-const EditForm = (
-  props: ChangeProps & { readonly initial: ActionItemForm; readonly onSave: (form: ActionItemForm) => void },
-) => {
+}) => {
   const { t } = useTranslation();
   const [form, setForm] = useState(props.initial);
   return (
@@ -104,23 +103,6 @@ const EditForm = (
       {props.problem && <ProblemNotice problem={props.problem} />}
       <Button label={t("actionItems.save")} disabled={props.busy} onPress={() => props.onSave(form)} />
       <Button variant="secondary" label={t("actionItems.cancel")} disabled={props.busy} onPress={props.onCancel} />
-    </Card>
-  );
-};
-
-const DeleteQuestion = (props: ChangeProps & { readonly onConfirm: () => void }) => {
-  const { t } = useTranslation();
-  return (
-    <Card tone="dangerTint" shape="tile" testID="action-item-deletion">
-      <Text>{t("actionItems.deleteQuestion", { text: props.text })}</Text>
-      {props.problem && <ProblemNotice problem={props.problem} />}
-      <Button variant="secondary" label={t("actionItems.keep")} disabled={props.busy} onPress={props.onCancel} />
-      <Button
-        variant="destructive"
-        label={t("actionItems.deleteConfirm")}
-        disabled={props.busy}
-        onPress={props.onConfirm}
-      />
     </Card>
   );
 };
@@ -214,9 +196,34 @@ export const ActionItemsScreen = () => {
     const { id, text } = actionItem;
     const kind = change?.id === id ? change.kind : undefined;
     const form = kind === "edit" ? formToEdit(actionItem) : undefined;
-    const changeProps = { text, problem: changeProblem, busy, onCancel: () => startChange(undefined) };
-    if (form) return <EditForm key={id} {...changeProps} initial={form} onSave={(edited) => edit(id, edited)} />;
-    if (kind === "delete") return <DeleteQuestion key={id} {...changeProps} onConfirm={() => remove(id)} />;
+    const cancel = () => startChange(undefined);
+    if (form) {
+      return (
+        <EditForm
+          key={id}
+          text={text}
+          problem={changeProblem}
+          busy={busy}
+          initial={form}
+          onSave={(edited) => edit(id, edited)}
+          onCancel={cancel}
+        />
+      );
+    }
+    if (kind === "delete") {
+      return (
+        <DestructiveQuestion
+          key={id}
+          asks="delete-action-item"
+          shape="tile"
+          text={t("actionItems.deleteQuestion", { text })}
+          problem={changeProblem && <ProblemNotice problem={changeProblem} />}
+          busy={busy}
+          onKeep={cancel}
+          onConfirm={() => remove(id)}
+        />
+      );
+    }
     return (
       <ActionItemLine
         key={id}

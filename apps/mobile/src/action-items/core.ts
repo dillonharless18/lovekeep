@@ -112,11 +112,6 @@ export const changeShown = (
   return change && actionItem && actionsFor(actionItem).includes(change.kind) ? change : undefined;
 };
 
-const DELETION_COUNTS_AFTER_MS = 1000;
-
-export const deletionCounts = (askedAt: Date, now: Date): boolean =>
-  now.getTime() - askedAt.getTime() >= DELETION_COUNTS_AFTER_MS;
-
 export type OwnerGroup = {
   readonly owner: MemberView | undefined;
   readonly openCount: number;
