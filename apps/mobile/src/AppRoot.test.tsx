@@ -985,6 +985,17 @@ describe("the Meeting Schedule", () => {
   const placeAt = (y: number, message: Shown) =>
     fireEvent(anchorOf(message), "layout", { nativeEvent: { layout: { y } } });
 
+  const startMovingNovember3To = async (day: Date) => {
+    await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
+    await fireEvent.press(screen.getByRole("button", { name: "New date" }));
+    await pickOnPhone("New date", day);
+  };
+
+  const moveNovember3To = async (day: Date) => {
+    await startMovingNovember3To(day);
+    await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
+  };
+
   const inReadingOrder = (texts: RegExp) => screen.getAllByText(texts).map((text) => text.props.children);
 
   it("says at the top that no invite was sent, and leads through the emails to sending it", async () => {
@@ -1038,10 +1049,7 @@ describe("the Meeting Schedule", () => {
     await whileWatchingScrolls(async (scrollTo) => {
       await renderApp({ api, sessionStore });
       await openSchedule();
-      await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
-      await fireEvent.press(screen.getByRole("button", { name: "New date" }));
-      await pickOnPhone("New date", new Date("2026-11-20T17:00:00.000Z"));
-      await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
+      await moveNovember3To(new Date("2026-11-20T17:00:00.000Z"));
 
       const message = await screen.findByText(NO_INVITE_SENT);
       expect(inReadingOrder(/^(\w+, (November (17|20)|December 1), .*|No calendar invite.*)$/)).toEqual([
@@ -1050,10 +1058,32 @@ describe("the Meeting Schedule", () => {
         NO_INVITE_SENT,
         "Tuesday, December 1, 2026 at 7:00 PM",
       ]);
+      await placeAt(700, screen.getByText("Tuesday, November 17, 2026 at 7:00 PM"));
+      expect(scrollTo).not.toHaveBeenCalled();
       await placeAt(900, message);
       await placeAt(1200, message);
-
       expect(scrollTo.mock.calls).toEqual([[{ y: 900, animated: true }]]);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Skip the meeting on Tuesday, December 1, 2026 at 7:00 PM" }));
+      await screen.findByText("Skipped");
+      await placeAt(1100, screen.getByText(NO_INVITE_SENT));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 1100, animated: true });
+    });
+  });
+
+  it("scrolls to a skip that can't reach Kin", async () => {
+    const { api, sessionStore } = await withSchedule();
+    api.setUnreachable(new Set(["changeOccurrence"]));
+    await whileWatchingScrolls(async (scrollTo) => {
+      await renderApp({ api, sessionStore });
+      await openSchedule();
+      await fireEvent.press(
+        await screen.findByRole("button", { name: "Skip the meeting on Tuesday, November 17, 2026 at 7:00 PM" }),
+      );
+
+      await placeAt(700, await screen.findByText("We couldn't reach Kin. Please try again."));
+
+      expect(scrollTo.mock.calls).toEqual([[{ y: 700, animated: true }]]);
     });
   });
 
@@ -1169,9 +1199,7 @@ describe("the Meeting Schedule", () => {
     await renderApp({ api, sessionStore });
 
     await openSchedule();
-    await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
-    await fireEvent.press(screen.getByRole("button", { name: "New date" }));
-    await pickOnPhone("New date", new Date("2026-11-04T17:00:00.000Z"));
+    await startMovingNovember3To(new Date("2026-11-04T17:00:00.000Z"));
     await fireEvent.press(screen.getByRole("button", { name: "New time" }));
     await pickTimeOnPhone("New time", "18:00");
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
@@ -1180,17 +1208,18 @@ describe("the Meeting Schedule", () => {
     expect(screen.getByText("Moved")).toBeOnTheScreen();
   });
 
-  it("is told when a Meeting can't move into the past", async () => {
+  it("is told when a Meeting can't move into the past, leaving the open form where it is", async () => {
     const { api, sessionStore } = await withSchedule();
-    await renderApp({ api, sessionStore });
+    await whileWatchingScrolls(async (scrollTo) => {
+      await renderApp({ api, sessionStore });
+      await openSchedule();
+      await moveNovember3To(new Date("2026-10-30T16:00:00.000Z"));
 
-    await openSchedule();
-    await fireEvent.press(await screen.findByRole("button", { name: "Move the meeting on Tuesday, November 3, 2026 at 7:00 PM" }));
-    await fireEvent.press(screen.getByRole("button", { name: "New date" }));
-    await pickOnPhone("New date", new Date("2026-10-30T16:00:00.000Z"));
-    await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
+      await placeAt(400, await screen.findByText("Pick a time that hasn't passed yet."));
 
-    expect(await screen.findByText("Pick a time that hasn't passed yet.")).toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: "Move meeting" })).toBeOnTheScreen();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 });
 

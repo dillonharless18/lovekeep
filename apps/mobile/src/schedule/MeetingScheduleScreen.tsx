@@ -353,7 +353,8 @@ export const MeetingScheduleScreen = () => {
         setEditing(false);
         setMoving(undefined);
       }
-      outcomeUnseen.current = true;
+      const formStaysOpen = !after.schedule && (editing || moving === occurrence);
+      outcomeUnseen.current = !formStaysOpen;
       setOutcome(after.message && { message: after.message, occurrence });
     } finally {
       setBusy(false);
