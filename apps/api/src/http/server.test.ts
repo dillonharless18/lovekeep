@@ -2360,6 +2360,7 @@ describe("/action-items", () => {
     const chosen = await server.inject({ method: "PUT", url: `/action-items/${someId}/owner`, payload: { owner: someId } });
 
     expect(chosen.statusCode).toBe(401);
+    expect(chosen.json()).toEqual({ error: "not-signed-in" });
   });
 
   it("answers an edit or delete of another Household's ActionItem as it does one that doesn't exist", async () => {
@@ -2460,6 +2461,7 @@ describe("/action-items", () => {
     ["PUT", "/action-items/not-an-id/owner", { owner: someId }],
     ["PUT", `/action-items/${someId}/owner`, { owner: "Sam" }],
     ["PUT", `/action-items/${someId}/owner`, { owner: null }],
+    ["PUT", `/action-items/${someId}/owner`, { owner: someId, householdId: someId }],
     ["PUT", "/action-items/not-an-id/done", undefined],
     ["DELETE", "/action-items/not-an-id/done", undefined],
   ] as const)("%s %s returns 400 for a malformed request", async (method, url, payload) => {

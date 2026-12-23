@@ -21,7 +21,7 @@ import {
   afterActionItemFound,
   afterActionItemReplaced,
   afterActionItemStored,
-  chooseOwner,
+  chooseActionItemOwner,
   editActionItem,
   heldActionItem,
   removeActionItem,
@@ -142,7 +142,7 @@ export const makeActionItems = (deps: ActionItemsDeps) => {
     ): Promise<Result<void, ActionItemErrors["chooseOwner"]>> => {
       const loaded = await loadFor(identity);
       if (!loaded.ok) return loaded;
-      const chosen = chooseOwner({ ...loaded.value, id, memberId });
+      const chosen = chooseActionItemOwner({ ...loaded.value, id, memberId });
       if (!chosen.ok) return chosen;
       return actionItemsRepository.chooseOwner(loaded.value.household.id, chosen.value);
     },

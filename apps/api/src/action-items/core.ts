@@ -168,7 +168,7 @@ export const removeActionItem = (
   return existing.ok ? ok(existing.value.id) : existing;
 };
 
-export const chooseOwner = (
+export const chooseActionItemOwner = (
   input: HeldActionItems & {
     readonly household: Household;
     readonly id: ActionItemId;

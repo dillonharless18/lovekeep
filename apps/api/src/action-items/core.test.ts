@@ -13,7 +13,7 @@ import {
   addActionItem,
   afterActionItemFound,
   afterActionItemReplaced,
-  chooseOwner,
+  chooseActionItemOwner,
   editActionItem,
   heldActionItem,
   removeActionItem,
@@ -218,7 +218,7 @@ describe("after a write", () => {
   });
 });
 
-describe("chooseOwner", () => {
+describe("chooseActionItemOwner", () => {
   const [cabin] = fromAMeeting;
   if (!cabin) throw new Error("The Meeting has an ActionItem");
   const choosing = {
@@ -229,8 +229,8 @@ describe("chooseOwner", () => {
     memberId: samId,
   };
 
-  it("gives a Meeting's ActionItem to any Member of the Household, and shows it as theirs", () => {
-    const chosen = chooseOwner(choosing);
+  it("gives a Meeting's ActionItem to a Member of the Household, and shows it as theirs", () => {
+    const chosen = chooseActionItemOwner(choosing);
 
     expect(chosen).toEqual({ ok: true, value: { id: cabin.id, memberId: samId } });
     if (!chosen.ok) return;
@@ -243,7 +243,7 @@ describe("chooseOwner", () => {
     ["one added by hand", { id: callTheInsurer.id }, "action-item-added-by-hand"],
     ["someone outside the Household", { memberId: jordanId }, "member-not-in-household"],
   ])("refuses %s", (_, change, error) => {
-    expect(chooseOwner({ ...choosing, ...change })).toEqual({ ok: false, error });
+    expect(chooseActionItemOwner({ ...choosing, ...change })).toEqual({ ok: false, error });
   });
 });
 

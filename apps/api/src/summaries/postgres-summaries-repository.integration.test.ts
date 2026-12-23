@@ -1,4 +1,3 @@
-import { ActionItemId } from "@kin/shared";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,6 +7,7 @@ import { makePostgresHouseholdsRepository } from "../households/postgres-househo
 import { processingLease } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { aMeetingsActionItemId } from "../testing/action-items";
 import { alexAndSam, alexIdentity, jordanAndRiley, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { recordingVersion } from "../testing/recording";
@@ -58,10 +58,9 @@ describeHouseholdDataOwner(
 
 it("names the owner chosen for an ActionItem in a Summary stored before owners could be chosen, leaving what's stored", async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
-  const lookAtCabins = "2a000000-0000-4000-8000-000000000001";
   const stored = {
     decisions: [],
-    actionItems: [{ id: lookAtCabins, text: "Look at cabins", owner: { kind: "speaker", speaker: "Speaker 2" }, dueOn: null }],
+    actionItems: [{ id: aMeetingsActionItemId, text: "Look at cabins", owner: { kind: "speaker", speaker: "Speaker 2" }, dueOn: null }],
     memories: [],
   };
   await sql`insert into meetings (id, household_id, status, started_at)
@@ -81,7 +80,7 @@ it("names the owner chosen for an ActionItem in a Summary stored before owners c
   };
   expect(await ownerShown()).toEqual({ kind: "speaker", speaker: "Speaker 2" });
 
-  await actionItemsRepository.chooseOwner(alexAndSam.id, { id: ActionItemId.parse(lookAtCabins), memberId: samId });
+  await actionItemsRepository.chooseOwner(alexAndSam.id, { id: aMeetingsActionItemId, memberId: samId });
 
   expect(await ownerShown()).toEqual({ kind: "member", memberId: samId });
   const { rows } = await sql<{ items: unknown }>`select items from summaries`.execute(db);
