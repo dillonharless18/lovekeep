@@ -5,6 +5,7 @@ import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../li
 import { useListResource } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
+  actionItemAdded,
   actionItemFrom,
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
@@ -31,6 +32,7 @@ export const useActionItems = () => {
   const [openChange, setOpenChange] = useState<ActionItemChange>();
   const [changeStartedAt, setChangeStartedAt] = useState(() => clock.now());
   const [lastCallWasTheChange, setLastCallWasTheChange] = useState(false);
+  const [justAdded, setJustAdded] = useState<NewActionItem>();
 
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
   const { items, loadFailed, problem, busy, load, run, showProblem, clearProblem } = useListResource<
@@ -46,6 +48,11 @@ export const useActionItems = () => {
     afterCallFailed: afterActionItemCallFailed,
   });
 
+  const beginCall = ({ isTheChange }: { readonly isTheChange: boolean }) => {
+    setLastCallWasTheChange(isTheChange);
+    setJustAdded(undefined);
+  };
+
   const saveWhenValid = async (form: ActionItemForm, save: (actionItem: NewActionItem) => Promise<boolean>) => {
     const actionItem = actionItemFrom(form);
     if (actionItem.ok) return save(actionItem.value);
@@ -54,17 +61,19 @@ export const useActionItems = () => {
   };
 
   const add = (form: ActionItemForm): Promise<boolean> => {
-    setLastCallWasTheChange(false);
-    return saveWhenValid(form, (actionItem) =>
-      run(
+    beginCall({ isTheChange: false });
+    return saveWhenValid(form, async (actionItem) => {
+      const saved = await run(
         () => api.addActionItem(sessionToken, actionItem),
         (added, current) => withAdded(current, asOpen(added)),
-      ),
-    );
+      );
+      if (saved) setJustAdded(actionItem);
+      return saved;
+    });
   };
 
   const edit = async (id: ActionItemId, form: ActionItemForm): Promise<boolean> => {
-    setLastCallWasTheChange(true);
+    beginCall({ isTheChange: true });
     const saved = await saveWhenValid(form, (replacement) =>
       run(
         () => api.updateActionItem(sessionToken, id, replacement),
@@ -77,7 +86,7 @@ export const useActionItems = () => {
 
   const remove = async (id: ActionItemId): Promise<boolean> => {
     if (!deletionCounts(changeStartedAt, clock.now())) return false;
-    setLastCallWasTheChange(true);
+    beginCall({ isTheChange: true });
     return run(
       async () => goneCountsAsRemoved(await api.removeActionItem(sessionToken, id), "action-item-not-found"),
       (_, current) => withRemoved(current, id),
@@ -85,7 +94,7 @@ export const useActionItems = () => {
   };
 
   const setDone = (actionItem: ListedActionItem, done: boolean): Promise<boolean> => {
-    setLastCallWasTheChange(false);
+    beginCall({ isTheChange: false });
     return run(
       () =>
         done
@@ -97,6 +106,7 @@ export const useActionItems = () => {
 
   const startChange = (next: ActionItemChange | undefined) => {
     clearProblem();
+    setJustAdded(undefined);
     setOpenChange(next);
     setChangeStartedAt(clock.now());
   };
@@ -106,6 +116,7 @@ export const useActionItems = () => {
 
   return {
     groups: items && groupedByOwner(items, household),
+    added: actionItemAdded(justAdded, household),
     today: todayFor(household, clock.now()),
     loadFailed,
     problem: problemIsBesideChange ? undefined : problem,
