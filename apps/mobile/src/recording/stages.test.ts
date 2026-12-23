@@ -16,6 +16,7 @@ import {
   stageAfterOpening,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
+  stageAfterStaying,
   stageAfterStopFailed,
   stageAfterUpload,
   swipeMayLeave,
@@ -332,6 +333,21 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   });
 });
 
+describe("Back to home during an upload", () => {
+  const asked = { kind: "confirming-leave-during-upload", recording } as const;
+
+  it("asks first, and staying goes back to the upload", () => {
+    expect(afterBackHomePressed({ kind: "uploading", recording })).toEqual({ kind: "ask", stage: asked });
+    expect(stageAfterStaying(asked)).toEqual({ kind: "uploading", recording });
+  });
+
+  it("leaves how the upload ended as it is when staying comes after it", () => {
+    const failed = { kind: "finished", end: { kind: "unreachable" }, held: recording } as const;
+
+    expect(stageAfterStaying(failed)).toBe(failed);
+  });
+});
+
 describe("swipeMayLeave", () => {
   it.each([
     [{ kind: "opening" }, true],
@@ -339,12 +355,13 @@ describe("swipeMayLeave", () => {
     [{ kind: "starting" }, true],
     [{ kind: "recording", capture }, false],
     [{ kind: "confirming-discard", capture }, false],
-    [{ kind: "stopping", capture }, true],
-    [{ kind: "uploading", recording }, true],
+    [{ kind: "stopping", capture }, false],
+    [{ kind: "uploading", recording }, false],
+    [{ kind: "confirming-leave-during-upload", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
     [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" }, false],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
-  ] as const)("on %j is %s, off while recording and while a recording is held", (stage, may) => {
+  ] as const)("on %j is %s, so a swipe never discards a recording unasked", (stage, may) => {
     expect(swipeMayLeave(stage)).toBe(may);
   });
 });
@@ -359,6 +376,7 @@ describe("leavingTheRecorder", () => {
     [{ kind: "confirming-discard", capture }, { kind: "stop-and-discard" }],
     [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
     [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
+    [{ kind: "confirming-leave-during-upload", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
     [
       { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" },
@@ -381,6 +399,7 @@ describe("followsOutsideLinks", () => {
     [{ kind: "confirming-discard", capture }, false],
     [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
+    [{ kind: "confirming-leave-during-upload", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
   ] as const)("on %j is %s", (stage, follows) => {
     expect(followsOutsideLinks(stage)).toBe(follows);

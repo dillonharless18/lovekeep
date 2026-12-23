@@ -44,6 +44,7 @@ import {
   stageAfterPaused,
   stageAfterResumed,
   stageAfterRecorderStarted,
+  stageAfterStaying,
   stageAfterStopFailed,
   stageAfterUpload,
   swipeMayLeave,
@@ -367,6 +368,8 @@ type RecorderActions = {
   readonly onDiscardKept: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
   readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
+  readonly onStay: () => void;
+  readonly onLeaveDuringUploadConfirmed: () => void;
 };
 
 const RecorderStageView = ({
@@ -422,6 +425,19 @@ const RecorderStageView = ({
       return (
         <Layout>
           <Text>{t("record.uploading")}</Text>
+          <BackHome onPress={actions.onBackHome} />
+        </Layout>
+      );
+    case "confirming-leave-during-upload":
+      return (
+        <Layout>
+          <Text>{t("record.uploading")}</Text>
+          <DestructiveQuestion
+            asks="leave-during-upload"
+            text={t("record.leaveUploadQuestion")}
+            onKeep={actions.onStay}
+            onConfirm={actions.onLeaveDuringUploadConfirmed}
+          />
         </Layout>
       );
     case "finished":
@@ -515,7 +531,7 @@ export const RecordScreen = () => {
       return;
     }
     const next = stageAfterUpload(outcome, recording);
-    if (next) setStage(next);
+    if (next) moveTo(next);
   };
 
   const start = async () => {
@@ -576,8 +592,8 @@ export const RecordScreen = () => {
   };
 
   const backHome = () => {
-    const next = afterBackHomePressed(stage);
-    if (next.kind === "ask") return setStage(next.stage);
+    const next = afterBackHomePressed(stageNow.current);
+    if (next.kind === "ask") return moveTo(next.stage);
     goHome();
   };
 
@@ -604,6 +620,8 @@ export const RecordScreen = () => {
           onDiscardKept: () => setStage(stageAfterDiscardKept),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,
+          onStay: () => setStage(stageAfterStaying),
+          onLeaveDuringUploadConfirmed: goHome,
         }}
       />
     </>

@@ -263,6 +263,10 @@ export const translations = {
       keepRecording: "Keep recording",
       leaveQuestion: "Go home and discard this recording? It's removed from this phone and never sent to Kin.",
       keepHeldRecording: "Keep it",
+      leaveUploadQuestion:
+        "Go home while this uploads? The upload carries on. If it can't get through, the recording is removed from this phone.",
+      leaveUploadConfirm: "Go home",
+      stayHere: "Stay here",
       leavingDiscards: "Leaving this screen discards the recording.",
     },
     actionItems: {

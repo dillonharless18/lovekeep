@@ -33,6 +33,7 @@ export type RecorderStage =
   | { readonly kind: "confirming-discard"; readonly capture: Capture }
   | { readonly kind: "stopping"; readonly capture: Capture }
   | { readonly kind: "uploading"; readonly recording: Recording }
+  | { readonly kind: "confirming-leave-during-upload"; readonly recording: Recording }
   | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording }
   | {
       readonly kind: "confirming-held-discard";
@@ -44,6 +45,7 @@ export type RecorderStage =
 export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
 export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-discard" }>;
+type LeaveDuringUploadStage = Extract<RecorderStage, { kind: "confirming-leave-during-upload" }>;
 
 export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
@@ -139,9 +141,12 @@ export const stageAfterHeldDiscardAsked = (stage: RecorderStage, afterwards: Aft
 
 export type AfterBackHomePressed =
   | { readonly kind: "go-home" }
-  | { readonly kind: "ask"; readonly stage: HeldDiscardStage };
+  | { readonly kind: "ask"; readonly stage: HeldDiscardStage | LeaveDuringUploadStage };
 
 export const afterBackHomePressed = (stage: RecorderStage): AfterBackHomePressed => {
+  if (stage.kind === "uploading") {
+    return { kind: "ask", stage: { kind: "confirming-leave-during-upload", recording: stage.recording } };
+  }
   const asked = stageAfterHeldDiscardAsked(stage, "go-home");
   return asked.kind === "confirming-held-discard" ? { kind: "ask", stage: asked } : { kind: "go-home" };
 };
@@ -156,6 +161,9 @@ export const stageAfterDiscardKept = (stage: RecorderStage): RecorderStage => {
       return stage;
   }
 };
+
+export const stageAfterStaying = (stage: RecorderStage): RecorderStage =>
+  stage.kind === "confirming-leave-during-upload" ? { kind: "uploading", recording: stage.recording } : stage;
 
 export type LeavingTheRecorder =
   | { readonly kind: "cancel-start" }
@@ -173,6 +181,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
       return { kind: "stop-and-discard" };
     case "stopping":
     case "uploading":
+    case "confirming-leave-during-upload":
       return { kind: "discard-when-upload-ends" };
     case "finished":
     case "confirming-held-discard":
@@ -186,7 +195,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
 
 export const swipeMayLeave = (stage: RecorderStage): boolean => {
   const leaving = leavingTheRecorder(stage);
-  return leaving.kind !== "stop-and-discard" && leaving.kind !== "discard-held";
+  return leaving.kind === "nothing-held" || leaving.kind === "cancel-start";
 };
 
 export const followsOutsideLinks = (stage: RecorderStage) => leavingTheRecorder(stage).kind === "nothing-held";

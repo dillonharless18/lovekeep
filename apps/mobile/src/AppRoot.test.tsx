@@ -1915,6 +1915,76 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
+  const uploadUnderWay = async (storage: "reachable" | "unreachable") => {
+    const { app, api, audioRecorder, recordingUploader } = await recordingWithStorageUnreachable();
+    recordingUploader.setReachable(storage === "reachable");
+    const release = recordingUploader.holdPuts();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+    await screen.findByText("Uploading your recording…");
+    const uploadEnds = () =>
+      act(async () => {
+        release();
+        await new Promise((settled) => realSetImmediate(settled));
+      });
+    const askToLeave = async () => {
+      await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
+      return within(screen.getByTestId("leave-during-upload"));
+    };
+    return { app, api, audioRecorder, uploadEnds, askToLeave };
+  };
+
+  const leaveDuringTheUpload = async (storage: "reachable" | "unreachable") => {
+    const upload = await uploadUnderWay(storage);
+    const question = await upload.askToLeave();
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Go home" }));
+    expect(upload.app.getPathname()).toBe("/");
+    expect(upload.audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    await upload.uploadEnds();
+    return upload;
+  };
+
+  it("offers staying before going home during an upload, ignores a double tap, and uploads once you stay", async () => {
+    const { app, uploadEnds, askToLeave } = await uploadUnderWay("reachable");
+
+    const question = await askToLeave();
+    expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed/)).toBeOnTheScreen();
+    expectAnswersInOrder(question, ["Stay here", "Go home"], "dark");
+    await fireEvent.press(question.getByRole("button", { name: "Go home" }));
+    expect(app.getPathname()).toBe("/record");
+
+    await fireEvent.press(question.getByRole("button", { name: "Stay here" }));
+    expect(screen.getByText("Uploading your recording…")).toBeOnTheScreen();
+    expect(screen.queryByTestId("leave-during-upload")).toBeNull();
+    await uploadEnds();
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  });
+
+  it("uploads the Meeting after you go home during the upload", async () => {
+    const { api, audioRecorder } = await leaveDuringTheUpload("reachable");
+
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("leaves nothing on the phone when an upload you went home from can't get through", async () => {
+    const { api, audioRecorder } = await leaveDuringTheUpload("unreachable");
+
+    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("keeps the recording, and offers the upload again, when the upload fails while asked", async () => {
+    const { audioRecorder, uploadEnds, askToLeave } = await uploadUnderWay("unreachable");
+    await askToLeave();
+
+    await uploadEnds();
+
+    expect(await screen.findByRole("button", { name: "Try the upload again" })).toBeOnTheScreen();
+    expect(screen.queryByTestId("leave-during-upload")).toBeNull();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
   it("removes what a failed stop left on the phone, and offers recording again", async () => {
     const { api, sessionStore } = await recordingSetUp();
     const audioRecorder = makeFakeAudioRecorder({ failToStop: true });
