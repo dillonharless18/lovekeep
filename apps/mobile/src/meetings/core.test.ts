@@ -1,7 +1,7 @@
 import { HouseholdId, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
 import {
   dueDay,
-  pastMeetingsWithRetried,
+  pastMeetingsWithUpdated,
   retryOutcome,
   isLeftToTheSession,
   meetingDay,
@@ -264,13 +264,13 @@ describe("retryOutcome", () => {
   });
 });
 
-describe("pastMeetingsWithRetried", () => {
+describe("pastMeetingsWithUpdated", () => {
   it("replaces the retried Meeting where it was listed, leaving the others", () => {
     const failed: RecordedMeeting = { ...meeting, status: "failed", failureReason: "analysis-failed" };
     const other: RecordedMeeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e") };
     const shown = { kind: "loaded", meetings: [other, failed], nextBefore: null, earlierUnreachable: false } as const;
     const retried: RecordedMeeting = { ...failed, status: "uploaded", failureReason: null };
 
-    expect(pastMeetingsWithRetried(shown, retried)).toEqual({ ...shown, meetings: [other, retried] });
+    expect(pastMeetingsWithUpdated(shown, retried)).toEqual({ ...shown, meetings: [other, retried] });
   });
 });

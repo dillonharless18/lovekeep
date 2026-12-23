@@ -14,7 +14,7 @@ import {
   summaryOf,
   pastMeetingsAfterLoading,
   pastMeetingsWithEarlier,
-  pastMeetingsWithRetried,
+  pastMeetingsWithUpdated,
   retryOutcome,
   type PastMeetingsShown,
   type RecordedMeeting,
@@ -116,7 +116,7 @@ export const PastMeetingsScreen = () => {
               key={meeting.id}
               meeting={meeting}
               onRetried={(retried) =>
-                setLoaded((current) => (current.kind === "loaded" ? pastMeetingsWithRetried(current, retried) : current))
+                setLoaded((current) => (current.kind === "loaded" ? pastMeetingsWithUpdated(current, retried) : current))
               }
               onMovedOn={load}
             />

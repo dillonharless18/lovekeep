@@ -19,6 +19,7 @@ import {
   type SummaryLookupError,
   type TimeZone,
 } from "@kin/shared";
+import { withReplaced } from "../lists/core";
 import { isUploadedOrLater } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
@@ -158,7 +159,7 @@ export const retryOutcome = (result: Result<MeetingView, RetryProcessingError>):
   }
 };
 
-export const pastMeetingsWithRetried = (shown: PastMeetingsShown, retried: RecordedMeeting): PastMeetingsShown => ({
+export const pastMeetingsWithUpdated = (shown: PastMeetingsShown, updated: RecordedMeeting): PastMeetingsShown => ({
   ...shown,
-  meetings: shown.meetings.map((meeting) => (meeting.id === retried.id ? retried : meeting)),
+  meetings: withReplaced(shown.meetings, updated),
 });
