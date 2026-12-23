@@ -11,6 +11,7 @@ import { Card } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { dueDay, meetingDay, ownerShown, transcriptOf } from "./core";
 import { MeetingReading } from "./MeetingReading";
+import { SummaryLines } from "./SummaryLines";
 
 const Detail = ({ children }: { readonly children: string }) => (
   <Text variant="small" tone="muted">
@@ -38,13 +39,6 @@ const ActionItemLine = ({ item }: { readonly item: ActionItemView }) => {
   );
 };
 
-const Lines = (props: { readonly items: readonly { readonly id: string; readonly text: string }[]; readonly none: string }) =>
-  props.items.length === 0 ? (
-    <Text tone="muted">{props.none}</Text>
-  ) : (
-    props.items.map(({ id, text }) => <Text key={id}>{text}</Text>)
-  );
-
 const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
   const { t } = useTranslation();
   const { timeZone, language } = useHousehold();
@@ -53,7 +47,7 @@ const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
       <Text tone="muted">{meetingDay(summary, timeZone, language)}</Text>
       <Card>
         <Heading level="heading">{t("summary.decisions")}</Heading>
-        <Lines items={summary.decisions} none={t("summary.noDecisions")} />
+        <SummaryLines items={summary.decisions} none={t("summary.noDecisions")} />
       </Card>
       <Card>
         <Heading level="heading">{t("summary.actionItems")}</Heading>
@@ -64,7 +58,7 @@ const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
       </Card>
       <Card tone="highlight">
         <Heading level="heading">{t("summary.memories")}</Heading>
-        <Lines items={summary.memories} none={t("summary.noMemories")} />
+        <SummaryLines items={summary.memories} none={t("summary.noMemories")} />
       </Card>
       <Button variant="secondary" label={t("summary.readTranscript")} onPress={() => router.push(transcriptOf(summary.meetingId))} />
     </>

@@ -75,6 +75,7 @@ export const translations = {
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       record: "Record the meeting",
+      fromLastMeeting: "From your last meeting",
       readSummary: "Read the summary",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day, so this one can't start. Try again tomorrow.",
       toTalkAbout: "To talk about",
@@ -93,14 +94,11 @@ export const translations = {
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
       recorded: {
-        uploaded: { label: "Kin is working on it", notice: "Your meeting is uploaded." },
-        processing: { label: "Kin is writing the summary", notice: "Kin is writing your meeting's summary." },
-        summarized: { label: "Summary ready", notice: "Your meeting's summary is ready." },
-        failed: {
-          label: "Kin couldn't write the summary",
-          notice: "Kin couldn't write your meeting's summary. You'll find the meeting in Past meetings.",
-        },
-      } satisfies Record<RecordedStatus, { readonly label: string; readonly notice: string }>,
+        uploaded: "Kin is working on it",
+        processing: "Kin is writing the summary",
+        summarized: "Summary ready",
+        failed: "Kin couldn't write the summary",
+      } satisfies Record<RecordedStatus, string>,
       failures: {
         "audio-missing": "The recording didn't reach Kin, so there's nothing to try again.",
         "audio-empty": "The recording was empty, so there's nothing to try again.",

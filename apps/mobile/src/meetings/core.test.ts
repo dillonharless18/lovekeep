@@ -121,16 +121,6 @@ describe("isLeftToTheSession", () => {
 const recordedStatuses = MeetingStatus.options.filter(isUploadedOrLater);
 
 describe("recordedMeetingShown", () => {
-  it.each(recordedStatuses)("words the %s Meeting from the catalog", (status) => {
-    expect(recordedMeetingShown({ ...meeting, status }).key).toBe(`meetings.recorded.${status}`);
-  });
-
-  it("flags only a failed Meeting, which home shows as an error", () => {
-    expect(recordedStatuses.filter((status) => recordedMeetingShown({ ...meeting, status }).flagged)).toEqual([
-      "failed",
-    ]);
-  });
-
   it("opens the Summary of a summarized Meeting only", () => {
     expect(recordedMeetingShown(meeting).summaryId).toBe(meeting.id);
     expect(recordedMeetingShown({ ...meeting, status: "processing" }).summaryId).toBeUndefined();
@@ -221,7 +211,6 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     "gives the reason it failed as %s and offers to try again, since Kin kept its recording",
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
-        reasonKey: `meetings.failures.${reason}`,
         statusLineKey: `meetings.failures.${reason}`,
         offersRetry: true,
       });
@@ -232,7 +221,6 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     "gives the reason it failed as %s, offering no retry Kin would refuse",
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
-        reasonKey: `meetings.failures.${reason}`,
         statusLineKey: `meetings.failures.${reason}`,
         offersRetry: false,
       });
@@ -241,8 +229,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
 
   it("says only that it failed, and offers to try again, when Kin gave no reason", () => {
     expect(recordedMeetingShown(failedAs(null))).toMatchObject({
-      reasonKey: undefined,
-      statusLineKey: "meetings.recorded.failed.label",
+      statusLineKey: "meetings.recorded.failed",
       offersRetry: true,
     });
   });
@@ -251,8 +238,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     "gives its status, no reason and no retry for a Meeting %s",
     (status) => {
       expect(recordedMeetingShown({ ...meeting, status })).toMatchObject({
-        reasonKey: undefined,
-        statusLineKey: `meetings.recorded.${status}.label`,
+        statusLineKey: `meetings.recorded.${status}`,
         offersRetry: false,
       });
     },
@@ -332,6 +318,13 @@ describe("pastMeetingRowShown", () => {
       expect(pastMeetingRowShown(failed, { kind: "refused", key })).toMatchObject(itsOwnReason);
     },
   );
+
+  it("says why a try was refused only while the Meeting is failed", () => {
+    const refused = { kind: "refused", key: "common.unreachable" } as const;
+
+    expect(pastMeetingRowShown(failed, refused).refusalKey).toBe("common.unreachable");
+    expect(pastMeetingRowShown({ ...failed, status: "processing" }, refused).refusalKey).toBeUndefined();
+  });
 
   it("keeps why the Meeting failed when no try was refused", () => {
     expect(pastMeetingRowShown(failed, undefined)).toMatchObject(itsOwnReason);

@@ -13,7 +13,7 @@ import { memberColourOf } from "../ui/core";
 import { Icon } from "../ui/Icon";
 import { Fill, Row, Tile, TileGrid, TileRow } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
-import { Heading, Text } from "../ui/Text";
+import { Heading } from "../ui/Text";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
@@ -25,32 +25,17 @@ import {
   type MeetingStartShown,
   type NextMeetingCard,
 } from "./core";
+import { LastMeeting } from "./LastMeeting";
+import { useLastMeeting } from "./useLastMeeting";
 import { useNextMeeting } from "./useNextMeeting";
-import { recordedMeetingShown, summaryOf, type RecordedMeeting } from "../meetings/core";
 
 const open = (href: Href) => router.push(href);
 const consentFor = (meetingId: MeetingId): Href => ({ pathname: "/consent", params: { meeting: meetingId } });
 const recorderFor = (meetingId: MeetingId): Href => ({ pathname: "/record", params: { meeting: meetingId } });
 
-const RecordedMeetingNotice = ({ meeting }: { readonly meeting: RecordedMeeting }) => {
-  const { t } = useTranslation();
-  const { key, flagged, summaryId, reasonKey } = recordedMeetingShown(meeting);
-  return (
-    <>
-      <Notice tone={flagged ? "error" : undefined} message={t(`${key}.notice`)} />
-      {reasonKey && <Text tone="muted">{t(reasonKey)}</Text>}
-      {summaryId && (
-        <Button variant="secondary" label={t("home.readSummary")} onPress={() => open(summaryOf(summaryId))} />
-      )}
-    </>
-  );
-};
-
 const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
   const { t } = useTranslation();
   switch (notice.kind) {
-    case "recorded":
-      return <RecordedMeetingNotice meeting={notice.meeting} />;
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
     case "unreachable":
@@ -118,6 +103,7 @@ export const HomeScreen = () => {
   const household = useHousehold();
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
+  const { lastMeeting, loadMeetings, showRetried } = useLastMeeting();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
   const meetings = { agendaMeeting: agenda?.meeting, start };
@@ -165,6 +151,7 @@ export const HomeScreen = () => {
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
+      {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={loadMeetings} />}
       <TileGrid>
         <TileRow>
           <Tile label={t("home.agenda")} icon={<Icon name="agenda" />} onPress={() => open("/agenda")} />

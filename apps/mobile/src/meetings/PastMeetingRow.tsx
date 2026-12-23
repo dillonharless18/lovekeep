@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -26,9 +26,17 @@ export const PastMeetingRow = (props: {
   const { timeZone, language } = useHousehold();
   const [retrying, setRetrying] = useState(false);
   const [refused, setRefused] = useState<RetryRefused>();
-  const { statusLineKey, summaryId, offersRetry } = pastMeetingRowShown(meeting, refused);
+  const { statusLineKey, summaryId, offersRetry, refusalKey } = pastMeetingRowShown(meeting, refused);
   const startedAt = meetingStart(meeting, timeZone, language);
   const row = { title: startedAt, ...(statusLineKey && { status: { text: t(statusLineKey) } }) };
+
+  const clearRefusal = useCallback(() => setRefused(undefined), []);
+  useFocusEffect(
+    useCallback(() => {
+      clearRefusal();
+      return clearRefusal;
+    }, [clearRefusal]),
+  );
 
   const followRetryOutcome = (outcome: RetryOutcome) => {
     switch (outcome.kind) {
@@ -59,7 +67,7 @@ export const PastMeetingRow = (props: {
       {offersRetry && (
         <Button variant="secondary" label={t("common.retry")} context={startedAt} disabled={retrying} onPress={tryAgain} />
       )}
-      {refused && <Notice tone="error" message={t(refused.key)} />}
+      {refusalKey && <Notice tone="error" message={t(refusalKey)} />}
     </>
   );
 };

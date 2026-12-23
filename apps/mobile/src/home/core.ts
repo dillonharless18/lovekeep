@@ -4,6 +4,7 @@ import {
   localDateOf,
   type AgendaMeeting,
   type AgendaView,
+  type DecisionView,
   type HouseholdView,
   type ImportantDateKind,
   type Language,
@@ -11,11 +12,22 @@ import {
   type MeetingId,
   type MeetingView,
   type MemberId,
+  type PastMeetings,
   type Result,
+  type SummaryView,
   type TimeZone,
 } from "@kin/shared";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
-import { isRecorded, isSummarized, type RecordedMeeting } from "../meetings/core";
+import {
+  isRecorded,
+  isSummarized,
+  pastMeetingsAfterLoading,
+  readingAfterLoading,
+  type ListPastMeetingsError,
+  type MeetingReadError,
+  type PastMeetingsShown,
+  type RecordedMeeting,
+} from "../meetings/core";
 import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
@@ -23,18 +35,16 @@ import { memberColourOf } from "../ui/core";
 
 export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
-export type MeetingStartNotice =
-  | { readonly kind: "recorded"; readonly meeting: RecordedMeeting }
-  | { readonly kind: "too-many-meetings-today" }
-  | { readonly kind: "unreachable" };
+export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | { readonly kind: "unreachable" };
 
 export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
+  | { readonly kind: "recorded"; readonly meetingId: MeetingId }
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isRecorded(meeting)) return { kind: "recorded", meeting };
+  if (isRecorded(meeting)) return { kind: "recorded", meetingId: meeting.id };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
@@ -51,12 +61,12 @@ const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWa
     const consentedInAgenda = inAgenda?.meetingId === start.meetingId && inAgenda.consented;
     return { meetingId: start.meetingId, consented: start.kind === "started" || consentedInAgenda };
   }
-  const recordedSince = start?.kind === "recorded" && start.meeting.id === inAgenda?.meetingId;
+  const recordedSince = start?.kind === "recorded" && start.meetingId === inAgenda?.meetingId;
   return recordedSince ? undefined : inAgenda;
 };
 
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>
-  start?.kind === "needs-consent" || start?.kind === "started" ? undefined : start;
+  start?.kind === "too-many-meetings-today" || start?.kind === "unreachable" ? start : undefined;
 
 export type LeadingAction =
   | { readonly kind: "start-meeting"; readonly notice?: MeetingStartNotice | undefined }
@@ -69,12 +79,7 @@ export const leadingAction = (home: HomeMeetings): LeadingAction => {
   return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
 };
 
-export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => {
-  const underWay = meetingUnderWay(home);
-  if (underWay) return underWay.meetingId;
-  const { start } = home;
-  return start?.kind === "recorded" && !isSummarized(start.meeting.status) ? start.meeting.id : undefined;
-};
+export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => meetingUnderWay(home)?.meetingId;
 
 export const afterMeetingLoaded = (result: Result<MeetingView, GetMeetingError>): MeetingStartShown | undefined =>
   result.ok ? meetingShown(result.value) : undefined;
@@ -162,4 +167,59 @@ export type HomeAgendaLoad = { readonly kind: "show"; readonly agenda: AgendaVie
 export const homeAgendaAfterLoading = (result: Result<AgendaView, LoadAgendaError>): HomeAgendaLoad => {
   const screen = screenAfterLoading(result);
   return screen?.kind === "loaded" ? { kind: "show", agenda: screen.agenda } : { kind: "keep-shown" };
+};
+
+export const homeMeetingsAfterLoading = (
+  result: Result<PastMeetings, ListPastMeetingsError>,
+): PastMeetingsShown | undefined => {
+  const screen = pastMeetingsAfterLoading(result);
+  return screen?.kind === "loaded" ? screen : undefined;
+};
+
+export const homeSummaryAfterLoading = (
+  result: Result<SummaryView, MeetingReadError> | undefined,
+): SummaryView | undefined => {
+  const reading = result && readingAfterLoading(result);
+  return reading?.kind === "loaded" ? reading.value : undefined;
+};
+
+export const newestSummarized = (newestFirst: readonly RecordedMeeting[] | undefined): RecordedMeeting | undefined =>
+  newestFirst?.find(({ status }) => isSummarized(status));
+
+const MAX_DECISIONS_ON_HOME = 3;
+
+export type SummarizedMeetingShown = {
+  readonly meetingId: MeetingId;
+  readonly startedAt: string;
+  readonly decisions: readonly DecisionView[] | undefined;
+};
+
+export type LastMeetingShown = {
+  readonly withoutSummary: RecordedMeeting | undefined;
+  readonly summarized: SummarizedMeetingShown | undefined;
+};
+
+export type HomeSections = { readonly lastMeeting: LastMeetingShown | undefined };
+
+type LoadedForHome = {
+  readonly meetings: readonly RecordedMeeting[] | undefined;
+  readonly summary: SummaryView | undefined;
+};
+
+const summarizedMeetingShown = ({ id, startedAt }: RecordedMeeting, summary: SummaryView | undefined) => ({
+  meetingId: id,
+  startedAt,
+  decisions: summary?.meetingId === id ? summary.decisions.slice(0, MAX_DECISIONS_ON_HOME) : undefined,
+});
+
+export const homeSections = ({ meetings, summary }: LoadedForHome): HomeSections => {
+  const newest = meetings?.[0];
+  if (!newest) return { lastMeeting: undefined };
+  const summarized = newestSummarized(meetings);
+  return {
+    lastMeeting: {
+      withoutSummary: isSummarized(newest.status) ? undefined : newest,
+      summarized: summarized && summarizedMeetingShown(summarized, summary),
+    },
+  };
 };
