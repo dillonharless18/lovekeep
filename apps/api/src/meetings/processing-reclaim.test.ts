@@ -60,13 +60,13 @@ describe("reclaimStalledProcessing", () => {
   });
 });
 
-const readTheLogAsTheReclaimsOnlyReport = () => {
+const spyOnTheLogTheReclaimReportsTo = () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 };
 
 describe("makeProcessingReclaimFunction", () => {
-  beforeEach(readTheLogAsTheReclaimsOnlyReport);
+  beforeEach(spyOnTheLogTheReclaimReportsTo);
   afterEach(() => {
     vi.restoreAllMocks();
   });

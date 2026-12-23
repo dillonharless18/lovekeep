@@ -43,7 +43,7 @@ const PastMeetingRow = (props: {
     ...(reasonKey ? { detail: t(reasonKey) } : {}),
   };
 
-  const follow = (outcome: RetryOutcome) => {
+  const followRetryOutcome = (outcome: RetryOutcome) => {
     switch (outcome.kind) {
       case "retried":
         return props.onRetried(outcome.meeting);
@@ -62,7 +62,7 @@ const PastMeetingRow = (props: {
     setRefusal(undefined);
     try {
       const outcome = retryOutcome(await call((api, token) => api.retryProcessing(token, meeting.id)));
-      if (outcome) follow(outcome);
+      if (outcome) followRetryOutcome(outcome);
     } finally {
       setRetrying(false);
     }

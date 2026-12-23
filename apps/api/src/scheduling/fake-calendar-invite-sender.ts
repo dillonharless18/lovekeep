@@ -37,7 +37,7 @@ export const makeFakeCalendarInviteSender = () => {
       if (trouble) throw trouble.breaks;
       for (const { address } of invite.to) {
         const key = address.toLowerCase();
-        calendars.set(key, calendarAfter(calendars.get(key) ?? new Map(), invite));
+        calendars.set(key, calendarAfter(calendars.get(key) ?? new Map<string, CalendarEntry>(), invite));
       }
       return ok(undefined);
     },

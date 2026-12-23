@@ -37,6 +37,7 @@ import {
   type InviteDelivery,
   type MeetingRecurrence,
   type MeetingScheduleSaved,
+  type MeetingErrors,
   type MeetingView,
   type ProcessingFailureReason,
   type MemberView,
@@ -55,9 +56,9 @@ type IdentityToken = string;
 
 const A_DAY_MS = 24 * 60 * 60_000;
 
-const processingUnfinished = (meeting: MeetingView) => meeting.status === "uploaded" || meeting.status === "processing";
+const stillProcessing = (meeting: MeetingView) => meeting.status === "uploaded" || meeting.status === "processing";
 
-type RetryRefusal = "meeting-not-failed" | "too-many-attempts" | "audio-gone";
+type RetryRefusal = Extract<MeetingErrors["retryProcessing"], "meeting-not-failed" | "too-many-attempts" | "audio-gone">;
 
 const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | undefined => {
   if (meeting.status !== "failed") return "meeting-not-failed";
@@ -558,7 +559,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity } = found.value;
       const meeting = meetingOf(identity, meetingId);
       if (!meeting) return err("meeting-not-found");
-      if (processingUnfinished(meeting)) return ok(meeting);
+      if (stillProcessing(meeting)) return ok(meeting);
       const refusal = retryRefusalOf(meeting, processingAttemptsByMeeting.get(meetingId) ?? 0);
       if (refusal) return err(refusal);
       const retried: MeetingView = { ...meeting, status: "uploaded", failureReason: null };

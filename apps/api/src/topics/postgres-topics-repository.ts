@@ -1,6 +1,7 @@
 import { err, MemberId, ok, TopicId } from "@kin/shared";
 import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
+import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { Topic, TopicViewer, TopicWrite, TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
@@ -42,13 +43,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
 
   add: (householdId, { topic, inboxHoldsAtMost }) =>
     db.transaction().execute(async (trx) => {
-      // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
-      await trx
-        .selectFrom("households")
-        .select("id")
-        .where("id", "=", householdId)
-        .forNoKeyUpdate()
-        .execute();
+      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
       const { count } = await trx
         .selectFrom("topics")
         .select((eb) => eb.fn.countAll<string>().as("count"))

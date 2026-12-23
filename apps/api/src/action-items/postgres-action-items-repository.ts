@@ -1,6 +1,7 @@
 import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
+import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
@@ -12,10 +13,7 @@ const toHandAddedActionItem = (row: Selectable<Database["action_items"]>): HandA
   addedAt: row.added_at,
 });
 
-const serialiseAddsWithoutBlockingForeignKeyChecks = (trx: Transaction<Database>, householdId: HouseholdId) =>
-  trx.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
-
-const holdSoARacingRemoveWaits = (trx: Transaction<Database>, householdId: HouseholdId, id: ActionItemId) =>
+const holdAgainstARacingRemove = (trx: Transaction<Database>, householdId: HouseholdId, id: ActionItemId) =>
   trx
     .selectFrom("action_items")
     .select("id")
@@ -103,7 +101,7 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
   markDone: (householdId, { id, doneAt }, kind) =>
     db.transaction().execute(async (trx) => {
       if (kind === "added-by-hand") {
-        const held = await holdSoARacingRemoveWaits(trx, householdId, id);
+        const held = await holdAgainstARacingRemove(trx, householdId, id);
         if (!held) return "missed";
       }
       await trx

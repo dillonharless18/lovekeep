@@ -29,7 +29,7 @@ export const makePreMeetingReminders = (deps: PreMeetingRemindersDeps) => {
     return ok(undefined);
   };
 
-  const remindHouseholdBeforeNextMeeting = async (householdId: HouseholdId) => {
+  const findAndRemindBeforeNextMeeting = async (householdId: HouseholdId) => {
     const household = await householdsRepository.findById(householdId);
     if (!household) {
       console.log(`Pre-meeting reminder not scheduled: household ${householdId} not found or not set up`);
@@ -49,7 +49,7 @@ export const makePreMeetingReminders = (deps: PreMeetingRemindersDeps) => {
       const toRemind = withoutPreMeetingReminder(await meetingSchedulesRepository.recurrences(), holdingOne);
       for (const { householdId } of toRemind) {
         try {
-          await remindHouseholdBeforeNextMeeting(householdId);
+          await findAndRemindBeforeNextMeeting(householdId);
         } catch (error) {
           console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${errorNameOf(error)}`);
         }
