@@ -30,7 +30,13 @@ export const PastMeetingRow = (props: {
   const startedAt = meetingStart(meeting, timeZone, language);
   const row = { title: startedAt, ...(statusLineKey && { status: { text: t(statusLineKey) } }) };
 
-  useFocusEffect(useCallback(() => setRefused(undefined), []));
+  const clearRefusal = useCallback(() => setRefused(undefined), []);
+  useFocusEffect(
+    useCallback(() => {
+      clearRefusal();
+      return clearRefusal;
+    }, [clearRefusal]),
+  );
 
   const followRetryOutcome = (outcome: RetryOutcome) => {
     switch (outcome.kind) {

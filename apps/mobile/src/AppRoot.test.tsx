@@ -3725,7 +3725,9 @@ describe("Home after a Meeting", () => {
 
     await fireEvent.press(screen.getByRole("button", tryAgain));
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
-    await leaveHomeAndComeBack();
+    await act(() => router.push("/agenda"));
+    expect(screen.queryByText("We couldn't reach Kin. Please try again.", { includeHiddenElements: true })).toBeNull();
+    await act(() => router.back());
 
     expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", tryAgain)).toBeOnTheScreen();
