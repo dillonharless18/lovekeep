@@ -118,9 +118,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
 
   const inboxOf = (identity: IdentityToken) => {
-    const you = households.get(identity)?.members.find((member) => member.you);
-    if (!you) return err("household-not-set-up");
-    return ok({ identity, you: you.id, topics: topicsByIdentityToken.get(identity) ?? [] });
+    const household = households.get(identity);
+    const you = household?.members.find((member) => member.you);
+    if (!household || !you) return err("household-not-set-up");
+    return ok({ identity, household, you: you.id, topics: topicsByIdentityToken.get(identity) ?? [] });
   };
 
   const inboxFor = (sessionToken: SessionToken) => {
@@ -374,9 +375,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!parsed.success) return err("unreachable");
       const inbox = inboxOf(signedIn.value);
       if (!inbox.ok) return inbox;
-      const { identity, you, topics } = inbox.value;
+      const { identity, household, you, topics } = inbox.value;
+      const author = parsed.data.author ?? you;
+      if (!isMemberOf(household, author)) return err("member-not-in-household");
+      if (parsed.data.private && author !== you) return err("not-topic-author");
       if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
-      const topic: TopicView = { id: TopicId.parse(nextUuid()), ...parsed.data, author: you };
+      const topic: TopicView = { id: TopicId.parse(nextUuid()), ...parsed.data, author };
       topicsByIdentityToken.set(identity, [...topics, topic]);
       return ok(topic);
     },
@@ -388,9 +392,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!parsed.success) return err("unreachable");
       const inbox = inboxOf(signedIn.value);
       if (!inbox.ok) return inbox;
-      const { identity, topics } = inbox.value;
+      const { identity, you, topics } = inbox.value;
       const topic = topics.find((each) => each.id === id);
       if (!topic) return err("topic-not-found");
+      if ((parsed.data.private ?? topic.private) !== topic.private && topic.author !== you) return err("not-topic-author");
       const edited = { ...topic, ...parsed.data };
       topicsByIdentityToken.set(identity, topics.map((each) => (each.id === id ? edited : each)));
       return ok(edited);

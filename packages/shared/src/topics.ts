@@ -13,6 +13,7 @@ export const MAX_OPEN_TOPICS = 100;
 export const NewTopic = z.object({
   text: TopicText,
   private: z.boolean(),
+  author: MemberId.optional(),
 });
 export type NewTopic = z.infer<typeof NewTopic>;
 
@@ -55,7 +56,11 @@ export type ExportedTopic = z.infer<typeof ExportedTopic>;
 
 export type TopicErrors = {
   readonly list: "household-not-set-up";
-  readonly add: "household-not-set-up" | "topic-inbox-full";
+  readonly add:
+    | "household-not-set-up"
+    | "member-not-in-household"
+    | "not-topic-author"
+    | "topic-inbox-full";
   readonly edit: "household-not-set-up" | "topic-not-found" | "not-topic-author";
   readonly remove: "household-not-set-up" | "topic-not-found";
   readonly reorder: "household-not-set-up" | "order-out-of-date";

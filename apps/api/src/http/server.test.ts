@@ -976,6 +976,61 @@ describe("/topics", () => {
     expect(await inboxOf(server, headers)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
+  it("adds a Topic from the partner, who hasn't signed in", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [, sam] = await setUp(server, headers);
+
+    const added = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: "Daycare costs", private: false, author: sam?.id },
+    });
+
+    expect(added.statusCode).toBe(201);
+    expect(added.json()).toEqual({ id: expect.any(String), text: "Daycare costs", private: false, author: sam?.id });
+  });
+
+  it("returns 403 for a private Topic from the partner, adding nothing", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [, sam] = await setUp(server, headers);
+
+    const refused = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: "Daycare costs", private: true, author: sam?.id },
+    });
+
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toEqual({ error: "not-topic-author" });
+    expect(await inboxOf(server, headers)).toEqual([]);
+  });
+
+  it("returns the same 422 for a Topic from another Household's Member as from no one's, adding nothing", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    const [jordanMember, riley] = await setUp(server, jordan, jordanAndRiley);
+    const noOnesId = "4e000000-0000-4000-8000-000000000001";
+
+    for (const author of [jordanMember?.id, riley?.id, noOnesId]) {
+      const refused = await server.inject({
+        method: "POST",
+        url: "/topics",
+        headers: alex,
+        payload: { text: "Daycare costs", private: false, author },
+      });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toEqual({ error: "member-not-in-household" });
+    }
+    expect(await inboxOf(server, alex)).toEqual([]);
+    expect(await inboxOf(server, jordan)).toEqual([]);
+  });
+
   it("accepts emoji built with the zero-width joiner", async () => {
     const { server, signIn } = makeTestServer();
     const headers = await signIn("alex-apple-token");
@@ -1163,6 +1218,7 @@ describe("/topics", () => {
   it.each([
     ["POST", "/topics", { text: "   ", private: false }],
     ["POST", "/topics", { text: "Daycare costs" }],
+    ["POST", "/topics", { text: "Daycare costs", private: false, author: "Sam" }],
     ["POST", "/topics", { text: "Daycare \u202Estsoc", private: false }],
     ["POST", "/topics", { text: "Daycare\u2028costs", private: false }],
     ["POST", "/topics", { text: "\u200B\u200B", private: false }],

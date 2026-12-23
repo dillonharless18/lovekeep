@@ -123,6 +123,8 @@ describe("afterTopicCallFailed", () => {
     ["topic-inbox-full", { kind: "stay", problem: "topics.inboxFull" }],
     ["topic-not-found", { kind: "reload" }],
     ["order-out-of-date", { kind: "reload" }],
+    ["not-topic-author", { kind: "reload" }],
+    ["member-not-in-household", { kind: "check-session" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],
   ] as const)("after %s", (error, decision) => {

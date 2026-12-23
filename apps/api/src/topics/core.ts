@@ -1,3 +1,4 @@
+import { isMemberOf, type Household } from "../households/core";
 import type { Meeting } from "../meetings/core";
 import {
   err,
@@ -84,12 +85,16 @@ export type TopicAddition = {
 // Counting hidden Topics lets a second linked Member near the cap infer how many are hidden from them.
 export const addTopic = (input: {
   readonly topics: readonly Topic[];
-  readonly author: MemberId;
+  readonly household: Household;
+  readonly viewer: TopicViewer;
   readonly id: TopicId;
   readonly now: Date;
   readonly topic: NewTopic;
-}): Result<TopicAddition, "topic-inbox-full"> => {
-  const { topics, author, id, now, topic } = input;
+}): Result<TopicAddition, Exclude<TopicErrors["add"], "household-not-set-up">> => {
+  const { topics, household, viewer, id, now, topic } = input;
+  const author = topic.author ?? viewer.member;
+  if (!isMemberOf(household, author)) return err("member-not-in-household");
+  if (topic.private && author !== viewer.member) return err("not-topic-author");
   if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
