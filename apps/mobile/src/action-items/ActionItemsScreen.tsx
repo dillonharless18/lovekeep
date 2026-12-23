@@ -29,6 +29,7 @@ import { useActionItems } from "./useActionItems";
 const Fields = (props: {
   readonly form: ActionItemForm;
   readonly today: LocalDate;
+  readonly timesAdded?: number;
   readonly set: (changes: Partial<ActionItemForm>) => void;
 }) => {
   const { t } = useTranslation();
@@ -45,6 +46,7 @@ const Fields = (props: {
       <Text variant="label">{t("actionItems.owner")}</Text>
       <MemberChoice chosen={form.owner} onChoose={(owner) => set({ owner })} />
       <OptionalDateField
+        key={props.timesAdded}
         label={t("actionItems.dueOn")}
         date={form.dueOn}
         today={props.today}
@@ -66,7 +68,7 @@ const AddForm = (props: {
   const { you } = youAndPartner(useHousehold());
   const [form, setForm] = useState<ActionItemForm>({ text: "", owner: you.id, dueOn: null });
   const [timesAdded, setTimesAdded] = useState(0);
-  const set = (changes: Partial<ActionItemForm>) => setForm({ ...form, ...changes });
+  const set = (changes: Partial<ActionItemForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const add = async () => {
     if (!(await props.onAdd(form))) return;
@@ -76,7 +78,7 @@ const AddForm = (props: {
 
   return (
     <Card>
-      <Fields key={timesAdded} form={form} today={props.today} set={set} />
+      <Fields form={form} today={props.today} timesAdded={timesAdded} set={set} />
       {props.added && <Notice message={t("actionItems.added", props.added)} />}
       <Button label={t("actionItems.add")} disabled={props.disabled} onPress={add} />
     </Card>
@@ -97,7 +99,7 @@ const EditForm = (props: {
   return (
     <Card tone="highlight" shape="tile" testID="action-item-editor">
       <Heading level="heading">{t("actionItems.editTitle", { text: props.text })}</Heading>
-      <Fields form={form} today={props.today} set={(changes) => setForm({ ...form, ...changes })} />
+      <Fields form={form} today={props.today} set={(changes) => setForm((current) => ({ ...current, ...changes }))} />
       {props.problem && <ProblemNotice problem={props.problem} />}
       <Button label={t("actionItems.save")} disabled={props.busy} onPress={() => props.onSave(form)} />
       <Button variant="secondary" label={t("actionItems.cancel")} disabled={props.busy} onPress={props.onCancel} />

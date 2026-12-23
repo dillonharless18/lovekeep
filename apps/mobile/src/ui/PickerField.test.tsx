@@ -127,17 +127,24 @@ describe("a date that may be left out", () => {
     expect(clear()).not.toBeOnTheScreen();
   });
 
-  it("opens on today, which only Done takes", async () => {
+  it("takes today as soon as it opens, and keeps it on Done", async () => {
     await render(<DueDate initial={null} />);
 
     await fireEvent.press(dueField());
-    expect(dueField()).toHaveAccessibilityValue({ text: "No date" });
-    await fireEvent.press(dueField());
-    expect(dueField()).toHaveAccessibilityValue({ text: "No date" });
+    expect(dueField()).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+    expect(dueField()).toBeExpanded();
 
-    await fireEvent.press(dueField());
     await fireEvent.press(screen.getByRole("button", { name: "Done By when" }));
     expect(dueField()).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+    expect(dueField()).toBeCollapsed();
+  });
+
+  it("keeps the date it has when it opens", async () => {
+    await render(<DueDate initial="2026-12-11" />);
+
+    await fireEvent.press(dueField());
+
+    expect(dueField()).toHaveAccessibilityValue({ text: "Friday, December 11, 2026" });
   });
 
   it("keeps the picker open while a first date is picked", async () => {

@@ -3176,6 +3176,43 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Book the cabin"]);
   });
 
+  it("offers the Household's today as the due date, in its time zone", async () => {
+    const device = await deviceWithActionItems();
+    await openList(device);
+    await screen.findAllByText("Nothing to do right now.");
+
+    await fireEvent.press(screen.getByRole("button", { name: BY_WHEN }));
+
+    expect(screen.getByTestId(`${BY_WHEN} picker`)).toHaveProp("timeZoneName", "America/New_York");
+    expect(screen.getByRole("button", { name: BY_WHEN })).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+  });
+
+  it("keeps the same text field after an add, so one tapped again while Kin was saving keeps its keyboard", async () => {
+    await openList(await deviceWithActionItems());
+    await screen.findAllByText("Nothing to do right now.");
+    const textField = screen.getByLabelText("Something to do");
+
+    await addFor("Sam", "Book the cabin");
+    await screen.findByRole("checkbox", { name: "Book the cabin" });
+
+    expect(screen.getByLabelText("Something to do")).toBe(textField);
+  });
+
+  it("doesn't bring back the text just added when a date is picked in a dialog opened before the add finished", async () => {
+    await openList(await deviceWithActionItems());
+    await screen.findAllByText("Nothing to do right now.");
+    await fireEvent.changeText(screen.getByLabelText("Something to do"), "Book the cabin");
+    await fireEvent.press(screen.getByRole("button", { name: BY_WHEN }));
+    const openedBeforeTheAdd = screen.getByTestId(`${BY_WHEN} picker`).props;
+    await fireEvent.press(screen.getByRole("button", { name: "Add to the list" }));
+    await screen.findByRole("checkbox", { name: "Book the cabin" });
+
+    await act(() => openedBeforeTheAdd.onChange({ nativeEvent: { timestamp: DECEMBER_11.getTime() } }));
+
+    expect(screen.getByLabelText("Something to do")).toHaveDisplayValue("");
+    expect(screen.getByRole("button", { name: BY_WHEN })).toHaveAccessibilityValue({ text: "Friday, December 11, 2026" });
+  });
+
   it("says in the form what was added and to whose list, each time", async () => {
     await openList(await deviceWithActionItems("Call the insurer"));
     await screen.findByText("Call the insurer");
@@ -3441,7 +3478,8 @@ describe("ActionItems", () => {
     await fireEvent.press(again.getByRole("button", { name: `Clear ${BY_WHEN}` }));
     await fireEvent.press(again.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(screen.queryByText("by Friday, December 11")).not.toBeOnTheScreen());
+    expect(await screen.findByRole("checkbox", { name: "Call the insurer" })).toBeOnTheScreen();
+    expect(screen.queryByText("by Friday, December 11")).not.toBeOnTheScreen();
     const listed = await device.api.listActionItems(device.sessionToken);
     expect(listed.ok && listed.value.actionItems.map(({ dueOn }) => dueOn)).toEqual([null]);
   });
