@@ -7,7 +7,6 @@ import { ListQuestion } from "../lists/ListQuestion";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { Choice, Choices } from "../ui/Choice";
 import { memberColourOf } from "../ui/core";
 import { Fill, Row } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
@@ -23,11 +22,11 @@ import {
   type ListedActionItem,
   type OwnerGroup,
 } from "./core";
+import { OwnerChoice } from "./OwnerChoice";
 import { useActionItems } from "./useActionItems";
 
 const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (changes: Partial<ActionItemForm>) => void }) => {
   const { t } = useTranslation();
-  const { you, partner } = youAndPartner(useHousehold());
   return (
     <>
       <TextField
@@ -37,11 +36,7 @@ const Fields = ({ form, set }: { readonly form: ActionItemForm; readonly set: (c
         maxLength={MAX_ANALYSIS_ITEM_LENGTH}
       />
       <Text variant="label">{t("actionItems.owner")}</Text>
-      <Choices>
-        {[you, partner].map(({ id, name }) => (
-          <Choice key={id} label={name} selected={form.owner === id} onPress={() => set({ owner: id })} />
-        ))}
-      </Choices>
+      <OwnerChoice owner={form.owner} onChoose={(owner) => set({ owner })} />
       <TextField
         label={t("actionItems.dueOn")}
         value={form.dueOn}

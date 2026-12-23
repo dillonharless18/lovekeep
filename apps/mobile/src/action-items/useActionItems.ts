@@ -10,9 +10,9 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  atTheTopUnlessChangeShown,
   changeShown,
   groupedByOwner,
-  problemPlaced,
   type ActionItemCallError,
   type ActionItemChange,
   type ActionItemForm,
@@ -106,22 +106,25 @@ export const useActionItems = () => {
     );
   };
 
-  const startChange = ({ id, kind }: ActionItemChange) => {
+  const clearNotices = () => {
     clearProblem();
     setJustAdded(undefined);
+  };
+
+  const startChange = ({ id, kind }: ActionItemChange) => {
+    clearNotices();
     setChangeKind(kind);
     question.ask(id);
   };
 
   const keep = () => {
-    clearProblem();
-    setJustAdded(undefined);
+    clearNotices();
     question.keep();
   };
 
   const openChange = question.about && changeKind ? { id: question.about, kind: changeKind } : undefined;
   const change = changeShown(items, openChange);
-  const { atTheTop, besideTheQuestion } = problemPlaced(change, { atTheTop: problem, besideTheQuestion: question.problem });
+  const { atTheTop, besideTheQuestion } = atTheTopUnlessChangeShown(change, { atTheTop: problem, besideTheQuestion: question.problem });
 
   return {
     items,

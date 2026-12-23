@@ -6,11 +6,11 @@ import {
   afterActionItemCallFailed,
   afterActionItemsLoadFailed,
   asOpen,
+  atTheTopUnlessChangeShown,
   changeShown,
   dueShown,
   formToEdit,
   groupedByOwner,
-  problemPlaced,
   type ListedActionItem,
 } from "./core";
 
@@ -158,19 +158,19 @@ describe("changeShown", () => {
   });
 });
 
-describe("problemPlaced", () => {
+describe("atTheTopUnlessChangeShown", () => {
   const editing = { id: listed(1, {}).id, kind: "edit" } as const;
   const beside = { atTheTop: undefined, besideTheQuestion: "actionItems.fromAMeeting" } as const;
   const top = { atTheTop: "actionItems.fromAMeeting", besideTheQuestion: undefined } as const;
 
-  it("keeps a failure beside its change while that shows", () => {
-    expect(problemPlaced(editing, beside)).toEqual(beside);
-    expect(problemPlaced(editing, top)).toEqual(top);
+  it("keeps a failure where it is, beside its change or at the top, while a change shows", () => {
+    expect(atTheTopUnlessChangeShown(editing, beside)).toEqual(beside);
+    expect(atTheTopUnlessChangeShown(editing, top)).toEqual(top);
   });
 
-  it("moves it to the top once its change no longer shows", () => {
-    expect(problemPlaced(undefined, beside)).toEqual(top);
-    expect(problemPlaced(undefined, top)).toEqual(top);
+  it("shows a failure at the top once no change shows, wherever it was", () => {
+    expect(atTheTopUnlessChangeShown(undefined, beside)).toEqual(top);
+    expect(atTheTopUnlessChangeShown(undefined, top)).toEqual(top);
   });
 });
 

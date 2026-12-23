@@ -114,7 +114,7 @@ export const changeShown = (
 
 type ProblemPlaces = Pick<ProblemShown<ActionItemProblem>, "atTheTop" | "besideTheQuestion">;
 
-export const problemPlaced = (
+export const atTheTopUnlessChangeShown = (
   shown: ActionItemChange | undefined,
   { atTheTop, besideTheQuestion }: ProblemPlaces,
 ): ProblemPlaces =>
