@@ -2,7 +2,7 @@ import { TimeZone } from "@kin/shared";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { initI18n } from "../i18n";
-import { pickOnPhone } from "../test-support/phone-picker";
+import { pickOnPhone, pickTimeOnPhone } from "../test-support/phone-picker";
 import { DateField, TimeField } from "./PickerField";
 import { ThemeProvider } from "./ThemeProvider";
 import { MIN_TOUCH_TARGET, themes, type ThemeScheme } from "./tokens";
@@ -35,7 +35,7 @@ const timeField = () => screen.getByRole("button", { name: "Time" });
 const dateField = () => screen.getByRole("button", { name: "New date" });
 
 describe("a field answered with the phone's picker", () => {
-  it("reads out its label and its value, in the Member's language", async () => {
+  it("reads out its label and its value, in the Household's language", async () => {
     await renderIn("light");
 
     expect(timeField()).toHaveAccessibilityValue({ text: "7:00 PM" });
@@ -57,11 +57,33 @@ describe("a field answered with the phone's picker", () => {
     expect(screen.queryByTestId("Time picker")).not.toBeOnTheScreen();
   });
 
+  it("opens a time picker on the field's time, in the zone it is read back in", async () => {
+    await renderIn("light");
+
+    await fireEvent.press(timeField());
+
+    const picker = screen.getByTestId("Time picker");
+    expect(picker).toHaveProp("mode", "time");
+    expect(picker).toHaveProp("timeZoneName", "UTC");
+    expect(picker).toHaveProp("date", Date.parse("2026-01-01T19:00:00.000Z"));
+  });
+
+  it("opens a date picker on the field's day, in the Household's zone", async () => {
+    await renderIn("light");
+
+    await fireEvent.press(dateField());
+
+    const picker = screen.getByTestId("New date picker");
+    expect(picker).toHaveProp("mode", "date");
+    expect(picker).toHaveProp("timeZoneName", "America/Chicago");
+    expect(picker).toHaveProp("date", Date.parse("2026-12-24T18:00:00.000Z"));
+  });
+
   it("shows the time picked at once, before Done", async () => {
     await renderIn("light");
 
     await fireEvent.press(timeField());
-    await pickOnPhone("Time", new Date("2026-01-01T19:30:00.000Z"));
+    await pickTimeOnPhone("Time", "19:30");
 
     expect(timeField()).toHaveAccessibilityValue({ text: "7:30 PM" });
   });

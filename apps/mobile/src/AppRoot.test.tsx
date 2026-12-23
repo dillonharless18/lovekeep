@@ -52,7 +52,7 @@ import { uploadUnderWay } from "./recording/upload-under-way";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { ancestorsOf } from "./test-support/ancestors";
-import { pickOnPhone } from "./test-support/phone-picker";
+import { pickOnPhone, pickTimeOnPhone } from "./test-support/phone-picker";
 import { backgroundsAround } from "./ui/backgrounds-around";
 import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -927,7 +927,7 @@ describe("the Meeting Schedule", () => {
     await fireEvent.press(await screen.findByRole("radio", { name: "Every 2 weeks" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Tuesday" }));
     await fireEvent.press(screen.getByRole("button", { name: "Time" }));
-    await pickOnPhone("Time", new Date("2026-01-01T19:30:00.000Z"));
+    await pickTimeOnPhone("Time", "19:30");
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
     expect(await screen.findByText("Every 2 weeks on Tuesday at 7:30 PM")).toBeOnTheScreen();
@@ -1049,7 +1049,7 @@ describe("the Meeting Schedule", () => {
     await fireEvent.press(screen.getByRole("button", { name: "New date" }));
     await pickOnPhone("New date", new Date("2026-11-04T17:00:00.000Z"));
     await fireEvent.press(screen.getByRole("button", { name: "New time" }));
-    await pickOnPhone("New time", new Date("2026-01-01T18:00:00.000Z"));
+    await pickTimeOnPhone("New time", "18:00");
     await fireEvent.press(screen.getByRole("button", { name: "Move meeting" }));
 
     expect(await screen.findByText("Wednesday, November 4, 2026 at 6:00 PM")).toBeOnTheScreen();

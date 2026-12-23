@@ -16,6 +16,9 @@ export const dateTimePicker = {
 };
 
 export const standIn = {
+  reset: () => {
+    dialog = undefined;
+  },
   shown: () => dialog && { mode: dialog.mode, value: dialog.value, timeZoneName: dialog.timeZoneName },
   pressOk: (picked: Date) => {
     const { onValueChange } = openDialog();
