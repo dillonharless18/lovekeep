@@ -6,7 +6,7 @@ export type ListDecision<Problem extends string> =
   | { readonly kind: "reload"; readonly problem?: Problem }
   | { readonly kind: "check-session" };
 
-type Listed = { readonly id: string };
+export type Listed = { readonly id: string };
 
 export const withAdded = <T extends Listed>(items: readonly T[], added: T): readonly T[] => [
   ...items,
@@ -21,3 +21,36 @@ export const withRemoved = <T extends Listed>(items: readonly T[], id: T["id"]):
 
 export const goneCountsAsRemoved = <E extends string>(removed: Result<void, E>, gone: NoInfer<E>): Result<void, E> =>
   !removed.ok && removed.error === gone ? ok(undefined) : removed;
+
+export type ListFailure<Problem extends string, Id extends string> = {
+  readonly problem: Problem;
+  readonly about?: Id | undefined;
+};
+
+export const itemAskedAbout = <T extends Listed>(
+  items: readonly T[] | undefined,
+  asked: T["id"] | undefined,
+): T["id"] | undefined => items?.find(({ id }) => id === asked)?.id;
+
+export type ProblemShown<Problem extends string> = {
+  readonly atTheTop: Problem | undefined;
+  readonly besideTheQuestion: Problem | undefined;
+};
+
+export const problemShown = <Problem extends string, Id extends string>(
+  failure: ListFailure<Problem, Id> | undefined,
+  asked: Id | undefined,
+): ProblemShown<Problem> =>
+  failure?.about !== undefined && failure.about === asked
+    ? { atTheTop: undefined, besideTheQuestion: failure.problem }
+    : { atTheTop: failure?.problem, besideTheQuestion: undefined };
+
+export const failureAfterClosing = <Problem extends string, Id extends string>(
+  failure: ListFailure<Problem, Id> | undefined,
+  closed: Id | undefined,
+): ListFailure<Problem, Id> | undefined => (problemShown(failure, closed).besideTheQuestion ? undefined : failure);
+
+export const failureAfterTopCleared = <Problem extends string, Id extends string>(
+  failure: ListFailure<Problem, Id> | undefined,
+  asked: Id | undefined,
+): ListFailure<Problem, Id> | undefined => (problemShown(failure, asked).atTheTop ? undefined : failure);

@@ -2430,14 +2430,114 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare" }]);
   });
 
-  it("removes a Topic", async () => {
+  const askToRemove = async (text: string) => {
+    await fireEvent.press(await screen.findByRole("button", { name: `Remove “${text}”` }));
+    return within(await screen.findByTestId("remove-topic"));
+  };
+
+  it("removes a Topic only once that's confirmed", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
     await renderApp({ api, sessionStore });
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Remove “Plan a weekend away”" }));
+    const question = await askToRemove("Plan a weekend away");
+    expect(question.getByText("Remove “Plan a weekend away”? You can't get it back.")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toHaveLength(2);
+    aSecondPasses();
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
 
     await waitFor(() => expect(topicsOnScreen()).toEqual(["Daycare costs"]));
+    expect(screen.queryByTestId("remove-topic")).toBeNull();
     expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs" }]);
+  });
+
+  it("offers keeping a Topic before removing it, and ignores a double tap", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+
+    const question = await askToRemove("Daycare costs");
+    expectAnswersInOrder(question, ["Keep it", "Remove it"]);
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+    expect(await topicsKept(api, sessionToken)).toHaveLength(1);
+
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+    expect(topicsOnScreen()).toEqual(["Daycare costs"]);
+    expect(await topicsKept(api, sessionToken)).toHaveLength(1);
+  });
+
+  it("says once, beside the question, when Kin can't be reached to remove a Topic, which stays", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    const question = await askToRemove("Daycare costs");
+    aSecondPasses();
+
+    api.setUnreachable(new Set(["removeTopic"]));
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await topicsKept(api, sessionToken)).toHaveLength(1);
+  });
+
+  it("says a failed add at the top, not beside a removal that failed before it", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    const question = await askToRemove("Daycare costs");
+    aSecondPasses();
+    api.setUnreachable(new Set(["removeTopic"]));
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+    await question.findByRole("alert");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Type something to talk about first.")).toBeOnTheScreen();
+    expect(question.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks about one Topic at a time, and ignores a double tap on the second question too", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithTopics("Plan a weekend away", "Daycare costs");
+    await renderApp({ api, sessionStore });
+    await askToRemove("Plan a weekend away");
+    aSecondPasses();
+
+    const question = await askToRemove("Daycare costs");
+    expect(screen.getAllByTestId("remove-topic")).toHaveLength(1);
+    expect(question.getByText(/^Remove “Daycare costs”/)).toBeOnTheScreen();
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+
+    expect(await topicsKept(api, sessionToken)).toHaveLength(2);
+  });
+
+  it("leaves a failed add at the top when a Topic is kept", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    await screen.findByText("Daycare costs");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText("Type something to talk about first.");
+
+    const question = await askToRemove("Daycare costs");
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.getByText("Type something to talk about first.")).toBeOnTheScreen();
+  });
+
+  it("says a removal failed beside its question even when a Topic was added from the keyboard meanwhile", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    const question = await askToRemove("Daycare costs");
+    aSecondPasses();
+    const release = api.holdReplies("removeTopic");
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Swim lessons");
+    await fireEvent(screen.getByLabelText("New topic"), "submitEditing");
+    await screen.findByText("Swim lessons");
+    api.setUnreachable(new Set(["removeTopic"]));
+    release();
+
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   it("reorders Topics a place at a time", async () => {
@@ -3061,15 +3161,100 @@ describe("ImportantDates", () => {
     expect(await titlesKept(api, sessionToken)).toEqual(["Grandma"]);
   });
 
-  it("deletes a date", async () => {
+  const askToDelete = async (title: string) => {
+    await fireEvent.press(await screen.findByRole("button", { name: `Delete “${title}”` }));
+    const question = within(await screen.findByTestId("delete-important-date"));
+    aSecondPasses();
+    return question;
+  };
+
+  it("deletes a date only once that's confirmed", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
     await renderApp({ api, sessionStore });
     await openImportantDates();
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete “Mom”" }));
+    const question = await askToDelete("Mom");
+    expect(question.getByText("Delete “Mom”? Its reminders stop, and you can't get it back.")).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
 
     expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual([]);
+  });
+
+  it("offers keeping a date before deleting it", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+
+    const question = await askToDelete("Mom");
+    expectAnswersInOrder(question, ["Keep it", "Delete it"]);
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.getByRole("button", { name: "Delete “Mom”" })).toBeOnTheScreen();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+  });
+
+  it("says once, beside the question, when Kin can't be reached to delete a date, which stays", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    const question = await askToDelete("Mom");
+
+    api.setUnreachable(new Set(["removeImportantDate"]));
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
+  });
+
+  it("asks about one date at a time, and ignores a double tap on the second question too", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Dad", month: 4, day: 3, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await askToDelete("Mom");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete “Dad”" }));
+    const question = within(screen.getByTestId("delete-important-date"));
+    expect(question.getByText(/^Delete “Dad”/)).toBeOnTheScreen();
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+
+    expect(await titlesKept(api, sessionToken)).toEqual(["Mom", "Dad"]);
+  });
+
+  it("keeps a failed deletion beside its question while another date is edited", async () => {
+    const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
+    await api.addImportantDate(sessionToken, { kind: "birthday", title: "Dad", month: 4, day: 3, leadTimeDays: 14 });
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    const question = await askToDelete("Mom");
+    api.setUnreachable(new Set(["removeImportantDate"]));
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
+    const unreachable = "We couldn't reach Kin. Please try again.";
+    expect(await question.findByRole("alert")).toHaveTextContent(unreachable);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit “Dad”" }));
+    expect(question.getByRole("alert")).toHaveTextContent(unreachable);
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(question.getByRole("alert")).toHaveTextContent(unreachable);
+  });
+
+  it("leaves a failed add at the top when a date is kept", async () => {
+    const { api, sessionStore } = await deviceWithMomsBirthday();
+    await renderApp({ api, sessionStore });
+    await openImportantDates();
+    await fireEvent.press(await screen.findByRole("button", { name: "Add date" }));
+    await screen.findByText("Give the date a name first.");
+
+    const question = await askToDelete("Mom");
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+
+    expect(screen.getByText("Give the date a name first.")).toBeOnTheScreen();
   });
 
   it("lists the soonest first, and marks a one-off date that has passed", async () => {
@@ -3142,7 +3327,8 @@ describe("ImportantDates", () => {
     if (!mom) throw new Error("Mom's birthday wasn't kept");
     await api.removeImportantDate(sessionToken, mom.id);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Delete “Mom”" }));
+    const question = await askToDelete("Mom");
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
 
     expect(await screen.findByText(/No important dates yet/)).toBeOnTheScreen();
     expect(screen.queryByText("That date was deleted, so it can't be changed.")).toBeNull();
@@ -3173,7 +3359,8 @@ describe("ImportantDates", () => {
     await openImportantDates();
 
     await fireEvent.press(await screen.findByRole("button", { name: "Edit “Mom”" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Delete “Mom”" }));
+    const question = await askToDelete("Mom");
+    await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
 
     expect(await screen.findByRole("button", { name: "Add date" })).toBeOnTheScreen();
     expect(await titlesKept(api, sessionToken)).toEqual([]);

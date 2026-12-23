@@ -3,6 +3,8 @@ import { answersTo, confirmationCounts } from "./core";
 describe("answersTo", () => {
   it.each([
     ["delete-action-item", "actionItems.keep", "actionItems.deleteConfirm"],
+    ["delete-important-date", "importantDates.keep", "importantDates.removeConfirm"],
+    ["remove-topic", "topics.keep", "topics.removeConfirm"],
     ["delete-household", "yourData.cancel", "yourData.confirmDelete"],
     ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
     ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],

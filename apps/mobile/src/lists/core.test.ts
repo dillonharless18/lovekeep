@@ -1,4 +1,13 @@
-import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "./core";
+import {
+  failureAfterClosing,
+  failureAfterTopCleared,
+  goneCountsAsRemoved,
+  itemAskedAbout,
+  problemShown,
+  withAdded,
+  withRemoved,
+  withReplaced,
+} from "./core";
 
 const weekend = { id: "1", text: "Plan a weekend away" };
 const daycare = { id: "2", text: "Daycare costs" };
@@ -35,5 +44,47 @@ describe("goneCountsAsRemoved", () => {
     expect(goneCountsAsRemoved({ ok: false, error: "topic-not-found" }, "topic-not-found")).toEqual({ ok: true, value: undefined });
     expect(goneCountsAsRemoved<"topic-not-found" | "unreachable">(unreachable, "topic-not-found")).toEqual(unreachable);
     expect(goneCountsAsRemoved({ ok: true, value: undefined }, "topic-not-found")).toEqual({ ok: true, value: undefined });
+  });
+});
+
+describe("a question about one item", () => {
+  const failedRemoval = { problem: "unreachable", about: daycare.id } as const;
+  const failedAdd = { problem: "unreachable" } as const;
+  const atTheTop = { atTheTop: "unreachable", besideTheQuestion: undefined };
+
+  it("is open only while the list holds the item", () => {
+    expect(itemAskedAbout(list, daycare.id)).toBe(daycare.id);
+    expect(itemAskedAbout([weekend], daycare.id)).toBeUndefined();
+    expect(itemAskedAbout(list, undefined)).toBeUndefined();
+    expect(itemAskedAbout(undefined, daycare.id)).toBeUndefined();
+  });
+
+  it("shows a failure about its item beside it, and nothing at the top", () => {
+    expect(problemShown(failedRemoval, daycare.id)).toEqual({ atTheTop: undefined, besideTheQuestion: "unreachable" });
+  });
+
+  it.each([
+    ["about no item, with a question open", failedAdd, daycare.id],
+    ["about no item, with none open", failedAdd, undefined],
+    ["about another item", failedRemoval, weekend.id],
+    ["whose question has closed or whose item has gone", failedRemoval, undefined],
+  ])("shows a failure %s at the top", (_, failure, asked) => {
+    expect(problemShown(failure, asked)).toEqual(atTheTop);
+  });
+
+  it("clears only a failure about its item when it closes", () => {
+    expect(failureAfterClosing(failedRemoval, daycare.id)).toBeUndefined();
+    expect(failureAfterClosing(failedRemoval, weekend.id)).toBe(failedRemoval);
+    expect(failureAfterClosing(failedRemoval, undefined)).toBe(failedRemoval);
+    expect(failureAfterClosing(failedAdd, daycare.id)).toBe(failedAdd);
+    expect(failureAfterClosing(failedAdd, undefined)).toBe(failedAdd);
+  });
+
+  it("keeps the failure beside it when the one at the top is cleared", () => {
+    expect(failureAfterTopCleared(failedRemoval, daycare.id)).toBe(failedRemoval);
+    expect(failureAfterTopCleared(failedRemoval, weekend.id)).toBeUndefined();
+    expect(failureAfterTopCleared(failedRemoval, undefined)).toBeUndefined();
+    expect(failureAfterTopCleared(failedAdd, daycare.id)).toBeUndefined();
+    expect(failureAfterTopCleared(undefined, daycare.id)).toBeUndefined();
   });
 });

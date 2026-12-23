@@ -8,7 +8,7 @@ import {
 import { useCallback } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";
-import { useListResource } from "../lists/useListResource";
+import { useListResource, type ListQuestionState } from "../lists/useListResource";
 import { useSession } from "../session/SessionProvider";
 import {
   afterImportantDateCallFailed,
@@ -27,6 +27,7 @@ export type ImportantDatesState = {
   readonly today: LocalDate;
   readonly loadFailed: boolean;
   readonly problem: ImportantDateProblem | undefined;
+  readonly question: ListQuestionState<ImportantDateId, ImportantDateProblem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly clearProblem: () => void;
@@ -92,6 +93,7 @@ export const useImportantDates = (): ImportantDatesState => {
       run(
         async () => goneCountsAsRemoved(await api.removeImportantDate(sessionToken, id), "important-date-not-found"),
         (_, current) => withRemoved(current, id),
+        id,
       ),
     [api, run, sessionToken],
   );
@@ -102,6 +104,7 @@ export const useImportantDates = (): ImportantDatesState => {
     today,
     loadFailed: dates.loadFailed,
     problem: dates.problem,
+    question: dates.question,
     busy: dates.busy,
     load: dates.load,
     clearProblem: dates.clearProblem,
