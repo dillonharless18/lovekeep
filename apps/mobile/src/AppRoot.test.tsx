@@ -3188,6 +3188,7 @@ describe("ActionItems", () => {
     await fireEvent.press(ownerOption("Alex"));
     await waitFor(() => expect(ownerOption("Alex")).toBeSelected());
     await device.api.chooseActionItemOwner(device.sessionToken, cabinsId, sam);
+    expect(await ownerHeld()).toEqual({ kind: "member", memberId: sam });
 
     await fireEvent.press(ownerOption("Alex"));
 
