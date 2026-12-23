@@ -75,6 +75,7 @@ export const translations = {
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       record: "Record the meeting",
+      allActionItems: "See the whole list",
       fromLastMeeting: "From your last meeting",
       readSummary: "Read the summary",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day, so this one can't start. Try again tomorrow.",

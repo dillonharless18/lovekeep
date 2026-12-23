@@ -206,6 +206,8 @@ export const meetingToCheck = (
 
 export type CheckAnswer = Result<MeetingView, GetMeetingError>;
 
+export const finishedASummary = (answer: CheckAnswer) => answer.ok && isSummarized(answer.value.status);
+
 export const changesTheRow = (checked: RecordedMeeting, answer: CheckAnswer) =>
   answer.ok ? answer.value.status !== checked.status : answer.error === "meeting-not-found";
 

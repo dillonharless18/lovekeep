@@ -64,6 +64,13 @@ export const useListResource = <
     else await carryOutRef.current(afterLoadFailed(listed.error));
   }, []);
 
+  const lastInLine = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback(<V>(step: () => Promise<V>): Promise<V> => {
+    const turn = lastInLine.current.then(step);
+    lastInLine.current = turn.catch(() => undefined);
+    return turn;
+  }, []);
+
   const relist = useCallback(async () => settleListed(await list()), [list, settleListed]);
 
   const carryOut = async (decision: ListDecision<Problem>, about?: T["id"]) => {
@@ -90,13 +97,13 @@ export const useListResource = <
   });
 
   useEffect(() => {
-    list().then(settleListed);
-  }, [list, settleListed]);
+    inTurn(relist);
+  }, [inTurn, relist]);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
-    await relist();
-  }, [relist]);
+    await inTurn(relist);
+  }, [inTurn, relist]);
 
   const run = useCallback(
     async <V>(
@@ -107,15 +114,17 @@ export const useListResource = <
       setBusy(true);
       setFailure(undefined);
       try {
-        const result = await call();
-        if (result.ok) setItems((current) => apply(result.value, current ?? []));
-        else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error), about);
-        return result.ok;
+        return await inTurn(async () => {
+          const result = await call();
+          if (result.ok) setItems((current) => apply(result.value, current ?? []));
+          else await carryOutRef.current(optionsRef.current.afterCallFailed(result.error), about);
+          return result.ok;
+        });
       } finally {
         setBusy(false);
       }
     },
-    [],
+    [inTurn],
   );
 
   const showProblem = useCallback((problem: Problem) => setFailure({ problem }), []);

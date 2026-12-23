@@ -17,6 +17,7 @@ import {
   type SummaryView,
   type TimeZone,
 } from "@kin/shared";
+import { soonestDueFirst, type ListedActionItem } from "../action-items/core";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import {
   isRecorded,
@@ -187,6 +188,7 @@ export const newestSummarized = (newestFirst: readonly RecordedMeeting[] | undef
   newestFirst?.find(({ status }) => isSummarized(status));
 
 const MAX_DECISIONS_ON_HOME = 3;
+const MAX_ACTION_ITEMS_ON_HOME = 5;
 
 export type SummarizedMeetingShown = {
   readonly meetingId: MeetingId;
@@ -199,12 +201,31 @@ export type LastMeetingShown = {
   readonly summarized: SummarizedMeetingShown | undefined;
 };
 
-export type HomeSections = { readonly lastMeeting: LastMeetingShown | undefined };
+export type ActionItemsShown = {
+  readonly actionItems: readonly ListedActionItem[];
+  readonly openCount: number;
+  readonly hasMore: boolean;
+};
+
+export type HomeSections = {
+  readonly lastMeeting: LastMeetingShown | undefined;
+  readonly actionItems: ActionItemsShown | undefined;
+};
 
 type LoadedForHome = {
   readonly meetings: readonly RecordedMeeting[] | undefined;
   readonly summary: SummaryView | undefined;
+  readonly actionItems: readonly ListedActionItem[] | undefined;
 };
+
+const actionItemsShown = (listed: readonly ListedActionItem[]): ActionItemsShown | undefined =>
+  listed.length === 0
+    ? undefined
+    : {
+        actionItems: soonestDueFirst(listed).slice(0, MAX_ACTION_ITEMS_ON_HOME),
+        openCount: listed.filter(({ done }) => !done).length,
+        hasMore: listed.length > MAX_ACTION_ITEMS_ON_HOME,
+      };
 
 const summarizedMeetingShown = ({ id, startedAt }: RecordedMeeting, summary: SummaryView | undefined) => ({
   meetingId: id,
@@ -212,14 +233,15 @@ const summarizedMeetingShown = ({ id, startedAt }: RecordedMeeting, summary: Sum
   decisions: summary?.meetingId === id ? summary.decisions.slice(0, MAX_DECISIONS_ON_HOME) : undefined,
 });
 
-export const homeSections = ({ meetings, summary }: LoadedForHome): HomeSections => {
+export const homeSections = ({ meetings, summary, actionItems }: LoadedForHome): HomeSections => {
   const newest = meetings?.[0];
-  if (!newest) return { lastMeeting: undefined };
+  if (!newest) return { lastMeeting: undefined, actionItems: undefined };
   const summarized = newestSummarized(meetings);
   return {
     lastMeeting: {
       withoutSummary: isSummarized(newest.status) ? undefined : newest,
       summarized: summarized && summarizedMeetingShown(summarized, summary),
     },
+    actionItems: actionItemsShown(actionItems ?? []),
   };
 };

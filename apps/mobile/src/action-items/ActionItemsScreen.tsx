@@ -30,7 +30,7 @@ import {
 } from "./core";
 import { useActionItems } from "./useActionItems";
 
-const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
+export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem }) => {
   const { t } = useTranslation();
   return <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />;
 };
@@ -107,30 +107,34 @@ const EditForm = (props: {
   );
 };
 
-const ActionItemLine = (props: {
+export const ActionItemLine = (props: {
   readonly actionItem: ListedActionItem;
   readonly today: LocalDate;
   readonly busy: boolean;
   readonly onSetDone: () => void;
-  readonly changesHeldBack: boolean;
-  readonly onChange: (kind: ActionItemChange["kind"]) => void;
+  readonly namesOwner?: boolean;
+  readonly changes?: {
+    readonly heldBack: boolean;
+    readonly onChange: (kind: ActionItemChange["kind"]) => void;
+  };
 }) => {
   const { t } = useTranslation();
   const household = useHousehold();
-  const { actionItem } = props;
+  const { actionItem, changes } = props;
   const owner = ownerShown(actionItem.owner, household);
   const due = dueShown(actionItem, props.today, household.language);
-  const actions = actionsFor(actionItem);
+  const actions = actionsFor(actionItem).filter((action) => action === "undo" || changes);
   const onAction: Record<ActionItemAction, () => void> = {
     undo: props.onSetDone,
-    edit: () => props.onChange("edit"),
-    delete: () => props.onChange("delete"),
+    edit: () => changes?.onChange("edit"),
+    delete: () => changes?.onChange("delete"),
   };
   return (
     <Stack gap="sm">
       <Checkbox
         label={actionItem.text}
         details={[
+          ...(props.namesOwner && owner.kind === "member" ? [owner.member.name] : []),
           ...(owner.kind === "speaker" ? [t("actionItems.speakerOwner", { speaker: owner.speaker })] : []),
           ...(owner.kind === "no-one" ? [t("summary.noOwner")] : []),
           ...(due ? [t("summary.due", { day: due })] : []),
@@ -142,7 +146,7 @@ const ActionItemLine = (props: {
       {actions.length > 0 && (
         <RowActions
           context={t("actionItems.actionContext", { text: actionItem.text })}
-          busy={props.busy || props.changesHeldBack}
+          busy={props.busy || changes?.heldBack === true}
           actions={actions.map((action) => ({ label: t(`actionItems.${action}`), onPress: onAction[action] }))}
         />
       )}
@@ -230,9 +234,8 @@ export const ActionItemsScreen = () => {
         actionItem={actionItem}
         today={today}
         busy={busy}
-        changesHeldBack={change?.kind === "edit"}
         onSetDone={() => setDone(actionItem, !actionItem.done)}
-        onChange={(next) => startChange({ id, kind: next })}
+        changes={{ heldBack: change?.kind === "edit", onChange: (next) => startChange({ id, kind: next }) }}
       />
     );
   };

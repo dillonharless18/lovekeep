@@ -111,6 +111,8 @@ export const useActionItems = () => {
   const problemIsBesideChange = change !== undefined && lastCallWasTheChange;
 
   return {
+    items,
+    clearProblem,
     groups: items && groupedByOwner(items, household),
     added: actionItemAdded(justAdded, household),
     today: todayFor(household, clock.now()),

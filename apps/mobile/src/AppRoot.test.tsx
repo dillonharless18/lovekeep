@@ -2703,10 +2703,11 @@ describe("the Topic Inbox", () => {
     await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
 
     await fireEvent.changeText(screen.getByLabelText("New topic"), "Swim lessons");
-    await fireEvent(screen.getByLabelText("New topic"), "submitEditing");
-    await screen.findByText("Swim lessons");
+    const submitted = fireEvent(screen.getByLabelText("New topic"), "submitEditing");
     api.setUnreachable(new Set(["removeTopic"]));
     release();
+    await submitted;
+    await screen.findByText("Swim lessons");
 
     expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -3769,6 +3770,142 @@ describe("Home after a Meeting", () => {
 
     expect(screen.getByText("Visit Asheville")).toBeOnTheScreen();
     expect(screen.getByText(whyItFailed)).toBeOnTheScreen();
+  });
+
+  const actionItemNumbered = (n: number, text: string, dueOn: string | null = null) => ({
+    id: ActionItemId.parse(`2a000000-0000-4000-8000-00000000000${n}`),
+    text,
+    owner: null,
+    dueOn,
+  });
+
+  const deviceWithActionItems = async (...actionItems: readonly ReturnType<typeof actionItemNumbered>[]) => {
+    const device = await householdDevice();
+    const summarizedId = await device.holdMeeting(FIRST_EVENING);
+    device.api.summarizeMeeting("alex-apple-token", summarizedId, { ...summaryDeciding("Visit Asheville"), actionItems });
+    return device;
+  };
+
+  const addForSam = async ({ api, sessionToken }: Awaited<ReturnType<typeof householdDevice>>, text: string) => {
+    const household = await api.getHousehold(sessionToken);
+    const sam = household.ok && household.value.members.find(({ name }) => name === "Sam");
+    if (!sam) throw new Error("Sam wasn't set up");
+    await api.addActionItem(sessionToken, { text, owner: sam.id, dueOn: "2026-11-06" });
+  };
+
+  const openTexts = async ({ api, sessionToken }: Awaited<ReturnType<typeof householdDevice>>) => {
+    const listed = await api.listActionItems(sessionToken);
+    if (!listed.ok) throw new Error(listed.error);
+    return listed.value.actionItems.map(({ text }) => text);
+  };
+
+  it("shows the open ActionItems, whose they are and by when, with nothing to edit or delete", async () => {
+    const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
+    await addForSam(device, "Call the insurer");
+    await renderApp(device);
+
+    const samsItem = await screen.findByRole("checkbox", { name: "Call the insurer" });
+    expect(samsItem).toHaveAccessibilityValue({ text: "Sam. by Friday, November 6" });
+    expect(screen.getByRole("checkbox", { name: "Look at cabins" })).toHaveAccessibilityValue({ text: "No one yet" });
+    expect(screen.getByText("2 to do")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^(Edit|Delete) “/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "See the whole list" })).toBeNull();
+  });
+
+  it("shows no ActionItems before the first Meeting is recorded, not even one added by hand", async () => {
+    const device = await householdDevice();
+    await addForSam(device, "Call the insurer");
+    await renderApp(device);
+
+    expect(await screen.findByText("No meeting scheduled yet")).toBeOnTheScreen();
+    expect(screen.queryByText("Call the insurer")).not.toBeOnTheScreen();
+  });
+
+  it("marks one done when ticked, offers to undo it, and drops it once the Member comes back", async () => {
+    const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"), actionItemNumbered(2, "Call the insurer"));
+    await renderApp(device);
+
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "Look at cabins" }));
+    expect(await screen.findByText("1 to do")).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Look at cabins" })).toBeChecked();
+    expect(await openTexts(device)).toEqual(["Call the insurer"]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Undo “Look at cabins”" }));
+    expect(await screen.findByText("2 to do")).toBeOnTheScreen();
+    expect(await openTexts(device)).toEqual(["Look at cabins", "Call the insurer"]);
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Look at cabins" }));
+    await screen.findByText("1 to do");
+    await leaveHomeAndComeBack();
+    expect(screen.queryByText("Look at cabins")).not.toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Call the insurer" })).not.toBeChecked();
+  });
+
+  it("keeps one ticked while the list was still loading again", async () => {
+    const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
+    let holdsBack = false;
+    let release = () => {};
+    const slowToListAgain: KinApi = {
+      ...device.api,
+      listActionItems: async (token) => {
+        const listed = await device.api.listActionItems(token);
+        if (holdsBack) await new Promise<void>((released) => (release = released));
+        return listed;
+      },
+    };
+    await renderApp({ ...device, api: slowToListAgain });
+    await screen.findByRole("checkbox", { name: "Look at cabins" });
+    holdsBack = true;
+    await leaveHomeAndComeBack();
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Look at cabins" }));
+    await act(async () => release());
+
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Look at cabins" })).toBeChecked());
+    expect(await openTexts(device)).toEqual([]);
+  });
+
+  it("says when a tick can't reach Kin, until the Member leaves Home", async () => {
+    const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
+    await renderApp(device);
+    const checkbox = await screen.findByRole("checkbox", { name: "Look at cabins" });
+    device.api.setUnreachable(new Set(["markActionItemDone"]));
+
+    await fireEvent.press(checkbox);
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getByRole("checkbox", { name: "Look at cabins" })).not.toBeChecked();
+    await leaveHomeAndComeBack();
+
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  it("shows the five due soonest, and opens the whole list for the rest", async () => {
+    const dueOnDay = (day: number) => actionItemNumbered(day, `Due on day ${day}`, `2026-11-0${day}`);
+    await renderApp(await deviceWithActionItems(...[6, 5, 4, 3, 2, 1].map(dueOnDay)));
+
+    expect(await screen.findByRole("checkbox", { name: "Due on day 5" })).toBeOnTheScreen();
+    expect(screen.queryByText("Due on day 6")).not.toBeOnTheScreen();
+    expect(screen.getByText("6 to do")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "See the whole list" }));
+
+    expect(await screen.findByText("Due on day 6")).toBeOnTheScreen();
+  });
+
+  it("shows what a Meeting gave each Member to do as soon as its Summary is ready", async () => {
+    jest.useFakeTimers();
+    const device = await householdDevice();
+    const meetingId = await device.holdMeeting(FIRST_EVENING);
+    await renderApp(device);
+    await screen.findByText("Kin is working on it");
+    const actionItems = [actionItemNumbered(1, "Look at cabins")];
+    device.api.summarizeMeeting("alex-apple-token", meetingId, { ...summaryDeciding("Visit Asheville"), actionItems });
+
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+
+    expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
+    expect(await screen.findByRole("checkbox", { name: "Look at cabins" })).not.toBeChecked();
   });
 });
 

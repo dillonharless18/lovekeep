@@ -118,7 +118,7 @@ export type OwnerGroup = {
   readonly actionItems: readonly ListedActionItem[];
 };
 
-const soonestDueFirst = (actionItems: readonly ListedActionItem[]): readonly ListedActionItem[] => [
+export const soonestDueFirst = (actionItems: readonly ListedActionItem[]): readonly ListedActionItem[] => [
   ...actionItems.filter(({ dueOn }) => dueOn !== null).sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? "")),
   ...actionItems.filter(({ dueOn }) => dueOn === null),
 ];

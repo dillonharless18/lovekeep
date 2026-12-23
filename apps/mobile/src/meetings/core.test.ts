@@ -1,6 +1,7 @@
 import { HouseholdId, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
 import {
   dueDay,
+  finishedASummary,
   pastMeetingsWithUpdated,
   retryOutcome,
   isLeftToTheSession,
@@ -345,6 +346,12 @@ describe("following the Meetings Kin is working on", () => {
     );
 
     expect(checked).toEqual([uploaded, processing, uploaded]);
+  });
+
+  it("finds a Summary finished only when a check answers that the Meeting is summarized", () => {
+    expect(finishedASummary({ ok: true, value: meeting })).toBe(true);
+    expect(finishedASummary(stillUploaded)).toBe(false);
+    expect(finishedASummary(unreachable)).toBe(false);
   });
 
   it("checks nothing once every Meeting is summarized or failed", () => {
