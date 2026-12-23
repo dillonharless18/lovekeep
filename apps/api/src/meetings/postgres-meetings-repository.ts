@@ -1,18 +1,11 @@
 import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
+import { isUniqueViolation } from "../postgres/errors";
 import { toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
-const UNIQUE_VIOLATION = "23505";
-
-const isAnotherInProgress = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === UNIQUE_VIOLATION &&
-  "constraint" in error &&
-  error.constraint === "meetings_one_in_progress_key";
+const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
 
 const toConsent = (stored: object): Consent => {
   const view = ConsentView.parse(stored);

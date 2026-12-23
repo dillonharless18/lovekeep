@@ -57,6 +57,23 @@ describe("createHouseholdInviteFor", () => {
 
     expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
   });
+
+  it("gives no code when the partner is linked while the invite is being made", async () => {
+    const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
+    const invites = makeHouseholdInvites({
+      householdsRepository,
+      householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+      joinCodeGenerator: {
+        newJoinCode: () => {
+          householdsRepository.linkMember({ householdId: alexAndSam.id, memberId: samId }, sam);
+          return makeFakeJoinCodeGenerator().newJoinCode();
+        },
+      },
+      clock: makeFakeClock(createdAt),
+    });
+
+    expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
+  });
 });
 
 describe("cancelHouseholdInviteFor", () => {

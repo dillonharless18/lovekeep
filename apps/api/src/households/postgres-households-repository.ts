@@ -1,11 +1,10 @@
 import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@kin/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
+import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
 import { membersIfAtLeastTwo, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
-
-const UNIQUE_VIOLATION = "23505";
 
 const toMember = (row: Selectable<Database["members"]>): Member => ({
   id: MemberId.parse(row.id),
@@ -43,13 +42,7 @@ const writtenColumns = ({ name, email }: MemberChanges) => ({
   ...(email === undefined ? {} : { email }),
 });
 
-const isIdentityTaken = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === UNIQUE_VIOLATION &&
-  "constraint" in error &&
-  error.constraint === "members_identity_key";
+export const isIdentityTaken = (error: unknown) => isUniqueViolation(error, "members_identity_key");
 
 type HouseholdRow = Pick<Selectable<Database["households"]>, "id" | "language" | "time_zone">;
 
