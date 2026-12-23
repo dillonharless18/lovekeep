@@ -11,7 +11,7 @@ import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { canChangePrivacy, type TopicProblem } from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
-import { useTopicInbox, type TopicInboxState } from "./useTopicInbox";
+import type { TopicInboxState } from "./useTopicInbox";
 
 const ProblemNotice = ({ problem }: { readonly problem: TopicProblem }) => {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ const PrivateSwitch = (props: {
   </Row>
 );
 
-const QuickAdd = ({ inbox }: { readonly inbox: TopicInboxState }) => {
+const AddTopic = ({ inbox }: { readonly inbox: TopicInboxState }) => {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [isPrivate, setPrivate] = useState(false);
@@ -148,21 +148,20 @@ const TopicRow = (props: {
   );
 };
 
-export const TopicInbox = ({ you, onTryAgain }: { readonly you: MemberId; readonly onTryAgain: () => void }) => {
+export const TopicInbox = (props: {
+  readonly inbox: TopicInboxState;
+  readonly you: MemberId;
+  readonly onTryAgain: () => void;
+}) => {
+  const { inbox, you } = props;
   const { t } = useTranslation();
-  const inbox = useTopicInbox();
-
-  const tryAgain = () => {
-    inbox.load();
-    onTryAgain();
-  };
 
   return (
     <Stack>
       <Heading level="heading">{t("topics.title")}</Heading>
-      <QuickAdd inbox={inbox} />
+      <AddTopic inbox={inbox} />
       {inbox.problem && <ProblemNotice problem={inbox.problem} />}
-      {inbox.loadFailed && <UnreachableNotice onRetry={tryAgain} />}
+      {inbox.loadFailed && <UnreachableNotice onRetry={props.onTryAgain} />}
       {inbox.topics?.length === 0 && (
         <Text variant="small" tone="muted">
           {t("topics.empty")}

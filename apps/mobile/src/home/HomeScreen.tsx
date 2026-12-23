@@ -8,6 +8,7 @@ import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { TopicInbox } from "../topics/TopicInbox";
+import { useTopicInbox } from "../topics/useTopicInbox";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { memberColourOf } from "../ui/core";
@@ -106,6 +107,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
+  const inbox = useTopicInbox();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
   const meetings = { agendaMeeting: agenda?.meeting, start };
@@ -137,6 +139,7 @@ export const HomeScreen = () => {
   };
 
   const reloadHome = () => {
+    inbox.load();
     loadAgenda();
     reload();
   };
@@ -184,7 +187,7 @@ export const HomeScreen = () => {
         </TileRow>
       </TileGrid>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
-        <TopicInbox you={you.id} onTryAgain={reloadHome} />
+        <TopicInbox inbox={inbox} you={you.id} onTryAgain={reloadHome} />
       </ScrollAnchor>
       <Row spread>
         <Button variant="secondary" label={t("home.editHousehold")} onPress={() => open("/household")} />
