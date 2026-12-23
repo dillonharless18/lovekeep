@@ -126,13 +126,38 @@ describe("buildAgenda", () => {
       now: fridayMorning,
     });
 
-    expect(agenda.meeting).toEqual({ kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" });
+    expect(agenda.meeting).toEqual({
+      kind: "in-progress",
+      meetingId: inProgress.id,
+      startedAt: "2026-11-20T09:00:00.000Z",
+      consented: false,
+    });
     expect(newTopicTexts(agenda)).toEqual([
       "Plan a weekend away",
       "Daycare costs",
       "Alex's birthday surprise",
       "Feeling stretched at work",
     ]);
+  });
+
+  it("says once everyone has agreed to recording the Meeting in progress", () => {
+    const consent = {
+      givenAt: new Date("2026-11-20T09:01:00.000Z"),
+      recordingMemberId: alex,
+      members: [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }],
+    };
+
+    const agenda = buildAgenda({
+      member: alex,
+      topics: [],
+      importantDates: [],
+      latestMeeting: { ...inProgress, consent },
+      recurrence: undefined,
+      timeZone: newYork,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toMatchObject({ kind: "in-progress", consented: true });
   });
 
   it("previews the next scheduled Meeting once the last is over, still showing the Private Topics it revealed", () => {

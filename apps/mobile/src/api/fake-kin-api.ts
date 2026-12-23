@@ -216,7 +216,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
   const agendaMeetingFor = (identity: IdentityToken, { timeZone }: HouseholdView): AgendaMeeting => {
     const inProgress = meetingInProgressOf(identity);
-    if (inProgress) return { kind: "in-progress", startedAt: inProgress.startedAt };
+    if (inProgress) {
+      const { id: meetingId, startedAt, consent } = inProgress;
+      return { kind: "in-progress", meetingId, startedAt, consented: consent !== null };
+    }
     const recurrence = schedulesByIdentityToken.get(identity);
     const next = recurrence && nextMeeting(recurrence, timeZone, now());
     if (!recurrence || !next) return { kind: "unscheduled" };

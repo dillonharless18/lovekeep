@@ -19,7 +19,12 @@ const agendaMeeting = (
   now: Date,
 ): AgendaMeeting => {
   if (latestMeeting?.status === "in-progress") {
-    return { kind: "in-progress", startedAt: latestMeeting.startedAt.toISOString() };
+    return {
+      kind: "in-progress",
+      meetingId: latestMeeting.id,
+      startedAt: latestMeeting.startedAt.toISOString(),
+      consented: latestMeeting.consent !== undefined,
+    };
   }
   const next = recurrence && nextMeeting(recurrence, timeZone, now);
   if (!recurrence || !next) return { kind: "unscheduled" };

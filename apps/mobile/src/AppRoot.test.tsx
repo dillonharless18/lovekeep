@@ -1048,9 +1048,9 @@ describe("an unscheduled Meeting", () => {
     await api.recordConsent(sessionToken, started.value.id);
     await renderApp({ api, sessionStore });
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
-
     expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Record the meeting" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start a meeting now" })).not.toBeOnTheScreen();
   });
 });
 
@@ -1101,7 +1101,7 @@ describe("Consent", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
 
-    expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "Record the meeting" })).toBeOnTheScreen();
   });
 
   it("offers Consent again after backing out of it", async () => {
@@ -1114,6 +1114,7 @@ describe("Consent", () => {
     expect(
       await screen.findByText("Your meeting has started. Kin records only once you've both agreed."),
     ).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start a meeting now" })).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
     expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
   });
@@ -1124,8 +1125,9 @@ describe("Consent", () => {
     if (!started.ok) throw new Error(started.error);
     await renderApp({ api, sessionStore });
 
-    await startFromHome();
+    await fireEvent.press(await screen.findByRole("button", { name: "Agree to recording" }));
 
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
     expect(api.meetingInProgress("alex-apple-token")).toMatchObject({ id: started.value.id, consent: null });
   });
 
@@ -1541,7 +1543,7 @@ describe("recording a Meeting", () => {
     const started = await api.startMeeting(sessionToken);
     if (!started.ok) throw new Error(started.error);
     await renderApp({ api, sessionStore, audioRecorder });
-    await screen.findByRole("button", { name: "Start a meeting now" });
+    await screen.findByRole("button", { name: "Agree to recording" });
 
     await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
 
@@ -1557,7 +1559,7 @@ describe("recording a Meeting", () => {
     const started = await device.api.startMeeting(device.sessionToken);
     if (!started.ok) throw new Error(started.error);
     await renderApp({ api: device.api, sessionStore: device.sessionStore, audioRecorder: device.audioRecorder });
-    await screen.findByRole("button", { name: "Start a meeting now" });
+    await screen.findByRole("button", { name: "Agree to recording" });
     prepare(device);
     await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
     return device;
@@ -1623,6 +1625,8 @@ describe("recording a Meeting", () => {
     await screen.findByText("Meeting status: uploaded. Kin has your recording.");
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
     expect(await screen.findByText("Your meeting is uploaded.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Record the meeting" })).not.toBeOnTheScreen();
   });
 
   it("stays on the recorder when a push is tapped while recording, and doesn't follow it after", async () => {

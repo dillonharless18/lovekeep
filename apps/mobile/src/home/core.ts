@@ -35,9 +35,37 @@ const meetingShown = (meeting: MeetingView): MeetingStartShown => {
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
-export const meetingIdShown = (shown: MeetingStartShown | undefined): MeetingId | undefined => {
-  if (shown?.kind === "recorded") return isSummarized(shown.meeting.status) ? undefined : shown.meeting.id;
-  return shown?.kind === "needs-consent" || shown?.kind === "started" ? shown.meetingId : undefined;
+type HomeMeetings = {
+  readonly meeting: AgendaMeeting | undefined;
+  readonly start: MeetingStartShown | undefined;
+};
+
+type MeetingUnderWay = { readonly meetingId: MeetingId; readonly consented: boolean };
+
+const meetingUnderWay = ({ meeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
+  if (start?.kind === "needs-consent") return { meetingId: start.meetingId, consented: false };
+  if (start?.kind === "started") return { meetingId: start.meetingId, consented: true };
+  if (meeting?.kind !== "in-progress") return undefined;
+  const recordedSince = start?.kind === "recorded" && start.meeting.id === meeting.meetingId;
+  return recordedSince ? undefined : { meetingId: meeting.meetingId, consented: meeting.consented };
+};
+
+export type LeadingAction =
+  | { readonly kind: "start-meeting" }
+  | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId }
+  | { readonly kind: "record"; readonly meetingId: MeetingId };
+
+export const leadingAction = (home: HomeMeetings): LeadingAction => {
+  const underWay = meetingUnderWay(home);
+  if (!underWay) return { kind: "start-meeting" };
+  return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
+};
+
+export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => {
+  const underWay = meetingUnderWay(home);
+  if (underWay) return underWay.meetingId;
+  const { start } = home;
+  return start?.kind === "recorded" && !isSummarized(start.meeting.status) ? start.meeting.id : undefined;
 };
 
 export const afterMeetingLoaded = (result: Result<MeetingView, GetMeetingError>): MeetingStartShown | undefined =>
