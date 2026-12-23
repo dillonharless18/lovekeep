@@ -36,23 +36,19 @@ const listed = (n: number, item: Partial<ListedActionItem>): ListedActionItem =>
 });
 
 describe("actionItemFrom", () => {
-  const form = { text: " Call the insurer ", owner: sam.id, dueOn: " 2026-12-01 " };
+  const form = { text: " Call the insurer ", owner: sam.id, dueOn: "2026-12-01" };
 
   it("reads the text, the owner and the due date, which may be left out", () => {
     const callTheInsurer = { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" };
 
     expect(actionItemFrom(form)).toEqual({ ok: true, value: callTheInsurer });
-    expect(actionItemFrom({ ...form, dueOn: "  " })).toEqual({ ok: true, value: { ...callTheInsurer, dueOn: null } });
+    expect(actionItemFrom({ ...form, dueOn: null })).toEqual({ ok: true, value: { ...callTheInsurer, dueOn: null } });
   });
 
   it.each([
     [{ text: "  " }, "actionItems.textRequired"],
     [{ text: "a".repeat(MAX_ANALYSIS_ITEM_LENGTH + 1) }, "actionItems.textTooLong"],
     [{ text: "Call \u202Ererusni" }, "actionItems.textInvalid"],
-    [{ dueOn: "next week" }, "actionItems.dueInvalid"],
-    [{ dueOn: "2026-02-30" }, "actionItems.dueInvalid"],
-    [{ dueOn: "0026-12-24" }, "actionItems.dueInvalid"],
-    [{ text: "", dueOn: "next week" }, "actionItems.textRequired"],
   ])("refuses %o", (change, problem) => {
     expect(actionItemFrom({ ...form, ...change })).toEqual({ ok: false, error: problem });
   });
@@ -144,7 +140,7 @@ describe("formToEdit", () => {
     const forSam = { owner: { kind: "member", memberId: sam.id } } as const;
 
     expect(formToEdit(listed(1, { ...forSam, dueOn: "2026-12-12" }))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "2026-12-12" });
-    expect(formToEdit(listed(1, forSam))).toEqual({ text: "Task 1", owner: sam.id, dueOn: "" });
+    expect(formToEdit(listed(1, forSam))).toEqual({ text: "Task 1", owner: sam.id, dueOn: null });
   });
 
   it("has nothing to start from for a Meeting's", () => {

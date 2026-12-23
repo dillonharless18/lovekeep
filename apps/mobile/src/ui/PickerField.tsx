@@ -6,10 +6,14 @@ import {
   type LocalTime,
   type TimeZone,
 } from "@kin/shared";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { Button } from "./Button";
 import { dayPicked, dayToPicker, TIME_PICKER_ZONE, timePicked, timeToPicker } from "./core";
 import { fieldBoxOf } from "./fieldBox";
 import type { PhonePickerRequest } from "./phone-picker";
+import { Row, Stack } from "./Rows";
 import { Tappable } from "./Tappable";
 import { Text } from "./Text";
 import { useTheme } from "./ThemeProvider";
@@ -56,21 +60,59 @@ export const TimeField = (props: {
   />
 );
 
-export const DateField = (props: {
+type DateFieldProps = {
   readonly label: string;
-  readonly date: LocalDate;
   readonly timeZone: TimeZone;
   readonly language: Language;
-  readonly onPick: (date: LocalDate) => void;
-}) => (
+};
+
+const requestForDay = (
+  { label, timeZone }: DateFieldProps,
+  opensOn: LocalDate,
+  onPick: (date: LocalDate) => void,
+): PhonePickerRequest => ({
+  label,
+  mode: "date",
+  value: dayToPicker(opensOn, timeZone),
+  timeZone,
+  onPick: (picked) => onPick(dayPicked(picked, timeZone)),
+});
+
+export const DateField = (
+  props: DateFieldProps & { readonly date: LocalDate; readonly onPick: (date: LocalDate) => void },
+) => (
   <PickerField
     shown={formatWeekdayDayAndYear(props.date, props.language)}
-    request={{
-      label: props.label,
-      mode: "date",
-      value: dayToPicker(props.date, props.timeZone),
-      timeZone: props.timeZone,
-      onPick: (picked) => props.onPick(dayPicked(picked, props.timeZone)),
-    }}
+    request={requestForDay(props, props.date, props.onPick)}
   />
 );
+
+export const OptionalDateField = (
+  props: DateFieldProps & {
+    readonly date: LocalDate | null;
+    readonly today: LocalDate;
+    readonly onPick: (date: LocalDate | null) => void;
+  },
+) => {
+  const { t } = useTranslation();
+  const [timesCleared, setTimesCleared] = useState(0);
+  const { label, date } = props;
+  const clear = () => {
+    setTimesCleared(timesCleared + 1);
+    props.onPick(null);
+  };
+  return (
+    <Stack gap="sm">
+      <PickerField
+        key={timesCleared}
+        shown={date === null ? t("common.noDate") : formatWeekdayDayAndYear(date, props.language)}
+        request={requestForDay(props, date ?? props.today, props.onPick)}
+      />
+      {date !== null && (
+        <Row>
+          <Button variant="secondary" label={t("common.clear")} context={label} onPress={clear} />
+        </Row>
+      )}
+    </Stack>
+  );
+};

@@ -37,8 +37,7 @@ export type ActionItemCallError =
 export type ActionItemFormProblem =
   | "actionItems.textRequired"
   | "actionItems.textTooLong"
-  | "actionItems.textInvalid"
-  | "actionItems.dueInvalid";
+  | "actionItems.textInvalid";
 
 export type ActionItemProblem =
   | ActionItemFormProblem
@@ -51,18 +50,14 @@ export type ActionItemProblem =
 export type ActionItemForm = {
   readonly text: string;
   readonly owner: MemberId;
-  readonly dueOn: string;
+  readonly dueOn: LocalDate | null;
 };
-
-const EARLIEST_DUE_ON: LocalDate = "2000-01-01";
 
 type Issue = { readonly code: string; readonly path: readonly PropertyKey[] };
 
 const problemWith = (issues: readonly Issue[]): ActionItemFormProblem => {
   const textIssue = issues.find(({ path }) => path[0] === "text");
   switch (textIssue?.code) {
-    case undefined:
-      return "actionItems.dueInvalid";
     case "too_small":
       return "actionItems.textRequired";
     case "too_big":
@@ -72,11 +67,9 @@ const problemWith = (issues: readonly Issue[]): ActionItemFormProblem => {
   }
 };
 
-export const actionItemFrom = ({ text, owner, dueOn }: ActionItemForm): Result<NewActionItem, ActionItemFormProblem> => {
-  const parsed = NewActionItem.safeParse({ text, owner, dueOn: dueOn.trim() || null });
-  if (!parsed.success) return err(problemWith(parsed.error.issues));
-  const { dueOn: parsedDueOn } = parsed.data;
-  return parsedDueOn !== null && parsedDueOn < EARLIEST_DUE_ON ? err("actionItems.dueInvalid") : ok(parsed.data);
+export const actionItemFrom = (form: ActionItemForm): Result<NewActionItem, ActionItemFormProblem> => {
+  const parsed = NewActionItem.safeParse(form);
+  return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
 export type ActionItemAdded = { readonly text: string; readonly ownerName: string };
@@ -94,7 +87,7 @@ export type ListedActionItem = ListedActionItemView & { readonly done: boolean }
 export const asOpen = (actionItem: ListedActionItemView): ListedActionItem => ({ ...actionItem, done: false });
 
 export const formToEdit = ({ addedByHand, text, owner, dueOn }: ListedActionItem): ActionItemForm | undefined =>
-  addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn: dueOn ?? "" } : undefined;
+  addedByHand && owner?.kind === "member" ? { text, owner: owner.memberId, dueOn } : undefined;
 
 export const offersOwnerChoice = ({ addedByHand, done }: ListedActionItem): boolean => !addedByHand && !done;
 
