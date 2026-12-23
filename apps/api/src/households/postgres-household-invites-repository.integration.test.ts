@@ -100,6 +100,14 @@ it("deletes the Household after a redeem that was under way first", async () => 
   expect(await queuedBehindSamsLock(redeem, deleteHousehold)).toEqual([ok(undefined), undefined]);
 });
 
+it("ties an invite to its Household only through its Member, so a deletion reaches the Member first", async () => {
+  const { rows } = await sql<{ referenced: string }>`
+    select confrelid::regclass::text as referenced from pg_constraint
+    where conrelid = 'household_invites'::regclass and contype = 'f'`.execute(db);
+
+  expect(rows).toEqual([{ referenced: "members" }]);
+});
+
 // Reads the table directly: "store only a hash" is a property of the stored
 // data, which the repository's own interface can't show.
 it("stores no join code, as typed or as shown", async () => {
