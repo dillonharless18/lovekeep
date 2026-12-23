@@ -1,6 +1,7 @@
 import { err, HouseholdId, ImportantDateView, ok } from "@kin/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
+import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { ImportantDate, ImportantDateWriteOutcome } from "./core";
 import type { ImportantDatesRepository } from "./ports";
 
@@ -43,13 +44,7 @@ export const makePostgresImportantDatesRepository = (
 
   add: (householdId, { importantDate, householdHoldsAtMost }) =>
     db.transaction().execute(async (trx) => {
-      // NO KEY UPDATE serialises racing adds without blocking the FK checks' KEY SHARE locks.
-      await trx
-        .selectFrom("households")
-        .select("id")
-        .where("id", "=", householdId)
-        .forNoKeyUpdate()
-        .execute();
+      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
       const { count } = await trx
         .selectFrom("important_dates")
         .select((eb) => eb.fn.countAll<string>().as("count"))

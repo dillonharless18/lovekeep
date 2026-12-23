@@ -37,6 +37,7 @@ import {
   type InviteDelivery,
   type MeetingRecurrence,
   type MeetingScheduleSaved,
+  type MeetingErrors,
   type MeetingView,
   type ProcessingFailureReason,
   type MemberView,
@@ -54,6 +55,17 @@ type SessionToken = string;
 type IdentityToken = string;
 
 const A_DAY_MS = 24 * 60 * 60_000;
+
+const stillProcessing = (meeting: MeetingView) => meeting.status === "uploaded" || meeting.status === "processing";
+
+type RetryRefusal = Extract<MeetingErrors["retryProcessing"], "meeting-not-failed" | "too-many-attempts" | "audio-gone">;
+
+const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | undefined => {
+  if (meeting.status !== "failed") return "meeting-not-failed";
+  if (meeting.failureReason === "too-many-attempts" || attempts >= MAX_PROCESSING_ATTEMPTS) return "too-many-attempts";
+  if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return "audio-gone";
+  return undefined;
+};
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
@@ -547,13 +559,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity } = found.value;
       const meeting = meetingOf(identity, meetingId);
       if (!meeting) return err("meeting-not-found");
-      if (meeting.status === "uploaded" || meeting.status === "processing") return ok(meeting);
-      if (meeting.status !== "failed") return err("meeting-not-failed");
-      const attempts = processingAttemptsByMeeting.get(meetingId) ?? 0;
-      if (meeting.failureReason === "too-many-attempts" || attempts >= MAX_PROCESSING_ATTEMPTS) {
-        return err("too-many-attempts");
-      }
-      if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return err("audio-gone");
+      if (stillProcessing(meeting)) return ok(meeting);
+      const refusal = retryRefusalOf(meeting, processingAttemptsByMeeting.get(meetingId) ?? 0);
+      if (refusal) return err(refusal);
       const retried: MeetingView = { ...meeting, status: "uploaded", failureReason: null };
       replaceMeeting(identity, retried);
       return ok(retried);

@@ -1,4 +1,4 @@
-import { ok, type MeetingRecurrence, type Result } from "@kin/shared";
+import { ok, type HouseholdId, type MeetingRecurrence, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
@@ -29,6 +29,18 @@ export const makePreMeetingReminders = (deps: PreMeetingRemindersDeps) => {
     return ok(undefined);
   };
 
+  const findAndRemindBeforeNextMeeting = async (householdId: HouseholdId) => {
+    const household = await householdsRepository.findById(householdId);
+    if (!household) {
+      console.log(`Pre-meeting reminder not scheduled: household ${householdId} not found or not set up`);
+      return;
+    }
+    const schedule = await meetingSchedulesRepository.find(householdId);
+    if (!schedule) return;
+    const reminded = await remindBeforeNextMeeting(household, schedule.recurrence, clock.now());
+    if (!reminded.ok) console.log(`Pre-meeting reminder not scheduled: household ${householdId} is gone`);
+  };
+
   return {
     remindBeforeNextMeeting,
 
@@ -37,15 +49,7 @@ export const makePreMeetingReminders = (deps: PreMeetingRemindersDeps) => {
       const toRemind = withoutPreMeetingReminder(await meetingSchedulesRepository.recurrences(), holdingOne);
       for (const { householdId } of toRemind) {
         try {
-          const household = await householdsRepository.findById(householdId);
-          if (!household) {
-            console.log(`Pre-meeting reminder not scheduled: household ${householdId} not found or not set up`);
-            continue;
-          }
-          const schedule = await meetingSchedulesRepository.find(householdId);
-          if (!schedule) continue;
-          const reminded = await remindBeforeNextMeeting(household, schedule.recurrence, clock.now());
-          if (!reminded.ok) console.log(`Pre-meeting reminder not scheduled: household ${householdId} is gone`);
+          await findAndRemindBeforeNextMeeting(householdId);
         } catch (error) {
           console.error(`Pre-meeting reminder not scheduled: household ${householdId}, ${errorNameOf(error)}`);
         }

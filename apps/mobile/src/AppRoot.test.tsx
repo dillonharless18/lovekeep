@@ -1422,7 +1422,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     expect(screen.getByText(/Discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
-    const discarding = fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
+    void fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
     await new Promise((settled) => realSetImmediate(settled));
 
     expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
@@ -3051,6 +3051,24 @@ describe("past Meetings", () => {
     expect(screen.queryByRole("button", { name: /^Try again/ })).not.toBeOnTheScreen();
   });
 
+  it("shows the Meeting as it now is when it was summarized while Try again was showing", async () => {
+    const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
+    await renderApp({ api, sessionStore });
+    await openPastMeetings();
+    const tryAgain = await screen.findByRole("button", tryAgainFailedMeeting);
+    api.summarizeMeeting("alex-apple-token", meetingId, {
+      transcript: { segments: [] },
+      decisions: [],
+      actionItems: [],
+      memories: [],
+    });
+
+    await fireEvent.press(tryAgain);
+
+    expect(await screen.findByText("Summary ready")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
 
   it("stops offering Try again once Kin has tried the Meeting as many times as it may", async () => {
     const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");

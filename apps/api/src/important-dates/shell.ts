@@ -1,6 +1,7 @@
 import {
   err,
   ok,
+  type HouseholdId,
   type ImportantDateErrors,
   type ImportantDateId,
   type ImportantDateList,
@@ -113,6 +114,15 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
 
   const followTimeZone = (household: Household) => scheduleThenRedo(household, remindersFollowingZone);
 
+  const topUpHouseholdReminders = async (householdId: HouseholdId) => {
+    const household = await deps.households.findById(householdId);
+    if (!household) {
+      console.log(`ImportantDate reminders not topped up: household ${householdId} not found or not set up`);
+      return;
+    }
+    await scheduleThenRedo(household, remindersToTopUp);
+  };
+
   const topUpReminders = async (stopping?: AbortSignal) => {
     const now = deps.clock.now();
     if (!topUpIsDue(lastToppedUpAt, now)) return;
@@ -121,12 +131,7 @@ export const makeImportantDates = (deps: ImportantDatesDeps) => {
     for (const householdId of householdIds) {
       if (stopping?.aborted) return;
       try {
-        const household = await deps.households.findById(householdId);
-        if (!household) {
-          console.log(`ImportantDate reminders not topped up: household ${householdId} not found or not set up`);
-          continue;
-        }
-        await scheduleThenRedo(household, remindersToTopUp);
+        await topUpHouseholdReminders(householdId);
       } catch (error) {
         console.error(`ImportantDate reminders not topped up: household ${householdId}, ${errorNameOf(error)}`);
       }

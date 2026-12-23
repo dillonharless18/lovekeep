@@ -60,12 +60,14 @@ describe("reclaimStalledProcessing", () => {
   });
 });
 
+// Spies: the log is the reclaim's only report, and it stays out of the test output.
+const spyOnTheLogTheReclaimReportsTo = () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+};
+
 describe("makeProcessingReclaimFunction", () => {
-  // Spies: the log is the reclaim's only report, and it stays out of the test output.
-  beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-  });
+  beforeEach(spyOnTheLogTheReclaimReportsTo);
   afterEach(() => {
     vi.restoreAllMocks();
   });

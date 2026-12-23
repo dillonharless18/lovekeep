@@ -43,15 +43,26 @@ const PastMeetingRow = (props: {
     ...(reasonKey ? { detail: t(reasonKey) } : {}),
   };
 
+  const followRetryOutcome = (outcome: RetryOutcome) => {
+    switch (outcome.kind) {
+      case "retried":
+        return props.onRetried(outcome.meeting);
+      case "refused":
+        return setRefusal(outcome.key);
+      case "ended":
+        setRefusal(outcome.key);
+        return setOfferEnded(true);
+      case "reload":
+        return props.onMovedOn();
+    }
+  };
+
   const tryAgain = async () => {
     setRetrying(true);
     setRefusal(undefined);
     try {
       const outcome = retryOutcome(await call((api, token) => api.retryProcessing(token, meeting.id)));
-      if (outcome?.kind === "retried") props.onRetried(outcome.meeting);
-      if (outcome?.kind === "refused" || outcome?.kind === "ended") setRefusal(outcome.key);
-      if (outcome?.kind === "ended") setOfferEnded(true);
-      if (outcome?.kind === "reload") props.onMovedOn();
+      if (outcome) followRetryOutcome(outcome);
     } finally {
       setRetrying(false);
     }
