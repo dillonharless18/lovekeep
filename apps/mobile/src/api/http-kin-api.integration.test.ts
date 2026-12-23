@@ -254,6 +254,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.getMeeting("any", someMeetingId)).toEqual({ ok: false, error });
     expect(await api.listPastMeetings("any")).toEqual({ ok: false, error });
     expect(await api.getSummary("any", someMeetingId)).toEqual({ ok: false, error });
+    expect(await api.listActionItems("any")).toEqual({ ok: false, error });
   });
 
   it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {

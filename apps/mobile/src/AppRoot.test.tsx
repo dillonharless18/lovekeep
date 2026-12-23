@@ -2713,6 +2713,29 @@ describe("the Topic Inbox", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it("holds back the answers to a question until every call behind them has ended", async () => {
+    const { api, sessionStore } = await deviceWithTopics("Daycare costs");
+    await renderApp({ api, sessionStore });
+    const question = await askToRemove("Daycare costs");
+    aSecondPasses();
+    const releaseRemoval = api.holdReplies("removeTopic");
+    const releaseAdd = api.holdReplies("addTopic");
+    await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Swim lessons");
+    await act(async () => {
+      void screen.getByLabelText("New topic").props.onSubmitEditing();
+    });
+
+    api.setUnreachable(new Set(["removeTopic"]));
+    releaseRemoval();
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(question.getByRole("button", { name: "Keep it" })).toBeDisabled();
+
+    releaseAdd();
+    expect(await screen.findByText("Swim lessons")).toBeOnTheScreen();
+    expect(question.getByRole("button", { name: "Keep it" })).toBeEnabled();
+  });
+
   it("reorders Topics a place at a time", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics(
       "Plan a weekend away",
@@ -3877,6 +3900,39 @@ describe("Home after a Meeting", () => {
     await leaveHomeAndComeBack();
 
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  it("says one ticked is no longer on the list when it was the last, until the Member leaves Home", async () => {
+    const device = await deviceWithActionItems();
+    await addForSam(device, "Call the insurer");
+    await renderApp(device);
+    const checkbox = await screen.findByRole("checkbox", { name: "Call the insurer" });
+    const listed = await device.api.listActionItems(device.sessionToken);
+    const gone = listed.ok ? listed.value.actionItems[0] : undefined;
+    if (!gone) throw new Error("Sam's ActionItem isn't listed");
+    await device.api.removeActionItem(device.sessionToken, gone.id);
+
+    await fireEvent.press(checkbox);
+    expect(await screen.findByText("That's no longer on the list.")).toBeOnTheScreen();
+    expect(screen.queryByText("Call the insurer")).not.toBeOnTheScreen();
+    await leaveHomeAndComeBack();
+
+    expect(screen.queryByText("That's no longer on the list.")).not.toBeOnTheScreen();
+  });
+
+  it("brings back all of Home when the Member tries again after nothing could be loaded", async () => {
+    const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
+    device.api.setUnreachable(new Set(["listTopics", "listPastMeetings", "listActionItems", "getAgenda"]));
+    await renderApp(device);
+    const tryAgainForAll = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("header", FROM_LAST_MEETING)).not.toBeOnTheScreen();
+
+    device.api.setUnreachable(false);
+    await fireEvent.press(tryAgainForAll);
+
+    expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
+    expect(await screen.findByRole("checkbox", { name: "Look at cabins" })).toBeOnTheScreen();
+    expect(await screen.findByText("No meeting scheduled yet")).toBeOnTheScreen();
   });
 
   it("shows the five due soonest, and opens the whole list for the rest", async () => {

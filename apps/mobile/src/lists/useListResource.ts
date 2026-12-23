@@ -53,7 +53,7 @@ export const useListResource = <
   const [loadFailed, setLoadFailed] = useState(false);
   const [failure, setFailure] = useState<ListFailure<Problem, T["id"]>>();
   const [asked, setAsked] = useState<T["id"]>();
-  const [busy, setBusy] = useState(false);
+  const [runsInFlight, setRunsInFlight] = useState(0);
   const [inTurn] = useState(makeOneAtATime);
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
@@ -106,7 +106,7 @@ export const useListResource = <
       apply: (value: V, current: readonly T[]) => readonly T[],
       about?: T["id"],
     ): Promise<boolean> => {
-      setBusy(true);
+      setRunsInFlight((count) => count + 1);
       setFailure(undefined);
       try {
         return await inTurn(async () => {
@@ -116,7 +116,7 @@ export const useListResource = <
           return result.ok;
         });
       } finally {
-        setBusy(false);
+        setRunsInFlight((count) => count - 1);
       }
     },
     [inTurn],
@@ -139,7 +139,7 @@ export const useListResource = <
     loadFailed,
     problem: atTheTop,
     question: { about, problem: besideTheQuestion, ask: closeAndAsk, keep: () => closeAndAsk(undefined) },
-    busy,
+    busy: runsInFlight > 0,
     load,
     showProblem,
     clearProblem,

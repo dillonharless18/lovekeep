@@ -3,6 +3,7 @@ import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
+import { ProblemNotice } from "../action-items/ActionItemLine";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
@@ -135,6 +136,11 @@ export const HomeScreen = () => {
     }
   };
 
+  const reloadHome = () => {
+    loadAgenda();
+    reload();
+  };
+
   const showTopicInbox = () => scroll.current?.scrollTo({ y: topicInboxAt.current, animated: true });
 
   return (
@@ -154,6 +160,7 @@ export const HomeScreen = () => {
       </Card>
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
+      {!actionItems && actionItemControls.problem && <ProblemNotice problem={actionItemControls.problem} />}
       <TileGrid>
         <TileRow>
           <Tile label={t("home.agenda")} icon={<Icon name="agenda" />} onPress={() => open("/agenda")} />
@@ -177,7 +184,7 @@ export const HomeScreen = () => {
         </TileRow>
       </TileGrid>
       <ScrollAnchor onPlaced={(y) => (topicInboxAt.current = y)}>
-        <TopicInbox you={you.id} />
+        <TopicInbox you={you.id} onTryAgain={reloadHome} />
       </ScrollAnchor>
       <Row spread>
         <Button variant="secondary" label={t("home.editHousehold")} onPress={() => open("/household")} />
