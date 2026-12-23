@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { ImportantDateView } from "./important-dates";
 import { LocalDate } from "./meeting-schedule";
+import { MeetingId } from "./meetings";
 import { TimeZone } from "./time-zones";
 import { TopicView } from "./topics";
 
 export const AgendaMeeting = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("in-progress"), startedAt: z.iso.datetime() }),
+  z.object({
+    kind: z.literal("in-progress"),
+    meetingId: MeetingId,
+    startedAt: z.iso.datetime(),
+    consented: z.boolean(),
+  }),
   z.object({ kind: z.literal("scheduled"), startsAt: z.iso.datetime(), timeZone: TimeZone }),
   z.object({ kind: z.literal("unscheduled") }),
 ]);

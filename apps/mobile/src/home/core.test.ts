@@ -17,7 +17,8 @@ import {
   afterMeetingLoaded,
   afterMeetingStarted,
   homeAgendaAfterLoading,
-  meetingIdShown,
+  leadingAction,
+  meetingToFollow,
   nextMeetingCard,
 } from "./core";
 
@@ -28,6 +29,15 @@ const meeting: MeetingView = {
   consent: null,
   failureReason: null,
 };
+
+const underWay = {
+  kind: "in-progress",
+  meetingId: meeting.id,
+  startedAt: meeting.startedAt,
+  consented: false,
+} as const;
+const unscheduled = { kind: "unscheduled" } as const;
+const anotherMeetingId = MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
 describe("afterMeetingStarted", () => {
   it("asks for Consent on a Meeting that has none", () => {
@@ -74,16 +84,76 @@ describe("afterMeetingLoaded", () => {
   });
 });
 
-describe("meetingIdShown", () => {
-  it.each(["uploaded", "processing", "failed"] as const)("names a recorded Meeting while it's %s, as it can still change", (status) => {
-    expect(meetingIdShown({ kind: "recorded", meeting: { ...meeting, status } })).toBe(meeting.id);
+describe("leadingAction", () => {
+  const startMeeting = { kind: "start-meeting" };
+  const agreeToRecording = { kind: "agree-to-recording", meetingId: meeting.id };
+  const record = { kind: "record", meetingId: meeting.id };
+  const uploaded = { kind: "recorded", meeting: { ...meeting, status: "uploaded" } } as const;
+
+  it("is starting a Meeting while none is under way, or before the Agenda has loaded", () => {
+    expect(leadingAction({ agendaMeeting: unscheduled, start: undefined })).toEqual(startMeeting);
+    expect(leadingAction({ agendaMeeting: undefined, start: undefined })).toEqual(startMeeting);
   });
 
-  it("names the Meeting home shows until it's summarized, and none when nothing is shown", () => {
-    expect(meetingIdShown({ kind: "needs-consent", meetingId: meeting.id })).toBe(meeting.id);
-    expect(meetingIdShown({ kind: "started", meetingId: meeting.id })).toBe(meeting.id);
-    expect(meetingIdShown({ kind: "recorded", meeting: { ...meeting, status: "summarized" } })).toBeUndefined();
-    expect(meetingIdShown(undefined)).toBeUndefined();
+  it("is agreeing to recording once a Meeting is under way that not everyone has agreed to record", () => {
+    expect(leadingAction({ agendaMeeting: underWay, start: undefined })).toEqual(agreeToRecording);
+  });
+
+  it("is recording once everyone has agreed", () => {
+    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start: undefined })).toEqual(record);
+  });
+
+  it("follows the Meeting just started here before the Agenda catches up", () => {
+    expect(leadingAction({ agendaMeeting: unscheduled, start: { kind: "needs-consent", meetingId: meeting.id } })).toEqual(agreeToRecording);
+    expect(leadingAction({ agendaMeeting: underWay, start: { kind: "started", meetingId: meeting.id } })).toEqual(record);
+  });
+
+  it("is recording as soon as the Agenda says everyone agreed to record the Meeting started here", () => {
+    const start = { kind: "needs-consent", meetingId: meeting.id } as const;
+
+    expect(leadingAction({ agendaMeeting: { ...underWay, consented: true }, start })).toEqual(record);
+  });
+
+  it("follows the Meeting started here when the Agenda has a different one under way", () => {
+    const another = { ...underWay, meetingId: anotherMeetingId, consented: true };
+
+    expect(leadingAction({ agendaMeeting: another, start: { kind: "needs-consent", meetingId: meeting.id } })).toEqual(agreeToRecording);
+  });
+
+  it("is starting another Meeting, with a notice of the recorded one, even while the Agenda still has that under way", () => {
+    expect(leadingAction({ agendaMeeting: underWay, start: uploaded })).toEqual({ ...startMeeting, notice: uploaded });
+  });
+
+  it("is agreeing to recording a new Meeting under way after an earlier one was recorded", () => {
+    expect(leadingAction({ agendaMeeting: { ...underWay, meetingId: anotherMeetingId }, start: uploaded })).toEqual({
+      kind: "agree-to-recording",
+      meetingId: anotherMeetingId,
+    });
+  });
+
+  it.each(["too-many-meetings-today", "unreachable"] as const)("is still starting a Meeting, with a notice, when starting one ended %s", (kind) => {
+    expect(leadingAction({ agendaMeeting: unscheduled, start: { kind } })).toEqual({ ...startMeeting, notice: { kind } });
+  });
+});
+
+describe("meetingToFollow", () => {
+  it.each(["uploaded", "processing", "failed"] as const)("is a recorded Meeting while it's %s, as it can still change", (status) => {
+    const start = { kind: "recorded", meeting: { ...meeting, status } } as const;
+
+    expect(meetingToFollow({ agendaMeeting: unscheduled, start })).toBe(meeting.id);
+  });
+
+  it("is the Meeting under way, whether it was started here or the Agenda names it", () => {
+    expect(meetingToFollow({ agendaMeeting: undefined, start: { kind: "needs-consent", meetingId: meeting.id } })).toBe(meeting.id);
+    expect(meetingToFollow({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id } })).toBe(meeting.id);
+    expect(meetingToFollow({ agendaMeeting: underWay, start: undefined })).toBe(meeting.id);
+  });
+
+  it("is none once the Meeting is summarized, or when there is none", () => {
+    const summarized = { kind: "recorded", meeting: { ...meeting, status: "summarized" } } as const;
+
+    expect(meetingToFollow({ agendaMeeting: underWay, start: summarized })).toBeUndefined();
+    expect(meetingToFollow({ agendaMeeting: unscheduled, start: undefined })).toBeUndefined();
   });
 });
 
@@ -136,7 +206,7 @@ describe("nextMeetingCard", () => {
   it("leaves private Topics out of the counts until the Meeting is under way", () => {
     const topics = [topic(1, alex.id, true), topic(2, alex.id)];
     const before = agendaWith({ sections: [{ kind: "new-topics", topics }] });
-    const during = { ...before, meeting: { kind: "in-progress", startedAt: "2026-11-23T13:00:00.000Z" } as const };
+    const during = { ...before, meeting: underWay };
 
     expect(nextMeetingCard(before, household, mondayMorning).topicCounts[0]?.count).toBe(1);
     expect(nextMeetingCard(during, household, mondayMorning).topicCounts[0]?.count).toBe(2);
@@ -155,12 +225,12 @@ describe("nextMeetingCard", () => {
   });
 
   it("says when the Meeting is under way or not scheduled, with no time", () => {
-    const underWay = agendaWith({ meeting: { kind: "in-progress", startedAt: "2026-11-23T13:00:00.000Z" } });
-    const unscheduled = agendaWith({ meeting: { kind: "unscheduled" } });
+    const during = agendaWith({ meeting: underWay });
+    const withoutSchedule = agendaWith({ meeting: unscheduled });
 
-    expect(nextMeetingCard(underWay, household, mondayMorning)).toMatchObject({ when: { key: "home.meetingUnderWay" } });
-    expect(nextMeetingCard(unscheduled, household, mondayMorning)).toMatchObject({ when: { key: "home.noMeetingScheduled" } });
-    expect(nextMeetingCard(unscheduled, household, mondayMorning).startsAt).toBeUndefined();
+    expect(nextMeetingCard(during, household, mondayMorning)).toMatchObject({ when: { key: "home.meetingUnderWay" } });
+    expect(nextMeetingCard(withoutSchedule, household, mondayMorning)).toMatchObject({ when: { key: "home.noMeetingScheduled" } });
+    expect(nextMeetingCard(withoutSchedule, household, mondayMorning).startsAt).toBeUndefined();
   });
 
   it("names the kind of the soonest Important date coming up, and none when nothing is", () => {

@@ -154,7 +154,7 @@ describe("previewAgendaFor", () => {
 
     const everyTopic = ["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"];
     const startedForAlex = await previewFor(alex);
-    expect(startedForAlex.meeting).toEqual({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
+    expect(startedForAlex.meeting).toMatchObject({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
     expect(newTopicTexts(startedForAlex)).toEqual(everyTopic);
     expect(newTopicTexts(await previewFor(sam))).toEqual(everyTopic);
   });

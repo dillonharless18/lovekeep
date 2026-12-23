@@ -1,4 +1,4 @@
-import { err, ImportantDateId, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
+import { err, ImportantDateId, MeetingId, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
 import {
   agendaMeetingLine,
   agendaTitle,
@@ -15,6 +15,13 @@ const weekendAway = {
   private: false,
   author: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
 };
+
+const meetingUnderWay = {
+  kind: "in-progress",
+  meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  startedAt: "2026-11-20T09:00:00.000Z",
+  consented: false,
+} as const;
 
 const sundayEvening: AgendaView = {
   meeting: { kind: "scheduled", startsAt: "2026-11-23T00:00:00.000Z", timeZone: "America/New_York" },
@@ -37,7 +44,7 @@ describe("screenAfterLoading", () => {
 
 describe("agendaTitle", () => {
   it("calls it this meeting's Agenda once the Meeting is under way, and the next one's before", () => {
-    const underWay: AgendaView = { ...sundayEvening, meeting: { kind: "in-progress", startedAt: "2026-11-22T23:00:00.000Z" } };
+    const underWay: AgendaView = { ...sundayEvening, meeting: meetingUnderWay };
 
     expect(agendaTitle(sundayEvening)).toBe("agenda.title");
     expect(agendaTitle(underWay)).toBe("agenda.titleDuringMeeting");
@@ -53,7 +60,7 @@ describe("agendaMeetingLine", () => {
   });
 
   it.each([
-    [{ kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" }, "agenda.inProgress"],
+    [meetingUnderWay, "agenda.inProgress"],
     [{ kind: "unscheduled" }, "agenda.unscheduled"],
   ] as const)("names a Meeting that is %o", (meeting, key) => {
     expect(agendaMeetingLine(meeting, "en")).toEqual({ key });
@@ -74,7 +81,7 @@ const withBothTopics = (meeting: AgendaView["meeting"]): AgendaView => ({
 
 const scheduled = withBothTopics(sundayEvening.meeting);
 const unscheduled = withBothTopics({ kind: "unscheduled" });
-const inProgress = withBothTopics({ kind: "in-progress", startedAt: "2026-11-20T09:00:00.000Z" });
+const inProgress = withBothTopics(meetingUnderWay);
 
 describe("topicsToPreview", () => {
   it.each([

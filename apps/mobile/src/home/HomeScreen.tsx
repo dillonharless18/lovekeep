@@ -17,8 +17,11 @@ import { Heading, Text } from "../ui/Text";
 import {
   afterMeetingLoaded,
   afterMeetingStarted,
-  meetingIdShown,
+  leadingAction,
+  meetingToFollow,
   nextMeetingCard,
+  type LeadingAction,
+  type MeetingStartNotice,
   type MeetingStartShown,
   type NextMeetingCard,
 } from "./core";
@@ -43,33 +46,47 @@ const RecordedMeetingNotice = ({ meeting }: { readonly meeting: RecordedMeeting 
   );
 };
 
-const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) => {
+const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
   const { t } = useTranslation();
-  switch (start.kind) {
-    case "started":
-      return (
-        <>
-          <Notice message={t("home.meetingStarted")} />
-          <Button variant="secondary" label={t("home.record")} onPress={() => open(recorderFor(start.meetingId))} />
-        </>
-      );
+  switch (notice.kind) {
     case "recorded":
-      return <RecordedMeetingNotice meeting={start.meeting} />;
+      return <RecordedMeetingNotice meeting={notice.meeting} />;
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
-    case "needs-consent":
+    case "unreachable":
+      return <Notice tone="error" message={t("common.unreachable")} />;
+  }
+};
+
+const NextStep = (props: {
+  readonly action: LeadingAction;
+  readonly starting: boolean;
+  readonly onStart: () => void;
+}) => {
+  const { t } = useTranslation();
+  const { action } = props;
+  switch (action.kind) {
+    case "start-meeting":
+      return (
+        <>
+          <Button label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
+          {action.notice && <StartNotice key={action.notice.kind} notice={action.notice} />}
+        </>
+      );
+    case "agree-to-recording":
       return (
         <>
           <Notice message={t("home.consentNeeded")} />
-          <Button
-            variant="secondary"
-            label={t("home.giveConsent")}
-            onPress={() => open(consentFor(start.meetingId))}
-          />
+          <Button label={t("home.giveConsent")} onPress={() => open(consentFor(action.meetingId))} />
         </>
       );
-    case "unreachable":
-      return <Notice tone="error" message={t("common.unreachable")} />;
+    case "record":
+      return (
+        <>
+          <Notice message={t("home.meetingStarted")} />
+          <Button label={t("home.record")} onPress={() => open(recorderFor(action.meetingId))} />
+        </>
+      );
   }
 };
 
@@ -103,18 +120,20 @@ export const HomeScreen = () => {
   const { agenda, loadAgenda } = useNextMeeting();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
-  const shownMeetingId = meetingIdShown(start);
+  const meetings = { agendaMeeting: agenda?.meeting, start };
+  const action = leadingAction(meetings);
+  const followedMeetingId = meetingToFollow(meetings);
   const scroll = useRef<ScrollViewInstance>(null);
   const topicInboxAt = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
-      if (!shownMeetingId) return;
-      call((api, token) => api.getMeeting(token, shownMeetingId)).then((loaded) => {
+      if (!followedMeetingId) return;
+      call((api, token) => api.getMeeting(token, followedMeetingId)).then((loaded) => {
         const shown = afterMeetingLoaded(loaded);
         if (shown) setStart(shown);
       });
-    }, [call, shownMeetingId]),
+    }, [call, followedMeetingId]),
   );
 
   const startMeeting = async () => {
@@ -144,8 +163,7 @@ export const HomeScreen = () => {
       </Row>
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
-        <Button label={t("home.startMeeting")} disabled={starting} onPress={startMeeting} />
-        {start && <MeetingStartNotice key={start.kind} start={start} />}
+        <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
       <TileGrid>
         <TileRow>

@@ -805,11 +805,30 @@ export const describeKinApi = (
         const before = await subject.api.getAgenda(sessionToken);
         const started = await subject.api.startMeeting(sessionToken);
         const during = await subject.api.getAgenda(sessionToken);
+        if (!started.ok) throw new Error(started.error);
 
         expect(before.ok && before.value.meeting).toEqual({ kind: "unscheduled" });
         expect(during.ok && during.value.meeting).toEqual({
           kind: "in-progress",
-          startedAt: started.ok && started.value.startedAt,
+          meetingId: started.value.id,
+          startedAt: started.value.startedAt,
+          consented: false,
+        });
+      });
+
+      it("says in the Agenda once Consent is recorded for the Meeting in progress", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+        await subject.api.recordConsent(sessionToken, started.value.id);
+
+        const agenda = await subject.api.getAgenda(sessionToken);
+
+        expect(agenda.ok && agenda.value.meeting).toMatchObject({
+          kind: "in-progress",
+          meetingId: started.value.id,
+          consented: true,
         });
       });
 
