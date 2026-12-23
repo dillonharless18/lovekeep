@@ -110,6 +110,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const importantDatesByIdentityToken = new Map<IdentityToken, readonly ImportantDateView[]>();
   const actionItemsAddedByIdentityToken = new Map<IdentityToken, readonly ActionItemView[]>();
   const actionItemsDone = new Set<ActionItemId>();
+  const chosenOwners = new Map<ActionItemId, MemberId>();
   const devicesByIdentityToken = new Map<IdentityToken, readonly DeviceToken[]>();
   const devicesOf = (identity: IdentityToken) => devicesByIdentityToken.get(identity) ?? [];
   let issued = 0;
@@ -140,10 +141,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   });
   const listedByHand = (actionItem: ActionItemView): ListedActionItemView => ({ ...actionItem, addedByHand: true });
   const isOpen = ({ id }: ActionItemView) => !actionItemsDone.has(id);
+  const withChosenOwner = (actionItem: ActionItemView): ActionItemView => {
+    const memberId = chosenOwners.get(actionItem.id);
+    return memberId ? { ...actionItem, owner: { kind: "member", memberId } } : actionItem;
+  };
   const actionItemsOf = (identity: IdentityToken): readonly ListedActionItemView[] => [
     ...meetingsOf(identity)
       .flatMap(({ id }) => summariesByMeeting.get(id)?.summary.actionItems ?? [])
-      .map((actionItem) => ({ ...actionItem, addedByHand: false })),
+      .map((actionItem) => ({ ...withChosenOwner(actionItem), addedByHand: false })),
     ...actionItemsAddedBy(identity).map(listedByHand),
   ];
 
@@ -347,7 +352,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
             done: [...actionItemsDone]
               .filter((doneId) => actionItemsOf(identity).some(({ id }) => id === doneId))
               .map((id) => ({ id, doneAt: exportedAt })),
-            chosenOwners: [],
+            chosenOwners: [...chosenOwners]
+              .filter(([chosenId]) => actionItemsOf(identity).some(({ id }) => id === chosenId))
+              .map(([id, memberId]) => ({ id, memberId })),
           },
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
@@ -507,7 +514,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
     getSummary: async (sessionToken, meetingId) => {
       const found = summaryOf("getSummary", sessionToken, meetingId);
-      return found.ok ? ok(found.value.summary) : found;
+      if (!found.ok) return found;
+      const { summary } = found.value;
+      return ok({ ...summary, actionItems: summary.actionItems.map(withChosenOwner) });
     },
 
     getTranscript: async (sessionToken, meetingId) => {
@@ -629,6 +638,18 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         actionItemsAddedBy(identity).filter((each) => each.id !== id),
       );
       actionItemsDone.delete(id);
+      return ok(undefined);
+    },
+
+    chooseActionItemOwner: async (sessionToken, id, owner) => {
+      const found = householdOf("chooseActionItemOwner", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household } = found.value;
+      const listed = actionItemsOf(identity).find((each) => each.id === id);
+      if (!listed) return err("action-item-not-found");
+      if (listed.addedByHand) return err("action-item-added-by-hand");
+      if (!isMemberOf(household, owner)) return err("member-not-in-household");
+      chosenOwners.set(id, owner);
       return ok(undefined);
     },
 

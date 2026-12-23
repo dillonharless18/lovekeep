@@ -3,12 +3,24 @@ import { youAndPartner } from "../household/core";
 import { useHousehold } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 
-export const OwnerChoice = (props: { readonly owner: MemberId; readonly onChoose: (owner: MemberId) => void }) => {
+export const OwnerChoice = (props: {
+  readonly owner: MemberId | undefined;
+  readonly context?: string;
+  readonly disabled?: boolean;
+  readonly onChoose: (owner: MemberId) => void;
+}) => {
   const { you, partner } = youAndPartner(useHousehold());
   return (
     <Choices>
       {[you, partner].map(({ id, name }) => (
-        <Choice key={id} label={name} selected={props.owner === id} onPress={() => props.onChoose(id)} />
+        <Choice
+          key={id}
+          label={name}
+          context={props.context}
+          selected={props.owner === id}
+          disabled={props.disabled}
+          onPress={() => props.onChoose(id)}
+        />
       ))}
     </Choices>
   );

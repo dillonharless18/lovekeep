@@ -1,4 +1,4 @@
-import { todayFor, type ActionItemId, type ActionItemList, type NewActionItem } from "@kin/shared";
+import { todayFor, type ActionItemId, type ActionItemList, type MemberId, type NewActionItem } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced, type FailureAbout } from "../lists/core";
@@ -13,6 +13,8 @@ import {
   atTheTopUnlessChangeShown,
   changeShown,
   groupedByOwner,
+  isOwnedBy,
+  withOwner,
   type ActionItemCallError,
   type ActionItemChange,
   type ActionItemForm,
@@ -111,6 +113,15 @@ export const useActionItems = () => {
     setJustAdded(undefined);
   };
 
+  const chooseOwner = async (actionItem: ListedActionItem, owner: MemberId): Promise<boolean> => {
+    clearNotices();
+    if (isOwnedBy(actionItem, owner)) return true;
+    return run(
+      () => api.chooseActionItemOwner(sessionToken, actionItem.id, owner),
+      (_, current) => withReplaced(current, withOwner(actionItem, owner)),
+    );
+  };
+
   const startChange = ({ id, kind }: ActionItemChange) => {
     clearNotices();
     setChangeKind(kind);
@@ -143,5 +154,6 @@ export const useActionItems = () => {
     edit,
     remove,
     setDone,
+    chooseOwner,
   };
 };

@@ -719,6 +719,52 @@ export const describeKinApi = (
         });
       });
 
+      it("gives a Meeting's ActionItem to one Member, then the other, in the list, the Summary and the export", async () => {
+        const sessionToken = await signIn();
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+        const meeting = await summarizedMeeting(sessionToken);
+        const shown = async () => {
+          const listed = await subject.api.listActionItems(sessionToken);
+          const summary = await subject.api.getSummary(sessionToken, meeting.id);
+          if (!listed.ok || !summary.ok) throw new Error("The Meeting's ActionItems can't be read");
+          return { listed: listed.value.actionItems, inSummary: summary.value.actionItems };
+        };
+        const [given, ...others] = (await shown()).inSummary;
+        if (!given) throw new Error("The Meeting has no ActionItem");
+
+        for (const { id: memberId } of [sam, alex]) {
+          expect(await subject.api.chooseActionItemOwner(sessionToken, given.id, memberId)).toEqual({ ok: true, value: undefined });
+
+          const inSummary = [{ ...given, owner: { kind: "member", memberId } }, ...others];
+          expect(await shown()).toEqual({
+            listed: inSummary.map((actionItem) => ({ ...actionItem, addedByHand: false })),
+            inSummary,
+          });
+          const exported = await subject.api.exportHousehold(sessionToken);
+          expect(exported.ok && exported.value.sections["actionItems"]).toMatchObject({ chosenOwners: [{ id: given.id, memberId }] });
+        }
+      });
+
+      it("refuses an owner for one it doesn't hold, one added by hand or someone outside the Household, in that order", async () => {
+        const sessionToken = await signIn();
+        const { sam } = await setUpAlexAndSam(sessionToken);
+        const byHand = await subject.api.addActionItem(sessionToken, { text: "Call the insurer", owner: sam.id, dueOn: null });
+        const meeting = await summarizedMeeting(sessionToken);
+        const summary = await subject.api.getSummary(sessionToken, meeting.id);
+        const fromTheMeeting = summary.ok && summary.value.actionItems[0];
+        if (!byHand.ok || !fromTheMeeting) throw new Error("One added by hand and a Meeting's are listed");
+        const before = await subject.api.listActionItems(sessionToken);
+
+        for (const [id, error] of [
+          [someActionItemId, "action-item-not-found"],
+          [byHand.value.id, "action-item-added-by-hand"],
+          [fromTheMeeting.id, "member-not-in-household"],
+        ] as const) {
+          expect(await subject.api.chooseActionItemOwner(sessionToken, id, someMemberId)).toEqual({ ok: false, error });
+          expect(await subject.api.listActionItems(sessionToken)).toEqual(before);
+        }
+      });
+
       it("refuses to edit or delete a Meeting's ActionItem, which stays as it was", async () => {
         const sessionToken = await signIn();
         const { sam } = await setUpAlexAndSam(sessionToken);
@@ -1306,6 +1352,7 @@ export const describeKinApi = (
             await subject.api.updateActionItem(token, someActionItemId, { text: "Call", owner: someMemberId, dueOn: null }),
           ).toEqual(refused);
           expect(await subject.api.removeActionItem(token, someActionItemId)).toEqual(refused);
+          expect(await subject.api.chooseActionItemOwner(token, someActionItemId, someMemberId)).toEqual(refused);
           expect(await subject.api.markActionItemDone(token, someActionItemId)).toEqual(refused);
           expect(await subject.api.reopenActionItem(token, someActionItemId)).toEqual(refused);
         }

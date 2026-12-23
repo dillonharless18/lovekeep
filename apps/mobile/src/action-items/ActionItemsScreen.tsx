@@ -104,7 +104,7 @@ const OwnerCard = (props: {
       <Row>
         {owner && <AvatarGroup members={[{ name: owner.name, colour: memberColourOf(household, owner.id) }]} />}
         <Fill>
-          <Heading level="heading">{owner?.name ?? t("actionItems.ownerToConfirm")}</Heading>
+          <Heading level="heading">{owner?.name ?? t("actionItems.noOwnerYet")}</Heading>
         </Fill>
         <Chip label={t("actionItems.open", { count: openCount })} />
       </Row>
@@ -131,6 +131,7 @@ export const ActionItemsScreen = () => {
     edit,
     remove,
     setDone,
+    chooseOwner,
   } = useActionItems();
   const scroll = useRef<ScrollViewInstance>(null);
 
@@ -170,6 +171,7 @@ export const ActionItemsScreen = () => {
         today={today}
         busy={busy}
         onSetDone={() => setDone(actionItem, !actionItem.done)}
+        onChooseOwner={(owner) => chooseOwner(actionItem, owner)}
         changes={{ heldBack: change?.kind === "edit", onChange: (next) => startChange({ id, kind: next }) }}
       />
     );
@@ -187,7 +189,7 @@ export const ActionItemsScreen = () => {
       )}
       {loadFailed && <UnreachableNotice onRetry={load} />}
       {groups?.map((group) => (
-        <OwnerCard key={group.owner?.id ?? "owner-to-confirm"} group={group}>
+        <OwnerCard key={group.owner?.id ?? "no-owner-yet"} group={group}>
           {lineFor}
         </OwnerCard>
       ))}

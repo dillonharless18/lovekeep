@@ -247,6 +247,18 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
     [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
     [json(401, '{"error":"not-signed-in"}'), "signed-out"],
+    [{ status: 404, contentType: "text/html", body: "<h1>Not found</h1>" }, "unreachable"],
+    [json(404, '{"error":"action-item-not-found"}'), "action-item-not-found"],
+    [json(409, '{"error":"action-item-added-by-hand"}'), "action-item-added-by-hand"],
+    [json(422, '{"error":"member-not-in-household"}'), "member-not-in-household"],
+  ])("reads a chosen owner's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).chooseActionItemOwner("any", someActionItemId, someMemberId)).toEqual({ ok: false, error });
+  });
+
+  it.each([
+    [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
+    [{ status: 401, contentType: "text/plain", body: "" }, "unreachable"],
+    [json(401, '{"error":"not-signed-in"}'), "signed-out"],
   ])("reads %j as %s on every read Home makes by itself", async (answer, error) => {
     const api = stranger.apiAnswering(answer);
 

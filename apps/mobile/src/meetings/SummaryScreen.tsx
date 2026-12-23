@@ -31,6 +31,7 @@ const ActionItemLine = ({ item }: { readonly item: ActionItemView }) => {
       )}
       <Fill>
         <Text>{item.text}</Text>
+        {owner.kind === "member" && <Detail>{owner.member.name}</Detail>}
         {owner.kind === "speaker" && <Detail>{t("summary.speakerOwner", { speaker: owner.speaker })}</Detail>}
         {owner.kind === "no-one" && <Detail>{t("summary.noOwner")}</Detail>}
         {due && <Detail>{t("summary.due", { day: due })}</Detail>}

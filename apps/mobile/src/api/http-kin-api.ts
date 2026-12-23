@@ -1,4 +1,5 @@
 import {
+  type ActionItemOwnerChoice,
   ActionItemList,
   AgendaViewWithLaterSections,
   HouseholdExport,
@@ -365,6 +366,19 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         404: ["household-not-set-up", "action-item-not-found"],
         409: "action-item-from-a-meeting",
       },
+    ),
+
+  chooseActionItemOwner: (sessionToken, id, owner) =>
+    sendExpectingNoContent(
+      `${baseUrl}/action-items/${encodeURIComponent(id)}/owner`,
+      withJsonBody("PUT", { owner } satisfies ActionItemOwnerChoice, sessionToken),
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "action-item-not-found"],
+        409: "action-item-added-by-hand",
+        422: "member-not-in-household",
+      },
+      KIN_NAMES_ITS_401_AND_404,
     ),
 
   markActionItemDone: (sessionToken, id) =>

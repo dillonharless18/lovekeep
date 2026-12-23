@@ -11,6 +11,9 @@ import {
   dueShown,
   formToEdit,
   groupedByOwner,
+  isOwnedBy,
+  offersOwnerChoice,
+  withOwner,
   type ListedActionItem,
 } from "./core";
 
@@ -122,6 +125,24 @@ describe("actionsFor", () => {
   });
 });
 
+describe("the owner choice", () => {
+  const speakers = listed(1, { addedByHand: false, owner: { kind: "speaker", speaker: "Speaker 2" } });
+
+  it("is offered on a Meeting's open ActionItem, whoever owns it, and never on one added by hand", () => {
+    expect(offersOwnerChoice(speakers)).toBe(true);
+    expect(offersOwnerChoice(withOwner(speakers, sam.id))).toBe(true);
+    expect(offersOwnerChoice({ ...speakers, done: true })).toBe(false);
+    expect(offersOwnerChoice(listed(1, {}))).toBe(false);
+  });
+
+  it("gives the ActionItem to the Member chosen, in place of the speaker label", () => {
+    const sams = withOwner(speakers, sam.id);
+
+    expect(sams).toEqual({ ...speakers, owner: { kind: "member", memberId: sam.id } });
+    expect([isOwnedBy(speakers, sam.id), isOwnedBy(sams, sam.id), isOwnedBy(sams, alex.id)]).toEqual([false, true, false]);
+  });
+});
+
 describe("formToEdit", () => {
   it("starts from the text, owner and due date it has", () => {
     const forSam = { owner: { kind: "member", memberId: sam.id } } as const;
@@ -194,6 +215,7 @@ describe("after a failure", () => {
     ["too-many-action-items-added-by-hand", { kind: "stay", problem: "actionItems.tooMany" }],
     ["action-item-not-found", { kind: "reload", problem: "actionItems.gone" }],
     ["action-item-from-a-meeting", { kind: "reload", problem: "actionItems.fromAMeeting" }],
+    ["action-item-added-by-hand", { kind: "reload", problem: "actionItems.addedByHand" }],
     ["member-not-in-household", { kind: "check-session" }],
     ["signed-out", { kind: "check-session" }],
     ["household-not-set-up", { kind: "check-session" }],
