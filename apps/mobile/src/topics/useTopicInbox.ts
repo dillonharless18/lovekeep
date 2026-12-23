@@ -2,9 +2,10 @@ import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useDeps } from "../deps";
+import { youAndPartner } from "../household/core";
 import { withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource, type ListQuestionState } from "../lists/useListResource";
-import { useSession } from "../session/SessionProvider";
+import { useHousehold, useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,
@@ -15,6 +16,7 @@ import {
   type ListTopicsError,
   type TopicAdded,
   type TopicCallError,
+  type TopicForm,
   type TopicProblem,
 } from "./core";
 
@@ -27,7 +29,7 @@ export type TopicInboxState = {
   readonly question: ListQuestionState<TopicId, TopicProblem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
-  readonly add: (text: string, isPrivate: boolean) => Promise<boolean>;
+  readonly add: (form: TopicForm) => Promise<boolean>;
   readonly edit: (topic: TopicView, text: string, isPrivate: boolean) => Promise<boolean>;
   readonly remove: (id: TopicId) => Promise<boolean>;
   readonly move: (id: TopicId, direction: "up" | "down") => Promise<boolean>;
@@ -40,6 +42,7 @@ export const useTopicInbox = (): TopicInboxState => {
   const { state } = useSession();
   if (state.status !== "ready") throw new Error(`Topic Inbox used while ${state.status}`);
   const { sessionToken } = state;
+  const { you } = youAndPartner(useHousehold());
 
   const list = useCallback(() => api.listTopics(sessionToken), [api, sessionToken]);
   const inbox = useListResource<TopicView, TopicInbox, TopicProblem, ListTopicsError, TopicCallError>({
@@ -64,9 +67,9 @@ export const useTopicInbox = (): TopicInboxState => {
   );
 
   const add = useCallback(
-    async (text: string, isPrivate: boolean) => {
+    async (form: TopicForm) => {
       setAddedId(undefined);
-      const topic = topicFrom(text, isPrivate);
+      const topic = topicFrom(form, you.id);
       if (!topic.ok) {
         showProblem(topic.error, { kind: "adding" });
         return false;
@@ -82,7 +85,7 @@ export const useTopicInbox = (): TopicInboxState => {
         { kind: "adding" },
       );
     },
-    [api, run, sessionToken, showProblem],
+    [api, run, sessionToken, showProblem, you.id],
   );
 
   const edit = useCallback(

@@ -190,6 +190,7 @@ export const translations = {
       empty: "Nothing to talk about yet. Add whatever's on your mind.",
       newTopic: "New topic",
       newTopicPlaceholder: "Something to talk about",
+      from: "From {{name}}",
       add: "Add",
       added: "Added to your list: “{{topic}}”",
       addedPrivate: "Private topic added to your list",

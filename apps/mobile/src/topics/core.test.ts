@@ -27,9 +27,16 @@ const inbox = [weekend, daycare, swimming];
 
 describe("topicFrom", () => {
   it("trims what was typed", () => {
-    expect(topicFrom("  Plan a weekend away ", true)).toEqual({
+    expect(topicFrom({ text: "  Plan a weekend away ", author: alex, isPrivate: true }, alex)).toEqual({
       ok: true,
-      value: { text: "Plan a weekend away", private: true },
+      value: { text: "Plan a weekend away", private: true, author: alex },
+    });
+  });
+
+  it("never makes the other Member's Topic private, even when private was chosen before them", () => {
+    expect(topicFrom({ text: "Daycare costs", author: sam, isPrivate: true }, alex)).toEqual({
+      ok: true,
+      value: { text: "Daycare costs", private: false, author: sam },
     });
   });
 
@@ -39,7 +46,7 @@ describe("topicFrom", () => {
     ["only zero-width characters", "\u200B\u200B", "topics.textInvalid"],
     ["a bidi override", "Daycare \u202Estsoc", "topics.textInvalid"],
   ] as const)("refuses %s", (_, text, problem) => {
-    expect(topicFrom(text, false)).toEqual({ ok: false, error: problem });
+    expect(topicFrom({ text, author: alex, isPrivate: false }, alex)).toEqual({ ok: false, error: problem });
   });
 });
 

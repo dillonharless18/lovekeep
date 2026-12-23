@@ -184,7 +184,7 @@ export const HomeScreen = () => {
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
-      <AddTopic inbox={inbox} leads={action.kind === "add-topic"} />
+      <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic"} />
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
       {!actionItems && actionItemControls.problem && <ProblemNotice problem={actionItemControls.problem} />}

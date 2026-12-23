@@ -36,11 +36,17 @@ const problemWith = (issues: readonly { readonly code: string }[]): TopicTextPro
   return "topics.textInvalid";
 };
 
-export const topicFrom = (
-  text: string,
-  isPrivate: boolean,
-): Result<NewTopic, TopicTextProblem> => {
-  const parsed = NewTopic.safeParse({ text, private: isPrivate });
+export type TopicForm = {
+  readonly text: string;
+  readonly author: MemberId;
+  readonly isPrivate: boolean;
+};
+
+export const canChangePrivacy = ({ author }: Pick<TopicView, "author">, you: MemberId): boolean => author === you;
+
+export const topicFrom = (form: TopicForm, you: MemberId): Result<NewTopic, TopicTextProblem> => {
+  const { text, author, isPrivate } = form;
+  const parsed = NewTopic.safeParse({ text, author, private: isPrivate && canChangePrivacy(form, you) });
   return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
@@ -66,8 +72,6 @@ export const topicAdded = (
   if (!topic) return undefined;
   return topic.private ? { kind: "private" } : { kind: "named", text: topic.text };
 };
-
-export const canChangePrivacy = (topic: TopicView, you: MemberId): boolean => topic.author === you;
 
 export const topicAuthor = (household: HouseholdView, topic: TopicView): MemberView | undefined =>
   household.members.find(({ id }) => id === topic.author);

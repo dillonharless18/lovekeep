@@ -2674,6 +2674,70 @@ describe("the Topic Inbox", () => {
     ]);
   });
 
+  const from = (name: string) => screen.getByRole("radio", { name: `From ${name}` });
+
+  it("comes from you unless your partner is chosen, and stays on them for the next one", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    const add = async (text: string) => {
+      await fireEvent.changeText(await screen.findByLabelText("New topic"), text);
+      await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+      await screen.findByText(`Added to your list: “${text}”`);
+    };
+
+    await add("Plan a weekend away");
+    expect(from("Alex")).toBeSelected();
+    expect(from("Sam")).not.toBeSelected();
+    await fireEvent.press(from("Sam"));
+    await add("Daycare costs");
+    expect(from("Sam")).toBeSelected();
+    await add("Swim lessons");
+
+    const household = await api.getHousehold(sessionToken);
+    const [alex, sam] = household.ok ? household.value.members : [];
+    expect(await topicsKept(api, sessionToken)).toMatchObject([
+      { text: "Plan a weekend away", author: alex?.id },
+      { text: "Daycare costs", author: sam?.id },
+      { text: "Swim lessons", author: sam?.id },
+    ]);
+  });
+
+  it("shows a Topic from your partner in their colour, and counts it under their name on Home", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare costs");
+    await fireEvent.press(from("Sam"));
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("image", { name: "Sam" })).toHaveStyle({
+      backgroundColor: themes.light.member.teal.solid,
+    });
+    expect(screen.queryByRole("image", { name: "Alex" })).toBeNull();
+
+    await act(() => router.push("/agenda"));
+    await act(() => router.back());
+    expect(await screen.findByText("1 from Sam")).toBeOnTheScreen();
+    expect(screen.queryByText(/^\d+ from Alex$/)).toBeNull();
+  });
+
+  it("offers making a Topic private only while it's your own", async () => {
+    const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    const privateSwitch = () => screen.queryByRole("switch", { name: "Make it private" });
+    await fireEvent.changeText(await screen.findByLabelText("New topic"), "Daycare costs");
+    await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
+
+    await fireEvent.press(from("Sam"));
+    expect(privateSwitch()).toBeNull();
+    expect(screen.queryByText(/^A private topic is kept out/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Added to your list: “Daycare costs”")).toBeOnTheScreen();
+    expect(await topicsKept(api, sessionToken)).toMatchObject([{ text: "Daycare costs", private: false }]);
+    await fireEvent.press(from("Alex"));
+    expect(privateSwitch()).not.toBeChecked();
+  });
+
   it("names the Topic just added in the form, until it's removed or the Member leaves Home", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });

@@ -1,6 +1,7 @@
 import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberChoice } from "../household/MemberChoice";
 import { ListQuestion } from "../lists/ListQuestion";
 import { Button } from "../ui/Button";
 import { ListRow, Row, RowActions, Stack } from "../ui/Rows";
@@ -9,7 +10,7 @@ import { Heading, Text } from "../ui/Text";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { canChangePrivacy, type TopicAdded, type TopicProblem } from "./core";
+import { canChangePrivacy, type TopicAdded, type TopicForm, type TopicProblem } from "./core";
 import { TopicAuthorAvatar } from "./TopicAuthorAvatar";
 import type { TopicInboxState } from "./useTopicInbox";
 
@@ -39,16 +40,18 @@ const PrivateSwitch = (props: {
   </Row>
 );
 
-export const AddTopic = ({ inbox, leads }: { readonly inbox: TopicInboxState; readonly leads: boolean }) => {
+export const AddTopic = (props: {
+  readonly inbox: TopicInboxState;
+  readonly you: MemberId;
+  readonly leads: boolean;
+}) => {
+  const { inbox, you, leads } = props;
   const { t } = useTranslation();
-  const [text, setText] = useState("");
-  const [isPrivate, setPrivate] = useState(false);
+  const [form, setForm] = useState<TopicForm>({ text: "", author: you, isPrivate: false });
+  const set = (changes: Partial<TopicForm>) => setForm((current) => ({ ...current, ...changes }));
 
   const add = async () => {
-    if (await inbox.add(text, isPrivate)) {
-      setText("");
-      setPrivate(false);
-    }
+    if (await inbox.add(form)) set({ text: "", isPrivate: false });
   };
 
   return (
@@ -56,17 +59,30 @@ export const AddTopic = ({ inbox, leads }: { readonly inbox: TopicInboxState; re
       <TextField
         label={t("topics.newTopic")}
         placeholder={t("topics.newTopicPlaceholder")}
-        value={text}
-        onChangeText={setText}
+        value={form.text}
+        onChangeText={(text) => set({ text })}
         onSubmitEditing={add}
         returnKeyType="done"
         maxLength={MAX_TOPIC_LENGTH}
       />
-      <PrivateSwitch label={t("topics.addPrivate")} value={isPrivate} onValueChange={setPrivate} />
-      {isPrivate && (
-        <Text variant="small" tone="muted">
-          {t("topics.privateHint")}
-        </Text>
+      <MemberChoice
+        chosen={form.author}
+        labelOf={(name) => t("topics.from", { name })}
+        onChoose={(author) => set({ author })}
+      />
+      {canChangePrivacy(form, you) && (
+        <>
+          <PrivateSwitch
+            label={t("topics.addPrivate")}
+            value={form.isPrivate}
+            onValueChange={(isPrivate) => set({ isPrivate })}
+          />
+          {form.isPrivate && (
+            <Text variant="small" tone="muted">
+              {t("topics.privateHint")}
+            </Text>
+          )}
+        </>
       )}
       {inbox.addingProblem && <ProblemNotice problem={inbox.addingProblem} />}
       {inbox.added && <AddedNotice added={inbox.added} />}
