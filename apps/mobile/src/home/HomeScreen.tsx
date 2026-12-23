@@ -21,6 +21,7 @@ import {
   meetingToFollow,
   nextMeetingCard,
   type LeadingAction,
+  type MeetingStartNotice,
   type MeetingStartShown,
   type NextMeetingCard,
 } from "./core";
@@ -45,35 +46,31 @@ const RecordedMeetingNotice = ({ meeting }: { readonly meeting: RecordedMeeting 
   );
 };
 
-const MeetingStartNotice = ({ start }: { readonly start: MeetingStartShown }) => {
+const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
   const { t } = useTranslation();
-  switch (start.kind) {
+  switch (notice.kind) {
     case "recorded":
-      return <RecordedMeetingNotice meeting={start.meeting} />;
+      return <RecordedMeetingNotice meeting={notice.meeting} />;
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
     case "unreachable":
       return <Notice tone="error" message={t("common.unreachable")} />;
-    case "needs-consent":
-    case "started":
-      return null;
   }
 };
 
 const NextStep = (props: {
   readonly action: LeadingAction;
-  readonly start: MeetingStartShown | undefined;
   readonly starting: boolean;
   readonly onStart: () => void;
 }) => {
   const { t } = useTranslation();
-  const { action, start } = props;
+  const { action } = props;
   switch (action.kind) {
     case "start-meeting":
       return (
         <>
           <Button label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
-          {start && <MeetingStartNotice key={start.kind} start={start} />}
+          {action.notice && <StartNotice key={action.notice.kind} notice={action.notice} />}
         </>
       );
     case "agree-to-recording":
@@ -123,8 +120,9 @@ export const HomeScreen = () => {
   const { agenda, loadAgenda } = useNextMeeting();
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
-  const action = leadingAction({ meeting: agenda?.meeting, start });
-  const followedMeetingId = meetingToFollow({ meeting: agenda?.meeting, start });
+  const meetings = { agendaMeeting: agenda?.meeting, start };
+  const action = leadingAction(meetings);
+  const followedMeetingId = meetingToFollow(meetings);
   const scroll = useRef<ScrollViewInstance>(null);
   const topicInboxAt = useRef(0);
 
@@ -165,7 +163,7 @@ export const HomeScreen = () => {
       </Row>
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
-        <NextStep key={action.kind} action={action} start={start} starting={starting} onStart={startMeeting} />
+        <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
       <TileGrid>
         <TileRow>

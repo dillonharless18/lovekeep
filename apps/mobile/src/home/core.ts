@@ -23,12 +23,15 @@ import { memberColourOf } from "../ui/core";
 
 export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
-export type MeetingStartShown =
-  | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
-  | { readonly kind: "started"; readonly meetingId: MeetingId }
+export type MeetingStartNotice =
   | { readonly kind: "recorded"; readonly meeting: RecordedMeeting }
   | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "unreachable" };
+
+export type MeetingStartShown =
+  | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
+  | { readonly kind: "started"; readonly meetingId: MeetingId }
+  | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
   if (isRecorded(meeting)) return { kind: "recorded", meeting };
@@ -36,28 +39,33 @@ const meetingShown = (meeting: MeetingView): MeetingStartShown => {
 };
 
 type HomeMeetings = {
-  readonly meeting: AgendaMeeting | undefined;
+  readonly agendaMeeting: AgendaMeeting | undefined;
   readonly start: MeetingStartShown | undefined;
 };
 
 type MeetingUnderWay = { readonly meetingId: MeetingId; readonly consented: boolean };
 
-const meetingUnderWay = ({ meeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
-  if (start?.kind === "needs-consent") return { meetingId: start.meetingId, consented: false };
-  if (start?.kind === "started") return { meetingId: start.meetingId, consented: true };
-  if (meeting?.kind !== "in-progress") return undefined;
-  const recordedSince = start?.kind === "recorded" && start.meeting.id === meeting.meetingId;
-  return recordedSince ? undefined : { meetingId: meeting.meetingId, consented: meeting.consented };
+const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
+  const inAgenda = agendaMeeting?.kind === "in-progress" ? agendaMeeting : undefined;
+  if (start?.kind === "needs-consent" || start?.kind === "started") {
+    const consentedInAgenda = inAgenda?.meetingId === start.meetingId && inAgenda.consented;
+    return { meetingId: start.meetingId, consented: start.kind === "started" || consentedInAgenda };
+  }
+  const recordedSince = start?.kind === "recorded" && start.meeting.id === inAgenda?.meetingId;
+  return recordedSince ? undefined : inAgenda;
 };
 
+const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>
+  start?.kind === "needs-consent" || start?.kind === "started" ? undefined : start;
+
 export type LeadingAction =
-  | { readonly kind: "start-meeting" }
+  | { readonly kind: "start-meeting"; readonly notice?: MeetingStartNotice | undefined }
   | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId }
   | { readonly kind: "record"; readonly meetingId: MeetingId };
 
 export const leadingAction = (home: HomeMeetings): LeadingAction => {
   const underWay = meetingUnderWay(home);
-  if (!underWay) return { kind: "start-meeting" };
+  if (!underWay) return { kind: "start-meeting", notice: noticeAfterStart(home.start) };
   return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
 };
 
