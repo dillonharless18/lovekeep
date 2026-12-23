@@ -11,12 +11,13 @@ export const usePhonePicker = ({ label, mode, value, timeZone, onPick }: PhonePi
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const [expanded, setExpanded] = useState(false);
-  const toggle = () => {
-    if (!expanded) onPick(value);
-    setExpanded(!expanded);
+  const openTakingWhatItShows = () => {
+    onPick(value);
+    setExpanded(true);
   };
+  const close = () => setExpanded(false);
   return {
-    toggle,
+    toggle: expanded ? close : openTakingWhatItShows,
     expanded,
     panel: expanded && (
       <>
@@ -30,7 +31,7 @@ export const usePhonePicker = ({ label, mode, value, timeZone, onPick }: PhonePi
           onValueChange={(_, picked) => onPick(picked)}
           style={{ alignSelf: "center", maxWidth: "100%" }}
         />
-        <Button variant="secondary" label={t("common.done")} context={label} onPress={toggle} />
+        <Button variant="secondary" label={t("common.done")} context={label} onPress={close} />
       </>
     ),
   };

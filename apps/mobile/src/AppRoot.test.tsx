@@ -3177,6 +3177,8 @@ describe("ActionItems", () => {
   });
 
   it("offers the Household's today as the due date, in its time zone", async () => {
+    const eveningOfNovember20InNewYork = new Date("2026-11-21T03:30:00.000Z");
+    phoneClock = makeFakeClock(eveningOfNovember20InNewYork);
     const device = await deviceWithActionItems();
     await openList(device);
     await screen.findAllByText("Nothing to do right now.");
@@ -3184,7 +3186,7 @@ describe("ActionItems", () => {
     await fireEvent.press(screen.getByRole("button", { name: BY_WHEN }));
 
     expect(screen.getByTestId(`${BY_WHEN} picker`)).toHaveProp("timeZoneName", "America/New_York");
-    expect(screen.getByRole("button", { name: BY_WHEN })).toHaveAccessibilityValue({ text: "Saturday, November 21, 2026" });
+    expect(screen.getByRole("button", { name: BY_WHEN })).toHaveAccessibilityValue({ text: "Friday, November 20, 2026" });
   });
 
   it("keeps the same text field after an add, so one tapped again while Kin was saving keeps its keyboard", async () => {
@@ -3198,7 +3200,7 @@ describe("ActionItems", () => {
     expect(screen.getByLabelText("Something to do")).toBe(textField);
   });
 
-  it("doesn't bring back the text just added when a date is picked in a dialog opened before the add finished", async () => {
+  it("doesn't bring back the text just added when a date is picked through a calendar opened before the add", async () => {
     await openList(await deviceWithActionItems());
     await screen.findAllByText("Nothing to do right now.");
     await fireEvent.changeText(screen.getByLabelText("Something to do"), "Book the cabin");
