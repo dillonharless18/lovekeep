@@ -54,16 +54,37 @@ export const topicFrom = (form: TopicForm, you: MemberId): Result<NewTopic, Topi
   return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
 };
 
-export const topicChangesFrom = (
-  topic: TopicView,
-  text: string,
-  isPrivate: boolean,
-): Result<TopicChanges, TopicTextProblem> => {
+export type TopicEditing = {
+  readonly opened: TopicView;
+  readonly text: string;
+  readonly isPrivate: boolean;
+  readonly alreadySent: TopicChanges;
+};
+
+export const editingTopic = (opened: TopicView): TopicEditing => ({
+  opened,
+  text: opened.text,
+  isPrivate: opened.private,
+  alreadySent: {},
+});
+
+export type TopicSave =
+  | { readonly kind: "nothing-to-send" }
+  | { readonly kind: "send"; readonly changes: TopicChanges }
+  | { readonly kind: "refused"; readonly problem: TopicTextProblem };
+
+export const topicSaveFrom = ({ opened, text, isPrivate, alreadySent }: TopicEditing): TopicSave => {
+  const sendsText = text.trim() !== opened.text || alreadySent.text !== undefined;
+  const sendsPrivate = isPrivate !== opened.private || alreadySent.private !== undefined;
+  if (!sendsText && !sendsPrivate) return { kind: "nothing-to-send" };
+
   const parsed = TopicChanges.safeParse({
-    ...(text.trim() === topic.text ? {} : { text }),
-    private: isPrivate,
+    ...(sendsText ? { text } : {}),
+    ...(sendsPrivate ? { private: isPrivate } : {}),
   });
-  return parsed.success ? ok(parsed.data) : err(problemWith(parsed.error.issues));
+  return parsed.success
+    ? { kind: "send", changes: parsed.data }
+    : { kind: "refused", problem: problemWith(parsed.error.issues) };
 };
 
 export type TopicAdded =

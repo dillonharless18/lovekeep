@@ -12,13 +12,13 @@ import {
   afterTopicsLoadFailed,
   orderAfterMoving,
   topicAdded,
-  topicChangesFrom,
   topicFrom,
   type ListTopicsError,
   type TopicAdded,
   type TopicCallError,
   type TopicForm,
   type TopicProblem,
+  type TopicSave,
 } from "./core";
 
 export type TopicInboxState = {
@@ -31,7 +31,7 @@ export type TopicInboxState = {
   readonly busy: boolean;
   readonly load: () => Promise<void>;
   readonly add: (form: TopicForm) => Promise<boolean>;
-  readonly edit: (topic: TopicView, text: string, isPrivate: boolean) => Promise<boolean>;
+  readonly edit: (id: TopicId, save: TopicSave) => Promise<boolean>;
   readonly remove: (id: TopicId) => Promise<boolean>;
   readonly move: (id: TopicId, direction: "up" | "down") => Promise<boolean>;
 };
@@ -53,7 +53,7 @@ export const useTopicInbox = (): TopicInboxState => {
     afterLoadFailed: afterTopicsLoadFailed,
     afterCallFailed: afterTopicCallFailed,
   });
-  const { refresh, run, showProblem } = inbox;
+  const { refresh, run, showProblem, clearProblem } = inbox;
   useRefreshOnReturn(refresh, "already-loaded");
   const topics = inbox.items;
 
@@ -92,17 +92,21 @@ export const useTopicInbox = (): TopicInboxState => {
   );
 
   const edit = useCallback(
-    async (topic: TopicView, text: string, isPrivate: boolean) => {
-      const changes = topicChangesFrom(topic, text, isPrivate);
-      if (!changes.ok) {
-        showProblem(changes.error);
-        return false;
+    async (id: TopicId, save: TopicSave) => {
+      switch (save.kind) {
+        case "nothing-to-send":
+          clearProblem();
+          return true;
+        case "refused":
+          showProblem(save.problem);
+          return false;
+        case "send":
+          return run(() => api.updateTopic(sessionToken, id, save.changes), (edited, current) =>
+            withReplaced(current, edited),
+          );
       }
-      return run(() => api.updateTopic(sessionToken, topic.id, changes.value), (edited, current) =>
-        withReplaced(current, edited),
-      );
     },
-    [api, run, sessionToken, showProblem],
+    [api, clearProblem, run, sessionToken, showProblem],
   );
 
   const remove = useCallback(

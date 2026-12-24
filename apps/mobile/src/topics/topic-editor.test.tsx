@@ -1,0 +1,201 @@
+import { err, type TopicView } from "@kin/shared";
+import { fireEvent, screen } from "@testing-library/react-native";
+import type { KinApi } from "../api/ports";
+import { initI18n } from "../i18n";
+import { alexsPhone, bothJoined, type Couple } from "../test-support/couple";
+import { press } from "../test-support/on-screen";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
+
+const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+const TEXT_REQUIRED = "Type something to talk about first.";
+
+const added = async ({ api }: Couple, author: Couple["alex"], text: string, isPrivate = false): Promise<TopicView> => {
+  const topic = await api.addTopic(author, { text, private: isPrivate });
+  if (!topic.ok) throw new Error(topic.error);
+  return topic.value;
+};
+
+const kept = async ({ api, alex }: Couple) => {
+  const listed = await api.listTopics(alex);
+  if (!listed.ok) throw new Error(listed.error);
+  return listed.value.topics.map((topic) => ({ text: topic.text, private: topic.private }));
+};
+
+const editorWords = () => screen.getByLabelText("Edit topic");
+const editorIsOpen = () => screen.queryByLabelText("Edit topic") !== null;
+const type = (words: string) => fireEvent.changeText(editorWords(), words);
+const setPrivate = (value: boolean) =>
+  fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", value);
+
+const losingRepliesToEdits = ({ api }: Couple) => {
+  let losing = true;
+  const updateTopic: KinApi["updateTopic"] = async (...edit) => {
+    const answer = await api.updateTopic(...edit);
+    return losing ? err("unreachable") : answer;
+  };
+  return {
+    api: { ...api, updateTopic },
+    repliesArrive: () => {
+      losing = false;
+    },
+  };
+};
+
+describe("Private", () => {
+  it.each([
+    ["an untouched Save", "Daycare"],
+    ["a Save of new words", "Daycare costs"],
+  ])("stays on through %s when it was turned on from another phone", async (_, words) => {
+    const couple = await bothJoined();
+    const { id } = await added(couple, couple.alex, "Daycare");
+    await alexsPhone(couple);
+    await press("Edit “Daycare”");
+    await couple.api.updateTopic(couple.alex, id, { private: true });
+
+    await type(words);
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(await kept(couple)).toEqual([{ text: words, private: true }]);
+  });
+
+  it("stays on through a Save of new words when the reply to turning it on was lost", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare");
+    const { api, repliesArrive } = losingRepliesToEdits(couple);
+    await alexsPhone(couple, { api });
+    await press("Edit “Daycare”");
+    await setPrivate(true);
+    await press("Save");
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    repliesArrive();
+
+    await press("Cancel");
+    await press("Edit “Daycare”");
+    await type("Daycare costs");
+    await press("Save");
+
+    expect(await kept(couple)).toEqual([{ text: "Daycare costs", private: true }]);
+  });
+
+  it("is on again once turned back on after the reply to turning it off was lost", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare", true);
+    const { api, repliesArrive } = losingRepliesToEdits(couple);
+    await alexsPhone(couple, { api });
+    await press("Edit “Daycare”");
+    await setPrivate(false);
+    await press("Save");
+    expect(await kept(couple)).toEqual([{ text: "Daycare", private: false }]);
+    repliesArrive();
+
+    await setPrivate(true);
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(await kept(couple)).toEqual([{ text: "Daycare", private: true }]);
+  });
+
+  it.each([
+    ["on", true],
+    ["off", false],
+  ])("is turned %s by flipping it", async (_, value) => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare", !value);
+    await alexsPhone(couple);
+
+    await press("Edit “Daycare”");
+    await setPrivate(value);
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(await kept(couple)).toEqual([{ text: "Daycare", private: value }]);
+  });
+
+  it("turned on by a Topic's author doesn't stop the partner's new words once a Meeting has started", async () => {
+    const couple = await bothJoined();
+    const { api, sam } = couple;
+    const { id } = await added(couple, sam, "Rent");
+    await api.startMeeting(sam);
+    await alexsPhone(couple);
+    await press("Edit “Rent”");
+    await api.updateTopic(sam, id, { private: true });
+
+    await type("Rent in January");
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(await kept(couple)).toEqual([{ text: "Rent in January", private: true }]);
+  });
+
+  it("isn't offered on the partner's Topic", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.sam, "Rent");
+    await alexsPhone(couple);
+
+    await press("Edit “Rent”");
+
+    expect(editorWords()).toBeOnTheScreen();
+    expect(screen.queryByRole("switch", { name: "Private" })).not.toBeOnTheScreen();
+  });
+});
+
+describe("an open editor", () => {
+  const editingDaycare = async () => {
+    const couple = await bothJoined();
+    const groceries = await added(couple, couple.sam, "Groceries");
+    const daycare = await added(couple, couple.alex, "Daycare");
+    const rent = await added(couple, couple.sam, "Rent");
+    const { backToKin } = await alexsPhone(couple);
+    await press("Edit “Daycare”");
+    await type("Daycare on Mondays");
+    return { ...couple, couple, groceries, daycare, rent, backToKin };
+  };
+
+  it("keeps its half-typed words when the partner's rewording arrives", async () => {
+    const { api, sam, daycare, backToKin } = await editingDaycare();
+    await api.updateTopic(sam, daycare.id, { text: "Nursery" });
+
+    await backToKin();
+
+    expect(editorWords()).toHaveDisplayValue("Daycare on Mondays");
+  });
+
+  it("stays on its own Topic when the partner moves another", async () => {
+    const { couple, api, sam, groceries, daycare, rent, backToKin } = await editingDaycare();
+    await api.reorderTopics(sam, [daycare.id, rent.id, groceries.id]);
+
+    await backToKin();
+    expect(screen.queryByRole("button", { name: "Edit “Daycare”" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Edit “Rent”" })).toBeOnTheScreen();
+    await press("Save");
+
+    expect((await kept(couple)).map(({ text }) => text)).toEqual(["Daycare on Mondays", "Rent", "Groceries"]);
+  });
+
+  it("stays open with its words when a Save can't reach Kin", async () => {
+    const { api } = await editingDaycare();
+    api.setUnreachable(new Set(["updateTopic"]));
+
+    await press("Save");
+
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+    expect(editorWords()).toHaveDisplayValue("Daycare on Mondays");
+  });
+
+  it("stops showing a problem with its words once they're put back and saved", async () => {
+    await editingDaycare();
+    await type("  ");
+    await press("Save");
+    expect(await screen.findByText(TEXT_REQUIRED)).toBeOnTheScreen();
+
+    await type("Daycare");
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(screen.queryByText(TEXT_REQUIRED)).not.toBeOnTheScreen();
+  });
+});
