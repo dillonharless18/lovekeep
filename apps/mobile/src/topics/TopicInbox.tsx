@@ -112,8 +112,9 @@ const TopicEditor = (props: {
   readonly inbox: TopicInboxState;
   readonly onDone: () => void;
 }) => {
-  const { topic, inbox } = props;
+  const { inbox } = props;
   const { t } = useTranslation();
+  const [topic] = useState(props.topic);
   const [editing, setEditing] = useState({ text: topic.text, isPrivate: topic.private });
 
   const save = async () => {

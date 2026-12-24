@@ -14,7 +14,12 @@ const coupleWithTopic = async (text: string) => {
   const { api, alex, sam } = couple;
   await api.addTopic(alex, { text, private: false });
   const samAdds = (added: string) => api.addTopic(sam, { text: added, private: false });
-  return { couple, api, sam, samAdds };
+  const samRewords = async (reworded: string) => {
+    const listed = await api.listTopics(sam);
+    if (!listed.ok) throw new Error(listed.error);
+    for (const { id } of listed.value.topics) await api.updateTopic(sam, id, { text: reworded, private: false });
+  };
+  return { couple, api, sam, samAdds, samRewords };
 };
 
 it("shows a Topic the partner added on coming back to Kin", async () => {
@@ -98,4 +103,23 @@ it("loads Topics that couldn't be loaded at first on coming back, and stops sayi
 
   expect(await screen.findByText("Plan a weekend away")).toBeOnTheScreen();
   expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
+});
+
+it.each([
+  ["nothing", false],
+  ["only Private", true],
+])("keeps the partner's new words when the open editor changed %s", async (_, makesPrivate) => {
+  const { couple, api, samRewords } = await coupleWithTopic("Daycare");
+  const { backToKin } = await alexsPhone(couple);
+  await press("Edit “Daycare”");
+  await samRewords("Daycare costs");
+  await backToKin();
+
+  await fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", makesPrivate);
+  await press("Save");
+
+  expect(await screen.findByRole("button", { name: "Edit “Daycare costs”" })).toBeOnTheScreen();
+  expect(await api.listTopics(couple.alex)).toMatchObject({
+    value: { topics: [{ text: "Daycare costs", private: makesPrivate }] },
+  });
 });
