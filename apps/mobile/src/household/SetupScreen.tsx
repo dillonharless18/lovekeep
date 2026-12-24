@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeps } from "../deps";
 import { JoinScreen } from "../household-invites/JoinScreen";
@@ -7,9 +8,12 @@ import { Button } from "../ui/Button";
 import { Card, Screen } from "../ui/Surfaces";
 import { Text } from "../ui/Text";
 import { HouseholdForm } from "./HouseholdForm";
-import { setupFrom } from "./core";
+import { setupFrom, type HouseholdFormValues } from "./core";
 
-const SetUpHousehold = ({ onHaveACode }: { readonly onHaveACode: () => void }) => {
+const SetUpHousehold = (props: {
+  readonly typedBefore: HouseholdFormValues | undefined;
+  readonly onHaveACode: (typed: HouseholdFormValues) => void;
+}) => {
   const { t } = useTranslation();
   const { state, setUpHousehold } = useSession();
   const { deviceTimeZone } = useDeps();
@@ -20,19 +24,21 @@ const SetUpHousehold = ({ onHaveACode }: { readonly onHaveACode: () => void }) =
       title="household.setupTitle"
       submitLabel="household.continue"
       showLanguage
-      offer={
+      offer={(typed) => (
         <Card tone="fill">
           <Text>{t("join.offer")}</Text>
-          <Button variant="secondary" label={t("join.haveACode")} onPress={onHaveACode} />
+          <Button variant="secondary" label={t("join.haveACode")} onPress={() => props.onHaveACode(typed)} />
         </Card>
+      )}
+      initial={
+        props.typedBefore ?? {
+          yourName: suggestedName ?? "",
+          yourEmail: "",
+          partnerName: "",
+          partnerEmail: "",
+          language: "en",
+        }
       }
-      initial={{
-        yourName: suggestedName ?? "",
-        yourEmail: "",
-        partnerName: "",
-        partnerEmail: "",
-        language: "en",
-      }}
       submit={async (values) => {
         const setup = setupFrom(values, deviceTimeZone());
         if (!setup.ok) return setup.error;
@@ -46,12 +52,17 @@ const SetUpHousehold = ({ onHaveACode }: { readonly onHaveACode: () => void }) =
 
 export const SetupScreen = () => {
   const joining = useJoining({ kind: "checking" });
+  const [typedBefore, setTypedBefore] = useState<HouseholdFormValues>();
   const { shown } = joining;
+  const haveACode = (typed: HouseholdFormValues) => {
+    setTypedBefore(typed);
+    joining.enterCode();
+  };
   switch (shown.kind) {
     case "checking":
       return <Screen />;
     case "set-up":
-      return <SetUpHousehold onHaveACode={joining.enterCode} />;
+      return <SetUpHousehold typedBefore={typedBefore} onHaveACode={haveACode} />;
     default:
       return <JoinScreen shown={shown} joining={joining} onSetUpInstead={joining.setUpInstead} />;
   }

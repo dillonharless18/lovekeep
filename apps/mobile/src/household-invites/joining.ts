@@ -38,6 +38,7 @@ export type JoinStep =
   | { readonly kind: "show"; readonly shown: JoinShown }
   | { readonly kind: "load-household" }
   | { readonly kind: "go-home" }
+  | { readonly kind: "open-your-data" }
   | { readonly kind: "session-decides" };
 
 const show = (shown: JoinShown): JoinStep => ({ kind: "show", shown });
@@ -87,6 +88,11 @@ export const afterHouseholdFound = (loaded: Result<HouseholdView, LoadHouseholdE
     case "signed-out":
       return { kind: "session-decides" };
   }
+};
+
+export const beforeYourData = (loaded: Result<HouseholdView, LoadHouseholdError>): JoinStep => {
+  const next = afterHouseholdFound(loaded);
+  return next.kind === "show" && next.shown.kind === "own-household" ? { kind: "open-your-data" } : next;
 };
 
 const afterCheckFailed = (shown: JoinShown, error: RequestFailure): JoinStep => {

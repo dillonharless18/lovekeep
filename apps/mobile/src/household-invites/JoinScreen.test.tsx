@@ -1,3 +1,4 @@
+import { err } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
@@ -13,6 +14,9 @@ beforeAll(async () => {
 const WAITING = "Waiting for your partner";
 const CODE_NOT_VALID = /^That code doesn't work\./;
 const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+
+const OWN_HOUSEHOLD =
+  "You already have a household in Kin, and Kin hasn't checked this code. To join your partner's household, you'd delete yours first, and everything in it goes for good. Before you do, agree with your partner which household to keep.";
 
 const enterCode = async (typed: string) => {
   await fireEvent.changeText(await screen.findByLabelText("Your partner's code"), typed);
@@ -199,6 +203,63 @@ it("says a whole pasted message isn't a code, not that Kin can't be reached", as
   expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
 });
 
+it("says to wait a while after too many tries, never how long", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const api = { ...couple.api, redeemJoinCode: async () => err("rate-limited") };
+  await renderAppWith(couple.phoneOf(couple.sam, { api }));
+  await press("I have a code");
+
+  await enterCode("11111-11111");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kin can't do that just yet. Wait a while, then try again.");
+});
+
+it("keeps what was typed when the code is refused", async () => {
+  await samOnTheCodeScreen();
+
+  await enterCode("7KQ2M-X9D4T");
+
+  expect(await screen.findByText(CODE_NOT_VALID)).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your partner's code")).toHaveDisplayValue("7KQ2M-X9D4T");
+});
+
+it("disables its buttons while a code is on its way", async () => {
+  const { api, joinCode } = await samOnTheCodeScreen();
+  const release = api.holdReplies("redeemJoinCode");
+
+  await enterCode(joinCode);
+
+  for (const name of ["Join", "Set up a new household instead"]) {
+    expect(screen.getByRole("button", { name })).toBeDisabled();
+  }
+  release();
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
+it("can't be stopped twice, and doesn't check, while stopping is on its way", async () => {
+  const { api } = await samWaiting();
+  // A check that overlaps the withdrawal changes nothing on screen or in Kin, so only the calls show it.
+  const checks = jest.spyOn(api, "getJoinProgress");
+  api.holdReplies("withdrawWaitingJoin");
+  await press("Stop waiting");
+
+  await secondsPass(10);
+
+  expect(screen.getByRole("button", { name: "Stop waiting" })).toBeDisabled();
+  expect(checks).not.toHaveBeenCalled();
+});
+
+it("keeps the names typed at setup while someone looks at entering a code", async () => {
+  const { sam, phoneOf } = await alexWithSamNotYetJoined();
+  await renderAppWith(phoneOf(sam));
+  await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Alex");
+
+  await press("I have a code");
+  await press("Set up a new household instead");
+
+  expect(await screen.findByLabelText("Your partner's name")).toHaveDisplayValue("Alex");
+});
+
 it("goes back to setting up a new Household", async () => {
   await samOnTheCodeScreen();
 
@@ -219,9 +280,7 @@ describe("someone who turns out to have a Household already", () => {
 
     await enterCode(joinCode);
 
-    expect(
-      await screen.findByText("You already have a household in Kin. Delete it first to join your partner's."),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(OWN_HOUSEHOLD)).toBeOnTheScreen();
     await press("Go to Home");
     expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
   });
@@ -237,8 +296,6 @@ describe("someone who turns out to have a Household already", () => {
 });
 
 describe("someone who set up their own Household and then gets their partner's code", () => {
-  const OWN_HOUSEHOLD = "You already have a household in Kin. Delete it first to join your partner's.";
-
   const samWithTheirOwnHousehold = async () => {
     const couple = await alexWithSamNotYetJoined();
     await couple.api.setUpHousehold(couple.sam, {
@@ -256,12 +313,32 @@ describe("someone who set up their own Household and then gets their partner's c
     const couple = await samWithTheirOwnHousehold();
     const joinCode = await alexMakesACode(couple);
     await press("I have a code");
+    expect(screen.queryByRole("button", { name: "Set up a new household instead" })).not.toBeOnTheScreen();
     await enterCode(joinCode);
 
     expect(await screen.findByText(OWN_HOUSEHOLD)).toBeOnTheScreen();
     await press("Your data");
 
     expect(await screen.findByRole("button", { name: "Delete account" })).toBeOnTheScreen();
+  });
+
+  it("lands on Home, not where it's deleted, when the partner has joined theirs since", async () => {
+    const couple = await samWithTheirOwnHousehold();
+    const { api, sam } = couple;
+    const alexsCode = await alexMakesACode(couple);
+    await press("I have a code");
+    await enterCode(alexsCode);
+    await screen.findByText(OWN_HOUSEHOLD);
+    const robin = await signedIn(api, "Robin");
+    await samJoins({ ...couple, alex: sam, sam: robin }, await alexMakesACode({ ...couple, alex: sam }));
+    const release = api.holdReplies("getHousehold");
+
+    await press("Your data");
+    for (const name of ["Go to Home", "Your data"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    release();
+
+    expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete account" })).not.toBeOnTheScreen();
   });
 
   it("is told they're already in it, never to delete it, when the code is their own", async () => {

@@ -5,6 +5,7 @@ import {
   afterHouseholdFound,
   afterProgressChecked,
   afterWithdrawn,
+  beforeYourData,
   joinNoticeIsAProblem,
   progressCheckWaitMs,
   type JoinShown,
@@ -79,6 +80,12 @@ describe("afterHouseholdFound", () => {
       shown: { kind: "own-household" },
     });
   });
+});
+
+it("opens Your data only for a Household that's still the person's own", () => {
+  expect(beforeYourData(ok(householdWithPartner("not joined")))).toEqual({ kind: "open-your-data" });
+  expect(beforeYourData(ok(householdWithPartner("joined")))).toEqual({ kind: "go-home" });
+  expect(beforeYourData(err("unreachable"))).toEqual(enterCodeSaying("common.unreachable"));
 });
 
 describe("afterProgressChecked", () => {

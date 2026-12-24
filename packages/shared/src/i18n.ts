@@ -132,7 +132,8 @@ export const translations = {
         "The code you just entered isn't the one you're waiting with. To use it, stop waiting, then enter it again.",
       stillWaiting: "You're still waiting. Tap Stop waiting to try again.",
       cantCheck: "Kin can't be reached just now. It keeps trying.",
-      ownHousehold: "You already have a household in Kin. Delete it first to join your partner's.",
+      ownHousehold:
+        "You already have a household in Kin, and Kin hasn't checked this code. To join your partner's household, you'd delete yours first, and everything in it goes for good. Before you do, agree with your partner which household to keep.",
       alreadyIn: "You're already in this household.",
     },
     permissions: {

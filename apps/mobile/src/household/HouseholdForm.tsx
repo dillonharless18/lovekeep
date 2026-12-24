@@ -14,7 +14,7 @@ export const HouseholdForm = (props: {
   readonly submitLabel: "household.continue" | "household.save";
   readonly initial: HouseholdFormValues;
   readonly showLanguage: boolean;
-  readonly offer?: ReactNode;
+  readonly offer?: (typed: HouseholdFormValues) => ReactNode;
   readonly submit: (values: HouseholdFormValues) => Promise<HouseholdFormProblem | undefined>;
 }) => {
   const { t } = useTranslation();
@@ -42,7 +42,7 @@ export const HouseholdForm = (props: {
   return (
     <Screen>
       <Heading>{t(props.title)}</Heading>
-      {props.offer}
+      {props.offer?.(values)}
       <Card>
         {field("yourName")}
         {field("yourEmail", true)}

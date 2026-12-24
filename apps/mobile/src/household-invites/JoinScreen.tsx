@@ -72,7 +72,7 @@ const Waiting = (props: { readonly shown: WaitingShown; readonly joining: Joinin
 
 const AlreadyHasOne = (props: {
   readonly message: "join.ownHousehold" | "join.alreadyIn";
-  readonly onGoHome: () => void;
+  readonly joining: Joining;
   readonly onOpenYourData?: (() => void) | undefined;
 }) => {
   const { t } = useTranslation();
@@ -80,9 +80,14 @@ const AlreadyHasOne = (props: {
     <Screen>
       <Heading>{t("join.title")}</Heading>
       <Notice message={t(props.message)} />
-      <Button label={t("invite.goHome")} onPress={props.onGoHome} />
+      <Button label={t("invite.goHome")} disabled={props.joining.busy} onPress={props.joining.goHome} />
       {props.onOpenYourData && (
-        <Button variant="secondary" label={t("home.yourData")} onPress={props.onOpenYourData} />
+        <Button
+          variant="secondary"
+          label={t("home.yourData")}
+          disabled={props.joining.busy}
+          onPress={props.onOpenYourData}
+        />
       )}
     </Screen>
   );
@@ -110,9 +115,9 @@ export const JoinScreen = (props: {
       return <Waiting shown={shown} joining={joining} />;
     case "own-household":
       return (
-        <AlreadyHasOne message="join.ownHousehold" onGoHome={joining.goHome} onOpenYourData={props.onOpenYourData} />
+        <AlreadyHasOne message="join.ownHousehold" joining={joining} onOpenYourData={props.onOpenYourData} />
       );
     case "already-in":
-      return <AlreadyHasOne message="join.alreadyIn" onGoHome={joining.goHome} />;
+      return <AlreadyHasOne message="join.alreadyIn" joining={joining} />;
   }
 };

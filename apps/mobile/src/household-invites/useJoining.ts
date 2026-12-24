@@ -7,12 +7,15 @@ import {
   afterHouseholdFound,
   afterProgressChecked,
   afterWithdrawn,
+  beforeYourData,
   progressCheckWaitMs,
   type JoinShown,
   type JoinStep,
 } from "./joining";
 
-export const useJoining = (startsAs: JoinShown, onceHome?: () => void) => {
+type JoiningRoutes = { readonly openHome: () => void; readonly openYourData: () => void };
+
+export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   const { call, recheck } = useSession();
   const [shown, setShown] = useState(startsAs);
   const [busy, setBusy] = useState(false);
@@ -20,8 +23,10 @@ export const useJoining = (startsAs: JoinShown, onceHome?: () => void) => {
   const goHome = useCallback(async () => {
     setBusy(true);
     await recheck().finally(() => setBusy(false));
-    onceHome?.();
-  }, [onceHome, recheck]);
+    routes?.openHome();
+  }, [recheck, routes]);
+
+  const loadHousehold = useCallback(() => call((api, token) => api.getHousehold(token)), [call]);
 
   const settle = useCallback(
     async function settle(step: JoinStep): Promise<void> {
@@ -29,14 +34,16 @@ export const useJoining = (startsAs: JoinShown, onceHome?: () => void) => {
         case "show":
           return setShown(step.shown);
         case "load-household":
-          return settle(afterHouseholdFound(await call((api, token) => api.getHousehold(token))));
+          return settle(afterHouseholdFound(await loadHousehold()));
         case "go-home":
           return goHome();
+        case "open-your-data":
+          return routes?.openYourData();
         case "session-decides":
           return;
       }
     },
-    [call, goHome],
+    [goHome, loadHousehold, routes],
   );
 
   const act = async (step: () => Promise<JoinStep>) => {
@@ -62,6 +69,7 @@ export const useJoining = (startsAs: JoinShown, onceHome?: () => void) => {
     enterCode: () => setShown({ kind: "enter-code" }),
     setUpInstead: () => setShown({ kind: "set-up" }),
     goHome,
+    openYourData: () => act(async () => beforeYourData(await loadHousehold())),
     send: (typed: string) =>
       act(async () => {
         const next = afterCodeTyped(typed);
