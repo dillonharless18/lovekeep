@@ -393,6 +393,19 @@ describe("a returning user", () => {
     const household = await api.getHousehold(sessionToken);
     expect(household.ok && household.value.members[1]?.email).toBe("samuel@example.com");
   });
+
+  it("stays on the form, keeping what was typed, when Kin can't be reached to save the names", async () => {
+    const { api, sessionStore } = await signedInDevice({ withHousehold: true });
+    await renderApp({ api, sessionStore });
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
+    await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Samuel");
+
+    api.setUnreachable(new Set(["updateHousehold"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getByLabelText("Your partner's name")).toHaveDisplayValue("Samuel");
+  });
 });
 
 describe("a partner's data", () => {

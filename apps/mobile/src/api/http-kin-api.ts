@@ -131,10 +131,13 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   getHousehold: (sessionToken) =>
-    request(`${baseUrl}/household`, withSession(sessionToken), HouseholdView, {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    request(
+      `${baseUrl}/household`,
+      withSession(sessionToken),
+      HouseholdView,
+      { 401: "signed-out", 404: "household-not-set-up" },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
 
   setUpHousehold: (sessionToken, setup) =>
     request(`${baseUrl}/household`, withJsonBody("POST", setup, sessionToken), HouseholdView, {

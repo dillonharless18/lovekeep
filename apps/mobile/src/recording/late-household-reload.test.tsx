@@ -1,7 +1,7 @@
 import { err } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
-import { alexWithSamNotYetJoined, type Couple } from "../test-support/couple";
+import { alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, startRecordingFromHome, STOP } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
@@ -85,11 +85,11 @@ it.each(RELOADS)("keeps Stop on screen when the Household from %s arrives while 
 it.each(RELOADS)("keeps recording when the Household after %s can't be loaded", async (_, leaveAReloadOut) => {
   const couple = await alexWithSamNotYetJoined();
   const { api } = couple;
-  const updateHousehold: typeof api.updateHousehold = async (...save) => {
+  const saveThatAsksForAReload: typeof api.updateHousehold = async (...save) => {
     await api.updateHousehold(...save);
     return err("email-owned-by-member");
   };
-  const audioRecorder = await alexOnHome(couple, { ...api, updateHousehold });
+  const audioRecorder = await alexOnHome(couple, { ...api, updateHousehold: saveThatAsksForAReload });
   const answerArrives = await leaveAReloadOut(couple);
   await startRecordingFromHome();
 
@@ -97,6 +97,21 @@ it.each(RELOADS)("keeps recording when the Household after %s can't be loaded", 
   await act(async () => answerArrives());
 
   await expectStillRecordingUntilStopped(audioRecorder);
+});
+
+it("closes the recorder, leaving no audio, when a reload finds no Household while recording", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api, householdGoes } = householdThatCanGo(couple);
+  const audioRecorder = await alexOnHome(couple, api);
+  const reloadAnswers = await seeTheCodeEndAndGoBack(couple);
+  await startRecordingFromHome();
+
+  householdGoes();
+  await act(async () => reloadAnswers());
+
+  expect(await screen.findByRole("header", { name: "Set up Kin" })).toBeOnTheScreen();
+  expect(audioRecorder.isRecording()).toBe(false);
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 });
 
 it("keeps Stop on screen when a second Try again is answered while recording", async () => {
@@ -118,3 +133,45 @@ it("keeps Stop on screen when a second Try again is answered while recording", a
 
   await expectStillRecordingUntilStopped(audioRecorder);
 });
+
+it("can start again when Kin says there's no Household, then finds it", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api } = couple;
+  let contradictsItself = true;
+  const requestUploadSlot: typeof api.requestUploadSlot = async (...asked) =>
+    contradictsItself ? err("household-not-set-up") : api.requestUploadSlot(...asked);
+  const audioRecorder = await alexOnHome(couple, { ...api, requestUploadSlot });
+  await agreeToRecordingFromHome();
+
+  await press("Start recording");
+  expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+  contradictsItself = false;
+  await startRecording();
+
+  await expectStillRecordingUntilStopped(audioRecorder);
+});
+
+it.each(["requestUploadSlot", "confirmUpload"] as const)(
+  "keeps the recording to try again when %s finds no Household after Stop, but Kin then finds it",
+  async (contradicted) => {
+    const couple = await alexWithSamNotYetJoined();
+    const { api } = couple;
+    let contradictsItself = false;
+    const saysNoHousehold = (call: typeof contradicted) => contradictsItself && call === contradicted;
+    const requestUploadSlot: typeof api.requestUploadSlot = async (...asked) =>
+      saysNoHousehold("requestUploadSlot") ? err("household-not-set-up") : api.requestUploadSlot(...asked);
+    const confirmUpload: typeof api.confirmUpload = async (...asked) =>
+      saysNoHousehold("confirmUpload") ? err("household-not-set-up") : api.confirmUpload(...asked);
+    const audioRecorder = await alexOnHome(couple, { ...api, requestUploadSlot, confirmUpload });
+    await startRecordingFromHome();
+
+    contradictsItself = true;
+    await press(STOP);
+    await screen.findByRole("button", { name: "Try the upload again" });
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+    contradictsItself = false;
+    await press("Try the upload again");
+
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  },
+);

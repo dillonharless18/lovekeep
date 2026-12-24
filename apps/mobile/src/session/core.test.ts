@@ -9,9 +9,13 @@ import {
   afterLaunch,
   afterSignIn,
   afterSignInFailed,
+  errorOnceSettled,
+  isOvertaken,
+  isSessionHeld,
   nameToSuggest,
   signInMessage,
   suggestedNameOf,
+  type SessionState,
 } from "./core";
 
 const alexAndSam: HouseholdView = {
@@ -60,6 +64,13 @@ describe("afterHouseholdLoaded", () => {
     });
   });
 
+  it("goes to setup when the Household on screen is gone", () => {
+    expect(afterHouseholdLoaded(onScreen, "session-1", err("household-not-set-up"))).toEqual({
+      kind: "show",
+      state: { status: "needs-setup", sessionToken: "session-1" },
+    });
+  });
+
   it("signs out when the API no longer accepts the session", () => {
     expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
@@ -76,6 +87,25 @@ describe("afterHouseholdLoaded", () => {
       kind: "stay",
       problem: "unreachable",
     });
+  });
+});
+
+describe("isSessionHeld", () => {
+  it("is true while the app holds the session, with or without a Household", () => {
+    expect(isSessionHeld({ status: "ready", sessionToken: "session-1", household: alexAndSam }, "session-1")).toBe(true);
+    expect(isSessionHeld({ status: "needs-setup", sessionToken: "session-1" }, "session-1")).toBe(true);
+  });
+
+  it("is false once the session ended or someone else signed in", () => {
+    expect(isSessionHeld({ status: "signed-out" }, "session-1")).toBe(false);
+    expect(isSessionHeld({ status: "ready", sessionToken: "session-2", household: alexAndSam }, "session-1")).toBe(false);
+  });
+});
+
+describe("isOvertaken", () => {
+  it("drops an answer asked for before what's on screen, and takes one asked for since", () => {
+    expect(isOvertaken({ askedAt: 1, shownAt: 2 })).toBe(true);
+    expect(isOvertaken({ askedAt: 3, shownAt: 2 })).toBe(false);
   });
 });
 
@@ -180,6 +210,26 @@ describe("afterSignedInCallFailed", () => {
       expect(afterSignedInCallFailed("session-1", error)).toEqual({ kind: "stay", problem: error });
     },
   );
+});
+
+describe("errorOnceSettled", () => {
+  const held = { status: "ready", sessionToken: "session-1", household: alexAndSam } as const;
+
+  it("offers Try again when Kin says there's no Household but this session still holds one", () => {
+    expect(errorOnceSettled(held, "session-1", "household-not-set-up")).toBe("unreachable");
+  });
+
+  it.each<[string, SessionState]>([
+    ["the session has ended", { status: "signed-out" }],
+    ["setup is needed", { status: "needs-setup", sessionToken: "session-1" }],
+    ["someone else is signed in", { ...held, sessionToken: "session-2" }],
+  ])("keeps the answer once %s", (_, settled) => {
+    expect(errorOnceSettled(settled, "session-1", "household-not-set-up")).toBe("household-not-set-up");
+  });
+
+  it("keeps any other answer", () => {
+    expect(errorOnceSettled(held, "session-1", "signed-out")).toBe("signed-out");
+  });
 });
 
 describe("afterSignIn", () => {

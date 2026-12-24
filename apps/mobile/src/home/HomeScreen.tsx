@@ -9,6 +9,7 @@ import { youAndPartner } from "../household/core";
 import { inviteCardOnHome } from "../household-invites/inviting";
 import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
@@ -127,7 +128,8 @@ const NextMeetingDetails = ({ card }: { readonly card: NextMeetingCard }) => {
 
 export const HomeScreen = () => {
   const { t } = useTranslation();
-  const { call } = useSession();
+  const { call, recheck } = useSession();
+  useRefreshOnReturn(recheck, "already-loaded");
   const { clock } = useDeps();
   const household = useHousehold();
   const { you, partner } = youAndPartner(household);

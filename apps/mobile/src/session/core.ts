@@ -32,6 +32,9 @@ export type SessionDecision<Problem extends string = "unreachable"> =
   | { readonly kind: "sign-out" }
   | { readonly kind: "stay"; readonly problem: Problem };
 
+export const sessionTokenOf = (state: SessionState): string | undefined =>
+  "sessionToken" in state ? state.sessionToken : undefined;
+
 const withName = (suggestedName: string | undefined) =>
   suggestedName ? { suggestedName } : {};
 
@@ -74,6 +77,12 @@ export const afterHouseholdLoaded = (
         : { kind: "show", state: { status: "unreachable", ...withName(suggestedName) } };
   }
 };
+
+export const isSessionHeld = (held: SessionState, sessionToken: string): boolean =>
+  sessionTokenOf(held) === sessionToken;
+
+export const isOvertaken = (turns: { readonly askedAt: number; readonly shownAt: number }): boolean =>
+  turns.askedAt < turns.shownAt;
 
 export const afterHouseholdSaved = (
   sessionToken: string,
@@ -122,6 +131,15 @@ export const afterSignedInCallFailed = <E extends string>(
     default:
       return { kind: "stay", problem: error };
   }
+};
+
+export const errorOnceSettled = <E extends string>(
+  held: SessionState,
+  sessionToken: string,
+  error: E,
+): E | "unreachable" => {
+  const householdStillHeld = held.status === "ready" && held.sessionToken === sessionToken;
+  return error === "household-not-set-up" && householdStillHeld ? "unreachable" : error;
 };
 
 export const afterHouseholdDeleted = (

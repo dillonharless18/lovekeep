@@ -47,7 +47,7 @@ describe("stageOnArrival", () => {
 
 describe("stageAfterOpeningLoaded", () => {
   const mayRecord = { kind: "ready", recordingMember: "Alex" } as const;
-  const upload = { kind: "unreachable" } as const;
+  const unreachableEnd = { kind: "unreachable" } as const;
 
   it("is ready to record once the Meeting may be recorded, and otherwise says why not", () => {
     expect(stageAfterOpeningLoaded({ kind: "opening" }, mayRecord)).toEqual({ kind: "ready" });
@@ -64,8 +64,8 @@ describe("stageAfterOpeningLoaded", () => {
     { kind: "stopping", capture },
     { kind: "uploading", recording },
     { kind: "confirming-leave-during-upload", recording },
-    { kind: "finished", end: upload, held: recording },
-    { kind: "confirming-held-discard", end: upload, held: recording, afterwards: "go-home" },
+    { kind: "finished", end: unreachableEnd, held: recording },
+    { kind: "confirming-held-discard", end: unreachableEnd, held: recording, afterwards: "go-home" },
   ])("never takes the controls away while $kind, however late the Meeting loads", (stage) => {
     expect(stageAfterOpeningLoaded(stage, mayRecord)).toBe(stage);
     expect(stageAfterOpeningLoaded(stage, { kind: "unreachable" })).toBe(stage);
