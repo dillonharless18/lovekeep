@@ -221,6 +221,79 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toEqual(refused("topic-inbox-full"));
   });
 
+  it("once confirmed, shares a Meeting's Summary with both people, and none of it with another Household", async () => {
+    const { api, alex, jordan, sam, waitingJoinId } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    const household = await api.getHousehold(alex);
+    const alexsId = household.ok && household.value.members[0]?.id;
+    if (!alexsId) throw new Error("Alex should be a Member");
+    const lookAtCabins = {
+      id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"),
+      text: "Look at cabins",
+      owner: { kind: "speaker", speaker: "Speaker 1" },
+      dueOn: null,
+    } as const;
+    const summarizedMeetingOf = async (sessionToken: string, identityToken: string) => {
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      api.summarizeMeeting(identityToken, started.value.id, {
+        transcript: { segments: [] },
+        decisions: [],
+        actionItems: [lookAtCabins],
+        memories: [],
+      });
+      return started.value.id;
+    };
+    const alexsMeeting = await summarizedMeetingOf(alex, "Alex");
+    const jordansMeeting = await summarizedMeetingOf(jordan, "Jordan");
+
+    await api.chooseActionItemOwner(alex, lookAtCabins.id, alexsId);
+    await api.markActionItemDone(alex, lookAtCabins.id);
+
+    const alexsSummary = await api.getSummary(alex, alexsMeeting);
+    expect(alexsSummary).toMatchObject({ ok: true, value: { actionItems: [{ owner: { kind: "member", memberId: alexsId } }] } });
+    expect(await api.getSummary(sam, alexsMeeting)).toEqual(alexsSummary);
+    expect(await api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
+    expect(await api.listActionItems(jordan)).toEqual({ ok: true, value: { actionItems: [{ ...lookAtCabins, addedByHand: false }] } });
+    expect(await api.getSummary(jordan, jordansMeeting)).toMatchObject({ ok: true, value: { actionItems: [lookAtCabins] } });
+    expect(await api.exportHousehold(jordan)).toMatchObject({
+      ok: true,
+      value: { sections: { actionItems: { done: [], chosenOwners: [] } } },
+    });
+    expect(await api.getMeeting(jordan, alexsMeeting)).toEqual(refused("meeting-not-found"));
+  });
+
+  it("once confirmed, keeps a revealed Private Topic visible after its Meeting, and hides a newer one until the next", async () => {
+    const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    const addPrivately = async (text: string) => {
+      const added = await api.addTopic(alex, { text, private: true });
+      if (!added.ok) throw new Error(added.error);
+      return added.value;
+    };
+    const startMeeting = async () => {
+      timePasses(1);
+      const started = await api.startMeeting(alex);
+      if (!started.ok) throw new Error(started.error);
+      timePasses(1);
+      return started.value.id;
+    };
+    const surprise = await addPrivately("Sam's birthday surprise");
+    const firstMeeting = await startMeeting();
+    api.uploadMeeting("Alex", firstMeeting);
+
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [surprise] } });
+    expect(await api.listPastMeetings(sam)).toMatchObject({ ok: true, value: { meetings: [{ id: firstMeeting }] } });
+
+    const edited = { ...surprise, text: "Sam's birthday trip" };
+    await api.updateTopic(alex, surprise.id, { text: edited.text });
+    const worry = await addPrivately("Feeling stretched at work");
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited] } });
+
+    await startMeeting();
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, worry] } });
+  });
+
   it("can't be redeemed while Kin can't be reached", async () => {
     const { api, jordan, signIn, invites } = await samIsWaiting();
     const joinCode = await invites(jordan);

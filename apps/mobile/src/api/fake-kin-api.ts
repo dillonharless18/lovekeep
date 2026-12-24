@@ -34,6 +34,7 @@ import {
   toMeetingScheduleView,
   TopicChanges,
   TopicId,
+  TopicOrder,
   upcomingImportantDates,
   WaitingJoinId,
   WAITING_JOIN_WITHDRAWALS_PER_HOUR,
@@ -94,6 +95,8 @@ type HeldHousehold = Pick<HouseholdView, "id" | "language" | "timeZone"> & {
   readonly topics: readonly HeldTopic[];
   readonly importantDates: readonly ImportantDateView[];
   readonly actionItemsAddedByHand: readonly ActionItemView[];
+  readonly actionItemsDone: readonly ActionItemId[];
+  readonly chosenOwners: ReadonlyMap<ActionItemId, MemberId>;
   readonly meetings: readonly MeetingView[];
   readonly recurrence?: MeetingRecurrence;
   readonly calendarInviteHeld?: string | undefined;
@@ -198,8 +201,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     unreachable === true || (unreachable !== false && unreachable.has(call));
   const exportedAt = "2026-11-01T09:30:00.000Z";
   const limitExports = makeAttemptLimit(EXPORTS_PER_MINUTE);
-  const actionItemsDone = new Set<ActionItemId>();
-  const chosenOwners = new Map<ActionItemId, MemberId>();
   const devicesByIdentityToken = new Map<IdentityToken, readonly DeviceToken[]>();
   const devicesOf = (identity: IdentityToken) => devicesByIdentityToken.get(identity) ?? [];
   let issued = 0;
@@ -238,16 +239,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     dueOn,
   });
   const listedByHand = (actionItem: ActionItemView): ListedActionItemView => ({ ...actionItem, addedByHand: true });
-  const isOpen = ({ id }: ActionItemView) => !actionItemsDone.has(id);
-  const withChosenOwner = (actionItem: ActionItemView): ActionItemView => {
+  const isOpenIn = ({ actionItemsDone }: HeldHousehold) => ({ id }: Pick<ActionItemView, "id">) => !actionItemsDone.includes(id);
+  const withChosenOwnerIn = ({ chosenOwners }: HeldHousehold) => (actionItem: ActionItemView): ActionItemView => {
     const memberId = chosenOwners.get(actionItem.id);
     return memberId ? { ...actionItem, owner: { kind: "member", memberId } } : actionItem;
   };
-  const actionItemsOf = ({ meetings, actionItemsAddedByHand }: HeldHousehold): readonly ListedActionItemView[] => [
-    ...meetings
+  const actionItemsOf = (household: HeldHousehold): readonly ListedActionItemView[] => [
+    ...household.meetings
       .flatMap(({ id }) => summariesByMeeting.get(id)?.summary.actionItems ?? [])
-      .map((actionItem) => ({ ...withChosenOwner(actionItem), addedByHand: false })),
-    ...actionItemsAddedByHand.map(listedByHand),
+      .map(withChosenOwnerIn(household))
+      .map((actionItem) => ({ ...actionItem, addedByHand: false })),
+    ...household.actionItemsAddedByHand.map(listedByHand),
   ];
 
   const signedInAs = (
@@ -265,7 +267,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     const meeting = meetingOf(found.value.household, meetingId);
     if (!meeting) return err("meeting-not-found");
     const summarized = summariesByMeeting.get(meetingId);
-    return meeting.status === "summarized" && summarized ? ok(summarized) : err("not-summarized");
+    return meeting.status === "summarized" && summarized ? ok({ ...summarized, household: found.value.household }) : err("not-summarized");
   };
 
   const callerLinkedAs = (identity: IdentityToken): Result<Caller, "household-not-set-up"> => {
@@ -285,7 +287,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const actionItemHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
     const found = householdOf(call, sessionToken);
     if (!found.ok) return found;
-    return actionItemsOf(found.value.household).some((each) => each.id === id) ? ok(id) : err("action-item-not-found");
+    const { household } = found.value;
+    return actionItemsOf(household).some((each) => each.id === id) ? ok(household) : err("action-item-not-found");
   };
 
   const addedByHandHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
@@ -311,7 +314,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     hold({ ...household, recurrence, calendarInviteHeld: delivery === "sent" ? invite : undefined });
     return delivery;
   };
-  const saved = (household: HeldHousehold, recurrence: MeetingRecurrence): MeetingScheduleSaved => ({
+  const saveSchedule = (household: HeldHousehold, recurrence: MeetingRecurrence): MeetingScheduleSaved => ({
     schedule: toMeetingScheduleView(recurrence, household.timeZone, now()),
     invites: keepSchedule(household, recurrence),
   });
@@ -373,6 +376,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         topics: [],
         importantDates: [],
         actionItemsAddedByHand: [],
+        actionItemsDone: [],
+        chosenOwners: new Map(),
         meetings: [],
       };
       hold(household);
@@ -450,12 +455,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           importantDates: household.importantDates.map((date) => ({ ...date, addedAt: exportedAt })),
           actionItems: {
             addedByHand: household.actionItemsAddedByHand.map((actionItem) => ({ ...actionItem, addedAt: exportedAt })),
-            done: [...actionItemsDone]
-              .filter((doneId) => actionItemsOf(household).some(({ id }) => id === doneId))
-              .map((id) => ({ id, doneAt: exportedAt })),
-            chosenOwners: [...chosenOwners]
-              .filter(([chosenId]) => actionItemsOf(household).some(({ id }) => id === chosenId))
-              .map(([id, memberId]) => ({ id, memberId })),
+            done: household.actionItemsDone.map((id) => ({ id, doneAt: exportedAt })),
+            chosenOwners: [...household.chosenOwners].map(([id, memberId]) => ({ id, memberId })),
           },
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
@@ -616,18 +617,21 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     },
 
     reorderTopics: async (sessionToken, order) => {
-      const found = householdOf("reorderTopics", sessionToken);
-      if (!found.ok) return found;
-      const { household } = found.value;
-      const visible = topicsVisibleTo(found.value);
-      const reordered = order.flatMap((id) => visible.find((topic) => topic.id === id) ?? []);
+      const signedIn = signedInAs("reorderTopics", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const parsed = TopicOrder.safeParse({ order });
+      if (!parsed.success) return err("unreachable");
+      const caller = callerLinkedAs(signedIn.value);
+      if (!caller.ok) return caller;
+      const { household } = caller.value;
+      const visible = topicsVisibleTo(caller.value);
+      const reordered = parsed.data.order.flatMap((id) => visible.find((topic) => topic.id === id) ?? []);
       if (reordered.length !== visible.length || order.length !== visible.length) {
         return err("order-out-of-date");
       }
-      const topics = household.topics.map((topic) => {
-        const place = visible.indexOf(topic);
-        return reordered[place] ?? topic;
-      });
+      const topics = household.topics.map((topic) =>
+        visible.includes(topic) ? (reordered[visible.indexOf(topic)] ?? topic) : topic,
+      );
       hold({ ...household, topics });
       return ok({ topics: reordered.map(toTopicView) });
     },
@@ -650,7 +654,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         now: now(),
       });
       if (!recurrence.ok) return recurrence;
-      return ok(saved(household, recurrence.value));
+      return ok(saveSchedule(household, recurrence.value));
     },
 
     changeOccurrence: async (sessionToken, occurrence, change) => {
@@ -660,7 +664,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!household.recurrence) return err("no-meeting-schedule");
       const changed = changeOccurrence(household.recurrence, household.timeZone, occurrence, change, now());
       if (!changed.ok) return changed;
-      return ok(saved(household, changed.value));
+      return ok(saveSchedule(household, changed.value));
     },
 
     startMeeting: async (sessionToken) => {
@@ -722,8 +726,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     getSummary: async (sessionToken, meetingId) => {
       const found = summaryOf("getSummary", sessionToken, meetingId);
       if (!found.ok) return found;
-      const { summary } = found.value;
-      return ok({ ...summary, actionItems: summary.actionItems.map(withChosenOwner) });
+      const { summary, household } = found.value;
+      return ok({ ...summary, actionItems: summary.actionItems.map(withChosenOwnerIn(household)) });
     },
 
     getTranscript: async (sessionToken, meetingId) => {
@@ -802,7 +806,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
 
     listActionItems: async (sessionToken) => {
       const found = householdOf("listActionItems", sessionToken);
-      return found.ok ? ok({ actionItems: actionItemsOf(found.value.household).filter(isOpen) }) : found;
+      return found.ok ? ok({ actionItems: actionItemsOf(found.value.household).filter(isOpenIn(found.value.household)) }) : found;
     },
 
     addActionItem: async (sessionToken, actionItem) => {
@@ -812,7 +816,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!isMemberOf(household, actionItem.owner)) return err("member-not-in-household");
       const held = household.actionItemsAddedByHand;
       if (
-        held.filter(isOpen).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND ||
+        held.filter(isOpenIn(household)).length >= MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND ||
         held.length >= MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND
       ) {
         return err("too-many-action-items-added-by-hand");
@@ -842,8 +846,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       hold({
         ...household,
         actionItemsAddedByHand: household.actionItemsAddedByHand.filter((each) => each.id !== id),
+        actionItemsDone: household.actionItemsDone.filter((doneId) => doneId !== id),
       });
-      actionItemsDone.delete(id);
       return ok(undefined);
     },
 
@@ -855,21 +859,23 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!listed) return err("action-item-not-found");
       if (listed.addedByHand) return err("action-item-added-by-hand");
       if (!isMemberOf(household, owner)) return err("member-not-in-household");
-      chosenOwners.set(id, owner);
+      hold({ ...household, chosenOwners: new Map([...household.chosenOwners, [id, owner]]) });
       return ok(undefined);
     },
 
     markActionItemDone: async (sessionToken, id) => {
       const held = actionItemHeld("markActionItemDone", sessionToken, id);
       if (!held.ok) return held;
-      actionItemsDone.add(held.value);
+      const household = held.value;
+      if (isOpenIn(household)({ id })) hold({ ...household, actionItemsDone: [...household.actionItemsDone, id] });
       return ok(undefined);
     },
 
     reopenActionItem: async (sessionToken, id) => {
       const held = actionItemHeld("reopenActionItem", sessionToken, id);
       if (!held.ok) return held;
-      actionItemsDone.delete(held.value);
+      const household = held.value;
+      hold({ ...household, actionItemsDone: household.actionItemsDone.filter((doneId) => doneId !== id) });
       return ok(undefined);
     },
 

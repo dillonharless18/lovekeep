@@ -469,7 +469,9 @@ export const describeKinApi = (
         const alexsTopic = await subject.api.addTopic(alex, { text: "Plan a weekend away", private: false });
         const samsTopic = await subject.api.addTopic(sam, { text: "Daycare costs", private: false });
         const callTheInsurer = await subject.api.addActionItem(sam, { text: "Call the insurer", owner: samsId, dueOn: null });
-        const birthday = await subject.api.addImportantDate(sam, momsBirthday);
+        const inThreeDays = addDays(todayFor(alexAndSam, subject.now()), 3);
+        const [, month = 1, day = 1] = inThreeDays.split("-").map(Number);
+        const birthday = await subject.api.addImportantDate(sam, { ...momsBirthday, month, day });
         await subject.api.setMeetingSchedule(sam, {
           cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
           time: "19:00",
@@ -486,15 +488,43 @@ export const describeKinApi = (
           expect(await subject.api.getMeetingSchedule(person)).toMatchObject({ ok: true, value: { time: "19:00" } });
           expect(await subject.api.getAgenda(person)).toMatchObject({
             ok: true,
-            value: { meeting: { kind: "scheduled" }, sections: [{ kind: "new-topics", topics }, { kind: "important-dates" }] },
+            value: {
+              meeting: { kind: "scheduled" },
+              sections: [
+                { kind: "new-topics", topics },
+                { kind: "important-dates", importantDates: [{ importantDate: birthday.value, on: inThreeDays }] },
+              ],
+            },
           });
         }
 
         await subject.api.markActionItemDone(alex, callTheInsurer.value.id);
         expect(await subject.api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
+        await subject.api.reopenActionItem(sam, callTheInsurer.value.id);
+
+        const schedule = await subject.api.getMeetingSchedule(alex);
+        const occurrence = schedule.ok && schedule.value.upcoming[0]?.occurrence;
+        if (!occurrence) throw new Error("The schedule has no Meeting to skip");
+        const emailTheInsurer = await subject.api.updateActionItem(alex, callTheInsurer.value.id, { text: "Email the insurer", owner: samsId, dueOn: null });
+        const mumsBirthday = await subject.api.updateImportantDate(alex, birthday.value.id, { ...momsBirthday, title: "Mum" });
+        const skipped = await subject.api.changeOccurrence(alex, occurrence, { kind: "skip" });
+        if (!emailTheInsurer.ok || !mumsBirthday.ok || !skipped.ok) throw new Error("Alex's changes weren't saved");
+        expect(await subject.api.removeTopic(sam, alexsTopic.value.id)).toEqual(done);
+        for (const person of [alex, sam]) {
+          expect(await subject.api.listTopics(person)).toEqual({ ok: true, value: { topics: [samsTopic.value] } });
+          expect(await subject.api.listActionItems(person)).toEqual({ ok: true, value: { actionItems: [emailTheInsurer.value] } });
+          expect(await subject.api.listImportantDates(person)).toEqual({ ok: true, value: { importantDates: [mumsBirthday.value] } });
+          expect(await subject.api.getMeetingSchedule(person)).toEqual({ ok: true, value: skipped.value.schedule });
+        }
+        expect(skipped.value.schedule.upcoming[0]).toMatchObject({ occurrence, status: "skipped" });
+
+        expect(await subject.api.removeActionItem(alex, callTheInsurer.value.id)).toEqual(done);
+        expect(await subject.api.removeImportantDate(alex, birthday.value.id)).toEqual(done);
+        expect(await subject.api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
+        expect(await subject.api.listImportantDates(sam)).toEqual({ ok: true, value: { importantDates: [] } });
       });
 
-      it("once confirmed, keeps each Private Topic and Device to its Member, until a Meeting both are in reveals the Topics", async () => {
+      it("once confirmed, keeps each Private Topic and Device to its Member, until they're in one Meeting, which reveals the Topics and only one of them records", async () => {
         const { alex, sam } = await samHasJoined();
         const add = async (person: string, text: string, isPrivate: boolean) => {
           const added = await subject.api.addTopic(person, { text, private: isPrivate });
@@ -528,9 +558,17 @@ export const describeKinApi = (
         if (!started.ok) throw new Error(started.error);
         expect(await subject.api.startMeeting(sam)).toEqual(started);
         expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
+        for (const person of [alex, sam]) {
+          expect(await subject.api.getAgenda(person)).toMatchObject({
+            ok: true,
+            value: { meeting: { kind: "in-progress", meetingId: started.value.id } },
+          });
+        }
         const consented = await subject.api.recordConsent(alex, started.value.id);
         expect(await subject.api.getMeeting(sam, started.value.id)).toEqual(consented);
+        expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
+        expect(await subject.api.confirmUpload(sam, started.value.id)).toEqual(refused("not-recording-member"));
 
         expect(await exportedFor(sam)).toMatchObject({ topics: [{ id: daycare.id }, { id: weekend.id }], devices: [{}] });
         expect(await exportedFor(alex)).toMatchObject({ topics: [{ id: daycare.id }, { id: surprise.id }, { id: weekend.id }], devices: [] });
@@ -1388,7 +1426,7 @@ export const describeKinApi = (
         expect(await textsIn(sessionToken)).toEqual(["Plan a weekend away", "Daycare costs"]);
       });
 
-      it("refuses an order from an out-of-date inbox", async () => {
+      it("refuses an order from an out-of-date inbox, or one naming a Topic twice", async () => {
         const { sessionToken } = await readyForTopics();
         const daycare = await add(sessionToken, "Daycare costs");
         await add(sessionToken, "Plan a weekend away");
@@ -1397,6 +1435,8 @@ export const describeKinApi = (
           ok: false,
           error: "order-out-of-date",
         });
+        expect(await subject.api.reorderTopics(sessionToken, [daycare.id, daycare.id])).toEqual({ ok: false, error: "unreachable" });
+        expect(await textsIn(sessionToken)).toEqual(["Daycare costs", "Plan a weekend away"]);
       });
 
       it("treats a Topic it doesn't hold as not found", async () => {
