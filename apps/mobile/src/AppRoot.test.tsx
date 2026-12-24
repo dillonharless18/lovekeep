@@ -2166,6 +2166,20 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
+  it("offers Start again, with the microphone never opened, when Kin can't be reached for an upload slot", async () => {
+    const { api, sessionStore, audioRecorder } = await recordingSetUp();
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+    api.setUnreachable(new Set(["requestUploadSlot"]));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(audioRecorder.isRecording()).toBe(false);
+    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
+
   it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
     const { audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
     const release = recordingUploader.holdPuts();
