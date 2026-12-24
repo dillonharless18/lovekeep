@@ -1,6 +1,7 @@
 import {
   ActionItemId,
   DecisionId,
+  DeviceToken,
   HOUSEHOLD_INVITES_PER_HOUR,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   REDEEMS_PER_HOUR,
@@ -174,6 +175,38 @@ describe("a Household invite, as the API answers it", () => {
 
     expect(await api.cancelHouseholdInvite(alex)).toEqual({ ok: true, value: undefined });
     expect(await api.cancelHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
+  });
+
+  it("once confirmed, ends with the Household for both people and nobody else when one deletes their account", async () => {
+    const { api, alex, jordan, sam, waitingJoinId } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    await api.registerDeviceToken(alex, DeviceToken.parse("ExponentPushToken[alexs-phone]"));
+    const started = await api.startMeeting(alex);
+    if (!started.ok) throw new Error(started.error);
+    await api.recordConsent(alex, started.value.id);
+    const slot = await api.requestUploadSlot(alex, started.value.id);
+    if (!slot.ok) throw new Error(slot.error);
+
+    await api.deleteHousehold(sam);
+
+    expect(await api.getHousehold(alex)).toEqual(refused("signed-out"));
+    expect(api.devicesOf("Alex")).toEqual([]);
+    expect(api.receiveUpload(slot.value, 1)).toBe("refused");
+    expect(await api.getHousehold(jordan)).toMatchObject({ ok: true, value: { members: [{ name: "Jordan" }, { name: "Riley" }] } });
+  });
+
+  it("loses its wait when the joiner's partner in a Household of their own deletes it for both", async () => {
+    const { api, alex, sam, signIn, invites, waitingJoinId } = await samIsWaiting();
+    await api.setUpHousehold(sam, { ...alexAndSam, yourName: "Sam", otherMembers: [{ name: "Riley" }] });
+    const riley = await signIn("Riley");
+    expect(await api.redeemJoinCode(riley, await invites(sam))).toEqual(waiting);
+    const shown = await api.getHouseholdInvite(sam);
+    if (!shown.ok || !shown.value.waitingJoin) throw new Error("Riley isn't waiting");
+    expect(await api.confirmWaitingJoin(sam, shown.value.waitingJoin.id)).toEqual({ ok: true, value: undefined });
+
+    await api.deleteHousehold(riley);
+
+    expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 
   it("can't be redeemed while Kin can't be reached", async () => {
