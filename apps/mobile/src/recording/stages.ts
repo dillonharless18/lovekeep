@@ -49,7 +49,7 @@ export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-d
 export const stageOnArrival = (uploadIsUnderWay: boolean): RecorderStage =>
   uploadIsUnderWay ? { kind: "opened", opening: { kind: "upload-under-way" } } : { kind: "opening" };
 
-export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
+const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
 
 export type StartDecision =
@@ -193,6 +193,9 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
       return { kind: "nothing-held" };
   }
 };
+
+export const stageAfterOpeningLoaded = (stage: RecorderStage, opening: RecorderOpening): RecorderStage =>
+  leavingTheRecorder(stage).kind === "nothing-held" ? stageAfterOpening(opening) : stage;
 
 export const swipeMayLeave = (stage: RecorderStage): boolean => {
   const leaving = leavingTheRecorder(stage);

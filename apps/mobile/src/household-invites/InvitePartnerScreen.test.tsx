@@ -149,6 +149,21 @@ it("never says the code stopped working while it finds out that the partner has 
   expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
 });
 
+it("keeps the code on screen, and tries again, while Kin can't say whether the partner has joined", async () => {
+  const couple = await withACodeOnScreen();
+  await samJoins(couple, FIRST_CODE);
+  couple.api.setUnreachable(new Set(["getHousehold"]));
+  await secondsPass(5);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+  expect(screen.getByText(FIRST_CODE)).toBeOnTheScreen();
+  expect(screen.queryByText(CODE_ENDED)).not.toBeOnTheScreen();
+  couple.api.setUnreachable(false);
+  await secondsPass(5);
+
+  expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+});
+
 it("says a code has ended when it did, and nobody joined", async () => {
   const { api, alex } = await withACodeOnScreen();
   await api.cancelHouseholdInvite(alex);

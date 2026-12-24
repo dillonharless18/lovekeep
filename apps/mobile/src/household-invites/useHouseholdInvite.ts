@@ -4,6 +4,7 @@ import { useDeps } from "../deps";
 import { useChecksOnScreen } from "../loading/useChecksOnScreen";
 import { useSession } from "../session/SessionProvider";
 import {
+  afterHouseholdRechecked,
   afterInviteCancelled,
   afterInviteLoaded,
   afterInviteMade,
@@ -25,11 +26,10 @@ export const useHouseholdInvite = () => {
 
   const settle = useCallback(
     async (step: InviteStep) => {
-      if (step.householdMayHaveChanged) {
-        setBusy(true);
-        await recheck().finally(() => setBusy(false));
-      }
-      setHeld(step.held);
+      if (!step.householdMayHaveChanged) return setHeld(step.held);
+      setBusy(true);
+      const rechecked = await recheck().finally(() => setBusy(false));
+      setHeld((current) => afterHouseholdRechecked(current, step, rechecked));
     },
     [recheck],
   );

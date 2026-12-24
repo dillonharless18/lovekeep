@@ -82,9 +82,11 @@ export const useListResource = <
         await relist();
         if (decision.problem) setFailure({ problem: decision.problem, about });
         return;
-      case "check-session":
-        await recheck();
+      case "check-session": {
+        const checked = await recheck();
+        if (!checked.ok) setLoadFailed(true);
         return;
+      }
     }
   };
 

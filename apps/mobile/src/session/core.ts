@@ -52,6 +52,7 @@ export const afterLaunch = (
     : { kind: "show", state: { status: "signed-out", ...withName(suggestedName) } };
 
 export const afterHouseholdLoaded = (
+  held: SessionState,
   sessionToken: string,
   loaded: Result<HouseholdView, LoadHouseholdError>,
   suggestedName?: string,
@@ -68,7 +69,9 @@ export const afterHouseholdLoaded = (
     case "signed-out":
       return { kind: "sign-out" };
     case "unreachable":
-      return { kind: "show", state: { status: "unreachable", ...withName(suggestedName) } };
+      return held.status === "ready"
+        ? { kind: "stay", problem: "unreachable" }
+        : { kind: "show", state: { status: "unreachable", ...withName(suggestedName) } };
   }
 };
 

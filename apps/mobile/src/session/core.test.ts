@@ -46,28 +46,35 @@ describe("afterLaunch", () => {
 });
 
 describe("afterHouseholdLoaded", () => {
+  const launching = { status: "loading" } as const;
+  const onScreen = { status: "ready", sessionToken: "session-1", household: alexAndSam } as const;
+
   it("goes home with the Household", () => {
-    expect(afterHouseholdLoaded("session-1", ok(alexAndSam))).toEqual({
-      kind: "show",
-      state: { status: "ready", sessionToken: "session-1", household: alexAndSam },
-    });
+    expect(afterHouseholdLoaded(launching, "session-1", ok(alexAndSam))).toEqual({ kind: "show", state: onScreen });
   });
 
   it("goes to setup, keeping Apple's suggested name, when there's no Household yet", () => {
-    expect(afterHouseholdLoaded("session-1", err("household-not-set-up"), "Alex")).toEqual({
+    expect(afterHouseholdLoaded(launching, "session-1", err("household-not-set-up"), "Alex")).toEqual({
       kind: "show",
       state: { status: "needs-setup", sessionToken: "session-1", suggestedName: "Alex" },
     });
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterHouseholdLoaded("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
 
-  it("offers a retry when Kin can't be reached", () => {
-    expect(afterHouseholdLoaded("session-1", err("unreachable"))).toEqual({
+  it("offers a retry when Kin can't be reached and there's no Household to show", () => {
+    expect(afterHouseholdLoaded(launching, "session-1", err("unreachable"))).toEqual({
       kind: "show",
       state: { status: "unreachable" },
+    });
+  });
+
+  it("stays put and reports it when Kin can't be reached with the Household on screen", () => {
+    expect(afterHouseholdLoaded(onScreen, "session-1", err("unreachable"))).toEqual({
+      kind: "stay",
+      problem: "unreachable",
     });
   });
 });

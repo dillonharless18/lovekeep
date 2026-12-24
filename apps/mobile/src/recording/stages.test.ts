@@ -13,7 +13,7 @@ import {
   stageAfterPaused,
   stageAfterResumed,
   stageAfterSafeAnswer,
-  stageAfterOpening,
+  stageAfterOpeningLoaded,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterStopFailed,
@@ -45,10 +45,30 @@ describe("stageOnArrival", () => {
   });
 });
 
-describe("stageAfterOpening", () => {
+describe("stageAfterOpeningLoaded", () => {
+  const mayRecord = { kind: "ready", recordingMember: "Alex" } as const;
+  const upload = { kind: "unreachable" } as const;
+
   it("is ready to record once the Meeting may be recorded, and otherwise says why not", () => {
-    expect(stageAfterOpening({ kind: "ready", recordingMember: "Alex" })).toEqual({ kind: "ready" });
-    expect(stageAfterOpening({ kind: "needs-consent" })).toEqual({ kind: "opened", opening: { kind: "needs-consent" } });
+    expect(stageAfterOpeningLoaded({ kind: "opening" }, mayRecord)).toEqual({ kind: "ready" });
+    expect(stageAfterOpeningLoaded({ kind: "ready" }, { kind: "needs-consent" })).toEqual({
+      kind: "opened",
+      opening: { kind: "needs-consent" },
+    });
+  });
+
+  it.each<RecorderStage>([
+    { kind: "starting" },
+    { kind: "recording", capture },
+    { kind: "confirming-discard", capture },
+    { kind: "stopping", capture },
+    { kind: "uploading", recording },
+    { kind: "confirming-leave-during-upload", recording },
+    { kind: "finished", end: upload, held: recording },
+    { kind: "confirming-held-discard", end: upload, held: recording, afterwards: "go-home" },
+  ])("never takes the controls away while $kind, however late the Meeting loads", (stage) => {
+    expect(stageAfterOpeningLoaded(stage, mayRecord)).toBe(stage);
+    expect(stageAfterOpeningLoaded(stage, { kind: "unreachable" })).toBe(stage);
   });
 });
 

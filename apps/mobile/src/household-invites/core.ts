@@ -136,6 +136,12 @@ export const afterInviteCancelled = (
   }
 };
 
+export const afterHouseholdRechecked = (
+  held: HeldInvite,
+  step: InviteStep,
+  rechecked: Result<void, "unreachable">,
+): HeldInvite => (rechecked.ok ? step.held : keep(held, "common.unreachable").held);
+
 export const afterShared = (held: HeldInvite, shared: Result<void, "share-failed">): HeldInvite => {
   if (!shared.ok) return { ...held, note: "invite.shareFailed" };
   return held.note === "invite.shareFailed" ? withoutNote(held) : held;
