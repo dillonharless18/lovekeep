@@ -268,7 +268,7 @@ describe("after signing out", () => {
   });
 });
 
-describe("an answer to someone who has signed out", () => {
+describe("a late answer", () => {
   const alexsPhoneWithKimNext = async (
     apiFor = ({ api }: Couple): KinApi => api,
     overrides: FakeDepsOverrides = {},
