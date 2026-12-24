@@ -233,10 +233,13 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     }),
 
   listTopics: (sessionToken) =>
-    request(`${baseUrl}/topics`, withSession(sessionToken), TopicInbox, {
-      401: "signed-out",
-      404: "household-not-set-up",
-    }),
+    request(
+      `${baseUrl}/topics`,
+      withSession(sessionToken),
+      TopicInbox,
+      { 401: "signed-out", 404: "household-not-set-up" },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
 
   addTopic: (sessionToken, topic) =>
     request(
