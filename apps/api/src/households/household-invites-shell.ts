@@ -95,7 +95,11 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     const redeemed = await makeRedeem(deps)(identity, typedJoinCode);
     if (!redeemed.ok) return redeemed;
 
-    const kept = redeemedWhileSignedIn(await isStillSignedIn());
+    const stillSignedIn = await isStillSignedIn().catch(async (lookupFailure: unknown) => {
+      await deps.householdInvitesRepository.withdraw(identity).catch(() => undefined);
+      throw lookupFailure;
+    });
+    const kept = redeemedWhileSignedIn(stillSignedIn);
     if (!kept.ok) await deps.householdInvitesRepository.withdraw(identity);
     return kept;
   },

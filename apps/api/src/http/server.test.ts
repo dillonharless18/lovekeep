@@ -1317,6 +1317,33 @@ describe("a waiting join", () => {
       expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
     });
 
+    it("isn't left behind by a redeem that can't look their session up again", async () => {
+      // A spy, because the 500 is logged to the console and would clutter the test output.
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const sessionsRepository = makeFakeSessionsRepository();
+      const { server, alex, sam, joinCode } = await alexInvitesSam({ sessionsRepository });
+      const codeArrivingAsSessionsFail = Readable.from(
+        (async function* () {
+          sessionsRepository.simulateOutage(new Error("database unreachable"));
+          yield JSON.stringify({ joinCode });
+        })(),
+        { objectMode: false },
+      );
+
+      const redeemed = await server.inject({
+        method: "POST",
+        url: "/waiting-join",
+        headers: { ...sam, "content-type": "application/json" },
+        payload: codeArrivingAsSessionsFail,
+      });
+      logged.mockRestore();
+      sessionsRepository.simulateOutage(undefined);
+
+      expect(redeemed.statusCode).toBe(500);
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+    });
+
     it("is gone when a redeem was recorded just before their Sessions ended", async () => {
       const sessionsRepository = makeFakeSessionsRepository();
       let beforeSessionsEnd = async () => {};
