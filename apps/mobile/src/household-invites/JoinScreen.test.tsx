@@ -384,6 +384,7 @@ describe("someone who set up their own Household and then gets their partner's c
     await enterTheirOwnCode();
 
     expect(screen.queryByText(OWN_HOUSEHOLD)).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Your data" })).not.toBeOnTheScreen();
     await press("Go to Home");
 
     expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();

@@ -333,6 +333,7 @@ describe("when someone has used the code", () => {
 
     expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent(/^The last person stopped waiting/);
+    expect(screen.queryByText(/^They're not waiting any more/)).not.toBeOnTheScreen();
     expect(warningAndYesInReadingOrder()).toEqual([expect.stringMatching(/^The last person/), "Yes, let them in"]);
     api.setUnreachable(new Set(["confirmWaitingJoin"]));
     clock.advance(1000);
