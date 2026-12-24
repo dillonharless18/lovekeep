@@ -17,30 +17,12 @@ import {
 } from "@kin/shared";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
-import { renderRouter } from "expo-router/testing-library";
 import * as ReactNative from "react-native";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import type { KinApi } from "./api/ports";
-import AgendaRoute from "./app/agenda";
-import ConsentRoute from "./app/consent";
-import RecordRoute from "./app/record";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
 import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeClock, type FakeClock } from "./clock/fake-clock";
-import HouseholdRoute from "./app/household";
-import HomeRoute from "./app/index";
-import ActionItemsRoute from "./app/action-items";
-import ImportantDatesRoute from "./app/important-dates";
-import MeetingsRoute from "./app/meetings";
-import SummaryRoute from "./app/summary";
-import TranscriptRoute from "./app/transcript";
-import * as NativeIntent from "./app/+native-intent";
-import OnboardingRoute from "./app/onboarding";
-import SetupRoute from "./app/setup";
-import SignInRoute from "./app/sign-in";
-import ScheduleRoute from "./app/schedule";
-import YourDataRoute from "./app/your-data";
-import { AppRoot } from "./AppRoot";
 import type { Deps } from "./deps";
 import { makeFakeDeps, type FakeDepsOverrides } from "./fake-deps";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
@@ -53,6 +35,7 @@ import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import { ancestorsOf } from "./test-support/ancestors";
 import { pickOnPhone, pickTimeOnPhone } from "./test-support/phone-picker";
+import { renderAppWith } from "./test-support/render-app";
 import { backgroundsAround } from "./ui/backgrounds-around";
 import { themes, type ThemeScheme } from "./ui/tokens";
 import type { ProviderSignIn } from "./sign-in/ports";
@@ -124,25 +107,7 @@ const renderApp = ({
     ...overrides,
     signInWith: { apple: alexSignsIn, google: googleUnavailable, ...signInWith },
   });
-  return renderRouter({
-    _layout: () => <AppRoot deps={deps} />,
-    onboarding: OnboardingRoute,
-    "sign-in": SignInRoute,
-    setup: SetupRoute,
-    index: HomeRoute,
-    household: HouseholdRoute,
-    schedule: ScheduleRoute,
-    agenda: AgendaRoute,
-    consent: ConsentRoute,
-    record: RecordRoute,
-    "your-data": YourDataRoute,
-    "action-items": ActionItemsRoute,
-    "important-dates": ImportantDatesRoute,
-    meetings: MeetingsRoute,
-    summary: SummaryRoute,
-    transcript: TranscriptRoute,
-    "+native-intent": NativeIntent,
-  }, { initialUrl: openedAt });
+  return renderAppWith(deps, { openedAt });
 };
 
 const apiKnowingAlex = (now?: () => Date) => {

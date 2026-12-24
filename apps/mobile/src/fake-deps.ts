@@ -4,6 +4,7 @@ import { makeFakeClock } from "./clock/fake-clock";
 import type { Deps } from "./deps";
 import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
+import { makeFakeJoinCodeSharer } from "./household-invites/fake-join-code-sharer";
 import { makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
@@ -24,6 +25,7 @@ export const makeFakeDeps = ({
   api: makeFakeKinApi(),
   sessionStore: makeFakeSessionStore(),
   exportSharer: makeFakeExportSharer(),
+  joinCodeSharer: makeFakeJoinCodeSharer(),
   deviceTimeZone: () => "America/New_York",
   clock: makeFakeClock(new Date("2026-11-21T15:00:00.000Z")),
   appForeground: makeFakeAppForeground(),
