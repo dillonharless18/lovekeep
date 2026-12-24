@@ -2,7 +2,6 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { MeetingAnalysis, MeetingId } from "@kin/shared";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makePostgresActionItemsRepository } from "../action-items/postgres-action-items-repository";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
@@ -15,7 +14,7 @@ import { connectDatabase, migrateToLatest, type Database } from "../postgres/dat
 import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
 import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
-import { makeSummaries } from "../summaries/shell";
+import { makeSummariesHouseholdData } from "../summaries/shell";
 import { useAzurite } from "../testing/azurite";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
@@ -143,7 +142,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
       clock: systemClock,
       dataOwners: {
         beforeHousehold: [
-          makeSummaries({ ...test, actionItemsRepository: makePostgresActionItemsRepository(db) }).householdData,
+          makeSummariesHouseholdData(test),
           test.meetings.householdData,
         ],
         afterHousehold: [],
