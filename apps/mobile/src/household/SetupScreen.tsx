@@ -1,9 +1,16 @@
+import { useTranslation } from "react-i18next";
 import { useDeps } from "../deps";
+import { JoinScreen } from "../household-invites/JoinScreen";
+import { useJoining } from "../household-invites/useJoining";
 import { useSession } from "../session/SessionProvider";
+import { Button } from "../ui/Button";
+import { Card, Screen } from "../ui/Surfaces";
+import { Text } from "../ui/Text";
 import { HouseholdForm } from "./HouseholdForm";
 import { setupFrom } from "./core";
 
-export const SetupScreen = () => {
+const SetUpHousehold = ({ onHaveACode }: { readonly onHaveACode: () => void }) => {
+  const { t } = useTranslation();
   const { state, setUpHousehold } = useSession();
   const { deviceTimeZone } = useDeps();
   const suggestedName = state.status === "needs-setup" ? state.suggestedName : undefined;
@@ -13,6 +20,12 @@ export const SetupScreen = () => {
       title="household.setupTitle"
       submitLabel="household.continue"
       showLanguage
+      offer={
+        <Card tone="fill">
+          <Text>{t("join.offer")}</Text>
+          <Button variant="secondary" label={t("join.haveACode")} onPress={onHaveACode} />
+        </Card>
+      }
       initial={{
         yourName: suggestedName ?? "",
         yourEmail: "",
@@ -29,4 +42,17 @@ export const SetupScreen = () => {
       }}
     />
   );
+};
+
+export const SetupScreen = () => {
+  const joining = useJoining({ kind: "checking" });
+  const { shown } = joining;
+  switch (shown.kind) {
+    case "checking":
+      return <Screen />;
+    case "set-up":
+      return <SetUpHousehold onHaveACode={joining.enterCode} />;
+    default:
+      return <JoinScreen shown={shown} joining={joining} />;
+  }
 };

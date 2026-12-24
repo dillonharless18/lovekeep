@@ -1,5 +1,5 @@
 import { Language, MAX_NAME_LENGTH } from "@kin/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
@@ -14,6 +14,7 @@ export const HouseholdForm = (props: {
   readonly submitLabel: "household.continue" | "household.save";
   readonly initial: HouseholdFormValues;
   readonly showLanguage: boolean;
+  readonly offer?: ReactNode;
   readonly submit: (values: HouseholdFormValues) => Promise<HouseholdFormProblem | undefined>;
 }) => {
   const { t } = useTranslation();
@@ -41,6 +42,7 @@ export const HouseholdForm = (props: {
   return (
     <Screen>
       <Heading>{t(props.title)}</Heading>
+      {props.offer}
       <Card>
         {field("yourName")}
         {field("yourEmail", true)}

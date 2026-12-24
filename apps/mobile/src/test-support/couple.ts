@@ -25,3 +25,22 @@ export const alexWithSamNotYetJoined = async () => {
     makeFakeDeps({ api, clock, sessionStore: makeFakeSessionStore(sessionToken), ...overrides });
   return { api, clock, alex, sam, phoneOf };
 };
+
+export type Couple = Awaited<ReturnType<typeof alexWithSamNotYetJoined>>;
+
+export const alexMakesACode = async ({ api, alex }: Couple) => {
+  const made = await api.createHouseholdInvite(alex);
+  if (!made.ok) throw new Error(made.error);
+  return made.value.joinCode;
+};
+
+export const alexSaysItWasSam = async ({ api, alex }: Couple) => {
+  const invite = await api.getHouseholdInvite(alex);
+  if (!invite.ok || !invite.value.waitingJoin) throw new Error("Nobody is waiting");
+  await api.confirmWaitingJoin(alex, invite.value.waitingJoin.id);
+};
+
+export const samJoins = async (couple: Couple, joinCode: string) => {
+  await couple.api.redeemJoinCode(couple.sam, joinCode);
+  await alexSaysItWasSam(couple);
+};

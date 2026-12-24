@@ -1,0 +1,121 @@
+import { err, HouseholdId, MemberId, ok, type HouseholdView } from "@kin/shared";
+import {
+  afterCodeSent,
+  afterCodeTyped,
+  afterHouseholdFound,
+  afterProgressChecked,
+  afterWithdrawn,
+  progressCheckWaitMs,
+  type JoinShown,
+} from "./joining";
+
+const householdWithPartner = (partner: "joined" | "not joined"): HouseholdView => ({
+  id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+  language: "en",
+  timeZone: "America/New_York",
+  members: [
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Sam", linked: true, you: true },
+    {
+      id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+      name: "Alex",
+      linked: partner === "joined",
+      you: false,
+    },
+  ],
+});
+
+const CHECKING: JoinShown = { kind: "checking" };
+const WAITING: JoinShown = { kind: "waiting" };
+const IN = ok({ status: "has-household", household: householdWithPartner("joined") } as const);
+const STILL = ok({ status: "waiting" } as const);
+const NOT_WAITING = ok({ status: "not-waiting" } as const);
+
+const enterCodeSaying = (notice: string) => ({ kind: "show", shown: { kind: "enter-code", notice } });
+const waitingSaying = (notice: string) => ({ kind: "show", shown: { kind: "waiting", notice } });
+
+describe("afterCodeTyped", () => {
+  it("reads a code typed loosely", () => {
+    expect(afterCodeTyped(" 7kq2m x9d4t ")).toEqual({ kind: "send", joinCode: "7KQ2MX9D4T" });
+  });
+
+  it.each([
+    ["nothing", ""],
+    ["a code cut short", "7KQ2M"],
+    ["the whole message it came in", "Join me on Kin. Get the app, sign in, tap “I have a code” and enter 7KQ2M-X9D4T."],
+  ])("says %s isn't a code", (_, typed) => {
+    expect(afterCodeTyped(typed)).toEqual(enterCodeSaying("join.notACode"));
+  });
+});
+
+describe("afterCodeSent", () => {
+  it("waits for the partner", () => {
+    expect(afterCodeSent(ok({ status: "waiting" }))).toEqual({ kind: "show", shown: WAITING });
+  });
+
+  it.each([
+    ["join-code-not-valid", enterCodeSaying("join.codeNotValid")],
+    ["rate-limited", enterCodeSaying("join.notJustYet")],
+    ["unreachable", enterCodeSaying("common.unreachable")],
+    ["already-waiting-to-join", waitingSaying("join.alreadyWaiting")],
+    ["already-in-this-household", { kind: "show", shown: { kind: "already-in" } }],
+    ["household-already-set-up", { kind: "load-household" }],
+    ["signed-out", { kind: "session-decides" }],
+  ] as const)("after %s", (error, next) => {
+    expect(afterCodeSent(err(error))).toEqual(next);
+  });
+});
+
+describe("afterHouseholdFound", () => {
+  it("goes home when the partner is in it, as after a join whose answer was lost", () => {
+    expect(afterHouseholdFound(ok(householdWithPartner("joined")))).toEqual({ kind: "go-home" });
+  });
+
+  it("says to delete it first when it's the person's own", () => {
+    expect(afterHouseholdFound(ok(householdWithPartner("not joined")))).toEqual({
+      kind: "show",
+      shown: { kind: "own-household" },
+    });
+  });
+});
+
+describe("afterProgressChecked", () => {
+  it.each([CHECKING, WAITING])("goes home from $kind once there's a Household", (shown) => {
+    expect(afterProgressChecked(shown, IN)).toEqual({ kind: "go-home" });
+  });
+
+  it("opens on the wait someone left when they closed Kin, and on setup without one", () => {
+    expect(afterProgressChecked(CHECKING, STILL)).toEqual({ kind: "show", shown: WAITING });
+    expect(afterProgressChecked(CHECKING, NOT_WAITING)).toEqual({ kind: "show", shown: { kind: "set-up" } });
+    expect(afterProgressChecked(CHECKING, err("unreachable"))).toEqual({ kind: "show", shown: { kind: "set-up" } });
+  });
+
+  it("says a wait has ended, never why", () => {
+    expect(afterProgressChecked(WAITING, NOT_WAITING)).toEqual(enterCodeSaying("join.waitEnded"));
+  });
+
+  it("keeps waiting while Kin can't be reached, and stops saying so once it can", () => {
+    expect(afterProgressChecked(WAITING, err("unreachable"))).toEqual(waitingSaying("join.cantCheck"));
+    expect(afterProgressChecked({ kind: "waiting", notice: "join.cantCheck" }, STILL)).toEqual({
+      kind: "show",
+      shown: WAITING,
+    });
+  });
+});
+
+describe("afterWithdrawn", () => {
+  it.each([
+    ["the withdrawal went through", ok(undefined), NOT_WAITING, enterCodeSaying("join.withdrew")],
+    ["the wait had already ended", err("no-waiting-join"), NOT_WAITING, enterCodeSaying("join.waitEnded")],
+    ["the partner said yes just before", err("no-waiting-join"), IN, { kind: "go-home" }],
+    ["their own code landed after it", err("no-waiting-join"), STILL, waitingSaying("join.stillWaiting")],
+    ["there were too many tries", err("rate-limited"), STILL, waitingSaying("join.notJustYet")],
+    ["it couldn't reach Kin", err("unreachable"), STILL, waitingSaying("common.unreachable")],
+    ["Kin can't say how the join stands", ok(undefined), err("unreachable"), waitingSaying("common.unreachable")],
+  ] as const)("when %s", (_, withdrawn, progress, next) => {
+    expect(afterWithdrawn(withdrawn, progress)).toEqual(next);
+  });
+});
+
+it("checks at once on opening, every 5 seconds while waiting, and otherwise not at all", () => {
+  expect([CHECKING, WAITING, { kind: "enter-code" } as const].map(progressCheckWaitMs)).toEqual([0, 5000, undefined]);
+});
