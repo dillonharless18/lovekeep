@@ -66,5 +66,16 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       hold(joinCode, { ...redeemed.invite, waitingJoin });
       return ok(undefined);
     },
+    confirm: async (householdId, waitingJoinId) => {
+      const confirmed = heldFor(householdId);
+      const waitingJoin = confirmed?.invite.waitingJoin;
+      if (!confirmed || waitingJoin?.id !== waitingJoinId) return err("no-waiting-join");
+      if (!checkInvitedMemberUnlinked(confirmed.invite).ok) return err("no-waiting-join");
+
+      const linked = householdsRepository.linkIdentity(householdId, confirmed.invite.memberId, waitingJoin.joiner);
+      if (linked.ok) held.delete(householdId);
+      else hold(confirmed.joinCode, withoutWaitingJoin(confirmed.invite));
+      return linked;
+    },
   };
 };

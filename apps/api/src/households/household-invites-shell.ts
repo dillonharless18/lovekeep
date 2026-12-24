@@ -1,12 +1,16 @@
-import { err, type HouseholdInviteErrors, type Result } from "@kin/shared";
+import { err, type HouseholdInviteErrors, type Result, type WaitingJoinId } from "@kin/shared";
 import type { Clock } from "../clock/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
+  afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  confirmableInvite,
   createHouseholdInvite,
   readJoinCode,
+  toHouseholdInviteView,
   waitingJoinFor,
+  type HouseholdInviteView,
   type NewHouseholdInvite,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
@@ -30,6 +34,15 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     const joinCode = deps.joinCodeGenerator.newJoinCode();
     const stored = await deps.householdInvitesRepository.replace(created.value, joinCode);
     return afterCreatedOrRaced(stored, created.value, joinCode);
+  },
+
+  householdInviteFor: async (
+    identity: Identity,
+  ): Promise<Result<HouseholdInviteView, HouseholdInviteErrors["view"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+    const invite = await deps.householdInvitesRepository.findByHousehold(household.id);
+    return toHouseholdInviteView(invite, deps.clock.now());
   },
 
   cancelHouseholdInviteFor: async (
@@ -56,6 +69,20 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
       now: deps.clock.now(),
     });
     return waiting.ok ? deps.householdInvitesRepository.redeem(read.value, waiting.value) : waiting;
+  },
+
+  confirmWaitingJoinFor: async (
+    identity: Identity,
+    waitingJoinId: WaitingJoinId,
+  ): Promise<Result<void, HouseholdInviteErrors["confirm"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+
+    const invite = await deps.householdInvitesRepository.findByHousehold(household.id);
+    const confirmable = confirmableInvite(invite, waitingJoinId, deps.clock.now());
+    if (!confirmable.ok) return confirmable;
+
+    return afterConfirmedOrRaced(await deps.householdInvitesRepository.confirm(household.id, waitingJoinId));
   },
 });
 

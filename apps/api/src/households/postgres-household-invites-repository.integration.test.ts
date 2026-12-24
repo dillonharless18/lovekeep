@@ -79,9 +79,16 @@ const invitedSam = async () => {
   return {
     redeem: () => invites.redeem(joinCode, firstJoin),
     redeemAsAnother: () => invites.redeem(joinCode, secondJoin),
+    confirm: () => invites.confirm(alexAndSam.id, firstJoin.id),
     replace: () => invites.replace(inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH))),
     deleteHousehold: () => householdsRepository.deleteHousehold(alexAndSam.id),
   };
+};
+
+const samWaiting = async () => {
+  const operations = await invitedSam();
+  await operations.redeem();
+  return operations;
 };
 
 it("keeps one person waiting when two redeems are both under way before either finishes", async () => {
@@ -101,9 +108,35 @@ it("refuses a redeem that waits behind a new invite or the Household's deletion"
   ]);
 });
 
-it("deletes the Household after a redeem that was under way first", async () => {
+it("links once when two confirms are both under way before either finishes", async () => {
+  const { confirm } = await samWaiting();
+
+  expect(await queuedBehindSamsLock(confirm, confirm)).toEqual([ok(undefined), err("no-waiting-join")]);
+});
+
+it("lets the first of a confirm and a new invite win when both are under way", async () => {
+  const first = await samWaiting();
+  expect(await queuedBehindSamsLock(first.confirm, first.replace)).toEqual([
+    ok(undefined),
+    err("member-already-linked"),
+  ]);
+
+  const second = await samWaiting();
+  expect(await queuedBehindSamsLock(second.replace, second.confirm)).toEqual([ok(undefined), err("no-waiting-join")]);
+});
+
+it("deletes the Household whether a redeem or a confirm is under way before or after", async () => {
   const redeemed = await invitedSam();
   expect(await queuedBehindSamsLock(redeemed.redeem, redeemed.deleteHousehold)).toEqual([ok(undefined), undefined]);
+
+  const confirmed = await samWaiting();
+  expect(await queuedBehindSamsLock(confirmed.confirm, confirmed.deleteHousehold)).toEqual([ok(undefined), undefined]);
+
+  const tooLate = await samWaiting();
+  expect(await queuedBehindSamsLock(tooLate.deleteHousehold, tooLate.confirm)).toEqual([
+    undefined,
+    err("no-waiting-join"),
+  ]);
 });
 
 it("ties an invite to its Household only through its Member, so a deletion reaches the Member first", async () => {

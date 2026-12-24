@@ -30,6 +30,11 @@ export type WaitingJoin = {
 
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
 
+export type HouseholdInviteView = {
+  readonly expiresAt: Date;
+  readonly waitingJoin?: Pick<WaitingJoin, "id" | "redeemedAt">;
+};
+
 export type NewHouseholdInvite = {
   readonly joinCode: string;
   readonly expiresAt: Date;
@@ -37,6 +42,7 @@ export type NewHouseholdInvite = {
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
 export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
+export type ConfirmConflict = "no-waiting-join" | "identity-already-linked";
 
 export const joinCodeFrom = (randomBytes: Uint8Array): JoinCode =>
   JoinCode.parse(
@@ -81,6 +87,8 @@ export const afterCreatedOrRaced = (
   return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
 };
 
+const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
+
 export const waitingJoinFor = (input: {
   readonly existing: Household | undefined;
   readonly invite: StoredHouseholdInvite | undefined;
@@ -92,7 +100,30 @@ export const waitingJoinFor = (input: {
   if (existing) {
     return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
   }
-  if (!invite || now >= invite.expiresAt) return err("join-code-not-valid");
+  if (!invite || !isLive(invite, now)) return err("join-code-not-valid");
   const takenByAnother = invite.waitingJoin && !sameIdentity(invite.waitingJoin.joiner, joiner);
   return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });
 };
+
+export const toHouseholdInviteView = (
+  invite: StoredHouseholdInvite | undefined,
+  now: Date,
+): Result<HouseholdInviteView, HouseholdInviteErrors["view"]> => {
+  if (!invite || !isLive(invite, now)) return err("no-household-invite");
+  const { expiresAt, waitingJoin } = invite;
+  return ok({
+    expiresAt,
+    ...(waitingJoin && { waitingJoin: { id: waitingJoin.id, redeemedAt: waitingJoin.redeemedAt } }),
+  });
+};
+
+export const confirmableInvite = (
+  invite: StoredHouseholdInvite | undefined,
+  waitingJoinId: WaitingJoinId,
+  now: Date,
+): Result<StoredHouseholdInvite, "no-waiting-join"> =>
+  invite?.waitingJoin?.id === waitingJoinId && isLive(invite, now) ? ok(invite) : err("no-waiting-join");
+
+export const afterConfirmedOrRaced = (
+  confirmed: Result<void, ConfirmConflict>,
+): Result<void, "no-waiting-join"> => (confirmed.ok ? confirmed : err("no-waiting-join"));
