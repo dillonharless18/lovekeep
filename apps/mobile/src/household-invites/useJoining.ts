@@ -7,6 +7,7 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
+  afterReloadAtSetup,
   afterReloadForHome,
   afterWithdrawn,
   beforeYourData,
@@ -25,9 +26,14 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
 
   const goHome = useCallback(async () => {
     setBusy(true);
-    await recheck().finally(() => setBusy(false));
-    if (afterReloadForHome({ isFocused: navigation.isFocused() }).kind === "open-home") routes?.openHome();
-  }, [navigation, recheck, routes]);
+    const reloaded = await recheck().finally(() => setBusy(false));
+    if (!routes) {
+      const next = afterReloadAtSetup(shown, reloaded);
+      if (next.kind === "show") setShown(next.shown);
+      return;
+    }
+    if (afterReloadForHome({ isFocused: navigation.isFocused() }).kind === "open-home") routes.openHome();
+  }, [navigation, recheck, routes, shown]);
 
   const loadHousehold = useCallback(() => call((api, token) => api.getHousehold(token)), [call]);
 
@@ -66,12 +72,14 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   );
   useChecksOnScreen(loadProgress, onProgress, busy ? undefined : progressCheckWaitMs(shown));
 
+  const checkAgain = () => setShown({ kind: "checking" });
+
   return {
     shown,
     busy,
-    tryAgain: () => setShown({ kind: "checking" }),
+    tryAgain: checkAgain,
     enterCode: () => setShown({ kind: "enter-code" }),
-    setUpInstead: () => setShown({ kind: "set-up" }),
+    setUpInstead: checkAgain,
     goHome,
     openYourData: () => act(async () => beforeYourData(await loadHousehold(), { isFocused: navigation.isFocused() })),
     send: (typed: string) =>

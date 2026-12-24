@@ -4,6 +4,7 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
+  afterReloadAtSetup,
   afterReloadForHome,
   afterWithdrawn,
   beforeYourData,
@@ -98,6 +99,19 @@ it("opens nothing once the person has left the screen", () => {
 it("opens Home after the reload only while the person is still on the screen", () => {
   expect(afterReloadForHome({ isFocused: true })).toEqual({ kind: "open-home" });
   expect(afterReloadForHome({ isFocused: false })).toEqual({ kind: "stay" });
+});
+
+describe("afterReloadAtSetup", () => {
+  it("leaves a Household that loaded to the session, which opens Home", () => {
+    expect(afterReloadAtSetup(WAITING, ok(undefined))).toEqual({ kind: "session-decides" });
+  });
+
+  it("says Kin can't be reached where the person is, and never shows the setup form", () => {
+    const outOfReach = err("unreachable");
+    expect(afterReloadAtSetup(WAITING, outOfReach)).toEqual(waitingSaying("join.cantCheck"));
+    expect(afterReloadAtSetup({ kind: "enter-code" }, outOfReach)).toEqual(enterCodeSaying("common.unreachable"));
+    expect(afterReloadAtSetup(CHECKING, outOfReach)).toEqual({ kind: "show", shown: UNREACHABLE });
+  });
 });
 
 describe("afterProgressChecked", () => {

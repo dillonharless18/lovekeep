@@ -100,15 +100,20 @@ export const beforeYourData = (
   return next.kind === "show" && next.shown.kind === "own-household" ? { kind: "open-your-data" } : next;
 };
 
-export type AfterReloadForHome = { readonly kind: "open-home" } | { readonly kind: "stay" };
-
-export const afterReloadForHome = ({ isFocused }: { readonly isFocused: boolean }): AfterReloadForHome =>
-  isFocused ? { kind: "open-home" } : { kind: "stay" };
-
 const afterCheckFailed = (shown: JoinShown, error: RequestFailure): JoinStep => {
   if (error === "signed-out") return { kind: "session-decides" };
   return shown.kind === "waiting" ? stillWaiting(shown, "join.cantCheck") : show({ kind: "unreachable" });
 };
+
+export const afterReloadAtSetup = (shown: JoinShown, reloaded: Result<void, "unreachable">): JoinStep => {
+  if (reloaded.ok) return { kind: "session-decides" };
+  return shown.kind === "enter-code" ? enterCode("common.unreachable") : afterCheckFailed(shown, reloaded.error);
+};
+
+export type AfterReloadForHome = { readonly kind: "open-home" } | { readonly kind: "stay" };
+
+export const afterReloadForHome = ({ isFocused }: { readonly isFocused: boolean }): AfterReloadForHome =>
+  isFocused ? { kind: "open-home" } : { kind: "stay" };
 
 const noticeOnceReached = (shown: JoinShown): WaitingNotice | undefined => {
   if (shown.kind !== "waiting") return undefined;

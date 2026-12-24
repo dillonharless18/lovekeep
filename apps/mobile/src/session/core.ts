@@ -72,7 +72,7 @@ export const afterHouseholdLoaded = (
     case "signed-out":
       return { kind: "sign-out" };
     case "unreachable":
-      return held.status === "ready"
+      return sessionTokenOf(held) !== undefined
         ? { kind: "stay", problem: "unreachable" }
         : { kind: "show", state: { status: "unreachable", ...withName(suggestedName) } };
   }
