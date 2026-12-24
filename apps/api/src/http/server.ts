@@ -111,6 +111,11 @@ const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "v
   "several-members-unlinked": 409,
 };
 
+const answerWaitingJoinStatus: Readonly<Record<HouseholdInviteErrors["confirm" | "decline"], number>> = {
+  "household-not-set-up": 404,
+  "no-waiting-join": 404,
+};
+
 const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"], number>> = {
   "household-already-set-up": 409,
   "already-in-this-household": 409,
@@ -402,7 +407,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.confirmWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(404).send({ error: result.error });
+        if (!result.ok) return reply.code(answerWaitingJoinStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -411,7 +416,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.declineWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(404).send({ error: result.error });
+        if (!result.ok) return reply.code(answerWaitingJoinStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
