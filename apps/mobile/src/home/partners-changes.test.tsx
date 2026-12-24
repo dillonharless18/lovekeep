@@ -1,5 +1,7 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { ok } from "@kin/shared";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
+import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
 
@@ -122,4 +124,22 @@ it.each([
   expect(await api.listTopics(couple.alex)).toMatchObject({
     value: { topics: [{ text: "Daycare costs", private: makesPrivate }] },
   });
+});
+
+it("keeps the next person signed in when an earlier person's Topics are answered after their session ended", async () => {
+  const { couple, api } = await coupleWithTopic("Plan a weekend away");
+  const apple = makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Sam" })] });
+  const { backToKin } = await alexsPhone(couple, { signInWith: { apple } });
+  const topicsAnswer = api.holdReplies("listTopics");
+  await backToKin();
+  api.endSession(couple.alex);
+  await press("Your data");
+  await press("Sign out");
+  await press("Get started");
+  await press("Sign in with Apple");
+  await screen.findByText("Welcome, Sam & Alex");
+
+  await act(async () => topicsAnswer());
+
+  expect(screen.getByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
