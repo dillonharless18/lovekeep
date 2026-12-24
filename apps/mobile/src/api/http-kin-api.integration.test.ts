@@ -288,6 +288,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
   ])("reads %j as %s on every read Home makes by itself", async (answer, error) => {
     const api = stranger.apiAnswering(answer);
 
+    expect(await api.getHousehold("any")).toEqual({ ok: false, error });
     expect(await api.getAgenda("any")).toEqual({ ok: false, error });
     expect(await api.getMeeting("any", someMeetingId)).toEqual({ ok: false, error });
     expect(await api.listPastMeetings("any")).toEqual({ ok: false, error });
