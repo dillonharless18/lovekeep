@@ -7,7 +7,6 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
-  afterReloadAtSetup,
   afterReloadForHome,
   afterWithdrawn,
   beforeYourData,
@@ -29,12 +28,9 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   const goHome = useCallback(async (from: JoinShown) => {
     setBusy(true);
     const reloaded = await recheck().finally(() => setBusy(false));
-    if (!routes) {
-      const next = afterReloadAtSetup(from, reloaded);
-      if (next.kind === "show") setShown(next.shown);
-      return;
-    }
-    if (afterReloadForHome({ isFocused: navigation.isFocused() }).kind === "open-home") routes.openHome();
+    const next = afterReloadForHome(reloaded, { shown: from, atSetup: !routes, isFocused: navigation.isFocused() });
+    if (next.kind === "show") setShown(next.shown);
+    if (next.kind === "open-home") routes?.openHome();
   }, [navigation, recheck, routes]);
 
   const loadHousehold = useCallback(() => call((api, token) => api.getHousehold(token)), [call]);
