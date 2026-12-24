@@ -5,6 +5,7 @@ import type { Identity } from "../sessions/core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  afterWithdrawn,
   confirmableInvite,
   createHouseholdInvite,
   joinProgress,
@@ -103,8 +104,11 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     return joinProgress({ existing, invite, joiner: identity, now: deps.clock.now() });
   },
 
-  withdrawWaitingJoinFor: (identity: Identity): Promise<Result<void, HouseholdInviteErrors["withdraw"]>> =>
-    deps.householdInvitesRepository.withdraw(identity),
+  withdrawWaitingJoinFor: async (identity: Identity): Promise<Result<void, HouseholdInviteErrors["withdraw"]>> => {
+    const invite = await deps.householdInvitesRepository.findByJoiner(identity);
+    const withdrawn = await deps.householdInvitesRepository.withdraw(identity);
+    return afterWithdrawn(withdrawn, invite, deps.clock.now());
+  },
 });
 
 export type HouseholdInvites = ReturnType<typeof makeHouseholdInvites>;

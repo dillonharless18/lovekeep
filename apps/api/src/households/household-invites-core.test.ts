@@ -1,6 +1,6 @@
 import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
 import type { Identity } from "../sessions/core";
 import { toHouseholdView, type Household } from "./core";
 import {
@@ -147,8 +147,17 @@ describe("afterConfirmedOrRaced", () => {
 describe("joinProgress", () => {
   it("shows a joiner who was let in their Household", () => {
     expect(joinProgress({ existing: alexAndLinkedSam, invite: undefined, joiner: sam, now })).toEqual({
-      status: "joined",
+      status: "has-household",
       household: toHouseholdView(alexAndLinkedSam, sam),
+    });
+  });
+
+  it("shows a joiner who set up their own Household while waiting that one, not the one they asked to join", () => {
+    const jordanWaiting = { ...inviteForSam, waitingJoin: { id: samsJoinId, joiner: jordanIdentity, redeemedAt: now } };
+
+    expect(joinProgress({ existing: jordanAndRiley, invite: jordanWaiting, joiner: jordanIdentity, now })).toEqual({
+      status: "has-household",
+      household: toHouseholdView(jordanAndRiley, jordanIdentity),
     });
   });
 

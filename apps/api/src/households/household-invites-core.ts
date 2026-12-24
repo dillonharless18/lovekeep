@@ -37,7 +37,7 @@ export type HouseholdInviteView = {
 };
 
 export type JoinProgress =
-  | { readonly status: "joined"; readonly household: HouseholdView }
+  | { readonly status: "has-household"; readonly household: HouseholdView }
   | { readonly status: "waiting" }
   | { readonly status: "not-waiting" };
 
@@ -141,6 +141,12 @@ export const joinProgress = (input: {
   readonly now: Date;
 }): JoinProgress => {
   const { existing, invite, joiner, now } = input;
-  if (existing) return { status: "joined", household: toHouseholdView(existing, joiner) };
+  if (existing) return { status: "has-household", household: toHouseholdView(existing, joiner) };
   return { status: invite && isLive(invite, now) ? "waiting" : "not-waiting" };
 };
+
+export const afterWithdrawn = (
+  withdrawn: Result<void, "no-waiting-join">,
+  invite: StoredHouseholdInvite | undefined,
+  now: Date,
+): Result<void, "no-waiting-join"> => (invite && !isLive(invite, now) ? err("no-waiting-join") : withdrawn);

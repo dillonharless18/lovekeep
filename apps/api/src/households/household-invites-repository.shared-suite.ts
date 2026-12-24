@@ -49,6 +49,7 @@ const waitingJoinOf = (joiner: Identity, suffix: number): WaitingJoin => ({
   redeemedAt,
 });
 const samWaiting = waitingJoinOf(sam, 1);
+const samWaitingAgain = waitingJoinOf(sam, 9);
 const strangerWaiting = waitingJoinOf(stranger, 2);
 const strangersWaiting = strangers.map((joiner, index) => waitingJoinOf(joiner, index + 3));
 
@@ -101,7 +102,7 @@ export const describeHouseholdInvitesRepository = (
       await householdInvitesRepository.redeem(samsCode, samWaiting);
 
       expect(await householdInvitesRepository.redeem(samsCode, strangerWaiting)).toEqual(err("join-code-not-valid"));
-      expect(await householdInvitesRepository.redeem(samsCode, waitingJoinOf(sam, 9))).toEqual(ok(undefined));
+      expect(await householdInvitesRepository.redeem(samsCode, samWaitingAgain)).toEqual(ok(undefined));
 
       expect((await householdInvitesRepository.findByJoinCode(samsCode))?.waitingJoin).toEqual(samWaiting);
     });
@@ -115,12 +116,12 @@ export const describeHouseholdInvitesRepository = (
       }
       await householdInvitesRepository.replace({ ...inviteForRiley, expiresAt: aDayAfterExpiry }, rileysCode);
 
-      expect(await householdInvitesRepository.redeem(rileysCode, waitingJoinOf(sam, 9))).toEqual(
+      expect(await householdInvitesRepository.redeem(rileysCode, samWaitingAgain)).toEqual(
         err("already-waiting-to-join"),
       );
       expect((await householdInvitesRepository.findByHousehold(jordanAndRiley.id))?.waitingJoin).toBeUndefined();
 
-      const onceExpired = { ...waitingJoinOf(sam, 9), redeemedAt: expiresAt };
+      const onceExpired = { ...samWaitingAgain, redeemedAt: expiresAt };
       expect(await householdInvitesRepository.redeem(rileysCode, onceExpired)).toEqual(ok(undefined));
       expect(await householdInvitesRepository.findByHousehold(alexAndSam.id)).toEqual(inviteForSam);
     });
@@ -231,7 +232,7 @@ export const describeHouseholdInvitesRepository = (
       expect(await householdInvitesRepository.findByJoiner(sam)).toBeUndefined();
       expect(await householdInvitesRepository.confirm(alexAndSam.id, samWaiting.id)).toEqual(err("no-waiting-join"));
       expect(await householdInvitesRepository.findByJoinCode(samsCode)).toEqual(inviteForSam);
-      expect(await householdInvitesRepository.redeem(samsCode, waitingJoinOf(sam, 9))).toEqual(ok(undefined));
+      expect(await householdInvitesRepository.redeem(samsCode, samWaitingAgain)).toEqual(ok(undefined));
       expect(await householdInvitesRepository.findByJoiner(stranger)).toEqual({
         ...inviteForRiley,
         waitingJoin: strangerWaiting,
@@ -287,7 +288,7 @@ export const describeHouseholdInvitesRepository = (
       await inEachRound(async ({ householdInvitesRepository }) => {
         const redeemed = await Promise.all([
           householdInvitesRepository.redeem(samsCode, samWaiting),
-          householdInvitesRepository.redeem(rileysCode, waitingJoinOf(sam, 9)),
+          householdInvitesRepository.redeem(rileysCode, samWaitingAgain),
         ]);
 
         expect(errorsOf(redeemed)).toEqual(["already-waiting-to-join"]);
