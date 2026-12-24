@@ -6,12 +6,14 @@ import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
 import type {
+  ConfirmConflict,
   HouseholdInvite,
   RedeemConflict,
   ReplaceConflict,
   StoredHouseholdInvite,
   WaitingJoin,
 } from "./household-invites-core";
+import { isIdentityTaken } from "./postgres-households-repository";
 import type { HouseholdInvitesRepository } from "./ports";
 
 const HASH_BYTES = 32;
@@ -55,13 +57,17 @@ const toStoredInvite = (row: Selectable<Database["household_invites"]>): StoredH
 };
 
 // Deleting a Household and replacing its invite both lock the Member before the invite.
-// Redeeming must too: the other order can deadlock with them.
-const lockUnlinkedInvitedMember = (trx: Transaction<Database>, codeHash: string) =>
+// Redeeming and confirming must too: the other order can deadlock with them.
+const lockUnlinkedInvitedMember = (
+  trx: Transaction<Database>,
+  inviteColumn: "code_hash" | "waiting_join_id",
+  value: string,
+) =>
   trx
     .selectFrom("members")
     .select("id")
     .where("id", "in", (members) =>
-      members.selectFrom("household_invites").select("member_id").where("code_hash", "=", codeHash),
+      members.selectFrom("household_invites").select("member_id").where(inviteColumn, "=", value),
     )
     .where("identity_provider", "is", null)
     .forUpdate()
@@ -72,7 +78,7 @@ const recordWaitingJoin = async (
   codeHash: string,
   { id, joiner, redeemedAt }: WaitingJoin,
 ): Promise<Result<void, RedeemConflict>> => {
-  if (!(await lockUnlinkedInvitedMember(trx, codeHash))) return err("join-code-not-valid");
+  if (!(await lockUnlinkedInvitedMember(trx, "code_hash", codeHash))) return err("join-code-not-valid");
 
   await trx
     .updateTable("household_invites")
@@ -103,6 +109,30 @@ const recordWaitingJoin = async (
     .where("joiner_subject", "=", joiner.subject)
     .executeTakeFirst();
   return alreadyTheirs ? ok(undefined) : err("join-code-not-valid");
+};
+
+const spendAndLink = async (
+  trx: Transaction<Database>,
+  householdId: HouseholdId,
+  waitingJoinId: WaitingJoinId,
+): Promise<Result<void, ConfirmConflict>> => {
+  if (!(await lockUnlinkedInvitedMember(trx, "waiting_join_id", waitingJoinId))) return err("no-waiting-join");
+
+  const spent = await trx
+    .deleteFrom("household_invites")
+    .where("household_id", "=", householdId)
+    .where("waiting_join_id", "=", waitingJoinId)
+    .returning(["member_id", "joiner_provider", "joiner_subject"])
+    .executeTakeFirst();
+  if (!spent) return err("no-waiting-join");
+
+  await trx
+    .updateTable("members")
+    .set({ identity_provider: spent.joiner_provider, identity_subject: spent.joiner_subject })
+    .where("household_id", "=", householdId)
+    .where("id", "=", spent.member_id)
+    .execute();
+  return ok(undefined);
 };
 
 const storeWhileUnlinked = async (
@@ -184,6 +214,21 @@ export const makePostgresHouseholdInvitesRepository = (
     } catch (error) {
       if (isJoinerWaitingElsewhere(error)) return err("already-waiting-to-join");
       throw error;
+    }
+  },
+
+  confirm: async (householdId, waitingJoinId) => {
+    try {
+      return await db.transaction().execute((trx) => spendAndLink(trx, householdId, waitingJoinId));
+    } catch (error) {
+      if (!isIdentityTaken(error)) throw error;
+      await db
+        .updateTable("household_invites")
+        .set(NOBODY_WAITING)
+        .where("household_id", "=", householdId)
+        .where("waiting_join_id", "=", waitingJoinId)
+        .execute();
+      return err("identity-already-linked");
     }
   },
 });

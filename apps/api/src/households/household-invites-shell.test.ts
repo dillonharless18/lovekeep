@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, rileyId, samId } from "../testing/households";
 import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
@@ -13,6 +13,7 @@ const sam: Identity = { provider: "google", subject: "google-sam" };
 const stranger: Identity = { provider: "google", subject: "google-stranger" };
 
 const createdAt = new Date("2026-12-23T18:00:00.000Z");
+const aDayLater = new Date("2026-12-24T18:00:00.000Z");
 const sevenDaysLater = new Date("2026-12-30T18:00:00.000Z");
 
 const makeTestInvites = () => {
@@ -31,7 +32,12 @@ const makeTestInvites = () => {
     if (!created.ok) throw new Error(created.error);
     return created.value.joinCode;
   };
-  return { invites, householdsRepository, householdInvitesRepository, clock, createdCode };
+  const waitingJoinId = async () => {
+    const viewed = await invites.householdInviteFor(alexIdentity);
+    if (!viewed.ok || !viewed.value.waitingJoin) throw new Error("nobody is waiting");
+    return viewed.value.waitingJoin.id;
+  };
+  return { invites, householdsRepository, householdInvitesRepository, clock, createdCode, waitingJoinId };
 };
 
 describe("createHouseholdInviteFor", () => {
@@ -143,5 +149,84 @@ describe("redeemJoinCodeFor", () => {
     expect(await invites.redeemJoinCodeFor(alexIdentity, joinCode)).toEqual(err("already-in-this-household"));
 
     expect((await invites.redeemJoinCodeFor(sam, joinCode)).ok).toBe(true);
+  });
+});
+
+describe("householdInviteFor", () => {
+  it("shows the inviter their live invite, and when someone used its code", async () => {
+    const { invites, clock, createdCode, waitingJoinId } = makeTestInvites();
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(err("no-household-invite"));
+    const joinCode = await createdCode();
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater }));
+
+    clock.set(aDayLater);
+    await invites.redeemJoinCodeFor(sam, joinCode);
+
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(
+      ok({ expiresAt: sevenDaysLater, waitingJoin: { id: await waitingJoinId(), redeemedAt: aDayLater } }),
+    );
+  });
+
+  it("shows nothing to the joiner or to another Household", async () => {
+    const { invites, createdCode } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+
+    expect(await invites.householdInviteFor(sam)).toEqual(err("household-not-set-up"));
+    expect(await invites.householdInviteFor(jordanIdentity)).toEqual(err("no-household-invite"));
+  });
+});
+
+describe("confirmWaitingJoinFor", () => {
+  it("lets the joiner into the Household as its invited Member", async () => {
+    const { invites, householdsRepository, createdCode, waitingJoinId } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+
+    expect(await invites.confirmWaitingJoinFor(alexIdentity, await waitingJoinId())).toEqual(ok(undefined));
+
+    expect((await householdsRepository.findByIdentity(sam))?.members).toEqual([
+      alexAndSam.members[0],
+      { id: samId, name: "Sam", identity: sam },
+    ]);
+  });
+
+  it("refuses everyone but the Household's linked Members, the joiner included", async () => {
+    const { invites, householdsRepository, createdCode, waitingJoinId } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+    const samsJoin = await waitingJoinId();
+
+    expect(await invites.confirmWaitingJoinFor(sam, samsJoin)).toEqual(err("household-not-set-up"));
+    expect(await invites.confirmWaitingJoinFor(jordanIdentity, samsJoin)).toEqual(err("no-waiting-join"));
+
+    expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
+  });
+
+  it("lets nobody in when the joiner got a Household elsewhere meanwhile, and keeps the code for the partner", async () => {
+    const { invites, householdsRepository, createdCode, waitingJoinId } = makeTestInvites();
+    const joinCode = await createdCode();
+    await invites.redeemJoinCodeFor(stranger, joinCode);
+    householdsRepository.linkIdentity(jordanAndRiley.id, rileyId, stranger);
+
+    expect(await invites.confirmWaitingJoinFor(alexIdentity, await waitingJoinId())).toEqual(err("no-waiting-join"));
+
+    expect(await householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSam);
+    expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(ok(undefined));
+  });
+
+  it("refuses once the invite has expired, been cancelled or been replaced", async () => {
+    const endings: readonly ((test: ReturnType<typeof makeTestInvites>) => unknown)[] = [
+      ({ clock }) => clock.set(sevenDaysLater),
+      ({ invites }) => invites.cancelHouseholdInviteFor(alexIdentity),
+      ({ createdCode }) => createdCode(),
+    ];
+    for (const end of endings) {
+      const test = makeTestInvites();
+      await test.invites.redeemJoinCodeFor(sam, await test.createdCode());
+      const samsJoin = await test.waitingJoinId();
+
+      await end(test);
+
+      expect(await test.invites.confirmWaitingJoinFor(alexIdentity, samsJoin)).toEqual(err("no-waiting-join"));
+      expect(await test.householdsRepository.findByIdentity(sam)).toBeUndefined();
+    }
   });
 });

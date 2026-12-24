@@ -4,11 +4,14 @@ import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, samI
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 import {
+  afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  confirmableInvite,
   createHouseholdInvite,
   formatJoinCode,
   joinCodeFrom,
   readJoinCode,
+  toHouseholdInviteView,
   waitingJoinFor,
   type HouseholdInvite,
   type ReplaceConflict,
@@ -28,6 +31,7 @@ const inviteForSam: HouseholdInvite = {
 const sam: Identity = { provider: "google", subject: "google-sam" };
 const stranger: Identity = { provider: "google", subject: "google-stranger" };
 const samsJoinId = WaitingJoinId.parse("00000000-0000-4000-8000-000000000001");
+const anotherJoinId = WaitingJoinId.parse("00000000-0000-4000-8000-000000000002");
 const samWaiting: StoredHouseholdInvite = {
   ...inviteForSam,
   waitingJoin: { id: samsJoinId, joiner: sam, redeemedAt: now },
@@ -103,6 +107,39 @@ describe("waitingJoinFor", () => {
 
   it("tells a caller already in the Household the code is for that they're in the right one", () => {
     expect(redeeming({ existing: alexAndSam, invite: inviteForSam })).toEqual(err("already-in-this-household"));
+  });
+});
+
+describe("toHouseholdInviteView", () => {
+  it("shows when the invite ends and when the waiting join was made, and nothing about who is waiting", () => {
+    expect(toHouseholdInviteView(inviteForSam, now)).toEqual(ok({ expiresAt: sevenDaysLater }));
+    expect(toHouseholdInviteView(samWaiting, now)).toEqual(
+      ok({ expiresAt: sevenDaysLater, waitingJoin: { id: samsJoinId, redeemedAt: now } }),
+    );
+  });
+
+  it("shows no invite, and nobody waiting, once it has expired", () => {
+    expect(toHouseholdInviteView(samWaiting, sevenDaysLater)).toEqual(err("no-household-invite"));
+    expect(toHouseholdInviteView(undefined, now)).toEqual(err("no-household-invite"));
+  });
+});
+
+describe("confirmableInvite", () => {
+  it("accepts the waiting join it names until the moment the invite expires", () => {
+    expect(confirmableInvite(samWaiting, samsJoinId, aMomentBefore(sevenDaysLater))).toEqual(ok(undefined));
+    expect(confirmableInvite(samWaiting, samsJoinId, sevenDaysLater)).toEqual(err("no-waiting-join"));
+  });
+
+  it("refuses when someone else is waiting by now, when nobody is, and when there is no invite", () => {
+    expect(confirmableInvite(samWaiting, anotherJoinId, now)).toEqual(err("no-waiting-join"));
+    expect(confirmableInvite(inviteForSam, samsJoinId, now)).toEqual(err("no-waiting-join"));
+    expect(confirmableInvite(undefined, samsJoinId, now)).toEqual(err("no-waiting-join"));
+  });
+});
+
+describe("afterConfirmedOrRaced", () => {
+  it("doesn't tell the inviter that the joiner has a Household elsewhere", () => {
+    expect(afterConfirmedOrRaced(err("identity-already-linked"))).toEqual(err("no-waiting-join"));
   });
 });
 
