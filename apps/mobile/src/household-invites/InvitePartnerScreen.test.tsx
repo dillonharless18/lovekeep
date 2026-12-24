@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
-import { alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
+import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 import { makeFakeJoinCodeSharer } from "./fake-join-code-sharer";
@@ -166,4 +166,110 @@ it("isn't offered to someone whose partner is already in", async () => {
 
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
+});
+
+describe("when someone has used the code", () => {
+  const QUESTION = "Someone just used your code. Was that your partner?";
+
+  const askedAboutSam = async () => {
+    const couple = await withACodeOnScreen();
+    await couple.api.redeemJoinCode(couple.sam, FIRST_CODE);
+    await secondsPass(5);
+    await screen.findByText(QUESTION);
+    couple.clock.advance(1000);
+    return couple;
+  };
+
+  const progressOfSam = async ({ api, sam }: Awaited<ReturnType<typeof askedAboutSam>>) => {
+    const progress = await api.getJoinProgress(sam);
+    return progress.ok && progress.value.status;
+  };
+
+  it("asks whether it was the partner, with when, what to check, and the safe answer first", async () => {
+    await askedAboutSam();
+
+    expect(screen.getByText("They used it on Saturday, November 21 at 10:00 AM.")).toBeOnTheScreen();
+    expect(screen.getByText(/It should say “Waiting for your partner”/)).toBeOnTheScreen();
+    expect(screen.getAllByRole("button").map((button) => button.props.accessibilityLabel)).toEqual([
+      "Back",
+      "Yes, let them in",
+      "No, it wasn't",
+    ]);
+  });
+
+  it("lets the partner in on yes", async () => {
+    const couple = await askedAboutSam();
+
+    await press("Yes, let them in");
+
+    expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+    expect(await progressOfSam(couple)).toBe("has-household");
+  });
+
+  it("ignores a yes in the first second, when the question has just appeared under a finger", async () => {
+    const couple = await withACodeOnScreen();
+    await couple.api.redeemJoinCode(couple.sam, FIRST_CODE);
+    await secondsPass(5);
+
+    await press("Yes, let them in");
+
+    expect(await progressOfSam(couple)).toBe("waiting");
+  });
+
+  it("turns them away only after asking, and says the code has ended", async () => {
+    const couple = await askedAboutSam();
+
+    await press("No, it wasn't");
+    expect(within(screen.getByTestId("decline-join")).getAllByRole("button")[0]).toHaveAccessibleName("Go back");
+    await answer("decline-join", "Go back", couple.clock);
+    expect(await progressOfSam(couple)).toBe("waiting");
+
+    await press("No, it wasn't");
+    await answer("decline-join", "Turn them away", couple.clock);
+
+    expect(await screen.findByText(/^They weren't let in, and that code has stopped working/)).toBeOnTheScreen();
+    expect(await progressOfSam(couple)).toBe("not-waiting");
+    expect((await couple.api.redeemJoinCode(couple.sam, FIRST_CODE)).ok).toBe(false);
+  });
+
+  it.each(["yes", "no"])("offers to cancel a code that still works when they stopped waiting just before a %s", async (said) => {
+    const { api, alex, sam, clock } = await askedAboutSam();
+    await api.withdrawWaitingJoin(sam);
+
+    if (said === "yes") await press("Yes, let them in");
+    else {
+      await press("No, it wasn't");
+      await answer("decline-join", "Turn them away", clock);
+    }
+    expect(await screen.findByText(/^They're not waiting any more, but your code still works/)).toBeOnTheScreen();
+    await press("Cancel the code");
+    await answer("cancel-join-code", "Cancel it", clock);
+
+    expect(await screen.findByText("Your code is cancelled. Nobody can join with it.")).toBeOnTheScreen();
+    expect((await api.getHouseholdInvite(alex)).ok).toBe(false);
+  });
+
+  it("shows the partner is in when a yes went through but its answer was lost", async () => {
+    const couple = await askedAboutSam();
+    await alexSaysItWasSam(couple);
+
+    await press("Yes, let them in");
+
+    expect(await screen.findByText(/^Sam has joined/)).toBeOnTheScreen();
+  });
+
+  it("says so on Home, on opening Kin and on coming back to it, and leads to the question", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const joinCode = await alexMakesACode(couple);
+    const appForeground = makeFakeAppForeground();
+    await renderAppWith(couple.phoneOf(couple.alex, { appForeground }));
+    await screen.findByRole("button", { name: "Invite your partner" });
+
+    await couple.api.redeemJoinCode(couple.sam, joinCode);
+    await act(async () => appForeground.returnToKin());
+    expect(await screen.findByText("Someone used your code and is waiting to join.")).toBeOnTheScreen();
+    await press("See if it was your partner");
+
+    expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
+  });
 });

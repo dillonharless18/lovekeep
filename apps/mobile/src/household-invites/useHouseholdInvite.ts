@@ -1,3 +1,4 @@
+import type { WaitingJoinId } from "@kin/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { useChecksOnScreen } from "../loading/useChecksOnScreen";
@@ -7,10 +8,13 @@ import {
   afterInviteLoaded,
   afterInviteMade,
   afterShared,
+  afterJoinAnswered,
+  afterReloaded,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
   withoutNote,
   type InviteStep,
+  type JoinAnswer,
 } from "./core";
 
 export const useHouseholdInvite = () => {
@@ -47,15 +51,27 @@ export const useHouseholdInvite = () => {
   );
   useChecksOnScreen(load, onLoaded, busy ? undefined : inviteCheckWaitMs(held));
 
+  const answerJoin = (answer: JoinAnswer, id: WaitingJoinId) =>
+    act(async () => {
+      const answered = await call((api, token) =>
+        answer === "confirm" ? api.confirmWaitingJoin(token, id) : api.declineWaitingJoin(token, id),
+      );
+      const step = afterJoinAnswered(held, answer, answered);
+      return "kind" in step ? afterReloaded(held, await load()) : step;
+    });
+
   return {
     held,
     busy,
     tryAgain: () => setHeld(NOT_LOADED_YET),
     make: () => act(async () => afterInviteMade(held, await call((api, token) => api.createHouseholdInvite(token)))),
     cancel: () => act(async () => afterInviteCancelled(held, await call((api, token) => api.cancelHouseholdInvite(token)))),
+    answerJoin,
     share: async (message: string) => {
       const shared = await joinCodeSharer.share(message);
       setHeld((current) => afterShared(current, shared));
     },
   };
 };
+
+export type HouseholdInvite = ReturnType<typeof useHouseholdInvite>;

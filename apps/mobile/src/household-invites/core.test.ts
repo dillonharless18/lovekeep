@@ -1,11 +1,14 @@
-import { err, ok } from "@kin/shared";
+import { err, ok, WaitingJoinId } from "@kin/shared";
 import {
   afterInviteCancelled,
   afterInviteLoaded,
   afterInviteMade,
   afterShared,
+  afterJoinAnswered,
+  afterReloaded,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
+  someoneIsWaiting,
   spokenJoinCode,
   type HeldInvite,
 } from "./core";
@@ -16,6 +19,11 @@ const CODE = "7KQ2M-X9D4T";
 
 const NO_CODE: HeldInvite = { shown: { kind: "no-code" } };
 const CODE_SHOWN: HeldInvite = { shown: { kind: "code-out", expiresAt: NEXT_SATURDAY, joinCode: CODE } };
+
+const JOIN = { id: WaitingJoinId.parse("9e5b7c6d-8a9f-4e0a-8b1c-3d4e5f6a7b8c"), redeemedAt: "2026-11-21T15:30:00.000Z" };
+const SOMEONE_WAITING: HeldInvite = {
+  shown: { kind: "someone-waiting", waitingJoin: JOIN, expiresAt: NEXT_SATURDAY, joinCode: CODE },
+};
 
 describe("afterInviteLoaded", () => {
   it("offers a first code when none is out", () => {
@@ -57,6 +65,55 @@ describe("afterInviteLoaded", () => {
   it("keeps the code on screen when a later check can't reach Kin, and says so when the first can't", () => {
     expect(afterInviteLoaded(CODE_SHOWN, err("unreachable")).held).toEqual(CODE_SHOWN);
     expect(afterInviteLoaded(NOT_LOADED_YET, err("unreachable")).held).toEqual({ shown: { kind: "unreachable" } });
+  });
+});
+
+describe("a waiting join", () => {
+  it("is asked about once someone uses the code", () => {
+    expect(afterInviteLoaded(CODE_SHOWN, ok({ expiresAt: NEXT_SATURDAY, waitingJoin: JOIN })).held).toEqual(
+      SOMEONE_WAITING,
+    );
+  });
+
+  it("leaves the code on screen, still working, when it's withdrawn", () => {
+    expect(afterInviteLoaded(SOMEONE_WAITING, ok({ expiresAt: NEXT_SATURDAY })).held).toEqual({
+      ...CODE_SHOWN,
+      note: "invite.codeStillWorks",
+    });
+  });
+
+  it("has the Household looked at again once confirmed", () => {
+    expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", ok(undefined))).toEqual({
+      held: SOMEONE_WAITING,
+      householdMayHaveChanged: true,
+    });
+  });
+
+  it("ends the code once declined, and says so", () => {
+    expect(afterJoinAnswered(SOMEONE_WAITING, "decline", ok(undefined))).toEqual({
+      held: { ...NO_CODE, note: "invite.declined" },
+      householdMayHaveChanged: false,
+    });
+  });
+
+  it.each(["confirm", "decline"] as const)("is loaded again when a %s finds nobody waiting", (answer) => {
+    expect(afterJoinAnswered(SOMEONE_WAITING, answer, err("no-waiting-join"))).toEqual({ kind: "reload" });
+  });
+
+  it("may have been confirmed already when nothing is left on loading again", () => {
+    expect(afterReloaded(SOMEONE_WAITING, err("no-household-invite")).householdMayHaveChanged).toBe(true);
+  });
+
+  it("stays on screen, with why, when Kin can't be reached", () => {
+    const unreachable = { ...SOMEONE_WAITING, note: "common.unreachable" };
+    expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", err("unreachable"))).toMatchObject({ held: unreachable });
+    expect(afterReloaded(SOMEONE_WAITING, err("unreachable")).held).toEqual(unreachable);
+  });
+
+  it("is known on Home only once Kin has answered", () => {
+    expect(someoneIsWaiting(ok({ expiresAt: NEXT_SATURDAY, waitingJoin: JOIN }))).toBe(true);
+    expect(someoneIsWaiting(err("no-household-invite"))).toBe(false);
+    expect(someoneIsWaiting(err("unreachable"))).toBeUndefined();
   });
 });
 

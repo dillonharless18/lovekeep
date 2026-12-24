@@ -9,17 +9,12 @@ import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { noteIsAProblem, spokenJoinCode, type InviteNote, type InviteShown } from "./core";
-import { useHouseholdInvite } from "./useHouseholdInvite";
+import { spokenJoinCode, type InviteShown } from "./core";
+import { Note } from "./Note";
+import { useHouseholdInvite, type HouseholdInvite } from "./useHouseholdInvite";
+import { WasThatYourPartner } from "./WasThatYourPartner";
 
-type Invite = ReturnType<typeof useHouseholdInvite>;
-
-const Note = ({ note }: { readonly note: InviteNote | undefined }) => {
-  const { t } = useTranslation();
-  return note ? <Notice tone={noteIsAProblem(note) ? "error" : "info"} message={t(note)} /> : null;
-};
-
-const CodeToShare = (props: { readonly joinCode: string; readonly when: string; readonly invite: Invite }) => {
+const CodeToShare = (props: { readonly joinCode: string; readonly when: string; readonly invite: HouseholdInvite }) => {
   const { t } = useTranslation();
   const { joinCode, when, invite } = props;
   return (
@@ -44,7 +39,7 @@ const QUESTION_TEXT = {
   "cancel-join-code": "invite.cancelQuestion",
 } as const;
 
-const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out" }>; readonly invite: Invite }) => {
+const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out" }>; readonly invite: HouseholdInvite }) => {
   const { t } = useTranslation();
   const { language, timeZone } = useHousehold();
   const [asking, setAsking] = useState<keyof typeof QUESTION_TEXT>();
@@ -81,7 +76,7 @@ const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out
   );
 };
 
-const Shown = ({ invite }: { readonly invite: Invite }) => {
+const Shown = ({ invite }: { readonly invite: HouseholdInvite }) => {
   const { t } = useTranslation();
   const { shown, note } = invite.held;
   switch (shown.kind) {
@@ -98,6 +93,8 @@ const Shown = ({ invite }: { readonly invite: Invite }) => {
       );
     case "code-out":
       return <CodeOut shown={shown} invite={invite} />;
+    case "someone-waiting":
+      return <WasThatYourPartner key={shown.waitingJoin.id} waitingJoin={shown.waitingJoin} invite={invite} />;
   }
 };
 
