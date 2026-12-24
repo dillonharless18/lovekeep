@@ -340,6 +340,8 @@ export const describeKinApi = (
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
         expect(await subject.api.getJoinProgress(sam)).toEqual(waiting);
         expect(await subject.api.getHousehold(sam)).toEqual(refused("household-not-set-up"));
+        const edited = await subject.api.updateHousehold(alex, { members: [], timeZone: "America/Chicago" });
+        expect(edited).toMatchObject({ ok: true, value: { timeZone: "America/Chicago" } });
         const shown = await subject.api.getHouseholdInvite(alex);
         expect(shown).toEqual(firstShown);
         const waitingJoin = shown.ok ? shown.value.waitingJoin : undefined;
@@ -357,6 +359,10 @@ export const describeKinApi = (
         expect(await subject.api.getJoinProgress(sam)).toEqual({
           ok: true,
           value: { status: "has-household", household: samsView.value },
+        });
+        expect(await subject.api.exportHousehold(alex)).toMatchObject({
+          ok: true,
+          value: { household: { members: [{ name: "Alex", linked: true }, { name: "Sam", linked: true }] } },
         });
         const samsId = samsView.value.members[1]?.id ?? someMemberId;
         await subject.api.updateHousehold(sam, { members: [{ id: samsId, name: "Samantha" }] });

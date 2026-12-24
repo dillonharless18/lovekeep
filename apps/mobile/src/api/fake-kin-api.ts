@@ -173,6 +173,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     );
   };
   const slotsIssued = new Map<string, { readonly identity: IdentityToken; readonly meetingId: MeetingId; readonly expiresAt: Date }>();
+  const someHouseholdHolds = (meetingId: MeetingId) =>
+    [...meetingsByIdentityToken.values()].some((meetings) => meetings.some(({ id }) => id === meetingId));
   const audioByMeeting = new Map<MeetingId, number>();
   const processingAttemptsByMeeting = new Map<MeetingId, number>();
   const meetingsStartedInADay = (identity: IdentityToken) =>
@@ -211,10 +213,11 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const invitingHouseholds = () => [...households.values()].filter(isInviting);
   const householdAwaitedBy = (joiner: IdentityToken) =>
     invitingHouseholds().find(({ householdInvite }) => householdInvite.waitingJoin?.joiner === joiner);
-  const isWaiting = (joiner: IdentityToken) => {
+  const householdStillAwaitedBy = (joiner: IdentityToken) => {
     const awaited = householdAwaitedBy(joiner);
-    return awaited !== undefined && isLive(awaited.householdInvite);
+    return awaited && isLive(awaited.householdInvite) ? awaited : undefined;
   };
+  const isWaiting = (joiner: IdentityToken) => householdStillAwaitedBy(joiner) !== undefined;
   const endWaitOf = (joiner: IdentityToken) => {
     const awaited = householdAwaitedBy(joiner);
     if (awaited) hold(withoutWaitingJoin(awaited));
@@ -419,8 +422,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const identity = signedIn.value;
       const household = householdLinkedTo(identity);
       if (household) households.delete(household.id);
-      const endAccessOf = household ? linkedIdentitiesOf(household) : [identity];
-      for (const ended of endAccessOf) {
+      const identitiesLosingAccess = household ? linkedIdentitiesOf(household) : [identity];
+      for (const ended of identitiesLosingAccess) {
         endWaitOf(ended);
         topicsByIdentityToken.delete(ended);
         importantDatesByIdentityToken.delete(ended);
@@ -431,7 +434,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         meetingsByIdentityToken.delete(ended);
       }
       for (const [token, owner] of [...sessions]) {
-        if (endAccessOf.includes(owner)) sessions.delete(token);
+        if (identitiesLosingAccess.includes(owner)) sessions.delete(token);
       }
       return household ? ok(undefined) : err("household-not-set-up");
     },
@@ -547,7 +550,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const inviting = invitingHouseholds().find(({ householdInvite }) => householdInvite.joinCode === read.value);
       const own = householdLinkedTo(joiner);
       if (own) return err(own.id === inviting?.id ? "already-in-this-household" : "household-already-set-up");
-      if (isWaiting(joiner) && householdAwaitedBy(joiner)?.id !== inviting?.id) return err("already-waiting-to-join");
+      const awaited = householdStillAwaitedBy(joiner);
+      if (awaited && awaited.id !== inviting?.id) return err("already-waiting-to-join");
       if (!inviting || !isLive(inviting.householdInvite)) return err("join-code-not-valid");
       const { waitingJoin } = inviting.householdInvite;
       if (waitingJoin) return waitingJoin.joiner === joiner ? ok({ status: "waiting" }) : err("join-code-not-valid");
@@ -985,7 +989,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     meetingInProgress: (identityToken: IdentityToken) => meetingInProgressOf(identityToken),
     receiveUpload: (slot: Pick<UploadSlotView, "url">, sizeBytes: number): "stored" | "refused" => {
       const issued = slotsIssued.get(slot.url);
-      if (!issued || issued.expiresAt <= now()) return "refused";
+      if (!issued || issued.expiresAt <= now() || !someHouseholdHolds(issued.meetingId)) return "refused";
       audioByMeeting.set(issued.meetingId, sizeBytes);
       return "stored";
     },
