@@ -304,6 +304,12 @@ export const describeKinApi = (
         if (!shown.ok || !shown.value.waitingJoin) throw new Error("Sam isn't waiting");
         return { ...invited, waitingJoinId: shown.value.waitingJoin.id };
       };
+      const samHasJoined = async () => {
+        const { alex, sam, waitingJoinId } = await samIsWaiting();
+        const confirmed = await subject.api.confirmWaitingJoin(alex, waitingJoinId);
+        if (!confirmed.ok) throw new Error(confirmed.error);
+        return { alex, sam };
+      };
 
       it("is live until it's cancelled", async () => {
         const { alex, sam, joinCode, expiresAt } = await alexInvitesSam();
@@ -352,6 +358,9 @@ export const describeKinApi = (
           ok: true,
           value: { status: "has-household", household: samsView.value },
         });
+        const samsId = samsView.value.members[1]?.id ?? someMemberId;
+        await subject.api.updateHousehold(sam, { members: [{ id: samsId, name: "Samantha" }] });
+        expect(await subject.api.getHousehold(alex)).toMatchObject({ ok: true, value: { members: [{ name: "Alex" }, { name: "Samantha" }] } });
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoin.id)).toEqual(refused("no-waiting-join"));
         expect(await subject.api.createHouseholdInvite(alex)).toEqual(refused("every-member-linked"));
         expect(await subject.api.getHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
@@ -431,6 +440,19 @@ export const describeKinApi = (
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("household-already-set-up"));
         expect(await subject.api.redeemJoinCode(alex, joinCode)).toEqual(refused("already-in-this-household"));
         expect(await subject.api.redeemJoinCode(alex, notAJoinCode)).toEqual(refused("join-code-not-valid"));
+      });
+
+      it("once confirmed, lets either person's Delete account end the Household for both and sign both out", async () => {
+        for (const whoDeletes of ["sam", "alex"] as const) {
+          const joined = await samHasJoined();
+
+          expect(await subject.api.deleteHousehold(joined[whoDeletes])).toEqual(done);
+
+          expect(await subject.api.getHousehold(joined.alex)).toEqual(refused("signed-out"));
+          expect(await subject.api.getHousehold(joined.sam)).toEqual(refused("signed-out"));
+          expect(await subject.api.getHousehold(await signIn("apple"))).toEqual(refused("household-not-set-up"));
+          expect(await subject.api.getHousehold(await signIn("google"))).toEqual(refused("household-not-set-up"));
+        }
       });
 
       it("can't be made, seen, cancelled or answered before setup", async () => {
