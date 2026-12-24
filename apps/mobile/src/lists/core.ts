@@ -40,16 +40,23 @@ export type ProblemShown<Problem extends string> = {
   readonly whereAdding: Problem | undefined;
 };
 
+type WhereShown = keyof ProblemShown<string>;
+
+const placeOf = <Id extends string>(about: FailureAbout<Id> | undefined, asked: Id | undefined): WhereShown => {
+  if (about?.kind === "adding") return "whereAdding";
+  return about?.kind === "item" && about.id === asked ? "besideTheQuestion" : "atTheTop";
+};
+
+const shownAt = <Problem extends string>(place: WhereShown, problem: Problem | undefined): ProblemShown<Problem> => ({
+  atTheTop: place === "atTheTop" ? problem : undefined,
+  besideTheQuestion: place === "besideTheQuestion" ? problem : undefined,
+  whereAdding: place === "whereAdding" ? problem : undefined,
+});
+
 export const problemShown = <Problem extends string, Id extends string>(
   failure: ListFailure<Problem, Id> | undefined,
   asked: Id | undefined,
-): ProblemShown<Problem> => {
-  const about = failure?.about;
-  if (about?.kind === "adding") return { atTheTop: undefined, besideTheQuestion: undefined, whereAdding: failure?.problem };
-  return about?.kind === "item" && about.id === asked
-    ? { atTheTop: undefined, besideTheQuestion: failure?.problem, whereAdding: undefined }
-    : { atTheTop: failure?.problem, besideTheQuestion: undefined, whereAdding: undefined };
-};
+): ProblemShown<Problem> => shownAt(placeOf(failure?.about, asked), failure?.problem);
 
 export const failureAfterClosing = <Problem extends string, Id extends string>(
   failure: ListFailure<Problem, Id> | undefined,

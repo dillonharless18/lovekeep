@@ -56,14 +56,31 @@ type HomeMeetings = {
 
 type MeetingUnderWay = { readonly meetingId: MeetingId; readonly consented: boolean };
 
+type InProgressMeeting = Extract<AgendaMeeting, { readonly kind: "in-progress" }>;
+
+type StartUnderWay = Extract<MeetingStartShown, { readonly kind: "needs-consent" | "started" }>;
+
+const inProgressIn = (agendaMeeting: AgendaMeeting | undefined): InProgressMeeting | undefined =>
+  agendaMeeting?.kind === "in-progress" ? agendaMeeting : undefined;
+
+const isUnderWay = (start: MeetingStartShown | undefined): start is StartUnderWay =>
+  start?.kind === "needs-consent" || start?.kind === "started";
+
+const consentedInAgenda = (inAgenda: InProgressMeeting | undefined, meetingId: MeetingId) =>
+  inAgenda?.meetingId === meetingId && inAgenda.consented;
+
+const underWayFrom = (start: StartUnderWay, inAgenda: InProgressMeeting | undefined): MeetingUnderWay => ({
+  meetingId: start.meetingId,
+  consented: start.kind === "started" || consentedInAgenda(inAgenda, start.meetingId),
+});
+
+const recordedSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: InProgressMeeting | undefined) =>
+  start?.kind === "recorded" && start.meetingId === inAgenda?.meetingId;
+
 const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
-  const inAgenda = agendaMeeting?.kind === "in-progress" ? agendaMeeting : undefined;
-  if (start?.kind === "needs-consent" || start?.kind === "started") {
-    const consentedInAgenda = inAgenda?.meetingId === start.meetingId && inAgenda.consented;
-    return { meetingId: start.meetingId, consented: start.kind === "started" || consentedInAgenda };
-  }
-  const recordedSince = start?.kind === "recorded" && start.meetingId === inAgenda?.meetingId;
-  return recordedSince ? undefined : inAgenda;
+  const inAgenda = inProgressIn(agendaMeeting);
+  if (isUnderWay(start)) return underWayFrom(start, inAgenda);
+  return recordedSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
 };
 
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>

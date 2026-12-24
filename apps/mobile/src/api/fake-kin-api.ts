@@ -45,6 +45,7 @@ import {
   type SummaryView,
   type Transcript,
   type UploadSlotView,
+  type TopicErrors,
   type TopicView,
   type Result,
 } from "@kin/shared";
@@ -66,6 +67,30 @@ const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | 
   if (meeting.failureReason && !keepsAudioAfter(meeting.failureReason)) return "audio-gone";
   return undefined;
 };
+
+type TopicInbox = {
+  readonly household: HouseholdView;
+  readonly you: MemberId;
+  readonly topics: readonly TopicView[];
+};
+
+const isMemberOf = (household: HouseholdView, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
+
+type AddTopicRefusal = Exclude<TopicErrors["add"], "household-not-set-up">;
+
+const addTopicRefusalOf = (
+  { household, you, topics }: TopicInbox,
+  newTopic: NewTopic,
+  author: MemberId,
+): AddTopicRefusal | undefined => {
+  if (!isMemberOf(household, author)) return "member-not-in-household";
+  if (newTopic.private && author !== you) return "not-topic-author";
+  if (topics.length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
+  return undefined;
+};
+
+const changesPrivacyOfAnothersTopic = (topic: TopicView, changes: TopicChanges, you: MemberId) =>
+  (changes.private ?? topic.private) !== topic.private && topic.author !== you;
 
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
@@ -133,7 +158,6 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const datesOf = (identity: IdentityToken) => importantDatesByIdentityToken.get(identity) ?? [];
 
   const actionItemsAddedBy = (identity: IdentityToken) => actionItemsAddedByIdentityToken.get(identity) ?? [];
-  const isMemberOf = (household: HouseholdView, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
   const actionItemViewOf = (id: ActionItemId, { text, owner, dueOn }: NewActionItem): ActionItemView => ({
     id,
     text,
@@ -375,11 +399,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!parsed.success) return err("unreachable");
       const inbox = inboxOf(signedIn.value);
       if (!inbox.ok) return inbox;
-      const { identity, household, you, topics } = inbox.value;
+      const { identity, you, topics } = inbox.value;
       const author = parsed.data.author ?? you;
-      if (!isMemberOf(household, author)) return err("member-not-in-household");
-      if (parsed.data.private && author !== you) return err("not-topic-author");
-      if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
+      const refusal = addTopicRefusalOf(inbox.value, parsed.data, author);
+      if (refusal) return err(refusal);
       const topic: TopicView = { id: TopicId.parse(nextUuid()), ...parsed.data, author };
       topicsByIdentityToken.set(identity, [...topics, topic]);
       return ok(topic);
@@ -395,7 +418,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { identity, you, topics } = inbox.value;
       const topic = topics.find((each) => each.id === id);
       if (!topic) return err("topic-not-found");
-      if ((parsed.data.private ?? topic.private) !== topic.private && topic.author !== you) return err("not-topic-author");
+      if (changesPrivacyOfAnothersTopic(topic, parsed.data, you)) return err("not-topic-author");
       const edited = { ...topic, ...parsed.data };
       topicsByIdentityToken.set(identity, topics.map((each) => (each.id === id ? edited : each)));
       return ok(edited);
