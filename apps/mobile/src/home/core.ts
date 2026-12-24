@@ -69,7 +69,7 @@ const isUnderWay = (start: MeetingStartShown | undefined): start is StartUnderWa
 const consentedInAgenda = (inAgenda: InProgressMeeting | undefined, meetingId: MeetingId) =>
   inAgenda?.meetingId === meetingId && inAgenda.consented;
 
-const startedUnderWay = (start: StartUnderWay, inAgenda: InProgressMeeting | undefined): MeetingUnderWay => ({
+const underWayFrom = (start: StartUnderWay, inAgenda: InProgressMeeting | undefined): MeetingUnderWay => ({
   meetingId: start.meetingId,
   consented: start.kind === "started" || consentedInAgenda(inAgenda, start.meetingId),
 });
@@ -79,7 +79,7 @@ const recordedSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgend
 
 const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
   const inAgenda = inProgressIn(agendaMeeting);
-  if (isUnderWay(start)) return startedUnderWay(start, inAgenda);
+  if (isUnderWay(start)) return underWayFrom(start, inAgenda);
   return recordedSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
 };
 

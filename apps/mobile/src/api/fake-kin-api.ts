@@ -45,6 +45,7 @@ import {
   type SummaryView,
   type Transcript,
   type UploadSlotView,
+  type TopicErrors,
   type TopicView,
   type Result,
 } from "@kin/shared";
@@ -67,7 +68,7 @@ const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | 
   return undefined;
 };
 
-type TopicInboxSeen = {
+type TopicInbox = {
   readonly household: HouseholdView;
   readonly you: MemberId;
   readonly topics: readonly TopicView[];
@@ -75,10 +76,16 @@ type TopicInboxSeen = {
 
 const isMemberOf = (household: HouseholdView, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
 
-const addTopicRefusalOf = ({ household, you, topics }: TopicInboxSeen, newTopic: NewTopic, author: MemberId) => {
-  if (!isMemberOf(household, author)) return "member-not-in-household" as const;
-  if (newTopic.private && author !== you) return "not-topic-author" as const;
-  if (topics.length >= MAX_OPEN_TOPICS) return "topic-inbox-full" as const;
+type AddTopicRefusal = Exclude<TopicErrors["add"], "household-not-set-up">;
+
+const addTopicRefusalOf = (
+  { household, you, topics }: TopicInbox,
+  newTopic: NewTopic,
+  author: MemberId,
+): AddTopicRefusal | undefined => {
+  if (!isMemberOf(household, author)) return "member-not-in-household";
+  if (newTopic.private && author !== you) return "not-topic-author";
+  if (topics.length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
   return undefined;
 };
 

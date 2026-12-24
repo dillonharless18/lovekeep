@@ -2166,7 +2166,7 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("offers Start again, with the microphone never opened, when Kin can't be reached for an upload slot", async () => {
+  it("keeps Start recording on offer, with the microphone never opened, when Kin can't be reached for an upload slot", async () => {
     const { api, sessionStore, audioRecorder } = await recordingSetUp();
     await renderApp({ api, sessionStore, audioRecorder });
     await consentedFromHome();

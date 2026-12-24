@@ -22,7 +22,13 @@ export const ProblemNotice = ({ problem }: { readonly problem: ActionItemProblem
   return <Notice tone="error" message={t(problem, { max: MAX_ANALYSIS_ITEM_LENGTH })} />;
 };
 
-const ownerDetail = (owner: OwnerShown, namesOwner: boolean, t: TFunction): string | undefined => {
+type DetailsShown = {
+  readonly owner: OwnerShown;
+  readonly due: string | undefined;
+  readonly namesOwner: boolean | undefined;
+};
+
+const ownerDetail = ({ owner, namesOwner }: DetailsShown, t: TFunction): string | undefined => {
   switch (owner.kind) {
     case "member":
       return namesOwner ? owner.member.name : undefined;
@@ -33,8 +39,8 @@ const ownerDetail = (owner: OwnerShown, namesOwner: boolean, t: TFunction): stri
   }
 };
 
-const detailsOf = (owner: OwnerShown, due: string | undefined, namesOwner: boolean, t: TFunction) =>
-  [ownerDetail(owner, namesOwner, t), due ? t("summary.due", { day: due }) : undefined].filter(
+const detailsOf = (shown: DetailsShown, t: TFunction) =>
+  [ownerDetail(shown, t), shown.due ? t("summary.due", { day: shown.due }) : undefined].filter(
     (detail) => detail !== undefined,
   );
 
@@ -66,7 +72,7 @@ export const ActionItemLine = (props: {
     <Stack gap="sm">
       <Checkbox
         label={actionItem.text}
-        details={detailsOf(owner, due, props.namesOwner === true, t)}
+        details={detailsOf({ owner, due, namesOwner: props.namesOwner }, t)}
         checked={actionItem.done}
         disabled={props.busy}
         onPress={props.onSetDone}
