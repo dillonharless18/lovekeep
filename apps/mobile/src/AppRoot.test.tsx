@@ -498,6 +498,22 @@ describe("a partner's data", () => {
     expect(exportSharer.leftovers()).toEqual([]);
   });
 
+  it.each([
+    ["with a stored session", () => signedInDevice({ withHousehold: true }), "Welcome, Alex & Sam"],
+    ["when signed out", async () => ({ api: makeFakeKinApi(), sessionStore: makeFakeSessionStore() }), "Get started"],
+  ])("clears an export an earlier run left on the phone when the app starts %s", async (_, device, onScreen) => {
+    const exportSharer = makeFakeExportSharer();
+    exportSharer.cutOffShares();
+    await exportSharer.share({ name: "kin-export-2026-10-31.json", contents: "{}" }, () => true);
+    expect(exportSharer.leftovers()).toHaveLength(1);
+    const { api, sessionStore } = await device();
+
+    await renderApp({ api, sessionStore, exportSharer });
+
+    expect(await screen.findByText(onScreen)).toBeOnTheScreen();
+    expect(exportSharer.leftovers()).toEqual([]);
+  });
+
   it("clears a recording an earlier run left on the phone when the app starts", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const audioRecorder = makeFakeAudioRecorder();

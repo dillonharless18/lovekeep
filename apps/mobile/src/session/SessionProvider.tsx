@@ -124,8 +124,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [apply, sessionStore]);
 
   useEffect(() => {
+    exportSharer.clearLeftovers();
     recordingLeftovers.clearLeftovers();
-  }, [recordingLeftovers]);
+  }, [exportSharer, recordingLeftovers]);
 
   useEffect(() => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
