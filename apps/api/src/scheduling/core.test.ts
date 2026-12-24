@@ -262,6 +262,17 @@ describe("afterInvitesSent", () => {
     expect(overBudget.schedule.invite.holders).toEqual([alexHolds]);
   });
 
+  it("says which Members the request went to, and nobody when it didn't go out", () => {
+    const first = change({});
+
+    expect(first.sentTo).toEqual([alex.id, sam.id]);
+    expect(change({ household: withoutSamsEmail, existing: first.schedule }).sentTo).toEqual([alex.id]);
+    expect(change({ existing: first.schedule }).sentTo).toEqual([]);
+    expect(change({ household: withoutEmails, existing: first.schedule }).sentTo).toEqual([]);
+    expect(change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) }).sentTo).toEqual([]);
+    expect(change({ outcome: () => ({ kind: "over-budget" }) }).sentTo).toEqual([]);
+  });
+
   it("says no-recipients when no Member has an email, even while a cancel goes out", () => {
     const first = change({});
 

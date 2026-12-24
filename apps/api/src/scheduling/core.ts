@@ -5,6 +5,7 @@ import {
   type InviteDelivery,
   type JsonValue,
   type Language,
+  type MemberId,
   type MeetingRecurrence,
   type Result,
   type TimeZone,
@@ -79,6 +80,9 @@ const includes = (recipients: readonly InviteRecipient[], { address }: InviteRec
 
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
   household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
+
+const membersSent = (household: Household, delivery: InviteDelivery): readonly MemberId[] =>
+  delivery === "sent" ? household.members.flatMap(({ id, email }) => (email ? [id] : [])) : [];
 
 const inviteOf = (input: {
   readonly method: CalendarInvite["method"];
@@ -183,7 +187,11 @@ export const afterInvitesSent = (input: {
   readonly recurrence: MeetingRecurrence;
   readonly plan: InvitePlan;
   readonly outcome: InviteOutcome;
-}): { readonly schedule: MeetingSchedule; readonly delivery: InviteDelivery } => {
+}): {
+  readonly schedule: MeetingSchedule;
+  readonly delivery: InviteDelivery;
+  readonly sentTo: readonly MemberId[];
+} => {
   const { household, existing, recurrence, plan, outcome } = input;
   const delivery = deliveryOf(plan, outcome);
   return {
@@ -198,6 +206,7 @@ export const afterInvitesSent = (input: {
       },
     },
     delivery,
+    sentTo: membersSent(household, delivery),
   };
 };
 

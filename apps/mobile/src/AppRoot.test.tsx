@@ -943,7 +943,6 @@ describe("the Meeting Schedule", () => {
   const NO_INVITE_SENT = "No calendar invite was sent, because Kin doesn't have an email for either of you.";
   const EMAIL_NOW_ON_FILE =
     "Kin has an email now. To send the calendar invite, tap Change schedule at the top, then Save schedule.";
-  const INVITE_SENT = "Calendar invite sent to everyone Kin has an email for.";
   const ADD_EMAILS = { name: "Add your emails" };
 
   const whileWatchingScrolls = async (journey: (scrollTo: jest.SpyInstance) => Promise<void>) => {
@@ -1006,7 +1005,7 @@ describe("the Meeting Schedule", () => {
     expect(screen.queryByText(EMAIL_NOW_ON_FILE)).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
-    expect(await screen.findByText(INVITE_SENT)).toBeOnTheScreen();
+    expect(await screen.findByText("Calendar invite sent to you.")).toBeOnTheScreen();
   });
 
   it("scrolls up to what a save did", async () => {
@@ -1073,7 +1072,7 @@ describe("the Meeting Schedule", () => {
     expect(await screen.findByText(/Sam will get a calendar invite.* Kin doesn't have an email for you/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
-    expect(await screen.findByText(INVITE_SENT)).toBeOnTheScreen();
+    expect(await screen.findByText("Calendar invite sent to Sam.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", ADD_EMAILS)).not.toBeOnTheScreen();
   });
 

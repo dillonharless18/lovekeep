@@ -696,7 +696,9 @@ export const describeKinApi = (
       it("sets the schedule, lists Tuesdays at 19:00, and sends the invite to Sam's email", async () => {
         const { sessionToken, saved } = await withSchedule();
 
-        expect(saved.invites).toBe("sent");
+        const household = await subject.api.getHousehold(sessionToken);
+        const sam = household.ok ? household.value.members.find(({ name }) => name === "Sam") : undefined;
+        expect(saved).toMatchObject({ invites: "sent", sentTo: [sam?.id] });
         expect(saved.schedule.upcoming.length).toBeGreaterThan(1);
         for (const meeting of saved.schedule.upcoming) {
           expect(meeting).toMatchObject({ time: "19:00", status: "scheduled" });
@@ -710,7 +712,7 @@ export const describeKinApi = (
 
         const again = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
 
-        expect(again).toEqual({ ok: true, value: { schedule: saved.schedule, invites: "unchanged" } });
+        expect(again).toEqual({ ok: true, value: { schedule: saved.schedule, invites: "unchanged", sentTo: [] } });
       });
 
       it("refuses a first Meeting more than a year ahead", async () => {
@@ -728,7 +730,7 @@ export const describeKinApi = (
 
         const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
 
-        expect(saved.ok && saved.value.invites).toBe("no-recipients");
+        expect(saved.ok && saved.value).toMatchObject({ invites: "no-recipients", sentTo: [] });
       });
 
       it("skips the next Meeting, keeping it listed", async () => {

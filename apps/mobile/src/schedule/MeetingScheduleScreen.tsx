@@ -216,12 +216,12 @@ const UpcomingMeetingRow = (props: {
   );
 };
 
-const ScheduleNotice = ({ message }: { readonly message: ShownScheduleMessage }) => {
+const ScheduleNotice = (props: { readonly message: ShownScheduleMessage; readonly partner: string }) => {
   const { t } = useTranslation();
-  const { key, problem, offersEmails } = message;
+  const { key, problem, offersEmails } = props.message;
   return (
     <Stack>
-      <Notice tone={problem ? "error" : "info"} message={t(key)} />
+      <Notice tone={problem ? "error" : "info"} message={t(key, { partner: props.partner })} />
       {offersEmails && <Button label={t("schedule.addEmails")} onPress={() => router.push("/household")} />}
     </Stack>
   );
@@ -349,7 +349,7 @@ export const MeetingScheduleScreen = () => {
     setBusy(true);
     setOutcome(undefined);
     try {
-      const after = afterScheduleChanged(await request());
+      const after = afterScheduleChanged(await request(), members);
       if (after.schedule) {
         setLoaded({ kind: "loaded", schedule: after.schedule });
         setEditing(false);
@@ -377,7 +377,7 @@ export const MeetingScheduleScreen = () => {
 
   if (loaded.kind === "loading") return <Screen />;
 
-  const notice = outcome && <ScheduleNotice message={messageNow(outcome.message, recipients)} />;
+  const notice = outcome && <ScheduleNotice message={messageNow(outcome.message, recipients)} partner={partner} />;
 
   return (
     <Screen ref={scroll}>

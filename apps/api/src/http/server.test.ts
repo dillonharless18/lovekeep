@@ -1868,8 +1868,9 @@ describe("/meeting-schedule", () => {
     const loaded = await server.inject({ method: "GET", url: "/meeting-schedule", headers });
 
     expect(saved.statusCode).toBe(200);
-    const { schedule, invites } = MeetingScheduleSaved.parse(saved.json());
+    const { schedule, invites, sentTo } = MeetingScheduleSaved.parse(saved.json());
     expect(invites).toBe("sent");
+    expect(sentTo).toHaveLength(2);
     expect(schedule.upcoming[0]).toMatchObject({ date: "2026-11-03", time: "19:00", startsAt: "2026-11-04T00:00:00.000Z" });
     expect(MeetingScheduleView.parse(loaded.json())).toEqual(schedule);
     expect(calendars.calendarOf("alex@example.com")).toHaveLength(1);

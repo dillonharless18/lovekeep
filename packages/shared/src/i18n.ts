@@ -250,7 +250,12 @@ export const translations = {
       moveDate: "New date",
       moveTime: "New time",
       saveMove: "Move meeting",
-      invitesSent: "Calendar invite sent to everyone Kin has an email for.",
+      invitesSent: {
+        both: "Calendar invite sent to you and {{partner}}.",
+        you: "Calendar invite sent to you.",
+        partner: "Calendar invite sent to {{partner}}.",
+        none: "Calendar invite sent to everyone Kin has an email for.",
+      },
       invitesNotSent:
         "Saved, but something went wrong sending the calendar invites, so they may not have arrived. Your next change will send them again.",
       noRecipients: "No calendar invite was sent, because Kin doesn't have an email for either of you.",
