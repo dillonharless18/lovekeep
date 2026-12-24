@@ -5,6 +5,7 @@ import {
   afterHouseholdFound,
   afterProgressChecked,
   afterWithdrawn,
+  joinNoticeIsAProblem,
   progressCheckWaitMs,
   type JoinShown,
 } from "./joining";
@@ -27,6 +28,7 @@ const householdWithPartner = (partner: "joined" | "not joined"): HouseholdView =
 const CHECKING: JoinShown = { kind: "checking" };
 const UNREACHABLE: JoinShown = { kind: "unreachable" };
 const WAITING: JoinShown = { kind: "waiting" };
+const WAITING_ON_ANOTHER: JoinShown = { kind: "waiting", onAnotherCode: true };
 const IN = ok({ status: "has-household", household: householdWithPartner("joined") } as const);
 const STILL = ok({ status: "waiting" } as const);
 const NOT_WAITING = ok({ status: "not-waiting" } as const);
@@ -57,7 +59,7 @@ describe("afterCodeSent", () => {
     ["join-code-not-valid", enterCodeSaying("join.codeNotValid")],
     ["rate-limited", enterCodeSaying("join.notJustYet")],
     ["unreachable", enterCodeSaying("common.unreachable")],
-    ["already-waiting-to-join", waitingSaying("join.alreadyWaiting")],
+    ["already-waiting-to-join", { kind: "show", shown: WAITING_ON_ANOTHER }],
     ["already-in-this-household", { kind: "show", shown: { kind: "already-in" } }],
     ["household-already-set-up", { kind: "load-household" }],
     ["signed-out", { kind: "session-decides" }],
@@ -94,12 +96,17 @@ describe("afterProgressChecked", () => {
     expect(afterProgressChecked(WAITING, NOT_WAITING)).toEqual(enterCodeSaying("join.waitEnded"));
   });
 
-  it("keeps waiting while Kin can't be reached, and stops saying so once it can", () => {
+  it("keeps waiting while Kin can't be reached", () => {
     expect(afterProgressChecked(WAITING, err("unreachable"))).toEqual(waitingSaying("join.cantCheck"));
-    expect(afterProgressChecked({ kind: "waiting", notice: "join.cantCheck" }, STILL)).toEqual({
-      kind: "show",
-      shown: WAITING,
-    });
+  });
+
+  it.each([
+    ["join.cantCheck", WAITING],
+    ["common.unreachable", WAITING],
+    ["join.notJustYet", { kind: "waiting", notice: "join.notJustYet" }],
+    ["join.stillWaiting", { kind: "waiting", notice: "join.stillWaiting" }],
+  ] as const)("once Kin answers, turns %s into what's still true", (notice, shown) => {
+    expect(afterProgressChecked({ kind: "waiting", notice }, STILL)).toEqual({ kind: "show", shown });
   });
 });
 
@@ -113,8 +120,21 @@ describe("afterWithdrawn", () => {
     ["it couldn't reach Kin", err("unreachable"), STILL, waitingSaying("common.unreachable")],
     ["Kin can't say how the join stands", ok(undefined), err("unreachable"), waitingSaying("common.unreachable")],
   ] as const)("when %s", (_, withdrawn, progress, next) => {
-    expect(afterWithdrawn(withdrawn, progress)).toEqual(next);
+    expect(afterWithdrawn(WAITING, withdrawn, progress)).toEqual(next);
   });
+});
+
+it("remembers that the wait is on another code after a failed check, a good one and a failed withdrawal", () => {
+  const onAnother = (notice: string) => ({ kind: "show", shown: { ...WAITING_ON_ANOTHER, notice } });
+  expect(afterProgressChecked(WAITING_ON_ANOTHER, err("unreachable"))).toEqual(onAnother("join.cantCheck"));
+  expect(afterProgressChecked(WAITING_ON_ANOTHER, STILL)).toEqual({ kind: "show", shown: WAITING_ON_ANOTHER });
+  expect(afterWithdrawn(WAITING_ON_ANOTHER, err("rate-limited"), STILL)).toEqual(onAnother("join.notJustYet"));
+  expect(afterWithdrawn(WAITING_ON_ANOTHER, ok(undefined), err("unreachable"))).toEqual(onAnother("common.unreachable"));
+});
+
+it("treats a wait that's over as news, and everything else as a problem", () => {
+  const notices = ["join.withdrew", "join.waitEnded", "join.notACode", "join.stillWaiting"] as const;
+  expect(notices.map(joinNoticeIsAProblem)).toEqual([false, false, true, true]);
 });
 
 it("checks at once on opening, every 5 seconds while waiting or out of reach, and otherwise not at all", () => {

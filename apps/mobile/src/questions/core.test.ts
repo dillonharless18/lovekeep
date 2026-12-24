@@ -10,6 +10,7 @@ describe("answersTo", () => {
     ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
     ["leave-during-upload", "record.stayHere", "record.leaveUploadConfirm"],
     ["cancel-join-code", "invite.keepCode", "invite.cancelConfirm"],
+    ["decline-join", "invite.goBack", "invite.declineConfirm"],
     ["replace-join-code", "invite.keepCode", "invite.newCodeConfirm"],
     ["sign-out-during-upload", "yourData.staySignedIn", "yourData.signOut"],
   ] as const)(

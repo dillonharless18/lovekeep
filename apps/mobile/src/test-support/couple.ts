@@ -3,7 +3,7 @@ import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeps, type FakeDepsOverrides } from "../fake-deps";
 import { makeFakeSessionStore } from "../session/fake-session-store";
 
-const signedIn = async (api: FakeKinApi, person: string) => {
+export const signedIn = async (api: FakeKinApi, person: string) => {
   api.registerIdentityToken(person, "apple");
   const answer = await api.signIn({ provider: "apple", identityToken: person });
   if (!answer.ok) throw new Error(answer.error);

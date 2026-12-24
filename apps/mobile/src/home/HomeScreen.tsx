@@ -6,7 +6,9 @@ import type { ScrollViewInstance } from "react-native";
 import { ProblemNotice } from "../action-items/ActionItemLine";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
-import { PartnerInviteCard } from "../household-invites/PartnerInviteCard";
+import { inviteCardOnHome } from "../household-invites/core";
+import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
+import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
@@ -132,6 +134,8 @@ export const HomeScreen = () => {
   const { agenda, loadAgenda } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
   const inbox = useTopicInbox();
+  const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
+  const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
   const [starting, setStarting] = useState(false);
   const [start, setStart] = useState<MeetingStartShown | undefined>();
   const meetings = { agendaMeeting: agenda?.meeting, start };
@@ -181,12 +185,13 @@ export const HomeScreen = () => {
           <Heading level="title">{t("home.welcome", { you: you.name, partner: partner.name })}</Heading>
         </Fill>
       </Row>
+      {inviteCard === "someone-waiting" && <SomeoneWaitingCard />}
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
       <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic"} />
-      {!partner.linked && <PartnerInviteCard />}
+      {inviteCard === "offer" && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
       {!actionItems && actionItemControls.problem && <ProblemNotice problem={actionItemControls.problem} />}
