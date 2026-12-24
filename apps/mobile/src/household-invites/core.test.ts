@@ -1,5 +1,6 @@
 import { err, ok, WaitingJoinId } from "@kin/shared";
 import {
+  afterHouseholdRechecked,
   afterInviteCancelled,
   afterInviteLoaded,
   afterInviteMade,
@@ -29,6 +30,24 @@ const SOMEONE_WAITING: HeldInvite = {
   shown: { kind: "someone-waiting", waitingJoin: JOIN, expiresAt: NEXT_SATURDAY, joinCode: CODE },
   firstWaitingId: JOIN.id,
 };
+
+describe("afterHouseholdRechecked", () => {
+  const codeEnded = afterInviteLoaded(CODE_SHOWN, err("no-household-invite"));
+
+  it("says the code has ended once the Household shows nobody joined", () => {
+    expect(afterHouseholdRechecked(CODE_SHOWN, codeEnded, ok(undefined))).toEqual({
+      shown: { kind: "no-code" },
+      note: "invite.codeEnded",
+    });
+  });
+
+  it("concludes nothing while the Household can't be loaded, since the partner may have joined", () => {
+    expect(afterHouseholdRechecked(CODE_SHOWN, codeEnded, err("unreachable"))).toEqual({
+      ...CODE_SHOWN,
+      note: "common.unreachable",
+    });
+  });
+});
 
 describe("afterInviteLoaded", () => {
   it("offers a first code when none is out", () => {

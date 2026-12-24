@@ -46,7 +46,7 @@ import {
 export type Session = {
   readonly state: SessionState;
   readonly retry: () => Promise<void>;
-  readonly recheck: () => Promise<void>;
+  readonly recheck: () => Promise<Result<void, "unreachable">>;
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
@@ -56,7 +56,7 @@ export type Session = {
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
-  ) => Promise<Result<T, E>>;
+  ) => Promise<Result<T, E | "unreachable">>;
 };
 
 type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHouseholdError>>;
@@ -67,34 +67,41 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const { api, signInWith, sessionStore, exportSharer, pushRegistration, recordingLeftovers } = useDeps();
   const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const stateNow = useRef<SessionState>(state);
   const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
   const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
   const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
+  const show = useCallback((next: SessionState) => {
+    stateNow.current = next;
+    setState(next);
+  }, []);
+
   const apply = useCallback(
-    async function apply(decision: SessionDecision<string>): Promise<void> {
+    async function apply<Problem extends string>(
+      decision: SessionDecision<Problem>,
+    ): Promise<Result<void, Problem | "unreachable">> {
       switch (decision.kind) {
         case "show":
-          setState(decision.state);
-          return;
+          show(decision.state);
+          return ok(undefined);
         case "sign-out":
           await sessionStore.clear();
           // No export or recording of this Household's data stays on the phone.
           await exportSharer.clearLeftovers();
           await recordingLeftovers.clearLeftovers();
           uploadUnderWay.release();
-          setState({ status: "signed-out" });
-          return;
+          show({ status: "signed-out" });
+          return ok(undefined);
         case "check": {
           const loaded = await api.getHousehold(decision.sessionToken);
-          await apply(afterHouseholdLoaded(decision.sessionToken, loaded, decision.suggestedName));
-          return;
+          return apply(afterHouseholdLoaded(stateNow.current, decision.sessionToken, loaded, decision.suggestedName));
         }
         case "stay":
-          return;
+          return err(decision.problem);
       }
     },
-    [api, exportSharer, recordingLeftovers, sessionStore],
+    [api, exportSharer, recordingLeftovers, sessionStore, show],
   );
 
   useEffect(() => {
@@ -119,9 +126,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);
-    setState({ status: "loading" });
+    show({ status: "loading" });
     await apply(afterLaunch(await sessionStore.load(), waitingName));
-  }, [apply, sessionStore, state]);
+  }, [apply, sessionStore, show, state]);
 
   const signIn = useCallback(async (provider: IdentityProvider) => {
     const credential = await signInWith[provider].signIn();
@@ -150,63 +157,52 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return state.sessionToken;
   }, [state]);
 
-  const settle = useCallback(
-    async <Problem extends string>(
-      decision: SessionDecision<Problem>,
-    ): Promise<Result<void, Problem>> => {
-      if (decision.kind === "stay") return err(decision.problem);
-      await apply(decision);
-      return ok(undefined);
-    },
-    [apply],
-  );
-
   const saveHousehold = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {
       const token = sessionToken();
-      return settle(afterHouseholdSaved(token, await save(token)));
+      return apply(afterHouseholdSaved(token, await save(token)));
     },
-    [sessionToken, settle],
-  );
-
-  const recheck = useCallback(
-    async () => apply({ kind: "check", sessionToken: sessionToken() }),
     [apply, sessionToken],
   );
 
-  const signInAgain = useCallback(() => apply({ kind: "sign-out" }), [apply]);
+  const recheck = useCallback(
+    async () => apply<"unreachable">({ kind: "check", sessionToken: sessionToken() }),
+    [apply, sessionToken],
+  );
+
+  const signInAgain = useCallback(async () => {
+    await apply({ kind: "sign-out" });
+  }, [apply]);
 
   const signOut = useCallback(async () => {
     const token = sessionToken();
     await deviceRegistration.current;
     const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
-    if (plan.kind === "sign-out") return settle<StayProblem>(plan);
-    return settle(afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
-  }, [api, pushRegistration, sessionToken, settle]);
+    if (plan.kind === "sign-out") return apply<StayProblem>(plan);
+    return apply(afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
+  }, [api, apply, pushRegistration, sessionToken]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
-    return settle(afterHouseholdDeleted(await api.deleteHousehold(token)));
-  }, [api, sessionToken, settle]);
+    return apply(afterHouseholdDeleted(await api.deleteHousehold(token)));
+  }, [api, apply, sessionToken]);
 
   const exportHousehold = useCallback(async () => {
     const token = sessionToken();
     const exported = await api.exportHousehold(token);
-    if (!exported.ok) return settle(afterExportFailed(token, exported.error));
+    if (!exported.ok) return apply(afterExportFailed(token, exported.error));
     return exportSharer.share(exportFileFor(exported.value));
-  }, [api, exportSharer, sessionToken, settle]);
+  }, [api, apply, exportSharer, sessionToken]);
 
   const call = useCallback(
     async <T, E extends string>(
       request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
-    ): Promise<Result<T, E>> => {
+    ): Promise<Result<T, E | "unreachable">> => {
       const token = sessionToken();
       const result = await request(api, token);
-      if (!result.ok) {
-        const decision = afterSignedInCallFailed(token, result.error);
-        if (decision.kind !== "stay") await apply(decision);
-      }
-      return result;
+      if (result.ok) return result;
+      const settled = await apply(afterSignedInCallFailed(token, result.error));
+      return settled.ok ? result : settled;
     },
     [api, apply, sessionToken],
   );

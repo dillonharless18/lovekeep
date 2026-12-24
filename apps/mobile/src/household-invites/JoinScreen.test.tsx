@@ -6,6 +6,7 @@ import { initI18n } from "../i18n";
 import { makeFakeAudioRecorder } from "../recording/fake-audio-recorder";
 import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, signedIn } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
+import { startRecordingFromHome } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
 
 beforeAll(async () => {
@@ -317,16 +318,6 @@ describe("someone who set up their own Household and then gets their partner's c
     await press("I have a code");
     await enterCode(ownCode);
     expect(await screen.findByText("You're already in this household.")).toBeOnTheScreen();
-  };
-
-  const startRecordingFromHome = async () => {
-    await press("Start a meeting now");
-    for (const name of ["Sam", "Alex"]) {
-      await fireEvent.press(await screen.findByRole("checkbox", { name: `${name} is OK recording this meeting` }));
-    }
-    await press("We're OK recording");
-    await press("Start recording");
-    await screen.findByRole("button", { name: "Stop and upload" });
   };
 
   it("is told to delete theirs first, and led to where that's done", async () => {

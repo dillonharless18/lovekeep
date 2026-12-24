@@ -35,7 +35,7 @@ import {
   afterStartOnceLeft,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
-  stageAfterOpening,
+  stageAfterOpeningLoaded,
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
@@ -507,7 +507,7 @@ export const RecordScreen = () => {
 
   const show = useCallback((opening: RecorderOpening | undefined) => {
     if (opening?.kind === "ready") setRecordingMember(opening.recordingMember);
-    if (opening) setStage(stageAfterOpening(opening));
+    if (opening) setStage((current) => stageAfterOpeningLoaded(current, opening));
   }, []);
 
   useEffect(() => {
