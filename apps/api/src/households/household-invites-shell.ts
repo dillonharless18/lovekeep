@@ -22,7 +22,13 @@ import {
   toHouseholdInviteView,
   waitingJoinFor,
 } from "./household-invites-core";
-import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
+import { linkedIdentities } from "./core";
+import type {
+  HouseholdAccessOwner,
+  HouseholdInvitesRepository,
+  HouseholdsRepository,
+  JoinCodeGenerator,
+} from "./ports";
 
 export type HouseholdInvitesDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
@@ -30,6 +36,19 @@ export type HouseholdInvitesDeps = {
   readonly joinCodeGenerator: JoinCodeGenerator;
   readonly idGenerator: Pick<IdGenerator, "newWaitingJoinId">;
   readonly clock: Clock;
+};
+
+const makeWaitingJoinsAccessOwner = (
+  householdInvitesRepository: Pick<HouseholdInvitesRepository, "withdraw">,
+): HouseholdAccessOwner => {
+  const endAccessOf = async (identities: readonly Identity[]) => {
+    for (const identity of identities) await householdInvitesRepository.withdraw(identity);
+  };
+  return {
+    module: "waitingJoins",
+    deleteHouseholdData: (household) => endAccessOf(linkedIdentities(household)),
+    endAccessOf,
+  };
 };
 
 export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
@@ -118,6 +137,8 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     const withdrawn = await deps.householdInvitesRepository.withdraw(identity);
     return afterWithdrawn(withdrawn, invite, deps.clock.now());
   },
+
+  householdData: makeWaitingJoinsAccessOwner(deps.householdInvitesRepository),
 });
 
 export type HouseholdInvites = ReturnType<typeof makeHouseholdInvites>;

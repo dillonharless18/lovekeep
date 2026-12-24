@@ -42,6 +42,7 @@ import {
   TopicOrder,
   TopicView,
   UploadSlotView,
+  WaitingJoinId,
   WaitingToJoin,
   WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemErrors,
@@ -125,6 +126,8 @@ const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
   "topic-inbox-full": 409,
   "order-out-of-date": 409,
 };
+
+const WaitingJoinParams = z.object({ id: WaitingJoinId });
 
 const TopicParams = z.object({ id: TopicId });
 
@@ -391,6 +394,24 @@ export const buildServer = (
       signedIn.delete("/household/invite", async (request, reply) => {
         const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
         if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+        return reply.code(204).send();
+      });
+
+      signedIn.post("/household/invite/waiting-join/:id/confirm", async (request, reply) => {
+        const params = WaitingJoinParams.safeParse(request.params);
+        if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+        const result = await householdInvites.confirmWaitingJoinFor(identityOf(request), params.data.id);
+        if (!result.ok) return reply.code(404).send({ error: result.error });
+        return reply.code(204).send();
+      });
+
+      signedIn.post("/household/invite/waiting-join/:id/decline", async (request, reply) => {
+        const params = WaitingJoinParams.safeParse(request.params);
+        if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+        const result = await householdInvites.declineWaitingJoinFor(identityOf(request), params.data.id);
+        if (!result.ok) return reply.code(404).send({ error: result.error });
         return reply.code(204).send();
       });
 

@@ -1,5 +1,6 @@
 import type { ActionItems } from "../action-items/shell";
 import type { Devices } from "../devices/shell";
+import type { HouseholdInvites } from "../households/household-invites-shell";
 import type { HouseholdDataOwners } from "../households/ports";
 import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
@@ -19,6 +20,7 @@ export type DataOwningModules = {
   readonly reminders: Reminders;
   readonly importantDates: ImportantDates;
   readonly devices: Devices;
+  readonly householdInvites?: HouseholdInvites;
 };
 
 export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => ({
@@ -32,5 +34,8 @@ export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOw
     modules.importantDates.householdData,
     modules.devices.householdData,
   ],
-  afterHousehold: [modules.sessions.householdData],
+  afterHousehold: [
+    ...(modules.householdInvites ? [modules.householdInvites.householdData] : []),
+    modules.sessions.householdData,
+  ],
 });

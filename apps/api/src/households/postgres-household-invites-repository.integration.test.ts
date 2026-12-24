@@ -5,9 +5,11 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, samId } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
+import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 import { formatJoinCode, joinCodeFrom, type WaitingJoin } from "./household-invites-core";
 import { describeHouseholdInvitesRepository } from "./household-invites-repository.shared-suite";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
+import { waitingJoinsExportSection, waitingJoinsOwnerSubject } from "./waiting-joins-data-subject";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -35,6 +37,16 @@ describeHouseholdInvitesRepository("Postgres", async (households) => ({
       .execute();
   },
 }));
+
+describeHouseholdDataOwner(
+  "waiting joins over Postgres",
+  async () =>
+    waitingJoinsOwnerSubject({
+      householdsRepository: await storeHouseholds(db, []),
+      householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+    }),
+  waitingJoinsExportSection,
+);
 
 const joinCode = joinCodeFrom(Uint8Array.from([7, 19, 4, 23, 20, 0, 1, 29, 17, 24]));
 const inviteForSam = {
