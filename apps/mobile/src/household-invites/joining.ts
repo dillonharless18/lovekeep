@@ -38,6 +38,8 @@ export type JoinStep =
   | { readonly kind: "show"; readonly shown: JoinShown }
   | { readonly kind: "load-household" }
   | { readonly kind: "go-home" }
+  | { readonly kind: "open-your-data" }
+  | { readonly kind: "stay" }
   | { readonly kind: "session-decides" };
 
 const show = (shown: JoinShown): JoinStep => ({ kind: "show", shown });
@@ -88,6 +90,20 @@ export const afterHouseholdFound = (loaded: Result<HouseholdView, LoadHouseholdE
       return { kind: "session-decides" };
   }
 };
+
+export const beforeYourData = (
+  loaded: Result<HouseholdView, LoadHouseholdError>,
+  { isFocused }: { readonly isFocused: boolean },
+): JoinStep => {
+  if (!isFocused) return { kind: "stay" };
+  const next = afterHouseholdFound(loaded);
+  return next.kind === "show" && next.shown.kind === "own-household" ? { kind: "open-your-data" } : next;
+};
+
+export type AfterReloadForHome = { readonly kind: "open-home" } | { readonly kind: "stay" };
+
+export const afterReloadForHome = ({ isFocused }: { readonly isFocused: boolean }): AfterReloadForHome =>
+  isFocused ? { kind: "open-home" } : { kind: "stay" };
 
 const afterCheckFailed = (shown: JoinShown, error: RequestFailure): JoinStep => {
   if (error === "signed-out") return { kind: "session-decides" };

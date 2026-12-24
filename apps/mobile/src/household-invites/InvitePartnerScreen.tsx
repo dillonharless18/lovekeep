@@ -9,7 +9,7 @@ import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { spokenJoinCode, type InviteShown } from "./core";
+import { offersJoining, spokenJoinCode, type InviteShown } from "./core";
 import { Note } from "./Note";
 import { useHouseholdInvite, type HouseholdInvite } from "./useHouseholdInvite";
 import { WasThatYourPartner } from "./WasThatYourPartner";
@@ -98,6 +98,16 @@ const Shown = ({ invite }: { readonly invite: HouseholdInvite }) => {
   }
 };
 
+const HaveACode = () => {
+  const { t } = useTranslation();
+  return (
+    <Card tone="fill">
+      <Text>{t("join.offerInstead")}</Text>
+      <Button variant="secondary" label={t("join.haveACode")} onPress={() => router.push("/join-code")} />
+    </Card>
+  );
+};
+
 const Inviting = ({ partnerName }: { readonly partnerName: string }) => {
   const { t } = useTranslation();
   const invite = useHouseholdInvite();
@@ -105,6 +115,7 @@ const Inviting = ({ partnerName }: { readonly partnerName: string }) => {
     <>
       <Text>{t("invite.intro", { partner: partnerName })}</Text>
       <Shown invite={invite} />
+      {offersJoining(invite.held) && <HaveACode />}
     </>
   );
 };

@@ -4,7 +4,9 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
+  afterReloadForHome,
   afterWithdrawn,
+  beforeYourData,
   joinNoticeIsAProblem,
   progressCheckWaitMs,
   type JoinShown,
@@ -81,6 +83,23 @@ describe("afterHouseholdFound", () => {
   });
 });
 
+it("opens Your data only for a Household that's still the person's own", () => {
+  expect(beforeYourData(ok(householdWithPartner("not joined")), { isFocused: true })).toEqual({ kind: "open-your-data" });
+  expect(beforeYourData(ok(householdWithPartner("joined")), { isFocused: true })).toEqual({ kind: "go-home" });
+  expect(beforeYourData(err("unreachable"), { isFocused: true })).toEqual(enterCodeSaying("common.unreachable"));
+});
+
+it("opens nothing once the person has left the screen", () => {
+  const households = [householdWithPartner("not joined"), householdWithPartner("joined")];
+  const steps = households.map((household) => beforeYourData(ok(household), { isFocused: false }));
+  expect(steps).toEqual([{ kind: "stay" }, { kind: "stay" }]);
+});
+
+it("opens Home after the reload only while the person is still on the screen", () => {
+  expect(afterReloadForHome({ isFocused: true })).toEqual({ kind: "open-home" });
+  expect(afterReloadForHome({ isFocused: false })).toEqual({ kind: "stay" });
+});
+
 describe("afterProgressChecked", () => {
   it.each([CHECKING, WAITING])("goes home from $kind once there's a Household", (shown) => {
     expect(afterProgressChecked(shown, IN)).toEqual({ kind: "go-home" });
@@ -108,6 +127,10 @@ describe("afterProgressChecked", () => {
   ] as const)("once Kin answers, turns %s into what's still true", (notice, shown) => {
     expect(afterProgressChecked({ kind: "waiting", notice }, STILL)).toEqual({ kind: "show", shown });
   });
+
+  it("leaves a sign-out while waiting to the session", () => {
+    expect(afterProgressChecked(WAITING, err("signed-out"))).toEqual({ kind: "session-decides" });
+  });
 });
 
 describe("afterWithdrawn", () => {
@@ -118,6 +141,9 @@ describe("afterWithdrawn", () => {
     ["their own code landed after it", err("no-waiting-join"), STILL, waitingSaying("join.stillWaiting")],
     ["there were too many tries", err("rate-limited"), STILL, waitingSaying("join.notJustYet")],
     ["it couldn't reach Kin", err("unreachable"), STILL, waitingSaying("common.unreachable")],
+    ["the check after it finds them still waiting", ok(undefined), STILL, waitingSaying("join.stillWaiting")],
+    ["the partner said yes and it went through too", ok(undefined), IN, { kind: "go-home" }],
+    ["they turn out to be signed out", ok(undefined), err("signed-out"), { kind: "session-decides" }],
     ["Kin can't say how the join stands", ok(undefined), err("unreachable"), waitingSaying("common.unreachable")],
   ] as const)("when %s", (_, withdrawn, progress, next) => {
     expect(afterWithdrawn(WAITING, withdrawn, progress)).toEqual(next);

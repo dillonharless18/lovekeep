@@ -1,3 +1,4 @@
+import { useNavigation } from "expo-router";
 import { useCallback, useState } from "react";
 import { useChecksOnScreen } from "../loading/useChecksOnScreen";
 import { useSession } from "../session/SessionProvider";
@@ -6,16 +7,29 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
+  afterReloadForHome,
   afterWithdrawn,
+  beforeYourData,
   progressCheckWaitMs,
   type JoinShown,
   type JoinStep,
 } from "./joining";
 
-export const useJoining = (startsAs: JoinShown) => {
+type JoiningRoutes = { readonly openHome: () => void; readonly openYourData: () => void };
+
+export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   const { call, recheck } = useSession();
+  const navigation = useNavigation();
   const [shown, setShown] = useState(startsAs);
   const [busy, setBusy] = useState(false);
+
+  const goHome = useCallback(async () => {
+    setBusy(true);
+    await recheck().finally(() => setBusy(false));
+    if (afterReloadForHome({ isFocused: navigation.isFocused() }).kind === "open-home") routes?.openHome();
+  }, [navigation, recheck, routes]);
+
+  const loadHousehold = useCallback(() => call((api, token) => api.getHousehold(token)), [call]);
 
   const settle = useCallback(
     async function settle(step: JoinStep): Promise<void> {
@@ -23,15 +37,17 @@ export const useJoining = (startsAs: JoinShown) => {
         case "show":
           return setShown(step.shown);
         case "load-household":
-          return settle(afterHouseholdFound(await call((api, token) => api.getHousehold(token))));
+          return settle(afterHouseholdFound(await loadHousehold()));
         case "go-home":
-          setBusy(true);
-          return recheck().finally(() => setBusy(false));
+          return goHome();
+        case "open-your-data":
+          return routes?.openYourData();
+        case "stay":
         case "session-decides":
           return;
       }
     },
-    [call, recheck],
+    [goHome, loadHousehold, routes],
   );
 
   const act = async (step: () => Promise<JoinStep>) => {
@@ -56,7 +72,8 @@ export const useJoining = (startsAs: JoinShown) => {
     tryAgain: () => setShown({ kind: "checking" }),
     enterCode: () => setShown({ kind: "enter-code" }),
     setUpInstead: () => setShown({ kind: "set-up" }),
-    goHome: recheck,
+    goHome,
+    openYourData: () => act(async () => beforeYourData(await loadHousehold(), { isFocused: navigation.isFocused() })),
     send: (typed: string) =>
       act(async () => {
         const next = afterCodeTyped(typed);

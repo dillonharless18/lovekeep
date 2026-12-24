@@ -1,4 +1,4 @@
-import type { HouseholdInviteErrors, HouseholdInviteView, NewHouseholdInvite, Result } from "@kin/shared";
+import type { HouseholdInviteErrors, HouseholdInviteView, NewHouseholdInvite, Result, WaitingJoinId } from "@kin/shared";
 import type { RequestFailure } from "../session/core";
 
 export type CreateHouseholdInviteError = HouseholdInviteErrors["create"] | RequestFailure | "rate-limited";
@@ -25,12 +25,15 @@ export type InviteNote =
   | "invite.codeEnded"
   | "invite.declined"
   | "invite.codeStillWorks"
-  | "invite.usedAgain"
   | "invite.tooManyCodes"
   | "invite.shareFailed"
   | "common.unreachable";
 
-export type HeldInvite = { readonly shown: InviteShown; readonly note?: InviteNote };
+export type HeldInvite = {
+  readonly shown: InviteShown;
+  readonly note?: InviteNote;
+  readonly firstWaitingId?: WaitingJoinId;
+};
 
 export type InviteStep = { readonly held: HeldInvite; readonly householdMayHaveChanged: boolean };
 
@@ -43,16 +46,28 @@ const show = (shown: InviteShown, note?: InviteNote): InviteStep => ({
 
 const checkingHousehold = (step: InviteStep): InviteStep => ({ ...step, householdMayHaveChanged: true });
 
-export const withoutNote = ({ shown }: HeldInvite): HeldInvite => ({ shown });
+export const withoutNote = ({ shown, firstWaitingId }: HeldInvite): HeldInvite => ({
+  shown,
+  ...(firstWaitingId !== undefined && { firstWaitingId }),
+});
 
-const joinCodeStillGood = ({ shown }: HeldInvite, { expiresAt }: HouseholdInviteView) =>
-  (shown.kind === "code-out" || shown.kind === "someone-waiting") && shown.expiresAt === expiresAt
-    ? shown.joinCode
-    : undefined;
+const keep = (held: HeldInvite, note?: InviteNote): InviteStep => ({
+  held: { ...withoutNote(held), ...(note && { note }) },
+  householdMayHaveChanged: false,
+});
+
+const sameCodeOut = ({ shown }: HeldInvite, { expiresAt }: HouseholdInviteView) =>
+  (shown.kind === "code-out" || shown.kind === "someone-waiting") && shown.expiresAt === expiresAt ? shown : undefined;
+
+const firstWaitingSoFar = (held: HeldInvite, invite: HouseholdInviteView) =>
+  (sameCodeOut(held, invite) && held.firstWaitingId) ?? invite.waitingJoin?.id;
+
+export const usedAgain = ({ shown, firstWaitingId }: HeldInvite): boolean =>
+  shown.kind === "someone-waiting" && firstWaitingId !== undefined && shown.waitingJoin.id !== firstWaitingId;
 
 const liveInvite = (held: HeldInvite, invite: HouseholdInviteView): InviteShown => {
   const { expiresAt, waitingJoin } = invite;
-  const joinCode = joinCodeStillGood(held, invite);
+  const joinCode = sameCodeOut(held, invite)?.joinCode;
   const live = { expiresAt, ...(joinCode !== undefined && { joinCode }) };
   return waitingJoin ? { kind: "someone-waiting", waitingJoin, ...live } : { kind: "code-out", ...live };
 };
@@ -61,10 +76,7 @@ const noteOnceReached = ({ note }: HeldInvite) => (note === "common.unreachable"
 
 const noteOnceLoaded = (held: HeldInvite, now: InviteShown): InviteNote | undefined => {
   const before = held.shown;
-  if (before.kind === "someone-waiting") {
-    if (now.kind === "code-out") return "invite.codeStillWorks";
-    if (now.kind === "someone-waiting" && now.waitingJoin.id !== before.waitingJoin.id) return "invite.usedAgain";
-  }
+  if (before.kind === "someone-waiting" && now.kind === "code-out") return "invite.codeStillWorks";
   return before.kind === now.kind ? noteOnceReached(held) : undefined;
 };
 
@@ -74,41 +86,42 @@ export const afterInviteLoaded = (
 ): InviteStep => {
   if (loaded.ok) {
     const shown = liveInvite(held, loaded.value);
-    return show(shown, noteOnceLoaded(held, shown));
+    const firstWaitingId = firstWaitingSoFar(held, loaded.value);
+    return keep({ shown, ...(firstWaitingId !== undefined && { firstWaitingId }) }, noteOnceLoaded(held, shown));
   }
   const neverLoaded = held.shown.kind === "loading" || held.shown.kind === "unreachable";
   switch (loaded.error) {
     case "no-household-invite":
       return neverLoaded ? show({ kind: "no-code" }) : checkingHousehold(show({ kind: "no-code" }, "invite.codeEnded"));
     case "unreachable":
-      return neverLoaded ? show({ kind: "unreachable" }) : show(held.shown, held.note);
+      return neverLoaded ? show({ kind: "unreachable" }) : keep(held, held.note);
     case "signed-out":
     case "household-not-set-up":
-      return show(held.shown, held.note);
+      return keep(held, held.note);
   }
 };
 
 export const afterInviteMade = (
-  { shown }: HeldInvite,
+  held: HeldInvite,
   made: Result<NewHouseholdInvite, CreateHouseholdInviteError>,
 ): InviteStep => {
   if (made.ok) return show({ kind: "code-out", ...made.value });
   switch (made.error) {
     case "rate-limited":
-      return show(shown, "invite.tooManyCodes");
+      return keep(held, "invite.tooManyCodes");
     case "unreachable":
-      return show(shown, "common.unreachable");
+      return keep(held, "common.unreachable");
     case "every-member-linked":
     case "several-members-unlinked":
-      return checkingHousehold(show(shown));
+      return checkingHousehold(keep(held));
     case "signed-out":
     case "household-not-set-up":
-      return show(shown);
+      return keep(held);
   }
 };
 
 export const afterInviteCancelled = (
-  { shown }: HeldInvite,
+  held: HeldInvite,
   cancelled: Result<void, CancelHouseholdInviteError>,
 ): InviteStep => {
   if (cancelled.ok) return show({ kind: "no-code" }, "invite.cancelled");
@@ -116,10 +129,10 @@ export const afterInviteCancelled = (
     case "no-household-invite":
       return checkingHousehold(show({ kind: "no-code" }, "invite.codeEnded"));
     case "unreachable":
-      return show(shown, "common.unreachable");
+      return keep(held, "common.unreachable");
     case "signed-out":
     case "household-not-set-up":
-      return show(shown);
+      return keep(held);
   }
 };
 
@@ -128,6 +141,9 @@ export const afterShared = (held: HeldInvite, shared: Result<void, "share-failed
   return held.note === "invite.shareFailed" ? withoutNote(held) : held;
 };
 
+export const offersJoining = ({ shown }: HeldInvite): boolean =>
+  shown.kind === "no-code" || shown.kind === "code-out";
+
 export type JoinAnswer = "confirm" | "decline";
 
 type AfterAnswer = { readonly kind: "settled"; readonly step: InviteStep } | { readonly kind: "reload" };
@@ -135,23 +151,23 @@ type AfterAnswer = { readonly kind: "settled"; readonly step: InviteStep } | { r
 const settled = (step: InviteStep): AfterAnswer => ({ kind: "settled", step });
 
 export const afterJoinAnswered = (
-  { shown }: HeldInvite,
+  held: HeldInvite,
   answer: JoinAnswer,
   answered: Result<void, ConfirmWaitingJoinError | DeclineWaitingJoinError>,
 ): AfterAnswer => {
   if (answered.ok) {
     return settled(
-      answer === "confirm" ? checkingHousehold(show(shown)) : show({ kind: "no-code" }, "invite.declined"),
+      answer === "confirm" ? checkingHousehold(keep(held)) : show({ kind: "no-code" }, "invite.declined"),
     );
   }
   switch (answered.error) {
     case "no-waiting-join":
       return { kind: "reload" };
     case "unreachable":
-      return settled(show(shown, "common.unreachable"));
+      return settled(keep(held, "common.unreachable"));
     case "signed-out":
     case "household-not-set-up":
-      return settled(show(shown));
+      return settled(keep(held));
   }
 };
 
@@ -159,7 +175,7 @@ export const afterReloaded = (
   held: HeldInvite,
   loaded: Result<HouseholdInviteView, LoadHouseholdInviteError>,
 ): InviteStep =>
-  !loaded.ok && loaded.error === "unreachable" ? show(held.shown, "common.unreachable") : afterInviteLoaded(held, loaded);
+  !loaded.ok && loaded.error === "unreachable" ? keep(held, "common.unreachable") : afterInviteLoaded(held, loaded);
 
 export const someoneIsWaiting = (
   loaded: Result<HouseholdInviteView, LoadHouseholdInviteError> | "not-asked",
@@ -199,7 +215,6 @@ export const noteIsAProblem = (note: InviteNote): boolean => {
     case "invite.declined":
     case "invite.codeStillWorks":
       return false;
-    case "invite.usedAgain":
     case "invite.tooManyCodes":
     case "invite.shareFailed":
     case "common.unreachable":
