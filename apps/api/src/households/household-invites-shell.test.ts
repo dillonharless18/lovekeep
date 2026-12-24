@@ -65,7 +65,7 @@ describe("createHouseholdInviteFor", () => {
       householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
       joinCodeGenerator: {
         newJoinCode: () => {
-          householdsRepository.linkMember({ householdId: alexAndSam.id, memberId: samId }, sam);
+          householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
           return makeFakeJoinCodeGenerator().newJoinCode();
         },
       },
