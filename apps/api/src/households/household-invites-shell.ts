@@ -72,6 +72,7 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     const waiting = waitingJoinFor({
       existing: await deps.householdsRepository.findByIdentity(identity),
       invite: await deps.householdInvitesRepository.findByJoinCode(read.value),
+      alreadyAwaited: await deps.householdInvitesRepository.findByJoiner(identity),
       joiner: identity,
       id: deps.idGenerator.newWaitingJoinId(),
       now: deps.clock.now(),

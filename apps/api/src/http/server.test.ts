@@ -32,7 +32,7 @@ import {
   TopicInbox,
   TopicView,
   UploadSlotView,
-  WITHDRAWALS_PER_HOUR,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type IdentityProvider,
 } from "@kin/shared";
 import { randomUUID } from "node:crypto";
@@ -91,6 +91,9 @@ import {
 const now = new Date("2026-11-01T09:30:00.000Z");
 const lease = processingLease(now);
 const A_MINUTE_IN_SECONDS = 60;
+const A_WEEK_FROM_NOW = "2026-11-08T09:30:00.000Z";
+const MORE_IDENTITIES_THAN_THE_LIMITER_KEEPS_BY_DEFAULT = 5_001;
+const A_CODE_NOBODY_MADE = "ZZZZZ-ZZZZZ";
 
 const alexAndSam = {
   yourName: "Alex",
@@ -240,7 +243,6 @@ const makeTestServer = (
     audioStore,
     entitlementProvider,
     householdsRepository,
-    householdInvites,
     reminders,
     remindersRepository,
     actionItemsRepository,
@@ -968,15 +970,14 @@ describe("/household/invite", () => {
     const { server, signIn } = makeTestServer();
     const alex = await signIn("alex-apple-token");
     await setUp(server, alex);
-    const expiresAt = "2026-11-08T09:30:00.000Z";
 
     const created = await requestHouseholdInvite(server, "POST", alex);
     expect(created.statusCode).toBe(201);
-    expect(NewHouseholdInvite.parse(created.json())).toEqual({ joinCode: "11111-11111", expiresAt });
+    expect(NewHouseholdInvite.parse(created.json())).toEqual({ joinCode: "11111-11111", expiresAt: A_WEEK_FROM_NOW });
 
     const live = await requestHouseholdInvite(server, "GET", alex);
     expect(live.statusCode).toBe(200);
-    expect(live.json()).toEqual({ expiresAt });
+    expect(live.json()).toEqual({ expiresAt: A_WEEK_FROM_NOW });
 
     const cancelled = await requestHouseholdInvite(server, "DELETE", alex);
     expect(cancelled.statusCode).toBe(204);
@@ -986,20 +987,6 @@ describe("/household/invite", () => {
       expect(after.statusCode).toBe(404);
       expect(after.json()).toEqual({ error: "no-household-invite" });
     }
-  });
-
-  it("shows that a join is waiting and since when, and nothing about who", async () => {
-    const { server, signIn, householdInvites } = makeTestServer();
-    const alex = await signIn("alex-apple-token");
-    await setUp(server, alex);
-    const { joinCode, expiresAt } = NewHouseholdInvite.parse((await requestHouseholdInvite(server, "POST", alex)).json());
-
-    await householdInvites.redeemJoinCodeFor({ provider: "google", subject: "google-sam" }, joinCode);
-
-    expect((await requestHouseholdInvite(server, "GET", alex)).json()).toEqual({
-      expiresAt,
-      waitingJoin: { id: expect.any(String), redeemedAt: now.toISOString() },
-    });
   });
 
   it("reaches only the caller's own Household", async () => {
@@ -1109,7 +1096,7 @@ describe("/waiting-join", () => {
 
     const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
     expect(shown.json()).toEqual({
-      expiresAt: "2026-11-08T09:30:00.000Z",
+      expiresAt: A_WEEK_FROM_NOW,
       waitingJoin: { id: expect.any(String), redeemedAt: now.toISOString() },
     });
   });
@@ -1143,12 +1130,33 @@ describe("/waiting-join", () => {
       return [response.statusCode, response.json()];
     };
 
-    expect(await refusal(sam, "ZZZZZ-ZZZZZ")).toEqual([422, { error: "join-code-not-valid" }]);
+    expect(await refusal(sam, A_CODE_NOBODY_MADE)).toEqual([422, { error: "join-code-not-valid" }]);
     expect(await refusal(sam, "not a code")).toEqual([422, { error: "join-code-not-valid" }]);
     expect(await refusal(alex, joinCode)).toEqual([409, { error: "already-in-this-household" }]);
     expect(await refusal(alex, jordansCode)).toEqual([409, { error: "household-already-set-up" }]);
     await redeem(server, sam, joinCode);
     expect(await refusal(sam, jordansCode)).toEqual([409, { error: "already-waiting-to-join" }]);
+  });
+
+  it("answers any other code the same while someone waits, live or not, and their own code still works", async () => {
+    const { server, signIn, sam, joinCode } = await alexInvitesSam();
+    const jordan = await signIn("jordan-apple-token");
+    const stranger = await signIn("lookalike-google-token", "google");
+    await setUp(server, jordan, jordanAndRiley);
+    const jordansCode = await madeCode(server, jordan);
+    await redeem(server, sam, joinCode);
+    const answerTo = async (code: string) => {
+      const response = await redeem(server, sam, code);
+      return [response.statusCode, response.json()];
+    };
+
+    const toALiveCode = await answerTo(jordansCode);
+    await redeem(server, stranger, jordansCode);
+
+    expect(toALiveCode).toEqual([409, { error: "already-waiting-to-join" }]);
+    expect(await answerTo(jordansCode)).toEqual(toALiveCode);
+    expect(await answerTo(A_CODE_NOBODY_MADE)).toEqual(toALiveCode);
+    expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
   });
 
   it.each([
@@ -1170,8 +1178,9 @@ describe("/waiting-join", () => {
     const stranger = await signIn("lookalike-google-token", "google");
     expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
     expect((await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload: {} })).statusCode).toBe(400);
-    for (let i = 2; i < REDEEMS_PER_HOUR; i++) {
-      expect((await redeem(server, sam, "ZZZZZ-ZZZZZ")).statusCode).toBe(422);
+    const alreadySent = 2;
+    for (let i = alreadySent; i < REDEEMS_PER_HOUR; i++) {
+      expect((await redeem(server, sam, A_CODE_NOBODY_MADE)).statusCode).toBe(409);
     }
 
     const limited = await redeem(server, onAnotherPhone, joinCode);
@@ -1179,13 +1188,33 @@ describe("/waiting-join", () => {
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({ error: "rate-limited" });
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
-    expect((await redeem(server, stranger, "ZZZZZ-ZZZZZ")).statusCode).toBe(422);
+    expect((await redeem(server, stranger, A_CODE_NOBODY_MADE)).statusCode).toBe(422);
     expect((await withdraw(server, sam)).statusCode).toBe(204);
+  });
+
+  it("still limits a person's redeems after thousands of others have redeemed", async () => {
+    const sessionsRepository = makeFakeSessionsRepository();
+    const { server } = makeTestServer({ sessionsRepository });
+    const redeemAs = async (person: number) => {
+      await sessionsRepository.save(`token-${person}`, { provider: "google", subject: `person-${person}` });
+      return server.inject({
+        method: "POST",
+        url: "/waiting-join",
+        remoteAddress: `10.0.${Math.floor(person / 250)}.${person % 250}`,
+        headers: { authorization: `Bearer token-${person}` },
+        payload: { joinCode: A_CODE_NOBODY_MADE },
+      });
+    };
+    for (let i = 0; i < REDEEMS_PER_HOUR; i++) await redeemAs(0);
+
+    for (let person = 1; person <= MORE_IDENTITIES_THAN_THE_LIMITER_KEEPS_BY_DEFAULT; person++) await redeemAs(person);
+
+    expect((await redeemAs(0)).statusCode).toBe(429);
   });
 
   it("limits one person's withdrawals in an hour", async () => {
     const { server, sam } = await alexInvitesSam();
-    for (let i = 0; i < WITHDRAWALS_PER_HOUR; i++) expect((await withdraw(server, sam)).statusCode).toBe(404);
+    for (let i = 0; i < WAITING_JOIN_WITHDRAWALS_PER_HOUR; i++) expect((await withdraw(server, sam)).statusCode).toBe(404);
 
     expect((await withdraw(server, sam)).statusCode).toBe(429);
   });

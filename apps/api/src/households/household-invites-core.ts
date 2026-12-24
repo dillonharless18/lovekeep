@@ -85,14 +85,18 @@ const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
 export const waitingJoinFor = (input: {
   readonly existing: Household | undefined;
   readonly invite: StoredHouseholdInvite | undefined;
+  readonly alreadyAwaited: StoredHouseholdInvite | undefined;
   readonly joiner: Identity;
   readonly id: WaitingJoinId;
   readonly now: Date;
 }): Result<WaitingJoin, HouseholdInviteErrors["redeem"]> => {
-  const { existing, invite, joiner, id, now } = input;
+  const { existing, invite, alreadyAwaited, joiner, id, now } = input;
   if (existing) {
     return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
   }
+  const waitsElsewhere =
+    alreadyAwaited && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== invite?.householdId;
+  if (waitsElsewhere) return err("already-waiting-to-join");
   if (!invite || !isLive(invite, now)) return err("join-code-not-valid");
   const takenByAnother = invite.waitingJoin && !sameIdentity(invite.waitingJoin.joiner, joiner);
   return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });

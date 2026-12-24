@@ -28,7 +28,7 @@ export const HouseholdInviteView = z.object({
 export type HouseholdInviteView = z.infer<typeof HouseholdInviteView>;
 
 export const REDEEMS_PER_HOUR = 10;
-export const WITHDRAWALS_PER_HOUR = 10;
+export const WAITING_JOIN_WITHDRAWALS_PER_HOUR = 10;
 
 const MAX_TYPED_JOIN_CODE_LENGTH = 64;
 

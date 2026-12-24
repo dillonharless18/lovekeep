@@ -43,7 +43,7 @@ import {
   TopicView,
   UploadSlotView,
   WaitingToJoin,
-  WITHDRAWALS_PER_HOUR,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemErrors,
   type HouseholdErrors,
   type HouseholdInviteErrors,
@@ -53,7 +53,7 @@ import {
   type MeetingScheduleErrors,
   type SummaryLookupError,
 } from "@kin/shared";
-import rateLimit from "@fastify/rate-limit";
+import rateLimit, { type RateLimitOptions } from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { ActionItems } from "../action-items/shell";
@@ -92,6 +92,8 @@ export const REQUESTS_PER_MINUTE = 120;
 export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
+
+const IDENTITIES_WITH_COUNTED_REDEEMS = 100_000;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
@@ -308,16 +310,22 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow }: { readonly max: number; readonly timeWindow: "1 minute" | "1 hour" },
+      { max, timeWindow, identitiesRemembered }: {
+        readonly max: number;
+        readonly timeWindow: "1 minute" | "1 hour";
+        readonly identitiesRemembered?: number;
+      },
     ) => {
-      const limit = scope.createRateLimit({
+      const limitOptions: RateLimitOptions = {
+        ...(identitiesRemembered === undefined ? {} : { cache: identitiesRemembered }),
         max,
         timeWindow,
         keyGenerator: (request) => {
           const { provider, subject } = identityOf(request);
           return `${name}:${provider}:${subject}`;
         },
-      });
+      };
+      const limit = scope.createRateLimit(limitOptions);
       scope.addHook("onRequest", async (request, reply) => {
         const answer = await limit(request);
         if (!answer.isAllowed && answer.isExceeded) {
@@ -387,7 +395,11 @@ export const buildServer = (
       });
 
       signedIn.register(async (redeeming) => {
-        limitPerIdentity(redeeming, "redeem", { max: REDEEMS_PER_HOUR, timeWindow: "1 hour" });
+        limitPerIdentity(redeeming, "redeem", {
+          max: REDEEMS_PER_HOUR,
+          timeWindow: "1 hour",
+          identitiesRemembered: IDENTITIES_WITH_COUNTED_REDEEMS,
+        });
 
         redeeming.post("/waiting-join", async (request, reply) => {
           const body = JoinCodeToRedeem.safeParse(request.body);
@@ -404,7 +416,10 @@ export const buildServer = (
       );
 
       signedIn.register(async (withdrawing) => {
-        limitPerIdentity(withdrawing, "withdraw", { max: WITHDRAWALS_PER_HOUR, timeWindow: "1 hour" });
+        limitPerIdentity(withdrawing, "waiting-join-withdraw", {
+          max: WAITING_JOIN_WITHDRAWALS_PER_HOUR,
+          timeWindow: "1 hour",
+        });
 
         withdrawing.delete("/waiting-join", async (request, reply) => {
           const result = await householdInvites.withdrawWaitingJoinFor(identityOf(request));
