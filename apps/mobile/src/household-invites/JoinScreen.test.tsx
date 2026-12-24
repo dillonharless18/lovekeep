@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
+import { makeFakeAudioRecorder } from "../recording/fake-audio-recorder";
 import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, signedIn } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
@@ -296,7 +297,7 @@ describe("someone who turns out to have a Household already", () => {
 });
 
 describe("someone who set up their own Household and then gets their partner's code", () => {
-  const samWithTheirOwnHousehold = async () => {
+  const samWithTheirOwnHousehold = async (overrides: FakeDepsOverrides = {}) => {
     const couple = await alexWithSamNotYetJoined();
     await couple.api.setUpHousehold(couple.sam, {
       yourName: "Sam",
@@ -304,9 +305,28 @@ describe("someone who set up their own Household and then gets their partner's c
       language: "en",
       timeZone: "America/New_York",
     });
-    await renderAppWith(couple.phoneOf(couple.sam));
+    const app = await renderAppWith(couple.phoneOf(couple.sam, overrides));
     await press("Invite your partner");
-    return couple;
+    return { ...couple, app };
+  };
+
+  const enterTheirOwnCode = async () => {
+    await press("Get a code");
+    const ownCode = "11111-11111";
+    await screen.findByText(ownCode);
+    await press("I have a code");
+    await enterCode(ownCode);
+    expect(await screen.findByText("You're already in this household.")).toBeOnTheScreen();
+  };
+
+  const startRecordingFromHome = async () => {
+    await press("Start a meeting now");
+    for (const name of ["Sam", "Alex"]) {
+      await fireEvent.press(await screen.findByRole("checkbox", { name: `${name} is OK recording this meeting` }));
+    }
+    await press("We're OK recording");
+    await press("Start recording");
+    await screen.findByRole("button", { name: "Stop and upload" });
   };
 
   it("is told to delete theirs first, and led to where that's done", async () => {
@@ -361,16 +381,29 @@ describe("someone who set up their own Household and then gets their partner's c
 
   it("is told they're already in it, never to delete it, when the code is their own", async () => {
     await samWithTheirOwnHousehold();
-    await press("Get a code");
-    const ownCode = "11111-11111";
-    await screen.findByText(ownCode);
-    await press("I have a code");
-    await enterCode(ownCode);
+    await enterTheirOwnCode();
 
-    expect(await screen.findByText("You're already in this household.")).toBeOnTheScreen();
     expect(screen.queryByText(OWN_HOUSEHOLD)).not.toBeOnTheScreen();
     await press("Go to Home");
 
     expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+  });
+
+  it("doesn't open Home over a recording under way when the answer comes after they've gone back", async () => {
+    const audioRecorder = makeFakeAudioRecorder();
+    const { api, app } = await samWithTheirOwnHousehold({ audioRecorder });
+    await enterTheirOwnCode();
+    const release = api.holdReplies("getHousehold");
+    await press("Go to Home");
+    await press("Back");
+    await screen.findByText("11111-11111");
+    await press("Back");
+    await startRecordingFromHome();
+
+    await act(async () => release());
+    await secondsPass(1);
+
+    expect(app.getPathname()).toBe("/record");
+    expect(audioRecorder.isRecording()).toBe(true);
   });
 });

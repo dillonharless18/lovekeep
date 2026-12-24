@@ -4,6 +4,7 @@ import {
   afterCodeTyped,
   afterHouseholdFound,
   afterProgressChecked,
+  afterReloadForHome,
   afterWithdrawn,
   beforeYourData,
   joinNoticeIsAProblem,
@@ -92,6 +93,11 @@ it("opens nothing once the person has left the screen", () => {
   const households = [householdWithPartner("not joined"), householdWithPartner("joined")];
   const steps = households.map((household) => beforeYourData(ok(household), { isFocused: false }));
   expect(steps).toEqual([{ kind: "stay" }, { kind: "stay" }]);
+});
+
+it("opens Home after the reload only while the person is still on the screen", () => {
+  expect(afterReloadForHome({ isFocused: true })).toEqual({ kind: "open-home" });
+  expect(afterReloadForHome({ isFocused: false })).toEqual({ kind: "stay" });
 });
 
 describe("afterProgressChecked", () => {
