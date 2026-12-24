@@ -9,8 +9,15 @@ export const JoinCode = z
   .brand<"JoinCode">();
 export type JoinCode = z.infer<typeof JoinCode>;
 
+export const WaitingJoinId = z.uuid().brand<"WaitingJoinId">();
+export type WaitingJoinId = z.infer<typeof WaitingJoinId>;
+
 export type HouseholdInviteErrors = {
   readonly create: "household-not-set-up" | "every-member-linked" | "several-members-unlinked";
   readonly cancel: "household-not-set-up" | "no-household-invite";
-  readonly redeem: "household-already-set-up" | "already-in-this-household" | "join-code-not-valid";
+  readonly redeem:
+    | "household-already-set-up"
+    | "already-in-this-household"
+    | "already-waiting-to-join"
+    | "join-code-not-valid";
 };

@@ -1,8 +1,9 @@
 import { err, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, alexId, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
 import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
@@ -21,6 +22,7 @@ const makeTestInvites = () => {
     householdsRepository,
     householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
     joinCodeGenerator: makeFakeJoinCodeGenerator(),
+    idGenerator: makeFakeIdGenerator(),
     clock,
   });
   const createdCode = async () => {
@@ -50,10 +52,10 @@ describe("createHouseholdInviteFor", () => {
   });
 
   it("refuses someone linked to no Household, and a Household whose Members are all linked", async () => {
-    const { invites, createdCode } = makeTestInvites();
+    const { invites, householdsRepository } = makeTestInvites();
     expect(await invites.createHouseholdInviteFor(sam)).toEqual(err("household-not-set-up"));
 
-    await invites.redeemJoinCodeFor(sam, await createdCode());
+    householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
 
     expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
   });
@@ -69,6 +71,7 @@ describe("createHouseholdInviteFor", () => {
           return makeFakeJoinCodeGenerator().newJoinCode();
         },
       },
+      idGenerator: makeFakeIdGenerator(),
       clock: makeFakeClock(createdAt),
     });
 
@@ -98,40 +101,29 @@ describe("cancelHouseholdInviteFor", () => {
 });
 
 describe("redeemJoinCodeFor", () => {
-  it("lands the joiner in the Household as its invited Member, however they typed the code", async () => {
+  it("leaves the joiner waiting outside the Household, however they typed the code", async () => {
     const { invites, householdsRepository, createdCode } = makeTestInvites();
-    await householdsRepository.updateMembers(alexAndSam.id, [{ id: samId, email: "sam@example.com" }]);
     await createdCode();
 
-    expect(await invites.redeemJoinCodeFor(sam, " iiiii lllll ")).toEqual(
-      ok({
-        id: alexAndSam.id,
-        language: "en",
-        timeZone: "America/New_York",
-        members: [
-          { id: alexId, name: "Alex", linked: true, you: false },
-          { id: samId, name: "Sam", email: "sam@example.com", linked: true, you: true },
-        ],
-      }),
-    );
+    expect(await invites.redeemJoinCodeFor(sam, " iiiii lllll ")).toEqual(ok(undefined));
+
+    expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
   });
 
-  it("works once", async () => {
-    const { invites, householdsRepository, createdCode } = makeTestInvites();
+  it("refuses a second person while the first is waiting", async () => {
+    const { invites, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
     await invites.redeemJoinCodeFor(sam, joinCode);
 
     expect(await invites.redeemJoinCodeFor(stranger, joinCode)).toEqual(err("join-code-not-valid"));
-    expect(await householdsRepository.findByIdentity(stranger)).toBeUndefined();
   });
 
-  it("refuses a code once seven days have passed, linking no one", async () => {
-    const { invites, householdsRepository, clock, createdCode } = makeTestInvites();
+  it("refuses a code once seven days have passed", async () => {
+    const { invites, clock, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
     clock.set(sevenDaysLater);
 
     expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(err("join-code-not-valid"));
-    expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
   });
 
   it("refuses text that isn't a code", async () => {

@@ -8,6 +8,7 @@ import {
   MemoryId,
   ReminderId,
   TopicId,
+  WaitingJoinId,
 } from "@kin/shared";
 import type { IdGenerator } from "./ports";
 
@@ -26,5 +27,6 @@ export const makeFakeIdGenerator = (): IdGenerator => {
     newDecisionId: () => DecisionId.parse(next()),
     newActionItemId: () => ActionItemId.parse(next()),
     newMemoryId: () => MemoryId.parse(next()),
+    newWaitingJoinId: () => WaitingJoinId.parse(next()),
   };
 };

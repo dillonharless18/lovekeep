@@ -1,12 +1,12 @@
-import { err, type HouseholdInviteErrors, type HouseholdView, type Result } from "@kin/shared";
+import { err, type HouseholdInviteErrors, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
 import {
   afterCreatedOrRaced,
-  afterRedeemedOrRaced,
   createHouseholdInvite,
   readJoinCode,
-  redeemableInvite,
+  waitingJoinFor,
   type NewHouseholdInvite,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
@@ -15,6 +15,7 @@ export type HouseholdInvitesDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly householdInvitesRepository: HouseholdInvitesRepository;
   readonly joinCodeGenerator: JoinCodeGenerator;
+  readonly idGenerator: Pick<IdGenerator, "newWaitingJoinId">;
   readonly clock: Clock;
 };
 
@@ -43,20 +44,18 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
   redeemJoinCodeFor: async (
     identity: Identity,
     typedJoinCode: string,
-  ): Promise<Result<HouseholdView, HouseholdInviteErrors["redeem"]>> => {
+  ): Promise<Result<void, HouseholdInviteErrors["redeem"]>> => {
     const read = readJoinCode(typedJoinCode);
     if (!read.ok) return read;
 
-    const redeemable = redeemableInvite({
+    const waiting = waitingJoinFor({
       existing: await deps.householdsRepository.findByIdentity(identity),
       invite: await deps.householdInvitesRepository.findByJoinCode(read.value),
+      joiner: identity,
+      id: deps.idGenerator.newWaitingJoinId(),
       now: deps.clock.now(),
     });
-    if (!redeemable.ok) return redeemable;
-
-    const redeemed = await deps.householdInvitesRepository.redeem(read.value, identity);
-    const joined = await deps.householdsRepository.findByIdentity(identity);
-    return afterRedeemedOrRaced(redeemed, joined, identity);
+    return waiting.ok ? deps.householdInvitesRepository.redeem(read.value, waiting.value) : waiting;
   },
 });
 

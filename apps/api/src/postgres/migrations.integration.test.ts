@@ -3,6 +3,7 @@ import { HouseholdId, MemberId, TimeZone, toMeetingScheduleView } from "@kin/sha
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
@@ -439,6 +440,30 @@ describe("migration 202612231828-action-item-owners", () => {
 
     await migrateTo(db, "202612231828-action-item-owners");
     expect(await tableExists(db, "action_item_owners")).toBe(true);
+  });
+});
+
+describe("migration 202612241330-waiting-joins", () => {
+  it("leaves an invite made before it with nobody waiting, and going down keeps the invite", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const sam = "6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
+    const codeHashes = async () =>
+      (await sql<{ code_hash: string }>`select code_hash from household_invites`.execute(db)).rows;
+    await migrateTo(db, "202612232145-household-invites");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into members (id, household_id, position, name) values (${sam}, ${alexAndSams}, 1, 'Sam')`.execute(db);
+    await sql`insert into household_invites (household_id, member_id, code_hash, expires_at)
+      values (${alexAndSams}, ${sam}, 'hash', '2026-12-30T18:00:00Z')`.execute(db);
+
+    await migrateTo(db, "202612241330-waiting-joins");
+    const invite = await makePostgresHouseholdInvitesRepository(db).findByHousehold(HouseholdId.parse(alexAndSams));
+    expect(invite).toEqual({ householdId: alexAndSams, memberId: sam, expiresAt: new Date("2026-12-30T18:00:00Z") });
+    await sql`update household_invites set waiting_join_id = gen_random_uuid(),
+      joiner_provider = 'google', joiner_subject = 'google-sam', redeemed_at = now()`.execute(db);
+
+    await migrateTo(db, "202612232145-household-invites");
+    expect(await codeHashes()).toEqual([{ code_hash: "hash" }]);
   });
 });
 
