@@ -6,6 +6,8 @@ const LABELS = {
   "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
   "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },
   "leave-during-upload": { safe: "record.stayHere", destructive: "record.leaveUploadConfirm" },
+  "cancel-join-code": { safe: "invite.keepCode", destructive: "invite.cancelConfirm" },
+  "replace-join-code": { safe: "invite.keepCode", destructive: "invite.newCodeConfirm" },
   "sign-out-during-upload": { safe: "yourData.staySignedIn", destructive: "yourData.signOut" },
 } as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
 

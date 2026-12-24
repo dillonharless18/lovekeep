@@ -7,7 +7,7 @@ type TextTone = "ink" | "muted" | "danger";
 
 export const Text = (props: {
   readonly children: ReactNode;
-  readonly variant?: "display" | "body" | "bodyStrong" | "label" | "small" | "caption";
+  readonly variant?: "display" | "title" | "body" | "bodyStrong" | "label" | "small" | "caption";
   readonly tone?: TextTone;
   readonly accessibilityRole?: AccessibilityRole;
   readonly accessibilityLabel?: string;
