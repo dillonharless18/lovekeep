@@ -118,6 +118,16 @@ it("keeps waiting while Kin can't be reached", async () => {
   expect(screen.getByText(WAITING)).toBeOnTheScreen();
 });
 
+it("stays on the wait when Kin can't say how the join stands after they stop", async () => {
+  const { api } = await samWaiting();
+  api.setUnreachable(new Set(["getJoinProgress"]));
+
+  await press("Stop waiting");
+
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  expect(screen.getByText(WAITING)).toBeOnTheScreen();
+});
+
 it("never says it's waiting for the partner when the wait is on someone else's code", async () => {
   const { api, sam, joinCode } = await samOnTheCodeScreen();
   const robin = await signedIn(api, "Robin");
@@ -138,6 +148,26 @@ it("never says it's waiting for the partner when the wait is on someone else's c
   await secondsPass(5);
   expect(screen.getByText("You're waiting with another code")).toBeOnTheScreen();
   expect(screen.queryByText(WAITING)).not.toBeOnTheScreen();
+});
+
+it("asks how the join stands once, however long the Household takes to load", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const joinCode = await alexMakesACode(couple);
+  const progressArrives = couple.api.holdReplies("getJoinProgress");
+  // Repeated checks change nothing on screen or in Kin, so only the calls show them.
+  const checks = jest.spyOn(couple.api, "getJoinProgress");
+  await renderAppWith(couple.phoneOf(couple.sam));
+  await secondsPass(1);
+  await samJoins(couple, joinCode);
+  const householdArrives = couple.api.holdReplies("getHousehold");
+  progressArrives();
+
+  await secondsPass(2);
+  await secondsPass(2);
+  expect(checks).toHaveBeenCalledTimes(1);
+  householdArrives();
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
 
 type Kept = Awaited<ReturnType<typeof samOnTheCodeScreen>>;
