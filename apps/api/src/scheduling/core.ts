@@ -78,11 +78,14 @@ const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(
 const includes = (recipients: readonly InviteRecipient[], { address }: InviteRecipient) =>
   recipients.some((recipient) => sameAddress(recipient.address, address));
 
+const invitedMembersOf = (household: Household) =>
+  household.members.flatMap(({ id, name, email }) => (email ? [{ id, name, email }] : []));
+
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
-  household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
+  invitedMembersOf(household).map(({ name, email }) => ({ address: email, name }));
 
 const membersSent = (household: Household, delivery: InviteDelivery): readonly MemberId[] =>
-  delivery === "sent" ? household.members.flatMap(({ id, email }) => (email ? [id] : [])) : [];
+  delivery === "sent" ? invitedMembersOf(household).map(({ id }) => id) : [];
 
 const inviteOf = (input: {
   readonly method: CalendarInvite["method"];
