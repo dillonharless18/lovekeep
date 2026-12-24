@@ -64,6 +64,13 @@ describe("afterHouseholdLoaded", () => {
     });
   });
 
+  it("goes to setup when the Household on screen is gone", () => {
+    expect(afterHouseholdLoaded(onScreen, "session-1", err("household-not-set-up"))).toEqual({
+      kind: "show",
+      state: { status: "needs-setup", sessionToken: "session-1" },
+    });
+  });
+
   it("signs out when the API no longer accepts the session", () => {
     expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });

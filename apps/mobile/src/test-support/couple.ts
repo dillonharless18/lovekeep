@@ -1,5 +1,7 @@
+import { err, ok } from "@kin/shared";
 import { act, screen } from "@testing-library/react-native";
 import { makeFakeKinApi, type FakeKinApi } from "../api/fake-kin-api";
+import type { KinApi } from "../api/ports";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeps, type FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
@@ -52,6 +54,22 @@ export const bothJoined = async () => {
   const couple = await alexWithSamNotYetJoined();
   await samJoins(couple, await alexMakesACode(couple));
   return couple;
+};
+
+export const householdThatCanGo = ({ api }: Couple) => {
+  let gone = false;
+  const getHousehold: KinApi["getHousehold"] = async (token) => {
+    const answer = await api.getHousehold(token);
+    return gone ? err("household-not-set-up") : answer;
+  };
+  const getJoinProgress: KinApi["getJoinProgress"] = async (token) =>
+    gone ? ok({ status: "not-waiting" }) : api.getJoinProgress(token);
+  return {
+    api: { ...api, getHousehold, getJoinProgress },
+    householdGoes: () => {
+      gone = true;
+    },
+  };
 };
 
 export const alexsPhone = async (couple: Couple, overrides: FakeDepsOverrides = {}) => {

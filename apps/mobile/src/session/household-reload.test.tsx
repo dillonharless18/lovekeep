@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { KinApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
-import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, signedIn, type Couple } from "../test-support/couple";
+import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, householdThatCanGo, samJoins, signedIn, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -123,6 +123,17 @@ describe("a Household reload nobody asked for", () => {
 
     expect(screen.getByText("Welcome, Alex & Sam")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeEnabled();
+  });
+
+  it("opens setup when there's no Household any more", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { api, householdGoes } = householdThatCanGo(couple);
+    const { backToKin } = await alexsPhone(couple, { api });
+
+    householdGoes();
+    await backToKin();
+
+    expect(await screen.findByRole("header", { name: "Set up Kin" })).toBeOnTheScreen();
   });
 
   it.each([

@@ -1,7 +1,7 @@
 import { err } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
-import { alexWithSamNotYetJoined, type Couple } from "../test-support/couple";
+import { alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, startRecordingFromHome, STOP } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
@@ -97,6 +97,21 @@ it.each(RELOADS)("keeps recording when the Household after %s can't be loaded", 
   await act(async () => answerArrives());
 
   await expectStillRecordingUntilStopped(audioRecorder);
+});
+
+it("closes the recorder, leaving no audio, when a reload finds no Household while recording", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api, householdGoes } = householdThatCanGo(couple);
+  const audioRecorder = await alexOnHome(couple, api);
+  const reloadAnswers = await seeTheCodeEndAndGoBack(couple);
+  await startRecordingFromHome();
+
+  householdGoes();
+  await act(async () => reloadAnswers());
+
+  expect(await screen.findByRole("header", { name: "Set up Kin" })).toBeOnTheScreen();
+  expect(audioRecorder.isRecording()).toBe(false);
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 });
 
 it("keeps Stop on screen when a second Try again is answered while recording", async () => {
