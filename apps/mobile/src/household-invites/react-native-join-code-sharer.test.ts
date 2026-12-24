@@ -20,3 +20,9 @@ it("says so when the phone can't open its share sheet", async () => {
 
   expect(await sharer.share(MESSAGE)).toEqual(err("share-failed"));
 });
+
+it("doesn't count closing the share sheet without sending as a failure", async () => {
+  const sharer = makeReactNativeJoinCodeSharer({ share: async () => ({ action: "dismissedAction" }) });
+
+  expect(await sharer.share(MESSAGE)).toEqual(ok(undefined));
+});
