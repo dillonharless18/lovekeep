@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HouseholdView } from "./households";
 
 export const JOIN_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const JOIN_CODE_LENGTH = 10;
@@ -25,6 +26,24 @@ export const HouseholdInviteView = z.object({
   waitingJoin: z.object({ id: WaitingJoinId, redeemedAt: z.iso.datetime() }).optional(),
 });
 export type HouseholdInviteView = z.infer<typeof HouseholdInviteView>;
+
+export const REDEEMS_PER_HOUR = 10;
+export const WITHDRAWALS_PER_HOUR = 10;
+
+const MAX_TYPED_JOIN_CODE_LENGTH = 64;
+
+export const JoinCodeToRedeem = z.object({ joinCode: z.string().max(MAX_TYPED_JOIN_CODE_LENGTH) });
+export type JoinCodeToRedeem = z.infer<typeof JoinCodeToRedeem>;
+
+export const WaitingToJoin = z.object({ status: z.literal("waiting") });
+export type WaitingToJoin = z.infer<typeof WaitingToJoin>;
+
+export const JoinProgress = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("has-household"), household: HouseholdView }),
+  WaitingToJoin,
+  z.object({ status: z.literal("not-waiting") }),
+]);
+export type JoinProgress = z.infer<typeof JoinProgress>;
 
 export type HouseholdInviteErrors = {
   readonly create: "household-not-set-up" | "every-member-linked" | "several-members-unlinked";

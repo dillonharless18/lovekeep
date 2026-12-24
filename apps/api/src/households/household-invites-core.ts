@@ -7,7 +7,7 @@ import {
   type HouseholdId,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
-  type HouseholdView,
+  type JoinProgress,
   type MemberId,
   type NewHouseholdInvite,
   type Result,
@@ -32,11 +32,6 @@ export type WaitingJoin = {
 };
 
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
-
-export type JoinProgress =
-  | { readonly status: "has-household"; readonly household: HouseholdView }
-  | { readonly status: "waiting" }
-  | { readonly status: "not-waiting" };
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
 export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";

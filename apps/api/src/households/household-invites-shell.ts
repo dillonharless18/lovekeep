@@ -2,6 +2,7 @@ import {
   err,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
+  type JoinProgress,
   type NewHouseholdInvite,
   type Result,
   type WaitingJoinId,
@@ -19,7 +20,6 @@ import {
   readJoinCode,
   toHouseholdInviteView,
   waitingJoinFor,
-  type JoinProgress,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
 

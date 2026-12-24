@@ -15,6 +15,8 @@ import {
   ImportantDateList,
   ImportantDateToAdd,
   ImportantDateView,
+  JoinCodeToRedeem,
+  JoinProgress,
   ListedActionItemView,
   LocalDate,
   MeetingScheduleSaved,
@@ -25,6 +27,7 @@ import {
   OccurrenceChange,
   PastMeetings,
   PastMeetingsQuery,
+  REDEEMS_PER_HOUR,
   SignInRequest,
   NewActionItem,
   NewHouseholdInvite,
@@ -39,6 +42,8 @@ import {
   TopicOrder,
   TopicView,
   UploadSlotView,
+  WaitingToJoin,
+  WITHDRAWALS_PER_HOUR,
   type ActionItemErrors,
   type HouseholdErrors,
   type HouseholdInviteErrors,
@@ -101,6 +106,13 @@ const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "v
   "no-household-invite": 404,
   "every-member-linked": 409,
   "several-members-unlinked": 409,
+};
+
+const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"], number>> = {
+  "household-already-set-up": 409,
+  "already-in-this-household": 409,
+  "already-waiting-to-join": 409,
+  "join-code-not-valid": 422,
 };
 
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
@@ -372,6 +384,33 @@ export const buildServer = (
         const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
         if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
+      });
+
+      signedIn.register(async (redeeming) => {
+        limitPerIdentity(redeeming, "redeem", { max: REDEEMS_PER_HOUR, timeWindow: "1 hour" });
+
+        redeeming.post("/waiting-join", async (request, reply) => {
+          const body = JoinCodeToRedeem.safeParse(request.body);
+          if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+          const result = await householdInvites.redeemJoinCodeFor(identityOf(request), body.data.joinCode);
+          if (!result.ok) return reply.code(redeemJoinCodeStatus[result.error]).send({ error: result.error });
+          return reply.code(201).send(WaitingToJoin.parse({ status: "waiting" }));
+        });
+      });
+
+      signedIn.get("/waiting-join", async (request) =>
+        JoinProgress.parse(await householdInvites.joinProgressFor(identityOf(request))),
+      );
+
+      signedIn.register(async (withdrawing) => {
+        limitPerIdentity(withdrawing, "withdraw", { max: WITHDRAWALS_PER_HOUR, timeWindow: "1 hour" });
+
+        withdrawing.delete("/waiting-join", async (request, reply) => {
+          const result = await householdInvites.withdrawWaitingJoinFor(identityOf(request));
+          if (!result.ok) return reply.code(404).send({ error: result.error });
+          return reply.code(204).send();
+        });
       });
     }
 

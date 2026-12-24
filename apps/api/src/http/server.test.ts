@@ -22,6 +22,7 @@ import {
   MeetingView,
   type ProcessingFailureReason,
   MemberId,
+  REDEEMS_PER_HOUR,
   NewHouseholdInvite,
   PastMeetings,
   SignInResponse,
@@ -31,6 +32,7 @@ import {
   TopicInbox,
   TopicView,
   UploadSlotView,
+  WITHDRAWALS_PER_HOUR,
   type IdentityProvider,
 } from "@kin/shared";
 import { randomUUID } from "node:crypto";
@@ -1065,6 +1067,127 @@ describe("/household/invite", () => {
     await setUp(server, alex);
 
     expect((await requestHouseholdInvite(server, "POST", alex)).statusCode).toBe(404);
+  });
+});
+
+describe("/waiting-join", () => {
+  type Headers = { readonly authorization: string };
+
+  const madeCode = async (server: TestServer, headers: Headers) =>
+    NewHouseholdInvite.parse((await server.inject({ method: "POST", url: "/household/invite", headers })).json()).joinCode;
+  const redeem = (server: TestServer, headers: Headers, joinCode: string) =>
+    server.inject({ method: "POST", url: "/waiting-join", headers, payload: { joinCode } });
+  const progressOf = async (server: TestServer, headers: Headers) =>
+    (await server.inject({ method: "GET", url: "/waiting-join", headers })).json();
+  const withdraw = (server: TestServer, headers: Headers) =>
+    server.inject({ method: "DELETE", url: "/waiting-join", headers });
+
+  const alexInvitesSam = async () => {
+    const test = makeTestServer();
+    const alex = await test.signIn("alex-apple-token");
+    const sam = await test.signIn("alex-google-token", "google");
+    await setUp(test.server, alex);
+    return { ...test, alex, sam, joinCode: await madeCode(test.server, alex) };
+  };
+
+  it("tells the joiner only that they're waiting, and leaves them without a Household", async () => {
+    const { server, sam, joinCode } = await alexInvitesSam();
+    expect(await progressOf(server, sam)).toEqual({ status: "not-waiting" });
+
+    const redeemed = await redeem(server, sam, joinCode.toLowerCase());
+
+    expect(redeemed.statusCode).toBe(201);
+    expect(redeemed.json()).toEqual({ status: "waiting" });
+    expect(await progressOf(server, sam)).toEqual({ status: "waiting" });
+    expect((await server.inject({ method: "GET", url: "/household", headers: sam })).statusCode).toBe(404);
+  });
+
+  it("shows the inviter that a join is waiting and since when, and nothing about who", async () => {
+    const { server, alex, sam, joinCode } = await alexInvitesSam();
+
+    await redeem(server, sam, joinCode);
+
+    const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+    expect(shown.json()).toEqual({
+      expiresAt: "2026-11-08T09:30:00.000Z",
+      waitingJoin: { id: expect.any(String), redeemedAt: now.toISOString() },
+    });
+  });
+
+  it("shows someone who has a Household that Household", async () => {
+    const { server, alex } = await alexInvitesSam();
+    const household = (await server.inject({ method: "GET", url: "/household", headers: alex })).json();
+
+    expect(await progressOf(server, alex)).toEqual({ status: "has-household", household });
+  });
+
+  it("lets the joiner withdraw, after which nothing is waiting", async () => {
+    const { server, sam, joinCode } = await alexInvitesSam();
+    await redeem(server, sam, joinCode);
+
+    const withdrawn = await withdraw(server, sam);
+    const again = await withdraw(server, sam);
+
+    expect([withdrawn.statusCode, withdrawn.body]).toEqual([204, ""]);
+    expect(await progressOf(server, sam)).toEqual({ status: "not-waiting" });
+    expect([again.statusCode, again.json()]).toEqual([404, { error: "no-waiting-join" }]);
+  });
+
+  it("names why a code can't be used", async () => {
+    const { server, signIn, alex, sam, joinCode } = await alexInvitesSam();
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, jordan, jordanAndRiley);
+    const jordansCode = await madeCode(server, jordan);
+    const refusal = async (headers: Headers, code: string) => {
+      const response = await redeem(server, headers, code);
+      return [response.statusCode, response.json()];
+    };
+
+    expect(await refusal(sam, "ZZZZZ-ZZZZZ")).toEqual([422, { error: "join-code-not-valid" }]);
+    expect(await refusal(sam, "not a code")).toEqual([422, { error: "join-code-not-valid" }]);
+    expect(await refusal(alex, joinCode)).toEqual([409, { error: "already-in-this-household" }]);
+    expect(await refusal(alex, jordansCode)).toEqual([409, { error: "household-already-set-up" }]);
+    await redeem(server, sam, joinCode);
+    expect(await refusal(sam, jordansCode)).toEqual([409, { error: "already-waiting-to-join" }]);
+  });
+
+  it.each([
+    ["no code", {}],
+    ["a code that isn't text", { joinCode: 1111111111 }],
+    ["far more text than a code", { joinCode: "1".repeat(65) }],
+  ])("returns 400 for %s", async (_, payload) => {
+    const { server, sam } = await alexInvitesSam();
+
+    const response = await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+
+  it("limits one person's redeems in an hour, counting the ones that work, fail or can't be read", async () => {
+    const { server, signIn, sam, joinCode } = await alexInvitesSam();
+    const onAnotherPhone = await signIn("alex-google-token-later", "google");
+    const stranger = await signIn("lookalike-google-token", "google");
+    expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
+    expect((await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload: {} })).statusCode).toBe(400);
+    for (let i = 2; i < REDEEMS_PER_HOUR; i++) {
+      expect((await redeem(server, sam, "ZZZZZ-ZZZZZ")).statusCode).toBe(422);
+    }
+
+    const limited = await redeem(server, onAnotherPhone, joinCode);
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
+    expect((await redeem(server, stranger, "ZZZZZ-ZZZZZ")).statusCode).toBe(422);
+    expect((await withdraw(server, sam)).statusCode).toBe(204);
+  });
+
+  it("limits one person's withdrawals in an hour", async () => {
+    const { server, sam } = await alexInvitesSam();
+    for (let i = 0; i < WITHDRAWALS_PER_HOUR; i++) expect((await withdraw(server, sam)).statusCode).toBe(404);
+
+    expect((await withdraw(server, sam)).statusCode).toBe(429);
   });
 });
 
