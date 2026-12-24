@@ -12,6 +12,20 @@ export type JoinCode = z.infer<typeof JoinCode>;
 export const WaitingJoinId = z.uuid().brand<"WaitingJoinId">();
 export type WaitingJoinId = z.infer<typeof WaitingJoinId>;
 
+export const HOUSEHOLD_INVITES_PER_HOUR = 10;
+
+export const NewHouseholdInvite = z.object({
+  joinCode: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+export type NewHouseholdInvite = z.infer<typeof NewHouseholdInvite>;
+
+export const HouseholdInviteView = z.object({
+  expiresAt: z.iso.datetime(),
+  waitingJoin: z.object({ id: WaitingJoinId, redeemedAt: z.iso.datetime() }).optional(),
+});
+export type HouseholdInviteView = z.infer<typeof HouseholdInviteView>;
+
 export type HouseholdInviteErrors = {
   readonly create: "household-not-set-up" | "every-member-linked" | "several-members-unlinked";
   readonly cancel: "household-not-set-up" | "no-household-invite";

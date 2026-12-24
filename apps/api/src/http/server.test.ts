@@ -3,8 +3,10 @@ import {
   AgendaView,
   DeviceToken,
   EXPORTS_PER_MINUTE,
+  HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdExport,
   HouseholdId,
+  HouseholdInviteView,
   HouseholdView,
   ImportantDateId,
   ImportantDateList,
@@ -20,6 +22,7 @@ import {
   MeetingView,
   type ProcessingFailureReason,
   MemberId,
+  NewHouseholdInvite,
   PastMeetings,
   SignInResponse,
   SummaryView,
@@ -47,7 +50,10 @@ import { householdDataOwners } from "../composition/household-data-owners";
 import { householdTimeZoneFollowers } from "../composition/household-time-zone-followers";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
+import { makeFakeHouseholdInvitesRepository } from "../households/fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeFakeJoinCodeGenerator } from "../households/fake-join-code-generator";
+import { makeHouseholdInvites } from "../households/household-invites-shell";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
@@ -82,6 +88,7 @@ import {
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 const lease = processingLease(now);
+const A_MINUTE_IN_SECONDS = 60;
 
 const alexAndSam = {
   yourName: "Alex",
@@ -96,6 +103,7 @@ const makeTestServer = (
     readonly householdsRepository?: ReturnType<typeof makeFakeHouseholdsRepository>;
     readonly trustedProxies?: readonly string[];
     readonly requestTimeoutMs?: number;
+    readonly servesHouseholdInvites?: boolean;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -164,8 +172,16 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const householdInvites = makeHouseholdInvites({
+    householdsRepository,
+    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    joinCodeGenerator: makeFakeJoinCodeGenerator(),
+    idGenerator,
+    clock,
+  });
   const server = buildServer({
     sessions,
+    ...(options.servesHouseholdInvites === false ? {} : { householdInvites }),
     households: makeHouseholds({
       householdsRepository,
       idGenerator,
@@ -222,6 +238,7 @@ const makeTestServer = (
     audioStore,
     entitlementProvider,
     householdsRepository,
+    householdInvites,
     reminders,
     remindersRepository,
     actionItemsRepository,
@@ -935,6 +952,119 @@ describe("/household", () => {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({ error: "household-not-set-up" });
     });
+  });
+});
+
+describe("/household/invite", () => {
+  const requestHouseholdInvite = (
+    server: TestServer,
+    method: "POST" | "GET" | "DELETE",
+    headers: { readonly authorization: string },
+  ) => server.inject({ method, url: "/household/invite", headers });
+
+  it("gives a Household's Member a join code, shows that the invite is live, and cancels it", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    await setUp(server, alex);
+    const expiresAt = "2026-11-08T09:30:00.000Z";
+
+    const created = await requestHouseholdInvite(server, "POST", alex);
+    expect(created.statusCode).toBe(201);
+    expect(NewHouseholdInvite.parse(created.json())).toEqual({ joinCode: "11111-11111", expiresAt });
+
+    const live = await requestHouseholdInvite(server, "GET", alex);
+    expect(live.statusCode).toBe(200);
+    expect(live.json()).toEqual({ expiresAt });
+
+    const cancelled = await requestHouseholdInvite(server, "DELETE", alex);
+    expect(cancelled.statusCode).toBe(204);
+    expect(cancelled.body).toBe("");
+    for (const method of ["GET", "DELETE"] as const) {
+      const after = await requestHouseholdInvite(server, method, alex);
+      expect(after.statusCode).toBe(404);
+      expect(after.json()).toEqual({ error: "no-household-invite" });
+    }
+  });
+
+  it("shows that a join is waiting and since when, and nothing about who", async () => {
+    const { server, signIn, householdInvites } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    await setUp(server, alex);
+    const { joinCode, expiresAt } = NewHouseholdInvite.parse((await requestHouseholdInvite(server, "POST", alex)).json());
+
+    await householdInvites.redeemJoinCodeFor({ provider: "google", subject: "google-sam" }, joinCode);
+
+    expect((await requestHouseholdInvite(server, "GET", alex)).json()).toEqual({
+      expiresAt,
+      waitingJoin: { id: expect.any(String), redeemedAt: now.toISOString() },
+    });
+  });
+
+  it("reaches only the caller's own Household", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    await setUp(server, jordan, jordanAndRiley);
+    await requestHouseholdInvite(server, "POST", alex);
+
+    expect((await requestHouseholdInvite(server, "GET", jordan)).json()).toEqual({ error: "no-household-invite" });
+    expect((await requestHouseholdInvite(server, "DELETE", jordan)).json()).toEqual({ error: "no-household-invite" });
+    expect(HouseholdInviteView.safeParse((await requestHouseholdInvite(server, "GET", alex)).json()).success).toBe(true);
+  });
+
+  it.each(["POST", "GET", "DELETE"] as const)("returns 404 household-not-set-up for %s before setup", async (method) => {
+    const { server, signIn } = makeTestServer();
+
+    const response = await requestHouseholdInvite(server, method, await signIn("alex-apple-token"));
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "household-not-set-up" });
+  });
+
+  it("returns 409 when there isn't exactly one Member to invite", async () => {
+    const { server, signIn, householdsRepository } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    const [, sam] = await setUp(server, alex);
+    await setUp(server, jordan, { ...jordanAndRiley, otherMembers: [{ name: "Riley" }, { name: "Robin" }] });
+    const household = await householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    if (!household || !sam) throw new Error("Alex and Sam weren't set up");
+    householdsRepository.linkIdentity(household.id, sam.id, { provider: "google", subject: "google-sam" });
+
+    const everyoneLinked = await requestHouseholdInvite(server, "POST", alex);
+    const severalUnlinked = await requestHouseholdInvite(server, "POST", jordan);
+
+    expect([everyoneLinked.statusCode, everyoneLinked.json()]).toEqual([409, { error: "every-member-linked" }]);
+    expect([severalUnlinked.statusCode, severalUnlinked.json()]).toEqual([409, { error: "several-members-unlinked" }]);
+  });
+
+  it("limits how many codes one person can make in an hour, leaving seeing and cancelling the invite alone", async () => {
+    const { server, signIn } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, alex);
+    await setUp(server, jordan, jordanAndRiley);
+
+    for (let i = 0; i < HOUSEHOLD_INVITES_PER_HOUR; i++) {
+      expect((await requestHouseholdInvite(server, "POST", alex)).statusCode).toBe(201);
+    }
+    const limited = await requestHouseholdInvite(server, "POST", alex);
+
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
+    expect((await requestHouseholdInvite(server, "POST", jordan)).statusCode).toBe(201);
+    expect((await requestHouseholdInvite(server, "GET", alex)).statusCode).toBe(200);
+    expect((await requestHouseholdInvite(server, "DELETE", alex)).statusCode).toBe(204);
+  });
+
+  it("isn't served by a composition root that wires no Household invites", async () => {
+    const { server, signIn } = makeTestServer({ servesHouseholdInvites: false });
+    const alex = await signIn("alex-apple-token");
+    await setUp(server, alex);
+
+    expect((await requestHouseholdInvite(server, "POST", alex)).statusCode).toBe(404);
   });
 });
 

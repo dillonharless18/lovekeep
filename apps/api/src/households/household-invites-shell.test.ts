@@ -56,7 +56,7 @@ describe("createHouseholdInviteFor", () => {
     const { invites } = makeTestInvites();
 
     expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(
-      ok({ joinCode: "11111-11111", expiresAt: sevenDaysLater }),
+      ok({ joinCode: "11111-11111", expiresAt: sevenDaysLater.toISOString() }),
     );
   });
 
@@ -168,13 +168,16 @@ describe("householdInviteFor", () => {
     const { invites, clock, createdCode, waitingJoinId } = makeTestInvites();
     expect(await invites.householdInviteFor(alexIdentity)).toEqual(err("no-household-invite"));
     const joinCode = await createdCode();
-    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater }));
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
 
     clock.set(aDayLater);
     await invites.redeemJoinCodeFor(sam, joinCode);
 
     expect(await invites.householdInviteFor(alexIdentity)).toEqual(
-      ok({ expiresAt: sevenDaysLater, waitingJoin: { id: await waitingJoinId(), redeemedAt: aDayLater } }),
+      ok({
+        expiresAt: sevenDaysLater.toISOString(),
+        waitingJoin: { id: await waitingJoinId(), redeemedAt: aDayLater.toISOString() },
+      }),
     );
   });
 
@@ -314,7 +317,7 @@ describe("withdrawWaitingJoinFor", () => {
     expect(await invites.withdrawWaitingJoinFor(sam)).toEqual(ok(undefined));
 
     expect(await invites.joinProgressFor(sam)).toEqual({ status: "not-waiting" });
-    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater }));
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
     expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(ok(undefined));
   });
 
