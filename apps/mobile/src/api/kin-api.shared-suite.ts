@@ -53,6 +53,7 @@ export const someActionItemId = ActionItemId.parse("1f2e3d4c-5b6a-4978-8695-a4b3
 export const someMemberId = MemberId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someWaitingJoinId = WaitingJoinId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const aCodeNobodyMade = "ZZZZZ-ZZZZZ";
+const notAJoinCode = "sam@example.com";
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
@@ -327,10 +328,12 @@ export const describeKinApi = (
         const { alex, sam, joinCode } = await alexInvitesSam();
         expect(await subject.api.getJoinProgress(sam)).toEqual(notWaiting);
         expect(await subject.api.redeemJoinCode(sam, ` ${joinCode.toLowerCase()} `)).toEqual(waiting);
+        const firstShown = await subject.api.getHouseholdInvite(alex);
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
         expect(await subject.api.getJoinProgress(sam)).toEqual(waiting);
         expect(await subject.api.getHousehold(sam)).toEqual(refused("household-not-set-up"));
         const shown = await subject.api.getHouseholdInvite(alex);
+        expect(shown).toEqual(firstShown);
         const waitingJoin = shown.ok ? shown.value.waitingJoin : undefined;
         expect(waitingJoin).toEqual({ id: expect.any(String), redeemedAt: expect.any(String) });
         if (!waitingJoin) throw new Error("Sam isn't waiting");
@@ -349,6 +352,8 @@ export const describeKinApi = (
         });
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoin.id)).toEqual(refused("no-waiting-join"));
         expect(await subject.api.createHouseholdInvite(alex)).toEqual(refused("every-member-linked"));
+        expect(await subject.api.getHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
+        expect(await subject.api.cancelHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
       });
 
       it("ends, with its code, when the inviter declines the waiting join", async () => {
@@ -383,18 +388,26 @@ export const describeKinApi = (
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
       });
 
-      it("tells a waiting person nothing about any other code", async () => {
+      it("tells a waiting person nothing about any other code, but says when text can't be one", async () => {
         const { sam } = await samIsWaiting();
 
         expect(await subject.api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("already-waiting-to-join"));
+        expect(await subject.api.redeemJoinCode(sam, notAJoinCode)).toEqual(refused("join-code-not-valid"));
       });
 
-      it("can't be confirmed for someone who deleted their account while waiting", async () => {
-        const { alex, sam, waitingJoinId } = await samIsWaiting();
+      it("loses its wait when the joiner deletes their account, and ends when the inviter deletes theirs", async () => {
+        const { alex, sam, joinCode, waitingJoinId } = await samIsWaiting();
 
         await subject.api.deleteHousehold(sam);
 
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+
+        const samAgain = await signIn("google");
+        expect(await subject.api.redeemJoinCode(samAgain, joinCode)).toEqual(waiting);
+        await subject.api.deleteHousehold(alex);
+
+        expect(await subject.api.getJoinProgress(samAgain)).toEqual(notWaiting);
+        expect(await subject.api.redeemJoinCode(samAgain, joinCode)).toEqual(refused("join-code-not-valid"));
       });
 
       it("lets nobody in when the joiner set up their own Household meanwhile, and keeps its code", async () => {
@@ -409,11 +422,12 @@ export const describeKinApi = (
 
       it("refuses text that isn't a live code, and anyone who already has a Household", async () => {
         const { alex, sam, joinCode } = await alexInvitesSam();
-        expect(await subject.api.redeemJoinCode(sam, "sam@example.com")).toEqual(refused("join-code-not-valid"));
+        expect(await subject.api.redeemJoinCode(sam, notAJoinCode)).toEqual(refused("join-code-not-valid"));
         await subject.api.setUpHousehold(sam, alexAndSam);
 
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("household-already-set-up"));
         expect(await subject.api.redeemJoinCode(alex, joinCode)).toEqual(refused("already-in-this-household"));
+        expect(await subject.api.redeemJoinCode(alex, notAJoinCode)).toEqual(refused("join-code-not-valid"));
       });
 
       it("can't be made, seen, cancelled or answered before setup", async () => {
@@ -434,7 +448,7 @@ export const describeKinApi = (
         expect(await subject.api.createHouseholdInvite(sessionToken)).toEqual(refused("several-members-unlinked"));
       });
 
-      it("limits how often one person makes, redeems and withdraws in an hour", async () => {
+      it("limits how often each person makes, redeems and withdraws in an hour, counting text that can't be a code", async () => {
         const sessionToken = await signIn();
         for (const [max, call, usual] of [
           [HOUSEHOLD_INVITES_PER_HOUR, () => subject.api.createHouseholdInvite(sessionToken), "household-not-set-up"],
@@ -444,6 +458,15 @@ export const describeKinApi = (
           for (let i = 0; i < max; i++) expect(await call()).toEqual(refused(usual));
           expect(await call()).toEqual(refused("rate-limited"));
         }
+
+        const someoneElse = await signIn("google");
+        expect(await subject.api.createHouseholdInvite(someoneElse)).toEqual(refused("household-not-set-up"));
+        expect(await subject.api.withdrawWaitingJoin(someoneElse)).toEqual(refused("no-waiting-join"));
+        expect(await subject.api.redeemJoinCode(someoneElse, "Z".repeat(65))).toEqual(refused("unreachable"));
+        for (let i = 1; i < REDEEMS_PER_HOUR; i++) {
+          expect(await subject.api.redeemJoinCode(someoneElse, notAJoinCode)).toEqual(refused("join-code-not-valid"));
+        }
+        expect(await subject.api.redeemJoinCode(someoneElse, aCodeNobodyMade)).toEqual(refused("rate-limited"));
       });
 
       it("treats a session token it never issued as signed out on every call", async () => {
