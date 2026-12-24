@@ -280,10 +280,14 @@ export const buildServer = (
       return identity;
     };
 
-    const limitPerIdentity = (scope: FastifyInstance, name: string, max: number) => {
+    const limitPerIdentity = (
+      scope: FastifyInstance,
+      name: string,
+      { max, timeWindow }: { readonly max: number; readonly timeWindow: string },
+    ) => {
       const limit = scope.createRateLimit({
         max,
-        timeWindow: "1 minute",
+        timeWindow,
         keyGenerator: (request) => {
           const { provider, subject } = identityOf(request);
           return `${name}:${provider}:${subject}`;
@@ -313,7 +317,7 @@ export const buildServer = (
     });
 
     signedIn.register(async (editing) => {
-      limitPerIdentity(editing, "household-edit", HOUSEHOLD_EDITS_PER_MINUTE);
+      limitPerIdentity(editing, "household-edit", { max: HOUSEHOLD_EDITS_PER_MINUTE, timeWindow: "1 minute" });
 
       editing.patch("/household", async (request, reply) => {
         const body = HouseholdChanges.safeParse(request.body);
@@ -616,7 +620,7 @@ export const buildServer = (
     });
 
     signedIn.register(async (exporting) => {
-      limitPerIdentity(exporting, "export", EXPORTS_PER_MINUTE);
+      limitPerIdentity(exporting, "export", { max: EXPORTS_PER_MINUTE, timeWindow: "1 minute" });
 
       exporting.get("/household/export", async (request, reply) => {
         const result = await deps.households.exportHouseholdFor(identityOf(request));
