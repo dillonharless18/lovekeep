@@ -1,12 +1,12 @@
 import {
   err,
-  JoinCode,
-  JOIN_CODE_ALPHABET,
-  JOIN_CODE_LENGTH,
+  formatJoinCode,
+  HOUSEHOLD_INVITE_LIFETIME_MS,
   ok,
   type HouseholdId,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
+  type JoinCode,
   type JoinProgress,
   type MemberId,
   type NewHouseholdInvite,
@@ -15,9 +15,6 @@ import {
 } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { toHouseholdView, type Household } from "./core";
-
-const JOIN_CODE_GROUP_LENGTH = JOIN_CODE_LENGTH / 2;
-const HOUSEHOLD_INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type HouseholdInvite = {
   readonly householdId: HouseholdId;
@@ -36,25 +33,6 @@ export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: W
 export type ReplaceConflict = "household-gone" | "member-already-linked";
 export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
 export type ConfirmConflict = "no-waiting-join" | "identity-already-linked";
-
-export const joinCodeFrom = (randomBytes: Uint8Array): JoinCode =>
-  JoinCode.parse(
-    Array.from(randomBytes, (byte) => JOIN_CODE_ALPHABET.charAt(byte % JOIN_CODE_ALPHABET.length)).join(""),
-  );
-
-export const readJoinCode = (typed: string): Result<JoinCode, "join-code-not-valid"> => {
-  const read = JoinCode.safeParse(
-    typed
-      .toUpperCase()
-      .replace(/[\s\p{Dash_Punctuation}]/gu, "")
-      .replaceAll("O", "0")
-      .replace(/[IL]/g, "1"),
-  );
-  return read.success ? ok(read.data) : err("join-code-not-valid");
-};
-
-export const formatJoinCode = (joinCode: JoinCode): string =>
-  `${joinCode.slice(0, JOIN_CODE_GROUP_LENGTH)}-${joinCode.slice(JOIN_CODE_GROUP_LENGTH)}`;
 
 export const createHouseholdInvite = (
   household: Household | undefined,

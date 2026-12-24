@@ -1,5 +1,4 @@
-import { JOIN_CODE_LENGTH } from "@kin/shared";
-import { joinCodeFrom } from "./household-invites-core";
+import { JOIN_CODE_LENGTH, joinCodeFrom } from "@kin/shared";
 import type { JoinCodeGenerator } from "./ports";
 
 export const makeFakeJoinCodeGenerator = (): JoinCodeGenerator => {
