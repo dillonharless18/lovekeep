@@ -1,4 +1,4 @@
-import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId, type HouseholdId, type MemberId, type Result } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type HouseholdId, type MemberId, type Result } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import {
@@ -11,7 +11,7 @@ import {
   samId,
 } from "../testing/households";
 import { linkedIdentities, type Household } from "./core";
-import { joinCodeFrom, type HouseholdInvite, type WaitingJoin } from "./household-invites-core";
+import type { HouseholdInvite, WaitingJoin } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository } from "./ports";
 
 export type HouseholdInvitesSubject = {

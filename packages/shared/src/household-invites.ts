@@ -13,6 +13,7 @@ export type JoinCode = z.infer<typeof JoinCode>;
 export const WaitingJoinId = z.uuid().brand<"WaitingJoinId">();
 export type WaitingJoinId = z.infer<typeof WaitingJoinId>;
 
+export const HOUSEHOLD_INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const HOUSEHOLD_INVITES_PER_HOUR = 10;
 
 export const NewHouseholdInvite = z.object({

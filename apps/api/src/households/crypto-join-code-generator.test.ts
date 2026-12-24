@@ -1,6 +1,6 @@
+import { formatJoinCode } from "@kin/shared";
 import { expect, it } from "vitest";
 import { makeCryptoJoinCodeGenerator } from "./crypto-join-code-generator";
-import { formatJoinCode } from "./household-invites-core";
 
 it("makes a different well-formed join code each time", () => {
   const { newJoinCode } = makeCryptoJoinCodeGenerator();

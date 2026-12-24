@@ -3,13 +3,17 @@ import {
   ActionItemList,
   AgendaViewWithLaterSections,
   HouseholdExport,
+  HouseholdInviteView,
   HouseholdView,
   ImportantDateList,
   ImportantDateView,
+  type JoinCodeToRedeem,
+  JoinProgress,
   ListedActionItemView,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
+  NewHouseholdInvite,
   PastMeetings,
   SummaryView,
   Transcript,
@@ -19,6 +23,7 @@ import {
   TopicInbox,
   TopicView,
   UploadSlotView,
+  WaitingToJoin,
   type Result,
 } from "@kin/shared";
 import type { z } from "zod";
@@ -30,6 +35,7 @@ const KIN_NAMES_ITS_404 = [404];
 const KIN_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
 const KIN_NAMES_ITS_404_AND_429 = [404, 429];
 const KIN_NAMES_ITS_401_AND_404 = [401, 404];
+const KIN_NAMES_ITS_401_AND_422 = [401, 422];
 const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
@@ -153,6 +159,73 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
     request(`${baseUrl}/household/export`, withSession(sessionToken), HouseholdExport, {
       401: "signed-out",
       404: "household-not-set-up",
+      429: "rate-limited",
+    }),
+
+  createHouseholdInvite: (sessionToken) =>
+    request(`${baseUrl}/household/invite`, withoutBody("POST", sessionToken), NewHouseholdInvite, {
+      401: "signed-out",
+      404: "household-not-set-up",
+      409: ["every-member-linked", "several-members-unlinked"],
+      429: "rate-limited",
+    }),
+
+  getHouseholdInvite: (sessionToken) =>
+    request(
+      `${baseUrl}/household/invite`,
+      withSession(sessionToken),
+      HouseholdInviteView,
+      { 401: "signed-out", 404: ["household-not-set-up", "no-household-invite"] },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
+
+  cancelHouseholdInvite: (sessionToken) =>
+    sendExpectingNoContent(`${baseUrl}/household/invite`, withoutBody("DELETE", sessionToken), {
+      401: "signed-out",
+      404: ["household-not-set-up", "no-household-invite"],
+    }),
+
+  confirmWaitingJoin: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/household/invite/waiting-join/${encodeURIComponent(id)}/confirm`,
+      withoutBody("POST", sessionToken),
+      { 401: "signed-out", 404: ["household-not-set-up", "no-waiting-join"] },
+    ),
+
+  declineWaitingJoin: (sessionToken, id) =>
+    sendExpectingNoContent(
+      `${baseUrl}/household/invite/waiting-join/${encodeURIComponent(id)}/decline`,
+      withoutBody("POST", sessionToken),
+      { 401: "signed-out", 404: ["household-not-set-up", "no-waiting-join"] },
+    ),
+
+  redeemJoinCode: (sessionToken, joinCode) =>
+    request(
+      `${baseUrl}/waiting-join`,
+      withJsonBody("POST", { joinCode } satisfies JoinCodeToRedeem, sessionToken),
+      WaitingToJoin,
+      {
+        401: "signed-out",
+        409: ["household-already-set-up", "already-in-this-household", "already-waiting-to-join"],
+        422: "join-code-not-valid",
+        429: "rate-limited",
+      },
+      KIN_NAMES_ITS_401_AND_422,
+    ),
+
+  getJoinProgress: (sessionToken) =>
+    request(
+      `${baseUrl}/waiting-join`,
+      withSession(sessionToken),
+      JoinProgress,
+      { 401: "signed-out" },
+      KIN_NAMES_ITS_401_AND_404,
+    ),
+
+  withdrawWaitingJoin: (sessionToken) =>
+    sendExpectingNoContent(`${baseUrl}/waiting-join`, withoutBody("DELETE", sessionToken), {
+      401: "signed-out",
+      404: "no-waiting-join",
       429: "rate-limited",
     }),
 

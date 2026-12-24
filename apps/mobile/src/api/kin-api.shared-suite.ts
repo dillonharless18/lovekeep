@@ -3,6 +3,7 @@ import {
   addDays,
   DeviceToken,
   EXPORTS_PER_MINUTE,
+  HOUSEHOLD_INVITES_PER_HOUR,
   ImportantDateId,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
@@ -10,6 +11,9 @@ import {
   MAX_OPEN_TOPICS,
   MAX_PROCESSING_ATTEMPTS,
   PAST_MEETINGS_PAGE_SIZE,
+  REDEEMS_PER_HOUR,
+  WaitingJoinId,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   MeetingId,
   MemberId,
   todayFor,
@@ -36,7 +40,7 @@ export type KinApiSubject = {
 
 const someAudio = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
 
-const alexAndSam: HouseholdSetup = {
+export const alexAndSam: HouseholdSetup = {
   yourName: "Alex",
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
@@ -47,6 +51,8 @@ export const someTopicId =TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someActionItemId = ActionItemId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someMemberId = MemberId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const someWaitingJoinId = WaitingJoinId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const aCodeNobodyMade = "ZZZZZ-ZZZZZ";
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
@@ -274,6 +280,184 @@ export const describeKinApi = (
         expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
       },
     );
+
+    describe("a Household invite", () => {
+      const done = { ok: true, value: undefined };
+      const waiting = { ok: true, value: { status: "waiting" } };
+      const refused = (error: string) => ({ ok: false, error });
+
+      const alexInvitesSam = async () => {
+        const alex = await signIn("apple");
+        const sam = await signIn("google");
+        await setUpAlexAndSam(alex);
+        const invite = await subject.api.createHouseholdInvite(alex);
+        if (!invite.ok) throw new Error(invite.error);
+        return { alex, sam, ...invite.value };
+      };
+      const samIsWaiting = async () => {
+        const invited = await alexInvitesSam();
+        await subject.api.redeemJoinCode(invited.sam, invited.joinCode);
+        const shown = await subject.api.getHouseholdInvite(invited.alex);
+        if (!shown.ok || !shown.value.waitingJoin) throw new Error("Sam isn't waiting");
+        return { ...invited, waitingJoinId: shown.value.waitingJoin.id };
+      };
+
+      it("is live until it's cancelled", async () => {
+        const { alex, sam, joinCode, expiresAt } = await alexInvitesSam();
+        expect(joinCode).toMatch(/^[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+        expect(await subject.api.getHouseholdInvite(alex)).toEqual({ ok: true, value: { expiresAt } });
+
+        expect(await subject.api.cancelHouseholdInvite(alex)).toEqual(done);
+
+        expect(await subject.api.getHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
+        expect(await subject.api.cancelHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("join-code-not-valid"));
+      });
+
+      it("is replaced by a new one, whose code is the only one that works", async () => {
+        const { alex, sam, joinCode } = await alexInvitesSam();
+        const newer = await subject.api.createHouseholdInvite(alex);
+
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("join-code-not-valid"));
+        expect(newer.ok && (await subject.api.redeemJoinCode(sam, newer.value.joinCode))).toEqual(waiting);
+      });
+
+      it("lets the partner into the same Household once the inviter confirms", async () => {
+        const { alex, sam, joinCode } = await alexInvitesSam();
+        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.redeemJoinCode(sam, ` ${joinCode.toLowerCase()} `)).toEqual(waiting);
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
+        expect(await subject.api.getJoinProgress(sam)).toEqual(waiting);
+        expect(await subject.api.getHousehold(sam)).toEqual(refused("household-not-set-up"));
+        const shown = await subject.api.getHouseholdInvite(alex);
+        const waitingJoin = shown.ok ? shown.value.waitingJoin : undefined;
+        expect(waitingJoin).toEqual({ id: expect.any(String), redeemedAt: expect.any(String) });
+        if (!waitingJoin) throw new Error("Sam isn't waiting");
+
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoin.id)).toEqual(done);
+
+        const alexsView = await subject.api.getHousehold(alex);
+        const samsView = await subject.api.getHousehold(sam);
+        if (!alexsView.ok || !samsView.ok) throw new Error("Both should have a Household");
+        expect(samsView.value.id).toBe(alexsView.value.id);
+        expect(alexsView.value.members).toMatchObject([{ linked: true, you: true }, { linked: true, you: false }]);
+        expect(samsView.value.members).toMatchObject([{ linked: true, you: false }, { linked: true, you: true }]);
+        expect(await subject.api.getJoinProgress(sam)).toEqual({
+          ok: true,
+          value: { status: "has-household", household: samsView.value },
+        });
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoin.id)).toEqual(refused("no-waiting-join"));
+        expect(await subject.api.createHouseholdInvite(alex)).toEqual(refused("every-member-linked"));
+      });
+
+      it("ends, with its code, when the inviter declines the waiting join", async () => {
+        const { alex, sam, joinCode, waitingJoinId } = await samIsWaiting();
+        expect(await subject.api.declineWaitingJoin(alex, someWaitingJoinId)).toEqual(refused("no-waiting-join"));
+
+        expect(await subject.api.declineWaitingJoin(alex, waitingJoinId)).toEqual(done);
+
+        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("join-code-not-valid"));
+      });
+
+      it.each([
+        ["cancels it", (alex: string) => subject.api.cancelHouseholdInvite(alex)],
+        ["replaces it", (alex: string) => subject.api.createHouseholdInvite(alex)],
+      ])("ends the wait on it when the inviter %s", async (_, end) => {
+        const { alex, sam, waitingJoinId } = await samIsWaiting();
+
+        expect((await end(alex)).ok).toBe(true);
+
+        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+      });
+
+      it("keeps its code when the joiner withdraws", async () => {
+        const { alex, sam, joinCode, expiresAt } = await samIsWaiting();
+
+        expect(await subject.api.withdrawWaitingJoin(sam)).toEqual(done);
+
+        expect(await subject.api.withdrawWaitingJoin(sam)).toEqual(refused("no-waiting-join"));
+        expect(await subject.api.getHouseholdInvite(alex)).toEqual({ ok: true, value: { expiresAt } });
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
+      });
+
+      it("tells a waiting person nothing about any other code", async () => {
+        const { sam } = await samIsWaiting();
+
+        expect(await subject.api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("already-waiting-to-join"));
+      });
+
+      it("can't be confirmed for someone who deleted their account while waiting", async () => {
+        const { alex, sam, waitingJoinId } = await samIsWaiting();
+
+        await subject.api.deleteHousehold(sam);
+
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+      });
+
+      it("lets nobody in when the joiner set up their own Household meanwhile, and keeps its code", async () => {
+        const { alex, sam, expiresAt, waitingJoinId } = await samIsWaiting();
+        const own = await subject.api.setUpHousehold(sam, { ...alexAndSam, yourName: "Sam", otherMembers: [{ name: "Alex" }] });
+
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+
+        expect(await subject.api.getHousehold(sam)).toEqual(own);
+        expect(await subject.api.getHouseholdInvite(alex)).toEqual({ ok: true, value: { expiresAt } });
+      });
+
+      it("refuses text that isn't a live code, and anyone who already has a Household", async () => {
+        const { alex, sam, joinCode } = await alexInvitesSam();
+        expect(await subject.api.redeemJoinCode(sam, "sam@example.com")).toEqual(refused("join-code-not-valid"));
+        await subject.api.setUpHousehold(sam, alexAndSam);
+
+        expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("household-already-set-up"));
+        expect(await subject.api.redeemJoinCode(alex, joinCode)).toEqual(refused("already-in-this-household"));
+      });
+
+      it("can't be made, seen, cancelled or answered before setup", async () => {
+        const sessionToken = await signIn();
+        const notSetUp = refused("household-not-set-up");
+
+        expect(await subject.api.createHouseholdInvite(sessionToken)).toEqual(notSetUp);
+        expect(await subject.api.getHouseholdInvite(sessionToken)).toEqual(notSetUp);
+        expect(await subject.api.cancelHouseholdInvite(sessionToken)).toEqual(notSetUp);
+        expect(await subject.api.confirmWaitingJoin(sessionToken, someWaitingJoinId)).toEqual(notSetUp);
+        expect(await subject.api.declineWaitingJoin(sessionToken, someWaitingJoinId)).toEqual(notSetUp);
+      });
+
+      it("can't be made while two Members are unlinked", async () => {
+        const sessionToken = await signIn();
+        await subject.api.setUpHousehold(sessionToken, { ...alexAndSam, otherMembers: [{ name: "Sam" }, { name: "Robin" }] });
+
+        expect(await subject.api.createHouseholdInvite(sessionToken)).toEqual(refused("several-members-unlinked"));
+      });
+
+      it("limits how often one person makes, redeems and withdraws in an hour", async () => {
+        const sessionToken = await signIn();
+        for (const [max, call, usual] of [
+          [HOUSEHOLD_INVITES_PER_HOUR, () => subject.api.createHouseholdInvite(sessionToken), "household-not-set-up"],
+          [REDEEMS_PER_HOUR, () => subject.api.redeemJoinCode(sessionToken, aCodeNobodyMade), "join-code-not-valid"],
+          [WAITING_JOIN_WITHDRAWALS_PER_HOUR, () => subject.api.withdrawWaitingJoin(sessionToken), "no-waiting-join"],
+        ] as const) {
+          for (let i = 0; i < max; i++) expect(await call()).toEqual(refused(usual));
+          expect(await call()).toEqual(refused("rate-limited"));
+        }
+      });
+
+      it("treats a session token it never issued as signed out on every call", async () => {
+        const signedOut = refused("signed-out");
+
+        expect(await subject.api.createHouseholdInvite("made-up")).toEqual(signedOut);
+        expect(await subject.api.getHouseholdInvite("made-up")).toEqual(signedOut);
+        expect(await subject.api.cancelHouseholdInvite("made-up")).toEqual(signedOut);
+        expect(await subject.api.confirmWaitingJoin("made-up", someWaitingJoinId)).toEqual(signedOut);
+        expect(await subject.api.declineWaitingJoin("made-up", someWaitingJoinId)).toEqual(signedOut);
+        expect(await subject.api.redeemJoinCode("made-up", aCodeNobodyMade)).toEqual(signedOut);
+        expect(await subject.api.getJoinProgress("made-up")).toEqual(signedOut);
+        expect(await subject.api.withdrawWaitingJoin("made-up")).toEqual(signedOut);
+      });
+    });
 
     describe("the Meeting Schedule", () => {
       const everyTuesday = {

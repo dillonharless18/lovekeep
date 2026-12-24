@@ -1,5 +1,6 @@
 import {
   err,
+  readJoinCode,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
   type JoinProgress,
@@ -18,7 +19,6 @@ import {
   confirmableInvite,
   createHouseholdInvite,
   joinProgress,
-  readJoinCode,
   redeemedWhileSignedIn,
   toHouseholdInviteView,
   waitingJoinFor,

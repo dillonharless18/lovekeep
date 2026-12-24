@@ -4,8 +4,14 @@ import {
   MAX_PROCESSING_ATTEMPTS,
   changeOccurrence,
   EXPORTS_PER_MINUTE,
+  formatJoinCode,
+  HOUSEHOLD_INVITE_LIFETIME_MS,
+  HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdId,
   ImportantDateId,
+  JOIN_CODE_LENGTH,
+  joinCodeFrom,
+  JoinCodeToRedeem,
   MAX_DEVICE_TOKENS_PER_MEMBER,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
@@ -21,12 +27,16 @@ import {
   NewTopic,
   nextMeeting,
   ok,
+  readJoinCode,
+  REDEEMS_PER_HOUR,
   setRecurrence,
   todayFor,
   toMeetingScheduleView,
   TopicChanges,
   TopicId,
   upcomingImportantDates,
+  WaitingJoinId,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemView,
   type ListedActionItemView,
   type AgendaMeeting,
@@ -35,6 +45,7 @@ import {
   type ImportantDateView,
   type IdentityProvider,
   type InviteDelivery,
+  type JoinCode,
   type MeetingRecurrence,
   type MeetingScheduleSaved,
   type MeetingErrors,
@@ -92,6 +103,37 @@ const addTopicRefusalOf = (
 const changesPrivacyOfAnothersTopic = (topic: TopicView, changes: TopicChanges, you: MemberId) =>
   (changes.private ?? topic.private) !== topic.private && topic.author !== you;
 
+type HeldHouseholdInvite = {
+  readonly inviter: IdentityToken;
+  readonly joinCode: JoinCode;
+  readonly expiresAt: Date;
+  readonly waitingJoin?: { readonly id: WaitingJoinId; readonly joiner: IdentityToken; readonly redeemedAt: Date };
+};
+
+const withoutWaitingJoin = ({ inviter, joinCode, expiresAt }: HeldHouseholdInvite): HeldHouseholdInvite => ({
+  inviter,
+  joinCode,
+  expiresAt,
+});
+
+const joinedBy = (household: HouseholdView, viewer: "inviter" | "joiner"): HouseholdView => ({
+  ...household,
+  members: household.members.map((member) => ({
+    ...member,
+    linked: true,
+    you: viewer === "inviter" ? member.you : !member.linked,
+  })),
+});
+
+const makeAttemptLimit = (max: number) => {
+  const attempts = new Map<IdentityToken, number>();
+  return (identity: IdentityToken): Result<void, "rate-limited"> => {
+    const made = (attempts.get(identity) ?? 0) + 1;
+    attempts.set(identity, made);
+    return made > max ? err("rate-limited") : ok(undefined);
+  };
+};
+
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const schedulesByIdentityToken = new Map<IdentityToken, MeetingRecurrence>();
@@ -130,7 +172,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const cannotReach = (call: keyof KinApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
   const exportedAt = "2026-11-01T09:30:00.000Z";
-  const exportsByIdentityToken = new Map<IdentityToken, number>();
+  const limitExports = makeAttemptLimit(EXPORTS_PER_MINUTE);
   const topicsByIdentityToken = new Map<IdentityToken, readonly TopicView[]>();
   const importantDatesByIdentityToken = new Map<IdentityToken, readonly ImportantDateView[]>();
   const actionItemsAddedByIdentityToken = new Map<IdentityToken, readonly ActionItemView[]>();
@@ -141,6 +183,33 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   let issued = 0;
   const nextUuid = () =>
     `00000000-0000-4000-8000-${String(++issued).padStart(12, "0")}`;
+
+  const householdInvitesByInviter = new Map<IdentityToken, HeldHouseholdInvite>();
+  let joinCodesMade = 0;
+  const limitInvites = makeAttemptLimit(HOUSEHOLD_INVITES_PER_HOUR);
+  const limitRedeems = makeAttemptLimit(REDEEMS_PER_HOUR);
+  const limitWithdrawals = makeAttemptLimit(WAITING_JOIN_WITHDRAWALS_PER_HOUR);
+  const holdInvite = (invite: HeldHouseholdInvite) => householdInvitesByInviter.set(invite.inviter, invite);
+  const isLive = ({ expiresAt }: HeldHouseholdInvite) => now() < expiresAt;
+  const storedInviteAwaitedBy = (joiner: IdentityToken) =>
+    [...householdInvitesByInviter.values()].find(({ waitingJoin }) => waitingJoin?.joiner === joiner);
+  const liveInviteAwaitedBy = (joiner: IdentityToken) => {
+    const awaited = storedInviteAwaitedBy(joiner);
+    return awaited && isLive(awaited) ? awaited : undefined;
+  };
+  const endWaitOf = (joiner: IdentityToken) => {
+    const awaited = storedInviteAwaitedBy(joiner);
+    if (awaited) holdInvite(withoutWaitingJoin(awaited));
+    return awaited !== undefined && isLive(awaited);
+  };
+  const waitingJoinToAnswer = (call: "confirmWaitingJoin" | "declineWaitingJoin", sessionToken: SessionToken, id: WaitingJoinId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    const { identity: inviter, household } = found.value;
+    const invite = householdInvitesByInviter.get(inviter);
+    if (invite?.waitingJoin?.id !== id) return err("no-waiting-join");
+    return ok({ invite, household, joiner: invite.waitingJoin.joiner });
+  };
 
   const inboxOf = (identity: IdentityToken) => {
     const household = households.get(identity);
@@ -336,6 +405,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!signedIn.ok) return signedIn;
       const identity = signedIn.value;
       const deleted = households.delete(identity);
+      householdInvitesByInviter.delete(identity);
+      endWaitOf(identity);
       topicsByIdentityToken.delete(identity);
       importantDatesByIdentityToken.delete(identity);
       actionItemsAddedByIdentityToken.delete(identity);
@@ -353,9 +424,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("exportHousehold", sessionToken);
       if (!found.ok) return found;
       const { identity, household } = found.value;
-      const exported = (exportsByIdentityToken.get(identity) ?? 0) + 1;
-      exportsByIdentityToken.set(identity, exported);
-      if (exported > EXPORTS_PER_MINUTE) return err("rate-limited");
+      const allowed = limitExports(identity);
+      if (!allowed.ok) return allowed;
       return ok({
         exportedAt,
         household: {
@@ -384,6 +454,105 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
           devices: devicesOf(identity).map(() => ({ registeredAt: exportedAt })),
         },
       });
+    },
+
+    createHouseholdInvite: async (sessionToken) => {
+      const signedIn = signedInAs("createHouseholdInvite", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const inviter = signedIn.value;
+      const allowed = limitInvites(inviter);
+      if (!allowed.ok) return allowed;
+      const household = households.get(inviter);
+      if (!household) return err("household-not-set-up");
+      const unlinked = household.members.filter(({ linked }) => !linked);
+      if (unlinked.length === 0) return err("every-member-linked");
+      if (unlinked.length > 1) return err("several-members-unlinked");
+      const joinCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(++joinCodesMade));
+      const expiresAt = new Date(now().getTime() + HOUSEHOLD_INVITE_LIFETIME_MS);
+      holdInvite({ inviter, joinCode, expiresAt });
+      return ok({ joinCode: formatJoinCode(joinCode), expiresAt: expiresAt.toISOString() });
+    },
+
+    getHouseholdInvite: async (sessionToken) => {
+      const found = householdOf("getHouseholdInvite", sessionToken);
+      if (!found.ok) return found;
+      const invite = householdInvitesByInviter.get(found.value.identity);
+      if (!invite || !isLive(invite)) return err("no-household-invite");
+      const { expiresAt, waitingJoin } = invite;
+      return ok({
+        expiresAt: expiresAt.toISOString(),
+        ...(waitingJoin && { waitingJoin: { id: waitingJoin.id, redeemedAt: waitingJoin.redeemedAt.toISOString() } }),
+      });
+    },
+
+    cancelHouseholdInvite: async (sessionToken) => {
+      const found = householdOf("cancelHouseholdInvite", sessionToken);
+      if (!found.ok) return found;
+      return householdInvitesByInviter.delete(found.value.identity) ? ok(undefined) : err("no-household-invite");
+    },
+
+    confirmWaitingJoin: async (sessionToken, id) => {
+      const answered = waitingJoinToAnswer("confirmWaitingJoin", sessionToken, id);
+      if (!answered.ok) return answered;
+      const { invite, household, joiner } = answered.value;
+      if (!isLive(invite)) return err("no-waiting-join");
+      if (households.has(joiner)) {
+        holdInvite(withoutWaitingJoin(invite));
+        return err("no-waiting-join");
+      }
+      households.set(joiner, joinedBy(household, "joiner"));
+      households.set(invite.inviter, joinedBy(household, "inviter"));
+      householdInvitesByInviter.delete(invite.inviter);
+      return ok(undefined);
+    },
+
+    declineWaitingJoin: async (sessionToken, id) => {
+      const answered = waitingJoinToAnswer("declineWaitingJoin", sessionToken, id);
+      if (!answered.ok) return answered;
+      householdInvitesByInviter.delete(answered.value.invite.inviter);
+      return ok(undefined);
+    },
+
+    redeemJoinCode: async (sessionToken, typedJoinCode) => {
+      const signedIn = signedInAs("redeemJoinCode", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const joiner = signedIn.value;
+      const allowed = limitRedeems(joiner);
+      if (!allowed.ok) return allowed;
+      const sent = JoinCodeToRedeem.safeParse({ joinCode: typedJoinCode });
+      if (!sent.success) return err("unreachable");
+      const read = readJoinCode(sent.data.joinCode);
+      if (!read.ok) return read;
+      const invite = [...householdInvitesByInviter.values()].find(({ joinCode }) => joinCode === read.value);
+      const own = households.get(joiner);
+      if (own) {
+        const invited = invite && households.get(invite.inviter);
+        return err(own.id === invited?.id ? "already-in-this-household" : "household-already-set-up");
+      }
+      const awaited = liveInviteAwaitedBy(joiner);
+      if (awaited && awaited !== invite) return err("already-waiting-to-join");
+      const takenByAnother = invite?.waitingJoin && invite.waitingJoin.joiner !== joiner;
+      if (!invite || !isLive(invite) || takenByAnother) return err("join-code-not-valid");
+      if (invite.waitingJoin) return ok({ status: "waiting" });
+      endWaitOf(joiner);
+      holdInvite({ ...invite, waitingJoin: { id: WaitingJoinId.parse(nextUuid()), joiner, redeemedAt: now() } });
+      return ok({ status: "waiting" });
+    },
+
+    getJoinProgress: async (sessionToken) => {
+      const signedIn = signedInAs("getJoinProgress", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const household = households.get(signedIn.value);
+      if (household) return ok({ status: "has-household", household });
+      return ok({ status: liveInviteAwaitedBy(signedIn.value) ? "waiting" : "not-waiting" });
+    },
+
+    withdrawWaitingJoin: async (sessionToken) => {
+      const signedIn = signedInAs("withdrawWaitingJoin", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const allowed = limitWithdrawals(signedIn.value);
+      if (!allowed.ok) return allowed;
+      return endWaitOf(signedIn.value) ? ok(undefined) : err("no-waiting-join");
     },
 
     listTopics: async (sessionToken) => {

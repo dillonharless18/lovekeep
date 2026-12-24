@@ -1,12 +1,12 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId, type Result } from "@kin/shared";
+import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type Result } from "@kin/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, samId } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
-import { formatJoinCode, joinCodeFrom, type WaitingJoin } from "./household-invites-core";
+import type { WaitingJoin } from "./household-invites-core";
 import { describeHouseholdInvitesRepository } from "./household-invites-repository.shared-suite";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { waitingJoinsExportSection, waitingJoinsOwnerSubject } from "./waiting-joins-data-subject";
