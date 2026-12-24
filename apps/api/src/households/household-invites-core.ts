@@ -102,6 +102,10 @@ export const waitingJoinFor = (input: {
   return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });
 };
 
+export const afterRedeemedOrRaced = (
+  recorded: Result<void, RedeemConflict>,
+): Result<void, "join-code-not-valid"> => (recorded.ok ? recorded : err("join-code-not-valid"));
+
 export const toHouseholdInviteView = (
   invite: StoredHouseholdInvite | undefined,
   now: Date,

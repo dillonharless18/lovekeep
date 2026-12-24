@@ -13,6 +13,7 @@ import type { Identity } from "../sessions/core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  afterRedeemedOrRaced,
   afterWithdrawn,
   confirmableInvite,
   createHouseholdInvite,
@@ -77,7 +78,9 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
       id: deps.idGenerator.newWaitingJoinId(),
       now: deps.clock.now(),
     });
-    return waiting.ok ? deps.householdInvitesRepository.redeem(read.value, waiting.value) : waiting;
+    if (!waiting.ok) return waiting;
+
+    return afterRedeemedOrRaced(await deps.householdInvitesRepository.redeem(read.value, waiting.value));
   },
 
   confirmWaitingJoinFor: async (
