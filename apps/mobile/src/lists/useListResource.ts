@@ -2,6 +2,7 @@ import type { Result } from "@kin/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../session/SessionProvider";
 import {
+  afterRefreshFailed,
   failureAfterClosing,
   failureAfterTopCleared,
   itemAskedAbout,
@@ -28,6 +29,7 @@ export type ListResource<T extends Listed, Problem extends string, CallError ext
   readonly question: ListQuestionState<T["id"], Problem>;
   readonly busy: boolean;
   readonly load: () => Promise<void>;
+  readonly refresh: () => Promise<void>;
   readonly showProblem: (problem: Problem, about?: FailureAbout<T["id"]>) => void;
   readonly clearProblem: () => void;
   readonly run: <V>(
@@ -60,15 +62,19 @@ export const useListResource = <
 
   // Refs, since callers may pass new functions each render and the load runs once per session.
   const optionsRef = useRef(options);
+  const itemsRef = useRef(items);
   const carryOutRef = useRef<(decision: ListDecision<Problem>, about?: FailureAbout<T["id"]>) => Promise<void>>(async () => {});
 
-  const settleListed = useCallback(async (listed: Result<ListAnswer, LoadError>) => {
-    const { itemsIn, afterLoadFailed } = optionsRef.current;
-    if (listed.ok) setItems(itemsIn(listed.value));
-    else await carryOutRef.current(afterLoadFailed(listed.error));
+  const showListed = useCallback((listed: ListAnswer) => {
+    setItems(optionsRef.current.itemsIn(listed));
+    setLoadFailed(false);
   }, []);
 
-  const relist = useCallback(async () => settleListed(await list()), [list, settleListed]);
+  const relist = useCallback(async () => {
+    const listed = await list();
+    if (listed.ok) showListed(listed.value);
+    else await carryOutRef.current(optionsRef.current.afterLoadFailed(listed.error));
+  }, [list, showListed]);
 
   const carryOut = async (decision: ListDecision<Problem>, about?: FailureAbout<T["id"]>) => {
     switch (decision.kind) {
@@ -92,6 +98,7 @@ export const useListResource = <
 
   useEffect(() => {
     optionsRef.current = options;
+    itemsRef.current = items;
     carryOutRef.current = carryOut;
   });
 
@@ -103,6 +110,17 @@ export const useListResource = <
     setLoadFailed(false);
     await inTurn(relist);
   }, [inTurn, relist]);
+
+  const refresh = useCallback(
+    () =>
+      inTurn(async () => {
+        const listed = await list();
+        if (listed.ok) return showListed(listed.value);
+        const next = afterRefreshFailed(optionsRef.current.afterLoadFailed(listed.error), itemsRef.current);
+        if (next.kind !== "keep-items") await carryOutRef.current(next);
+      }),
+    [inTurn, list, showListed],
+  );
 
   const run = useCallback(
     async <V>(
@@ -149,6 +167,7 @@ export const useListResource = <
     question: { about, problem: besideTheQuestion, ask: closeAndAsk, keep: () => closeAndAsk(undefined) },
     busy: runsInFlight > 0,
     load,
+    refresh,
     showProblem,
     clearProblem,
     run,

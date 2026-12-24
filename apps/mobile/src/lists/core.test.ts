@@ -1,4 +1,5 @@
 import {
+  afterRefreshFailed,
   failureAfterClosing,
   failureAfterTopCleared,
   goneCountsAsRemoved,
@@ -34,6 +35,21 @@ describe("a list after a change", () => {
   it("leaves the list as it was for an item it doesn't hold", () => {
     expect(withReplaced(list, { id: "9", text: "Gone" })).toEqual(list);
     expect(withRemoved(list, "9")).toEqual(list);
+  });
+});
+
+describe("afterRefreshFailed", () => {
+  it("keeps the items already on screen when Kin can't be reached", () => {
+    expect(afterRefreshFailed({ kind: "load-failed" }, list)).toEqual({ kind: "keep-items" });
+    expect(afterRefreshFailed({ kind: "load-failed" }, [])).toEqual({ kind: "keep-items" });
+  });
+
+  it("says the load failed when no items have loaded yet", () => {
+    expect(afterRefreshFailed({ kind: "load-failed" }, undefined)).toEqual({ kind: "load-failed" });
+  });
+
+  it("still checks the session when Kin says it may have ended", () => {
+    expect(afterRefreshFailed({ kind: "check-session" }, list)).toEqual({ kind: "check-session" });
   });
 });
 

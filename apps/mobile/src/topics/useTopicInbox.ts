@@ -5,6 +5,7 @@ import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
 import { withAdded, withRemoved, withReplaced } from "../lists/core";
 import { useListResource, type ListQuestionState } from "../lists/useListResource";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import {
   afterTopicCallFailed,
@@ -52,7 +53,8 @@ export const useTopicInbox = (): TopicInboxState => {
     afterLoadFailed: afterTopicsLoadFailed,
     afterCallFailed: afterTopicCallFailed,
   });
-  const { run, showProblem } = inbox;
+  const { refresh, run, showProblem } = inbox;
+  useRefreshOnReturn(refresh, "already-loaded");
   const topics = inbox.items;
 
   const [addedId, setAddedId] = useState<TopicId>();
