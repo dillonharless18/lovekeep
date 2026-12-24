@@ -1,8 +1,9 @@
 import { err, ok } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import type { KinApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
-import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, type Couple } from "../test-support/couple";
+import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, signedIn, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -221,6 +222,152 @@ describe("after signing out", () => {
     await press("Sign in with Apple");
 
     expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  });
+});
+
+describe("an answer to someone who has signed out", () => {
+  const alexsPhoneWithKimNext = async (apiFor = ({ api }: Couple): KinApi => api) => {
+    const couple = await alexWithSamNotYetJoined();
+    const kim = await signedIn(couple.api, "Kim");
+    await couple.api.setUpHousehold(kim, {
+      yourName: "Kim",
+      otherMembers: [{ name: "Lee" }],
+      language: "en",
+      timeZone: "America/New_York",
+    });
+    const apple = makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Kim" })] });
+    const phone = await alexsPhone(couple, { api: apiFor(couple), signInWith: { apple } });
+    return { ...couple, ...phone };
+  };
+
+  const signOutFromHome = async () => {
+    await press("Your data");
+    await press("Sign out");
+    await screen.findByRole("button", { name: "Get started" });
+  };
+
+  const kimSignsIn = async () => {
+    await press("Get started");
+    await press("Sign in with Apple");
+  };
+
+  describe.each([
+    ["accepted", undefined],
+    ["refused", err("email-owned-by-member" as const)],
+  ])("to a save that was %s", (_, refusal) => {
+    const signedOutWithASaveUnanswered = async () => {
+      const { api } = await alexsPhoneWithKimNext((couple) => ({
+        ...couple.api,
+        updateHousehold: async (...save) => {
+          const saved = await couple.api.updateHousehold(...save);
+          return refusal ?? saved;
+        },
+      }));
+      const saveAnswers = api.holdReplies("updateHousehold");
+      await press("Edit names");
+      await press("Save");
+      await press("Back");
+      await signOutFromHome();
+      return { api, saveAnswers };
+    };
+
+    it("doesn't open Kin again", async () => {
+      const { saveAnswers } = await signedOutWithASaveUnanswered();
+
+      await act(async () => saveAnswers());
+
+      expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
+    });
+
+    it("leaves the next person their own Household, still loading when it arrives", async () => {
+      const { api, saveAnswers } = await signedOutWithASaveUnanswered();
+      const kimsHouseholdArrives = api.holdReplies("getHousehold");
+      await kimSignsIn();
+
+      await act(async () => saveAnswers());
+      await act(async () => kimsHouseholdArrives());
+
+      expect(await screen.findByText("Welcome, Kim & Lee")).toBeOnTheScreen();
+    });
+  });
+
+  const topicAdded = async () => {
+    const { api, alex } = await alexsPhoneWithKimNext();
+    const answers = api.holdReplies("addTopic");
+    await fireEvent.changeText(screen.getByLabelText("New topic"), "Daycare costs");
+    await press("Add");
+    await signOutFromHome();
+    api.endSession(alex);
+    return answers;
+  };
+
+  const meetingStarted = async () => {
+    const { api, alex } = await alexsPhoneWithKimNext();
+    const answers = api.holdReplies("startMeeting");
+    await press("Start a meeting now");
+    await signOutFromHome();
+    api.endSession(alex);
+    return answers;
+  };
+
+  const dataExported = async () => {
+    const { api, alex } = await alexsPhoneWithKimNext();
+    const answers = api.holdReplies("exportHousehold");
+    await press("Your data");
+    await press("Export our data");
+    await press("Back");
+    await signOutFromHome();
+    api.endSession(alex);
+    return answers;
+  };
+
+  const signedOutTwice = async () => {
+    const { api, alex } = await alexsPhoneWithKimNext();
+    const firstAnswers = api.holdReplies("unregisterDeviceToken");
+    await press("Your data");
+    await press("Sign out");
+    await press("Back");
+    const secondAnswers = api.holdReplies("unregisterDeviceToken");
+    secondAnswers();
+    await signOutFromHome();
+    api.endSession(alex);
+    return firstAnswers;
+  };
+
+  const everythingDeleted = async () => {
+    let answers = () => {};
+    const { api, clock, backToKin } = await alexsPhoneWithKimNext((couple) => ({
+      ...couple.api,
+      deleteHousehold: async (token) => {
+        const deleted = await couple.api.deleteHousehold(token);
+        await new Promise<void>((released) => (answers = released));
+        return deleted;
+      },
+    }));
+    const reloadAnswers = api.holdReplies("getHousehold");
+    await backToKin();
+    await press("Your data");
+    await press("Delete account");
+    clock.advance(1000);
+    await press("Delete everything");
+    await act(async () => reloadAnswers());
+    return () => answers();
+  };
+
+  it.each([
+    ["adding a Topic", topicAdded],
+    ["starting a Meeting", meetingStarted],
+    ["an export", dataExported],
+    ["a first Sign out", signedOutTwice],
+    ["Delete everything", everythingDeleted],
+  ])("leaves the next person on their own Home when it was to %s", async (_, askedThenSignedOut) => {
+    const answers = await askedThenSignedOut();
+    await kimSignsIn();
+    await screen.findByText("Welcome, Kim & Lee");
+
+    await act(async () => answers());
+
+    expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
   });
 });
 

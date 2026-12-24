@@ -36,6 +36,7 @@ import {
   afterSignInFailed,
   errorOnceSettled,
   isOvertaken,
+  isSessionHeld,
   nameToSuggest,
   sessionTokenOf,
   suggestedNameOf,
@@ -170,18 +171,27 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return heldToken;
   }, [heldToken]);
 
+  const applyIfHeld = useCallback(
+    async <Problem extends string>(
+      token: string,
+      decision: SessionDecision<Problem>,
+    ): Promise<Result<void, Problem | "unreachable">> =>
+      isSessionHeld(stateNow.current, token) ? apply(decision) : ok(undefined),
+    [apply],
+  );
+
   const saveHousehold = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {
       const token = sessionToken();
-      return apply(afterHouseholdSaved(token, await save(token)));
+      return applyIfHeld(token, afterHouseholdSaved(token, await save(token)));
     },
-    [apply, sessionToken],
+    [applyIfHeld, sessionToken],
   );
 
-  const recheck = useCallback(
-    async () => apply<"unreachable">({ kind: "check", sessionToken: sessionToken() }),
-    [apply, sessionToken],
-  );
+  const recheck = useCallback(async (): Promise<Result<void, "unreachable">> => {
+    const token = sessionToken();
+    return applyIfHeld(token, { kind: "check", sessionToken: token });
+  }, [applyIfHeld, sessionToken]);
 
   const signInAgain = useCallback(async () => {
     await apply({ kind: "sign-out" });
@@ -191,21 +201,21 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const token = sessionToken();
     await deviceRegistration.current;
     const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
-    if (plan.kind === "sign-out") return apply<StayProblem>(plan);
-    return apply(afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
-  }, [api, apply, pushRegistration, sessionToken]);
+    if (plan.kind === "sign-out") return applyIfHeld<StayProblem>(token, plan);
+    return applyIfHeld(token, afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
+  }, [api, applyIfHeld, pushRegistration, sessionToken]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
-    return apply(afterHouseholdDeleted(await api.deleteHousehold(token)));
-  }, [api, apply, sessionToken]);
+    return applyIfHeld(token, afterHouseholdDeleted(await api.deleteHousehold(token)));
+  }, [api, applyIfHeld, sessionToken]);
 
   const exportHousehold = useCallback(async () => {
     const token = sessionToken();
     const exported = await api.exportHousehold(token);
-    if (!exported.ok) return apply(afterExportFailed(token, exported.error));
+    if (!exported.ok) return applyIfHeld(token, afterExportFailed(token, exported.error));
     return exportSharer.share(exportFileFor(exported.value));
-  }, [api, apply, exportSharer, sessionToken]);
+  }, [api, applyIfHeld, exportSharer, sessionToken]);
 
   const call = useCallback(
     async <T, E extends string>(
@@ -214,10 +224,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       const token = sessionToken();
       const result = await request(api, token);
       if (result.ok) return result;
-      const settled = await apply(afterSignedInCallFailed(token, result.error));
+      const settled = await applyIfHeld(token, afterSignedInCallFailed(token, result.error));
       return settled.ok ? err(errorOnceSettled(stateNow.current, token, result.error)) : settled;
     },
-    [api, apply, sessionToken],
+    [api, applyIfHeld, sessionToken],
   );
 
   const session = useMemo<Session>(

@@ -78,6 +78,9 @@ export const afterHouseholdLoaded = (
   }
 };
 
+export const isSessionHeld = (held: SessionState, sessionToken: string): boolean =>
+  sessionTokenOf(held) === sessionToken;
+
 export const isOvertaken = (turns: { readonly askedAt: number; readonly shownAt: number }): boolean =>
   turns.askedAt < turns.shownAt;
 

@@ -11,6 +11,7 @@ import {
   afterSignInFailed,
   errorOnceSettled,
   isOvertaken,
+  isSessionHeld,
   nameToSuggest,
   signInMessage,
   suggestedNameOf,
@@ -79,6 +80,18 @@ describe("afterHouseholdLoaded", () => {
       kind: "stay",
       problem: "unreachable",
     });
+  });
+});
+
+describe("isSessionHeld", () => {
+  it("is true while the app holds the session, with or without a Household", () => {
+    expect(isSessionHeld({ status: "ready", sessionToken: "session-1", household: alexAndSam }, "session-1")).toBe(true);
+    expect(isSessionHeld({ status: "needs-setup", sessionToken: "session-1" }, "session-1")).toBe(true);
+  });
+
+  it("is false once the session ended or someone else signed in", () => {
+    expect(isSessionHeld({ status: "signed-out" }, "session-1")).toBe(false);
+    expect(isSessionHeld({ status: "ready", sessionToken: "session-2", household: alexAndSam }, "session-1")).toBe(false);
   });
 });
 
