@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId, someWaitingJoinId } from "./kin-api.shared-suite";
+import { aCodeNobodyMade, describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId, someWaitingJoinId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -101,7 +101,7 @@ const callsThatReadA404 = [
   ["cancelHouseholdInvite", (api: KinApi) => api.cancelHouseholdInvite("any")],
   ["confirmWaitingJoin", (api: KinApi) => api.confirmWaitingJoin("any", someWaitingJoinId)],
   ["declineWaitingJoin", (api: KinApi) => api.declineWaitingJoin("any", someWaitingJoinId)],
-  ["redeemJoinCode", (api: KinApi) => api.redeemJoinCode("any", "ZZZZZ-ZZZZZ")],
+  ["redeemJoinCode", (api: KinApi) => api.redeemJoinCode("any", aCodeNobodyMade)],
   ["getJoinProgress", (api: KinApi) => api.getJoinProgress("any")],
   ["withdrawWaitingJoin", (api: KinApi) => api.withdrawWaitingJoin("any")],
   ["listTopics", (api: KinApi) => api.listTopics("any")],
@@ -251,7 +251,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     [json(401, '{"error":"not-signed-in"}'), "signed-out"],
     [json(429, '{"error":"rate-limited"}'), "rate-limited"],
   ])("reads redeeming a join code's %j as %s", async (answer, error) => {
-    expect(await stranger.apiAnswering(answer).redeemJoinCode("any", "ZZZZZ-ZZZZZ")).toEqual({ ok: false, error });
+    expect(await stranger.apiAnswering(answer).redeemJoinCode("any", aCodeNobodyMade)).toEqual({ ok: false, error });
   });
 
   it.each([

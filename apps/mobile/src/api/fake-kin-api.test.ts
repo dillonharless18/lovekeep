@@ -64,24 +64,3 @@ it("refuses another ActionItem once it stores as many as the API does, even with
     error: "too-many-action-items-added-by-hand",
   });
 });
-
-it("keeps a person waiting for one Household at a time", async () => {
-  const api = makeFakeKinApi();
-  const signIn = async (identityToken: string) => {
-    api.registerIdentityToken(identityToken, "apple");
-    const signedIn = await api.signIn({ provider: "apple", identityToken });
-    if (!signedIn.ok) throw new Error(signedIn.error);
-    return signedIn.value.sessionToken;
-  };
-  const codeFrom = async (yourName: string) => {
-    const sessionToken = await signIn(`${yourName}-token`);
-    await api.setUpHousehold(sessionToken, { yourName, otherMembers: [{ name: "Sam" }], language: "en", timeZone: "America/New_York" });
-    const invite = await api.createHouseholdInvite(sessionToken);
-    if (!invite.ok) throw new Error(invite.error);
-    return invite.value.joinCode;
-  };
-  const sam = await signIn("sam-token");
-  await api.redeemJoinCode(sam, await codeFrom("Alex"));
-
-  expect(await api.redeemJoinCode(sam, await codeFrom("Jordan"))).toEqual({ ok: false, error: "already-waiting-to-join" });
-});

@@ -13,7 +13,7 @@ import {
   PAST_MEETINGS_PAGE_SIZE,
   REDEEMS_PER_HOUR,
   WaitingJoinId,
-  WITHDRAWALS_PER_HOUR,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   MeetingId,
   MemberId,
   todayFor,
@@ -52,6 +52,7 @@ export const someImportantDateId = ImportantDateId.parse("1f2e3d4c-5b6a-4978-869
 export const someActionItemId = ActionItemId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someMemberId = MemberId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const someWaitingJoinId = WaitingJoinId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
+export const aCodeNobodyMade = "ZZZZZ-ZZZZZ";
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
@@ -369,6 +370,12 @@ export const describeKinApi = (
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
       });
 
+      it("tells a waiting person nothing about any other code", async () => {
+        const { sam } = await samIsWaiting();
+
+        expect(await subject.api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("already-waiting-to-join"));
+      });
+
       it("can't be confirmed for someone who deleted their account while waiting", async () => {
         const { alex, sam, waitingJoinId } = await samIsWaiting();
 
@@ -418,8 +425,8 @@ export const describeKinApi = (
         const sessionToken = await signIn();
         for (const [max, call, usual] of [
           [HOUSEHOLD_INVITES_PER_HOUR, () => subject.api.createHouseholdInvite(sessionToken), "household-not-set-up"],
-          [REDEEMS_PER_HOUR, () => subject.api.redeemJoinCode(sessionToken, "ZZZZZ-ZZZZZ"), "join-code-not-valid"],
-          [WITHDRAWALS_PER_HOUR, () => subject.api.withdrawWaitingJoin(sessionToken), "no-waiting-join"],
+          [REDEEMS_PER_HOUR, () => subject.api.redeemJoinCode(sessionToken, aCodeNobodyMade), "join-code-not-valid"],
+          [WAITING_JOIN_WITHDRAWALS_PER_HOUR, () => subject.api.withdrawWaitingJoin(sessionToken), "no-waiting-join"],
         ] as const) {
           for (let i = 0; i < max; i++) expect(await call()).toEqual(refused(usual));
           expect(await call()).toEqual(refused("rate-limited"));
@@ -434,7 +441,7 @@ export const describeKinApi = (
         expect(await subject.api.cancelHouseholdInvite("made-up")).toEqual(signedOut);
         expect(await subject.api.confirmWaitingJoin("made-up", someWaitingJoinId)).toEqual(signedOut);
         expect(await subject.api.declineWaitingJoin("made-up", someWaitingJoinId)).toEqual(signedOut);
-        expect(await subject.api.redeemJoinCode("made-up", "ZZZZZ-ZZZZZ")).toEqual(signedOut);
+        expect(await subject.api.redeemJoinCode("made-up", aCodeNobodyMade)).toEqual(signedOut);
         expect(await subject.api.getJoinProgress("made-up")).toEqual(signedOut);
         expect(await subject.api.withdrawWaitingJoin("made-up")).toEqual(signedOut);
       });

@@ -36,7 +36,7 @@ import {
   TopicId,
   upcomingImportantDates,
   WaitingJoinId,
-  WITHDRAWALS_PER_HOUR,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemView,
   type ListedActionItemView,
   type AgendaMeeting,
@@ -188,7 +188,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   let joinCodesMade = 0;
   const limitInvites = makeAttemptLimit(HOUSEHOLD_INVITES_PER_HOUR);
   const limitRedeems = makeAttemptLimit(REDEEMS_PER_HOUR);
-  const limitWithdrawals = makeAttemptLimit(WITHDRAWALS_PER_HOUR);
+  const limitWithdrawals = makeAttemptLimit(WAITING_JOIN_WITHDRAWALS_PER_HOUR);
   const holdInvite = (invite: HeldHouseholdInvite) => invitesByInviter.set(invite.inviter, invite);
   const liveInvites = () => [...invitesByInviter.values()].filter(({ expiresAt }) => now() < expiresAt);
   const inviteAwaitedBy = (joiner: IdentityToken) =>
@@ -525,9 +525,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         const invited = invite && households.get(invite.inviter);
         return err(own.id === invited?.id ? "already-in-this-household" : "household-already-set-up");
       }
+      const awaited = inviteAwaitedBy(joiner);
+      if (awaited && awaited !== invite) return err("already-waiting-to-join");
       if (!invite || (invite.waitingJoin && invite.waitingJoin.joiner !== joiner)) return err("join-code-not-valid");
       if (invite.waitingJoin) return ok({ status: "waiting" });
-      if (inviteAwaitedBy(joiner)) return err("already-waiting-to-join");
       holdInvite({ ...invite, waitingJoin: { id: WaitingJoinId.parse(nextUuid()), joiner, redeemedAt: now() } });
       return ok({ status: "waiting" });
     },
