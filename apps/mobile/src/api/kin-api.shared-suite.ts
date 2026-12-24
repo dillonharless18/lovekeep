@@ -54,6 +54,7 @@ export const someMemberId = MemberId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9
 export const someWaitingJoinId = WaitingJoinId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 export const aCodeNobodyMade = "ZZZZZ-ZZZZZ";
 const notAJoinCode = "sam@example.com";
+const LONGEST_TEXT_THE_API_READS = 64;
 export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9");
 
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
@@ -324,10 +325,11 @@ export const describeKinApi = (
         expect(newer.ok && (await subject.api.redeemJoinCode(sam, newer.value.joinCode))).toEqual(waiting);
       });
 
-      it("lets the partner into the same Household once the inviter confirms", async () => {
+      it("keeps one wait however often the partner redeems, and ends by letting them in once the inviter confirms", async () => {
         const { alex, sam, joinCode } = await alexInvitesSam();
         expect(await subject.api.getJoinProgress(sam)).toEqual(notWaiting);
-        expect(await subject.api.redeemJoinCode(sam, ` ${joinCode.toLowerCase()} `)).toEqual(waiting);
+        const typedLoosely = ` ${joinCode.toLowerCase()}`.padEnd(LONGEST_TEXT_THE_API_READS);
+        expect(await subject.api.redeemJoinCode(sam, typedLoosely)).toEqual(waiting);
         const firstShown = await subject.api.getHouseholdInvite(alex);
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
         expect(await subject.api.getJoinProgress(sam)).toEqual(waiting);
@@ -410,9 +412,10 @@ export const describeKinApi = (
         expect(await subject.api.redeemJoinCode(samAgain, joinCode)).toEqual(refused("join-code-not-valid"));
       });
 
-      it("lets nobody in when the joiner set up their own Household meanwhile, and keeps its code", async () => {
+      it("lets nobody in when the joiner set up their own Household meanwhile, which is what any code then tells them, and keeps its code", async () => {
         const { alex, sam, expiresAt, waitingJoinId } = await samIsWaiting();
         const own = await subject.api.setUpHousehold(sam, { ...alexAndSam, yourName: "Sam", otherMembers: [{ name: "Alex" }] });
+        expect(await subject.api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("household-already-set-up"));
 
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
 
@@ -459,10 +462,15 @@ export const describeKinApi = (
           expect(await call()).toEqual(refused("rate-limited"));
         }
 
+        const onAnotherPhone = await signIn();
+        expect(await subject.api.createHouseholdInvite(onAnotherPhone)).toEqual(refused("rate-limited"));
+        expect(await subject.api.redeemJoinCode(onAnotherPhone, aCodeNobodyMade)).toEqual(refused("rate-limited"));
+        expect(await subject.api.withdrawWaitingJoin(onAnotherPhone)).toEqual(refused("rate-limited"));
+
         const someoneElse = await signIn("google");
         expect(await subject.api.createHouseholdInvite(someoneElse)).toEqual(refused("household-not-set-up"));
         expect(await subject.api.withdrawWaitingJoin(someoneElse)).toEqual(refused("no-waiting-join"));
-        expect(await subject.api.redeemJoinCode(someoneElse, "Z".repeat(65))).toEqual(refused("unreachable"));
+        expect(await subject.api.redeemJoinCode(someoneElse, "Z".repeat(LONGEST_TEXT_THE_API_READS + 1))).toEqual(refused("unreachable"));
         for (let i = 1; i < REDEEMS_PER_HOUR; i++) {
           expect(await subject.api.redeemJoinCode(someoneElse, notAJoinCode)).toEqual(refused("join-code-not-valid"));
         }

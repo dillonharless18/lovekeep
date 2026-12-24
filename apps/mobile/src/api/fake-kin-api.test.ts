@@ -1,6 +1,12 @@
-import { ActionItemId, DecisionId, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
+import {
+  ActionItemId,
+  DecisionId,
+  HOUSEHOLD_INVITES_PER_HOUR,
+  MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
+  REDEEMS_PER_HOUR,
+} from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
-import { alexAndSam, describeKinApi } from "./kin-api.shared-suite";
+import { aCodeNobodyMade, alexAndSam, describeKinApi } from "./kin-api.shared-suite";
 
 describeKinApi("in-memory fake", async () => {
   const now = () => new Date("2026-11-01T09:30:00.000Z");
@@ -70,6 +76,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 describe("a Household invite, as the API answers it", () => {
   const refused = (error: string) => ({ ok: false, error });
   const waiting = { ok: true, value: { status: "waiting" } };
+  const notWaiting = { ok: true, value: { status: "not-waiting" } };
 
   const samIsWaiting = async () => {
     let now = new Date("2026-11-01T09:30:00.000Z");
@@ -92,11 +99,11 @@ describe("a Household invite, as the API answers it", () => {
     await api.redeemJoinCode(sam, joinCode);
     const shown = await api.getHouseholdInvite(alex);
     if (!shown.ok || !shown.value.waitingJoin) throw new Error("Sam isn't waiting");
-    const passes = (ms: number) => {
+    const timePasses = (ms: number) => {
       now = new Date(now.getTime() + ms);
     };
-    const inviteExpires = () => passes(SEVEN_DAYS_MS);
-    return { api, alex, jordan, sam, signIn, invites, joinCode, waitingJoinId: shown.value.waitingJoin.id, passes, inviteExpires };
+    const inviteExpires = () => timePasses(SEVEN_DAYS_MS);
+    return { api, alex, jordan, sam, signIn, invites, joinCode, waitingJoinId: shown.value.waitingJoin.id, timePasses, inviteExpires };
   };
 
   it("refuses a code someone else is waiting on like one that doesn't work", async () => {
@@ -105,29 +112,60 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.redeemJoinCode(await signIn("Robin"), joinCode)).toEqual(refused("join-code-not-valid"));
   });
 
-  it("tells a waiting person nothing about another Household's live code, taken or not", async () => {
-    const { api, jordan, sam, signIn, invites } = await samIsWaiting();
+  it("tells a waiting person nothing about another Household's code, whether live, taken or expired", async () => {
+    const { api, alex, jordan, sam, signIn, invites, timePasses } = await samIsWaiting();
     const jordansCode = await invites(jordan);
 
     expect(await api.redeemJoinCode(sam, jordansCode)).toEqual(refused("already-waiting-to-join"));
     expect(await api.redeemJoinCode(await signIn("Riley"), jordansCode)).toEqual(waiting);
     expect(await api.redeemJoinCode(sam, jordansCode)).toEqual(refused("already-waiting-to-join"));
+
+    timePasses(SEVEN_DAYS_MS - 1);
+    expect(await api.redeemJoinCode(sam, await invites(alex))).toEqual(waiting);
+    timePasses(1);
+    expect(await api.redeemJoinCode(sam, jordansCode)).toEqual(refused("already-waiting-to-join"));
   });
 
   it("works until 7 days after it's made, then is gone from the inviter's phone and lets nobody wait", async () => {
-    const { api, jordan, signIn, invites, passes } = await samIsWaiting();
+    const { api, jordan, signIn, invites, timePasses } = await samIsWaiting();
     const joinCode = await invites(jordan);
     const riley = await signIn("Riley");
     const expiresAt = "2026-11-08T09:30:00.000Z";
 
-    passes(SEVEN_DAYS_MS - 1);
+    timePasses(SEVEN_DAYS_MS - 1);
     expect(await api.getHouseholdInvite(jordan)).toEqual({ ok: true, value: { expiresAt } });
     expect(await api.redeemJoinCode(riley, joinCode)).toEqual(waiting);
 
-    passes(1);
+    timePasses(1);
     expect(await api.getHouseholdInvite(jordan)).toEqual(refused("no-household-invite"));
-    expect(await api.getJoinProgress(riley)).toEqual({ ok: true, value: { status: "not-waiting" } });
+    expect(await api.getJoinProgress(riley)).toEqual(notWaiting);
     expect(await api.redeemJoinCode(riley, joinCode)).toEqual(refused("join-code-not-valid"));
+  });
+
+  it("lets nobody start waiting once expired, even on a code nobody used", async () => {
+    const { api, jordan, signIn, invites, inviteExpires } = await samIsWaiting();
+    const joinCode = await invites(jordan);
+    inviteExpires();
+
+    expect(await api.redeemJoinCode(await signIn("Riley"), joinCode)).toEqual(refused("join-code-not-valid"));
+  });
+
+  it("counts each Member's invites and redeems apart once they share a Household", async () => {
+    const { api, alex, sam, waitingJoinId } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+
+    const alreadyMadeByAlex = 1;
+    for (let made = alreadyMadeByAlex; made < HOUSEHOLD_INVITES_PER_HOUR; made += 1) {
+      expect(await api.createHouseholdInvite(alex)).toEqual(refused("every-member-linked"));
+    }
+    expect(await api.createHouseholdInvite(alex)).toEqual(refused("rate-limited"));
+    expect(await api.createHouseholdInvite(sam)).toEqual(refused("every-member-linked"));
+
+    for (let redeemed = 0; redeemed < REDEEMS_PER_HOUR; redeemed += 1) {
+      expect(await api.redeemJoinCode(alex, aCodeNobodyMade)).toEqual(refused("household-already-set-up"));
+    }
+    expect(await api.redeemJoinCode(alex, aCodeNobodyMade)).toEqual(refused("rate-limited"));
+    expect(await api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("household-already-set-up"));
   });
 
   it("can still be cancelled once expired", async () => {
@@ -145,7 +183,7 @@ describe("a Household invite, as the API answers it", () => {
 
     api.setUnreachable(new Set(["redeemJoinCode"]));
     expect(await api.redeemJoinCode(riley, joinCode)).toEqual(refused("unreachable"));
-    expect(await api.getJoinProgress(riley)).toEqual({ ok: true, value: { status: "not-waiting" } });
+    expect(await api.getJoinProgress(riley)).toEqual(notWaiting);
 
     api.setUnreachable(false);
     expect(await api.redeemJoinCode(riley, joinCode)).toEqual(waiting);
