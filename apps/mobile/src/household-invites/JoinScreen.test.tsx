@@ -1,0 +1,191 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import type { FakeDepsOverrides } from "../fake-deps";
+import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
+import { initI18n } from "../i18n";
+import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins } from "../test-support/couple";
+import { press, secondsPass } from "../test-support/on-screen";
+import { renderAppWith } from "../test-support/render-app";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
+
+const WAITING = "Waiting for your partner";
+const CODE_NOT_VALID = /^That code doesn't work\./;
+const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+
+const enterCode = async (typed: string) => {
+  await fireEvent.changeText(await screen.findByLabelText("Your partner's code"), typed);
+  await press("Join");
+};
+
+const samOnTheCodeScreen = async (overrides: FakeDepsOverrides = {}) => {
+  const couple = await alexWithSamNotYetJoined();
+  const joinCode = await alexMakesACode(couple);
+  await renderAppWith(couple.phoneOf(couple.sam, overrides));
+  await press("I have a code");
+  return { ...couple, joinCode };
+};
+
+const samWaiting = async (overrides: FakeDepsOverrides = {}) => {
+  const couple = await samOnTheCodeScreen(overrides);
+  await enterCode(couple.joinCode);
+  await screen.findByText(WAITING);
+  return couple;
+};
+
+it("lets a new person enter a code instead of setting up, and wait until their partner says yes, then lands them on Home", async () => {
+  const couple = await samWaiting();
+  expect(screen.getByText(/Ask your partner to open Kin and say it was you/)).toBeOnTheScreen();
+
+  await alexSaysItWasSam(couple);
+  await secondsPass(5);
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("lands them on Home as soon as they come back to Kin", async () => {
+  const appForeground = makeFakeAppForeground();
+  const couple = await samWaiting({ appForeground });
+
+  await alexSaysItWasSam(couple);
+  await act(async () => appForeground.returnToKin());
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("remembers that someone is waiting after they close Kin", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
+  await renderAppWith(couple.phoneOf(couple.sam));
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
+it("never shows the setup form to someone waiting when Kin can't be reached at first", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
+  couple.api.setUnreachable(new Set(["getJoinProgress"]));
+  await renderAppWith(couple.phoneOf(couple.sam));
+
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Your partner's name")).not.toBeOnTheScreen();
+  couple.api.setUnreachable(false);
+  await press("Try again");
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
+it("lets them stop waiting, and use the same code again", async () => {
+  const { joinCode } = await samWaiting();
+
+  await press("Stop waiting");
+  expect(await screen.findByText(/^You've stopped waiting/)).toBeOnTheScreen();
+  await enterCode(joinCode);
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
+it("lands on Home when the partner says yes just as they stop waiting", async () => {
+  const couple = await samWaiting();
+  await alexSaysItWasSam(couple);
+
+  await press("Stop waiting");
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("asks for a code again once the partner cancels it, without saying why the wait ended", async () => {
+  const { api, alex } = await samWaiting();
+
+  await api.cancelHouseholdInvite(alex);
+  await secondsPass(5);
+
+  expect(await screen.findByText(/^You're not waiting any more/)).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your partner's code")).toBeOnTheScreen();
+});
+
+it("keeps waiting while Kin can't be reached", async () => {
+  const { api } = await samWaiting();
+
+  api.setUnreachable(true);
+  await secondsPass(5);
+  expect(await screen.findByText("Kin can't be reached just now. It keeps trying.")).toBeOnTheScreen();
+  api.setUnreachable(false);
+  await secondsPass(5);
+
+  expect(screen.queryByText("Kin can't be reached just now. It keeps trying.")).not.toBeOnTheScreen();
+  expect(screen.getByText(WAITING)).toBeOnTheScreen();
+});
+
+type Kept = Awaited<ReturnType<typeof samOnTheCodeScreen>>;
+
+it.each([
+  ["mistyped", async () => "7KQ2M-X9D4T"],
+  ["cancelled", async ({ api, alex, joinCode }: Kept) => (await api.cancelHouseholdInvite(alex), joinCode)],
+  ["out of date", async ({ clock, joinCode }: Kept) => (clock.advance(7 * 24 * 60 * 60_000), joinCode)],
+  [
+    "already used",
+    async ({ api, joinCode }: Kept) => {
+      api.registerIdentityToken("Robin", "apple");
+      const robin = await api.signIn({ provider: "apple", identityToken: "Robin" });
+      if (!robin.ok) throw new Error(robin.error);
+      await api.redeemJoinCode(robin.value.sessionToken, joinCode);
+      return joinCode;
+    },
+  ],
+] as const)("says a code that's %s doesn't work, and takes the next one", async (_, theCode) => {
+  const couple = await samOnTheCodeScreen();
+
+  await enterCode(await theCode(couple));
+  expect(await screen.findByText(CODE_NOT_VALID)).toBeOnTheScreen();
+  await enterCode(await alexMakesACode(couple));
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
+it("says a whole pasted message isn't a code, not that Kin can't be reached", async () => {
+  const { joinCode } = await samOnTheCodeScreen();
+
+  await enterCode(`Join me on Kin. Get the app, sign in, tap “I have a code” and enter ${joinCode}. It works for a week.`);
+
+  expect(await screen.findByText("That code isn't right. Enter just the code: 10 letters and numbers.")).toBeOnTheScreen();
+  expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
+});
+
+it("goes back to setting up a new Household", async () => {
+  await samOnTheCodeScreen();
+
+  await press("Set up a new household instead");
+
+  expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
+});
+
+describe("someone who turns out to have a Household already", () => {
+  it("is told to delete it first when it's their own", async () => {
+    const { api, sam, joinCode } = await samOnTheCodeScreen();
+    await api.setUpHousehold(sam, {
+      yourName: "Sam",
+      otherMembers: [{ name: "Alex" }],
+      language: "en",
+      timeZone: "America/New_York",
+    });
+
+    await enterCode(joinCode);
+
+    expect(
+      await screen.findByText("You already have a household in Kin. Delete it first to join your partner's."),
+    ).toBeOnTheScreen();
+    await press("Go to Home");
+    expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+  });
+
+  it("goes straight Home when they're already in their partner's", async () => {
+    const couple = await samOnTheCodeScreen();
+    await samJoins(couple, couple.joinCode);
+
+    await enterCode(couple.joinCode);
+
+    expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+  });
+});

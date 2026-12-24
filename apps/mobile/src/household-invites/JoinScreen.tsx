@@ -1,0 +1,98 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
+import { Card, Notice, Screen } from "../ui/Surfaces";
+import { Heading, Text } from "../ui/Text";
+import { TextField } from "../ui/TextField";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
+import { joinNoticeIsAProblem, type JoinNotice, type JoinShown } from "./joining";
+import type { Joining } from "./useJoining";
+
+const JoinNoticeShown = ({ notice }: { readonly notice: JoinNotice | undefined }) => {
+  const { t } = useTranslation();
+  return notice ? <Notice tone={joinNoticeIsAProblem(notice) ? "error" : "info"} message={t(notice)} /> : null;
+};
+
+const EnterCode = (props: { readonly notice: JoinNotice | undefined; readonly joining: Joining }) => {
+  const { t } = useTranslation();
+  const [typed, setTyped] = useState("");
+  const { notice, joining } = props;
+  return (
+    <Screen>
+      <Heading>{t("join.title")}</Heading>
+      <Text>{t("join.intro")}</Text>
+      <Card>
+        <TextField
+          label={t("join.code")}
+          value={typed}
+          onChangeText={setTyped}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+        />
+        <Text variant="small" tone="muted">
+          {t("join.codeHint")}
+        </Text>
+      </Card>
+      <JoinNoticeShown notice={notice} />
+      <Button label={t("join.send")} disabled={joining.busy} onPress={() => joining.send(typed)} />
+      <Button
+        variant="secondary"
+        label={t("join.setUpInstead")}
+        disabled={joining.busy}
+        onPress={joining.setUpInstead}
+      />
+    </Screen>
+  );
+};
+
+const Waiting = (props: { readonly notice: JoinNotice | undefined; readonly joining: Joining }) => {
+  const { t } = useTranslation();
+  const { notice, joining } = props;
+  return (
+    <Screen>
+      <Heading>{t("join.waitingTitle")}</Heading>
+      <Card>
+        <Text>{t("join.waitingBody")}</Text>
+        <Text tone="muted">{t("join.waitingLater")}</Text>
+      </Card>
+      <JoinNoticeShown notice={notice} />
+      <Button variant="secondary" label={t("join.withdraw")} disabled={joining.busy} onPress={joining.withdraw} />
+    </Screen>
+  );
+};
+
+const AlreadyHasOne = (props: {
+  readonly message: "join.ownHousehold" | "join.alreadyIn";
+  readonly onGoHome: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <Screen>
+      <Heading>{t("join.title")}</Heading>
+      <Notice message={t(props.message)} />
+      <Button label={t("invite.goHome")} onPress={props.onGoHome} />
+    </Screen>
+  );
+};
+
+export type JoinScreenShown = Exclude<JoinShown, { kind: "checking" | "set-up" }>;
+
+export const JoinScreen = ({ shown, joining }: { readonly shown: JoinScreenShown; readonly joining: Joining }) => {
+  switch (shown.kind) {
+    case "unreachable":
+      return (
+        <Screen>
+          <UnreachableNotice onRetry={joining.tryAgain} />
+        </Screen>
+      );
+    case "enter-code":
+      return <EnterCode notice={shown.notice} joining={joining} />;
+    case "waiting":
+      return <Waiting notice={shown.notice} joining={joining} />;
+    case "own-household":
+      return <AlreadyHasOne message="join.ownHousehold" onGoHome={joining.goHome} />;
+    case "already-in":
+      return <AlreadyHasOne message="join.alreadyIn" onGoHome={joining.goHome} />;
+  }
+};
