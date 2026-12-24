@@ -138,6 +138,35 @@ describe("redeemJoinCodeFor", () => {
     expect(await invites.redeemJoinCodeFor(stranger, joinCode)).toEqual(err("join-code-not-valid"));
   });
 
+  it("answers a live code like a dead one when the person's own wait is recorded while it looks", async () => {
+    const redeemRacingTheirOwn = async (guess: "live" | "dead") => {
+      let recordTheirOwnWait = async () => {};
+      const { invites, createdCode } = makeTestInvites(({ householdInvitesRepository }) => ({
+        findByJoiner: async (joiner) => {
+          const invite = await householdInvitesRepository.findByJoiner(joiner);
+          await recordTheirOwnWait();
+          return invite;
+        },
+      }));
+      const theirOwnCode = await createdCode();
+      const live = await invites.createHouseholdInviteFor(jordanIdentity);
+      if (!live.ok) throw new Error(live.error);
+      recordTheirOwnWait = async () => {
+        recordTheirOwnWait = async () => {};
+        expect(await invites.redeemJoinCodeFor(stranger, theirOwnCode)).toEqual(ok(undefined));
+      };
+
+      const answer = await invites.redeemJoinCodeFor(stranger, guess === "live" ? live.value.joinCode : "ZZZZZ-ZZZZZ");
+
+      expect((await invites.joinProgressFor(stranger)).status).toBe("waiting");
+      expect(await invites.householdInviteFor(jordanIdentity)).toEqual(ok({ expiresAt: live.value.expiresAt }));
+      return answer;
+    };
+
+    expect(await redeemRacingTheirOwn("live")).toEqual(err("join-code-not-valid"));
+    expect(await redeemRacingTheirOwn("dead")).toEqual(err("join-code-not-valid"));
+  });
+
   it("refuses a code once seven days have passed", async () => {
     const { invites, clock, createdCode } = makeTestInvites();
     const joinCode = await createdCode();

@@ -7,7 +7,7 @@ import {
   type HouseholdId,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
-  type HouseholdView,
+  type JoinProgress,
   type MemberId,
   type NewHouseholdInvite,
   type Result,
@@ -32,11 +32,6 @@ export type WaitingJoin = {
 };
 
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
-
-export type JoinProgress =
-  | { readonly status: "has-household"; readonly household: HouseholdView }
-  | { readonly status: "waiting" }
-  | { readonly status: "not-waiting" };
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
 export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
@@ -90,18 +85,26 @@ const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
 export const waitingJoinFor = (input: {
   readonly existing: Household | undefined;
   readonly invite: StoredHouseholdInvite | undefined;
+  readonly alreadyAwaited: StoredHouseholdInvite | undefined;
   readonly joiner: Identity;
   readonly id: WaitingJoinId;
   readonly now: Date;
 }): Result<WaitingJoin, HouseholdInviteErrors["redeem"]> => {
-  const { existing, invite, joiner, id, now } = input;
+  const { existing, invite, alreadyAwaited, joiner, id, now } = input;
   if (existing) {
     return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
   }
+  const waitsElsewhere =
+    alreadyAwaited && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== invite?.householdId;
+  if (waitsElsewhere) return err("already-waiting-to-join");
   if (!invite || !isLive(invite, now)) return err("join-code-not-valid");
   const takenByAnother = invite.waitingJoin && !sameIdentity(invite.waitingJoin.joiner, joiner);
   return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });
 };
+
+export const afterRedeemedOrRaced = (
+  recorded: Result<void, RedeemConflict>,
+): Result<void, "join-code-not-valid"> => (recorded.ok ? recorded : err("join-code-not-valid"));
 
 export const toHouseholdInviteView = (
   invite: StoredHouseholdInvite | undefined,

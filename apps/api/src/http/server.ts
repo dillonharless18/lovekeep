@@ -15,6 +15,8 @@ import {
   ImportantDateList,
   ImportantDateToAdd,
   ImportantDateView,
+  JoinCodeToRedeem,
+  JoinProgress,
   ListedActionItemView,
   LocalDate,
   MeetingScheduleSaved,
@@ -25,6 +27,7 @@ import {
   OccurrenceChange,
   PastMeetings,
   PastMeetingsQuery,
+  REDEEMS_PER_HOUR,
   SignInRequest,
   NewActionItem,
   NewHouseholdInvite,
@@ -39,6 +42,8 @@ import {
   TopicOrder,
   TopicView,
   UploadSlotView,
+  WaitingToJoin,
+  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemErrors,
   type HouseholdErrors,
   type HouseholdInviteErrors,
@@ -48,7 +53,7 @@ import {
   type MeetingScheduleErrors,
   type SummaryLookupError,
 } from "@kin/shared";
-import rateLimit from "@fastify/rate-limit";
+import rateLimit, { type RateLimitOptions } from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { ActionItems } from "../action-items/shell";
@@ -88,6 +93,8 @@ export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
 
+const IDENTITIES_WITH_COUNTED_REDEEMS = 100_000;
+
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
@@ -101,6 +108,13 @@ const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "v
   "no-household-invite": 404,
   "every-member-linked": 409,
   "several-members-unlinked": 409,
+};
+
+const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"], number>> = {
+  "household-already-set-up": 409,
+  "already-in-this-household": 409,
+  "already-waiting-to-join": 409,
+  "join-code-not-valid": 422,
 };
 
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
@@ -296,16 +310,22 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow }: { readonly max: number; readonly timeWindow: "1 minute" | "1 hour" },
+      { max, timeWindow, identitiesRemembered }: {
+        readonly max: number;
+        readonly timeWindow: "1 minute" | "1 hour";
+        readonly identitiesRemembered?: number;
+      },
     ) => {
-      const limit = scope.createRateLimit({
+      const limitOptions: RateLimitOptions = {
+        ...(identitiesRemembered === undefined ? {} : { cache: identitiesRemembered }),
         max,
         timeWindow,
         keyGenerator: (request) => {
           const { provider, subject } = identityOf(request);
           return `${name}:${provider}:${subject}`;
         },
-      });
+      };
+      const limit = scope.createRateLimit(limitOptions);
       scope.addHook("onRequest", async (request, reply) => {
         const answer = await limit(request);
         if (!answer.isAllowed && answer.isExceeded) {
@@ -372,6 +392,40 @@ export const buildServer = (
         const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
         if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
+      });
+
+      signedIn.register(async (redeeming) => {
+        limitPerIdentity(redeeming, "redeem", {
+          max: REDEEMS_PER_HOUR,
+          timeWindow: "1 hour",
+          identitiesRemembered: IDENTITIES_WITH_COUNTED_REDEEMS,
+        });
+
+        redeeming.post("/waiting-join", async (request, reply) => {
+          const body = JoinCodeToRedeem.safeParse(request.body);
+          if (!body.success) return reply.code(400).send({ error: "invalid-request" });
+
+          const result = await householdInvites.redeemJoinCodeFor(identityOf(request), body.data.joinCode);
+          if (!result.ok) return reply.code(redeemJoinCodeStatus[result.error]).send({ error: result.error });
+          return reply.code(201).send(WaitingToJoin.parse({ status: "waiting" }));
+        });
+      });
+
+      signedIn.get("/waiting-join", async (request) =>
+        JoinProgress.parse(await householdInvites.joinProgressFor(identityOf(request))),
+      );
+
+      signedIn.register(async (withdrawing) => {
+        limitPerIdentity(withdrawing, "waiting-join-withdraw", {
+          max: WAITING_JOIN_WITHDRAWALS_PER_HOUR,
+          timeWindow: "1 hour",
+        });
+
+        withdrawing.delete("/waiting-join", async (request, reply) => {
+          const result = await householdInvites.withdrawWaitingJoinFor(identityOf(request));
+          if (!result.ok) return reply.code(404).send({ error: result.error });
+          return reply.code(204).send();
+        });
       });
     }
 

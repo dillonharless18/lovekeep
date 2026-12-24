@@ -2,6 +2,7 @@ import {
   err,
   type HouseholdInviteErrors,
   type HouseholdInviteView,
+  type JoinProgress,
   type NewHouseholdInvite,
   type Result,
   type WaitingJoinId,
@@ -12,6 +13,7 @@ import type { Identity } from "../sessions/core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  afterRedeemedOrRaced,
   afterWithdrawn,
   confirmableInvite,
   createHouseholdInvite,
@@ -19,7 +21,6 @@ import {
   readJoinCode,
   toHouseholdInviteView,
   waitingJoinFor,
-  type JoinProgress,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
 
@@ -72,11 +73,14 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     const waiting = waitingJoinFor({
       existing: await deps.householdsRepository.findByIdentity(identity),
       invite: await deps.householdInvitesRepository.findByJoinCode(read.value),
+      alreadyAwaited: await deps.householdInvitesRepository.findByJoiner(identity),
       joiner: identity,
       id: deps.idGenerator.newWaitingJoinId(),
       now: deps.clock.now(),
     });
-    return waiting.ok ? deps.householdInvitesRepository.redeem(read.value, waiting.value) : waiting;
+    if (!waiting.ok) return waiting;
+
+    return afterRedeemedOrRaced(await deps.householdInvitesRepository.redeem(read.value, waiting.value));
   },
 
   confirmWaitingJoinFor: async (

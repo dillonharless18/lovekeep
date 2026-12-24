@@ -78,9 +78,19 @@ describe("waitingJoinFor", () => {
   const redeeming = (input: {
     readonly existing?: Household;
     readonly invite?: StoredHouseholdInvite;
+    readonly alreadyAwaited?: StoredHouseholdInvite;
     readonly joiner?: Identity;
     readonly now?: Date;
-  }) => waitingJoinFor({ existing: undefined, invite: undefined, joiner: sam, id: samsJoinId, now, ...input });
+  }) =>
+    waitingJoinFor({
+      existing: undefined,
+      invite: undefined,
+      alreadyAwaited: undefined,
+      joiner: sam,
+      id: samsJoinId,
+      now,
+      ...input,
+    });
 
   it("accepts an invite until the moment it expires", () => {
     const justInTime = aMomentBefore(sevenDaysLater);
@@ -98,6 +108,23 @@ describe("waitingJoinFor", () => {
   it("treats a code someone else is waiting on as any bad code, but lets the same person try again", () => {
     expect(redeeming({ invite: samWaiting, joiner: stranger })).toEqual(err("join-code-not-valid"));
     expect(redeeming({ invite: samWaiting }).ok).toBe(true);
+  });
+
+  it("answers any code the same while the joiner waits elsewhere, so it can't tell them a code is live", () => {
+    const free = { ...inviteForSam, householdId: jordanAndRiley.id };
+    const taken = { ...free, waitingJoin: { id: anotherJoinId, joiner: stranger, redeemedAt: now } };
+
+    expect(redeeming({ alreadyAwaited: samWaiting })).toEqual(err("already-waiting-to-join"));
+    for (const invite of [free, taken]) {
+      expect(redeeming({ alreadyAwaited: samWaiting, invite })).toEqual(err("already-waiting-to-join"));
+    }
+  });
+
+  it("isn't held up by the wait the code is for, nor by one that has expired", () => {
+    const expired = { ...samWaiting, householdId: jordanAndRiley.id, expiresAt: now };
+
+    expect(redeeming({ alreadyAwaited: samWaiting, invite: samWaiting }).ok).toBe(true);
+    expect(redeeming({ alreadyAwaited: expired, invite: inviteForSam }).ok).toBe(true);
   });
 
   it("refuses a caller who already has another Household, whether or not the code works", () => {
