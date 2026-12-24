@@ -9,6 +9,7 @@ import {
   afterLaunch,
   afterSignIn,
   afterSignInFailed,
+  isOvertaken,
   nameToSuggest,
   signInMessage,
   suggestedNameOf,
@@ -76,6 +77,13 @@ describe("afterHouseholdLoaded", () => {
       kind: "stay",
       problem: "unreachable",
     });
+  });
+});
+
+describe("isOvertaken", () => {
+  it("drops an answer asked for before what's on screen, and takes one asked for since", () => {
+    expect(isOvertaken({ askedAt: 1, shownAt: 2 })).toBe(true);
+    expect(isOvertaken({ askedAt: 3, shownAt: 2 })).toBe(false);
   });
 });
 

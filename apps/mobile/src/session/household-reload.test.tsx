@@ -1,7 +1,8 @@
 import { err } from "@kin/shared";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
-import { alexWithSamNotYetJoined } from "../test-support/couple";
+import { alexMakesACode, alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -10,6 +11,155 @@ beforeAll(async () => {
 });
 
 const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+
+const alexsPhone = async (couple: Couple, api = couple.api) => {
+  const appForeground = makeFakeAppForeground();
+  await renderAppWith(couple.phoneOf(couple.alex, { api, appForeground }));
+  await screen.findByText("Welcome, Alex & Sam");
+  return { backToKin: () => act(async () => appForeground.returnToKin()) };
+};
+
+const samRenamesThemself = async ({ api, sam }: Couple, name: string) => {
+  const household = await api.getHousehold(sam);
+  if (!household.ok) throw new Error(household.error);
+  const members = household.value.members.flatMap(({ id, you }) => (you ? [{ id, name, email: "sam@example.com" }] : []));
+  await api.updateHousehold(sam, { members });
+};
+
+const bothJoined = async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await samJoins(couple, await alexMakesACode(couple));
+  return couple;
+};
+
+describe("what the other phone changed", () => {
+  it("shows a new name and email on coming back to Kin", async () => {
+    const couple = await bothJoined();
+    const { backToKin } = await alexsPhone(couple);
+
+    await samRenamesThemself(couple, "Sammy");
+    await backToKin();
+
+    expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
+    await press("Edit names");
+    expect(await screen.findByLabelText("Your partner's name")).toHaveDisplayValue("Sammy");
+    expect(screen.getByLabelText(/^Your partner's email/)).toHaveDisplayValue("sam@example.com");
+  });
+
+  it("shows a new name on coming back to Home from another screen", async () => {
+    const couple = await bothJoined();
+    await alexsPhone(couple);
+    await press("Agenda");
+    await samRenamesThemself(couple, "Sammy");
+
+    await press("Back");
+
+    expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
+  });
+
+  it("shows who will get the Calendar invite when the schedule opens and on coming back to it", async () => {
+    const couple = await bothJoined();
+    const { backToKin } = await alexsPhone(couple);
+
+    await samRenamesThemself(couple, "Sammy");
+    await press("Schedule");
+    expect(await screen.findByText(/^Pick when you'll meet\. Sammy will get a calendar invite/)).toBeOnTheScreen();
+    await samRenamesThemself(couple, "Sam");
+    await backToKin();
+
+    expect(await screen.findByText(/^Pick when you'll meet\. Sam will get a calendar invite/)).toBeOnTheScreen();
+  });
+
+  it("stops offering the invite on Home once the partner was let in from the inviter's other phone", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { backToKin } = await alexsPhone(couple);
+    expect(await screen.findByRole("button", { name: "Invite your partner" })).toBeOnTheScreen();
+
+    await samJoins(couple, await alexMakesACode(couple));
+    await backToKin();
+
+    expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
+  });
+
+  it("says the partner has joined on an invite screen that had no code, once let in from the other phone", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { backToKin } = await alexsPhone(couple);
+    await press("Invite your partner");
+    await screen.findByRole("button", { name: "Get a code" });
+
+    await samJoins(couple, await alexMakesACode(couple));
+    await backToKin();
+
+    expect(await screen.findByText(/^Sam has joined/)).toBeOnTheScreen();
+  });
+});
+
+describe("a Household reload nobody asked for", () => {
+  it("leaves Home as it was when Kin can't be reached", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { backToKin } = await alexsPhone(couple);
+
+    couple.api.setUnreachable(true);
+    await backToKin();
+
+    expect(screen.getByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeEnabled();
+  });
+
+  it.each([
+    ["the Household loads", new Set(["getMeetingSchedule"] as const)],
+    ["nothing loads", true],
+  ])("leaves a schedule being filled in as it was when %s", async (_, outOfReach) => {
+    const couple = await alexWithSamNotYetJoined();
+    const { backToKin } = await alexsPhone(couple);
+    await press("Schedule");
+    await fireEvent.press(await screen.findByRole("radio", { name: "Every 2 weeks" }));
+
+    couple.api.setUnreachable(outOfReach);
+    await backToKin();
+
+    expect(screen.getByRole("radio", { name: "Every 2 weeks" })).toBeSelected();
+    expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
+  });
+
+  it("doesn't undo a name saved after it was asked for", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { api } = couple;
+    let slow = false;
+    let answerWithTheOldName = () => {};
+    const getHousehold: typeof api.getHousehold = async (token) => {
+      const answer = await api.getHousehold(token);
+      if (slow) await new Promise<void>((released) => (answerWithTheOldName = released));
+      return answer;
+    };
+    const { backToKin } = await alexsPhone(couple, { ...api, getHousehold });
+    slow = true;
+    await backToKin();
+    slow = false;
+    await press("Edit names");
+    await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Samuel");
+    await press("Save");
+    expect(await screen.findByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
+
+    await act(async () => answerWithTheOldName());
+
+    expect(screen.getByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
+  });
+
+  it("doesn't open Kin again after signing out", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { backToKin } = await alexsPhone(couple);
+    const reloadAnswers = couple.api.holdReplies("getHousehold");
+    await backToKin();
+    await press("Your data");
+    await press("Sign out");
+    await screen.findByRole("button", { name: "Get started" });
+
+    await act(async () => reloadAnswers());
+
+    expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  });
+});
 
 describe("when an answer says the Household may be gone, but Kin can't be reached to check", () => {
   const alexOnHome = async () => {

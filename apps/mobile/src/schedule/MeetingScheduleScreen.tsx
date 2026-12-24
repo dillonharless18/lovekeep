@@ -20,6 +20,7 @@ import type { ScrollViewInstance } from "react-native";
 import { youAndPartner } from "../household/core";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { useHouseholdRefresh } from "../session/useHouseholdRefresh";
 import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
 import { DateField, TimeField } from "../ui/PickerField";
@@ -316,6 +317,7 @@ type PendingScheduleChange = Promise<Result<MeetingScheduleSaved, SetMeetingSche
 
 export const MeetingScheduleScreen = () => {
   const { t } = useTranslation();
+  useHouseholdRefresh();
   const { call } = useSession();
   const household = useHousehold();
   const { language } = household;

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { youAndPartner } from "../household/core";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold } from "../session/SessionProvider";
+import { useHouseholdRefresh } from "../session/useHouseholdRefresh";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
@@ -132,6 +133,7 @@ const Joined = ({ partnerName }: { readonly partnerName: string }) => {
 
 export const InvitePartnerScreen = () => {
   const { t } = useTranslation();
+  useHouseholdRefresh();
   const { partner } = youAndPartner(useHousehold());
   return (
     <Screen>

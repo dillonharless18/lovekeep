@@ -34,7 +34,9 @@ import {
   afterSignedInCallFailed,
   afterSignIn,
   afterSignInFailed,
+  isOvertaken,
   nameToSuggest,
+  sessionTokenOf,
   suggestedNameOf,
   type SaveHouseholdError,
   type SessionDecision,
@@ -72,18 +74,25 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
   const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
-  const show = useCallback((next: SessionState) => {
+  const turnsTaken = useRef(0);
+  const shownAt = useRef(0);
+
+  const nextTurn = useCallback(() => ++turnsTaken.current, []);
+
+  const show = useCallback((next: SessionState, askedAt: number) => {
     stateNow.current = next;
+    shownAt.current = askedAt;
     setState(next);
   }, []);
 
   const apply = useCallback(
     async function apply<Problem extends string>(
       decision: SessionDecision<Problem>,
+      askedAt: number = nextTurn(),
     ): Promise<Result<void, Problem | "unreachable">> {
       switch (decision.kind) {
         case "show":
-          show(decision.state);
+          show(decision.state, askedAt);
           return ok(undefined);
         case "sign-out":
           await sessionStore.clear();
@@ -91,17 +100,21 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           await exportSharer.clearLeftovers();
           await recordingLeftovers.clearLeftovers();
           uploadUnderWay.release();
-          show({ status: "signed-out" });
+          show({ status: "signed-out" }, nextTurn());
           return ok(undefined);
         case "check": {
           const loaded = await api.getHousehold(decision.sessionToken);
-          return apply(afterHouseholdLoaded(stateNow.current, decision.sessionToken, loaded, decision.suggestedName));
+          if (isOvertaken({ askedAt, shownAt: shownAt.current })) return ok(undefined);
+          return apply(
+            afterHouseholdLoaded(stateNow.current, decision.sessionToken, loaded, decision.suggestedName),
+            askedAt,
+          );
         }
         case "stay":
           return err(decision.problem);
       }
     },
-    [api, exportSharer, recordingLeftovers, sessionStore, show],
+    [api, exportSharer, nextTurn, recordingLeftovers, sessionStore, show],
   );
 
   useEffect(() => {
@@ -126,9 +139,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);
-    show({ status: "loading" });
+    show({ status: "loading" }, nextTurn());
     await apply(afterLaunch(await sessionStore.load(), waitingName));
-  }, [apply, sessionStore, show, state]);
+  }, [apply, nextTurn, sessionStore, show, state]);
 
   const signIn = useCallback(async (provider: IdentityProvider) => {
     const credential = await signInWith[provider].signIn();
@@ -150,12 +163,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return ok(undefined);
   }, [api, signInWith, apply, sessionStore, state]);
 
+  const heldToken = sessionTokenOf(state);
   const sessionToken = useCallback(() => {
-    if (state.status !== "needs-setup" && state.status !== "ready") {
-      throw new Error(`Signed-in call made while ${state.status}`);
-    }
-    return state.sessionToken;
-  }, [state]);
+    if (heldToken === undefined) throw new Error("Signed-in call made without a session");
+    return heldToken;
+  }, [heldToken]);
 
   const saveHousehold = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {
