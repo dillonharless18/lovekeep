@@ -284,6 +284,7 @@ export const describeKinApi = (
     describe("a Household invite", () => {
       const done = { ok: true, value: undefined };
       const waiting = { ok: true, value: { status: "waiting" } };
+      const notWaiting = { ok: true, value: { status: "not-waiting" } };
       const refused = (error: string) => ({ ok: false, error });
 
       const alexInvitesSam = async () => {
@@ -324,7 +325,7 @@ export const describeKinApi = (
 
       it("lets the partner into the same Household once the inviter confirms", async () => {
         const { alex, sam, joinCode } = await alexInvitesSam();
-        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.getJoinProgress(sam)).toEqual(notWaiting);
         expect(await subject.api.redeemJoinCode(sam, ` ${joinCode.toLowerCase()} `)).toEqual(waiting);
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
         expect(await subject.api.getJoinProgress(sam)).toEqual(waiting);
@@ -356,7 +357,7 @@ export const describeKinApi = (
 
         expect(await subject.api.declineWaitingJoin(alex, waitingJoinId)).toEqual(done);
 
-        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.getJoinProgress(sam)).toEqual(notWaiting);
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("join-code-not-valid"));
       });
 
@@ -368,7 +369,7 @@ export const describeKinApi = (
 
         expect((await end(alex)).ok).toBe(true);
 
-        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.getJoinProgress(sam)).toEqual(notWaiting);
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
       });
 
