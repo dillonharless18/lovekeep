@@ -158,6 +158,39 @@ it("says a code has ended when it did, and nobody joined", async () => {
   expect(screen.getByRole("button", { name: "Get a code" })).toBeEnabled();
 });
 
+it("keeps a code made after the last one ended, when two checks had answered together", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api, alex } = couple;
+  const appForeground = makeFakeAppForeground();
+  const loadsHeld: (() => void)[] = [];
+  let holding = false;
+  const getHousehold: typeof api.getHousehold = async (token) => {
+    if (holding) await new Promise<void>((release) => loadsHeld.push(release));
+    return api.getHousehold(token);
+  };
+  const nextLoadArrives = () => act(async () => loadsHeld.shift()?.());
+  await invitingFromHome(couple, { appForeground, api: { ...api, getHousehold } });
+  await press("Get a code");
+  await screen.findByText(FIRST_CODE);
+
+  await api.cancelHouseholdInvite(alex);
+  const checksAnswer = api.holdReplies("getHouseholdInvite");
+  await secondsPass(5);
+  await act(async () => appForeground.returnToKin());
+  holding = true;
+  await act(async () => checksAnswer());
+  await nextLoadArrives();
+  await press("Get a code");
+  await screen.findByText(SECOND_CODE);
+  await nextLoadArrives();
+
+  expect(screen.getByText(SECOND_CODE)).toBeOnTheScreen();
+  holding = false;
+  await samJoins(couple, SECOND_CODE);
+  await secondsPass(5);
+  expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+});
+
 it("isn't offered to someone whose partner is already in", async () => {
   const couple = await alexWithSamNotYetJoined();
   const made = await couple.api.createHouseholdInvite(couple.alex);
