@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
-import { type YourDataFailure, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, afterExported, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -26,6 +26,22 @@ describe("exportFileFor", () => {
 
   it("is laid out for a person to read, one value per line", () => {
     expect(exportFileFor(exported).contents).toContain('\n  "exportedAt": "2026-11-01T09:30:00.000Z",\n');
+  });
+});
+
+describe("afterExported", () => {
+  it("shares the file while the app holds the session that asked", () => {
+    expect(afterExported({ status: "needs-setup", sessionToken: "session-1" }, "session-1", exported)).toEqual({
+      kind: "share",
+      file: exportFileFor(exported),
+    });
+  });
+
+  it.each([
+    ["the session ended", { status: "signed-out" }],
+    ["someone else signed in", { status: "needs-setup", sessionToken: "session-2" }],
+  ] as const)("drops it once %s", (_, held) => {
+    expect(afterExported(held, "session-1", exported)).toEqual({ kind: "drop" });
   });
 });
 

@@ -1,5 +1,5 @@
 import type { HouseholdExport } from "@kin/shared";
-import type { RequestFailure, StayProblem } from "../session/core";
+import { isSessionHeld, type RequestFailure, type SessionState, type StayProblem } from "../session/core";
 
 export type ExportFile = {
   readonly name: string;
@@ -16,6 +16,17 @@ export const exportFileFor = (exported: HouseholdExport): ExportFile => ({
   name: exportFileName(exported.exportedAt.slice(0, "YYYY-MM-DD".length)),
   contents: `${JSON.stringify(exported, null, 2)}\n`,
 });
+
+export type ExportDecision =
+  | { readonly kind: "share"; readonly file: ExportFile }
+  | { readonly kind: "drop" };
+
+export const afterExported = (
+  held: SessionState,
+  sessionToken: string,
+  exported: HouseholdExport,
+): ExportDecision =>
+  isSessionHeld(held, sessionToken) ? { kind: "share", file: exportFileFor(exported) } : { kind: "drop" };
 
 export const isExportFileName = (name: string): boolean =>
   name.startsWith(EXPORT_FILE_PREFIX) &&
