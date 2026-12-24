@@ -12,7 +12,7 @@ import {
   type Listed,
   type ListFailure,
 } from "./core";
-import { makeOneAtATime } from "./oneAtATime";
+import { makeOneAtATime, makeOneWaiting } from "./oneAtATime";
 
 export type ListQuestionState<Id extends string, Problem extends string> = {
   readonly about: Id | undefined;
@@ -59,8 +59,10 @@ export const useListResource = <
   const [asked, setAsked] = useState<T["id"]>();
   const [runsInFlight, setRunsInFlight] = useState(0);
   const [inTurn] = useState(makeOneAtATime);
+  const [oneWaiting] = useState(() => makeOneWaiting(inTurn));
 
-  // Refs, since callers may pass new functions each render and the load runs once per session.
+  // Refs, so load, refresh and run stay the same across renders: effects depend
+  // on them, and would load again each time a caller passed a new function.
   const optionsRef = useRef(options);
   const itemsRef = useRef(items);
   const carryOutRef = useRef<(decision: ListDecision<Problem>, about?: FailureAbout<T["id"]>) => Promise<void>>(async () => {});
@@ -113,13 +115,13 @@ export const useListResource = <
 
   const refresh = useCallback(
     () =>
-      inTurn(async () => {
+      oneWaiting(async () => {
         const listed = await list();
         if (listed.ok) return showListed(listed.value);
         const next = afterRefreshFailed(optionsRef.current.afterLoadFailed(listed.error), itemsRef.current);
         if (next.kind !== "keep-items") await carryOutRef.current(next);
       }),
-    [inTurn, list, showListed],
+    [list, oneWaiting, showListed],
   );
 
   const run = useCallback(
