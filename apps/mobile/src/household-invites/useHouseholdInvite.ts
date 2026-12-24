@@ -6,9 +6,9 @@ import {
   afterInviteCancelled,
   afterInviteLoaded,
   afterInviteMade,
+  afterShared,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
-  withNote,
   withoutNote,
   type InviteStep,
 } from "./core";
@@ -21,8 +21,11 @@ export const useHouseholdInvite = () => {
 
   const settle = useCallback(
     async (step: InviteStep) => {
+      if (step.householdMayHaveChanged) {
+        setBusy(true);
+        await recheck().finally(() => setBusy(false));
+      }
       setHeld(step.held);
-      if (step.householdMayHaveChanged) await recheck();
     },
     [recheck],
   );
@@ -52,7 +55,7 @@ export const useHouseholdInvite = () => {
     cancel: () => act(async () => afterInviteCancelled(held, await call((api, token) => api.cancelHouseholdInvite(token)))),
     share: async (message: string) => {
       const shared = await joinCodeSharer.share(message);
-      setHeld((current) => (shared.ok ? withoutNote(current) : withNote(current, "invite.shareFailed")));
+      setHeld((current) => afterShared(current, shared));
     },
   };
 };

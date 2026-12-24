@@ -35,8 +35,6 @@ const show = (shown: InviteShown, note?: InviteNote): InviteStep => ({
 
 const checkingHousehold = (step: InviteStep): InviteStep => ({ ...step, householdMayHaveChanged: true });
 
-export const withNote = ({ shown }: HeldInvite, note: InviteNote): HeldInvite => ({ shown, note });
-
 export const withoutNote = ({ shown }: HeldInvite): HeldInvite => ({ shown });
 
 const joinCodeStillGood = ({ shown }: HeldInvite, { expiresAt }: HouseholdInviteView) =>
@@ -48,11 +46,13 @@ const codeOut = (expiresAt: string, joinCode: string | undefined): InviteShown =
   ...(joinCode !== undefined && { joinCode }),
 });
 
+const noteOnceReached = ({ note }: HeldInvite) => (note === "common.unreachable" ? undefined : note);
+
 export const afterInviteLoaded = (
   held: HeldInvite,
   loaded: Result<HouseholdInviteView, LoadHouseholdInviteError>,
 ): InviteStep => {
-  if (loaded.ok) return show(codeOut(loaded.value.expiresAt, joinCodeStillGood(held, loaded.value)), held.note);
+  if (loaded.ok) return show(codeOut(loaded.value.expiresAt, joinCodeStillGood(held, loaded.value)), noteOnceReached(held));
   const neverLoaded = held.shown.kind === "loading" || held.shown.kind === "unreachable";
   switch (loaded.error) {
     case "no-household-invite":
@@ -98,6 +98,11 @@ export const afterInviteCancelled = (
     case "household-not-set-up":
       return show(shown);
   }
+};
+
+export const afterShared = (held: HeldInvite, shared: Result<void, "share-failed">): HeldInvite => {
+  if (!shared.ok) return { ...held, note: "invite.shareFailed" };
+  return held.note === "invite.shareFailed" ? withoutNote(held) : held;
 };
 
 export const JOIN_CHECK_WAIT_MS = 5000;

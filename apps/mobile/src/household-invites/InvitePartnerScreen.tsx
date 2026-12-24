@@ -39,16 +39,20 @@ const CodeToShare = (props: { readonly joinCode: string; readonly when: string; 
   );
 };
 
+const QUESTION_TEXT = {
+  "replace-join-code": "invite.newCodeQuestion",
+  "cancel-join-code": "invite.cancelQuestion",
+} as const;
+
 const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out" }>; readonly invite: Invite }) => {
   const { t } = useTranslation();
   const { language, timeZone } = useHousehold();
-  const [asking, setAsking] = useState<"new-code" | "cancel">();
+  const [asking, setAsking] = useState<keyof typeof QUESTION_TEXT>();
   const { shown, invite } = props;
   const when = formatWeekdayDayAndTime(new Date(shown.expiresAt), timeZone, language);
-  const stopAsking = () => setAsking(undefined);
   const answered = async (action: () => Promise<void>) => {
     await action();
-    stopAsking();
+    setAsking(undefined);
   };
 
   return (
@@ -61,28 +65,19 @@ const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out
         <CodeToShare joinCode={shown.joinCode} when={when} invite={invite} />
       )}
       <Note note={invite.held.note} />
-      {asking === "new-code" && (
+      {asking && (
         <DestructiveQuestion
-          asks="replace-join-code"
-          text={t("invite.newCodeQuestion")}
+          asks={asking}
+          text={t(QUESTION_TEXT[asking])}
           busy={invite.busy}
-          onKeep={stopAsking}
-          onConfirm={() => answered(invite.make)}
-        />
-      )}
-      {asking === "cancel" && (
-        <DestructiveQuestion
-          asks="cancel-join-code"
-          text={t("invite.cancelQuestion")}
-          busy={invite.busy}
-          onKeep={stopAsking}
-          onConfirm={() => answered(invite.cancel)}
+          onKeep={() => setAsking(undefined)}
+          onConfirm={() => answered(asking === "cancel-join-code" ? invite.cancel : invite.make)}
         />
       )}
       {asking === undefined && (
         <>
-          <Button variant="secondary" label={t("invite.newCode")} disabled={invite.busy} onPress={() => setAsking("new-code")} />
-          <Button variant="destructive" label={t("invite.cancelCode")} disabled={invite.busy} onPress={() => setAsking("cancel")} />
+          <Button variant="secondary" label={t("invite.newCode")} disabled={invite.busy} onPress={() => setAsking("replace-join-code")} />
+          <Button variant="destructive" label={t("invite.cancelCode")} disabled={invite.busy} onPress={() => setAsking("cancel-join-code")} />
         </>
       )}
     </>

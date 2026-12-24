@@ -3,6 +3,7 @@ import {
   afterInviteCancelled,
   afterInviteLoaded,
   afterInviteMade,
+  afterShared,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
   spokenJoinCode,
@@ -33,6 +34,11 @@ describe("afterInviteLoaded", () => {
   it("keeps showing the code just made, and what was last said, while it still works", () => {
     const held: HeldInvite = { ...CODE_SHOWN, note: "invite.shareFailed" };
     expect(afterInviteLoaded(held, ok({ expiresAt: NEXT_SATURDAY })).held).toEqual(held);
+  });
+
+  it("stops saying Kin can't be reached once it has been", () => {
+    const afterwards = afterInviteLoaded({ ...CODE_SHOWN, note: "common.unreachable" }, ok({ expiresAt: NEXT_SATURDAY }));
+    expect(afterwards.held).toEqual(CODE_SHOWN);
   });
 
   it("stops showing a code that another has replaced", () => {
@@ -88,6 +94,20 @@ describe("afterInviteCancelled", () => {
       ...CODE_SHOWN,
       note: "common.unreachable",
     });
+  });
+});
+
+describe("afterShared", () => {
+  const SHARE_FAILED: HeldInvite = { ...CODE_SHOWN, note: "invite.shareFailed" };
+
+  it("says when the phone couldn't share, until a share goes through", () => {
+    expect(afterShared(CODE_SHOWN, err("share-failed"))).toEqual(SHARE_FAILED);
+    expect(afterShared(SHARE_FAILED, ok(undefined))).toEqual(CODE_SHOWN);
+  });
+
+  it("keeps the news that the code ended while the share sheet was open", () => {
+    const codeEnded: HeldInvite = { ...NO_CODE, note: "invite.codeEnded" };
+    expect(afterShared(codeEnded, ok(undefined))).toEqual(codeEnded);
   });
 });
 

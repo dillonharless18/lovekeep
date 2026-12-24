@@ -88,7 +88,7 @@ export const translations = {
       cancelled: "Your code is cancelled. Nobody can join with it.",
       codeEnded: "That code has stopped working. You can make a new one.",
       tooManyCodes: "Kin can't make another code just yet. Wait a while, then try again.",
-      joined: "{{partner}} has joined. You both see the same things in Kin now.",
+      joined: "{{partner}} has joined. You now share everything in Kin except your private topics.",
       goHome: "Go to Home",
     },
     permissions: {

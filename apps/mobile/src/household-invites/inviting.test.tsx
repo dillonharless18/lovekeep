@@ -1,4 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import type { FakeDepsOverrides } from "../fake-deps";
+import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
 import { alexWithSamNotYetJoined } from "../test-support/couple";
 import { renderAppWith } from "../test-support/render-app";
@@ -10,30 +12,30 @@ beforeAll(async () => {
 
 const FIRST_CODE = "11111-11111";
 const SECOND_CODE = "22222-22222";
+const SAM_HAS_JOINED = "Sam has joined. You now share everything in Kin except your private topics.";
+const CODE_ENDED = "That code has stopped working. You can make a new one.";
 const WORKS_UNTIL = "Saturday, November 28 at 10:00 AM";
 
+type Couple = Awaited<ReturnType<typeof alexWithSamNotYetJoined>>;
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
-const seconds = (count: number) =>
-  act(async () => {
-    jest.advanceTimersByTime(count * 1000);
-  });
+const seconds = (count: number) => act(async () => void jest.advanceTimersByTime(count * 1000));
 
-const invitingFromHome = async (couple: Awaited<ReturnType<typeof alexWithSamNotYetJoined>>) => {
+const invitingFromHome = async (couple: Couple, overrides: FakeDepsOverrides = {}) => {
   const joinCodeSharer = makeFakeJoinCodeSharer();
-  const app = await renderAppWith(couple.phoneOf(couple.alex, { joinCodeSharer }));
+  const app = await renderAppWith(couple.phoneOf(couple.alex, { joinCodeSharer, ...overrides }));
   await press("Invite your partner");
   return { app, joinCodeSharer };
 };
 
-const withACodeOnScreen = async () => {
+const withACodeOnScreen = async (overrides: FakeDepsOverrides = {}) => {
   const couple = await alexWithSamNotYetJoined();
-  const phone = await invitingFromHome(couple);
+  const phone = await invitingFromHome(couple, overrides);
   await press("Get a code");
   await screen.findByText(FIRST_CODE);
   return { ...couple, ...phone };
 };
 
-const samJoins = async ({ api, alex, sam }: Awaited<ReturnType<typeof alexWithSamNotYetJoined>>, code: string) => {
+const samJoins = async ({ api, alex, sam }: Couple, code: string) => {
   await api.redeemJoinCode(sam, code);
   const invite = await api.getHouseholdInvite(alex);
   if (!invite.ok || !invite.value.waitingJoin) throw new Error("Sam isn't waiting");
@@ -48,6 +50,7 @@ const answer = async (question: string, name: string, clock: { readonly advance:
 it("shows a new code and until when it works, and shares it from the phone's share sheet", async () => {
   const { joinCodeSharer } = await withACodeOnScreen();
 
+  expect(screen.getByLabelText("1 1 1 1 1, 1 1 1 1 1")).toHaveTextContent(FIRST_CODE);
   expect(screen.getByText(`It works once, until ${WORKS_UNTIL}.`)).toBeOnTheScreen();
   await press("Share the code");
 
@@ -57,13 +60,10 @@ it("shows a new code and until when it works, and shares it from the phone's sha
 });
 
 it("says so when the phone can't share, with the code still there to read out", async () => {
-  const { phoneOf, alex } = await alexWithSamNotYetJoined();
-  await renderAppWith(phoneOf(alex, { joinCodeSharer: makeFakeJoinCodeSharer({ available: false }) }));
-  await press("Invite your partner");
-  await press("Get a code");
+  await withACodeOnScreen({ joinCodeSharer: makeFakeJoinCodeSharer({ available: false }) });
   await press("Share the code");
 
-  expect(await screen.findByText(/couldn't share the code/)).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't share the code/);
   expect(screen.getByText(FIRST_CODE)).toBeOnTheScreen();
 });
 
@@ -80,6 +80,7 @@ it("cancels the code only after asking, safe answer first", async () => {
   await answer("cancel-join-code", "Cancel it", clock);
 
   expect(await screen.findByText("Your code is cancelled. Nobody can join with it.")).toBeOnTheScreen();
+  expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   expect(screen.queryByText(FIRST_CODE)).not.toBeOnTheScreen();
   expect((await api.getHouseholdInvite(alex)).ok).toBe(false);
   expect(screen.getByRole("button", { name: "Get a code" })).toBeEnabled();
@@ -93,6 +94,7 @@ it("makes a new code only after saying the old one stops working", async () => {
   await answer("replace-join-code", "Make a new one", clock);
 
   expect(await screen.findByText(SECOND_CODE)).toBeOnTheScreen();
+  expect(screen.queryByTestId("replace-join-code")).not.toBeOnTheScreen();
   expect(screen.queryByText(FIRST_CODE)).not.toBeOnTheScreen();
   expect((await api.redeemJoinCode(sam, FIRST_CODE)).ok).toBe(false);
 });
@@ -121,14 +123,46 @@ it("says so when Kin can't be reached, and opens once it can", async () => {
 
 it("sees by itself that the partner has joined, and then no longer offers the invite", async () => {
   const couple = await withACodeOnScreen();
+  for (let checks = 0; checks < 3; checks += 1) await seconds(5);
   await samJoins(couple, FIRST_CODE);
   await seconds(5);
 
-  expect(await screen.findByText("Sam has joined. You both see the same things in Kin now.")).toBeOnTheScreen();
+  expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
   await press("Go to Home");
 
   expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
+});
+
+it("sees that the partner has joined as soon as Kin comes back to the front", async () => {
+  const appForeground = makeFakeAppForeground();
+  const couple = await withACodeOnScreen({ appForeground });
+  await samJoins(couple, FIRST_CODE);
+
+  await act(async () => appForeground.returnToKin());
+
+  expect(screen.getByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+});
+
+it("never says the code stopped working while it finds out that the partner has joined", async () => {
+  const couple = await withACodeOnScreen();
+  await samJoins(couple, FIRST_CODE);
+  const release = couple.api.holdReplies("getHousehold");
+  await seconds(5);
+  expect(screen.queryByText(CODE_ENDED)).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Get a code" })).not.toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Share the code" })).toBeDisabled();
+  release();
+
+  expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+});
+
+it("says a code has ended when it did, and nobody joined", async () => {
+  const { api, alex } = await withACodeOnScreen();
+  await api.cancelHouseholdInvite(alex);
+  await seconds(5);
+
+  expect(await screen.findByText(CODE_ENDED)).toBeOnTheScreen();
 });
 
 it("isn't offered to someone whose partner is already in", async () => {
