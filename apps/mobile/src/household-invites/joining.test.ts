@@ -83,9 +83,15 @@ describe("afterHouseholdFound", () => {
 });
 
 it("opens Your data only for a Household that's still the person's own", () => {
-  expect(beforeYourData(ok(householdWithPartner("not joined")))).toEqual({ kind: "open-your-data" });
-  expect(beforeYourData(ok(householdWithPartner("joined")))).toEqual({ kind: "go-home" });
-  expect(beforeYourData(err("unreachable"))).toEqual(enterCodeSaying("common.unreachable"));
+  expect(beforeYourData(ok(householdWithPartner("not joined")), { isFocused: true })).toEqual({ kind: "open-your-data" });
+  expect(beforeYourData(ok(householdWithPartner("joined")), { isFocused: true })).toEqual({ kind: "go-home" });
+  expect(beforeYourData(err("unreachable"), { isFocused: true })).toEqual(enterCodeSaying("common.unreachable"));
+});
+
+it("opens nothing once the person has left the screen", () => {
+  const households = [householdWithPartner("not joined"), householdWithPartner("joined")];
+  const steps = households.map((household) => beforeYourData(ok(household), { isFocused: false }));
+  expect(steps).toEqual([{ kind: "stay" }, { kind: "stay" }]);
 });
 
 describe("afterProgressChecked", () => {

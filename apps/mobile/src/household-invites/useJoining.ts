@@ -1,3 +1,4 @@
+import { useNavigation } from "expo-router";
 import { useCallback, useState } from "react";
 import { useChecksOnScreen } from "../loading/useChecksOnScreen";
 import { useSession } from "../session/SessionProvider";
@@ -17,6 +18,7 @@ type JoiningRoutes = { readonly openHome: () => void; readonly openYourData: () 
 
 export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   const { call, recheck } = useSession();
+  const navigation = useNavigation();
   const [shown, setShown] = useState(startsAs);
   const [busy, setBusy] = useState(false);
 
@@ -39,6 +41,7 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
           return goHome();
         case "open-your-data":
           return routes?.openYourData();
+        case "stay":
         case "session-decides":
           return;
       }
@@ -69,7 +72,7 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
     enterCode: () => setShown({ kind: "enter-code" }),
     setUpInstead: () => setShown({ kind: "set-up" }),
     goHome,
-    openYourData: () => act(async () => beforeYourData(await loadHousehold())),
+    openYourData: () => act(async () => beforeYourData(await loadHousehold(), { isFocused: navigation.isFocused() })),
     send: (typed: string) =>
       act(async () => {
         const next = afterCodeTyped(typed);

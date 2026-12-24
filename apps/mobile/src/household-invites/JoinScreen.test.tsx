@@ -341,6 +341,24 @@ describe("someone who set up their own Household and then gets their partner's c
     expect(screen.queryByRole("button", { name: "Delete account" })).not.toBeOnTheScreen();
   });
 
+  it("isn't taken to Your data by an answer that comes after they've gone back", async () => {
+    const couple = await samWithTheirOwnHousehold();
+    const joinCode = await alexMakesACode(couple);
+    await press("I have a code");
+    await enterCode(joinCode);
+    await screen.findByText(OWN_HOUSEHOLD);
+    const release = couple.api.holdReplies("getHousehold");
+    await press("Your data");
+    await press("Back");
+    await screen.findByRole("button", { name: "Get a code" });
+
+    await act(async () => release());
+    await secondsPass(1);
+
+    expect(screen.queryByRole("button", { name: "Delete account" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Get a code" })).toBeOnTheScreen();
+  });
+
   it("is told they're already in it, never to delete it, when the code is their own", async () => {
     await samWithTheirOwnHousehold();
     await press("Get a code");

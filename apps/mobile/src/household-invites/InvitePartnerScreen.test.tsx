@@ -320,6 +320,24 @@ describe("when someone has used the code", () => {
     expect((await api.getHouseholdInvite(alex)).ok).toBe(true);
   });
 
+  it("says the code has been used again even when a check found nobody waiting in between, and beside why a yes failed", async () => {
+    const { api, sam, clock } = await askedAboutSam();
+    await api.withdrawWaitingJoin(sam);
+    await secondsPass(5);
+    await screen.findByText(/^They're not waiting any more/);
+    await api.redeemJoinCode(await signedIn(api, "Robin"), FIRST_CODE);
+    await secondsPass(5);
+
+    expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The last person stopped waiting/);
+    api.setUnreachable(new Set(["confirmWaitingJoin"]));
+    clock.advance(1000);
+    await press("Yes, let them in");
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByText(/^The last person stopped waiting/)).toBeOnTheScreen();
+  });
+
   it("closes the question about turning them away when a check finds another person in their place", async () => {
     const couple = await askedAboutSam();
     await press("No, it wasn't");

@@ -39,6 +39,7 @@ export type JoinStep =
   | { readonly kind: "load-household" }
   | { readonly kind: "go-home" }
   | { readonly kind: "open-your-data" }
+  | { readonly kind: "stay" }
   | { readonly kind: "session-decides" };
 
 const show = (shown: JoinShown): JoinStep => ({ kind: "show", shown });
@@ -90,7 +91,11 @@ export const afterHouseholdFound = (loaded: Result<HouseholdView, LoadHouseholdE
   }
 };
 
-export const beforeYourData = (loaded: Result<HouseholdView, LoadHouseholdError>): JoinStep => {
+export const beforeYourData = (
+  loaded: Result<HouseholdView, LoadHouseholdError>,
+  { isFocused }: { readonly isFocused: boolean },
+): JoinStep => {
+  if (!isFocused) return { kind: "stay" };
   const next = afterHouseholdFound(loaded);
   return next.kind === "show" && next.shown.kind === "own-household" ? { kind: "open-your-data" } : next;
 };

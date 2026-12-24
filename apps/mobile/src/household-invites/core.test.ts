@@ -12,6 +12,8 @@ import {
   offersJoining,
   someoneIsWaiting,
   spokenJoinCode,
+  usedAgain,
+  withoutNote,
   type HeldInvite,
 } from "./core";
 
@@ -25,6 +27,7 @@ const CODE_SHOWN: HeldInvite = { shown: { kind: "code-out", expiresAt: NEXT_SATU
 const JOIN = { id: WaitingJoinId.parse("9e5b7c6d-8a9f-4e0a-8b1c-3d4e5f6a7b8c"), redeemedAt: "2026-11-21T15:30:00.000Z" };
 const SOMEONE_WAITING: HeldInvite = {
   shown: { kind: "someone-waiting", waitingJoin: JOIN, expiresAt: NEXT_SATURDAY, joinCode: CODE },
+  firstWaitingId: JOIN.id,
 };
 
 describe("afterInviteLoaded", () => {
@@ -81,15 +84,64 @@ describe("a waiting join", () => {
     expect(afterInviteLoaded(SOMEONE_WAITING, ok({ expiresAt: NEXT_SATURDAY })).held).toEqual({
       ...CODE_SHOWN,
       note: "invite.codeStillWorks",
+      firstWaitingId: JOIN.id,
     });
   });
 
-  it("says the code has been used again when a different join is waiting, on every later check too", () => {
+  describe("when another person takes the first one's place", () => {
     const another = { id: WaitingJoinId.parse("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"), redeemedAt: JOIN.redeemedAt };
-    const loaded = ok({ expiresAt: NEXT_SATURDAY, waitingJoin: another });
-    const usedAgain = { shown: { ...SOMEONE_WAITING.shown, waitingJoin: another }, note: "invite.usedAgain" } as const;
-    expect(afterInviteLoaded(SOMEONE_WAITING, loaded).held).toEqual(usedAgain);
-    expect(afterInviteLoaded(usedAgain, loaded).held).toEqual(usedAgain);
+    const nobody = ok({ expiresAt: NEXT_SATURDAY });
+    const someoneElse = ok({ expiresAt: NEXT_SATURDAY, waitingJoin: another });
+    const load = (held: HeldInvite, loaded: Parameters<typeof afterInviteLoaded>[1]) =>
+      afterInviteLoaded(held, loaded).held;
+    const taken = load(SOMEONE_WAITING, someoneElse);
+
+    it("says the code has been used again, on every later check too, and never about the first", () => {
+      expect([SOMEONE_WAITING, taken, load(taken, someoneElse)].map(usedAgain)).toEqual([false, true, true]);
+    });
+
+    it("says so when a check found nobody waiting in between", () => {
+      const between = load(SOMEONE_WAITING, nobody);
+      expect(usedAgain(between)).toBe(false);
+      expect(usedAgain(load(between, someoneElse))).toBe(true);
+    });
+
+    it("goes on saying so through an answer or a check that can't reach Kin", () => {
+      const answered = afterJoinAnswered(withoutNote(taken), "confirm", err("unreachable"));
+      if (answered.kind !== "settled") throw new Error(answered.kind);
+      const { held } = answered.step;
+      const missed = load(held, err("unreachable"));
+      expect(held.note).toBe("common.unreachable");
+      expect([held, missed, load(missed, someoneElse)].map(usedAgain)).toEqual([true, true, true]);
+    });
+
+    it("goes on knowing it after a cancel or a new code that can't reach Kin", () => {
+      const between = load(SOMEONE_WAITING, nobody);
+      const failed = [
+        afterInviteCancelled(between, err("unreachable")),
+        afterInviteMade(between, err("unreachable")),
+        afterReloaded(between, err("unreachable")),
+      ];
+      expect(failed.map(({ held }) => usedAgain(load(held, someoneElse)))).toEqual([true, true, true]);
+    });
+
+    it("starts again with a new code, wherever it was made, and once a code is cancelled or has ended", () => {
+      const onANewCode = ok({ expiresAt: NEXT_SUNDAY, waitingJoin: another });
+      const made = afterInviteMade(taken, ok({ joinCode: CODE, expiresAt: NEXT_SUNDAY })).held;
+      const cancelled = afterInviteCancelled(taken, ok(undefined)).held;
+      const ended = load(taken, err("no-household-invite"));
+      expect([taken, made, cancelled, ended].map((held) => usedAgain(load(held, onANewCode)))).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect([made, cancelled, ended].map(({ firstWaitingId }) => firstWaitingId)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
   });
 
   it("has the Household looked at again once confirmed", () => {

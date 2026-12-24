@@ -5,9 +5,9 @@ import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { usePressCounts } from "../questions/usePressCounts";
 import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
-import { Card } from "../ui/Surfaces";
+import { Card, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import type { WaitingJoinShown } from "./core";
+import { usedAgain, type WaitingJoinShown } from "./core";
 import { Note } from "./Note";
 import type { HouseholdInvite } from "./useHouseholdInvite";
 
@@ -58,6 +58,7 @@ export const WasThatYourPartner = (props: {
           onConfirm={() => invite.answerJoin("decline", waitingJoin.id)}
         />
       )}
+      {usedAgain(invite.held) && <Notice tone="error" message={t("invite.usedAgain")} />}
       <Note note={invite.held.note} />
     </>
   );
