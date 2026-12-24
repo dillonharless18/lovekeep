@@ -6,6 +6,7 @@ import type { ScrollViewInstance } from "react-native";
 import { ProblemNotice } from "../action-items/ActionItemLine";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
+import { PartnerInviteCard } from "../household-invites/PartnerInviteCard";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
@@ -185,6 +186,7 @@ export const HomeScreen = () => {
         <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
       </Card>
       <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic"} />
+      {!partner.linked && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
       {!actionItems && actionItemControls.problem && <ProblemNotice problem={actionItemControls.problem} />}

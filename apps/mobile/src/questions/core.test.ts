@@ -9,6 +9,8 @@ describe("answersTo", () => {
     ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
     ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
     ["leave-during-upload", "record.stayHere", "record.leaveUploadConfirm"],
+    ["cancel-join-code", "invite.keepCode", "invite.cancelConfirm"],
+    ["replace-join-code", "invite.keepCode", "invite.newCodeConfirm"],
     ["sign-out-during-upload", "yourData.staySignedIn", "yourData.signOut"],
   ] as const)(
     "offers the safe answer to %s first, and the destructive one second",

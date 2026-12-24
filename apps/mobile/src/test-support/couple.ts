@@ -1,0 +1,27 @@
+import { makeFakeKinApi, type FakeKinApi } from "../api/fake-kin-api";
+import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeDeps, type FakeDepsOverrides } from "../fake-deps";
+import { makeFakeSessionStore } from "../session/fake-session-store";
+
+const signedIn = async (api: FakeKinApi, person: string) => {
+  api.registerIdentityToken(person, "apple");
+  const answer = await api.signIn({ provider: "apple", identityToken: person });
+  if (!answer.ok) throw new Error(answer.error);
+  return answer.value.sessionToken;
+};
+
+export const alexWithSamNotYetJoined = async () => {
+  const clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z"));
+  const api = makeFakeKinApi({ now: clock.now });
+  const alex = await signedIn(api, "Alex");
+  const sam = await signedIn(api, "Sam");
+  await api.setUpHousehold(alex, {
+    yourName: "Alex",
+    otherMembers: [{ name: "Sam" }],
+    language: "en",
+    timeZone: "America/New_York",
+  });
+  const phoneOf = (sessionToken: string, overrides: FakeDepsOverrides = {}) =>
+    makeFakeDeps({ api, clock, sessionStore: makeFakeSessionStore(sessionToken), ...overrides });
+  return { api, clock, alex, sam, phoneOf };
+};

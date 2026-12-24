@@ -63,6 +63,34 @@ export const translations = {
       timeZoneUnknown:
         "Kin can't tell which time zone your phone is set to. Check Settings › General › Date & Time, then try again.",
     },
+    invite: {
+      title: "Invite your partner",
+      offer: "Kin works best when you each have it on your own phone.",
+      intro:
+        "{{partner}} can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. Your private topics stay hidden until a meeting starts.",
+      getCode: "Get a code",
+      codeTitle: "Your code",
+      worksUntil: "It works once, until {{when}}.",
+      shownOnce: "Kin shows this code only now, so share it before you leave this screen.",
+      share: "Share the code",
+      shareMessage:
+        "Join me on Kin. Get the app, sign in, tap “I have a code” and enter {{code}}. It works until {{when}}.",
+      shareFailed: "This phone couldn't share the code. You can read it out to your partner instead.",
+      codeOut:
+        "You have a code that works until {{when}}. Kin can't show it again. If your partner doesn't have it, make a new one.",
+      newCode: "Make a new code",
+      newCodeQuestion: "Make a new code? The one you have now stops working.",
+      newCodeConfirm: "Make a new one",
+      cancelCode: "Cancel the code",
+      cancelQuestion: "Cancel this code? Your partner won't be able to join with it.",
+      cancelConfirm: "Cancel it",
+      keepCode: "Keep this code",
+      cancelled: "Your code is cancelled. Nobody can join with it.",
+      codeEnded: "That code has stopped working. You can make a new one.",
+      tooManyCodes: "Kin can't make another code just yet. Wait a while, then try again.",
+      joined: "{{partner}} has joined. You both see the same things in Kin now.",
+      goHome: "Go to Home",
+    },
     permissions: {
       microphone: "Kin records your meeting once everyone has agreed, so it can write your summary.",
     },
