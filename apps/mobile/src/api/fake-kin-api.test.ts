@@ -128,6 +128,25 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.redeemJoinCode(sam, jordansCode)).toEqual(refused("already-waiting-to-join"));
   });
 
+  it("keeps the wait and its time when the joiner redeems again later", async () => {
+    const { api, alex, sam, joinCode, timePasses } = await samIsWaiting();
+    const firstShown = await api.getHouseholdInvite(alex);
+    timePasses(1);
+
+    expect(await api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
+    expect(await api.getHouseholdInvite(alex)).toEqual(firstShown);
+  });
+
+  it("can't be answered by someone from another Household, even one with an invite of their own", async () => {
+    const { api, alex, jordan, invites, waitingJoinId } = await samIsWaiting();
+    await invites(jordan);
+    const shown = await api.getHouseholdInvite(alex);
+
+    expect(await api.confirmWaitingJoin(jordan, waitingJoinId)).toEqual(refused("no-waiting-join"));
+    expect(await api.declineWaitingJoin(jordan, waitingJoinId)).toEqual(refused("no-waiting-join"));
+    expect(await api.getHouseholdInvite(alex)).toEqual(shown);
+  });
+
   it("works until 7 days after it's made, then is gone from the inviter's phone and lets nobody wait", async () => {
     const { api, jordan, signIn, invites, timePasses } = await samIsWaiting();
     const joinCode = await invites(jordan);

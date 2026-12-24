@@ -431,6 +431,8 @@ export const describeKinApi = (
         const { alex, sam, expiresAt, waitingJoinId } = await samIsWaiting();
         const own = await subject.api.setUpHousehold(sam, { ...alexAndSam, yourName: "Sam", otherMembers: [{ name: "Alex" }] });
         expect(await subject.api.redeemJoinCode(sam, aCodeNobodyMade)).toEqual(refused("household-already-set-up"));
+        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "has-household", household: own.ok && own.value } });
+        expect(await subject.api.getHouseholdInvite(alex)).toMatchObject({ ok: true, value: { waitingJoin: { id: waitingJoinId } } });
 
         expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
 
@@ -592,7 +594,7 @@ export const describeKinApi = (
         expect(await subject.api.createHouseholdInvite(sessionToken)).toEqual(refused("several-members-unlinked"));
       });
 
-      it("limits how often each person makes, redeems and withdraws in an hour, counting text that can't be a code", async () => {
+      it("limits how often each person makes, redeems and withdraws in an hour, counting text that can't be a code and tries made before deleting the account", async () => {
         const sessionToken = await signIn();
         for (const [max, call, usual] of [
           [HOUSEHOLD_INVITES_PER_HOUR, () => subject.api.createHouseholdInvite(sessionToken), "household-not-set-up"],
@@ -616,6 +618,8 @@ export const describeKinApi = (
           expect(await subject.api.redeemJoinCode(someoneElse, notAJoinCode)).toEqual(refused("join-code-not-valid"));
         }
         expect(await subject.api.redeemJoinCode(someoneElse, aCodeNobodyMade)).toEqual(refused("rate-limited"));
+        await subject.api.deleteHousehold(someoneElse);
+        expect(await subject.api.redeemJoinCode(await signIn("google"), aCodeNobodyMade)).toEqual(refused("rate-limited"));
       });
 
       it("treats a session token it never issued as signed out on every call", async () => {
