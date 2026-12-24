@@ -3,6 +3,7 @@ import {
   DecisionId,
   DeviceToken,
   HOUSEHOLD_INVITES_PER_HOUR,
+  MAX_OPEN_TOPICS,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   REDEEMS_PER_HOUR,
 } from "@kin/shared";
@@ -127,6 +128,25 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.redeemJoinCode(sam, jordansCode)).toEqual(refused("already-waiting-to-join"));
   });
 
+  it("keeps the wait and its time when the joiner redeems again later", async () => {
+    const { api, alex, sam, joinCode, timePasses } = await samIsWaiting();
+    const firstShown = await api.getHouseholdInvite(alex);
+    timePasses(1);
+
+    expect(await api.redeemJoinCode(sam, joinCode)).toEqual(waiting);
+    expect(await api.getHouseholdInvite(alex)).toEqual(firstShown);
+  });
+
+  it("can't be answered by someone from another Household, even one with an invite of their own", async () => {
+    const { api, alex, jordan, invites, waitingJoinId } = await samIsWaiting();
+    await invites(jordan);
+    const shown = await api.getHouseholdInvite(alex);
+
+    expect(await api.confirmWaitingJoin(jordan, waitingJoinId)).toEqual(refused("no-waiting-join"));
+    expect(await api.declineWaitingJoin(jordan, waitingJoinId)).toEqual(refused("no-waiting-join"));
+    expect(await api.getHouseholdInvite(alex)).toEqual(shown);
+  });
+
   it("works until 7 days after it's made, then is gone from the inviter's phone and lets nobody wait", async () => {
     const { api, jordan, signIn, invites, timePasses } = await samIsWaiting();
     const joinCode = await invites(jordan);
@@ -207,6 +227,90 @@ describe("a Household invite, as the API answers it", () => {
     await api.deleteHousehold(riley);
 
     expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+  });
+
+  it("once confirmed, hides a Private Topic added after the Meeting started, but counts it towards a full inbox", async () => {
+    const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    await api.startMeeting(alex);
+    timePasses(1);
+    for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) await api.addTopic(alex, { text: "A surprise", private: true });
+
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
+    expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toEqual(refused("topic-inbox-full"));
+  });
+
+  it("once confirmed, shares a Meeting's Summary with both people, and none of it with another Household", async () => {
+    const { api, alex, jordan, sam, waitingJoinId } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    const household = await api.getHousehold(alex);
+    const alexsId = household.ok && household.value.members[0]?.id;
+    if (!alexsId) throw new Error("Alex should be a Member");
+    const lookAtCabins = {
+      id: ActionItemId.parse("2a000000-0000-4000-8000-000000000001"),
+      text: "Look at cabins",
+      owner: { kind: "speaker", speaker: "Speaker 1" },
+      dueOn: null,
+    } as const;
+    const summarizedMeetingOf = async (sessionToken: string, identityToken: string) => {
+      const started = await api.startMeeting(sessionToken);
+      if (!started.ok) throw new Error(started.error);
+      api.summarizeMeeting(identityToken, started.value.id, {
+        transcript: { segments: [] },
+        decisions: [],
+        actionItems: [lookAtCabins],
+        memories: [],
+      });
+      return started.value.id;
+    };
+    const alexsMeeting = await summarizedMeetingOf(alex, "Alex");
+    const jordansMeeting = await summarizedMeetingOf(jordan, "Jordan");
+
+    await api.chooseActionItemOwner(alex, lookAtCabins.id, alexsId);
+    await api.markActionItemDone(alex, lookAtCabins.id);
+
+    const alexsSummary = await api.getSummary(alex, alexsMeeting);
+    expect(alexsSummary).toMatchObject({ ok: true, value: { actionItems: [{ owner: { kind: "member", memberId: alexsId } }] } });
+    expect(await api.getSummary(sam, alexsMeeting)).toEqual(alexsSummary);
+    expect(await api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
+    expect(await api.listActionItems(jordan)).toEqual({ ok: true, value: { actionItems: [{ ...lookAtCabins, addedByHand: false }] } });
+    expect(await api.getSummary(jordan, jordansMeeting)).toMatchObject({ ok: true, value: { actionItems: [lookAtCabins] } });
+    expect(await api.exportHousehold(jordan)).toMatchObject({
+      ok: true,
+      value: { sections: { actionItems: { done: [], chosenOwners: [] } } },
+    });
+    expect(await api.getMeeting(jordan, alexsMeeting)).toEqual(refused("meeting-not-found"));
+  });
+
+  it("once confirmed, keeps a revealed Private Topic visible after its Meeting, and hides a newer one until the next", async () => {
+    const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    const addPrivately = async (text: string) => {
+      const added = await api.addTopic(alex, { text, private: true });
+      if (!added.ok) throw new Error(added.error);
+      return added.value;
+    };
+    const startMeeting = async () => {
+      timePasses(1);
+      const started = await api.startMeeting(alex);
+      if (!started.ok) throw new Error(started.error);
+      timePasses(1);
+      return started.value.id;
+    };
+    const surprise = await addPrivately("Sam's birthday surprise");
+    const firstMeeting = await startMeeting();
+    api.uploadMeeting("Alex", firstMeeting);
+
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [surprise] } });
+    expect(await api.listPastMeetings(sam)).toMatchObject({ ok: true, value: { meetings: [{ id: firstMeeting }] } });
+
+    const edited = { ...surprise, text: "Sam's birthday trip" };
+    await api.updateTopic(alex, surprise.id, { text: edited.text });
+    const worry = await addPrivately("Feeling stretched at work");
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited] } });
+
+    await startMeeting();
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, worry] } });
   });
 
   it("can't be redeemed while Kin can't be reached", async () => {
