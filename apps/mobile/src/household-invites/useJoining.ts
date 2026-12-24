@@ -12,10 +12,16 @@ import {
   type JoinStep,
 } from "./joining";
 
-export const useJoining = (startsAs: JoinShown) => {
+export const useJoining = (startsAs: JoinShown, onceHome?: () => void) => {
   const { call, recheck } = useSession();
   const [shown, setShown] = useState(startsAs);
   const [busy, setBusy] = useState(false);
+
+  const goHome = useCallback(async () => {
+    setBusy(true);
+    await recheck().finally(() => setBusy(false));
+    onceHome?.();
+  }, [onceHome, recheck]);
 
   const settle = useCallback(
     async function settle(step: JoinStep): Promise<void> {
@@ -25,13 +31,12 @@ export const useJoining = (startsAs: JoinShown) => {
         case "load-household":
           return settle(afterHouseholdFound(await call((api, token) => api.getHousehold(token))));
         case "go-home":
-          setBusy(true);
-          return recheck().finally(() => setBusy(false));
+          return goHome();
         case "session-decides":
           return;
       }
     },
-    [call, recheck],
+    [call, goHome],
   );
 
   const act = async (step: () => Promise<JoinStep>) => {
@@ -56,7 +61,7 @@ export const useJoining = (startsAs: JoinShown) => {
     tryAgain: () => setShown({ kind: "checking" }),
     enterCode: () => setShown({ kind: "enter-code" }),
     setUpInstead: () => setShown({ kind: "set-up" }),
-    goHome: recheck,
+    goHome,
     send: (typed: string) =>
       act(async () => {
         const next = afterCodeTyped(typed);

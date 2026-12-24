@@ -53,6 +53,6 @@ export const SetupScreen = () => {
     case "set-up":
       return <SetUpHousehold onHaveACode={joining.enterCode} />;
     default:
-      return <JoinScreen shown={shown} joining={joining} />;
+      return <JoinScreen shown={shown} joining={joining} onSetUpInstead={joining.setUpInstead} />;
   }
 };

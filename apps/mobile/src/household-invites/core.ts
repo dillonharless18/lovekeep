@@ -128,6 +128,9 @@ export const afterShared = (held: HeldInvite, shared: Result<void, "share-failed
   return held.note === "invite.shareFailed" ? withoutNote(held) : held;
 };
 
+export const offersJoining = ({ shown }: HeldInvite): boolean =>
+  shown.kind === "no-code" || shown.kind === "code-out";
+
 export type JoinAnswer = "confirm" | "decline";
 
 type AfterAnswer = { readonly kind: "settled"; readonly step: InviteStep } | { readonly kind: "reload" };

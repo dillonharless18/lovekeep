@@ -13,7 +13,11 @@ const JoinNoticeShown = ({ notice }: { readonly notice: JoinNotice | undefined }
   return notice ? <Notice tone={joinNoticeIsAProblem(notice) ? "error" : "info"} message={t(notice)} /> : null;
 };
 
-const EnterCode = (props: { readonly notice: JoinNotice | undefined; readonly joining: Joining }) => {
+const EnterCode = (props: {
+  readonly notice: JoinNotice | undefined;
+  readonly joining: Joining;
+  readonly onSetUpInstead: (() => void) | undefined;
+}) => {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   const { notice, joining } = props;
@@ -36,12 +40,14 @@ const EnterCode = (props: { readonly notice: JoinNotice | undefined; readonly jo
       </Card>
       <JoinNoticeShown notice={notice} />
       <Button label={t("join.send")} disabled={joining.busy} onPress={() => joining.send(typed)} />
-      <Button
-        variant="secondary"
-        label={t("join.setUpInstead")}
-        disabled={joining.busy}
-        onPress={joining.setUpInstead}
-      />
+      {props.onSetUpInstead && (
+        <Button
+          variant="secondary"
+          label={t("join.setUpInstead")}
+          disabled={joining.busy}
+          onPress={props.onSetUpInstead}
+        />
+      )}
     </Screen>
   );
 };
@@ -67,6 +73,7 @@ const Waiting = (props: { readonly shown: WaitingShown; readonly joining: Joinin
 const AlreadyHasOne = (props: {
   readonly message: "join.ownHousehold" | "join.alreadyIn";
   readonly onGoHome: () => void;
+  readonly onOpenYourData?: (() => void) | undefined;
 }) => {
   const { t } = useTranslation();
   return (
@@ -74,13 +81,22 @@ const AlreadyHasOne = (props: {
       <Heading>{t("join.title")}</Heading>
       <Notice message={t(props.message)} />
       <Button label={t("invite.goHome")} onPress={props.onGoHome} />
+      {props.onOpenYourData && (
+        <Button variant="secondary" label={t("home.yourData")} onPress={props.onOpenYourData} />
+      )}
     </Screen>
   );
 };
 
 export type JoinScreenShown = Exclude<JoinShown, { kind: "checking" | "set-up" }>;
 
-export const JoinScreen = ({ shown, joining }: { readonly shown: JoinScreenShown; readonly joining: Joining }) => {
+export const JoinScreen = (props: {
+  readonly shown: JoinScreenShown;
+  readonly joining: Joining;
+  readonly onSetUpInstead?: () => void;
+  readonly onOpenYourData?: () => void;
+}) => {
+  const { shown, joining } = props;
   switch (shown.kind) {
     case "unreachable":
       return (
@@ -89,11 +105,13 @@ export const JoinScreen = ({ shown, joining }: { readonly shown: JoinScreenShown
         </Screen>
       );
     case "enter-code":
-      return <EnterCode notice={shown.notice} joining={joining} />;
+      return <EnterCode notice={shown.notice} joining={joining} onSetUpInstead={props.onSetUpInstead} />;
     case "waiting":
       return <Waiting shown={shown} joining={joining} />;
     case "own-household":
-      return <AlreadyHasOne message="join.ownHousehold" onGoHome={joining.goHome} />;
+      return (
+        <AlreadyHasOne message="join.ownHousehold" onGoHome={joining.goHome} onOpenYourData={props.onOpenYourData} />
+      );
     case "already-in":
       return <AlreadyHasOne message="join.alreadyIn" onGoHome={joining.goHome} />;
   }

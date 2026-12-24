@@ -9,6 +9,7 @@ import {
   inviteCardOnHome,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
+  offersJoining,
   someoneIsWaiting,
   spokenJoinCode,
   type HeldInvite,
@@ -197,6 +198,10 @@ describe("inviteCheckWaitMs", () => {
   it("looks at once on opening, every 5 seconds while a code is out, and not at all with none", () => {
     expect([NOT_LOADED_YET, CODE_SHOWN, NO_CODE].map(inviteCheckWaitMs)).toEqual([0, 5000, undefined]);
   });
+});
+
+it("offers joining with a partner's code beside inviting, but not while someone waits for an answer", () => {
+  expect([NO_CODE, CODE_SHOWN, SOMEONE_WAITING, NOT_LOADED_YET].map(offersJoining)).toEqual([true, true, false, false]);
 });
 
 it("reads a code out one letter at a time", () => {

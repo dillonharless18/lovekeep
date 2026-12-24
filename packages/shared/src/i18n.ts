@@ -109,6 +109,7 @@ export const translations = {
     },
     join: {
       offer: "Has your partner already set up Kin? Join them with the code they shared.",
+      offerInstead: "Did your partner share a code with you instead?",
       haveACode: "I have a code",
       title: "Join your partner",
       intro: "Enter the code your partner shared with you.",

@@ -235,3 +235,47 @@ describe("someone who turns out to have a Household already", () => {
     expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
   });
 });
+
+describe("someone who set up their own Household and then gets their partner's code", () => {
+  const OWN_HOUSEHOLD = "You already have a household in Kin. Delete it first to join your partner's.";
+
+  const samWithTheirOwnHousehold = async () => {
+    const couple = await alexWithSamNotYetJoined();
+    await couple.api.setUpHousehold(couple.sam, {
+      yourName: "Sam",
+      otherMembers: [{ name: "Alex" }],
+      language: "en",
+      timeZone: "America/New_York",
+    });
+    await renderAppWith(couple.phoneOf(couple.sam));
+    await press("Invite your partner");
+    return couple;
+  };
+
+  it("is told to delete theirs first, and led to where that's done", async () => {
+    const couple = await samWithTheirOwnHousehold();
+    const joinCode = await alexMakesACode(couple);
+    await press("I have a code");
+    await enterCode(joinCode);
+
+    expect(await screen.findByText(OWN_HOUSEHOLD)).toBeOnTheScreen();
+    await press("Your data");
+
+    expect(await screen.findByRole("button", { name: "Delete account" })).toBeOnTheScreen();
+  });
+
+  it("is told they're already in it, never to delete it, when the code is their own", async () => {
+    await samWithTheirOwnHousehold();
+    await press("Get a code");
+    const ownCode = "11111-11111";
+    await screen.findByText(ownCode);
+    await press("I have a code");
+    await enterCode(ownCode);
+
+    expect(await screen.findByText("You're already in this household.")).toBeOnTheScreen();
+    expect(screen.queryByText(OWN_HOUSEHOLD)).not.toBeOnTheScreen();
+    await press("Go to Home");
+
+    expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+  });
+});
