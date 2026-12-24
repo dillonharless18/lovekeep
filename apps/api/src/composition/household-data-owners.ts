@@ -23,19 +23,20 @@ export type DataOwningModules = {
   readonly householdInvites?: HouseholdInvites;
 };
 
-export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => ({
-  beforeHousehold: [
-    modules.reminders.householdData,
-    modules.topics.householdData,
-    modules.scheduling.householdData,
-    modules.summaries.householdData,
-    modules.actionItems.householdData,
-    modules.meetings.householdData,
-    modules.importantDates.householdData,
-    modules.devices.householdData,
-  ],
-  afterHousehold: [
-    ...(modules.householdInvites ? [modules.householdInvites.householdData] : []),
-    modules.sessions.householdData,
-  ],
-});
+export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => {
+  const waitingJoins = modules.householdInvites ? [modules.householdInvites.householdData] : [];
+  return {
+    beforeHousehold: [
+      modules.reminders.householdData,
+      ...waitingJoins,
+      modules.topics.householdData,
+      modules.scheduling.householdData,
+      modules.summaries.householdData,
+      modules.actionItems.householdData,
+      modules.meetings.householdData,
+      modules.importantDates.householdData,
+      modules.devices.householdData,
+    ],
+    afterHousehold: [...waitingJoins, modules.sessions.householdData, ...waitingJoins],
+  };
+};

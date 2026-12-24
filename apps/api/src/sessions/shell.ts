@@ -5,8 +5,7 @@ import {
   type SignInRequest,
   type SignInResponse,
 } from "@kin/shared";
-import { linkedIdentities } from "../households/core";
-import type { HouseholdAccessOwner } from "../households/ports";
+import { makeAccessOwner } from "../households/access-owner";
 import { MAX_SESSIONS_PER_IDENTITY, type Identity } from "./core";
 import type { IdentityVerifier, SessionsRepository, TokenGenerator } from "./ports";
 
@@ -14,17 +13,6 @@ export type SessionsDeps = {
   readonly identityVerifier: IdentityVerifier;
   readonly tokenGenerator: TokenGenerator;
   readonly sessionsRepository: SessionsRepository;
-};
-
-const makeSessionsAccessOwner = (sessionsRepository: SessionsRepository): HouseholdAccessOwner => {
-  const endAccessOf = async (identities: readonly Identity[]) => {
-    for (const identity of identities) await sessionsRepository.endSessionsOf(identity);
-  };
-  return {
-    module: "sessions",
-    deleteHouseholdData: (household) => endAccessOf(linkedIdentities(household)),
-    endAccessOf,
-  };
 };
 
 export const makeSessions = (deps: SessionsDeps) => ({
@@ -50,7 +38,7 @@ export const makeSessions = (deps: SessionsDeps) => ({
     return identity ? ok(identity) : err("unknown-session");
   },
 
-  householdData: makeSessionsAccessOwner(deps.sessionsRepository),
+  householdData: makeAccessOwner("sessions", deps.sessionsRepository.endSessionsOf),
 });
 
 export type Sessions = ReturnType<typeof makeSessions>;

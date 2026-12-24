@@ -104,19 +104,16 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
   "email-owned-by-member": 403,
 };
 
-const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "view" | "cancel"], number>> = {
+const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "view" | "cancel" | "confirm" | "decline"], number>> = {
   "household-not-set-up": 404,
   "no-household-invite": 404,
+  "no-waiting-join": 404,
   "every-member-linked": 409,
   "several-members-unlinked": 409,
 };
 
-const answerWaitingJoinStatus: Readonly<Record<HouseholdInviteErrors["confirm" | "decline"], number>> = {
-  "household-not-set-up": 404,
-  "no-waiting-join": 404,
-};
-
-const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"], number>> = {
+const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"] | "not-signed-in", number>> = {
+  "not-signed-in": 401,
   "household-already-set-up": 409,
   "already-in-this-household": 409,
   "already-waiting-to-join": 409,
@@ -302,9 +299,13 @@ export const buildServer = (
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
     );
 
-    signedIn.addHook("onRequest", async (request, reply) => {
+    const signedInIdentity = async (request: FastifyRequest) => {
       const token = bearerToken(request.headers.authorization);
-      const identity = token ? await deps.sessions.identityFor(token) : undefined;
+      return token ? deps.sessions.identityFor(token) : undefined;
+    };
+
+    signedIn.addHook("onRequest", async (request, reply) => {
+      const identity = await signedInIdentity(request);
       if (!identity?.ok) return reply.code(401).send({ error: "not-signed-in" });
       identities.set(request, identity.value);
     });
@@ -407,7 +408,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.confirmWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(answerWaitingJoinStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -416,7 +417,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.declineWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(answerWaitingJoinStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -431,7 +432,11 @@ export const buildServer = (
           const body = JoinCodeToRedeem.safeParse(request.body);
           if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-          const result = await householdInvites.redeemJoinCodeFor(identityOf(request), body.data.joinCode);
+          const result = await householdInvites.redeemJoinCodeWhileSignedIn(
+            identityOf(request),
+            body.data.joinCode,
+            async () => (await signedInIdentity(request))?.ok === true,
+          );
           if (!result.ok) return reply.code(redeemJoinCodeStatus[result.error]).send({ error: result.error });
           return reply.code(201).send(WaitingToJoin.parse({ status: "waiting" }));
         });

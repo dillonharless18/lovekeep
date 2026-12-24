@@ -106,6 +106,9 @@ export const afterRedeemedOrRaced = (
   recorded: Result<void, RedeemConflict>,
 ): Result<void, "join-code-not-valid"> => (recorded.ok ? recorded : err("join-code-not-valid"));
 
+export const redeemedWhileSignedIn = (stillSignedIn: boolean): Result<void, "not-signed-in"> =>
+  stillSignedIn ? ok(undefined) : err("not-signed-in");
+
 export const toHouseholdInviteView = (
   invite: StoredHouseholdInvite | undefined,
   now: Date,
