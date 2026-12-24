@@ -1,6 +1,6 @@
-import { ActionItemId, DecisionId, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
+import { ActionItemId, DecisionId, HOUSEHOLD_INVITE_LIFETIME_MS, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
-import { describeKinApi } from "./kin-api.shared-suite";
+import { alexAndSam, describeKinApi } from "./kin-api.shared-suite";
 
 describeKinApi("in-memory fake", async () => {
   const now = () => new Date("2026-11-01T09:30:00.000Z");
@@ -62,5 +62,77 @@ it("refuses another ActionItem once it stores as many as the API does, even with
   expect(await api.addActionItem(sessionToken, callTheInsurer)).toEqual({
     ok: false,
     error: "too-many-action-items-added-by-hand",
+  });
+});
+
+describe("a Household invite, as the API answers it", () => {
+  const refused = (error: string) => ({ ok: false, error });
+
+  const samIsWaiting = async () => {
+    let now = new Date("2026-11-01T09:30:00.000Z");
+    const api = makeFakeKinApi({ now: () => now });
+    const signIn = async (identityToken: string) => {
+      api.registerIdentityToken(identityToken, "apple");
+      const signedIn = await api.signIn({ provider: "apple", identityToken });
+      if (!signedIn.ok) throw new Error(signedIn.error);
+      return signedIn.value.sessionToken;
+    };
+    const invites = async (inviter: string) => {
+      const made = await api.createHouseholdInvite(inviter);
+      if (!made.ok) throw new Error(made.error);
+      return made.value.joinCode;
+    };
+    const [alex, jordan, sam] = [await signIn("Alex"), await signIn("Jordan"), await signIn("Sam")];
+    await api.setUpHousehold(alex, alexAndSam);
+    await api.setUpHousehold(jordan, { ...alexAndSam, yourName: "Jordan", otherMembers: [{ name: "Riley" }] });
+    const joinCode = await invites(alex);
+    await api.redeemJoinCode(sam, joinCode);
+    const shown = await api.getHouseholdInvite(alex);
+    if (!shown.ok || !shown.value.waitingJoin) throw new Error("Sam isn't waiting");
+    const inviteExpires = () => {
+      now = new Date(now.getTime() + HOUSEHOLD_INVITE_LIFETIME_MS);
+    };
+    return { api, alex, jordan, sam, signIn, invites, joinCode, waitingJoinId: shown.value.waitingJoin.id, inviteExpires };
+  };
+
+  it("refuses a code someone else is waiting on like one that doesn't work", async () => {
+    const { api, signIn, joinCode } = await samIsWaiting();
+
+    expect(await api.redeemJoinCode(await signIn("Robin"), joinCode)).toEqual(refused("join-code-not-valid"));
+  });
+
+  it("tells a waiting person nothing about another Household's live code", async () => {
+    const { api, jordan, sam, invites } = await samIsWaiting();
+
+    expect(await api.redeemJoinCode(sam, await invites(jordan))).toEqual(refused("already-waiting-to-join"));
+  });
+
+  it("can't be confirmed once expired, but declining still clears it", async () => {
+    const { api, alex, waitingJoinId, inviteExpires } = await samIsWaiting();
+    inviteExpires();
+
+    expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+    expect(await api.declineWaitingJoin(alex, waitingJoinId)).toEqual({ ok: true, value: undefined });
+    expect(await api.cancelHouseholdInvite(alex)).toEqual(refused("no-household-invite"));
+  });
+
+  it("knows a Member's own Household by its expired code", async () => {
+    const { api, alex, joinCode, inviteExpires } = await samIsWaiting();
+    inviteExpires();
+
+    expect(await api.redeemJoinCode(alex, joinCode)).toEqual(refused("already-in-this-household"));
+  });
+
+  const waiting = { ok: true, value: { status: "waiting" } };
+  type Waiting = Awaited<ReturnType<typeof samIsWaiting>>;
+  it.each([
+    ["withdraws", ({ api, sam }: Waiting) => api.withdrawWaitingJoin(sam), refused("no-waiting-join")],
+    ["redeems a new code", async ({ api, sam, jordan, invites }: Waiting) => api.redeemJoinCode(sam, await invites(jordan)), waiting],
+  ])("clears an expired wait when the joiner %s", async (_, act, answer) => {
+    const test = await samIsWaiting();
+    test.inviteExpires();
+
+    expect(await act(test)).toEqual(answer);
+    expect(await test.api.declineWaitingJoin(test.alex, test.waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 });

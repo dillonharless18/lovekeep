@@ -35,7 +35,7 @@ const KIN_NAMES_ITS_404 = [404];
 const KIN_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
 const KIN_NAMES_ITS_404_AND_429 = [404, 429];
 const KIN_NAMES_ITS_401_AND_404 = [401, 404];
-const KIN_NAMES_ITS_401_404_AND_422 = [401, 404, 422];
+const KIN_NAMES_ITS_401_AND_422 = [401, 422];
 const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
 
 const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
@@ -210,7 +210,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         422: "join-code-not-valid",
         429: "rate-limited",
       },
-      KIN_NAMES_ITS_401_404_AND_422,
+      KIN_NAMES_ITS_401_AND_422,
     ),
 
   getJoinProgress: (sessionToken) =>

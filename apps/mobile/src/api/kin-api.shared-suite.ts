@@ -40,7 +40,7 @@ export type KinApiSubject = {
 
 const someAudio = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
 
-const alexAndSam: HouseholdSetup = {
+export const alexAndSam: HouseholdSetup = {
   yourName: "Alex",
   otherMembers: [{ name: "Sam", email: "sam@example.com" }],
   language: "en",
@@ -358,6 +358,18 @@ export const describeKinApi = (
 
         expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
         expect(await subject.api.redeemJoinCode(sam, joinCode)).toEqual(refused("join-code-not-valid"));
+      });
+
+      it.each([
+        ["cancels it", (alex: string) => subject.api.cancelHouseholdInvite(alex)],
+        ["replaces it", (alex: string) => subject.api.createHouseholdInvite(alex)],
+      ])("ends the wait on it when the inviter %s", async (_, end) => {
+        const { alex, sam, waitingJoinId } = await samIsWaiting();
+
+        expect((await end(alex)).ok).toBe(true);
+
+        expect(await subject.api.getJoinProgress(sam)).toEqual({ ok: true, value: { status: "not-waiting" } });
+        expect(await subject.api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
       });
 
       it("keeps its code when the joiner withdraws", async () => {
