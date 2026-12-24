@@ -6,15 +6,15 @@ import type { HouseholdInvitesRepository } from "./ports";
 export const makeFakeHouseholdInvitesRepository = (deps: {
   readonly householdsRepository: Pick<
     ReturnType<typeof makeFakeHouseholdsRepository>,
-    "findById" | "storedHousehold" | "linkIdentity"
+    "storedHousehold" | "linkIdentity"
   >;
 }): HouseholdInvitesRepository => {
   const { householdsRepository } = deps;
   const invites = new Map<JoinCode, HouseholdInvite>();
 
-  const findByJoinCode = async (joinCode: JoinCode) => {
+  const inviteWith = (joinCode: JoinCode) => {
     const invite = invites.get(joinCode);
-    return invite && (await householdsRepository.findById(invite.householdId)) ? invite : undefined;
+    return invite && householdsRepository.storedHousehold(invite.householdId) ? invite : undefined;
   };
 
   const removeInvitesOf = (householdId: HouseholdInvite["householdId"]) => {
@@ -38,12 +38,12 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       invites.set(joinCode, invite);
       return ok(undefined);
     },
-    findByJoinCode,
+    findByJoinCode: async (joinCode) => inviteWith(joinCode),
     cancel: async (householdId) =>
       removeInvitesOf(householdId) > 0 ? ok(undefined) : err("no-household-invite"),
     redeem: async (joinCode, joiner) => {
-      const invite = await findByJoinCode(joinCode);
-      if (!invite || !invites.has(joinCode) || !checkInvitedMemberUnlinked(invite).ok) return err("join-code-not-valid");
+      const invite = inviteWith(joinCode);
+      if (!invite || !checkInvitedMemberUnlinked(invite).ok) return err("join-code-not-valid");
       const linked = householdsRepository.linkIdentity(invite.householdId, invite.memberId, joiner);
       if (!linked.ok) return linked;
       invites.delete(joinCode);
