@@ -16,7 +16,7 @@ import {
   usedAgain,
   withoutNote,
   type HeldInvite,
-} from "./core";
+} from "./inviting";
 
 const NEXT_SATURDAY = "2026-11-28T15:00:00.000Z";
 const NEXT_SUNDAY = "2026-11-29T15:00:00.000Z";

@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { useDeps } from "../deps";
 import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
 import { useSession } from "../session/SessionProvider";
-import { someoneIsWaiting } from "./core";
+import { someoneIsWaiting } from "./inviting";
 
 export const useSomeoneWaiting = ({ canInvite }: { readonly canInvite: boolean }): boolean => {
   const { call } = useSession();

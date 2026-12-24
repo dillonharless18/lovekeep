@@ -6,7 +6,7 @@ import type { ScrollViewInstance } from "react-native";
 import { ProblemNotice } from "../action-items/ActionItemLine";
 import { useDeps } from "../deps";
 import { youAndPartner } from "../household/core";
-import { inviteCardOnHome } from "../household-invites/core";
+import { inviteCardOnHome } from "../household-invites/inviting";
 import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useHousehold, useSession } from "../session/SessionProvider";
