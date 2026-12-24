@@ -2,13 +2,14 @@ import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, samId } from "../testing/households";
 import type { Identity } from "../sessions/core";
-import type { Household } from "./core";
+import { toHouseholdView, type Household } from "./core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
   confirmableInvite,
   createHouseholdInvite,
   formatJoinCode,
+  joinProgress,
   joinCodeFrom,
   readJoinCode,
   toHouseholdInviteView,
@@ -140,6 +141,23 @@ describe("confirmableInvite", () => {
 describe("afterConfirmedOrRaced", () => {
   it("doesn't tell the inviter that the joiner has a Household elsewhere", () => {
     expect(afterConfirmedOrRaced(err("identity-already-linked"))).toEqual(err("no-waiting-join"));
+  });
+});
+
+describe("joinProgress", () => {
+  it("shows a joiner who was let in their Household", () => {
+    expect(joinProgress({ existing: alexAndLinkedSam, invite: undefined, joiner: sam, now })).toEqual({
+      status: "joined",
+      household: toHouseholdView(alexAndLinkedSam, sam),
+    });
+  });
+
+  it("says only that they're waiting, until the moment the invite expires", () => {
+    const progressAt = (time: Date) =>
+      joinProgress({ existing: undefined, invite: samWaiting, joiner: sam, now: time });
+
+    expect(progressAt(aMomentBefore(sevenDaysLater))).toEqual({ status: "waiting" });
+    expect(progressAt(sevenDaysLater)).toEqual({ status: "not-waiting" });
   });
 });
 

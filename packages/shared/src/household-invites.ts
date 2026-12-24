@@ -22,4 +22,6 @@ export type HouseholdInviteErrors = {
     | "already-waiting-to-join"
     | "join-code-not-valid";
   readonly confirm: "household-not-set-up" | "no-waiting-join";
+  readonly decline: "household-not-set-up" | "no-waiting-join";
+  readonly withdraw: "no-waiting-join";
 };

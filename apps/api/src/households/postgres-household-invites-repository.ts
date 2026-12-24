@@ -199,6 +199,16 @@ export const makePostgresHouseholdInvitesRepository = (
     return row && toStoredInvite(row);
   },
 
+  findByJoiner: async ({ provider, subject }) => {
+    const row = await db
+      .selectFrom("household_invites")
+      .selectAll()
+      .where("joiner_provider", "=", provider)
+      .where("joiner_subject", "=", subject)
+      .executeTakeFirst();
+    return row && toStoredInvite(row);
+  },
+
   cancel: async (householdId) => {
     const cancelled = await db
       .deleteFrom("household_invites")
@@ -230,5 +240,24 @@ export const makePostgresHouseholdInvitesRepository = (
         .execute();
       return err("identity-already-linked");
     }
+  },
+
+  decline: async (householdId, waitingJoinId) => {
+    const declined = await db
+      .deleteFrom("household_invites")
+      .where("household_id", "=", householdId)
+      .where("waiting_join_id", "=", waitingJoinId)
+      .executeTakeFirst();
+    return declined.numDeletedRows > 0n ? ok(undefined) : err("no-waiting-join");
+  },
+
+  withdraw: async ({ provider, subject }) => {
+    const withdrawn = await db
+      .updateTable("household_invites")
+      .set(NOBODY_WAITING)
+      .where("joiner_provider", "=", provider)
+      .where("joiner_subject", "=", subject)
+      .executeTakeFirst();
+    return withdrawn.numUpdatedRows > 0n ? ok(undefined) : err("no-waiting-join");
   },
 });

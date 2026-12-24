@@ -27,12 +27,18 @@ export type HouseholdInvitesRepository = {
   readonly replace: (invite: HouseholdInvite, joinCode: JoinCode) => Promise<Result<void, ReplaceConflict>>;
   readonly findByJoinCode: (joinCode: JoinCode) => Promise<StoredHouseholdInvite | undefined>;
   readonly findByHousehold: (householdId: HouseholdId) => Promise<StoredHouseholdInvite | undefined>;
+  readonly findByJoiner: (joiner: Identity) => Promise<StoredHouseholdInvite | undefined>;
   readonly cancel: (householdId: HouseholdId) => Promise<Result<void, "no-household-invite">>;
   readonly redeem: (joinCode: JoinCode, waitingJoin: WaitingJoin) => Promise<Result<void, RedeemConflict>>;
   readonly confirm: (
     householdId: HouseholdId,
     waitingJoinId: WaitingJoinId,
   ) => Promise<Result<void, ConfirmConflict>>;
+  readonly decline: (
+    householdId: HouseholdId,
+    waitingJoinId: WaitingJoinId,
+  ) => Promise<Result<void, "no-waiting-join">>;
+  readonly withdraw: (joiner: Identity) => Promise<Result<void, "no-waiting-join">>;
 };
 
 export type JoinCodeGenerator = {

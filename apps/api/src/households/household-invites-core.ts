@@ -6,12 +6,13 @@ import {
   ok,
   type HouseholdId,
   type HouseholdInviteErrors,
+  type HouseholdView,
   type MemberId,
   type Result,
   type WaitingJoinId,
 } from "@kin/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import type { Household } from "./core";
+import { toHouseholdView, type Household } from "./core";
 
 const JOIN_CODE_GROUP_LENGTH = JOIN_CODE_LENGTH / 2;
 const HOUSEHOLD_INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -34,6 +35,11 @@ export type HouseholdInviteView = {
   readonly expiresAt: Date;
   readonly waitingJoin?: Pick<WaitingJoin, "id" | "redeemedAt">;
 };
+
+export type JoinProgress =
+  | { readonly status: "joined"; readonly household: HouseholdView }
+  | { readonly status: "waiting" }
+  | { readonly status: "not-waiting" };
 
 export type NewHouseholdInvite = {
   readonly joinCode: string;
@@ -127,3 +133,14 @@ export const confirmableInvite = (
 export const afterConfirmedOrRaced = (
   confirmed: Result<void, ConfirmConflict>,
 ): Result<void, "no-waiting-join"> => (confirmed.ok ? confirmed : err("no-waiting-join"));
+
+export const joinProgress = (input: {
+  readonly existing: Household | undefined;
+  readonly invite: StoredHouseholdInvite | undefined;
+  readonly joiner: Identity;
+  readonly now: Date;
+}): JoinProgress => {
+  const { existing, invite, joiner, now } = input;
+  if (existing) return { status: "joined", household: toHouseholdView(existing, joiner) };
+  return { status: invite && isLive(invite, now) ? "waiting" : "not-waiting" };
+};
