@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, rileyId, samId } from "../testing/households";
 import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
@@ -198,6 +198,18 @@ describe("confirmWaitingJoinFor", () => {
     expect(await invites.confirmWaitingJoinFor(jordanIdentity, samsJoin)).toEqual(err("no-waiting-join"));
 
     expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
+  });
+
+  it("lets nobody in when the joiner got a Household elsewhere meanwhile, and keeps the code for the partner", async () => {
+    const { invites, householdsRepository, createdCode, waitingJoinId } = makeTestInvites();
+    const joinCode = await createdCode();
+    await invites.redeemJoinCodeFor(stranger, joinCode);
+    householdsRepository.linkIdentity(jordanAndRiley.id, rileyId, stranger);
+
+    expect(await invites.confirmWaitingJoinFor(alexIdentity, await waitingJoinId())).toEqual(err("no-waiting-join"));
+
+    expect(await householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSam);
+    expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(ok(undefined));
   });
 
   it("refuses once the invite has expired, been cancelled or been replaced", async () => {

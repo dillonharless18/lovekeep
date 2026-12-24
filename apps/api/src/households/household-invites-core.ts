@@ -121,8 +121,8 @@ export const confirmableInvite = (
   invite: StoredHouseholdInvite | undefined,
   waitingJoinId: WaitingJoinId,
   now: Date,
-): Result<StoredHouseholdInvite, "no-waiting-join"> =>
-  invite?.waitingJoin?.id === waitingJoinId && isLive(invite, now) ? ok(invite) : err("no-waiting-join");
+): Result<void, "no-waiting-join"> =>
+  invite?.waitingJoin?.id === waitingJoinId && isLive(invite, now) ? ok(undefined) : err("no-waiting-join");
 
 export const afterConfirmedOrRaced = (
   confirmed: Result<void, ConfirmConflict>,

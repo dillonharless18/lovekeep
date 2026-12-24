@@ -21,6 +21,7 @@ export type HouseholdInvitesSubject = {
 };
 
 const ROUNDS_OF_EACH_RACE = 10;
+const CONFIRMS_AT_ONCE = 4;
 
 const joinCodeOf = (byte: number) => joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(byte));
 const samsCode = joinCodeOf(1);
@@ -258,7 +259,9 @@ export const describeHouseholdInvitesRepository = (
         await householdInvitesRepository.redeem(samsCode, samWaiting);
 
         const confirmed = await Promise.all(
-          strangers.map(() => householdInvitesRepository.confirm(alexAndSam.id, samWaiting.id)),
+          Array.from({ length: CONFIRMS_AT_ONCE }, () =>
+            householdInvitesRepository.confirm(alexAndSam.id, samWaiting.id),
+          ),
         );
 
         expect(errorsOf(confirmed)).toEqual(["no-waiting-join", "no-waiting-join", "no-waiting-join"]);

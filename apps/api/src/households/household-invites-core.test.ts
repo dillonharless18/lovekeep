@@ -126,7 +126,7 @@ describe("toHouseholdInviteView", () => {
 
 describe("confirmableInvite", () => {
   it("accepts the waiting join it names until the moment the invite expires", () => {
-    expect(confirmableInvite(samWaiting, samsJoinId, aMomentBefore(sevenDaysLater))).toEqual(ok(samWaiting));
+    expect(confirmableInvite(samWaiting, samsJoinId, aMomentBefore(sevenDaysLater))).toEqual(ok(undefined));
     expect(confirmableInvite(samWaiting, samsJoinId, sevenDaysLater)).toEqual(err("no-waiting-join"));
   });
 
