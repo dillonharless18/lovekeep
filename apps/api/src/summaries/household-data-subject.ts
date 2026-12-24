@@ -23,7 +23,7 @@ export const summariesOwnerSubject = (repositories: {
   const summarizedAt = new Date("2026-11-20T18:00:00Z");
 
   return {
-    owner: makeSummariesHouseholdData(summariesRepository),
+    owner: makeSummariesHouseholdData(repositories),
     privateEntries: "none",
     keepDataFor: async (household: Household) => {
       await householdsRepository.create(household);

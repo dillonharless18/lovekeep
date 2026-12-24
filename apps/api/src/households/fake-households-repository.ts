@@ -64,7 +64,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     if (householdOf(identity)) return err("identity-already-linked");
     const stored = households.get(householdId);
     if (!stored) return ok(undefined);
-    const link = (member: Member) => (member.id === memberId ? { ...member, identity } : member);
+    const link = (member: Member) => (member.id === memberId && !member.identity ? { ...member, identity } : member);
     households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(link)) });
     return ok(undefined);
   };

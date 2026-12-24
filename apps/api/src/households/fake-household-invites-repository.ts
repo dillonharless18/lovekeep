@@ -23,7 +23,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     return held.length;
   };
 
-  const invitedMemberUnlinked = ({ householdId, memberId }: HouseholdInvite): Result<void, ReplaceConflict> => {
+  const checkInvitedMemberUnlinked = ({ householdId, memberId }: HouseholdInvite): Result<void, ReplaceConflict> => {
     const stored = householdsRepository.storedHousehold(householdId);
     if (!stored) return err("household-gone");
     const unlinked = stored.members.some(({ id, identity }) => id === memberId && !identity);
@@ -32,7 +32,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
   return {
     replace: async (invite, joinCode) => {
-      const joinable = invitedMemberUnlinked(invite);
+      const joinable = checkInvitedMemberUnlinked(invite);
       if (!joinable.ok) return joinable;
       removeInvitesOf(invite.householdId);
       invites.set(joinCode, invite);
@@ -43,11 +43,11 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       removeInvitesOf(householdId) > 0 ? ok(undefined) : err("no-household-invite"),
     redeem: async (joinCode, joiner) => {
       const invite = await findByJoinCode(joinCode);
-      if (!invite || !invites.has(joinCode) || !invitedMemberUnlinked(invite).ok) return err("join-code-not-valid");
+      if (!invite || !invites.has(joinCode) || !checkInvitedMemberUnlinked(invite).ok) return err("join-code-not-valid");
       const linked = householdsRepository.linkIdentity(invite.householdId, invite.memberId, joiner);
       if (!linked.ok) return linked;
       invites.delete(joinCode);
-      return linked;
+      return ok(undefined);
     },
   };
 };

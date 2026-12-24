@@ -68,7 +68,7 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
     idGenerator,
     clock,
     dataOwners: {
-      beforeHousehold: [makeSummariesHouseholdData(summariesRepository), meetings.householdData],
+      beforeHousehold: [makeSummariesHouseholdData({ summariesRepository }), meetings.householdData],
       afterHousehold: [],
     },
     timeZoneFollowers: [],
