@@ -85,11 +85,11 @@ it.each(RELOADS)("keeps Stop on screen when the Household from %s arrives while 
 it.each(RELOADS)("keeps recording when the Household after %s can't be loaded", async (_, leaveAReloadOut) => {
   const couple = await alexWithSamNotYetJoined();
   const { api } = couple;
-  const updateHousehold: typeof api.updateHousehold = async (...save) => {
+  const saveThatAsksForAReload: typeof api.updateHousehold = async (...save) => {
     await api.updateHousehold(...save);
     return err("email-owned-by-member");
   };
-  const audioRecorder = await alexOnHome(couple, { ...api, updateHousehold });
+  const audioRecorder = await alexOnHome(couple, { ...api, updateHousehold: saveThatAsksForAReload });
   const answerArrives = await leaveAReloadOut(couple);
   await startRecordingFromHome();
 
@@ -115,6 +115,23 @@ it("keeps Stop on screen when a second Try again is answered while recording", a
   await startRecording();
 
   await act(async () => secondAnswers());
+
+  await expectStillRecordingUntilStopped(audioRecorder);
+});
+
+it("can start again when Kin says there's no Household, then finds it", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api } = couple;
+  let contradictsItself = true;
+  const requestUploadSlot: typeof api.requestUploadSlot = async (...asked) =>
+    contradictsItself ? err("household-not-set-up") : api.requestUploadSlot(...asked);
+  const audioRecorder = await alexOnHome(couple, { ...api, requestUploadSlot });
+  await agreeToRecordingFromHome();
+
+  await press("Start recording");
+  expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+  contradictsItself = false;
+  await startRecording();
 
   await expectStillRecordingUntilStopped(audioRecorder);
 });
