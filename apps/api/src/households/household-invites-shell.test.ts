@@ -1,8 +1,9 @@
 import { err, ok } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
-import { alexAndSam, alexId, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
 import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
@@ -16,11 +17,13 @@ const sevenDaysLater = new Date("2026-12-30T18:00:00.000Z");
 
 const makeTestInvites = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
   const clock = makeFakeClock(createdAt);
   const invites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    householdInvitesRepository,
     joinCodeGenerator: makeFakeJoinCodeGenerator(),
+    idGenerator: makeFakeIdGenerator(),
     clock,
   });
   const createdCode = async () => {
@@ -28,7 +31,7 @@ const makeTestInvites = () => {
     if (!created.ok) throw new Error(created.error);
     return created.value.joinCode;
   };
-  return { invites, householdsRepository, clock, createdCode };
+  return { invites, householdsRepository, householdInvitesRepository, clock, createdCode };
 };
 
 describe("createHouseholdInviteFor", () => {
@@ -50,10 +53,10 @@ describe("createHouseholdInviteFor", () => {
   });
 
   it("refuses someone linked to no Household, and a Household whose Members are all linked", async () => {
-    const { invites, createdCode } = makeTestInvites();
+    const { invites, householdsRepository } = makeTestInvites();
     expect(await invites.createHouseholdInviteFor(sam)).toEqual(err("household-not-set-up"));
 
-    await invites.redeemJoinCodeFor(sam, await createdCode());
+    householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
 
     expect(await invites.createHouseholdInviteFor(alexIdentity)).toEqual(err("every-member-linked"));
   });
@@ -69,6 +72,7 @@ describe("createHouseholdInviteFor", () => {
           return makeFakeJoinCodeGenerator().newJoinCode();
         },
       },
+      idGenerator: makeFakeIdGenerator(),
       clock: makeFakeClock(createdAt),
     });
 
@@ -98,40 +102,31 @@ describe("cancelHouseholdInviteFor", () => {
 });
 
 describe("redeemJoinCodeFor", () => {
-  it("lands the joiner in the Household as its invited Member, however they typed the code", async () => {
-    const { invites, householdsRepository, createdCode } = makeTestInvites();
-    await householdsRepository.updateMembers(alexAndSam.id, [{ id: samId, email: "sam@example.com" }]);
+  it("leaves the joiner waiting outside the Household, however they typed the code", async () => {
+    const { invites, householdsRepository, householdInvitesRepository, createdCode } = makeTestInvites();
     await createdCode();
 
-    expect(await invites.redeemJoinCodeFor(sam, " iiiii lllll ")).toEqual(
-      ok({
-        id: alexAndSam.id,
-        language: "en",
-        timeZone: "America/New_York",
-        members: [
-          { id: alexId, name: "Alex", linked: true, you: false },
-          { id: samId, name: "Sam", email: "sam@example.com", linked: true, you: true },
-        ],
-      }),
-    );
+    expect(await invites.redeemJoinCodeFor(sam, " iiiii lllll ")).toEqual(ok(undefined));
+
+    const invite = await householdInvitesRepository.findByHousehold(alexAndSam.id);
+    expect(invite?.waitingJoin).toMatchObject({ joiner: sam, redeemedAt: createdAt });
+    expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
   });
 
-  it("works once", async () => {
-    const { invites, householdsRepository, createdCode } = makeTestInvites();
+  it("refuses a second person while the first is waiting", async () => {
+    const { invites, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
     await invites.redeemJoinCodeFor(sam, joinCode);
 
     expect(await invites.redeemJoinCodeFor(stranger, joinCode)).toEqual(err("join-code-not-valid"));
-    expect(await householdsRepository.findByIdentity(stranger)).toBeUndefined();
   });
 
-  it("refuses a code once seven days have passed, linking no one", async () => {
-    const { invites, householdsRepository, clock, createdCode } = makeTestInvites();
+  it("refuses a code once seven days have passed", async () => {
+    const { invites, clock, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
     clock.set(sevenDaysLater);
 
     expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(err("join-code-not-valid"));
-    expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
   });
 
   it("refuses text that isn't a code", async () => {

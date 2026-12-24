@@ -8,6 +8,7 @@ import type {
   MemoryId,
   ReminderId,
   TopicId,
+  WaitingJoinId,
 } from "@kin/shared";
 
 export type IdGenerator = {
@@ -20,4 +21,5 @@ export type IdGenerator = {
   readonly newDecisionId: () => DecisionId;
   readonly newActionItemId: () => ActionItemId;
   readonly newMemoryId: () => MemoryId;
+  readonly newWaitingJoinId: () => WaitingJoinId;
 };

@@ -6,12 +6,12 @@ import {
   ok,
   type HouseholdId,
   type HouseholdInviteErrors,
-  type HouseholdView,
   type MemberId,
   type Result,
+  type WaitingJoinId,
 } from "@kin/shared";
-import type { Identity } from "../sessions/core";
-import { toHouseholdView, type Household } from "./core";
+import { sameIdentity, type Identity } from "../sessions/core";
+import type { Household } from "./core";
 
 const JOIN_CODE_GROUP_LENGTH = JOIN_CODE_LENGTH / 2;
 const HOUSEHOLD_INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -22,13 +22,21 @@ export type HouseholdInvite = {
   readonly expiresAt: Date;
 };
 
+export type WaitingJoin = {
+  readonly id: WaitingJoinId;
+  readonly joiner: Identity;
+  readonly redeemedAt: Date;
+};
+
+export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
+
 export type NewHouseholdInvite = {
   readonly joinCode: string;
   readonly expiresAt: Date;
 };
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
-export type RedeemConflict = "join-code-not-valid" | "identity-already-linked";
+export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
 
 export const joinCodeFrom = (randomBytes: Uint8Array): JoinCode =>
   JoinCode.parse(
@@ -73,27 +81,18 @@ export const afterCreatedOrRaced = (
   return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
 };
 
-export const redeemableInvite = (input: {
+export const waitingJoinFor = (input: {
   readonly existing: Household | undefined;
-  readonly invite: HouseholdInvite | undefined;
+  readonly invite: StoredHouseholdInvite | undefined;
+  readonly joiner: Identity;
+  readonly id: WaitingJoinId;
   readonly now: Date;
-}): Result<HouseholdInvite, HouseholdInviteErrors["redeem"]> => {
-  const { existing, invite, now } = input;
+}): Result<WaitingJoin, HouseholdInviteErrors["redeem"]> => {
+  const { existing, invite, joiner, id, now } = input;
   if (existing) {
     return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
   }
-  return invite && now < invite.expiresAt ? ok(invite) : err("join-code-not-valid");
-};
-
-export const afterRedeemedOrRaced = (
-  redeemed: Result<void, RedeemConflict>,
-  joined: Household | undefined,
-  joiner: Identity,
-): Result<HouseholdView, HouseholdInviteErrors["redeem"]> => {
-  if (!redeemed.ok) {
-    return redeemed.error === "identity-already-linked"
-      ? err("household-already-set-up")
-      : err(redeemed.error);
-  }
-  return joined ? ok(toHouseholdView(joined, joiner)) : err("join-code-not-valid");
+  if (!invite || now >= invite.expiresAt) return err("join-code-not-valid");
+  const takenByAnother = invite.waitingJoin && !sameIdentity(invite.waitingJoin.joiner, joiner);
+  return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });
 };

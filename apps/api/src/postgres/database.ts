@@ -39,6 +39,7 @@ import * as actionItems from "./migrations/202612222110-action-items";
 import * as actionItemCompletions from "./migrations/202612222113-action-item-completions";
 import * as actionItemOwners from "./migrations/202612231828-action-item-owners";
 import * as householdInvites from "./migrations/202612232145-household-invites";
+import * as waitingJoins from "./migrations/202612241330-waiting-joins";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -56,6 +57,10 @@ export type Database = {
     member_id: string;
     code_hash: string;
     expires_at: Date;
+    waiting_join_id: string | null;
+    joiner_provider: string | null;
+    joiner_subject: string | null;
+    redeemed_at: Date | null;
   };
   sessions: {
     token_hash: string;
@@ -239,6 +244,7 @@ export const migrations: Record<string, Migration> = {
   "202612222113-action-item-completions": actionItemCompletions,
   "202612231828-action-item-owners": actionItemOwners,
   "202612232145-household-invites": householdInvites,
+  "202612241330-waiting-joins": waitingJoins,
 };
 
 export const makeMigrator = (

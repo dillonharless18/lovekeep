@@ -1,17 +1,18 @@
-import { err, JOIN_CODE_LENGTH, ok } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
-import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
-import { toHouseholdView, type Household } from "./core";
+import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, samId } from "../testing/households";
+import type { Identity } from "../sessions/core";
+import type { Household } from "./core";
 import {
   afterCreatedOrRaced,
-  afterRedeemedOrRaced,
   createHouseholdInvite,
   formatJoinCode,
   joinCodeFrom,
   readJoinCode,
-  redeemableInvite,
+  waitingJoinFor,
   type HouseholdInvite,
   type ReplaceConflict,
+  type StoredHouseholdInvite,
 } from "./household-invites-core";
 
 const now = new Date("2026-12-23T18:00:00.000Z");
@@ -24,11 +25,19 @@ const inviteForSam: HouseholdInvite = {
   expiresAt: sevenDaysLater,
 };
 
+const sam: Identity = { provider: "google", subject: "google-sam" };
+const stranger: Identity = { provider: "google", subject: "google-stranger" };
+const samsJoinId = WaitingJoinId.parse("00000000-0000-4000-8000-000000000001");
+const samWaiting: StoredHouseholdInvite = {
+  ...inviteForSam,
+  waitingJoin: { id: samsJoinId, joiner: sam, redeemedAt: now },
+};
+
 const alexAndLinkedSam: Household = {
   ...alexAndSam,
   members: [
     { id: alexId, name: "Alex", identity: alexIdentity },
-    { id: samId, name: "Sam", identity: jordanIdentity },
+    { id: samId, name: "Sam", identity: sam },
   ],
 };
 
@@ -60,59 +69,40 @@ describe("afterCreatedOrRaced", () => {
   });
 });
 
-describe("redeemableInvite", () => {
-  it("accepts an invite until the moment it expires", () => {
-    const redeemedAt = (time: Date) =>
-      redeemableInvite({ existing: undefined, invite: inviteForSam, now: time });
+describe("waitingJoinFor", () => {
+  const redeeming = (input: {
+    readonly existing?: Household;
+    readonly invite?: StoredHouseholdInvite;
+    readonly joiner?: Identity;
+    readonly now?: Date;
+  }) => waitingJoinFor({ existing: undefined, invite: undefined, joiner: sam, id: samsJoinId, now, ...input });
 
-    expect(redeemedAt(aMomentBefore(sevenDaysLater))).toEqual(ok(inviteForSam));
-    expect(redeemedAt(sevenDaysLater)).toEqual(err("join-code-not-valid"));
+  it("accepts an invite until the moment it expires", () => {
+    const justInTime = aMomentBefore(sevenDaysLater);
+
+    expect(redeeming({ invite: inviteForSam, now: justInTime })).toEqual(
+      ok({ id: samsJoinId, joiner: sam, redeemedAt: justInTime }),
+    );
+    expect(redeeming({ invite: inviteForSam, now: sevenDaysLater })).toEqual(err("join-code-not-valid"));
   });
 
   it("refuses a code no invite has", () => {
-    expect(redeemableInvite({ existing: undefined, invite: undefined, now })).toEqual(
-      err("join-code-not-valid"),
-    );
+    expect(redeeming({})).toEqual(err("join-code-not-valid"));
+  });
+
+  it("treats a code someone else is waiting on as any bad code, but lets the same person try again", () => {
+    expect(redeeming({ invite: samWaiting, joiner: stranger })).toEqual(err("join-code-not-valid"));
+    expect(redeeming({ invite: samWaiting }).ok).toBe(true);
   });
 
   it("refuses a caller who already has another Household, whether or not the code works", () => {
-    for (const invite of [inviteForSam, undefined]) {
-      expect(redeemableInvite({ existing: jordanAndRiley, invite, now })).toEqual(
-        err("household-already-set-up"),
-      );
+    for (const code of [{ invite: inviteForSam }, {}]) {
+      expect(redeeming({ existing: jordanAndRiley, ...code })).toEqual(err("household-already-set-up"));
     }
   });
 
   it("tells a caller already in the Household the code is for that they're in the right one", () => {
-    expect(redeemableInvite({ existing: alexAndSam, invite: inviteForSam, now })).toEqual(
-      err("already-in-this-household"),
-    );
-  });
-});
-
-describe("afterRedeemedOrRaced", () => {
-  it("shows the joiner the Household they joined", () => {
-    expect(afterRedeemedOrRaced(ok(undefined), alexAndLinkedSam, jordanIdentity)).toEqual(
-      ok(toHouseholdView(alexAndLinkedSam, jordanIdentity)),
-    );
-  });
-
-  it("tells a joiner who was linked elsewhere meanwhile that they already have a Household", () => {
-    expect(afterRedeemedOrRaced(err("identity-already-linked"), alexAndSam, jordanIdentity)).toEqual(
-      err("household-already-set-up"),
-    );
-  });
-
-  it("tells a joiner whose code was spent meanwhile", () => {
-    expect(afterRedeemedOrRaced(err("join-code-not-valid"), undefined, jordanIdentity)).toEqual(
-      err("join-code-not-valid"),
-    );
-  });
-
-  it("treats the code as dead when the Household was deleted just after joining", () => {
-    expect(afterRedeemedOrRaced(ok(undefined), undefined, jordanIdentity)).toEqual(
-      err("join-code-not-valid"),
-    );
+    expect(redeeming({ existing: alexAndSam, invite: inviteForSam })).toEqual(err("already-in-this-household"));
   });
 });
 

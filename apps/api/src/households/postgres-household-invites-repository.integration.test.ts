@@ -1,11 +1,11 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { err, JOIN_CODE_LENGTH, ok, type Result } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId, type Result } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, samId } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
-import { formatJoinCode, joinCodeFrom } from "./household-invites-core";
+import { formatJoinCode, joinCodeFrom, type WaitingJoin } from "./household-invites-core";
 import { describeHouseholdInvitesRepository } from "./household-invites-repository.shared-suite";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 
@@ -26,6 +26,14 @@ afterAll(async () => {
 describeHouseholdInvitesRepository("Postgres", async (households) => ({
   householdsRepository: await storeHouseholds(db, households),
   householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+  linkMember: async (householdId, memberId, { provider, subject }) => {
+    await db
+      .updateTable("members")
+      .set({ identity_provider: provider, identity_subject: subject })
+      .where("household_id", "=", householdId)
+      .where("id", "=", memberId)
+      .execute();
+  },
 }));
 
 const joinCode = joinCodeFrom(Uint8Array.from([7, 19, 4, 23, 20, 0, 1, 29, 17, 24]));
@@ -56,48 +64,46 @@ const queuedBehindSamsLock = async (...operations: readonly (() => Outcome)[]) =
   return Promise.all(underWay);
 };
 
-const redeemAndRivals = async () => {
+const waitingJoin = (subject: string, id: string): WaitingJoin => ({
+  id: WaitingJoinId.parse(id),
+  joiner: { provider: "apple", subject },
+  redeemedAt: new Date("2026-12-24T18:00:00.000Z"),
+});
+const firstJoin = waitingJoin("one", "00000000-0000-4000-8000-000000000001");
+const secondJoin = waitingJoin("two", "00000000-0000-4000-8000-000000000002");
+
+const invitedSam = async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
   const invites = makePostgresHouseholdInvitesRepository(db);
   await invites.replace(inviteForSam, joinCode);
   return {
-    redeem: () => invites.redeem(joinCode, { provider: "apple", subject: "one" }),
-    redeemAgain: () => invites.redeem(joinCode, { provider: "apple", subject: "two" }),
+    redeem: () => invites.redeem(joinCode, firstJoin),
+    redeemAsAnother: () => invites.redeem(joinCode, secondJoin),
     replace: () => invites.replace(inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH))),
     deleteHousehold: () => householdsRepository.deleteHousehold(alexAndSam.id),
   };
 };
 
-it("lets one person in when two redeems are both under way before either finishes", async () => {
-  const { redeem, redeemAgain } = await redeemAndRivals();
+it("keeps one person waiting when two redeems are both under way before either finishes", async () => {
+  const { redeem, redeemAsAnother } = await invitedSam();
 
-  expect(await queuedBehindSamsLock(redeem, redeemAgain)).toEqual([ok(undefined), err("join-code-not-valid")]);
+  expect(await queuedBehindSamsLock(redeem, redeemAsAnother)).toEqual([ok(undefined), err("join-code-not-valid")]);
 });
 
-it("lets the first of a redeem and a new invite win when both are under way", async () => {
-  const first = await redeemAndRivals();
-  expect(await queuedBehindSamsLock(first.redeem, first.replace)).toEqual([
-    ok(undefined),
-    err("member-already-linked"),
-  ]);
+it("refuses a redeem that waits behind a new invite or the Household's deletion", async () => {
+  const first = await invitedSam();
+  expect(await queuedBehindSamsLock(first.replace, first.redeem)).toEqual([ok(undefined), err("join-code-not-valid")]);
 
-  const second = await redeemAndRivals();
-  expect(await queuedBehindSamsLock(second.replace, second.redeem)).toEqual([
-    ok(undefined),
+  const second = await invitedSam();
+  expect(await queuedBehindSamsLock(second.deleteHousehold, second.redeem)).toEqual([
+    undefined,
     err("join-code-not-valid"),
   ]);
 });
 
-it("refuses a redeem that waits behind the Household's deletion", async () => {
-  const { deleteHousehold, redeem } = await redeemAndRivals();
-
-  expect(await queuedBehindSamsLock(deleteHousehold, redeem)).toEqual([undefined, err("join-code-not-valid")]);
-});
-
 it("deletes the Household after a redeem that was under way first", async () => {
-  const { redeem, deleteHousehold } = await redeemAndRivals();
-
-  expect(await queuedBehindSamsLock(redeem, deleteHousehold)).toEqual([ok(undefined), undefined]);
+  const redeemed = await invitedSam();
+  expect(await queuedBehindSamsLock(redeemed.redeem, redeemed.deleteHousehold)).toEqual([ok(undefined), undefined]);
 });
 
 it("ties an invite to its Household only through its Member, so a deletion reaches the Member first", async () => {

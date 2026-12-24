@@ -8,6 +8,7 @@ import {
   MemoryId,
   ReminderId,
   TopicId,
+  WaitingJoinId,
 } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import type { IdGenerator } from "./ports";
@@ -22,4 +23,5 @@ export const makeCryptoIdGenerator = (): IdGenerator => ({
   newDecisionId: () => DecisionId.parse(randomUUID()),
   newActionItemId: () => ActionItemId.parse(randomUUID()),
   newMemoryId: () => MemoryId.parse(randomUUID()),
+  newWaitingJoinId: () => WaitingJoinId.parse(randomUUID()),
 });

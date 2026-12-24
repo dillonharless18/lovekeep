@@ -7,5 +7,8 @@ describeHouseholdInvitesRepository("in-memory fake", async (households) => {
   return {
     householdsRepository,
     householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    linkMember: async (householdId, memberId, identity) => {
+      householdsRepository.linkIdentity(householdId, memberId, identity);
+    },
   };
 });
