@@ -7,7 +7,7 @@ import { useHousehold } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { usedAgain, type WaitingJoinShown } from "./core";
+import { usedAgain, type WaitingJoinShown } from "./inviting";
 import { Note } from "./Note";
 import type { HouseholdInvite } from "./useHouseholdInvite";
 

@@ -16,7 +16,7 @@ import {
   withoutNote,
   type InviteStep,
   type JoinAnswer,
-} from "./core";
+} from "./inviting";
 
 export const useHouseholdInvite = () => {
   const { call, recheck } = useSession();

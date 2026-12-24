@@ -9,7 +9,7 @@ import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
-import { offersJoining, spokenJoinCode, type InviteShown } from "./core";
+import { offersJoining, spokenJoinCode, type InviteShown } from "./inviting";
 import { Note } from "./Note";
 import { useHouseholdInvite, type HouseholdInvite } from "./useHouseholdInvite";
 import { WasThatYourPartner } from "./WasThatYourPartner";
