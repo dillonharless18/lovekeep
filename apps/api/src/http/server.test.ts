@@ -238,6 +238,7 @@ const makeTestServer = (
     audioStore,
     entitlementProvider,
     householdsRepository,
+    householdInvites,
     reminders,
     remindersRepository,
     actionItemsRepository,
@@ -955,10 +956,10 @@ describe("/household", () => {
 });
 
 describe("/household/invite", () => {
-  const invite = (
+  const requestHouseholdInvite = (
     server: TestServer,
+    method: "POST" | "GET" | "DELETE",
     headers: { readonly authorization: string },
-    method: "POST" | "GET" | "DELETE" = "POST",
   ) => server.inject({ method, url: "/household/invite", headers });
 
   it("gives a Household's Member a join code, shows that the invite is live, and cancels it", async () => {
@@ -967,22 +968,36 @@ describe("/household/invite", () => {
     await setUp(server, alex);
     const expiresAt = "2026-11-08T09:30:00.000Z";
 
-    const created = await invite(server, alex);
+    const created = await requestHouseholdInvite(server, "POST", alex);
     expect(created.statusCode).toBe(201);
     expect(NewHouseholdInvite.parse(created.json())).toEqual({ joinCode: "11111-11111", expiresAt });
 
-    const live = await invite(server, alex, "GET");
+    const live = await requestHouseholdInvite(server, "GET", alex);
     expect(live.statusCode).toBe(200);
     expect(live.json()).toEqual({ expiresAt });
 
-    const cancelled = await invite(server, alex, "DELETE");
+    const cancelled = await requestHouseholdInvite(server, "DELETE", alex);
     expect(cancelled.statusCode).toBe(204);
     expect(cancelled.body).toBe("");
     for (const method of ["GET", "DELETE"] as const) {
-      const after = await invite(server, alex, method);
+      const after = await requestHouseholdInvite(server, method, alex);
       expect(after.statusCode).toBe(404);
       expect(after.json()).toEqual({ error: "no-household-invite" });
     }
+  });
+
+  it("shows that a join is waiting and since when, and nothing about who", async () => {
+    const { server, signIn, householdInvites } = makeTestServer();
+    const alex = await signIn("alex-apple-token");
+    await setUp(server, alex);
+    const { joinCode, expiresAt } = NewHouseholdInvite.parse((await requestHouseholdInvite(server, "POST", alex)).json());
+
+    await householdInvites.redeemJoinCodeFor({ provider: "google", subject: "google-sam" }, joinCode);
+
+    expect((await requestHouseholdInvite(server, "GET", alex)).json()).toEqual({
+      expiresAt,
+      waitingJoin: { id: expect.any(String), redeemedAt: now.toISOString() },
+    });
   });
 
   it("reaches only the caller's own Household", async () => {
@@ -991,17 +1006,17 @@ describe("/household/invite", () => {
     const jordan = await signIn("jordan-apple-token");
     await setUp(server, alex);
     await setUp(server, jordan, jordanAndRiley);
-    await invite(server, alex);
+    await requestHouseholdInvite(server, "POST", alex);
 
-    expect((await invite(server, jordan, "GET")).json()).toEqual({ error: "no-household-invite" });
-    expect((await invite(server, jordan, "DELETE")).json()).toEqual({ error: "no-household-invite" });
-    expect(HouseholdInviteView.safeParse((await invite(server, alex, "GET")).json()).success).toBe(true);
+    expect((await requestHouseholdInvite(server, "GET", jordan)).json()).toEqual({ error: "no-household-invite" });
+    expect((await requestHouseholdInvite(server, "DELETE", jordan)).json()).toEqual({ error: "no-household-invite" });
+    expect(HouseholdInviteView.safeParse((await requestHouseholdInvite(server, "GET", alex)).json()).success).toBe(true);
   });
 
   it.each(["POST", "GET", "DELETE"] as const)("returns 404 household-not-set-up for %s before setup", async (method) => {
     const { server, signIn } = makeTestServer();
 
-    const response = await invite(server, await signIn("alex-apple-token"), method);
+    const response = await requestHouseholdInvite(server, method, await signIn("alex-apple-token"));
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({ error: "household-not-set-up" });
@@ -1017,8 +1032,8 @@ describe("/household/invite", () => {
     if (!household || !sam) throw new Error("Alex and Sam weren't set up");
     householdsRepository.linkIdentity(household.id, sam.id, { provider: "google", subject: "google-sam" });
 
-    const everyoneLinked = await invite(server, alex);
-    const severalUnlinked = await invite(server, jordan);
+    const everyoneLinked = await requestHouseholdInvite(server, "POST", alex);
+    const severalUnlinked = await requestHouseholdInvite(server, "POST", jordan);
 
     expect([everyoneLinked.statusCode, everyoneLinked.json()]).toEqual([409, { error: "every-member-linked" }]);
     expect([severalUnlinked.statusCode, severalUnlinked.json()]).toEqual([409, { error: "several-members-unlinked" }]);
@@ -1031,15 +1046,17 @@ describe("/household/invite", () => {
     await setUp(server, alex);
     await setUp(server, jordan, jordanAndRiley);
 
-    for (let i = 0; i < HOUSEHOLD_INVITES_PER_HOUR; i++) expect((await invite(server, alex)).statusCode).toBe(201);
-    const limited = await invite(server, alex);
+    for (let i = 0; i < HOUSEHOLD_INVITES_PER_HOUR; i++) {
+      expect((await requestHouseholdInvite(server, "POST", alex)).statusCode).toBe(201);
+    }
+    const limited = await requestHouseholdInvite(server, "POST", alex);
 
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({ error: "rate-limited" });
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
-    expect((await invite(server, jordan)).statusCode).toBe(201);
-    expect((await invite(server, alex, "GET")).statusCode).toBe(200);
-    expect((await invite(server, alex, "DELETE")).statusCode).toBe(204);
+    expect((await requestHouseholdInvite(server, "POST", jordan)).statusCode).toBe(201);
+    expect((await requestHouseholdInvite(server, "GET", alex)).statusCode).toBe(200);
+    expect((await requestHouseholdInvite(server, "DELETE", alex)).statusCode).toBe(204);
   });
 
   it("isn't served by a composition root that wires no Household invites", async () => {
@@ -1047,7 +1064,7 @@ describe("/household/invite", () => {
     const alex = await signIn("alex-apple-token");
     await setUp(server, alex);
 
-    expect((await invite(server, alex)).statusCode).toBe(404);
+    expect((await requestHouseholdInvite(server, "POST", alex)).statusCode).toBe(404);
   });
 });
 

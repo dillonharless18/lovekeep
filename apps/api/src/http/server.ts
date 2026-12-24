@@ -96,8 +96,9 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
   "email-owned-by-member": 403,
 };
 
-const createHouseholdInviteStatus: Readonly<Record<HouseholdInviteErrors["create"], number>> = {
+const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "view" | "cancel"], number>> = {
   "household-not-set-up": 404,
+  "no-household-invite": 404,
   "every-member-linked": 409,
   "several-members-unlinked": 409,
 };
@@ -295,7 +296,7 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow }: { readonly max: number; readonly timeWindow: string },
+      { max, timeWindow }: { readonly max: number; readonly timeWindow: "1 minute" | "1 hour" },
     ) => {
       const limit = scope.createRateLimit({
         max,
@@ -356,22 +357,20 @@ export const buildServer = (
 
         inviting.post("/household/invite", async (request, reply) => {
           const result = await householdInvites.createHouseholdInviteFor(identityOf(request));
-          if (!result.ok) {
-            return reply.code(createHouseholdInviteStatus[result.error]).send({ error: result.error });
-          }
+          if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
           return reply.code(201).send(NewHouseholdInvite.parse(result.value));
         });
       });
 
       signedIn.get("/household/invite", async (request, reply) => {
         const result = await householdInvites.householdInviteFor(identityOf(request));
-        if (!result.ok) return reply.code(404).send({ error: result.error });
+        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return HouseholdInviteView.parse(result.value);
       });
 
       signedIn.delete("/household/invite", async (request, reply) => {
         const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
-        if (!result.ok) return reply.code(404).send({ error: result.error });
+        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
     }
