@@ -37,6 +37,7 @@ export const WasThatYourPartner = (props: {
 
   return (
     <>
+      {usedAgain(invite.held) && <Notice tone="error" message={t("invite.usedAgain")} />}
       <Card>
         <Heading level="heading">{t("invite.wasThatPartner")}</Heading>
         <Text>{t("invite.usedAt", { when })}</Text>
@@ -58,7 +59,6 @@ export const WasThatYourPartner = (props: {
           onConfirm={() => invite.answerJoin("decline", waitingJoin.id)}
         />
       )}
-      {usedAgain(invite.held) && <Notice tone="error" message={t("invite.usedAgain")} />}
       <Note note={invite.held.note} />
     </>
   );

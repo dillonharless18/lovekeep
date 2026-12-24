@@ -306,6 +306,9 @@ describe("when someone has used the code", () => {
     return robin;
   };
 
+  const warningAndYesInReadingOrder = () =>
+    screen.getAllByText(/^(The last person stopped waiting|Yes, let them in)/).map(({ props }) => props.children);
+
   it.each(["yes", "no"])("answers for nobody else when another person took their place just before a %s", async (said) => {
     const couple = await askedAboutSam();
     const { api, alex, clock } = couple;
@@ -330,6 +333,7 @@ describe("when someone has used the code", () => {
 
     expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent(/^The last person stopped waiting/);
+    expect(warningAndYesInReadingOrder()).toEqual([expect.stringMatching(/^The last person/), "Yes, let them in"]);
     api.setUnreachable(new Set(["confirmWaitingJoin"]));
     clock.advance(1000);
     await press("Yes, let them in");
