@@ -12,7 +12,7 @@ beforeAll(async () => {
 
 const FIRST_CODE = "11111-11111";
 const SECOND_CODE = "22222-22222";
-const SAM_HAS_JOINED = "Sam has joined. You now share everything in Kin except your private topics.";
+const SAM_HAS_JOINED = "Sam has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting after you add it.";
 const CODE_ENDED = "That code has stopped working. You can make a new one.";
 const WORKS_UNTIL = "Saturday, November 28 at 10:00 AM";
 
@@ -52,6 +52,7 @@ it("shows a new code and until when it works, and shares it from the phone's sha
 
   expect(screen.getByLabelText("1 1 1 1 1, 1 1 1 1 1")).toHaveTextContent(FIRST_CODE);
   expect(screen.getByText(`It works once, until ${WORKS_UNTIL}.`)).toBeOnTheScreen();
+  expect(screen.getByText(/ A private topic stays hidden only until the first meeting after you add it\.$/)).toBeOnTheScreen();
   await press("Share the code");
 
   expect(joinCodeSharer.shared()).toEqual([

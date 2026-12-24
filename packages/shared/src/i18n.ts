@@ -67,7 +67,7 @@ export const translations = {
       title: "Invite your partner",
       offer: "Kin works best when you each have it on your own phone.",
       intro:
-        "{{partner}} can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. Your private topics stay hidden until a meeting starts.",
+        "{{partner}} can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. A private topic stays hidden only until the first meeting after you add it.",
       getCode: "Get a code",
       codeTitle: "Your code",
       worksUntil: "It works once, until {{when}}.",
@@ -88,7 +88,7 @@ export const translations = {
       cancelled: "Your code is cancelled. Nobody can join with it.",
       codeEnded: "That code has stopped working. You can make a new one.",
       tooManyCodes: "Kin can't make another code just yet. Wait a while, then try again.",
-      joined: "{{partner}} has joined. You now share everything in Kin except your private topics.",
+      joined: "{{partner}} has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting after you add it.",
       goHome: "Go to Home",
     },
     permissions: {
