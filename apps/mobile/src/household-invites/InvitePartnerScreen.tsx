@@ -50,10 +50,7 @@ const CodeOut = (props: { readonly shown: Extract<InviteShown, { kind: "code-out
   const [asking, setAsking] = useState<keyof typeof QUESTION_TEXT>();
   const { shown, invite } = props;
   const when = formatWeekdayDayAndTime(new Date(shown.expiresAt), timeZone, language);
-  const answered = async (action: () => Promise<void>) => {
-    await action();
-    setAsking(undefined);
-  };
+  const answered = (action: () => Promise<void>) => action().then(() => setAsking(undefined));
 
   return (
     <>

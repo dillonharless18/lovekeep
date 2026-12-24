@@ -163,6 +163,7 @@ it("says a code has ended when it did, and nobody joined", async () => {
   await seconds(5);
 
   expect(await screen.findByText(CODE_ENDED)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Get a code" })).toBeEnabled();
 });
 
 it("isn't offered to someone whose partner is already in", async () => {

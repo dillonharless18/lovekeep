@@ -17,6 +17,7 @@ export const useChecksOnScreen = <Answer>(
       const check = async () => {
         const answer = await ask();
         if (!stillWanted) return;
+        stillWanted = false;
         onAnswer(answer);
         setRound(round + 1);
       };
