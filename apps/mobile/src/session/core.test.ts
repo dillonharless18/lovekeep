@@ -9,10 +9,12 @@ import {
   afterLaunch,
   afterSignIn,
   afterSignInFailed,
+  errorOnceSettled,
   isOvertaken,
   nameToSuggest,
   signInMessage,
   suggestedNameOf,
+  type SessionState,
 } from "./core";
 
 const alexAndSam: HouseholdView = {
@@ -188,6 +190,26 @@ describe("afterSignedInCallFailed", () => {
       expect(afterSignedInCallFailed("session-1", error)).toEqual({ kind: "stay", problem: error });
     },
   );
+});
+
+describe("errorOnceSettled", () => {
+  const held = { status: "ready", sessionToken: "session-1", household: alexAndSam } as const;
+
+  it("offers Try again when Kin says there's no Household but this session still holds one", () => {
+    expect(errorOnceSettled(held, "session-1", "household-not-set-up")).toBe("unreachable");
+  });
+
+  it.each<[string, SessionState]>([
+    ["the session has ended", { status: "signed-out" }],
+    ["setup is needed", { status: "needs-setup", sessionToken: "session-1" }],
+    ["someone else is signed in", { ...held, sessionToken: "session-2" }],
+  ])("keeps the answer once %s", (_, settled) => {
+    expect(errorOnceSettled(settled, "session-1", "household-not-set-up")).toBe("household-not-set-up");
+  });
+
+  it("keeps any other answer", () => {
+    expect(errorOnceSettled(held, "session-1", "signed-out")).toBe("signed-out");
+  });
 });
 
 describe("afterSignIn", () => {

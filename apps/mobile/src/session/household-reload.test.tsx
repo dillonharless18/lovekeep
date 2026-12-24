@@ -161,6 +161,21 @@ describe("a Household reload nobody asked for", () => {
   });
 });
 
+it("offers Try again on a schedule told there's no Household when there is one", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  let contradictsItself = true;
+  const getMeetingSchedule: typeof couple.api.getMeetingSchedule = async (token) =>
+    contradictsItself ? err("household-not-set-up") : couple.api.getMeetingSchedule(token);
+  await alexsPhone(couple, { ...couple.api, getMeetingSchedule });
+
+  await press("Schedule");
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  contradictsItself = false;
+  await press("Try again");
+
+  expect(await screen.findByRole("radio", { name: "Every 2 weeks" })).toBeOnTheScreen();
+});
+
 describe("when an answer says the Household may be gone, but Kin can't be reached to check", () => {
   const alexOnHome = async () => {
     const couple = await alexWithSamNotYetJoined();

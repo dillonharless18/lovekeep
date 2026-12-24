@@ -34,6 +34,7 @@ import {
   afterSignedInCallFailed,
   afterSignIn,
   afterSignInFailed,
+  errorOnceSettled,
   isOvertaken,
   nameToSuggest,
   sessionTokenOf,
@@ -214,7 +215,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       const result = await request(api, token);
       if (result.ok) return result;
       const settled = await apply(afterSignedInCallFailed(token, result.error));
-      return settled.ok ? result : settled;
+      return settled.ok ? err(errorOnceSettled(stateNow.current, token, result.error)) : settled;
     },
     [api, apply, sessionToken],
   );

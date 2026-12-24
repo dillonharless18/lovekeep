@@ -130,6 +130,15 @@ export const afterSignedInCallFailed = <E extends string>(
   }
 };
 
+export const errorOnceSettled = <E extends string>(
+  held: SessionState,
+  sessionToken: string,
+  error: E,
+): E | "unreachable" => {
+  const householdStillHeld = held.status === "ready" && held.sessionToken === sessionToken;
+  return error === "household-not-set-up" && householdStillHeld ? "unreachable" : error;
+};
+
 export const afterHouseholdDeleted = (
   deleted: Result<void, DeleteHouseholdError>,
 ): SessionDecision<"unreachable" | "signed-out"> => {
