@@ -1,0 +1,22 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { press } from "./on-screen";
+
+export const STOP = "Stop and upload";
+
+export const agreeToRecordingFromHome = async () => {
+  await press("Start a meeting now");
+  for (const name of ["Alex", "Sam"]) {
+    await fireEvent.press(await screen.findByRole("checkbox", { name: `${name} is OK recording this meeting` }));
+  }
+  await press("We're OK recording");
+};
+
+export const startRecording = async () => {
+  await press("Start recording");
+  await screen.findByRole("button", { name: STOP });
+};
+
+export const startRecordingFromHome = async () => {
+  await agreeToRecordingFromHome();
+  await startRecording();
+};
