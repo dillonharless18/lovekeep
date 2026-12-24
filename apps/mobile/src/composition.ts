@@ -1,13 +1,14 @@
 import { DEV_IDENTITY_TOKENS, err, ok } from "@kin/shared";
 import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, Share } from "react-native";
 import { getCalendars } from "expo-localization";
 import { makeHttpKinApi } from "./api/http-kin-api";
 import type { Deps } from "./deps";
 import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./platform/core";
 import { makeReactNativeAppForeground } from "./foreground/react-native-app-foreground";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
+import { makeReactNativeJoinCodeSharer } from "./household-invites/react-native-join-code-sharer";
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
 import { makeExpoRecordingUploader } from "./recording/expo-recording-uploader";
@@ -58,6 +59,7 @@ export const deps: Deps = {
   signInWith,
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
+  joinCodeSharer: makeReactNativeJoinCodeSharer(Share),
   pushRegistration: pushRegistration(),
   useLastNotificationTap: lastNotificationTap(),
   deviceTimeZone: () => timeZoneFrom(getCalendars(), () => Intl.DateTimeFormat().resolvedOptions().timeZone),
