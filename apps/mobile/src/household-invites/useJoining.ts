@@ -25,7 +25,8 @@ export const useJoining = (startsAs: JoinShown) => {
         case "load-household":
           return settle(afterHouseholdFound(await call((api, token) => api.getHousehold(token))));
         case "go-home":
-          return recheck();
+          setBusy(true);
+          return recheck().finally(() => setBusy(false));
         case "session-decides":
           return;
       }
@@ -52,6 +53,7 @@ export const useJoining = (startsAs: JoinShown) => {
   return {
     shown,
     busy,
+    tryAgain: () => setShown({ kind: "checking" }),
     enterCode: () => setShown({ kind: "enter-code" }),
     setUpInstead: () => setShown({ kind: "set-up" }),
     goHome: recheck,

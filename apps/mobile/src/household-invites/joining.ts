@@ -28,6 +28,7 @@ export type JoinNotice = EnterCodeNotice | WaitingNotice;
 
 export type JoinShown =
   | { readonly kind: "checking" }
+  | { readonly kind: "unreachable" }
   | { readonly kind: "set-up" }
   | { readonly kind: "enter-code"; readonly notice?: EnterCodeNotice }
   | { readonly kind: "waiting"; readonly notice?: WaitingNotice }
@@ -86,7 +87,7 @@ export const afterHouseholdFound = (loaded: Result<HouseholdView, LoadHouseholdE
 
 const afterCheckFailed = (shown: JoinShown, error: RequestFailure): JoinStep => {
   if (error === "signed-out") return { kind: "session-decides" };
-  return shown.kind === "waiting" ? stillWaiting("join.cantCheck") : show({ kind: "set-up" });
+  return shown.kind === "waiting" ? stillWaiting("join.cantCheck") : show({ kind: "unreachable" });
 };
 
 const waitingAfterCheck = (shown: JoinShown): JoinShown =>
@@ -141,6 +142,7 @@ export const progressCheckWaitMs = ({ kind }: JoinShown): number | undefined => 
   switch (kind) {
     case "checking":
       return 0;
+    case "unreachable":
     case "waiting":
       return JOIN_CHECK_WAIT_MS;
     default:

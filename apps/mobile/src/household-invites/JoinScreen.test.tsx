@@ -62,6 +62,20 @@ it("remembers that someone is waiting after they close Kin", async () => {
   expect(await screen.findByText(WAITING)).toBeOnTheScreen();
 });
 
+it("never shows the setup form to someone waiting when Kin can't be reached at first", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
+  couple.api.setUnreachable(new Set(["getJoinProgress"]));
+  await renderAppWith(couple.phoneOf(couple.sam));
+
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Your partner's name")).not.toBeOnTheScreen();
+  couple.api.setUnreachable(false);
+  await press("Try again");
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+});
+
 it("lets them stop waiting, and use the same code again", async () => {
   const { joinCode } = await samWaiting();
 

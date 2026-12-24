@@ -4,6 +4,7 @@ import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
+import { UnreachableNotice } from "../ui/UnreachableNotice";
 import { joinNoticeIsAProblem, type JoinNotice, type JoinShown } from "./joining";
 import type { Joining } from "./useJoining";
 
@@ -79,6 +80,12 @@ export type JoinScreenShown = Exclude<JoinShown, { kind: "checking" | "set-up" }
 
 export const JoinScreen = ({ shown, joining }: { readonly shown: JoinScreenShown; readonly joining: Joining }) => {
   switch (shown.kind) {
+    case "unreachable":
+      return (
+        <Screen>
+          <UnreachableNotice onRetry={joining.tryAgain} />
+        </Screen>
+      );
     case "enter-code":
       return <EnterCode notice={shown.notice} joining={joining} />;
     case "waiting":

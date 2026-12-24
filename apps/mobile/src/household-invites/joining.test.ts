@@ -25,6 +25,7 @@ const householdWithPartner = (partner: "joined" | "not joined"): HouseholdView =
 });
 
 const CHECKING: JoinShown = { kind: "checking" };
+const UNREACHABLE: JoinShown = { kind: "unreachable" };
 const WAITING: JoinShown = { kind: "waiting" };
 const IN = ok({ status: "has-household", household: householdWithPartner("joined") } as const);
 const STILL = ok({ status: "waiting" } as const);
@@ -83,10 +84,10 @@ describe("afterProgressChecked", () => {
     expect(afterProgressChecked(shown, IN)).toEqual({ kind: "go-home" });
   });
 
-  it("opens on the wait someone left when they closed Kin, and on setup without one", () => {
-    expect(afterProgressChecked(CHECKING, STILL)).toEqual({ kind: "show", shown: WAITING });
-    expect(afterProgressChecked(CHECKING, NOT_WAITING)).toEqual({ kind: "show", shown: { kind: "set-up" } });
-    expect(afterProgressChecked(CHECKING, err("unreachable"))).toEqual({ kind: "show", shown: { kind: "set-up" } });
+  it.each([CHECKING, UNREACHABLE])("goes from $kind to the wait someone left, and to setup only without one", (shown) => {
+    expect(afterProgressChecked(shown, STILL)).toEqual({ kind: "show", shown: WAITING });
+    expect(afterProgressChecked(shown, NOT_WAITING)).toEqual({ kind: "show", shown: { kind: "set-up" } });
+    expect(afterProgressChecked(shown, err("unreachable"))).toEqual({ kind: "show", shown: UNREACHABLE });
   });
 
   it("says a wait has ended, never why", () => {
@@ -116,6 +117,6 @@ describe("afterWithdrawn", () => {
   });
 });
 
-it("checks at once on opening, every 5 seconds while waiting, and otherwise not at all", () => {
-  expect([CHECKING, WAITING, { kind: "enter-code" } as const].map(progressCheckWaitMs)).toEqual([0, 5000, undefined]);
+it("checks at once on opening, every 5 seconds while waiting or out of reach, and otherwise not at all", () => {
+  expect([CHECKING, WAITING, UNREACHABLE, { kind: "enter-code" } as const].map(progressCheckWaitMs)).toEqual([0, 5000, 5000, undefined]);
 });
