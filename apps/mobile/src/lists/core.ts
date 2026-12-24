@@ -6,6 +6,13 @@ export type ListDecision<Problem extends string> =
   | { readonly kind: "reload"; readonly problem?: Problem }
   | { readonly kind: "check-session" };
 
+export type AfterRefreshFailed<Problem extends string> = ListDecision<Problem> | { readonly kind: "keep-items" };
+
+export const afterRefreshFailed = <Problem extends string>(
+  decision: ListDecision<Problem>,
+  items: readonly Listed[] | undefined,
+): AfterRefreshFailed<Problem> => (decision.kind === "load-failed" && items ? { kind: "keep-items" } : decision);
+
 export type Listed = { readonly id: string };
 
 export const withAdded = <T extends Listed>(items: readonly T[], added: T): readonly T[] => [

@@ -1,7 +1,8 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useActionItems } from "../action-items/useActionItems";
 import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import {
   changesTheRow,
   finishedASummary,
@@ -16,16 +17,9 @@ import { useSession } from "../session/SessionProvider";
 import { homeMeetingsAfterLoading, homeSections, homeSummaryAfterLoading, newestSummarized } from "./core";
 
 const useActionItemsOnHome = () => {
-  const { items, today, problem, busy, load, clearProblem, setDone } = useActionItems();
-  const loadsOnMount = useRef(true);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (loadsOnMount.current) loadsOnMount.current = false;
-      else load();
-      return clearProblem;
-    }, [clearProblem, load]),
-  );
+  const { items, today, problem, busy, load, refresh, clearProblem, setDone } = useActionItems();
+  useRefreshOnReturn(refresh, "already-loaded");
+  useFocusEffect(useCallback(() => clearProblem, [clearProblem]));
 
   return { items, today, problem, busy, load, setDone };
 };

@@ -225,6 +225,18 @@ describe("after signing out", () => {
     expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
+  it("no longer listens for a return to Kin", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const { listensForReturns } = await alexsPhone(couple);
+    expect(listensForReturns()).toBe(true);
+
+    await press("Your data");
+    await press("Sign out");
+    await screen.findByRole("button", { name: "Get started" });
+
+    expect(listensForReturns()).toBe(false);
+  });
+
   it("says Kin can't be reached when the Household can't be loaded on signing in again", async () => {
     const { api } = await signedOut();
     api.setUnreachable(new Set(["getHousehold"]));

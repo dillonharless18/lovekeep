@@ -34,7 +34,7 @@ export const useActionItems = () => {
   const [justAdded, setJustAdded] = useState<NewActionItem>();
 
   const list = useCallback(() => api.listActionItems(sessionToken), [api, sessionToken]);
-  const { items, loadFailed, problem, question, busy, load, run, showProblem, clearProblem } = useListResource<
+  const { items, loadFailed, problem, question, busy, load, refresh, run, showProblem, clearProblem } = useListResource<
     ListedActionItem,
     ActionItemList,
     ActionItemProblem,
@@ -148,6 +148,7 @@ export const useActionItems = () => {
     startChange,
     busy,
     load,
+    refresh,
     add,
     edit,
     remove,

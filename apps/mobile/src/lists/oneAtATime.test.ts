@@ -1,4 +1,4 @@
-import { makeOneAtATime } from "./oneAtATime";
+import { makeOneAtATime, makeOneWaiting } from "./oneAtATime";
 
 describe("makeOneAtATime", () => {
   it("starts a second step only once the first has ended", async () => {
@@ -32,5 +32,29 @@ describe("makeOneAtATime", () => {
 
     await expect(failing).rejects.toThrow("The first step failed");
     expect(await next).toBe("next's answer");
+  });
+});
+
+describe("makeOneWaiting", () => {
+  it("keeps one step waiting however often it's asked, and runs one asked for since the last started", async () => {
+    const inTurn = makeOneAtATime();
+    const oneWaiting = makeOneWaiting(inTurn);
+    const happened: string[] = [];
+    let endFirst = () => {};
+    const refresh = (name: string) => async () => {
+      happened.push(name);
+    };
+    const first = oneWaiting(async () => {
+      happened.push("first");
+      await new Promise<void>((end) => (endFirst = end));
+    });
+    await new Promise((settled) => setImmediate(settled));
+
+    const asked = [oneWaiting(refresh("second")), oneWaiting(refresh("third")), oneWaiting(refresh("fourth"))];
+    const change = inTurn(refresh("change"));
+    endFirst();
+    await Promise.all([first, ...asked, change]);
+
+    expect(happened).toEqual(["first", "second", "change"]);
   });
 });
