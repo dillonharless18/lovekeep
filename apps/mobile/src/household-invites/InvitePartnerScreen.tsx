@@ -3,9 +3,9 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { youAndPartner } from "../household/core";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
-import { useHousehold } from "../session/SessionProvider";
-import { useHouseholdRefresh } from "../session/useHouseholdRefresh";
+import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
@@ -133,7 +133,8 @@ const Joined = ({ partnerName }: { readonly partnerName: string }) => {
 
 export const InvitePartnerScreen = () => {
   const { t } = useTranslation();
-  useHouseholdRefresh();
+  const { recheck } = useSession();
+  useRefreshOnReturn(recheck, "loads");
   const { partner } = youAndPartner(useHousehold());
   return (
     <Screen>

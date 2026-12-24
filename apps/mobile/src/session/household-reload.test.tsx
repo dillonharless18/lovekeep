@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, type Couple } from "../test-support/couple";
-import { press } from "../test-support/on-screen";
+import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
 beforeAll(async () => {
@@ -82,6 +82,22 @@ describe("what the other phone changed", () => {
 });
 
 describe("a Household reload nobody asked for", () => {
+  it("doesn't happen on Home's first focus, straight after launch loaded the Household", async () => {
+    const couple = await bothJoined();
+    const getHousehold: typeof couple.api.getHousehold = async (token) => {
+      const answer = await couple.api.getHousehold(token);
+      await samRenamesThemself(couple, "Sammy");
+      return answer;
+    };
+
+    const { backToKin } = await alexsPhone(couple, { api: { ...couple.api, getHousehold } });
+    await secondsPass(1);
+    expect(screen.getByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+
+    await backToKin();
+    expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
+  });
+
   it("shows the newer name when an earlier reload is still under way", async () => {
     const couple = await bothJoined();
     const { backToKin } = await alexsPhone(couple);
@@ -182,12 +198,20 @@ describe("after signing out", () => {
   const signedOut = async () => {
     const couple = await alexWithSamNotYetJoined();
     const apple = makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Alex" })] });
-    await alexsPhone(couple, { signInWith: { apple } });
+    const phone = await alexsPhone(couple, { signInWith: { apple } });
     await press("Your data");
     await press("Sign out");
     await screen.findByRole("button", { name: "Get started" });
-    return couple;
+    return { ...couple, ...phone };
   };
+
+  it("stays signed out on coming back to Kin", async () => {
+    const { backToKin } = await signedOut();
+
+    await backToKin();
+
+    expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  });
 
   it("says Kin can't be reached when the Household can't be loaded on signing in again", async () => {
     const { api } = await signedOut();
