@@ -36,6 +36,7 @@ import {
   type IdentityProvider,
 } from "@kin/shared";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeActionItems } from "../action-items/shell";
@@ -177,9 +178,10 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
   const householdInvites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    householdInvitesRepository,
     joinCodeGenerator: makeFakeJoinCodeGenerator(),
     idGenerator,
     clock,
@@ -201,6 +203,7 @@ const makeTestServer = (
         reminders,
         importantDates,
         devices,
+        householdInvites,
       }),
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
@@ -243,6 +246,7 @@ const makeTestServer = (
     audioStore,
     entitlementProvider,
     householdsRepository,
+    householdInvitesRepository,
     reminders,
     remindersRepository,
     actionItemsRepository,
@@ -1057,8 +1061,9 @@ describe("/household/invite", () => {
   });
 });
 
-describe("/waiting-join", () => {
+describe("a waiting join", () => {
   type Headers = { readonly authorization: string };
+  const samsIdentityToken = "alex-google-token";
 
   const madeCode = async (server: TestServer, headers: Headers) =>
     NewHouseholdInvite.parse((await server.inject({ method: "POST", url: "/household/invite", headers })).json()).joinCode;
@@ -1069,10 +1074,10 @@ describe("/waiting-join", () => {
   const withdraw = (server: TestServer, headers: Headers) =>
     server.inject({ method: "DELETE", url: "/waiting-join", headers });
 
-  const alexInvitesSam = async () => {
-    const test = makeTestServer();
+  const alexInvitesSam = async (options: Parameters<typeof makeTestServer>[0] = {}) => {
+    const test = makeTestServer(options);
     const alex = await test.signIn("alex-apple-token");
-    const sam = await test.signIn("alex-google-token", "google");
+    const sam = await test.signIn(samsIdentityToken, "google");
     await setUp(test.server, alex);
     return { ...test, alex, sam, joinCode: await madeCode(test.server, alex) };
   };
@@ -1174,7 +1179,7 @@ describe("/waiting-join", () => {
 
   it("limits one person's redeems in an hour, counting the ones that work, fail or can't be read", async () => {
     const { server, signIn, sam, joinCode } = await alexInvitesSam();
-    const onAnotherPhone = await signIn("alex-google-token-later", "google");
+    const onAnotherPhone = await signIn(samsIdentityToken, "google");
     const stranger = await signIn("lookalike-google-token", "google");
     expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
     expect((await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload: {} })).statusCode).toBe(400);
@@ -1210,6 +1215,202 @@ describe("/waiting-join", () => {
     for (let person = 1; person <= MORE_IDENTITIES_THAN_THE_LIMITER_KEEPS_BY_DEFAULT; person++) await redeemAs(person);
 
     expect((await redeemAs(0)).statusCode).toBe(429);
+  });
+
+  const samIsWaiting = async (options: Parameters<typeof makeTestServer>[0] = {}) => {
+    const test = await alexInvitesSam(options);
+    await redeem(test.server, test.sam, test.joinCode);
+    const shown = await test.server.inject({ method: "GET", url: "/household/invite", headers: test.alex });
+    const { waitingJoin } = HouseholdInviteView.parse(shown.json());
+    if (!waitingJoin) throw new Error("Sam isn't waiting");
+    return { ...test, waitingJoinId: waitingJoin.id };
+  };
+  const notAWaitingJoinId = "sam";
+  const answer = (server: TestServer, headers: Headers, id: string, action: "confirm" | "decline") =>
+    server.inject({ method: "POST", url: `/household/invite/waiting-join/${id}/${action}`, headers });
+
+  it("puts the joiner in the inviter's Household once confirmed", async () => {
+    const { server, alex, sam, waitingJoinId } = await samIsWaiting();
+
+    const confirmed = await answer(server, alex, waitingJoinId, "confirm");
+
+    expect([confirmed.statusCode, confirmed.body]).toEqual([204, ""]);
+    const joined = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers: sam })).json());
+    expect(joined.members).toMatchObject([{ name: "Alex", you: false }, { name: "Sam", linked: true, you: true }]);
+    expect(await progressOf(server, sam)).toEqual({ status: "has-household", household: joined });
+  });
+
+  it("ends, with its code, once declined", async () => {
+    const { server, alex, sam, joinCode, waitingJoinId } = await samIsWaiting();
+
+    const declined = await answer(server, alex, waitingJoinId, "decline");
+
+    expect([declined.statusCode, declined.body]).toEqual([204, ""]);
+    expect(await progressOf(server, sam)).toEqual({ status: "not-waiting" });
+    expect((await redeem(server, sam, joinCode)).statusCode).toBe(422);
+  });
+
+  it.each(["confirm", "decline"] as const)("takes a %s only from the inviter, for the join that is waiting", async (action) => {
+    const { server, signIn, alex, sam, waitingJoinId } = await samIsWaiting();
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, jordan, jordanAndRiley);
+    const refusal = async (headers: Headers, id: string) => {
+      const response = await answer(server, headers, id, action);
+      return [response.statusCode, response.json()];
+    };
+
+    expect(await refusal(sam, waitingJoinId)).toEqual([404, { error: "household-not-set-up" }]);
+    expect(await refusal(jordan, waitingJoinId)).toEqual([404, { error: "no-waiting-join" }]);
+    expect(await refusal(alex, randomUUID())).toEqual([404, { error: "no-waiting-join" }]);
+    expect(await refusal(alex, notAWaitingJoinId)).toEqual([400, { error: "invalid-request" }]);
+    expect(await progressOf(server, sam)).toEqual({ status: "waiting" });
+  });
+
+  describe("of someone who deletes their account", () => {
+    const deleteAccount = (server: TestServer, headers: Headers) =>
+      server.inject({ method: "DELETE", url: "/household", headers });
+    const expectNobodyToConfirm = async ({ server, alex, waitingJoinId }: Awaited<ReturnType<typeof samIsWaiting>>) => {
+      const confirmed = await answer(server, alex, waitingJoinId, "confirm");
+      expect([confirmed.statusCode, confirmed.json()]).toEqual([404, { error: "no-waiting-join" }]);
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+    };
+
+    it("is withdrawn when they have no Household", async () => {
+      const test = await samIsWaiting();
+
+      expect((await deleteAccount(test.server, test.sam)).json()).toEqual({ error: "household-not-set-up" });
+
+      await expectNobodyToConfirm(test);
+    });
+
+    it("is withdrawn when they set up their own Household while waiting, and stays so if they sign in again", async () => {
+      const test = await samIsWaiting();
+      await setUp(test.server, test.sam, jordanAndRiley);
+
+      expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(204);
+
+      await expectNobodyToConfirm(test);
+      const samAgain = await test.signIn(samsIdentityToken, "google");
+      expect(await progressOf(test.server, samAgain)).toEqual({ status: "not-waiting" });
+    });
+
+    it("isn't made by a redeem whose code arrives after the deletion", async () => {
+      const { server, alex, sam, joinCode } = await alexInvitesSam();
+      const codeArrivingAfterTheDeletion = Readable.from(
+        (async function* () {
+          expect((await deleteAccount(server, sam)).statusCode).toBe(404);
+          yield JSON.stringify({ joinCode });
+        })(),
+        { objectMode: false },
+      );
+
+      const redeemed = await server.inject({
+        method: "POST",
+        url: "/waiting-join",
+        headers: { ...sam, "content-type": "application/json" },
+        payload: codeArrivingAfterTheDeletion,
+      });
+
+      expect([redeemed.statusCode, redeemed.json()]).toEqual([401, { error: "not-signed-in" }]);
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+    });
+
+    it("isn't left behind by a redeem that can't look their session up again", async () => {
+      // A spy, because the 500 is logged to the console and would clutter the test output.
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const sessionsRepository = makeFakeSessionsRepository();
+      const { server, alex, sam, joinCode } = await alexInvitesSam({ sessionsRepository });
+      const codeArrivingAsSessionsFail = Readable.from(
+        (async function* () {
+          sessionsRepository.simulateOutage(new Error("database unreachable"));
+          yield JSON.stringify({ joinCode });
+        })(),
+        { objectMode: false },
+      );
+
+      const redeemed = await server.inject({
+        method: "POST",
+        url: "/waiting-join",
+        headers: { ...sam, "content-type": "application/json" },
+        payload: codeArrivingAsSessionsFail,
+      });
+      logged.mockRestore();
+      sessionsRepository.simulateOutage(undefined);
+
+      expect(redeemed.statusCode).toBe(500);
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+    });
+
+    it("is gone when a redeem was recorded just before their Sessions ended", async () => {
+      const sessionsRepository = makeFakeSessionsRepository();
+      let beforeSessionsEnd = async () => {};
+      const { server, alex, sam, joinCode } = await alexInvitesSam({
+        sessionsRepository: {
+          ...sessionsRepository,
+          endSessionsOf: async (identity) => {
+            await beforeSessionsEnd();
+            await sessionsRepository.endSessionsOf(identity);
+          },
+        },
+      });
+      beforeSessionsEnd = async () => {
+        expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
+      };
+
+      await deleteAccount(server, sam);
+
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+    });
+
+    it("can't be confirmed while their own Household is being deleted", async () => {
+      const householdsRepository = makeFakeHouseholdsRepository();
+      let afterHouseholdDeleted = async () => {};
+      const test = await samIsWaiting({
+        householdsRepository: {
+          ...householdsRepository,
+          deleteHousehold: async (householdId) => {
+            await householdsRepository.deleteHousehold(householdId);
+            await afterHouseholdDeleted();
+          },
+        },
+      });
+      await setUp(test.server, test.sam, jordanAndRiley);
+      afterHouseholdDeleted = async () => {
+        const confirmed = await answer(test.server, test.alex, test.waitingJoinId, "confirm");
+        expect([confirmed.statusCode, confirmed.json()]).toEqual([404, { error: "no-waiting-join" }]);
+      };
+
+      expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(204);
+
+      expect(await householdsRepository.findByIdentity({ provider: "google", subject: "google-alex" })).toBeUndefined();
+    });
+
+    it("leaves other people's waiting joins alone", async () => {
+      const { server, signIn, alex, waitingJoinId } = await samIsWaiting();
+
+      await deleteAccount(server, await signIn("jordan-apple-token"));
+
+      expect((await answer(server, alex, waitingJoinId, "confirm")).statusCode).toBe(204);
+    });
+
+    it("keeps them signed in when it can't be withdrawn, so deleting again finishes", async () => {
+      // A spy, because the 500 is logged to the console and would clutter the test output.
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const test = await samIsWaiting();
+      test.householdInvitesRepository.simulateWithdrawOutage(new Error("database unreachable"));
+      expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(500);
+      logged.mockRestore();
+      test.householdInvitesRepository.simulateWithdrawOutage(undefined);
+
+      expect((await deleteAccount(test.server, test.sam)).json()).toEqual({ error: "household-not-set-up" });
+
+      await expectNobodyToConfirm(test);
+      expect((await test.server.inject({ method: "GET", url: "/household", headers: test.sam })).statusCode).toBe(401);
+    });
   });
 
   it("limits one person's withdrawals in an hour", async () => {

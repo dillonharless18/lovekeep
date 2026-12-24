@@ -1,4 +1,14 @@
-import { DEV_IDENTITY_TOKENS, HouseholdExport, MeetingView, NewHouseholdInvite, UploadSlotView, type IdentityProvider } from "@kin/shared";
+import {
+  DEV_IDENTITY_TOKENS,
+  HouseholdExport,
+  HouseholdInviteView,
+  JoinProgress,
+  MeetingView,
+  NewHouseholdInvite,
+  TopicInbox,
+  UploadSlotView,
+  type IdentityProvider,
+} from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../http/server";
 import { summaryReadyNotification, summaryReadyReminderKey } from "../processing/core";
@@ -96,5 +106,27 @@ describe("Household invites on the all-fakes server", () => {
     };
 
     expect(await codeOfANewServer()).not.toBe(await codeOfANewServer());
+  });
+
+  it("lets a second phone into the first one's Household once the inviter confirms", async () => {
+    const { server, signIn, headers: alex } = await setUpOnFakes();
+    const sam = await signIn("google");
+    const { joinCode } = NewHouseholdInvite.parse(
+      (await server.inject({ method: "POST", url: "/household/invite", headers: alex })).json(),
+    );
+    await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload: { joinCode } });
+    const { waitingJoin } = HouseholdInviteView.parse(
+      (await server.inject({ method: "GET", url: "/household/invite", headers: alex })).json(),
+    );
+    await server.inject({ method: "POST", url: `/household/invite/waiting-join/${waitingJoin?.id}/confirm`, headers: alex });
+
+    const progress = JoinProgress.parse((await server.inject({ method: "GET", url: "/waiting-join", headers: sam })).json());
+    expect(progress).toMatchObject({
+      status: "has-household",
+      household: { members: [{ name: "Alex", you: false }, { name: "Sam", linked: true, you: true }] },
+    });
+    await server.inject({ method: "POST", url: "/topics", headers: alex, payload: { text: "Plan a weekend away", private: false } });
+    const samsInbox = TopicInbox.parse((await server.inject({ method: "GET", url: "/topics", headers: sam })).json());
+    expect(samsInbox.topics).toMatchObject([{ text: "Plan a weekend away" }]);
   });
 });

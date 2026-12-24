@@ -1,5 +1,6 @@
 import type { ActionItems } from "../action-items/shell";
 import type { Devices } from "../devices/shell";
+import type { HouseholdInvites } from "../households/household-invites-shell";
 import type { HouseholdDataOwners } from "../households/ports";
 import type { ImportantDates } from "../important-dates/shell";
 import type { Meetings } from "../meetings/shell";
@@ -19,18 +20,23 @@ export type DataOwningModules = {
   readonly reminders: Reminders;
   readonly importantDates: ImportantDates;
   readonly devices: Devices;
+  readonly householdInvites?: HouseholdInvites;
 };
 
-export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => ({
-  beforeHousehold: [
-    modules.reminders.householdData,
-    modules.topics.householdData,
-    modules.scheduling.householdData,
-    modules.summaries.householdData,
-    modules.actionItems.householdData,
-    modules.meetings.householdData,
-    modules.importantDates.householdData,
-    modules.devices.householdData,
-  ],
-  afterHousehold: [modules.sessions.householdData],
-});
+export const householdDataOwners = (modules: DataOwningModules): HouseholdDataOwners => {
+  const waitingJoins = modules.householdInvites ? [modules.householdInvites.householdData] : [];
+  return {
+    beforeHousehold: [
+      modules.reminders.householdData,
+      ...waitingJoins,
+      modules.topics.householdData,
+      modules.scheduling.householdData,
+      modules.summaries.householdData,
+      modules.actionItems.householdData,
+      modules.meetings.householdData,
+      modules.importantDates.householdData,
+      modules.devices.householdData,
+    ],
+    afterHousehold: [...waitingJoins, modules.sessions.householdData, ...waitingJoins],
+  };
+};

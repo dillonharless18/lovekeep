@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok, type WaitingJoinId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -189,6 +189,41 @@ describe("redeemJoinCodeFor", () => {
     expect(await invites.redeemJoinCodeFor(alexIdentity, joinCode)).toEqual(err("already-in-this-household"));
 
     expect((await invites.redeemJoinCodeFor(sam, joinCode)).ok).toBe(true);
+  });
+});
+
+describe("redeemJoinCodeWhileSignedIn", () => {
+  const sessionLookupFailure = new Error("sessions unreachable");
+
+  it("leaves nobody to confirm when it can't tell whether the person is still signed in", async () => {
+    const { invites, createdCode, waitingJoinId } = makeTestInvites();
+    const joinCode = await createdCode();
+    const recorded: WaitingJoinId[] = [];
+
+    const redeeming = invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => {
+      recorded.push(await waitingJoinId());
+      throw sessionLookupFailure;
+    });
+
+    await expect(redeeming).rejects.toBe(sessionLookupFailure);
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
+    expect(recorded).toHaveLength(1);
+    for (const id of recorded) {
+      expect(await invites.confirmWaitingJoinFor(alexIdentity, id)).toEqual(err("no-waiting-join"));
+    }
+    expect(await invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => true)).toEqual(ok(undefined));
+  });
+
+  it("still reports the failed lookup when the withdrawal fails too", async () => {
+    const { invites, householdInvitesRepository, createdCode } = makeTestInvites();
+    const joinCode = await createdCode();
+    householdInvitesRepository.simulateWithdrawOutage(new Error("invites unreachable"));
+
+    const redeeming = invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => {
+      throw sessionLookupFailure;
+    });
+
+    await expect(redeeming).rejects.toBe(sessionLookupFailure);
   });
 });
 

@@ -170,6 +170,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
         reminders,
         importantDates,
         devices,
+        householdInvites,
       }),
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
