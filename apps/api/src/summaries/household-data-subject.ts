@@ -1,4 +1,3 @@
-import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import type { Household } from "../households/core";
 import type {
   ExportSectionContract,
@@ -10,7 +9,7 @@ import { processingLease } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingSummary } from "./core";
 import type { SummariesRepository } from "./ports";
-import { makeSummaries } from "./shell";
+import { makeSummariesHouseholdData } from "./shell";
 
 export const summariesExportSection: ExportSectionContract = { empty: [] };
 
@@ -24,7 +23,7 @@ export const summariesOwnerSubject = (repositories: {
   const summarizedAt = new Date("2026-11-20T18:00:00Z");
 
   return {
-    owner: makeSummaries({ ...repositories, actionItemsRepository: makeFakeActionItemsRepository(repositories) }).householdData,
+    owner: makeSummariesHouseholdData(summariesRepository),
     privateEntries: "none",
     keepDataFor: async (household: Household) => {
       await householdsRepository.create(household);

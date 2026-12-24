@@ -1,7 +1,6 @@
 import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@kin/shared";
 import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
-import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
@@ -15,7 +14,7 @@ import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
 import { makeReminders } from "../reminders/shell";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
-import { makeSummaries } from "../summaries/shell";
+import { makeSummariesHouseholdData } from "../summaries/shell";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { recording } from "../testing/recording";
@@ -64,13 +63,12 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
     idGenerator,
     clock,
   });
-  const actionItemsRepository = makeFakeActionItemsRepository({ householdsRepository });
   const households = makeHouseholds({
     householdsRepository,
     idGenerator,
     clock,
     dataOwners: {
-      beforeHousehold: [makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository }).householdData, meetings.householdData],
+      beforeHousehold: [makeSummariesHouseholdData(summariesRepository), meetings.householdData],
       afterHousehold: [],
     },
     timeZoneFollowers: [],

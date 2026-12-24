@@ -16,6 +16,15 @@ export type SummariesDeps = {
 
 type ShownSummary = { readonly meeting: Meeting; readonly summary: MeetingSummary };
 
+export const makeSummariesHouseholdData = (
+  summariesRepository: Pick<SummariesRepository, "deleteFor" | "allFor">,
+) =>
+  ({
+    module: "summaries",
+    deleteHouseholdData: async (household) => summariesRepository.deleteFor(household.id),
+    exportHouseholdData: async (household) => toSummariesExport(await summariesRepository.allFor(household.id)),
+  }) satisfies HouseholdDataOwner;
+
 export const makeSummaries = (deps: SummariesDeps) => {
   const { householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository } = deps;
 
@@ -47,11 +56,7 @@ export const makeSummaries = (deps: SummariesDeps) => {
       return loaded.ok ? ok(loaded.value.summary.transcript) : loaded;
     },
 
-    householdData: {
-      module: "summaries",
-      deleteHouseholdData: async (household) => summariesRepository.deleteFor(household.id),
-      exportHouseholdData: async (household) => toSummariesExport(await summariesRepository.allFor(household.id)),
-    } satisfies HouseholdDataOwner,
+    householdData: makeSummariesHouseholdData(summariesRepository),
   };
 };
 
