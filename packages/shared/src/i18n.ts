@@ -93,7 +93,7 @@ export const translations = {
       wasThatPartner: "Someone just used your code. Was that your partner?",
       usedAt: "They used it on {{when}}.",
       checkTheirPhone:
-        "Check your partner's phone first. It should say “Waiting for your partner”. If it doesn't, someone else used your code, so answer No.",
+        "Check your partner's phone first. It should say “{{waitingTitle}}”. If it doesn't, someone else may have used your code, so answer No.",
       confirm: "Yes, let them in",
       decline: "No, it wasn't",
       declineQuestion: "Turn them away? They won't get in, and your code stops working.",
@@ -102,6 +102,8 @@ export const translations = {
       declined: "They weren't let in, and that code has stopped working. If your partner still wants to join, make a new one.",
       codeStillWorks:
         "They're not waiting any more, but your code still works, so they could use it again. If it wasn't your partner, cancel the code.",
+      usedAgain:
+        "The last person stopped waiting, and your code has been used again. Check your partner's phone again before you answer.",
       joined: "{{partner}} has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting after you add it.",
       goHome: "Go to Home",
     },
@@ -119,12 +121,14 @@ export const translations = {
         "That code doesn't work. It may be mistyped, already used, cancelled or out of date. Check it, or ask your partner for a new one.",
       notJustYet: "Kin can't do that just yet. Wait a while, then try again.",
       waitingTitle: "Waiting for your partner",
+      waitingOnAnotherTitle: "You're waiting with another code",
       waitingBody: "Ask your partner to open Kin and say it was you. You'll be in as soon as they do.",
       waitingLater: "You can close Kin and come back later. It remembers that you're waiting.",
       withdraw: "Stop waiting",
       withdrew: "You've stopped waiting. The same code still works if you change your mind.",
       waitEnded: "You're not waiting any more. Check with your partner, then enter a code to try again.",
-      alreadyWaiting: "You're already waiting with another code. Stop waiting first if you want to use a different one.",
+      alreadyWaiting:
+        "The code you just entered isn't the one you're waiting with. To use it, stop waiting, then enter it again.",
       stillWaiting: "You're still waiting. Tap Stop waiting to try again.",
       cantCheck: "Kin can't be reached just now. It keeps trying.",
       ownHousehold: "You already have a household in Kin. Delete it first to join your partner's.",

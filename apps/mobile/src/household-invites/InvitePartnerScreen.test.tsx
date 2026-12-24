@@ -3,7 +3,7 @@ import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
 import { makeFakeSessionStore } from "../session/fake-session-store";
-import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
+import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, signedIn, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 import { makeFakeJoinCodeSharer } from "./fake-join-code-sharer";
@@ -216,6 +216,7 @@ describe("when someone has used the code", () => {
   const askedAboutSam = async () => {
     const couple = await withACodeOnScreen();
     await couple.api.redeemJoinCode(couple.sam, FIRST_CODE);
+    couple.clock.advance(5 * 60_000);
     await secondsPass(5);
     await screen.findByText(QUESTION);
     couple.clock.advance(1000);
@@ -237,6 +238,65 @@ describe("when someone has used the code", () => {
       "Yes, let them in",
       "No, it wasn't",
     ]);
+  });
+
+  it("ignores a yes straight after going back from turning them away", async () => {
+    const couple = await askedAboutSam();
+    await press("No, it wasn't");
+    await press("Go back");
+
+    await press("Yes, let them in");
+    expect(await progressOfSam(couple)).toBe("waiting");
+    couple.clock.advance(1000);
+    await press("Yes, let them in");
+
+    expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+  });
+
+  it("keeps the question, and says so, when a yes can't reach Kin", async () => {
+    const { api } = await askedAboutSam();
+    api.setUnreachable(new Set(["confirmWaitingJoin"]));
+
+    await press("Yes, let them in");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getByText(QUESTION)).toBeOnTheScreen();
+    await secondsPass(5);
+
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    expect(screen.getByText(QUESTION)).toBeOnTheScreen();
+  });
+
+  const robinTakesSamsPlace = async ({ api, sam }: Couple) => {
+    const robin = await signedIn(api, "Robin");
+    await api.withdrawWaitingJoin(sam);
+    await api.redeemJoinCode(robin, FIRST_CODE);
+    return robin;
+  };
+
+  it.each(["yes", "no"])("answers for nobody else when another person took their place just before a %s", async (said) => {
+    const couple = await askedAboutSam();
+    const { api, alex, clock } = couple;
+    if (said === "no") await press("No, it wasn't");
+    const robin = await robinTakesSamsPlace(couple);
+
+    if (said === "yes") await press("Yes, let them in");
+    else await answer("decline-join", "Turn them away", clock);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^The last person stopped waiting/);
+    expect(await api.getJoinProgress(robin)).toMatchObject({ value: { status: "waiting" } });
+    expect((await api.getHouseholdInvite(alex)).ok).toBe(true);
+  });
+
+  it("closes the question about turning them away when a check finds another person in their place", async () => {
+    const couple = await askedAboutSam();
+    await press("No, it wasn't");
+    const robin = await robinTakesSamsPlace(couple);
+
+    await secondsPass(5);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^The last person stopped waiting/);
+    expect(screen.queryByTestId("decline-join")).not.toBeOnTheScreen();
+    expect(await couple.api.getJoinProgress(robin)).toMatchObject({ value: { status: "waiting" } });
   });
 
   it("lets the partner in on yes", async () => {
@@ -300,7 +360,7 @@ describe("when someone has used the code", () => {
     expect(await screen.findByText(/^Sam has joined/)).toBeOnTheScreen();
   });
 
-  it("says so on Home, on opening Kin and on coming back to it, and leads to the question", async () => {
+  it("says so on Home on coming back to Kin, and leads to the question", async () => {
     const couple = await alexWithSamNotYetJoined();
     const joinCode = await alexMakesACode(couple);
     const appForeground = makeFakeAppForeground();

@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useDeps } from "../deps";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { answersTo, confirmationCounts, type QuestionAsked } from "./core";
+import { answersTo, type QuestionAsked } from "./core";
+import { usePressCounts } from "./usePressCounts";
 
 export const DestructiveQuestion = (props: {
   readonly asks: QuestionAsked;
@@ -17,12 +17,11 @@ export const DestructiveQuestion = (props: {
   readonly onConfirm: () => void;
 }) => {
   const { t } = useTranslation();
-  const { clock } = useDeps();
-  const [askedAt] = useState(() => clock.now());
+  const pressCounts = usePressCounts();
   const press = {
     safe: props.onKeep,
     destructive: () => {
-      if (confirmationCounts(askedAt, clock.now())) props.onConfirm();
+      if (pressCounts()) props.onConfirm();
     },
   };
   return (

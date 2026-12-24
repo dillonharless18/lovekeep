@@ -66,7 +66,7 @@ export const useJoining = (startsAs: JoinShown) => {
     withdraw: () =>
       act(async () => {
         const withdrawn = await call((api, token) => api.withdrawWaitingJoin(token));
-        return afterWithdrawn(withdrawn, await loadProgress());
+        return afterWithdrawn(shown, withdrawn, await loadProgress());
       }),
   };
 };

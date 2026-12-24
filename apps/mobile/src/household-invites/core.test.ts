@@ -6,6 +6,7 @@ import {
   afterShared,
   afterJoinAnswered,
   afterReloaded,
+  inviteCardOnHome,
   inviteCheckWaitMs,
   NOT_LOADED_YET,
   someoneIsWaiting,
@@ -82,17 +83,25 @@ describe("a waiting join", () => {
     });
   });
 
+  it("says the code has been used again when a different join is waiting, on every later check too", () => {
+    const another = { id: WaitingJoinId.parse("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"), redeemedAt: JOIN.redeemedAt };
+    const loaded = ok({ expiresAt: NEXT_SATURDAY, waitingJoin: another });
+    const usedAgain = { shown: { ...SOMEONE_WAITING.shown, waitingJoin: another }, note: "invite.usedAgain" } as const;
+    expect(afterInviteLoaded(SOMEONE_WAITING, loaded).held).toEqual(usedAgain);
+    expect(afterInviteLoaded(usedAgain, loaded).held).toEqual(usedAgain);
+  });
+
   it("has the Household looked at again once confirmed", () => {
     expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", ok(undefined))).toEqual({
-      held: SOMEONE_WAITING,
-      householdMayHaveChanged: true,
+      kind: "settled",
+      step: { held: SOMEONE_WAITING, householdMayHaveChanged: true },
     });
   });
 
   it("ends the code once declined, and says so", () => {
     expect(afterJoinAnswered(SOMEONE_WAITING, "decline", ok(undefined))).toEqual({
-      held: { ...NO_CODE, note: "invite.declined" },
-      householdMayHaveChanged: false,
+      kind: "settled",
+      step: { held: { ...NO_CODE, note: "invite.declined" }, householdMayHaveChanged: false },
     });
   });
 
@@ -101,12 +110,18 @@ describe("a waiting join", () => {
   });
 
   it("may have been confirmed already when nothing is left on loading again", () => {
-    expect(afterReloaded(SOMEONE_WAITING, err("no-household-invite")).householdMayHaveChanged).toBe(true);
+    expect(afterReloaded(SOMEONE_WAITING, err("no-household-invite"))).toEqual({
+      held: { ...NO_CODE, note: "invite.codeEnded" },
+      householdMayHaveChanged: true,
+    });
   });
 
   it("stays on screen, with why, when Kin can't be reached", () => {
     const unreachable = { ...SOMEONE_WAITING, note: "common.unreachable" };
-    expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", err("unreachable"))).toMatchObject({ held: unreachable });
+    expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", err("unreachable"))).toEqual({
+      kind: "settled",
+      step: { held: unreachable, householdMayHaveChanged: false },
+    });
     expect(afterReloaded(SOMEONE_WAITING, err("unreachable")).held).toEqual(unreachable);
   });
 
@@ -114,6 +129,16 @@ describe("a waiting join", () => {
     expect(someoneIsWaiting(ok({ expiresAt: NEXT_SATURDAY, waitingJoin: JOIN }))).toBe(true);
     expect(someoneIsWaiting(err("no-household-invite"))).toBe(false);
     expect(someoneIsWaiting(err("unreachable"))).toBeUndefined();
+    expect(someoneIsWaiting("not-asked")).toBe(false);
+  });
+
+  it.each([
+    { partnerLinked: false, someoneWaiting: true, card: "someone-waiting" },
+    { partnerLinked: false, someoneWaiting: false, card: "offer" },
+    { partnerLinked: true, someoneWaiting: true, card: undefined },
+    { partnerLinked: true, someoneWaiting: false, card: undefined },
+  ])("leaves Home showing $card when linked is $partnerLinked and waiting is $someoneWaiting", ({ card, ...couple }) => {
+    expect(inviteCardOnHome(couple)).toBe(card);
   });
 });
 

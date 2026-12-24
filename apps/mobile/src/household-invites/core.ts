@@ -25,6 +25,7 @@ export type InviteNote =
   | "invite.codeEnded"
   | "invite.declined"
   | "invite.codeStillWorks"
+  | "invite.usedAgain"
   | "invite.tooManyCodes"
   | "invite.shareFailed"
   | "common.unreachable";
@@ -60,7 +61,10 @@ const noteOnceReached = ({ note }: HeldInvite) => (note === "common.unreachable"
 
 const noteOnceLoaded = (held: HeldInvite, now: InviteShown): InviteNote | undefined => {
   const before = held.shown;
-  if (before.kind === "someone-waiting" && now.kind === "code-out") return "invite.codeStillWorks";
+  if (before.kind === "someone-waiting") {
+    if (now.kind === "code-out") return "invite.codeStillWorks";
+    if (now.kind === "someone-waiting" && now.waitingJoin.id !== before.waitingJoin.id) return "invite.usedAgain";
+  }
   return before.kind === now.kind ? noteOnceReached(held) : undefined;
 };
 
@@ -126,24 +130,28 @@ export const afterShared = (held: HeldInvite, shared: Result<void, "share-failed
 
 export type JoinAnswer = "confirm" | "decline";
 
-type Reload = { readonly kind: "reload" };
+type AfterAnswer = { readonly kind: "settled"; readonly step: InviteStep } | { readonly kind: "reload" };
+
+const settled = (step: InviteStep): AfterAnswer => ({ kind: "settled", step });
 
 export const afterJoinAnswered = (
   { shown }: HeldInvite,
   answer: JoinAnswer,
   answered: Result<void, ConfirmWaitingJoinError | DeclineWaitingJoinError>,
-): InviteStep | Reload => {
+): AfterAnswer => {
   if (answered.ok) {
-    return answer === "confirm" ? checkingHousehold(show(shown)) : show({ kind: "no-code" }, "invite.declined");
+    return settled(
+      answer === "confirm" ? checkingHousehold(show(shown)) : show({ kind: "no-code" }, "invite.declined"),
+    );
   }
   switch (answered.error) {
     case "no-waiting-join":
       return { kind: "reload" };
     case "unreachable":
-      return show(shown, "common.unreachable");
+      return settled(show(shown, "common.unreachable"));
     case "signed-out":
     case "household-not-set-up":
-      return show(shown);
+      return settled(show(shown));
   }
 };
 
@@ -154,10 +162,19 @@ export const afterReloaded = (
   !loaded.ok && loaded.error === "unreachable" ? show(held.shown, "common.unreachable") : afterInviteLoaded(held, loaded);
 
 export const someoneIsWaiting = (
-  loaded: Result<HouseholdInviteView, LoadHouseholdInviteError>,
+  loaded: Result<HouseholdInviteView, LoadHouseholdInviteError> | "not-asked",
 ): boolean | undefined => {
+  if (loaded === "not-asked") return false;
   if (loaded.ok) return loaded.value.waitingJoin !== undefined;
   return loaded.error === "no-household-invite" ? false : undefined;
+};
+
+export const inviteCardOnHome = (couple: {
+  readonly partnerLinked: boolean;
+  readonly someoneWaiting: boolean;
+}): "someone-waiting" | "offer" | undefined => {
+  if (couple.partnerLinked) return undefined;
+  return couple.someoneWaiting ? "someone-waiting" : "offer";
 };
 
 export const JOIN_CHECK_WAIT_MS = 5000;
@@ -182,6 +199,7 @@ export const noteIsAProblem = (note: InviteNote): boolean => {
     case "invite.declined":
     case "invite.codeStillWorks":
       return false;
+    case "invite.usedAgain":
     case "invite.tooManyCodes":
     case "invite.shareFailed":
     case "common.unreachable":

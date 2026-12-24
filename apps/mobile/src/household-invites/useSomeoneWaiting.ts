@@ -1,4 +1,3 @@
-import { err } from "@kin/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { useDeps } from "../deps";
@@ -10,7 +9,7 @@ export const useSomeoneWaiting = ({ canInvite }: { readonly canInvite: boolean }
   const { call } = useSession();
   const { appForeground } = useDeps();
   const loadInvite = useCallback(
-    async () => (canInvite ? call((api, token) => api.getHouseholdInvite(token)) : err("no-household-invite")),
+    async () => (canInvite ? call((api, token) => api.getHouseholdInvite(token)) : "not-asked"),
     [call, canInvite],
   );
   const { shown, load } = useLoadedOnFocus(loadInvite, someoneIsWaiting);

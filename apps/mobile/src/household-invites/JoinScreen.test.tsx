@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
-import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins } from "../test-support/couple";
+import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, signedIn } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -118,6 +118,28 @@ it("keeps waiting while Kin can't be reached", async () => {
   expect(screen.getByText(WAITING)).toBeOnTheScreen();
 });
 
+it("never says it's waiting for the partner when the wait is on someone else's code", async () => {
+  const { api, sam, joinCode } = await samOnTheCodeScreen();
+  const robin = await signedIn(api, "Robin");
+  await api.setUpHousehold(robin, {
+    yourName: "Robin",
+    otherMembers: [{ name: "Sam" }],
+    language: "en",
+    timeZone: "America/New_York",
+  });
+  const robins = await api.createHouseholdInvite(robin);
+  if (!robins.ok) throw new Error(robins.error);
+  await api.redeemJoinCode(sam, robins.value.joinCode);
+
+  await enterCode(joinCode);
+
+  expect(await screen.findByText("You're waiting with another code")).toBeOnTheScreen();
+  expect(screen.getByText(/^The code you just entered isn't the one you're waiting with\./)).toBeOnTheScreen();
+  await secondsPass(5);
+  expect(screen.getByText("You're waiting with another code")).toBeOnTheScreen();
+  expect(screen.queryByText(WAITING)).not.toBeOnTheScreen();
+});
+
 type Kept = Awaited<ReturnType<typeof samOnTheCodeScreen>>;
 
 it.each([
@@ -126,13 +148,7 @@ it.each([
   ["out of date", async ({ clock, joinCode }: Kept) => (clock.advance(7 * 24 * 60 * 60_000), joinCode)],
   [
     "already used",
-    async ({ api, joinCode }: Kept) => {
-      api.registerIdentityToken("Robin", "apple");
-      const robin = await api.signIn({ provider: "apple", identityToken: "Robin" });
-      if (!robin.ok) throw new Error(robin.error);
-      await api.redeemJoinCode(robin.value.sessionToken, joinCode);
-      return joinCode;
-    },
+    async ({ api, joinCode }: Kept) => (await api.redeemJoinCode(await signedIn(api, "Robin"), joinCode), joinCode),
   ],
 ] as const)("says a code that's %s doesn't work, and takes the next one", async (_, theCode) => {
   const couple = await samOnTheCodeScreen();

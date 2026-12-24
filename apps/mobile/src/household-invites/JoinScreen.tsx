@@ -46,17 +46,19 @@ const EnterCode = (props: { readonly notice: JoinNotice | undefined; readonly jo
   );
 };
 
-const Waiting = (props: { readonly notice: JoinNotice | undefined; readonly joining: Joining }) => {
+type WaitingShown = Extract<JoinShown, { kind: "waiting" }>;
+
+const Waiting = (props: { readonly shown: WaitingShown; readonly joining: Joining }) => {
   const { t } = useTranslation();
-  const { notice, joining } = props;
+  const { shown, joining } = props;
   return (
     <Screen>
-      <Heading>{t("join.waitingTitle")}</Heading>
+      <Heading>{t(shown.onAnotherCode ? "join.waitingOnAnotherTitle" : "join.waitingTitle")}</Heading>
       <Card>
-        <Text>{t("join.waitingBody")}</Text>
+        <Text>{t(shown.onAnotherCode ? "join.alreadyWaiting" : "join.waitingBody")}</Text>
         <Text tone="muted">{t("join.waitingLater")}</Text>
       </Card>
-      <JoinNoticeShown notice={notice} />
+      <JoinNoticeShown notice={shown.notice} />
       <Button variant="secondary" label={t("join.withdraw")} disabled={joining.busy} onPress={joining.withdraw} />
     </Screen>
   );
@@ -89,7 +91,7 @@ export const JoinScreen = ({ shown, joining }: { readonly shown: JoinScreenShown
     case "enter-code":
       return <EnterCode notice={shown.notice} joining={joining} />;
     case "waiting":
-      return <Waiting notice={shown.notice} joining={joining} />;
+      return <Waiting shown={shown} joining={joining} />;
     case "own-household":
       return <AlreadyHasOne message="join.ownHousehold" onGoHome={joining.goHome} />;
     case "already-in":

@@ -56,8 +56,13 @@ export const useHouseholdInvite = () => {
       const answered = await call((api, token) =>
         answer === "confirm" ? api.confirmWaitingJoin(token, id) : api.declineWaitingJoin(token, id),
       );
-      const step = afterJoinAnswered(held, answer, answered);
-      return "kind" in step ? afterReloaded(held, await load()) : step;
+      const next = afterJoinAnswered(held, answer, answered);
+      switch (next.kind) {
+        case "settled":
+          return next.step;
+        case "reload":
+          return afterReloaded(held, await load());
+      }
     });
 
   return {

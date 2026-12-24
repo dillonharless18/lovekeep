@@ -18,7 +18,6 @@ type EnterCodeNotice =
   | "common.unreachable";
 
 type WaitingNotice =
-  | "join.alreadyWaiting"
   | "join.stillWaiting"
   | "join.notJustYet"
   | "join.cantCheck"
@@ -31,7 +30,7 @@ export type JoinShown =
   | { readonly kind: "unreachable" }
   | { readonly kind: "set-up" }
   | { readonly kind: "enter-code"; readonly notice?: EnterCodeNotice }
-  | { readonly kind: "waiting"; readonly notice?: WaitingNotice }
+  | { readonly kind: "waiting"; readonly notice?: WaitingNotice; readonly onAnotherCode?: true }
   | { readonly kind: "own-household" }
   | { readonly kind: "already-in" };
 
@@ -43,7 +42,12 @@ export type JoinStep =
 
 const show = (shown: JoinShown): JoinStep => ({ kind: "show", shown });
 const enterCode = (notice: EnterCodeNotice) => show({ kind: "enter-code", notice });
-const stillWaiting = (notice: WaitingNotice) => show({ kind: "waiting", notice });
+const stillWaiting = (shown: JoinShown, notice?: WaitingNotice) =>
+  show({
+    kind: "waiting",
+    ...(notice && { notice }),
+    ...(shown.kind === "waiting" && shown.onAnotherCode && { onAnotherCode: true }),
+  });
 
 export type SendCode = { readonly kind: "send"; readonly joinCode: JoinCode };
 
@@ -58,7 +62,7 @@ export const afterCodeSent = (redeemed: Result<WaitingToJoin, RedeemJoinCodeErro
     case "join-code-not-valid":
       return enterCode("join.codeNotValid");
     case "already-waiting-to-join":
-      return stillWaiting("join.alreadyWaiting");
+      return show({ kind: "waiting", onAnotherCode: true });
     case "already-in-this-household":
       return show({ kind: "already-in" });
     case "household-already-set-up":
@@ -87,11 +91,13 @@ export const afterHouseholdFound = (loaded: Result<HouseholdView, LoadHouseholdE
 
 const afterCheckFailed = (shown: JoinShown, error: RequestFailure): JoinStep => {
   if (error === "signed-out") return { kind: "session-decides" };
-  return shown.kind === "waiting" ? stillWaiting("join.cantCheck") : show({ kind: "unreachable" });
+  return shown.kind === "waiting" ? stillWaiting(shown, "join.cantCheck") : show({ kind: "unreachable" });
 };
 
-const waitingAfterCheck = (shown: JoinShown): JoinShown =>
-  shown.kind === "waiting" && shown.notice !== "join.cantCheck" ? shown : { kind: "waiting" };
+const noticeOnceReached = (shown: JoinShown): WaitingNotice | undefined => {
+  if (shown.kind !== "waiting") return undefined;
+  return shown.notice === "join.cantCheck" || shown.notice === "common.unreachable" ? undefined : shown.notice;
+};
 
 export const afterProgressChecked = (
   shown: JoinShown,
@@ -102,7 +108,7 @@ export const afterProgressChecked = (
     case "has-household":
       return { kind: "go-home" };
     case "waiting":
-      return show(waitingAfterCheck(shown));
+      return stillWaiting(shown, noticeOnceReached(shown));
     case "not-waiting":
       return shown.kind === "waiting" ? enterCode("join.waitEnded") : show({ kind: "set-up" });
   }
@@ -122,17 +128,18 @@ const whyStillWaiting = (withdrawn: Result<void, WithdrawWaitingJoinError>): Wai
 };
 
 export const afterWithdrawn = (
+  shown: JoinShown,
   withdrawn: Result<void, WithdrawWaitingJoinError>,
   progress: Result<JoinProgress, RequestFailure>,
 ): JoinStep => {
   if (!progress.ok) {
-    return progress.error === "signed-out" ? { kind: "session-decides" } : stillWaiting("common.unreachable");
+    return progress.error === "signed-out" ? { kind: "session-decides" } : stillWaiting(shown, "common.unreachable");
   }
   switch (progress.value.status) {
     case "has-household":
       return { kind: "go-home" };
     case "waiting":
-      return stillWaiting(whyStillWaiting(withdrawn));
+      return stillWaiting(shown, whyStillWaiting(withdrawn));
     case "not-waiting":
       return enterCode(withdrawn.ok ? "join.withdrew" : "join.waitEnded");
   }
@@ -150,5 +157,17 @@ export const progressCheckWaitMs = ({ kind }: JoinShown): number | undefined => 
   }
 };
 
-export const joinNoticeIsAProblem = (notice: JoinNotice): boolean =>
-  notice !== "join.withdrew" && notice !== "join.waitEnded";
+export const joinNoticeIsAProblem = (notice: JoinNotice): boolean => {
+  switch (notice) {
+    case "join.withdrew":
+    case "join.waitEnded":
+      return false;
+    case "join.notACode":
+    case "join.codeNotValid":
+    case "join.notJustYet":
+    case "join.stillWaiting":
+    case "join.cantCheck":
+    case "common.unreachable":
+      return true;
+  }
+};
