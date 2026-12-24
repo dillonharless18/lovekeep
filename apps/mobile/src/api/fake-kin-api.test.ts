@@ -3,6 +3,7 @@ import {
   DecisionId,
   DeviceToken,
   HOUSEHOLD_INVITES_PER_HOUR,
+  MAX_OPEN_TOPICS,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   REDEEMS_PER_HOUR,
 } from "@kin/shared";
@@ -207,6 +208,17 @@ describe("a Household invite, as the API answers it", () => {
     await api.deleteHousehold(riley);
 
     expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
+  });
+
+  it("once confirmed, hides a Private Topic added after the Meeting started, but counts it towards a full inbox", async () => {
+    const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
+    await api.confirmWaitingJoin(alex, waitingJoinId);
+    await api.startMeeting(alex);
+    timePasses(1);
+    for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) await api.addTopic(alex, { text: "A surprise", private: true });
+
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
+    expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toEqual(refused("topic-inbox-full"));
   });
 
   it("can't be redeemed while Kin can't be reached", async () => {

@@ -461,6 +461,81 @@ export const describeKinApi = (
         }
       });
 
+      it("once confirmed, shares Topics, ActionItems, ImportantDates, the schedule and the Agenda, whoever changes them", async () => {
+        const { alex, sam } = await samHasJoined();
+        const household = await subject.api.getHousehold(sam);
+        const samsId = household.ok && household.value.members.find(({ you }) => you)?.id;
+        if (!samsId) throw new Error("Sam should be a Member");
+        const alexsTopic = await subject.api.addTopic(alex, { text: "Plan a weekend away", private: false });
+        const samsTopic = await subject.api.addTopic(sam, { text: "Daycare costs", private: false });
+        const callTheInsurer = await subject.api.addActionItem(sam, { text: "Call the insurer", owner: samsId, dueOn: null });
+        const birthday = await subject.api.addImportantDate(sam, momsBirthday);
+        await subject.api.setMeetingSchedule(sam, {
+          cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
+          time: "19:00",
+        });
+        if (!alexsTopic.ok || !samsTopic.ok || !callTheInsurer.ok || !birthday.ok) throw new Error("Not everything was added");
+        expect(samsTopic.value.author).toBe(samsId);
+
+        const topics = [{ ...alexsTopic.value, text: "Plan a week away" }, samsTopic.value];
+        expect(await subject.api.updateTopic(sam, alexsTopic.value.id, { text: "Plan a week away" })).toEqual({ ok: true, value: topics[0] });
+        for (const person of [alex, sam]) {
+          expect(await subject.api.listTopics(person)).toEqual({ ok: true, value: { topics } });
+          expect(await subject.api.listActionItems(person)).toEqual({ ok: true, value: { actionItems: [callTheInsurer.value] } });
+          expect(await subject.api.listImportantDates(person)).toEqual({ ok: true, value: { importantDates: [birthday.value] } });
+          expect(await subject.api.getMeetingSchedule(person)).toMatchObject({ ok: true, value: { time: "19:00" } });
+          expect(await subject.api.getAgenda(person)).toMatchObject({
+            ok: true,
+            value: { meeting: { kind: "scheduled" }, sections: [{ kind: "new-topics", topics }, { kind: "important-dates" }] },
+          });
+        }
+
+        await subject.api.markActionItemDone(alex, callTheInsurer.value.id);
+        expect(await subject.api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
+      });
+
+      it("once confirmed, keeps each Private Topic and Device to its Member, until a Meeting both are in reveals the Topics", async () => {
+        const { alex, sam } = await samHasJoined();
+        const add = async (person: string, text: string, isPrivate: boolean) => {
+          const added = await subject.api.addTopic(person, { text, private: isPrivate });
+          if (!added.ok) throw new Error(added.error);
+          return added.value;
+        };
+        const weekend = await add(alex, "Plan a weekend away", false);
+        const surprise = await add(alex, "Sam's birthday surprise", true);
+        const daycare = await add(sam, "Daycare costs", false);
+        const topicsSeenBy = async (person: string) => {
+          const listed = await subject.api.listTopics(person);
+          const agenda = await subject.api.getAgenda(person);
+          if (!listed.ok || !agenda.ok) throw new Error("The Topics can't be read");
+          expect(agenda.value.sections[0]).toEqual({ kind: "new-topics", topics: listed.value.topics });
+          return listed.value.topics;
+        };
+        await subject.api.registerDeviceToken(sam, DeviceToken.parse("ExponentPushToken[sams-phone]"));
+        const exportedFor = async (person: string) => {
+          const exported = await subject.api.exportHousehold(person);
+          if (!exported.ok) throw new Error(exported.error);
+          return exported.value.sections;
+        };
+
+        expect(await topicsSeenBy(sam)).toEqual([weekend, daycare]);
+        expect(await subject.api.updateTopic(sam, surprise.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
+        expect(await subject.api.removeTopic(sam, surprise.id)).toEqual(refused("topic-not-found"));
+        expect(await subject.api.reorderTopics(sam, [daycare.id, weekend.id])).toEqual({ ok: true, value: { topics: [daycare, weekend] } });
+        expect(await topicsSeenBy(alex)).toEqual([daycare, surprise, weekend]);
+
+        const started = await subject.api.startMeeting(alex);
+        if (!started.ok) throw new Error(started.error);
+        expect(await subject.api.startMeeting(sam)).toEqual(started);
+        expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
+        const consented = await subject.api.recordConsent(alex, started.value.id);
+        expect(await subject.api.getMeeting(sam, started.value.id)).toEqual(consented);
+        expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
+
+        expect(await exportedFor(sam)).toMatchObject({ topics: [{ id: daycare.id }, { id: weekend.id }], devices: [{}] });
+        expect(await exportedFor(alex)).toMatchObject({ topics: [{ id: daycare.id }, { id: surprise.id }, { id: weekend.id }], devices: [] });
+      });
+
       it("can't be made, seen, cancelled or answered before setup", async () => {
         const sessionToken = await signIn();
         const notSetUp = refused("household-not-set-up");
