@@ -7,10 +7,13 @@ export const makeFakeExportSharer = () => {
   let onDevice: readonly ExportFile[] = [];
   let available = true;
   let cutOff = false;
+  let held = Promise.resolve();
 
   const sharer: ExportSharer = {
-    share: async (file) => {
+    share: async (file, isStillWanted) => {
       if (!available) return err("share-failed");
+      await held;
+      if (!isStillWanted()) return ok(undefined);
       shared.push(file);
       if (cutOff) onDevice = [...onDevice, file];
       return ok(undefined);
@@ -29,6 +32,11 @@ export const makeFakeExportSharer = () => {
     },
     cutOffShares: () => {
       cutOff = true;
+    },
+    holdShares: () => {
+      let release = () => {};
+      held = new Promise<void>((released) => (release = released));
+      return () => release();
     },
   };
 };

@@ -9,6 +9,7 @@ jest.mock("expo-sharing", () => jest.requireActual("./in-memory-expo-modules").s
 const { standIn } = jest.requireActual<typeof InMemoryExpoModules>("./in-memory-expo-modules");
 
 const file = { name: "kin-export-2026-11-01.json", contents: '{ "exportedAt": "…" }\n' };
+const stillWanted = () => true;
 
 beforeEach(() => {
   standIn.reset();
@@ -28,7 +29,7 @@ describe("expoExportSharer", () => {
   it("hands the file to the share sheet, then keeps no copy, old or new", async () => {
     standIn.putInCache("kin-export-2026-10-30.json", "{}");
 
-    expect(await expoExportSharer.share(file)).toEqual({ ok: true, value: undefined });
+    expect(await expoExportSharer.share(file, stillWanted)).toEqual({ ok: true, value: undefined });
 
     expect(standIn.shared()).toEqual([file]);
     expect(standIn.cacheFileNames()).toEqual([]);
@@ -37,15 +38,32 @@ describe("expoExportSharer", () => {
   it("keeps no copy when the share sheet fails", async () => {
     standIn.failShares(new Error("sheet failed"));
 
-    expect(await expoExportSharer.share(file)).toEqual({ ok: false, error: "share-failed" });
+    expect(await expoExportSharer.share(file, stillWanted)).toEqual({ ok: false, error: "share-failed" });
 
+    expect(standIn.cacheFileNames()).toEqual([]);
+  });
+
+  it.each([
+    ["Kin asks whether the phone can share", "availability"],
+    ["the file is written", "write"],
+  ] as const)("opens no share sheet and keeps no copy when the export stops being wanted while %s", async (_, step) => {
+    const { reached, release } = standIn.hold(step);
+    let wanted = true;
+    const sharing = expoExportSharer.share(file, () => wanted);
+    await reached;
+
+    wanted = false;
+    release();
+
+    expect(await sharing).toEqual({ ok: true, value: undefined });
+    expect(standIn.shared()).toEqual([]);
     expect(standIn.cacheFileNames()).toEqual([]);
   });
 
   it("reports share-failed, writing nothing, on a phone that can't share", async () => {
     standIn.setSharingAvailable(false);
 
-    expect(await expoExportSharer.share(file)).toEqual({ ok: false, error: "share-failed" });
+    expect(await expoExportSharer.share(file, stillWanted)).toEqual({ ok: false, error: "share-failed" });
 
     expect(standIn.cacheFileNames()).toEqual([]);
   });

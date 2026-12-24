@@ -3,6 +3,10 @@ const shared: { readonly name: string; readonly contents: string }[] = [];
 let sharingAvailable = true;
 let shareFailure: Error | undefined;
 
+type HeldStep = "availability" | "write";
+const holds = new Map<HeldStep, () => Promise<void>>();
+const passHold = async (step: HeldStep) => holds.get(step)?.();
+
 class Directory {
   list(): (Directory | File)[] {
     return [...contentsByFileName.keys()].map((name) => new File(this, name));
@@ -30,6 +34,7 @@ class File {
   }
 
   async write(contents: string) {
+    await passHold("write");
     contentsByFileName.set(this.name, contents);
   }
 
@@ -41,7 +46,10 @@ class File {
 export const fileSystem = { File, Directory, Paths: { cache: new Directory() } };
 
 export const sharing = {
-  isAvailableAsync: async () => sharingAvailable,
+  isAvailableAsync: async () => {
+    await passHold("availability");
+    return sharingAvailable;
+  },
   shareAsync: async (uri: string) => {
     if (shareFailure) throw shareFailure;
     const name = uri.slice("file:///cache/".length);
@@ -55,6 +63,7 @@ export const standIn = {
     shared.length = 0;
     sharingAvailable = true;
     shareFailure = undefined;
+    holds.clear();
   },
   putInCache: (name: string, contents: string) => {
     contentsByFileName.set(name, contents);
@@ -63,6 +72,17 @@ export const standIn = {
   shared: () => [...shared],
   setSharingAvailable: (value: boolean) => {
     sharingAvailable = value;
+  },
+  hold: (step: HeldStep) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => {
+      holds.set(step, () => {
+        resolve();
+        return released;
+      });
+    });
+    return { reached, release: () => release() };
   },
   failShares: (error: Error) => {
     shareFailure = error;

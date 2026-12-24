@@ -21,13 +21,14 @@ const clearLeftovers = () => {
 // The export holds everything about the Household, so no copy stays behind
 // unless the person saves one.
 export const expoExportSharer: ExportSharer = {
-  share: async ({ name, contents }) => {
+  share: async ({ name, contents }, isStillWanted) => {
     if (!(await Sharing.isAvailableAsync())) return err("share-failed");
     const file = new File(Paths.cache, name);
     try {
       clearLeftovers();
       file.create({ overwrite: true });
       await file.write(contents);
+      if (!isStillWanted()) return ok(undefined);
       // public.json makes iOS offer apps that open JSON; mimeType covers Android.
       await Sharing.shareAsync(file.uri, { UTI: "public.json", mimeType: "application/json" });
       return ok(undefined);

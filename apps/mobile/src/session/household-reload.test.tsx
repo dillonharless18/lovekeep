@@ -463,6 +463,21 @@ describe("an answer to someone who has signed out", () => {
     expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
   });
 
+  it("doesn't share an export still being prepared once the next person has signed in", async () => {
+    const { answers, exportSharer } = await exportUnanswered();
+    const shareGoesOn = exportSharer.holdShares();
+    await act(async () => answers());
+    await press("Back");
+    await signOutFromHome();
+    await kimSignsIn();
+    await screen.findByText("Welcome, Kim & Lee");
+
+    await act(async () => shareGoesOn());
+
+    expect(exportSharer.shared()).toEqual([]);
+    expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
+  });
+
   it("shares an export that worked while the person who asked is still signed in", async () => {
     const { answers, exportSharer } = await exportUnanswered();
 

@@ -215,7 +215,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const exported = await api.exportHousehold(token);
     if (!exported.ok) return applyIfHeld(token, afterExportFailed(token, exported.error));
     const decision = afterExported(stateNow.current, token, exported.value);
-    return decision.kind === "share" ? exportSharer.share(decision.file) : ok(undefined);
+    if (decision.kind === "drop") return ok(undefined);
+    return exportSharer.share(decision.file, () => isSessionHeld(stateNow.current, token));
   }, [api, applyIfHeld, exportSharer, sessionToken]);
 
   const call = useCallback(
