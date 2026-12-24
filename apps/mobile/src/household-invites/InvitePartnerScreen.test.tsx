@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
+import { makeFakeSessionStore } from "../session/fake-session-store";
 import { alexMakesACode, alexSaysItWasSam, alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
@@ -166,6 +167,47 @@ it("isn't offered to someone whose partner is already in", async () => {
 
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
+});
+
+it("stops checking once the inviter has left the screen", async () => {
+  const appForeground = makeFakeAppForeground();
+  const { api } = await withACodeOnScreen({ appForeground });
+  await press("Back");
+  await screen.findByRole("button", { name: "Invite your partner" });
+  // A check nobody is there to see changes nothing on screen or in Kin, so only the calls show it.
+  const checks = jest.spyOn(api, "getHouseholdInvite");
+
+  await secondsPass(15);
+  expect(checks).not.toHaveBeenCalled();
+  await act(async () => appForeground.returnToKin());
+
+  const homesOwnCheck = 1;
+  expect(checks).toHaveBeenCalledTimes(homesOwnCheck);
+});
+
+it("disables its buttons and doesn't check while a cancel is on its way", async () => {
+  const { api, clock } = await withACodeOnScreen();
+  // A check that overlaps the cancel changes nothing on screen or in Kin, so only the calls show it.
+  const checks = jest.spyOn(api, "getHouseholdInvite");
+  api.holdReplies("cancelHouseholdInvite");
+  await press("Cancel the code");
+  await answer("cancel-join-code", "Cancel it", clock);
+
+  await secondsPass(15);
+
+  for (const name of ["Share the code", "Keep this code", "Cancel it"]) {
+    expect(screen.getByRole("button", { name })).toBeDisabled();
+  }
+  expect(checks).not.toHaveBeenCalled();
+});
+
+it("opens onboarding instead for someone signed out", async () => {
+  const { alex, phoneOf } = await alexWithSamNotYetJoined();
+  const signedOut = phoneOf(alex, { sessionStore: makeFakeSessionStore() });
+  const app = await renderAppWith(signedOut, { openedAt: "/invite-partner" });
+
+  expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  expect(app.getPathname()).toBe("/onboarding");
 });
 
 describe("when someone has used the code", () => {
