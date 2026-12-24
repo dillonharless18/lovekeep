@@ -76,5 +76,8 @@ export const alexsPhone = async (couple: Couple, overrides: FakeDepsOverrides = 
   const appForeground = makeFakeAppForeground();
   await renderAppWith(couple.phoneOf(couple.alex, { appForeground, ...overrides }));
   await screen.findByText("Welcome, Alex & Sam");
-  return { backToKin: () => act(async () => appForeground.returnToKin()) };
+  return {
+    backToKin: () => act(async () => appForeground.returnToKin()),
+    listensForReturns: appForeground.isListenedTo,
+  };
 };
