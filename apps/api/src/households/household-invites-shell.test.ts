@@ -17,10 +17,11 @@ const sevenDaysLater = new Date("2026-12-30T18:00:00.000Z");
 
 const makeTestInvites = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
   const clock = makeFakeClock(createdAt);
   const invites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    householdInvitesRepository,
     joinCodeGenerator: makeFakeJoinCodeGenerator(),
     idGenerator: makeFakeIdGenerator(),
     clock,
@@ -30,7 +31,7 @@ const makeTestInvites = () => {
     if (!created.ok) throw new Error(created.error);
     return created.value.joinCode;
   };
-  return { invites, householdsRepository, clock, createdCode };
+  return { invites, householdsRepository, householdInvitesRepository, clock, createdCode };
 };
 
 describe("createHouseholdInviteFor", () => {
@@ -102,11 +103,13 @@ describe("cancelHouseholdInviteFor", () => {
 
 describe("redeemJoinCodeFor", () => {
   it("leaves the joiner waiting outside the Household, however they typed the code", async () => {
-    const { invites, householdsRepository, createdCode } = makeTestInvites();
+    const { invites, householdsRepository, householdInvitesRepository, createdCode } = makeTestInvites();
     await createdCode();
 
     expect(await invites.redeemJoinCodeFor(sam, " iiiii lllll ")).toEqual(ok(undefined));
 
+    const invite = await householdInvitesRepository.findByHousehold(alexAndSam.id);
+    expect(invite?.waitingJoin).toMatchObject({ joiner: sam, redeemedAt: createdAt });
     expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
   });
 
