@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { makeHttpKinApi } from "./http-kin-api";
-import { describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId } from "./kin-api.shared-suite";
+import { describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId, someWaitingJoinId } from "./kin-api.shared-suite";
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
@@ -96,6 +96,14 @@ const callsThatReadA404 = [
   ["updateHousehold", (api: KinApi) => api.updateHousehold("any", { members: [] })],
   ["deleteHousehold", (api: KinApi) => api.deleteHousehold("any")],
   ["exportHousehold", (api: KinApi) => api.exportHousehold("any")],
+  ["createHouseholdInvite", (api: KinApi) => api.createHouseholdInvite("any")],
+  ["getHouseholdInvite", (api: KinApi) => api.getHouseholdInvite("any")],
+  ["cancelHouseholdInvite", (api: KinApi) => api.cancelHouseholdInvite("any")],
+  ["confirmWaitingJoin", (api: KinApi) => api.confirmWaitingJoin("any", someWaitingJoinId)],
+  ["declineWaitingJoin", (api: KinApi) => api.declineWaitingJoin("any", someWaitingJoinId)],
+  ["redeemJoinCode", (api: KinApi) => api.redeemJoinCode("any", "ZZZZZ-ZZZZZ")],
+  ["getJoinProgress", (api: KinApi) => api.getJoinProgress("any")],
+  ["withdrawWaitingJoin", (api: KinApi) => api.withdrawWaitingJoin("any")],
   ["listTopics", (api: KinApi) => api.listTopics("any")],
   ["addTopic", (api: KinApi) => api.addTopic("any", { text: "Daycare", private: false })],
   ["updateTopic", (api: KinApi) => api.updateTopic("any", someTopicId, { text: "Daycare" })],
@@ -167,6 +175,10 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
     expect(await api.deleteHousehold("any")).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeTopic("any", someTopicId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.cancelHouseholdInvite("any")).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.confirmWaitingJoin("any", someWaitingJoinId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.declineWaitingJoin("any", someWaitingJoinId)).toEqual({ ok: false, error: "unreachable" });
+    expect(await api.withdrawWaitingJoin("any")).toEqual({ ok: false, error: "unreachable" });
     expect(await api.removeActionItem("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.chooseActionItemOwner("any", someActionItemId, someMemberId)).toEqual({ ok: false, error: "unreachable" });
     expect(await api.markActionItemDone("any", someActionItemId)).toEqual({ ok: false, error: "unreachable" });
@@ -230,6 +242,19 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
   });
 
   it.each([
+    [json(409, '{"error":"already-waiting-to-join"}'), "already-waiting-to-join"],
+    [json(409, '{"error":"already-in-this-household"}'), "already-in-this-household"],
+    [json(409, '{"error":"household-already-set-up"}'), "household-already-set-up"],
+    [json(422, '{"error":"join-code-not-valid"}'), "join-code-not-valid"],
+    [{ status: 422, contentType: "text/html", body: "<h1>Unprocessable</h1>" }, "unreachable"],
+    [{ status: 401, contentType: "text/html", body: "<h1>Sign in to the Wi-Fi</h1>" }, "unreachable"],
+    [json(401, '{"error":"not-signed-in"}'), "signed-out"],
+    [json(429, '{"error":"rate-limited"}'), "rate-limited"],
+  ])("reads redeeming a join code's %j as %s", async (answer, error) => {
+    expect(await stranger.apiAnswering(answer).redeemJoinCode("any", "ZZZZZ-ZZZZZ")).toEqual({ ok: false, error });
+  });
+
+  it.each([
     [json(422, '{"error":"audio-too-large"}'), "audio-too-large"],
     [json(409, '{"error":"audio-not-uploaded"}'), "audio-not-uploaded"],
     [json(409, '{"error":"consent-missing"}'), "consent-missing"],
@@ -268,6 +293,8 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.listPastMeetings("any")).toEqual({ ok: false, error });
     expect(await api.getSummary("any", someMeetingId)).toEqual({ ok: false, error });
     expect(await api.listActionItems("any")).toEqual({ ok: false, error });
+    expect(await api.getHouseholdInvite("any")).toEqual({ ok: false, error });
+    expect(await api.getJoinProgress("any")).toEqual({ ok: false, error });
   });
 
   it.each([

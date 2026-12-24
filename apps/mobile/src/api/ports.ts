@@ -5,12 +5,15 @@ import type {
   DeviceToken,
   HouseholdChanges,
   HouseholdExport,
+  HouseholdInviteView,
   HouseholdSetup,
   HouseholdView,
   ImportantDateId,
   ImportantDateList,
   ImportantDateView,
+  JoinProgress,
   NewActionItem,
+  NewHouseholdInvite,
   NewImportantDate,
   NewTopic,
   ListedActionItemView,
@@ -33,6 +36,8 @@ import type {
   TopicView,
   Transcript,
   UploadSlotView,
+  WaitingJoinId,
+  WaitingToJoin,
 } from "@kin/shared";
 import type {
   AddActionItemError,
@@ -45,6 +50,15 @@ import type {
 } from "../action-items/core";
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
+import type {
+  CancelHouseholdInviteError,
+  ConfirmWaitingJoinError,
+  CreateHouseholdInviteError,
+  DeclineWaitingJoinError,
+  LoadHouseholdInviteError,
+  RedeemJoinCodeError,
+  WithdrawWaitingJoinError,
+} from "../household-invites/core";
 import type { ConfirmUploadError, GetMeetingError, RequestUploadSlotError } from "../recording/core";
 import type { StartMeetingError } from "../home/core";
 import type { ListPastMeetingsError, MeetingReadError, RetryProcessingError } from "../meetings/core";
@@ -65,6 +79,7 @@ import type {
   ExportHouseholdError,
   LoadHouseholdError,
   RegisterDeviceTokenError,
+  RequestFailure,
   SetUpHouseholdError,
   SignInError,
   UnregisterDeviceTokenError,
@@ -99,6 +114,33 @@ export type KinApi = {
   readonly exportHousehold: (
     sessionToken: string,
   ) => Promise<Result<HouseholdExport, ExportHouseholdError>>;
+  readonly createHouseholdInvite: (
+    sessionToken: string,
+  ) => Promise<Result<NewHouseholdInvite, CreateHouseholdInviteError>>;
+  readonly getHouseholdInvite: (
+    sessionToken: string,
+  ) => Promise<Result<HouseholdInviteView, LoadHouseholdInviteError>>;
+  readonly cancelHouseholdInvite: (
+    sessionToken: string,
+  ) => Promise<Result<void, CancelHouseholdInviteError>>;
+  readonly confirmWaitingJoin: (
+    sessionToken: string,
+    id: WaitingJoinId,
+  ) => Promise<Result<void, ConfirmWaitingJoinError>>;
+  readonly declineWaitingJoin: (
+    sessionToken: string,
+    id: WaitingJoinId,
+  ) => Promise<Result<void, DeclineWaitingJoinError>>;
+  readonly redeemJoinCode: (
+    sessionToken: string,
+    joinCode: string,
+  ) => Promise<Result<WaitingToJoin, RedeemJoinCodeError>>;
+  readonly getJoinProgress: (
+    sessionToken: string,
+  ) => Promise<Result<JoinProgress, RequestFailure>>;
+  readonly withdrawWaitingJoin: (
+    sessionToken: string,
+  ) => Promise<Result<void, WithdrawWaitingJoinError>>;
   readonly listTopics: (
     sessionToken: string,
   ) => Promise<Result<TopicInbox, ListTopicsError>>;
