@@ -8,6 +8,7 @@ import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-rep
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
 import { makeHouseholdInvites } from "./household-invites-shell";
+import type { HouseholdInvitesRepository } from "./ports";
 
 const sam: Identity = { provider: "google", subject: "google-sam" };
 const stranger: Identity = { provider: "google", subject: "google-stranger" };
@@ -16,13 +17,23 @@ const createdAt = new Date("2026-12-23T18:00:00.000Z");
 const aDayLater = new Date("2026-12-24T18:00:00.000Z");
 const sevenDaysLater = new Date("2026-12-30T18:00:00.000Z");
 
-const makeTestInvites = () => {
+type Repositories = {
+  readonly householdsRepository: ReturnType<typeof makeFakeHouseholdsRepository>;
+  readonly householdInvitesRepository: HouseholdInvitesRepository;
+};
+
+const makeTestInvites = (
+  overriddenInvites: (repositories: Repositories) => Partial<HouseholdInvitesRepository> = () => ({}),
+) => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
   const clock = makeFakeClock(createdAt);
   const invites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository,
+    householdInvitesRepository: {
+      ...householdInvitesRepository,
+      ...overriddenInvites({ householdsRepository, householdInvitesRepository }),
+    },
     joinCodeGenerator: makeFakeJoinCodeGenerator(),
     idGenerator: makeFakeIdGenerator(),
     clock,
@@ -228,5 +239,96 @@ describe("confirmWaitingJoinFor", () => {
       expect(await test.invites.confirmWaitingJoinFor(alexIdentity, samsJoin)).toEqual(err("no-waiting-join"));
       expect(await test.householdsRepository.findByIdentity(sam)).toBeUndefined();
     }
+  });
+});
+
+describe("declineWaitingJoinFor", () => {
+  it("turns the joiner away and ends the code, so they can't try again with it", async () => {
+    const { invites, householdsRepository, createdCode, waitingJoinId } = makeTestInvites();
+    const joinCode = await createdCode();
+    await invites.redeemJoinCodeFor(stranger, joinCode);
+
+    expect(await invites.declineWaitingJoinFor(alexIdentity, await waitingJoinId())).toEqual(ok(undefined));
+
+    expect(await invites.joinProgressFor(stranger)).toEqual({ status: "not-waiting" });
+    expect(await invites.redeemJoinCodeFor(stranger, joinCode)).toEqual(err("join-code-not-valid"));
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(err("no-household-invite"));
+    expect(await householdsRepository.findByIdentity(stranger)).toBeUndefined();
+  });
+
+  it("refuses everyone but the Household's linked Members, the joiner included", async () => {
+    const { invites, createdCode, waitingJoinId } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+    const samsJoin = await waitingJoinId();
+
+    expect(await invites.declineWaitingJoinFor(sam, samsJoin)).toEqual(err("household-not-set-up"));
+    expect(await invites.declineWaitingJoinFor(jordanIdentity, samsJoin)).toEqual(err("no-waiting-join"));
+
+    expect(await invites.joinProgressFor(sam)).toEqual({ status: "waiting" });
+  });
+
+  it("still clears the invite and who was waiting once the invite has expired", async () => {
+    const { invites, householdInvitesRepository, clock, createdCode, waitingJoinId } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+    const samsJoin = await waitingJoinId();
+    clock.set(sevenDaysLater);
+
+    expect(await invites.declineWaitingJoinFor(alexIdentity, samsJoin)).toEqual(ok(undefined));
+
+    expect(await householdInvitesRepository.findByHousehold(alexAndSam.id)).toBeUndefined();
+  });
+});
+
+describe("joinProgressFor", () => {
+  it("follows the joiner from not waiting, to waiting, to having a Household", async () => {
+    const { invites, createdCode, waitingJoinId } = makeTestInvites();
+    expect(await invites.joinProgressFor(sam)).toEqual({ status: "not-waiting" });
+
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+    expect(await invites.joinProgressFor(sam)).toEqual({ status: "waiting" });
+
+    await invites.confirmWaitingJoinFor(alexIdentity, await waitingJoinId());
+    expect(await invites.joinProgressFor(sam)).toMatchObject({ status: "has-household", household: { id: alexAndSam.id } });
+  });
+
+  it("never says a joiner isn't waiting when they're confirmed while it looks", async () => {
+    const { invites } = makeTestInvites(({ householdsRepository, householdInvitesRepository }) => ({
+      findByJoiner: async (joiner) => {
+        householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
+        await householdInvitesRepository.cancel(alexAndSam.id);
+        return householdInvitesRepository.findByJoiner(joiner);
+      },
+    }));
+
+    expect((await invites.joinProgressFor(sam)).status).toBe("has-household");
+  });
+});
+
+describe("withdrawWaitingJoinFor", () => {
+  it("ends the joiner's own wait and leaves the code working", async () => {
+    const { invites, createdCode } = makeTestInvites();
+    const joinCode = await createdCode();
+    await invites.redeemJoinCodeFor(sam, joinCode);
+
+    expect(await invites.withdrawWaitingJoinFor(stranger)).toEqual(err("no-waiting-join"));
+    expect(await invites.withdrawWaitingJoinFor(sam)).toEqual(ok(undefined));
+
+    expect(await invites.joinProgressFor(sam)).toEqual({ status: "not-waiting" });
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater }));
+    expect(await invites.redeemJoinCodeFor(sam, joinCode)).toEqual(ok(undefined));
+  });
+
+  it("answers the same whether the wait expired or the inviter declined it, and clears an expired one", async () => {
+    const expired = makeTestInvites();
+    await expired.invites.redeemJoinCodeFor(sam, await expired.createdCode());
+    expired.clock.set(sevenDaysLater);
+    const declined = makeTestInvites();
+    await declined.invites.redeemJoinCodeFor(sam, await declined.createdCode());
+    await declined.invites.declineWaitingJoinFor(alexIdentity, await declined.waitingJoinId());
+
+    expect(await expired.invites.withdrawWaitingJoinFor(sam)).toEqual(err("no-waiting-join"));
+    expect(await declined.invites.withdrawWaitingJoinFor(sam)).toEqual(err("no-waiting-join"));
+
+    expect(await expired.householdInvitesRepository.findByJoiner(sam)).toBeUndefined();
   });
 });

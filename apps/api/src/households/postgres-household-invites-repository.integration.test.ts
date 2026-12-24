@@ -1,6 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { err, JOIN_CODE_LENGTH, ok, WaitingJoinId, type Result } from "@kin/shared";
-import { sql, type Kysely } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, samId } from "../testing/households";
@@ -51,9 +51,18 @@ const statementsWaitingForALock = async () => {
 
 type Outcome = Promise<Result<void, string> | void>;
 
-const queuedBehindSamsLock = async (...operations: readonly (() => Outcome)[]) => {
+const lockSam = (trx: Transaction<Database>) =>
+  trx.selectFrom("members").select("id").where("id", "=", samId).forUpdate().execute();
+
+const lockSamsInvite = (trx: Transaction<Database>) =>
+  trx.selectFrom("household_invites").select("member_id").where("member_id", "=", samId).forUpdate().execute();
+
+const queuedBehind = async (
+  lock: (trx: Transaction<Database>) => Promise<unknown>,
+  operations: readonly (() => Outcome)[],
+) => {
   const { underWay } = await db.transaction().execute(async (trx) => {
-    await trx.selectFrom("members").select("id").where("id", "=", samId).forUpdate().execute();
+    await lock(trx);
     const started: Outcome[] = [];
     for (const operation of operations) {
       started.push(operation());
@@ -63,6 +72,8 @@ const queuedBehindSamsLock = async (...operations: readonly (() => Outcome)[]) =
   });
   return Promise.all(underWay);
 };
+
+const queuedBehindSamsLock = (...operations: readonly (() => Outcome)[]) => queuedBehind(lockSam, operations);
 
 const waitingJoin = (subject: string, id: string): WaitingJoin => ({
   id: WaitingJoinId.parse(id),
@@ -80,6 +91,7 @@ const invitedSam = async () => {
     redeem: () => invites.redeem(joinCode, firstJoin),
     redeemAsAnother: () => invites.redeem(joinCode, secondJoin),
     confirm: () => invites.confirm(alexAndSam.id, firstJoin.id),
+    decline: () => invites.decline(alexAndSam.id, firstJoin.id),
     replace: () => invites.replace(inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH))),
     deleteHousehold: () => householdsRepository.deleteHousehold(alexAndSam.id),
   };
@@ -123,6 +135,20 @@ it("lets the first of a confirm and a new invite win when both are under way", a
 
   const second = await samWaiting();
   expect(await queuedBehindSamsLock(second.replace, second.confirm)).toEqual([ok(undefined), err("no-waiting-join")]);
+});
+
+it("lets the first of a confirm and a decline win when both are under way", async () => {
+  const first = await samWaiting();
+  expect(await queuedBehind(lockSamsInvite, [first.confirm, first.decline])).toEqual([
+    ok(undefined),
+    err("no-waiting-join"),
+  ]);
+
+  const second = await samWaiting();
+  expect(await queuedBehind(lockSamsInvite, [second.decline, second.confirm])).toEqual([
+    ok(undefined),
+    err("no-waiting-join"),
+  ]);
 });
 
 it("deletes the Household whether a redeem or a confirm is under way before or after", async () => {

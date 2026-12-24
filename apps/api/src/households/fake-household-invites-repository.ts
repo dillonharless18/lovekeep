@@ -47,6 +47,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     },
     findByJoinCode: async (joinCode) => heldWith(joinCode)?.invite,
     findByHousehold: async (householdId) => heldFor(householdId)?.invite,
+    findByJoiner: async (joiner) => heldBy(joiner)?.invite,
     cancel: async (householdId) => {
       if (!heldFor(householdId)) return err("no-household-invite");
       held.delete(householdId);
@@ -76,6 +77,17 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       if (linked.ok) held.delete(householdId);
       else hold(confirmed.joinCode, withoutWaitingJoin(confirmed.invite));
       return linked;
+    },
+    decline: async (householdId, waitingJoinId) => {
+      if (heldFor(householdId)?.invite.waitingJoin?.id !== waitingJoinId) return err("no-waiting-join");
+      held.delete(householdId);
+      return ok(undefined);
+    },
+    withdraw: async (joiner) => {
+      const withdrawn = heldBy(joiner);
+      if (!withdrawn) return err("no-waiting-join");
+      hold(withdrawn.joinCode, withoutWaitingJoin(withdrawn.invite));
+      return ok(undefined);
     },
   };
 };

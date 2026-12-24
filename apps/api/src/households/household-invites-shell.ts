@@ -5,12 +5,15 @@ import type { Identity } from "../sessions/core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  afterWithdrawn,
   confirmableInvite,
   createHouseholdInvite,
+  joinProgress,
   readJoinCode,
   toHouseholdInviteView,
   waitingJoinFor,
   type HouseholdInviteView,
+  type JoinProgress,
   type NewHouseholdInvite,
 } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
@@ -83,6 +86,28 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     if (!confirmable.ok) return confirmable;
 
     return afterConfirmedOrRaced(await deps.householdInvitesRepository.confirm(household.id, waitingJoinId));
+  },
+
+  declineWaitingJoinFor: async (
+    identity: Identity,
+    waitingJoinId: WaitingJoinId,
+  ): Promise<Result<void, HouseholdInviteErrors["decline"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    return household
+      ? deps.householdInvitesRepository.decline(household.id, waitingJoinId)
+      : err("household-not-set-up");
+  },
+
+  joinProgressFor: async (identity: Identity): Promise<JoinProgress> => {
+    const invite = await deps.householdInvitesRepository.findByJoiner(identity);
+    const existing = await deps.householdsRepository.findByIdentity(identity);
+    return joinProgress({ existing, invite, joiner: identity, now: deps.clock.now() });
+  },
+
+  withdrawWaitingJoinFor: async (identity: Identity): Promise<Result<void, HouseholdInviteErrors["withdraw"]>> => {
+    const invite = await deps.householdInvitesRepository.findByJoiner(identity);
+    const withdrawn = await deps.householdInvitesRepository.withdraw(identity);
+    return afterWithdrawn(withdrawn, invite, deps.clock.now());
   },
 });
 
