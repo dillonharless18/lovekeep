@@ -1,7 +1,10 @@
+import { act, screen } from "@testing-library/react-native";
 import { makeFakeKinApi, type FakeKinApi } from "../api/fake-kin-api";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeps, type FakeDepsOverrides } from "../fake-deps";
+import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { makeFakeSessionStore } from "../session/fake-session-store";
+import { renderAppWith } from "./render-app";
 
 export const signedIn = async (api: FakeKinApi, person: string) => {
   api.registerIdentityToken(person, "apple");
@@ -43,4 +46,17 @@ export const alexSaysItWasSam = async ({ api, alex }: Couple) => {
 export const samJoins = async (couple: Couple, joinCode: string) => {
   await couple.api.redeemJoinCode(couple.sam, joinCode);
   await alexSaysItWasSam(couple);
+};
+
+export const bothJoined = async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await samJoins(couple, await alexMakesACode(couple));
+  return couple;
+};
+
+export const alexsPhone = async (couple: Couple, overrides: FakeDepsOverrides = {}) => {
+  const appForeground = makeFakeAppForeground();
+  await renderAppWith(couple.phoneOf(couple.alex, { appForeground, ...overrides }));
+  await screen.findByText("Welcome, Alex & Sam");
+  return { backToKin: () => act(async () => appForeground.returnToKin()) };
 };

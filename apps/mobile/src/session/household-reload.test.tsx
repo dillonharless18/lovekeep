@@ -1,8 +1,8 @@
-import { err } from "@kin/shared";
+import { err, ok } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { initI18n } from "../i18n";
-import { alexMakesACode, alexWithSamNotYetJoined, samJoins, type Couple } from "../test-support/couple";
+import { makeFakeSignIn } from "../sign-in/fake-sign-in";
+import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, type Couple } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -12,24 +12,11 @@ beforeAll(async () => {
 
 const UNREACHABLE = "We couldn't reach Kin. Please try again.";
 
-const alexsPhone = async (couple: Couple, api = couple.api) => {
-  const appForeground = makeFakeAppForeground();
-  await renderAppWith(couple.phoneOf(couple.alex, { api, appForeground }));
-  await screen.findByText("Welcome, Alex & Sam");
-  return { backToKin: () => act(async () => appForeground.returnToKin()) };
-};
-
 const samRenamesThemself = async ({ api, sam }: Couple, name: string) => {
   const household = await api.getHousehold(sam);
   if (!household.ok) throw new Error(household.error);
   const members = household.value.members.flatMap(({ id, you }) => (you ? [{ id, name, email: "sam@example.com" }] : []));
   await api.updateHousehold(sam, { members });
-};
-
-const bothJoined = async () => {
-  const couple = await alexWithSamNotYetJoined();
-  await samJoins(couple, await alexMakesACode(couple));
-  return couple;
 };
 
 describe("what the other phone changed", () => {
@@ -95,6 +82,21 @@ describe("what the other phone changed", () => {
 });
 
 describe("a Household reload nobody asked for", () => {
+  it("shows the newer name when an earlier reload is still under way", async () => {
+    const couple = await bothJoined();
+    const { backToKin } = await alexsPhone(couple);
+    const earlierAnswers = couple.api.holdReplies("getHousehold");
+    await backToKin();
+    const laterAnswers = couple.api.holdReplies("getHousehold");
+    await backToKin();
+    await act(async () => earlierAnswers());
+
+    await samRenamesThemself(couple, "Sammy");
+    await act(async () => laterAnswers());
+
+    expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
+  });
+
   it("leaves Home as it was when Kin can't be reached", async () => {
     const couple = await alexWithSamNotYetJoined();
     const { backToKin } = await alexsPhone(couple);
@@ -132,7 +134,7 @@ describe("a Household reload nobody asked for", () => {
       if (slow) await new Promise<void>((released) => (answerWithTheOldName = released));
       return answer;
     };
-    const { backToKin } = await alexsPhone(couple, { ...api, getHousehold });
+    const { backToKin } = await alexsPhone(couple, { api: { ...api, getHousehold } });
     slow = true;
     await backToKin();
     slow = false;
@@ -166,7 +168,7 @@ it("offers Try again on a schedule told there's no Household when there is one",
   let contradictsItself = true;
   const getMeetingSchedule: typeof couple.api.getMeetingSchedule = async (token) =>
     contradictsItself ? err("household-not-set-up") : couple.api.getMeetingSchedule(token);
-  await alexsPhone(couple, { ...couple.api, getMeetingSchedule });
+  await alexsPhone(couple, { api: { ...couple.api, getMeetingSchedule } });
 
   await press("Schedule");
   expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
@@ -174,6 +176,28 @@ it("offers Try again on a schedule told there's no Household when there is one",
   await press("Try again");
 
   expect(await screen.findByRole("radio", { name: "Every 2 weeks" })).toBeOnTheScreen();
+});
+
+describe("after signing out", () => {
+  const signedOut = async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const apple = makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Alex" })] });
+    await alexsPhone(couple, { signInWith: { apple } });
+    await press("Your data");
+    await press("Sign out");
+    await screen.findByRole("button", { name: "Get started" });
+    return couple;
+  };
+
+  it("says Kin can't be reached when the Household can't be loaded on signing in again", async () => {
+    const { api } = await signedOut();
+    api.setUnreachable(new Set(["getHousehold"]));
+
+    await press("Get started");
+    await press("Sign in with Apple");
+
+    expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  });
 });
 
 describe("when an answer says the Household may be gone, but Kin can't be reached to check", () => {
