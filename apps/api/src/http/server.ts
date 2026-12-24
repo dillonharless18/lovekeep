@@ -6,7 +6,9 @@ import {
   DeviceRegistration,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
+  HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdExport,
+  HouseholdInviteView,
   HouseholdSetup,
   HouseholdView,
   ImportantDateId,
@@ -25,6 +27,7 @@ import {
   PastMeetingsQuery,
   SignInRequest,
   NewActionItem,
+  NewHouseholdInvite,
   NewTopic,
   SignInResponse,
   SummaryView,
@@ -38,6 +41,7 @@ import {
   UploadSlotView,
   type ActionItemErrors,
   type HouseholdErrors,
+  type HouseholdInviteErrors,
   type ImportantDateErrors,
   type TopicErrors,
   type MeetingErrors,
@@ -50,6 +54,7 @@ import { z } from "zod";
 import type { ActionItems } from "../action-items/shell";
 import type { Agenda } from "../agenda/shell";
 import type { Devices } from "../devices/shell";
+import type { HouseholdInvites } from "../households/household-invites-shell";
 import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import { errorNameOf } from "../logging/error-name";
@@ -63,6 +68,7 @@ import type { Topics } from "../topics/shell";
 export type ServerDeps = {
   readonly sessions: Sessions;
   readonly households: Households;
+  readonly householdInvites?: HouseholdInvites;
   readonly topics: Topics;
   readonly scheduling: Scheduling;
   readonly meetings: Meetings;
@@ -88,6 +94,12 @@ const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>>
   "household-not-set-up": 404,
   "member-not-in-household": 422,
   "email-owned-by-member": 403,
+};
+
+const createHouseholdInviteStatus: Readonly<Record<HouseholdInviteErrors["create"], number>> = {
+  "household-not-set-up": 404,
+  "every-member-linked": 409,
+  "several-members-unlinked": 409,
 };
 
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
@@ -336,6 +348,33 @@ export const buildServer = (
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return reply.code(204).send();
     });
+
+    const { householdInvites } = deps;
+    if (householdInvites) {
+      signedIn.register(async (inviting) => {
+        limitPerIdentity(inviting, "household-invite", { max: HOUSEHOLD_INVITES_PER_HOUR, timeWindow: "1 hour" });
+
+        inviting.post("/household/invite", async (request, reply) => {
+          const result = await householdInvites.createHouseholdInviteFor(identityOf(request));
+          if (!result.ok) {
+            return reply.code(createHouseholdInviteStatus[result.error]).send({ error: result.error });
+          }
+          return reply.code(201).send(NewHouseholdInvite.parse(result.value));
+        });
+      });
+
+      signedIn.get("/household/invite", async (request, reply) => {
+        const result = await householdInvites.householdInviteFor(identityOf(request));
+        if (!result.ok) return reply.code(404).send({ error: result.error });
+        return HouseholdInviteView.parse(result.value);
+      });
+
+      signedIn.delete("/household/invite", async (request, reply) => {
+        const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
+        if (!result.ok) return reply.code(404).send({ error: result.error });
+        return reply.code(204).send();
+      });
+    }
 
     signedIn.get("/topics", async (request, reply) => {
       const result = await deps.topics.listTopicsFor(identityOf(request));

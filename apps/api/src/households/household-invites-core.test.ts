@@ -113,9 +113,12 @@ describe("waitingJoinFor", () => {
 
 describe("toHouseholdInviteView", () => {
   it("shows when the invite ends and when the waiting join was made, and nothing about who is waiting", () => {
-    expect(toHouseholdInviteView(inviteForSam, now)).toEqual(ok({ expiresAt: sevenDaysLater }));
+    expect(toHouseholdInviteView(inviteForSam, now)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
     expect(toHouseholdInviteView(samWaiting, now)).toEqual(
-      ok({ expiresAt: sevenDaysLater, waitingJoin: { id: samsJoinId, redeemedAt: now } }),
+      ok({
+        expiresAt: sevenDaysLater.toISOString(),
+        waitingJoin: { id: samsJoinId, redeemedAt: now.toISOString() },
+      }),
     );
   });
 

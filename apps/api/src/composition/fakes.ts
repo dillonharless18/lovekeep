@@ -8,7 +8,10 @@ import { fakeAudioUploadRoutes } from "../http/fake-audio-uploads";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
+import { makeCryptoJoinCodeGenerator } from "../households/crypto-join-code-generator";
+import { makeFakeHouseholdInvitesRepository } from "../households/fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
+import { makeHouseholdInvites } from "../households/household-invites-shell";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
 import { householdDataOwners } from "./household-data-owners";
@@ -141,9 +144,18 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: string }):
     clock,
   });
 
+  const householdInvites = makeHouseholdInvites({
+    householdsRepository,
+    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    joinCodeGenerator: makeCryptoJoinCodeGenerator(),
+    idGenerator,
+    clock,
+  });
+
   return {
     dispatchesRemindersInProcess: true,
     sessions,
+    householdInvites,
     households: makeHouseholds({
       householdsRepository,
       idGenerator,

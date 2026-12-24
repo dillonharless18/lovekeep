@@ -6,8 +6,10 @@ import {
   ok,
   type HouseholdId,
   type HouseholdInviteErrors,
+  type HouseholdInviteView,
   type HouseholdView,
   type MemberId,
+  type NewHouseholdInvite,
   type Result,
   type WaitingJoinId,
 } from "@kin/shared";
@@ -31,20 +33,10 @@ export type WaitingJoin = {
 
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
 
-export type HouseholdInviteView = {
-  readonly expiresAt: Date;
-  readonly waitingJoin?: Pick<WaitingJoin, "id" | "redeemedAt">;
-};
-
 export type JoinProgress =
   | { readonly status: "has-household"; readonly household: HouseholdView }
   | { readonly status: "waiting" }
   | { readonly status: "not-waiting" };
-
-export type NewHouseholdInvite = {
-  readonly joinCode: string;
-  readonly expiresAt: Date;
-};
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
 export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
@@ -89,7 +81,7 @@ export const afterCreatedOrRaced = (
   invite: HouseholdInvite,
   joinCode: JoinCode,
 ): Result<NewHouseholdInvite, HouseholdInviteErrors["create"]> => {
-  if (stored.ok) return ok({ joinCode: formatJoinCode(joinCode), expiresAt: invite.expiresAt });
+  if (stored.ok) return ok({ joinCode: formatJoinCode(joinCode), expiresAt: invite.expiresAt.toISOString() });
   return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
 };
 
@@ -118,8 +110,8 @@ export const toHouseholdInviteView = (
   if (!invite || !isLive(invite, now)) return err("no-household-invite");
   const { expiresAt, waitingJoin } = invite;
   return ok({
-    expiresAt,
-    ...(waitingJoin && { waitingJoin: { id: waitingJoin.id, redeemedAt: waitingJoin.redeemedAt } }),
+    expiresAt: expiresAt.toISOString(),
+    ...(waitingJoin && { waitingJoin: { id: waitingJoin.id, redeemedAt: waitingJoin.redeemedAt.toISOString() } }),
   });
 };
 

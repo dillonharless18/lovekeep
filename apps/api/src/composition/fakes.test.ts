@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, HouseholdExport, MeetingView, UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, HouseholdExport, MeetingView, NewHouseholdInvite, UploadSlotView, type IdentityProvider } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../http/server";
 import { summaryReadyNotification, summaryReadyReminderKey } from "../processing/core";
@@ -13,16 +13,29 @@ const pathOf = (url: string) => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
-const uploadedMeetingOnFakes = async () => {
+const fakesServer = () => {
   const composition = composeWithFakes({ audioSlotOrigin: origin });
   const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
-  const signedIn = await server.inject({
-    method: "POST",
-    url: "/sessions",
-    payload: { provider: "apple", identityToken: DEV_IDENTITY_TOKENS.apple },
-  });
-  const headers = { authorization: `Bearer ${signedIn.json().sessionToken}` };
+  const signIn = async (provider: IdentityProvider) => {
+    const signedIn = await server.inject({
+      method: "POST",
+      url: "/sessions",
+      payload: { provider, identityToken: DEV_IDENTITY_TOKENS[provider] },
+    });
+    return { authorization: `Bearer ${signedIn.json().sessionToken}` };
+  };
+  return { server, signIn };
+};
+
+const setUpOnFakes = async () => {
+  const { server, signIn } = fakesServer();
+  const headers = await signIn("apple");
   await server.inject({ method: "POST", url: "/household", headers, payload: alexAndSam });
+  return { server, signIn, headers };
+};
+
+const uploadedMeetingOnFakes = async () => {
+  const { server, headers } = await setUpOnFakes();
   const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
   await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
   const slot = UploadSlotView.parse(
@@ -71,5 +84,17 @@ describe("processing on the all-fakes server", () => {
       }),
     ]);
     expect(reminders).toEqual([expect.not.objectContaining({ opens: expect.anything() })]);
+  });
+});
+
+describe("Household invites on the all-fakes server", () => {
+  it("gives out join codes that differ from one server to the next, so nobody can predict them", async () => {
+    const codeOfANewServer = async () => {
+      const { server, headers } = await setUpOnFakes();
+      const created = await server.inject({ method: "POST", url: "/household/invite", headers });
+      return NewHouseholdInvite.parse(created.json()).joinCode;
+    };
+
+    expect(await codeOfANewServer()).not.toBe(await codeOfANewServer());
   });
 });
