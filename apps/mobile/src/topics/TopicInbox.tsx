@@ -12,9 +12,12 @@ import { TextField } from "../ui/TextField";
 import { UnreachableNotice } from "../ui/UnreachableNotice";
 import {
   canChangePrivacy,
+  editingTopic,
   losesPrivacy,
   newTopicForm,
+  topicSaveFrom,
   type TopicAdded,
+  type TopicEditing,
   type TopicForm,
   type TopicProblem,
 } from "./core";
@@ -41,11 +44,17 @@ const AddedNotice = ({ added }: { readonly added: TopicAdded }) => {
 const PrivateSwitch = (props: {
   readonly label: string;
   readonly value: boolean;
+  readonly disabled?: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) => (
   <Row spread>
     <Text>{props.label}</Text>
-    <Switch accessibilityLabel={props.label} value={props.value} onValueChange={props.onValueChange} />
+    <Switch
+      accessibilityLabel={props.label}
+      value={props.value}
+      disabled={props.disabled}
+      onValueChange={props.onValueChange}
+    />
   </Row>
 );
 
@@ -114,26 +123,30 @@ const TopicEditor = (props: {
 }) => {
   const { inbox } = props;
   const { t } = useTranslation();
-  const [topic] = useState(props.topic);
-  const [editing, setEditing] = useState({ text: topic.text, isPrivate: topic.private });
+  const [editing, setEditing] = useState(() => editingTopic(props.topic));
+  const { opened } = editing;
+  const set = (changes: Partial<TopicEditing>) => setEditing((current) => ({ ...current, ...changes }));
 
   const save = async () => {
-    if (await inbox.edit(topic, editing.text, editing.isPrivate)) props.onDone();
+    const saving = topicSaveFrom(editing, props.you);
+    if (saving.kind === "send") set({ alreadySent: saving.changes });
+    if (await inbox.edit(opened.id, saving)) props.onDone();
   };
   return (
     <Card shape="tile">
       <TextField
         label={t("topics.editTopic")}
         value={editing.text}
-        onChangeText={(text) => setEditing({ ...editing, text })}
+        onChangeText={(text) => set({ text })}
         maxLength={MAX_TOPIC_LENGTH}
         autoFocus
       />
-      {canChangePrivacy(topic, props.you) && (
+      {canChangePrivacy(opened, props.you) && (
         <PrivateSwitch
           label={t("topics.private")}
           value={editing.isPrivate}
-          onValueChange={(isPrivate) => setEditing({ ...editing, isPrivate })}
+          disabled={inbox.busy}
+          onValueChange={(isPrivate) => set({ isPrivate })}
         />
       )}
       <Row wrap>
