@@ -1,5 +1,5 @@
 import { err, type TopicView } from "@kin/shared";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { KinApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined, type Couple } from "../test-support/couple";
@@ -27,8 +27,8 @@ const kept = async ({ api, alex }: Couple) => {
 const editorWords = () => screen.getByLabelText("Edit topic");
 const editorIsOpen = () => screen.queryByLabelText("Edit topic") !== null;
 const type = (words: string) => fireEvent.changeText(editorWords(), words);
-const setPrivate = (value: boolean) =>
-  fireEvent(screen.getByRole("switch", { name: "Private" }), "valueChange", value);
+const privateSwitch = () => screen.getByRole("switch", { name: "Private" });
+const setPrivate = (value: boolean) => fireEvent(privateSwitch(), "valueChange", value);
 
 const losingRepliesToEdits = ({ api }: Couple) => {
   let losing = true;
@@ -216,6 +216,22 @@ describe("Private", () => {
 
     expect(editorIsOpen()).toBe(false);
     expect(await kept(couple)).toEqual([{ text: "Rent in January", private: false }]);
+  });
+
+  it("can't be flipped while a Save is waiting for its reply", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare", true);
+    await alexsPhone(couple);
+    await press("Edit “Daycare”");
+    await setPrivate(false);
+    expect(privateSwitch()).toHaveProp("disabled", false);
+    const replyArrives = couple.api.holdReplies("updateTopic");
+
+    await press("Save");
+
+    expect(privateSwitch()).toHaveProp("disabled", true);
+    await act(async () => replyArrives());
+    expect(editorIsOpen()).toBe(false);
   });
 
   it("isn't offered on the partner's Topic", async () => {

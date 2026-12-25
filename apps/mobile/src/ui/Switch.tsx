@@ -5,6 +5,7 @@ import { useTheme } from "./ThemeProvider";
 export const Switch = (props: {
   readonly accessibilityLabel: string;
   readonly value: boolean;
+  readonly disabled?: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) => {
   const { off, on, thumb } = switchColoursOf(useTheme());
@@ -12,6 +13,7 @@ export const Switch = (props: {
     <NativeSwitch
       accessibilityLabel={props.accessibilityLabel}
       value={props.value}
+      disabled={props.disabled}
       onValueChange={(value) => {
         Keyboard.dismiss();
         props.onValueChange(value);

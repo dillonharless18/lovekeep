@@ -44,11 +44,17 @@ const AddedNotice = ({ added }: { readonly added: TopicAdded }) => {
 const PrivateSwitch = (props: {
   readonly label: string;
   readonly value: boolean;
+  readonly disabled?: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) => (
   <Row spread>
     <Text>{props.label}</Text>
-    <Switch accessibilityLabel={props.label} value={props.value} onValueChange={props.onValueChange} />
+    <Switch
+      accessibilityLabel={props.label}
+      value={props.value}
+      disabled={props.disabled}
+      onValueChange={props.onValueChange}
+    />
   </Row>
 );
 
@@ -139,6 +145,7 @@ const TopicEditor = (props: {
         <PrivateSwitch
           label={t("topics.private")}
           value={editing.isPrivate}
+          disabled={inbox.busy}
           onValueChange={(isPrivate) => set({ isPrivate })}
         />
       )}
