@@ -83,34 +83,43 @@ describe("topicSaveFrom", () => {
   const spoofed = topic(4, "Daycare \u202Estsoc");
   const open = editingTopic(weekend);
   const openPrivate = editingTopic({ ...weekend, private: true });
+  const partnersPrivate = editingTopic({ ...weekend, author: sam, private: true });
 
   it.each([
     ["the words", { ...open, text: "Weekend in Asheville" }, { text: "Weekend in Asheville" }],
     ["Private, turned on", { ...open, isPrivate: true }, { private: true }],
     ["Private, turned off", { ...openPrivate, isPrivate: false }, { private: false }],
     ["both", { ...open, text: "Asheville", isPrivate: true }, { text: "Asheville", private: true }],
+    ["the partner's words", { ...partnersPrivate, text: "Asheville" }, { text: "Asheville" }],
   ])("sends only what was changed: %s", (_, editing, changes) => {
-    expect(topicSaveFrom(editing)).toEqual({ kind: "send", changes });
+    expect(topicSaveFrom(editing, alex)).toEqual({ kind: "send", changes });
   });
 
   it.each([
     ["nothing was touched", open],
-    ["nothing was touched on a private Topic", openPrivate],
+    ["nothing was touched on the partner's private Topic", partnersPrivate],
     ["only spaces were added around the words", { ...open, text: " Plan a weekend away " }],
     ["the words are ones the rule would refuse", editingTopic(spoofed)],
   ])("sends nothing when %s", (_, editing) => {
-    expect(topicSaveFrom(editing)).toEqual({ kind: "nothing-to-send" });
+    expect(topicSaveFrom(editing, alex)).toEqual({ kind: "nothing-to-send" });
   });
 
   it.each([
-    ["Private", { ...openPrivate, alreadySent: { private: false } }, { private: true }],
+    ["nothing was touched", openPrivate, { private: true }],
+    ["only the words were changed", { ...openPrivate, text: "Asheville" }, { text: "Asheville", private: true }],
+  ])("always sends that your own Topic is private: %s", (_, editing, changes) => {
+    expect(topicSaveFrom(editing, alex)).toEqual({ kind: "send", changes });
+  });
+
+  it.each([
+    ["Private", { ...open, alreadySent: { private: true } }, { private: false }],
     ["the words", { ...open, alreadySent: { text: "Asheville" } }, { text: "Plan a weekend away" }],
   ])("sends %s again when put back after an earlier Save sent it", (_, editing, changes) => {
-    expect(topicSaveFrom(editing)).toEqual({ kind: "send", changes });
+    expect(topicSaveFrom(editing, alex)).toEqual({ kind: "send", changes });
   });
 
   it("lets a Topic whose text the rule would refuse change only its privacy", () => {
-    expect(topicSaveFrom({ ...editingTopic(spoofed), isPrivate: true })).toEqual({
+    expect(topicSaveFrom({ ...editingTopic(spoofed), isPrivate: true }, alex)).toEqual({
       kind: "send",
       changes: { private: true },
     });
@@ -120,7 +129,7 @@ describe("topicSaveFrom", () => {
     ["Daycare \u202Estsoc", "topics.textInvalid"],
     ["  ", "topics.textRequired"],
   ])("holds changed text to the rule for new Topics: %j", (text, problem) => {
-    expect(topicSaveFrom({ ...open, text })).toEqual({ kind: "refused", problem });
+    expect(topicSaveFrom({ ...open, text }, alex)).toEqual({ kind: "refused", problem });
   });
 });
 

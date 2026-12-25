@@ -99,6 +99,77 @@ describe("Private", () => {
     expect(await kept(couple)).toEqual([{ text: "Daycare", private: true }]);
   });
 
+  describe("is on after a Save with its switch on", () => {
+    const editingPrivateDaycare = async (overrides: (couple: Couple) => { readonly api?: KinApi } = () => ({})) => {
+      const couple = await bothJoined();
+      const { id } = await added(couple, couple.alex, "Daycare", true);
+      await alexsPhone(couple, overrides(couple));
+      await press("Edit “Daycare”");
+      const madePublicElsewhere = () => couple.api.updateTopic(couple.alex, id, { private: false });
+      return { couple, madePublicElsewhere };
+    };
+
+    const reopenedAfterLosingTheReplyToTurningItOff = async () => {
+      let repliesArrive = () => {};
+      const { couple } = await editingPrivateDaycare((of) => {
+        const losing = losingRepliesToEdits(of);
+        repliesArrive = losing.repliesArrive;
+        return { api: losing.api };
+      });
+      await setPrivate(false);
+      await press("Save");
+      expect(await kept(couple)).toEqual([{ text: "Daycare", private: false }]);
+      repliesArrive();
+      await press("Cancel");
+      await press("Edit “Daycare”");
+      return couple;
+    };
+
+    it.each([
+      ["an untouched Save", "Daycare"],
+      ["a Save of new words", "Daycare costs"],
+    ])("reopened after a lost reply to turning it off: %s", async (_, words) => {
+      const couple = await reopenedAfterLosingTheReplyToTurningItOff();
+
+      await type(words);
+      await press("Save");
+
+      expect(editorIsOpen()).toBe(false);
+      expect(await kept(couple)).toEqual([{ text: words, private: true }]);
+    });
+
+    it("reopened after a lost reply to turning it off, then flipped off and on", async () => {
+      const couple = await reopenedAfterLosingTheReplyToTurningItOff();
+
+      await setPrivate(false);
+      await setPrivate(true);
+      await press("Save");
+
+      expect(await kept(couple)).toEqual([{ text: "Daycare", private: true }]);
+    });
+
+    it("made public from another phone while new words were typed", async () => {
+      const { couple, madePublicElsewhere } = await editingPrivateDaycare();
+      await madePublicElsewhere();
+
+      await type("Daycare costs");
+      await press("Save");
+
+      expect(await kept(couple)).toEqual([{ text: "Daycare costs", private: true }]);
+    });
+
+    it("made public from another phone between flipping it off and on", async () => {
+      const { couple, madePublicElsewhere } = await editingPrivateDaycare();
+      await setPrivate(false);
+      await madePublicElsewhere();
+
+      await setPrivate(true);
+      await press("Save");
+
+      expect(await kept(couple)).toEqual([{ text: "Daycare", private: true }]);
+    });
+  });
+
   it.each([
     ["on", true],
     ["off", false],
@@ -129,6 +200,22 @@ describe("Private", () => {
 
     expect(editorIsOpen()).toBe(false);
     expect(await kept(couple)).toEqual([{ text: "Rent in January", private: true }]);
+  });
+
+  it("turned off by a Topic's author stays off through the partner's new words", async () => {
+    const couple = await bothJoined();
+    const { api, sam } = couple;
+    const { id } = await added(couple, sam, "Rent", true);
+    await api.startMeeting(sam);
+    await alexsPhone(couple);
+    await press("Edit “Rent”");
+    await api.updateTopic(sam, id, { private: false });
+
+    await type("Rent in January");
+    await press("Save");
+
+    expect(editorIsOpen()).toBe(false);
+    expect(await kept(couple)).toEqual([{ text: "Rent in January", private: false }]);
   });
 
   it("isn't offered on the partner's Topic", async () => {

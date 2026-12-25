@@ -122,7 +122,7 @@ const TopicEditor = (props: {
   const set = (changes: Partial<TopicEditing>) => setEditing((current) => ({ ...current, ...changes }));
 
   const save = async () => {
-    const saving = topicSaveFrom(editing);
+    const saving = topicSaveFrom(editing, props.you);
     if (saving.kind === "send") set({ alreadySent: saving.changes });
     if (await inbox.edit(opened.id, saving)) props.onDone();
   };

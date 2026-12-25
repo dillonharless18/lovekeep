@@ -73,9 +73,11 @@ export type TopicSave =
   | { readonly kind: "send"; readonly changes: TopicChanges }
   | { readonly kind: "refused"; readonly problem: TopicTextProblem };
 
-export const topicSaveFrom = ({ opened, text, isPrivate, alreadySent }: TopicEditing): TopicSave => {
+export const topicSaveFrom = (editing: TopicEditing, you: MemberId): TopicSave => {
+  const { opened, text, isPrivate, alreadySent } = editing;
   const sendsText = text.trim() !== opened.text || alreadySent.text !== undefined;
-  const sendsPrivate = isPrivate !== opened.private || alreadySent.private !== undefined;
+  const sendsPrivate =
+    canChangePrivacy(opened, you) && (isPrivate || opened.private || alreadySent.private !== undefined);
   if (!sendsText && !sendsPrivate) return { kind: "nothing-to-send" };
 
   const parsed = TopicChanges.safeParse({
