@@ -186,6 +186,38 @@ describe("Private", () => {
     expect(await kept(couple)).toEqual([{ text: "Daycare", private: value }]);
   });
 
+  it("stays as flipped while words are typed after it", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare");
+    await alexsPhone(couple);
+    await press("Edit “Daycare”");
+
+    await setPrivate(true);
+    await type("Daycare costs");
+    expect(privateSwitch()).toHaveProp("value", true);
+    await press("Save");
+
+    expect(await kept(couple)).toEqual([{ text: "Daycare costs", private: true }]);
+  });
+
+  it("is off once turned back off, and words typed, after the reply to turning it on was lost", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare");
+    const { api, repliesArrive } = losingRepliesToEdits(couple);
+    await alexsPhone(couple, { api });
+    await press("Edit “Daycare”");
+    await setPrivate(true);
+    await press("Save");
+    expect(await kept(couple)).toEqual([{ text: "Daycare", private: true }]);
+    repliesArrive();
+
+    await setPrivate(false);
+    await type("Daycare costs");
+    await press("Save");
+
+    expect(await kept(couple)).toEqual([{ text: "Daycare costs", private: false }]);
+  });
+
   it("turned on by a Topic's author doesn't stop the partner's new words once a Meeting has started", async () => {
     const couple = await bothJoined();
     const { api, sam } = couple;
@@ -287,6 +319,23 @@ describe("an open editor", () => {
 
     expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
     expect(editorWords()).toHaveDisplayValue("Daycare on Mondays");
+  });
+
+  it("puts the old words back in Kin when the reply to a Save of new ones was lost", async () => {
+    const couple = await bothJoined();
+    await added(couple, couple.alex, "Daycare");
+    const { api, repliesArrive } = losingRepliesToEdits(couple);
+    await alexsPhone(couple, { api });
+    await press("Edit “Daycare”");
+    await type("Nursery");
+    await press("Save");
+    expect(await kept(couple)).toEqual([{ text: "Nursery", private: false }]);
+    repliesArrive();
+
+    await type("Daycare");
+    await press("Save");
+
+    expect(await kept(couple)).toEqual([{ text: "Daycare", private: false }]);
   });
 
   it("stops showing a problem with its words once they're put back and saved", async () => {
