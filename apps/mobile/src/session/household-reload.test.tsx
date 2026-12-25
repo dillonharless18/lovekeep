@@ -1,7 +1,10 @@
 import { err, ok } from "@kin/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { KinApi } from "../api/ports";
+import type { FakeDepsOverrides } from "../fake-deps";
+import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
 import { initI18n } from "../i18n";
+import { makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, householdThatCanGo, samJoins, signedIn, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
@@ -265,8 +268,11 @@ describe("after signing out", () => {
   });
 });
 
-describe("an answer to someone who has signed out", () => {
-  const alexsPhoneWithKimNext = async (apiFor = ({ api }: Couple): KinApi => api) => {
+describe("a late answer", () => {
+  const alexsPhoneWithKimNext = async (
+    apiFor = ({ api }: Couple): KinApi => api,
+    overrides: FakeDepsOverrides = {},
+  ) => {
     const couple = await alexWithSamNotYetJoined();
     const kim = await signedIn(couple.api, "Kim");
     await couple.api.setUpHousehold(kim, {
@@ -276,7 +282,7 @@ describe("an answer to someone who has signed out", () => {
       timeZone: "America/New_York",
     });
     const apple = makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Kim" })] });
-    const phone = await alexsPhone(couple, { api: apiFor(couple), signInWith: { apple } });
+    const phone = await alexsPhone(couple, { api: apiFor(couple), signInWith: { apple }, ...overrides });
     return { ...couple, ...phone };
   };
 
@@ -350,11 +356,17 @@ describe("an answer to someone who has signed out", () => {
     return answers;
   };
 
-  const dataExported = async () => {
-    const { api, alex } = await alexsPhoneWithKimNext();
+  const exportUnanswered = async () => {
+    const exportSharer = makeFakeExportSharer();
+    const { api, alex } = await alexsPhoneWithKimNext(undefined, { exportSharer });
     const answers = api.holdReplies("exportHousehold");
     await press("Your data");
     await press("Export our data");
+    return { api, alex, answers, exportSharer };
+  };
+
+  const dataExported = async () => {
+    const { api, alex, answers } = await exportUnanswered();
     await press("Back");
     await signOutFromHome();
     api.endSession(alex);
@@ -372,6 +384,22 @@ describe("an answer to someone who has signed out", () => {
     await signOutFromHome();
     api.endSession(alex);
     return firstAnswers;
+  };
+
+  const signedOutWithNoDeviceToken = async () => {
+    let answers = () => {};
+    const pushRegistration = makeFakePushRegistration({
+      issued: new Promise((released) => (answers = released)),
+      refuse: "not-allowed",
+      unavailableAtSignOut: true,
+    });
+    const { api, alex, backToKin } = await alexsPhoneWithKimNext(undefined, { pushRegistration });
+    await press("Your data");
+    await press("Sign out");
+    await press("Back");
+    api.endSession(alex);
+    await backToKin();
+    return answers;
   };
 
   const everythingDeleted = async () => {
@@ -399,6 +427,7 @@ describe("an answer to someone who has signed out", () => {
     ["starting a Meeting", meetingStarted],
     ["an export", dataExported],
     ["a first Sign out", signedOutTwice],
+    ["a first Sign out on a phone with no device token", signedOutWithNoDeviceToken],
     ["Delete everything", everythingDeleted],
   ])("leaves the next person on their own Home when it was to %s", async (_, askedThenSignedOut) => {
     const answers = await askedThenSignedOut();
@@ -408,6 +437,53 @@ describe("an answer to someone who has signed out", () => {
     await act(async () => answers());
 
     expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
+  });
+
+  it("doesn't share an export that worked once nobody is signed in", async () => {
+    const { answers, exportSharer } = await exportUnanswered();
+    await press("Back");
+    await signOutFromHome();
+
+    await act(async () => answers());
+
+    expect(exportSharer.shared()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  });
+
+  it("doesn't share an export that worked once the next person has signed in", async () => {
+    const { answers, exportSharer } = await exportUnanswered();
+    await press("Back");
+    await signOutFromHome();
+    await kimSignsIn();
+    await screen.findByText("Welcome, Kim & Lee");
+
+    await act(async () => answers());
+
+    expect(exportSharer.shared()).toEqual([]);
+    expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
+  });
+
+  it("doesn't share an export still being prepared once the next person has signed in", async () => {
+    const { answers, exportSharer } = await exportUnanswered();
+    const shareGoesOn = exportSharer.holdShares();
+    await act(async () => answers());
+    await press("Back");
+    await signOutFromHome();
+    await kimSignsIn();
+    await screen.findByText("Welcome, Kim & Lee");
+
+    await act(async () => shareGoesOn());
+
+    expect(exportSharer.shared()).toEqual([]);
+    expect(screen.getByText("Welcome, Kim & Lee")).toBeOnTheScreen();
+  });
+
+  it("shares an export that worked while the person who asked is still signed in", async () => {
+    const { answers, exportSharer } = await exportUnanswered();
+
+    await act(async () => answers());
+
+    expect(exportSharer.shared()).toEqual([expect.objectContaining({ contents: expect.stringContaining("Alex") })]);
   });
 });
 

@@ -21,7 +21,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { useDeps } from "../deps";
-import { exportFileFor } from "../household-data/core";
+import { afterExported } from "../household-data/core";
 import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
 import { uploadUnderWay } from "../recording/upload-under-way";
 import {
@@ -124,8 +124,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [apply, sessionStore]);
 
   useEffect(() => {
+    exportSharer.clearLeftovers();
     recordingLeftovers.clearLeftovers();
-  }, [recordingLeftovers]);
+  }, [exportSharer, recordingLeftovers]);
 
   useEffect(() => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
@@ -214,7 +215,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const token = sessionToken();
     const exported = await api.exportHousehold(token);
     if (!exported.ok) return applyIfHeld(token, afterExportFailed(token, exported.error));
-    return exportSharer.share(exportFileFor(exported.value));
+    const decision = afterExported(stateNow.current, token, exported.value);
+    if (decision.kind === "drop") return ok(undefined);
+    return exportSharer.share(decision.file, () => isSessionHeld(stateNow.current, token));
   }, [api, applyIfHeld, exportSharer, sessionToken]);
 
   const call = useCallback(
