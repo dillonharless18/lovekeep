@@ -1,3 +1,4 @@
+import { err } from "@kin/shared";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
@@ -43,7 +44,12 @@ it("shows a new code and until when it works, and shares it from the phone's sha
 
   expect(screen.getByLabelText("1 1 1 1 1, 1 1 1 1 1")).toHaveTextContent(FIRST_CODE);
   expect(screen.getByText(`It works once, until ${WORKS_UNTIL}.`)).toBeOnTheScreen();
-  expect(screen.getByText(/ A private topic stays hidden only until the first meeting after you add it\.$/)).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "Sam can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. A private topic stays hidden only until the first meeting after you add it.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.getByText("Kin shows this code only now, so share it before you leave this screen.")).toBeOnTheScreen();
   await press("Share the code");
 
   expect(joinCodeSharer.shared()).toEqual([
@@ -124,6 +130,29 @@ it("sees by itself that the partner has joined, and then no longer offers the in
 
   expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
+});
+
+it("checks on the code every 5 seconds, no sooner", async () => {
+  const couple = await withACodeOnScreen();
+  await secondsPass(5);
+  await samJoins(couple, FIRST_CODE);
+
+  await secondsPass(4);
+  expect(screen.queryByText(SAM_HAS_JOINED)).not.toBeOnTheScreen();
+  await secondsPass(1);
+
+  expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
+});
+
+it("says to wait a while after too many codes, never how long", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  await invitingFromHome(couple, { api: { ...couple.api, createHouseholdInvite: async () => err("rate-limited") } });
+
+  await press("Get a code");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kin can't make another code just yet. Wait a while, then try again.",
+  );
 });
 
 it("sees that the partner has joined as soon as Kin comes back to the front", async () => {

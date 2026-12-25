@@ -95,9 +95,28 @@ it("opens nothing once the person has left the screen", () => {
   expect(steps).toEqual([{ kind: "stay" }, { kind: "stay" }]);
 });
 
-it("opens Home after the reload only while the person is still on the screen", () => {
-  expect(afterReloadForHome({ isFocused: true })).toEqual({ kind: "open-home" });
-  expect(afterReloadForHome({ isFocused: false })).toEqual({ kind: "stay" });
+describe("afterReloadForHome", () => {
+  const outOfReach = err("unreachable");
+  const atSetup = (shown: JoinShown) => ({ shown, atSetup: true, isFocused: true });
+  const atJoinCode = (isFocused: boolean) => ({ shown: { kind: "already-in" }, atSetup: false, isFocused }) as const;
+
+  it("leaves a Household that loaded at setup to the session, which opens Home", () => {
+    expect(afterReloadForHome(ok(undefined), atSetup(WAITING))).toEqual({ kind: "session-decides" });
+  });
+
+  it("says Kin can't be reached where the person is at setup, and never shows the setup form", () => {
+    expect(afterReloadForHome(outOfReach, atSetup(WAITING))).toEqual(waitingSaying("join.cantCheck"));
+    expect(afterReloadForHome(outOfReach, atSetup({ kind: "enter-code" }))).toEqual(enterCodeSaying("common.unreachable"));
+    expect(afterReloadForHome(outOfReach, atSetup(CHECKING))).toEqual({ kind: "show", shown: UNREACHABLE });
+  });
+
+  it.each([
+    ["loaded", ok(undefined)],
+    ["couldn't be loaded", outOfReach],
+  ])("opens Home from the code screen when the Household %s, only while the person is still there", (_, reloaded) => {
+    expect(afterReloadForHome(reloaded, atJoinCode(true))).toEqual({ kind: "open-home" });
+    expect(afterReloadForHome(reloaded, atJoinCode(false))).toEqual({ kind: "stay" });
+  });
 });
 
 describe("afterProgressChecked", () => {
@@ -150,9 +169,12 @@ describe("afterWithdrawn", () => {
   });
 });
 
-it("remembers that the wait is on another code after a failed check, a good one and a failed withdrawal", () => {
+it("remembers that the wait is on another code after a failed check, a failed reload, a good check and a failed withdrawal", () => {
   const onAnother = (notice: string) => ({ kind: "show", shown: { ...WAITING_ON_ANOTHER, notice } });
   expect(afterProgressChecked(WAITING_ON_ANOTHER, err("unreachable"))).toEqual(onAnother("join.cantCheck"));
+  expect(
+    afterReloadForHome(err("unreachable"), { shown: WAITING_ON_ANOTHER, atSetup: true, isFocused: true }),
+  ).toEqual(onAnother("join.cantCheck"));
   expect(afterProgressChecked(WAITING_ON_ANOTHER, STILL)).toEqual({ kind: "show", shown: WAITING_ON_ANOTHER });
   expect(afterWithdrawn(WAITING_ON_ANOTHER, err("rate-limited"), STILL)).toEqual(onAnother("join.notJustYet"));
   expect(afterWithdrawn(WAITING_ON_ANOTHER, ok(undefined), err("unreachable"))).toEqual(onAnother("common.unreachable"));

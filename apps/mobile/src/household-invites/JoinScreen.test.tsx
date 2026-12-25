@@ -60,6 +60,45 @@ it("lands them on Home as soon as they come back to Kin", async () => {
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
 
+it("asks how the join stands every 5 seconds, no sooner", async () => {
+  const couple = await samWaiting();
+  await secondsPass(5);
+  await alexSaysItWasSam(couple);
+
+  await secondsPass(4);
+  expect(screen.getByText(WAITING)).toBeOnTheScreen();
+  await secondsPass(1);
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("stays on the wait when their partner said yes but the Household can't be loaded, then lands them on Home", async () => {
+  const couple = await samWaiting();
+  await alexSaysItWasSam(couple);
+  couple.api.setUnreachable(new Set(["getHousehold"]));
+
+  await secondsPass(5);
+  expect(await screen.findByText("Kin can't be reached just now. It keeps trying.")).toBeOnTheScreen();
+  expect(screen.getByText(WAITING)).toBeOnTheScreen();
+  couple.api.setUnreachable(false);
+  await secondsPass(5);
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("shows no setup form until Kin has said whether someone is waiting", async () => {
+  const { api, sam, phoneOf } = await alexWithSamNotYetJoined();
+  const progressArrives = api.holdReplies("getJoinProgress");
+  await renderAppWith(phoneOf(sam));
+  await secondsPass(1);
+  expect(screen.queryByLabelText("Your partner's name")).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button")).not.toBeOnTheScreen();
+
+  await act(async () => progressArrives());
+
+  expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
+});
+
 it("remembers that someone is waiting after they close Kin", async () => {
   const couple = await alexWithSamNotYetJoined();
   await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
@@ -268,6 +307,67 @@ it("goes back to setting up a new Household", async () => {
   await press("Set up a new household instead");
 
   expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
+});
+
+it("says Kin can't be reached, not the setup form, until Kin can say whether they're waiting, then keeps the typed names", async () => {
+  const { api, sam, phoneOf } = await alexWithSamNotYetJoined();
+  await renderAppWith(phoneOf(sam));
+  await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Alex");
+  await press("I have a code");
+  api.setUnreachable(new Set(["getJoinProgress"]));
+
+  await press("Set up a new household instead");
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Your partner's name")).not.toBeOnTheScreen();
+  api.setUnreachable(false);
+  await press("Try again");
+
+  expect(await screen.findByLabelText("Your partner's name")).toHaveDisplayValue("Alex");
+});
+
+it("keeps the code screen up, its buttons disabled, until Kin says whether they're waiting", async () => {
+  const { api } = await samOnTheCodeScreen();
+  const progressAnswers = api.holdReplies("getJoinProgress");
+
+  await press("Set up a new household instead");
+  expect(screen.getByLabelText("Your partner's code")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Join" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Set up a new household instead" })).toBeDisabled();
+  await act(async () => progressAnswers());
+
+  expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
+});
+
+it("keeps checking after setting up instead finds their Household but can't load it", async () => {
+  const couple = await samOnTheCodeScreen();
+  await samJoins(couple, couple.joinCode);
+  couple.api.setUnreachable(new Set(["getHousehold"]));
+
+  await press("Set up a new household instead");
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+  couple.api.setUnreachable(false);
+  await secondsPass(5);
+
+  expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
+});
+
+it("shows the wait, not the setup form, when their code went through but the answer was lost", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api, sam, phoneOf } = couple;
+  const joinCode = await alexMakesACode(couple);
+  const redeemJoinCode: typeof api.redeemJoinCode = async (...code) => {
+    await api.redeemJoinCode(...code);
+    return err("unreachable");
+  };
+  await renderAppWith(phoneOf(sam, { api: { ...api, redeemJoinCode } }));
+  await press("I have a code");
+  await enterCode(joinCode);
+  await screen.findByText(UNREACHABLE);
+
+  await press("Set up a new household instead");
+
+  expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Your partner's name")).not.toBeOnTheScreen();
 });
 
 describe("someone who turns out to have a Household already", () => {

@@ -82,12 +82,15 @@ describe("afterHouseholdLoaded", () => {
     });
   });
 
-  it("stays put and reports it when Kin can't be reached with the Household on screen", () => {
-    expect(afterHouseholdLoaded(onScreen, "session-1", err("unreachable"))).toEqual({
-      kind: "stay",
-      problem: "unreachable",
-    });
-  });
+  it.each([onScreen, { status: "needs-setup", sessionToken: "session-1" } as const])(
+    "stays put and reports it when Kin can't be reached once $status",
+    (held) => {
+      expect(afterHouseholdLoaded(held, "session-1", err("unreachable"))).toEqual({
+        kind: "stay",
+        problem: "unreachable",
+      });
+    },
+  );
 });
 
 describe("isSessionHeld", () => {

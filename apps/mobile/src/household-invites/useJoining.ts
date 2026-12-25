@@ -17,29 +17,33 @@ import {
 
 type JoiningRoutes = { readonly openHome: () => void; readonly openYourData: () => void };
 
+const CHECKING: JoinShown = { kind: "checking" };
+
 export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   const { call, recheck } = useSession();
   const navigation = useNavigation();
   const [shown, setShown] = useState(startsAs);
   const [busy, setBusy] = useState(false);
 
-  const goHome = useCallback(async () => {
+  const goHome = useCallback(async (from: JoinShown) => {
     setBusy(true);
-    await recheck().finally(() => setBusy(false));
-    if (afterReloadForHome({ isFocused: navigation.isFocused() }).kind === "open-home") routes?.openHome();
+    const reloaded = await recheck().finally(() => setBusy(false));
+    const next = afterReloadForHome(reloaded, { shown: from, atSetup: !routes, isFocused: navigation.isFocused() });
+    if (next.kind === "show") setShown(next.shown);
+    if (next.kind === "open-home") routes?.openHome();
   }, [navigation, recheck, routes]);
 
   const loadHousehold = useCallback(() => call((api, token) => api.getHousehold(token)), [call]);
 
   const settle = useCallback(
-    async function settle(step: JoinStep): Promise<void> {
+    async function settle(step: JoinStep, from: JoinShown): Promise<void> {
       switch (step.kind) {
         case "show":
           return setShown(step.shown);
         case "load-household":
-          return settle(afterHouseholdFound(await loadHousehold()));
+          return settle(afterHouseholdFound(await loadHousehold()), from);
         case "go-home":
-          return goHome();
+          return goHome(from);
         case "open-your-data":
           return routes?.openYourData();
         case "stay":
@@ -50,10 +54,10 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
     [goHome, loadHousehold, routes],
   );
 
-  const act = async (step: () => Promise<JoinStep>) => {
+  const act = async (step: () => Promise<JoinStep>, from: JoinShown = shown) => {
     setBusy(true);
     try {
-      await settle(await step());
+      await settle(await step(), from);
     } finally {
       setBusy(false);
     }
@@ -61,7 +65,7 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
 
   const loadProgress = useCallback(() => call((api, token) => api.getJoinProgress(token)), [call]);
   const onProgress = useCallback(
-    (progress: Awaited<ReturnType<typeof loadProgress>>) => settle(afterProgressChecked(shown, progress)),
+    (progress: Awaited<ReturnType<typeof loadProgress>>) => settle(afterProgressChecked(shown, progress), shown),
     [settle, shown],
   );
   useChecksOnScreen(loadProgress, onProgress, busy ? undefined : progressCheckWaitMs(shown));
@@ -69,10 +73,10 @@ export const useJoining = (startsAs: JoinShown, routes?: JoiningRoutes) => {
   return {
     shown,
     busy,
-    tryAgain: () => setShown({ kind: "checking" }),
+    tryAgain: () => setShown(CHECKING),
     enterCode: () => setShown({ kind: "enter-code" }),
-    setUpInstead: () => setShown({ kind: "set-up" }),
-    goHome,
+    setUpInstead: () => act(async () => afterProgressChecked(CHECKING, await loadProgress()), CHECKING),
+    goHome: () => goHome(shown),
     openYourData: () => act(async () => beforeYourData(await loadHousehold(), { isFocused: navigation.isFocused() })),
     send: (typed: string) =>
       act(async () => {
