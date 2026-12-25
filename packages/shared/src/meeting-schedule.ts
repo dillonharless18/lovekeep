@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MemberId } from "./households";
 import { TimeZone } from "./time-zones";
 
 export const WEEKDAYS = [
@@ -90,6 +91,7 @@ export type InviteDelivery = z.infer<typeof InviteDelivery>;
 export const MeetingScheduleSaved = z.object({
   schedule: MeetingScheduleView,
   invites: InviteDelivery,
+  sentTo: z.array(MemberId).readonly(),
 });
 export type MeetingScheduleSaved = z.infer<typeof MeetingScheduleSaved>;
 

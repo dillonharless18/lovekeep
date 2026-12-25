@@ -314,10 +314,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     hold({ ...household, recurrence, calendarInviteHeld: delivery === "sent" ? invite : undefined });
     return delivery;
   };
-  const saveSchedule = (household: HeldHousehold, recurrence: MeetingRecurrence): MeetingScheduleSaved => ({
-    schedule: toMeetingScheduleView(recurrence, household.timeZone, now()),
-    invites: keepSchedule(household, recurrence),
-  });
+  const saveSchedule = (household: HeldHousehold, recurrence: MeetingRecurrence): MeetingScheduleSaved => {
+    const invites = keepSchedule(household, recurrence);
+    return {
+      schedule: toMeetingScheduleView(recurrence, household.timeZone, now()),
+      invites,
+      sentTo: invites === "sent" ? household.members.flatMap(({ id, email }) => (email ? [id] : [])) : [],
+    };
+  };
 
   const agendaMeetingFor = (household: HeldHousehold): AgendaMeeting => {
     const inProgress = meetingInProgressOf(household);

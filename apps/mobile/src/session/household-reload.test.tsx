@@ -13,7 +13,7 @@ beforeAll(async () => {
 
 const UNREACHABLE = "We couldn't reach Kin. Please try again.";
 
-const samRenamesThemself = async ({ api, sam }: Couple, name: string) => {
+const samGivesTheirNameAndEmail = async ({ api, sam }: Couple, name: string) => {
   const household = await api.getHousehold(sam);
   if (!household.ok) throw new Error(household.error);
   const members = household.value.members.flatMap(({ id, you }) => (you ? [{ id, name, email: "sam@example.com" }] : []));
@@ -25,7 +25,7 @@ describe("what the other phone changed", () => {
     const couple = await bothJoined();
     const { backToKin } = await alexsPhone(couple);
 
-    await samRenamesThemself(couple, "Sammy");
+    await samGivesTheirNameAndEmail(couple, "Sammy");
     await backToKin();
 
     expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
@@ -38,7 +38,7 @@ describe("what the other phone changed", () => {
     const couple = await bothJoined();
     await alexsPhone(couple);
     await press("Agenda");
-    await samRenamesThemself(couple, "Sammy");
+    await samGivesTheirNameAndEmail(couple, "Sammy");
 
     await press("Back");
 
@@ -49,13 +49,30 @@ describe("what the other phone changed", () => {
     const couple = await bothJoined();
     const { backToKin } = await alexsPhone(couple);
 
-    await samRenamesThemself(couple, "Sammy");
+    await samGivesTheirNameAndEmail(couple, "Sammy");
     await press("Schedule");
     expect(await screen.findByText(/^Pick when you'll meet\. Sammy will get a calendar invite/)).toBeOnTheScreen();
-    await samRenamesThemself(couple, "Sam");
+    await samGivesTheirNameAndEmail(couple, "Sam");
     await backToKin();
 
     expect(await screen.findByText(/^Pick when you'll meet\. Sam will get a calendar invite/)).toBeOnTheScreen();
+  });
+
+  it("names everyone sent the Calendar invite, even by an email this phone hasn't seen yet", async () => {
+    const couple = await bothJoined();
+    const { api, alex } = couple;
+    const alexs = await api.getHousehold(alex);
+    if (!alexs.ok) throw new Error(alexs.error);
+    const members = alexs.value.members.flatMap(({ id, you }) => (you ? [{ id, email: "alex@example.com" }] : []));
+    await api.updateHousehold(alex, { members });
+    await alexsPhone(couple);
+    await press("Schedule");
+    expect(await screen.findByText(/Kin doesn't have an email for Sam/)).toBeOnTheScreen();
+
+    await samGivesTheirNameAndEmail(couple, "Sam");
+    await press("Save schedule");
+
+    expect(await screen.findByText("Calendar invite sent to you and Sam.")).toBeOnTheScreen();
   });
 
   it("stops offering the invite on Home once the partner was let in from the inviter's other phone", async () => {
@@ -87,7 +104,7 @@ describe("a Household reload nobody asked for", () => {
     const couple = await bothJoined();
     const getHousehold: typeof couple.api.getHousehold = async (token) => {
       const answer = await couple.api.getHousehold(token);
-      await samRenamesThemself(couple, "Sammy");
+      await samGivesTheirNameAndEmail(couple, "Sammy");
       return answer;
     };
 
@@ -108,7 +125,7 @@ describe("a Household reload nobody asked for", () => {
     await backToKin();
     await act(async () => earlierAnswers());
 
-    await samRenamesThemself(couple, "Sammy");
+    await samGivesTheirNameAndEmail(couple, "Sammy");
     await act(async () => laterAnswers());
 
     expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();

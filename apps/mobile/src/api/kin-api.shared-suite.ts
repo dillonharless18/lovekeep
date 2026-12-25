@@ -644,10 +644,10 @@ export const describeKinApi = (
 
       const withSchedule = async () => {
         const sessionToken = await signIn();
-        await setUpAlexAndSam(sessionToken);
+        const { sam } = await setUpAlexAndSam(sessionToken);
         const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
         if (!saved.ok) throw new Error(`setting the schedule failed: ${saved.error}`);
-        return { sessionToken, saved: saved.value };
+        return { sessionToken, sam, saved: saved.value };
       };
 
       it("holds the schedule in the Household's zone", async () => {
@@ -696,7 +696,9 @@ export const describeKinApi = (
       it("sets the schedule, lists Tuesdays at 19:00, and sends the invite to Sam's email", async () => {
         const { sessionToken, saved } = await withSchedule();
 
-        expect(saved.invites).toBe("sent");
+        const household = await subject.api.getHousehold(sessionToken);
+        const sam = household.ok ? household.value.members.find(({ name }) => name === "Sam") : undefined;
+        expect(saved).toMatchObject({ invites: "sent", sentTo: [sam?.id] });
         expect(saved.schedule.upcoming.length).toBeGreaterThan(1);
         for (const meeting of saved.schedule.upcoming) {
           expect(meeting).toMatchObject({ time: "19:00", status: "scheduled" });
@@ -710,7 +712,7 @@ export const describeKinApi = (
 
         const again = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
 
-        expect(again).toEqual({ ok: true, value: { schedule: saved.schedule, invites: "unchanged" } });
+        expect(again).toEqual({ ok: true, value: { schedule: saved.schedule, invites: "unchanged", sentTo: [] } });
       });
 
       it("refuses a first Meeting more than a year ahead", async () => {
@@ -728,11 +730,11 @@ export const describeKinApi = (
 
         const saved = await subject.api.setMeetingSchedule(sessionToken, everyTuesday);
 
-        expect(saved.ok && saved.value.invites).toBe("no-recipients");
+        expect(saved.ok && saved.value).toMatchObject({ invites: "no-recipients", sentTo: [] });
       });
 
-      it("skips the next Meeting, keeping it listed", async () => {
-        const { sessionToken, saved } = await withSchedule();
+      it("skips the next Meeting, keeping it listed, and sends the invite to Sam's email", async () => {
+        const { sessionToken, sam, saved } = await withSchedule();
         const [next] = saved.schedule.upcoming;
 
         const skipped = await subject.api.changeOccurrence(sessionToken, next?.occurrence ?? "", { kind: "skip" });
@@ -741,6 +743,7 @@ export const describeKinApi = (
           occurrence: next?.occurrence,
           status: "skipped",
         });
+        expect(skipped.ok && skipped.value).toMatchObject({ invites: "sent", sentTo: [sam.id] });
       });
 
       it("refuses to change a day the schedule holds no Meeting on", async () => {

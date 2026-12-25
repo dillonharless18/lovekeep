@@ -95,8 +95,11 @@ describe("screenAfterLoading", () => {
   });
 });
 
+const ALEX = MemberId.parse("0b9c1c52-6f0e-4a0e-9a55-0d5a5f0c1a11");
+const SAM = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+
 const member = (name: string, email?: string): MemberView => ({
-  id: MemberId.parse("0b9c1c52-6f0e-4a0e-9a55-0d5a5f0c1a11"),
+  id: name === "Alex" ? ALEX : SAM,
   name,
   linked: false,
   you: false,
@@ -114,15 +117,27 @@ describe("inviteRecipientsOf", () => {
   });
 });
 
+const couple = { you: member("Alex"), partner: member("Sam") };
+
 describe("afterScheduleChanged", () => {
   it.each([
-    ["sent", "schedule.invitesSent", false],
+    ["both", [ALEX, SAM]],
+    ["you", [ALEX]],
+    ["partner", [SAM]],
+  ] as const)("names %s as sent the invite, by Kin's answer rather than the emails on this phone", (recipients, sentTo) => {
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites: "sent", sentTo }), couple).message).toEqual({
+      key: `schedule.invitesSent.${recipients}`,
+      problem: false,
+    });
+  });
+
+  it.each([
     ["not-sent", "schedule.invitesNotSent", true],
     ["no-recipients", "schedule.noRecipients", false],
     ["over-budget", "schedule.invitesOverBudget", true],
     ["unchanged", "schedule.invitesUnchanged", false],
   ] as const)("shows the saved schedule and says the invites were %s", (invites, key, problem) => {
-    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites }))).toEqual({
+    expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites, sentTo: [] }), couple)).toEqual({
       schedule: weeklyTuesdays,
       message: { key, problem },
     });
@@ -136,12 +151,12 @@ describe("afterScheduleChanged", () => {
     ["too-far-ahead", "schedule.tooFarAhead"],
     ["unreachable", "common.unreachable"],
   ] as const)("explains %s, keeping the schedule shown", (error, key) => {
-    expect(afterScheduleChanged(err(error))).toEqual({ message: { key, problem: true } });
+    expect(afterScheduleChanged(err(error), couple)).toEqual({ message: { key, problem: true } });
   });
 
   it("leaves a lost session or Household to the session", () => {
-    expect(afterScheduleChanged(err("signed-out"))).toEqual({});
-    expect(afterScheduleChanged(err("household-not-set-up"))).toEqual({});
+    expect(afterScheduleChanged(err("signed-out"), couple)).toEqual({});
+    expect(afterScheduleChanged(err("household-not-set-up"), couple)).toEqual({});
   });
 });
 
@@ -161,7 +176,7 @@ describe("messageNow", () => {
   });
 
   it("keeps any other message as it was, whoever has an email by now", () => {
-    const invitesSent = { key: "schedule.invitesSent", problem: false } as const;
+    const invitesSent = { key: "schedule.invitesSent.both", problem: false } as const;
     expect(messageNow(invitesSent, "both")).toEqual({ ...invitesSent, offersEmails: false });
   });
 });

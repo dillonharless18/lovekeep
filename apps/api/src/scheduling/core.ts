@@ -5,6 +5,7 @@ import {
   type InviteDelivery,
   type JsonValue,
   type Language,
+  type MemberId,
   type MeetingRecurrence,
   type Result,
   type TimeZone,
@@ -77,8 +78,14 @@ const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(
 const includes = (recipients: readonly InviteRecipient[], { address }: InviteRecipient) =>
   recipients.some((recipient) => sameAddress(recipient.address, address));
 
+const invitedMembersOf = (household: Household) =>
+  household.members.flatMap(({ id, name, email }) => (email ? [{ id, name, email }] : []));
+
 export const recipientsOf = (household: Household): readonly InviteRecipient[] =>
-  household.members.flatMap(({ name, email }) => (email ? [{ address: email, name }] : []));
+  invitedMembersOf(household).map(({ name, email }) => ({ address: email, name }));
+
+const membersSent = (household: Household, delivery: InviteDelivery): readonly MemberId[] =>
+  delivery === "sent" ? invitedMembersOf(household).map(({ id }) => id) : [];
 
 const inviteOf = (input: {
   readonly method: CalendarInvite["method"];
@@ -183,7 +190,11 @@ export const afterInvitesSent = (input: {
   readonly recurrence: MeetingRecurrence;
   readonly plan: InvitePlan;
   readonly outcome: InviteOutcome;
-}): { readonly schedule: MeetingSchedule; readonly delivery: InviteDelivery } => {
+}): {
+  readonly schedule: MeetingSchedule;
+  readonly delivery: InviteDelivery;
+  readonly sentTo: readonly MemberId[];
+} => {
   const { household, existing, recurrence, plan, outcome } = input;
   const delivery = deliveryOf(plan, outcome);
   return {
@@ -198,6 +209,7 @@ export const afterInvitesSent = (input: {
       },
     },
     delivery,
+    sentTo: membersSent(household, delivery),
   };
 };
 
