@@ -71,7 +71,6 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       return attempt;
     },
     isLatest,
-    notStarted: ({ meetingId }: RecordingAttempt) => void attemptNow.delete(meetingId),
     holding: async (attempt: RecordingAttempt, slotNumber: number) => {
       if (!isLatest(attempt)) return;
       await change((notes) => withNote(notes, { meetingId: attempt.meetingId, slotNumber }));

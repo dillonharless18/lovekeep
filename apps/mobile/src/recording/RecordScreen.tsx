@@ -592,13 +592,11 @@ export const RecordScreen = () => {
     attemptNow.current = attempt;
     const started = await recorder.start();
     if (left.current) {
-      notes.notStarted(attempt);
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
       return;
     }
     moveTo(stageAfterRecorderStarted(started, clock.now()));
     if (started.ok) await notes.holding(attempt, checked.slotNumber);
-    else notes.notStarted(attempt);
   };
 
   const stop = async (capture: Capture) => {

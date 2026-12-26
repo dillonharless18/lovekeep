@@ -142,8 +142,7 @@ describe("the phone's recording notes", () => {
 
     expect(store.stored()).toEqual([newer]);
     expect(await status()).toBe("in-progress");
-    notes.notStarted(latest);
-    await notes.tellKin(call);
+    await notes.thrownAway(call, latest);
     expect(store.stored()).toEqual([]);
   });
 
