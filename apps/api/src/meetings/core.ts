@@ -95,14 +95,14 @@ export const isOverdue = (meeting: Meeting, now: Date) =>
 export const ended = (meeting: Meeting): Meeting => ({ ...meeting, status: "ended" });
 
 export type MeetingEnding =
-  | { readonly kind: "end"; readonly ended: Meeting }
+  | { readonly kind: "end" }
   | { readonly kind: "answer-as-is" }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["end"], MeetingLookupError> };
 
 export const decideEnding = (meeting: Meeting, now: Date): MeetingEnding => {
   if (meeting.status === "ended") return { kind: "answer-as-is" };
   if (!isInProgress(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
-  return mayEnd(meeting, now) ? { kind: "end", ended: ended(meeting) } : { kind: "refused", reason: "recording-under-way" };
+  return mayEnd(meeting, now) ? { kind: "end" } : { kind: "refused", reason: "recording-under-way" };
 };
 
 export const endedIfOverdue = (meeting: Meeting, now: Date): Meeting => (isOverdue(meeting, now) ? ended(meeting) : meeting);

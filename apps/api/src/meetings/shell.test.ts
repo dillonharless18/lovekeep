@@ -727,6 +727,23 @@ describe("endMeetingFor", () => {
     expect(await racing.endMeetingFor(alex, meetingId)).toEqual({ ok: false, error: "recording-under-way" });
   });
 
+  it("answers with the Consent stored while the Meeting was being ended", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository } = test;
+    const meetingId = await startedMeetingId(meetings, alex);
+    const racing = racingMeetings(test, {
+      end: async (...ending) => {
+        await meetings.recordConsentFor(alex, meetingId);
+        return meetingsRepository.end(...ending);
+      },
+    });
+
+    expect(await racing.endMeetingFor(alex, meetingId)).toMatchObject({
+      ok: true,
+      value: { status: "ended", consent: { recordingMemberId: alexAndSam.members[0].id } },
+    });
+  });
+
   it("refuses a Meeting already uploaded, which stays uploaded", async () => {
     const { meetings, meetingsRepository, audioStore } = setUp();
     const meetingId = await uploadedMeetingId(meetings, audioStore);
