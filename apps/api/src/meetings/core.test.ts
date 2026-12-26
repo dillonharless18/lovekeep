@@ -5,7 +5,8 @@ import {
   afterProcessing,
   decideAudioSweep,
   endedIfOverdue,
-  dailyMeetingsWindowStart,
+  dailyMeetingsWindow,
+  dailyMeetingsWindowUpTo,
   decideConfirmationAfterConflict,
   decideEnding,
   decideUploadConfirmation,
@@ -84,9 +85,13 @@ const alexsConsent: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recor
 const consented: Meeting = { ...meeting, consent: alexsConsent };
 const storedRecording = { sizeBytes: 28_800_000, version: '"0x8DD0C0FFEE00001"' };
 
-describe("dailyMeetingsWindowStart", () => {
-  it("opens the window a day before now", () => {
-    expect(dailyMeetingsWindowStart(new Date("2026-11-20T17:05:00Z"))).toEqual(new Date("2026-11-19T17:05:00Z"));
+describe("dailyMeetingsWindow", () => {
+  it("opens the window a day before now, and closes it at the Meeting asking for a slot", () => {
+    const aDayLater = new Date("2026-11-20T17:05:00Z");
+    const since = new Date("2026-11-19T17:05:00Z");
+
+    expect(dailyMeetingsWindow(aDayLater)).toEqual({ since });
+    expect(dailyMeetingsWindowUpTo(meeting, aDayLater)).toEqual({ since, upTo: meeting.startedAt });
   });
 });
 
@@ -225,7 +230,7 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({ member: sam.id })).toEqual({ kind: "refused", reason: "not-recording-member" });
   });
 
-  it("refuses a slot once the Household has started more than five Meetings in a day", () => {
+  it("refuses a slot once the Household has more than five Meetings with Consent in a day", () => {
     expect(slotDecisionFor({ consentedMeetingsInADayCountingThisOne: 5 })).toMatchObject({ kind: "issue" });
     expect(slotDecisionFor({ consentedMeetingsInADayCountingThisOne: 6 })).toEqual({
       kind: "refused",

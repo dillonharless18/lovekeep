@@ -113,7 +113,14 @@ export type ProcessingEnd =
 
 const A_DAY_MS = 24 * 60 * 60_000;
 
-export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
+export type StartWindow = { readonly since: Date; readonly upTo?: Date };
+
+export const dailyMeetingsWindow = (now: Date): StartWindow => ({ since: new Date(now.getTime() - A_DAY_MS) });
+
+export const dailyMeetingsWindowUpTo = (meeting: Meeting, now: Date): StartWindow => ({
+  ...dailyMeetingsWindow(now),
+  upTo: meeting.startedAt,
+});
 
 const beyondTheDailyLimit = (consentedMeetingsInADayCountingThisOne: number) =>
   consentedMeetingsInADayCountingThisOne > MAX_MEETINGS_PER_DAY;

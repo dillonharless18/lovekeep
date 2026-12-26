@@ -266,14 +266,15 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
         .execute()
     ).map(toMeeting),
 
-  countConsentedStartedSince: async (householdId, since) => {
-    const { count } = await db
+  countConsentedStartedIn: async (householdId, { since, upTo }) => {
+    let query = db
       .selectFrom("meetings")
       .select((eb) => eb.fn.countAll<string>().as("count"))
       .where("household_id", "=", householdId)
       .where("consent", "is not", null)
-      .where("started_at", ">=", since)
-      .executeTakeFirstOrThrow();
+      .where("started_at", ">=", since);
+    if (upTo) query = query.where("started_at", "<=", upTo);
+    const { count } = await query.executeTakeFirstOrThrow();
     return Number(count);
   },
 
