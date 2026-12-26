@@ -618,17 +618,35 @@ export const describeMeetingsRepository = (
       expect(await repository.stalledProcessing(theNextNight, 10)).toEqual([]);
     });
 
-    it("counts the Household's Meetings started since a time, ended ones too, and only its own", async () => {
+    it("counts the Household's Meetings with Consent started since a time, ended ones too, and only its own", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
+      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
       await storeUploaded(repository, alexAndSamsMeeting);
       await repository.add(laterMeeting);
+      await repository.addConsent(alexAndSamsId, laterMeeting.id, alexAndSamsConsent);
       expect((await repository.end(alexAndSamsId, laterMeeting.id, laterMeeting.startedAt)).ok).toBe(true);
+      await repository.add(latestMeeting);
       await repository.add(jordanAndRileysMeeting);
+      await repository.addConsent(jordanAndRileysId, jordanAndRileysMeeting.id, alexAndSamsConsent);
 
-      expect(await repository.countStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);
-      expect(await repository.countStartedSince(alexAndSamsId, laterMeeting.startedAt)).toBe(1);
-      expect(await repository.countStartedSince(alexAndSamsId, new Date("2026-11-28T00:00:00.000Z"))).toBe(0);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: jordanAndRileysMeeting.startedAt })).toBe(2);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: alexAndSamsMeeting.startedAt })).toBe(2);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: laterMeeting.startedAt })).toBe(1);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: new Date("2026-11-28T00:00:00.000Z") })).toBe(0);
+    });
+
+    it("counts only the Meetings with Consent started at or before a time, when given one", async () => {
+      const repository = await makeRepository();
+      for (const each of [alexAndSamsMeeting, laterMeeting]) {
+        await repository.add(each);
+        await repository.addConsent(alexAndSamsId, each.id, alexAndSamsConsent);
+        await repository.end(alexAndSamsId, each.id, each.startedAt);
+      }
+      const since = alexAndSamsMeeting.startedAt;
+
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: since })).toBe(1);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: laterMeeting.startedAt })).toBe(2);
     });
 
     it("finds a page of the Household's Meetings in the statuses asked for, newest first, before a start", async () => {

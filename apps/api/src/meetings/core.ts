@@ -113,10 +113,17 @@ export type ProcessingEnd =
 
 const A_DAY_MS = 24 * 60 * 60_000;
 
-export const dailyMeetingsWindowStart = (now: Date): Date => new Date(now.getTime() - A_DAY_MS);
+export type StartWindow = { readonly since: Date; readonly upTo?: Date };
 
-const beyondTheDailyLimit = (meetingsInADayCountingThisOne: number) =>
-  meetingsInADayCountingThisOne > MAX_MEETINGS_PER_DAY;
+export const dailyMeetingsWindow = (now: Date): StartWindow => ({ since: new Date(now.getTime() - A_DAY_MS) });
+
+export const dailyMeetingsWindowUpTo = (meeting: Meeting, now: Date): StartWindow => ({
+  ...dailyMeetingsWindow(now),
+  upTo: meeting.startedAt,
+});
+
+const beyondTheDailyLimit = (consentedMeetingsInADayCountingThisOne: number) =>
+  consentedMeetingsInADayCountingThisOne > MAX_MEETINGS_PER_DAY;
 
 export type MeetingStart =
   | { readonly kind: "start"; readonly meeting: Meeting }
@@ -125,13 +132,13 @@ export type MeetingStart =
 
 export const startUnscheduledMeeting = (input: {
   readonly inProgress: Meeting | undefined;
-  readonly otherMeetingsStartedInADay: number;
+  readonly otherConsentedMeetingsInADay: number;
   readonly id: MeetingId;
   readonly householdId: HouseholdId;
   readonly now: Date;
 }): MeetingStart => {
   if (input.inProgress) return { kind: "join", meeting: input.inProgress };
-  if (beyondTheDailyLimit(input.otherMeetingsStartedInADay + 1)) {
+  if (beyondTheDailyLimit(input.otherConsentedMeetingsInADay + 1)) {
     return { kind: "refused", reason: "too-many-meetings-today" };
   }
   return {
@@ -182,16 +189,16 @@ export type UploadSlotDecision =
 export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
-  readonly meetingsInADayCountingThisOne: number;
+  readonly consentedMeetingsInADayCountingThisOne: number;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
   readonly now: Date;
 }): UploadSlotDecision => {
-  const { meeting, member, meetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
+  const { meeting, member, consentedMeetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
-  if (beyondTheDailyLimit(meetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (beyondTheDailyLimit(consentedMeetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   return {
     kind: "issue",

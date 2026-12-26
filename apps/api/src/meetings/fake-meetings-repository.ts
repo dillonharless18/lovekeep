@@ -83,8 +83,10 @@ export const makeFakeMeetingsRepository = () => {
         .filter((meeting) => processingStalled(meeting, now))
         .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
         .slice(0, limit),
-    countStartedSince: async (householdId, since) =>
-      allFor(householdId).filter((meeting) => meeting.startedAt >= since).length,
+    countConsentedStartedIn: async (householdId, { since, upTo }) =>
+      allFor(householdId).filter(
+        (meeting) => hasConsent(meeting) && meeting.startedAt >= since && (!upTo || meeting.startedAt <= upTo),
+      ).length,
     newestPageFor: async (householdId, { statuses, before, limit }) =>
       allFor(householdId)
         .filter((meeting) => statuses.includes(meeting.status) && (!before || meeting.startedAt < before))

@@ -219,9 +219,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     [...households.values()].some((household) => meetingOf(household, meetingId) !== undefined);
   const audioByMeeting = new Map<MeetingId, number>();
   const processingAttemptsByMeeting = new Map<MeetingId, number>();
-  const meetingsStartedInADay = ({ meetings }: HeldHousehold) =>
+  const consentedMeetingsInADay = ({ meetings }: HeldHousehold, upTo = now().toISOString()) =>
     meetings.filter(
-      (meeting) => new Date(meeting.startedAt).getTime() >= now().getTime() - A_DAY_MS,
+      ({ consent, startedAt }) => consent && startedAt <= upTo && new Date(startedAt).getTime() >= now().getTime() - A_DAY_MS,
     ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
@@ -718,7 +718,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { household } = found.value;
       const inProgress = meetingInProgressOf(household);
       if (inProgress) return ok(inProgress);
-      if (meetingsStartedInADay(household) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      if (consentedMeetingsInADay(household) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
         status: "in-progress",
@@ -789,7 +789,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
-      if (meetingsStartedInADay(household) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      if (consentedMeetingsInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
