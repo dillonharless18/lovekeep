@@ -148,6 +148,7 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
 export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }
   | { readonly kind: "needs-consent" }
+  | { readonly kind: "ended" }
   | { readonly kind: "uploaded" }
   | { readonly kind: "upload-under-way" }
   | { readonly kind: "meeting-not-found" }
@@ -170,6 +171,7 @@ const youRecordingIn = ({ consent }: MeetingView, you: MemberId) =>
 
 const openingOf = (meeting: MeetingView, you: MemberId): RecorderOpening => {
   if (isRecordedStatus(meeting.status)) return { kind: "uploaded" };
+  if (meeting.status === "ended") return { kind: "ended" };
   const recordingMember = youRecordingIn(meeting, you);
   return recordingMember ? { kind: "ready", recordingMember: recordingMember.name } : { kind: "needs-consent" };
 };

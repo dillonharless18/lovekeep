@@ -275,6 +275,8 @@ const OpenedView = ({
           <Button label={t("common.retry")} onPress={onRetry} />
         </>
       );
+    case "ended":
+      return <Text>{t("consent.meetingNotInProgress")}</Text>;
     case "uploaded":
       return <Text>{t("record.uploaded")}</Text>;
     case "upload-under-way":
