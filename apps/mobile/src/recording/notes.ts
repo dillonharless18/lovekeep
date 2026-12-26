@@ -1,6 +1,6 @@
 import { MeetingId, RecordingDiscard, type MeetingView, type Result } from "@kin/shared";
 import { z } from "zod";
-import type { DiscardRecordingError } from "./core";
+import type { DiscardRecordingError, GetMeetingError } from "./core";
 
 const StoredNote = RecordingDiscard.extend({ meetingId: MeetingId });
 export type RecordingNote = z.infer<typeof StoredNote>;
@@ -33,6 +33,15 @@ export type DiscardAnswer = Result<MeetingView, DiscardRecordingError>;
 
 export const tellsAgainAfter = (answer: DiscardAnswer): boolean =>
   !answer.ok && (answer.error === "unreachable" || answer.error === "signed-out");
+
+export type StartAfterTelling = "may-start" | "kin-unreachable";
+
+const mayStillBeOpen = (loaded: Result<MeetingView, GetMeetingError>): boolean =>
+  loaded.ok ? loaded.value.status === "in-progress" : tellsAgainAfter(loaded);
+
+export const startAfterTelling = (
+  untoldMeetings: readonly Result<MeetingView, GetMeetingError>[],
+): StartAfterTelling => (untoldMeetings.some(mayStillBeOpen) ? "kin-unreachable" : "may-start");
 
 export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answer?: DiscardAnswer };
 

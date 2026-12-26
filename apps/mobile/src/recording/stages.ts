@@ -48,10 +48,14 @@ export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
 export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-discard" }>;
 
-export const stageOnArrival = (uploadIsUnderWay: boolean): RecorderStage =>
-  uploadIsUnderWay ? { kind: "opened", opening: { kind: "upload-under-way" } } : { kind: "opening" };
+type LeftBehind = { readonly uploading: boolean; readonly starting: boolean };
 
-const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
+export const stageOnArrival = ({ uploading, starting }: LeftBehind): RecorderStage => {
+  if (uploading) return { kind: "opened", opening: { kind: "upload-under-way" } };
+  return starting ? { kind: "opened", opening: { kind: "start-under-way" } } : { kind: "opening" };
+};
+
+export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
 
 export type StartDecision =

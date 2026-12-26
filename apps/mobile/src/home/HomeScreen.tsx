@@ -10,7 +10,7 @@ import { inviteCardOnHome } from "../household-invites/inviting";
 import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
-import { heldElsewhereAfter, heldElsewhereLine } from "../meetings/held-elsewhere";
+import { heldElsewhereAfter, heldElsewhereText } from "../meetings/held-elsewhere";
 import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
@@ -23,6 +23,7 @@ import { Fill, Row, Tile, TileGrid, TileRow } from "../ui/Rows";
 import { Card, Chip, Notice, Screen, ScrollAnchor } from "../ui/Surfaces";
 import { Heading } from "../ui/Text";
 import {
+  addTopicLeads,
   afterMeetingLoaded,
   afterMeetingStarted,
   leadingAction,
@@ -53,10 +54,8 @@ const StartNotice = ({ notice, partnerName }: { readonly notice: MeetingStartNot
     case "unreachable":
       return <Notice tone="error" message={t("common.unreachable")} />;
     case "on-partners-phone":
-    case "on-your-other-phone": {
-      const { key, values } = heldElsewhereLine(heldElsewhereAfter(notice.kind, partnerName));
-      return <Notice message={t(key, values)} />;
-    }
+    case "on-your-other-phone":
+      return <Notice message={heldElsewhereText(t, heldElsewhereAfter(notice.kind, partnerName))} />;
   }
 };
 
@@ -103,24 +102,22 @@ const NextStep = (props: {
         <>
           <Notice message={t("home.consentNeeded")} />
           <Button label={t("home.giveConsent")} onPress={() => open(consentFor(action.meetingId))} />
-          <EndMeeting key={action.meetingId} meetingId={action.meetingId} {...ending} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.heldOn} {...ending} />
         </>
       );
-    case "held-elsewhere": {
-      const { key, values } = heldElsewhereLine(action.held);
+    case "held-elsewhere":
       return (
         <>
-          <Notice message={t(key, values)} />
-          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOnYourOtherPhone={action.held.kind === "your-other-phone"} {...ending} />
+          <Notice message={heldElsewhereText(t, action.held)} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} {...ending} />
         </>
       );
-    }
     case "record":
       return (
         <>
           <Notice message={t("home.meetingStarted")} />
           <Button label={t("home.record")} onPress={() => open(recorderFor(action.meetingId))} />
-          <EndMeeting key={action.meetingId} meetingId={action.meetingId} {...ending} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.heldOn} {...ending} />
         </>
       );
   }
@@ -159,7 +156,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda, thrownAway } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellKin } = useRecordingNotes();
+  const { tellKinBeforeStart } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -184,7 +181,7 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      if ((await tellKin()) === "some-untold") return setStart({ kind: "unreachable" });
+      if ((await tellKinBeforeStart()) === "kin-unreachable") return setStart({ kind: "unreachable" });
       const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
       setStart(shown);
       if (shown?.kind === "needs-consent") open(consentFor(shown.meetingId));
@@ -230,7 +227,7 @@ export const HomeScreen = () => {
           ending={{ partnerName: partner.name, onOver: meetingIsOver }}
         />
       </Card>
-      <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic" || action.kind === "held-elsewhere"} />
+      <AddTopic inbox={inbox} you={you.id} leads={addTopicLeads(action)} />
       {inviteCard === "offer" && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}

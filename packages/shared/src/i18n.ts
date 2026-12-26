@@ -155,6 +155,7 @@ export const translations = {
       endMeeting: "End this meeting",
       endMeetingQuestion:
         "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
+      endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",
       endMeetingQuestionOtherPhone: "End this meeting? This won't stop a recording on your other device.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
@@ -178,7 +179,7 @@ export const translations = {
     meetings: {
       title: "Past meetings",
       onPartnersPhone: "Your meeting is in progress on {{name}}'s phone.",
-      onYourOtherPhone: "Your meeting is in progress on your other device.",
+      onYourOtherPhone: "Your meeting is in progress on your other device. To record on this one, end it and start again.",
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
       recorded: {
@@ -339,6 +340,7 @@ export const translations = {
       title: "Record your meeting",
       ready: "Consent recorded. Recording happens on {{name}}'s phone.",
       start: "Start recording",
+      stillStarting: "Your phone is still getting the microphone ready. If this message stays, close Kin and open it again.",
       recording: "Recording",
       paused: "Paused",
       elapsed: "Recording for {{time}}",
