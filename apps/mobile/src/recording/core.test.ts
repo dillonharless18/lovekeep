@@ -16,6 +16,7 @@ import {
 } from "./core";
 
 const slot: UploadSlotView = {
+  slotNumber: 1,
   url: "https://audio.example/meeting?slot=1",
   method: "PUT",
   headers: { "x-ms-blob-type": "BlockBlob" },
@@ -136,6 +137,17 @@ describe("recordingStartAfterSlot", () => {
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves a lost session to the session on %s", (error) => {
     expect(recordingStartAfterSlot(err(error))).toEqual({ kind: "session-ended" });
+  });
+});
+
+describe("a Meeting whose recording was discarded", () => {
+  const discarded = { ok: false, error: "recording-discarded" } as const;
+
+  it("is over for a recording that starts or uploads after that", () => {
+    const over = { kind: "done", end: { kind: "meeting-over" } };
+    expect([afterSlot(discarded, 1), afterConfirm(discarded)]).toEqual([over, over]);
+    expect(recordingStartAfterSlot(discarded)).toEqual({ kind: "refused", end: { kind: "meeting-over" } });
+    expect(uploadEndMessage({ kind: "meeting-over" })).toBe("consent.meetingNotInProgress");
   });
 });
 

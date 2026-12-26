@@ -44,6 +44,7 @@ export type Meeting = {
   readonly consent?: Consent;
   readonly uploadSlotUntil?: Date;
   readonly uploadSlotNumber?: number;
+  readonly recordingDiscarded?: true;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
   readonly processingAttempts?: number;
@@ -56,7 +57,9 @@ export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => mee
 const isInProgress = (meeting: Meeting) => meeting.status === "in-progress";
 
 export const awaitsRecording = (meeting: Meeting) =>
-  isInProgress(meeting) || (meeting.status === "ended" && hasConsent(meeting));
+  isInProgress(meeting) || (meeting.status === "ended" && hasConsent(meeting) && !meeting.recordingDiscarded);
+
+export const countsTowardsTheDailyLimit = (meeting: Meeting) => hasConsent(meeting) && !meeting.recordingDiscarded;
 
 const uploadSlotIsOpen = ({ uploadSlotUntil }: Meeting, now: Date) => uploadSlotUntil !== undefined && uploadSlotUntil > now;
 
@@ -89,6 +92,12 @@ export const withNextUploadSlot = (meeting: Meeting, until: Date | undefined): M
 export const uploaded = (meeting: Meeting): Meeting => ({
   ...withoutUploadSlot(meeting),
   status: "uploaded",
+});
+
+export const withRecordingDiscarded = (meeting: Meeting): Meeting => ({
+  ...withNextUploadSlot(meeting, undefined),
+  status: "ended",
+  recordingDiscarded: true,
 });
 
 const ENDS_AFTER_MS = LONGEST_MEETING_SECONDS * 1000;
@@ -126,8 +135,8 @@ export const dailyMeetingsWindowUpTo = (meeting: Meeting, now: Date): StartWindo
   upTo: meeting.startedAt,
 });
 
-const beyondTheDailyLimit = (consentedMeetingsInADayCountingThisOne: number) =>
-  consentedMeetingsInADayCountingThisOne > MAX_MEETINGS_PER_DAY;
+const beyondTheDailyLimit = (meetingsCountedInADayWithThisOne: number) =>
+  meetingsCountedInADayWithThisOne > MAX_MEETINGS_PER_DAY;
 
 export type MeetingStart =
   | { readonly kind: "start"; readonly meeting: Meeting }
@@ -136,13 +145,13 @@ export type MeetingStart =
 
 export const startUnscheduledMeeting = (input: {
   readonly inProgress: Meeting | undefined;
-  readonly otherConsentedMeetingsInADay: number;
+  readonly otherMeetingsCountedInADay: number;
   readonly id: MeetingId;
   readonly householdId: HouseholdId;
   readonly now: Date;
 }): MeetingStart => {
   if (input.inProgress) return { kind: "join", meeting: input.inProgress };
-  if (beyondTheDailyLimit(input.otherConsentedMeetingsInADay + 1)) {
+  if (beyondTheDailyLimit(input.otherMeetingsCountedInADay + 1)) {
     return { kind: "refused", reason: "too-many-meetings-today" };
   }
   return {
@@ -180,6 +189,25 @@ const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMe
   return undefined;
 };
 
+const isTheSlotOf = (meeting: Meeting, slotNumber: number) => {
+  const current = uploadSlotOf(meeting).slotNumber;
+  const closedByARefusal = meeting.uploadSlotUntil === undefined && current === slotNumber + 1;
+  return current === slotNumber || closedByARefusal;
+};
+
+export type RecordingDiscarding =
+  | { readonly kind: "discard" }
+  | { readonly kind: "already-discarded" }
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["discardRecording"], MeetingLookupError> };
+
+export const decideRecordingDiscard = (meeting: Meeting, member: MemberId, slotNumber: number): RecordingDiscarding => {
+  const refusal = recordingMemberRefusal(meeting, member);
+  if (refusal) return { kind: "refused", reason: refusal };
+  if (meeting.recordingDiscarded) return { kind: "already-discarded" };
+  if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
+  return isTheSlotOf(meeting, slotNumber) ? { kind: "discard" } : { kind: "refused", reason: "upload-slot-changed" };
+};
+
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
@@ -187,22 +215,23 @@ export type UploadSlotDecision =
   | { readonly kind: "issue"; readonly expiresAt: Date; readonly clearsUploadsUpTo: readonly MeetingSlot[] }
   | {
       readonly kind: "refused";
-      readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today" | "no-entitlement";
+      readonly reason: Exclude<MeetingErrors["requestUploadSlot"], MeetingLookupError>;
     };
 
 export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
-  readonly consentedMeetingsInADayCountingThisOne: number;
+  readonly meetingsCountedInADayWithThisOne: number;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
   readonly now: Date;
 }): UploadSlotDecision => {
-  const { meeting, member, consentedMeetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
+  const { meeting, member, meetingsCountedInADayWithThisOne, householdMeetings, subscription, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
+  if (meeting.recordingDiscarded) return { kind: "refused", reason: "recording-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
-  if (beyondTheDailyLimit(consentedMeetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
+  if (beyondTheDailyLimit(meetingsCountedInADayWithThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   return {
     kind: "issue",
@@ -330,7 +359,7 @@ export type UploadConfirmation =
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "discard-unentitled" }
-  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
+  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" | "recording-discarded" };
 
 export const decideUploadConfirmation = (input: {
   readonly meeting: Meeting;
@@ -342,6 +371,7 @@ export const decideUploadConfirmation = (input: {
   const { meeting, member, stored, householdMeetings, subscription } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
+  if (meeting.recordingDiscarded) return { kind: "refused", reason: "recording-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
   if (!meeting.uploadSlotUntil || !stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
@@ -356,7 +386,7 @@ export const decideUploadConfirmation = (input: {
 
 export type ConfirmationAfterConflict =
   | Extract<UploadConfirmation, { readonly kind: "already-uploaded" }>
-  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" | "no-entitlement" };
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["confirmUpload"], MeetingLookupError | "audio-too-large"> };
 
 export const decideConfirmationAfterConflict = (
   input: Omit<Parameters<typeof decideUploadConfirmation>[0], "stored">,

@@ -310,6 +310,37 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await test.storedAudio()).toEqual({ status: "uploaded", audio: newerRecording });
     });
 
+    it("keeps a recording uploaded through a newer slot when the older one's is discarded late", async () => {
+      const test = await setUp();
+      const { meetings, mine } = test;
+      const older = await meetings.requestUploadSlotFor(alex, mine);
+      if (!older.ok) throw new Error(older.error);
+      await test.upload(mine);
+
+      expect(await meetings.discardRecordingFor(alex, mine, older.value.slotNumber)).toEqual({ ok: false, error: "upload-slot-changed" });
+      expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
+      expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
+    it("takes no recording discarded while its confirm is under way, and keeps none of its audio", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, audioStore, mine } = test;
+      const { slotNumber } = await test.upload(mine);
+      const overtaken = test.meetingsWith({
+        meetingsRepository: {
+          ...meetingsRepository,
+          markUploaded: async (...marking) => {
+            expect((await meetings.discardRecordingFor(alex, mine, slotNumber)).ok).toBe(true);
+            return meetingsRepository.markUploaded(...marking);
+          },
+        },
+      });
+
+      expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "recording-discarded" });
+      expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+      expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+    });
+
     it("keeps a recording accepted just before a new slot would clear it", async () => {
       const test = await setUp();
       const { meetings, meetingsRepository, mine } = test;

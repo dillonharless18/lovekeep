@@ -1024,6 +1024,62 @@ export const describeKinApi = (
         expect((await startedMeeting(alex)).id).not.toBe(id);
       });
 
+      it("ends a Meeting at once when its recording is discarded, and takes no recording for it afterwards", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const { slotNumber } = await slotFor(alex, id);
+
+        const discarded = await api.discardRecording(alex, id, slotNumber);
+
+        expect(discarded).toMatchObject({ ok: true, value: { id, status: "ended" } });
+        expect(await api.discardRecording(alex, id, slotNumber)).toEqual(discarded);
+        expect(await api.requestUploadSlot(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
+        expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
+        expect((await startedMeeting(alex)).id).not.toBe(id);
+      });
+
+      it("discards no recording for a slot since replaced, nor one Kin already has, nor any without Consent", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await startedMeeting(alex);
+        expect(await api.discardRecording(alex, id, 0)).toEqual({ ok: false, error: "consent-missing" });
+        await consentedMeeting(alex);
+        const older = await slotFor(alex, id);
+        const newer = await slotFor(alex, id);
+
+        expect(await api.discardRecording(alex, id, older.slotNumber)).toEqual({ ok: false, error: "upload-slot-changed" });
+        await subject.uploadThrough(newer, someAudio);
+        expect((await api.confirmUpload(alex, id)).ok).toBe(true);
+        expect(await api.discardRecording(alex, id, newer.slotNumber)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      });
+
+      it("discards a recording Kin refused as over the cap, and one no slot was asked for", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const refused = await consentedMeeting(alex);
+        const slot = await slotFor(alex, refused.id);
+        await subject.uploadThrough(slot, new Uint8Array(MAX_AUDIO_BYTES + 1));
+        await api.confirmUpload(alex, refused.id);
+
+        expect((await api.discardRecording(alex, refused.id, slot.slotNumber)).ok).toBe(true);
+        expect((await api.discardRecording(alex, (await consentedMeeting(alex)).id, 0)).ok).toBe(true);
+      });
+
+      it("starts a sixth Meeting after five whose recordings were discarded", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
+          await api.discardRecording(alex, (await consentedMeeting(alex)).id, 0);
+        }
+
+        expect((await api.startMeeting(alex)).ok).toBe(true);
+      });
+
       it("won't end a Meeting while its upload slot is open, nor once it's uploaded", async () => {
         const { api } = subject;
         const alex = await signIn();

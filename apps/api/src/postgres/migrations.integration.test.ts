@@ -553,6 +553,24 @@ describe("migration 202612261810-no-meeting-audio-version", () => {
   });
 });
 
+describe("migration 202612262000-meeting-recording-discarded", () => {
+  it("counts no Meeting already stored as discarded, and going down keeps one that was as ended", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    await migrateTo(db, "202612261810-no-meeting-audio-version");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into meetings (id, household_id, status, started_at) values (gen_random_uuid(), ${alexAndSams}, 'ended', now())`.execute(db);
+
+    await migrateTo(db, "202612262000-meeting-recording-discarded");
+    const [ended] = await makePostgresMeetingsRepository(db).allFor(alexAndSams);
+    expect(ended?.recordingDiscarded).toBeUndefined();
+    await sql`update meetings set recording_discarded = true`.execute(db);
+
+    await migrateTo(db, "202612261810-no-meeting-audio-version");
+    expect((await sql`select status from meetings`.execute(db)).rows).toEqual([{ status: "ended" }]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

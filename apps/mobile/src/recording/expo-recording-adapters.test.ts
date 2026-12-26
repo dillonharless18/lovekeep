@@ -13,6 +13,7 @@ jest.mock("expo-file-system", () => jest.requireActual("./in-memory-expo-recordi
 const { audio: expoAudio, standIn } = jest.requireActual<typeof InMemoryExpoRecordingModules>("./in-memory-expo-recording-modules");
 
 const slot: UploadSlotView = {
+  slotNumber: 1,
   url: "https://kinaudio.blob.core.windows.net/meeting-audio-h/m?sig=s",
   method: "PUT",
   headers: { "x-ms-blob-type": "BlockBlob" },

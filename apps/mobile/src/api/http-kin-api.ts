@@ -348,6 +348,20 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       KIN_NAMES_ITS_401_AND_404,
     ),
 
+  discardRecording: (sessionToken, meetingId, slotNumber) =>
+    request(
+      `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/discard-recording`,
+      withJsonBody("POST", { slotNumber }, sessionToken),
+      MeetingView,
+      {
+        401: "signed-out",
+        403: "not-recording-member",
+        404: ["household-not-set-up", "meeting-not-found"],
+        409: ["consent-missing", "meeting-not-in-progress", "upload-slot-changed"],
+      },
+      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+    ),
+
   retryProcessing: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/retry`,
@@ -400,7 +414,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         403: "not-recording-member",
         404: ["household-not-set-up", "meeting-not-found"],
         402: "no-entitlement",
-        409: ["consent-missing", "meeting-not-in-progress"],
+        409: ["consent-missing", "meeting-not-in-progress", "recording-discarded"],
         429: "too-many-meetings-today",
       },
       KIN_NAMES_ITS_UPLOAD_REFUSALS,
@@ -416,7 +430,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
         402: "no-entitlement",
         403: "not-recording-member",
         404: ["household-not-set-up", "meeting-not-found"],
-        409: ["audio-not-uploaded", "consent-missing"],
+        409: ["audio-not-uploaded", "consent-missing", "recording-discarded"],
         422: "audio-too-large",
       },
       KIN_NAMES_ITS_UPLOAD_REFUSALS,

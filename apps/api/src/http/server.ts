@@ -41,6 +41,7 @@ import {
   TopicInbox,
   TopicOrder,
   TopicView,
+  RecordingDiscard,
   UploadSlotView,
   WaitingJoinId,
   WaitingToJoin,
@@ -180,6 +181,15 @@ const endMeetingStatus: Readonly<Record<MeetingErrors["end"], number>> = {
   "recording-under-way": 409,
 };
 
+const discardRecordingStatus: Readonly<Record<MeetingErrors["discardRecording"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "consent-missing": 409,
+  "not-recording-member": 403,
+  "meeting-not-in-progress": 409,
+  "upload-slot-changed": 409,
+};
+
 const startMeetingStatus: Readonly<Record<MeetingErrors["start"], number>> = {
   "household-not-set-up": 404,
   "too-many-meetings-today": 429,
@@ -191,6 +201,7 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "consent-missing": 409,
   "not-recording-member": 403,
   "meeting-not-in-progress": 409,
+  "recording-discarded": 409,
   "too-many-meetings-today": 429,
   "no-entitlement": 402,
 };
@@ -210,6 +221,7 @@ const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], numbe
   "consent-missing": 409,
   "not-recording-member": 403,
   "audio-not-uploaded": 409,
+  "recording-discarded": 409,
   "audio-too-large": 422,
   "no-entitlement": 402,
 };
@@ -626,6 +638,16 @@ export const buildServer = (
 
       const result = await deps.meetings.endMeetingFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(endMeetingStatus[result.error]).send({ error: result.error });
+      return MeetingView.parse(result.value);
+    });
+
+    signedIn.post("/meetings/:id/discard-recording", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      const body = RecordingDiscard.safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.discardRecordingFor(identityOf(request), params.data.id, body.data.slotNumber);
+      if (!result.ok) return reply.code(discardRecordingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 

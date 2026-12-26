@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -44,6 +44,12 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, withNextUploadSlot(meeting, until));
       return ok(undefined);
     },
+    discardRecording: async (householdId, meetingId, heldNumber) => {
+      const meeting = storedMeeting(householdId, meetingId);
+      if (!meeting || !holdsUploadSlot(meeting, heldNumber)) return err("upload-slot-changed");
+      replace(meeting, withRecordingDiscarded(meeting));
+      return ok(undefined);
+    },
     end: async (householdId, meetingId, now) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting || !mayEnd(meeting, now)) return err("not-endable");
@@ -83,9 +89,9 @@ export const makeFakeMeetingsRepository = () => {
         .filter((meeting) => processingStalled(meeting, now))
         .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
         .slice(0, limit),
-    countConsentedStartedIn: async (householdId, { since, upTo }) =>
+    countTowardsTheDailyLimit: async (householdId, { since, upTo }) =>
       allFor(householdId).filter(
-        (meeting) => hasConsent(meeting) && meeting.startedAt >= since && (!upTo || meeting.startedAt <= upTo),
+        (meeting) => countsTowardsTheDailyLimit(meeting) && meeting.startedAt >= since && (!upTo || meeting.startedAt <= upTo),
       ).length,
     newestPageFor: async (householdId, { statuses, before, limit }) =>
       allFor(householdId)

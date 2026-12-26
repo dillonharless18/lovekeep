@@ -2589,6 +2589,31 @@ describe("POST /meetings/:id/end", () => {
   });
 });
 
+describe("POST /meetings/:id/discard-recording", () => {
+  const discarding = ({ server, headers }: Awaited<ReturnType<typeof alexAndSamSignedIn>>, id: string, payload: object) =>
+    server.inject({ method: "POST", url: `/meetings/${id}/discard-recording`, headers, payload });
+
+  it("ends the Meeting whose upload slot it names, and no other slot's", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await uploadedMeeting(test);
+
+    const refused = await discarding(test, meeting.id, { slotNumber: 0 });
+    const discarded = await discarding(test, meeting.id, { slotNumber: 1 });
+
+    expect([refused.statusCode, refused.json()]).toEqual([409, { error: "upload-slot-changed" }]);
+    expect(discarded.statusCode).toBe(200);
+    expect(MeetingView.parse(discarded.json())).toMatchObject({ id: meeting.id, status: "ended" });
+  });
+
+  it("returns 400 without a slot number, and 404 for a Meeting that isn't the Household's", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await uploadedMeeting(test);
+
+    for (const payload of [{}, { slotNumber: -1 }]) expect((await discarding(test, meeting.id, payload)).statusCode).toBe(400);
+    expect((await discarding(test, "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", { slotNumber: 1 })).statusCode).toBe(404);
+  });
+});
+
 describe("POST /meetings/:id/retry", () => {
   const failedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, reason: ProcessingFailureReason) => {
     const meeting = await uploadedMeeting(test);
