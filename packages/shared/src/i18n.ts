@@ -336,6 +336,7 @@ export const translations = {
       title: "Record your meeting",
       ready: "Consent recorded. Recording happens on {{name}}'s phone.",
       start: "Start recording",
+      stillStarting: "Your phone is still getting the microphone ready. If this message stays, close Kin and open it again.",
       recording: "Recording",
       paused: "Paused",
       elapsed: "Recording for {{time}}",

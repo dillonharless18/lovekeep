@@ -1,10 +1,10 @@
-import { MeetingId, type Result } from "@kin/shared";
+import { MeetingId, type MeetingView, type Result } from "@kin/shared";
 import { makeFakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
-import type { DiscardRecordingError } from "./core";
-import { meetingsThrownAwayAfter, notesStoredAs, type RecordingNote } from "./notes";
+import type { DiscardRecordingError, GetMeetingError } from "./core";
+import { meetingsThrownAwayAfter, notesStoredAs, startAfterTelling, type RecordingNote } from "./notes";
 import { makeRecordingNotes, type RecordingNotes } from "./recording-notes";
 
 const noteOnAMeeting = { meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
@@ -162,6 +162,18 @@ describe("the phone's recording notes", () => {
     expect(await status()).toBe("ended");
   });
 
+  it("stop waiting after 10 seconds more for Kin to say whether that Meeting is over, before a start", async () => {
+    const { store, call, note } = await setUp();
+    await holding(makeRecordingNotes(store), note);
+    jest.useFakeTimers();
+    const asking = makeRecordingNotes(store).tellKinBeforeStart(() => new Promise(() => {}));
+    await jest.advanceTimersByTimeAsync(20_000);
+    jest.useRealTimers();
+
+    expect(await asking).toBe("kin-unreachable");
+    expect(await makeRecordingNotes(store).tellKinBeforeStart(call)).toBe("may-start");
+  });
+
   it("follow a recording to its newer slot, and go once Kin has it", async () => {
     const { store, note } = await setUp();
     const notes = makeRecordingNotes(store);
@@ -173,6 +185,33 @@ describe("the phone's recording notes", () => {
 
     expect(store.stored()).toEqual([]);
   });
+});
+
+describe("startAfterTelling", () => {
+  const loadedAs = (status: MeetingView["status"]) =>
+    ({
+      ok: true,
+      value: {
+        id: noteOnAMeeting.meetingId,
+        status,
+        startedAt: "2026-11-21T15:00:00.000Z",
+        consent: null,
+        failureReason: null,
+      },
+    }) as const;
+  const failedWith = (error: GetMeetingError) => ({ ok: false, error }) as const;
+
+  it("lets a new recording start with nothing left to tell, or only discards of Meetings that aren't open", () => {
+    expect(startAfterTelling([])).toBe("may-start");
+    expect(startAfterTelling([loadedAs("ended"), loadedAs("uploaded"), failedWith("meeting-not-found")])).toBe("may-start");
+  });
+
+  it.each([loadedAs("in-progress"), failedWith("unreachable"), failedWith("signed-out")])(
+    "holds it back while one of those Meetings may still be open: %j",
+    (loaded) => {
+      expect(startAfterTelling([loadedAs("ended"), loaded])).toBe("kin-unreachable");
+    },
+  );
 });
 
 describe("meetingsThrownAwayAfter", () => {

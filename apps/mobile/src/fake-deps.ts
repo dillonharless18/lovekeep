@@ -13,13 +13,14 @@ import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
 import type { ProviderSignIn } from "./sign-in/ports";
 
-export type FakeDepsOverrides = Partial<Omit<Deps, "signInWith" | "useAudioRecorder" | "recordingLeftovers">> & {
+export type FakeDepsOverrides = Partial<Omit<Deps, "signInWith" | "recordingLeftovers">> & {
   readonly signInWith?: Partial<Record<IdentityProvider, ProviderSignIn>>;
   readonly audioRecorder?: FakeAudioRecorder;
 };
 
 export const makeFakeDeps = ({
   audioRecorder = makeFakeAudioRecorder(),
+  useAudioRecorder = () => audioRecorder,
   signInWith,
   ...overrides
 }: FakeDepsOverrides = {}): Deps => ({
@@ -36,6 +37,6 @@ export const makeFakeDeps = ({
   recordingNotesStore: makeFakeRecordingNotesStore(),
   ...overrides,
   recordingLeftovers: audioRecorder,
-  useAudioRecorder: () => audioRecorder,
+  useAudioRecorder,
   signInWith: { apple: makeFakeSignIn("apple"), google: makeFakeSignIn("google"), ...signInWith },
 });
