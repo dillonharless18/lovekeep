@@ -105,7 +105,7 @@ describe("afterConfirm", () => {
 
 describe("recordingStartAfterSlot", () => {
   it("lets recording start once the API would take the audio", () => {
-    expect(recordingStartAfterSlot(ok(slot))).toEqual({ kind: "may-record" });
+    expect(recordingStartAfterSlot(ok(slot))).toEqual({ kind: "may-record", slotNumber: 1 });
   });
 
   it("refuses to start without Consent, or for a sixth Meeting in a day", () => {

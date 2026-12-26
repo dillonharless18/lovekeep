@@ -10,6 +10,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
+  stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
@@ -106,7 +107,7 @@ describe("stageAfterReturn", () => {
 
 describe("afterStartChecked", () => {
   it("starts the recorder once the API would take the audio", () => {
-    expect(afterStartChecked({ kind: "may-record" })).toEqual({ kind: "start-recorder" });
+    expect(afterStartChecked({ kind: "may-record", slotNumber: 1 })).toEqual({ kind: "start-recorder", slotNumber: 1 });
   });
 
   it("stays ready to try again when Kin can't be reached, and ends on any other refusal", () => {
@@ -289,6 +290,24 @@ describe("stageAfterResumed", () => {
   });
 });
 
+describe("stageAfterDiscardTold", () => {
+  it.each([
+    ["unreachable", "record.discardedOffline"],
+    ["signed-out", "record.discardedOffline"],
+    ["upload-slot-changed", "record.discardedButOpen"],
+    ["not-recording-member", "record.discardedButOpen"],
+    ["meeting-not-in-progress", "record.kinHadIt"],
+    ["meeting-not-found", "record.discarded"],
+  ] as const)("after %s, shows %s", (error, news) => {
+    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error })).toEqual({ kind: "discarded", news });
+  });
+
+  it("says the Meeting is over once Kin ended it, and changes no other stage", () => {
+    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: true, value: uploaded })).toEqual({ kind: "discarded", news: "record.discarded" });
+    expect(stageAfterDiscardTold({ kind: "ready" }, { ok: true, value: uploaded })).toEqual({ kind: "ready" });
+  });
+});
+
 describe("stageAfterDiscardAsked", () => {
   it("asks before throwing a recording away, recording on meanwhile", () => {
     expect(stageAfterDiscardAsked({ kind: "recording", capture })).toEqual({ kind: "confirming-discard", capture });
@@ -374,7 +393,7 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   const end = { kind: "unreachable" } as const;
   const held = { kind: "finished", end, held: recording } as const;
 
-  it.each(["record-again", "go-home"] as const)("asks before it's discarded to %s, and is held again once kept", (afterwards) => {
+  it.each(["stay", "go-home"] as const)("asks before it's discarded to %s, and is held again once kept", (afterwards) => {
     const asked = stageAfterHeldDiscardAsked(held, afterwards);
 
     expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, afterwards });
@@ -413,7 +432,7 @@ describe("Back to home during an upload", () => {
   it.each([
     [{ kind: "stopping", capture }],
     [asked],
-    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" }],
+    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "stay" }],
   ] as const)("stays at %j, which never goes home unasked", (stage) => {
     expect(afterBackHomePressed(stage)).toEqual({ kind: "stay", stage });
   });
@@ -450,7 +469,7 @@ describe("leavingTheRecorder", () => {
     [{ kind: "confirming-leave-during-upload", recording }, { kind: "discard-when-upload-ends" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
     [
-      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "record-again" },
+      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "stay" },
       { kind: "discard-held", recording },
     ],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],

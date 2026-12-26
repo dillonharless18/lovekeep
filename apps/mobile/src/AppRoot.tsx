@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { DepsProvider, type Deps } from "./deps";
 import { showsBack, wayBackFrom } from "./navigation/core";
 import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
+import { RecordingNotesProvider } from "./recording/RecordingNotesProvider";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 import { Screen } from "./ui/Surfaces";
 import { ThemeProvider } from "./ui/ThemeProvider";
@@ -79,7 +80,9 @@ export const AppRoot = ({ deps }: { deps: Deps }) => (
   <DepsProvider deps={deps}>
     <ThemeProvider>
       <SessionProvider>
-        <Screens />
+        <RecordingNotesProvider>
+          <Screens />
+        </RecordingNotesProvider>
         <FollowNotificationTaps />
         <StatusBar style="auto" />
       </SessionProvider>

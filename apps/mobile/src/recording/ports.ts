@@ -1,5 +1,6 @@
 import type { Result, UploadSlotView } from "@kin/shared";
 import type { PutOutcome, RecorderFailure, Recording } from "./core";
+import type { RecordingNote } from "./notes";
 
 export type AudioRecorder = {
   readonly start: () => Promise<Result<void, RecorderFailure>>;
@@ -10,6 +11,11 @@ export type AudioRecorder = {
   readonly clearLeftovers: () => Promise<void>;
   readonly decibels: () => number | undefined;
   readonly capturing: () => boolean | undefined;
+};
+
+export type RecordingNotesStore = {
+  readonly load: () => Promise<readonly RecordingNote[]>;
+  readonly save: (notes: readonly RecordingNote[]) => Promise<void>;
 };
 
 export type RecordingUploader = {
