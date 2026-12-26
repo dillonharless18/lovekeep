@@ -311,7 +311,7 @@ export const translations = {
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
-      privateHintBefore: "Your private topics appear here once you both agree to record the meeting.",
+      privateHintBefore: "Private topics appear here once you both agree to record the meeting.",
       importantDates: "Coming up",
       noImportantDates: "No important dates in the next {{days}} days.",
       importantDateOn: "{{kind}} · {{day}}",
