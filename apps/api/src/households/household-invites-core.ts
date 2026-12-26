@@ -60,6 +60,15 @@ export const afterCreatedOrRaced = (
 
 const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
 
+const waitsElsewhere = (
+  alreadyAwaited: StoredHouseholdInvite | undefined,
+  invite: StoredHouseholdInvite | undefined,
+  now: Date,
+) => alreadyAwaited !== undefined && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== invite?.householdId;
+
+const takenByAnother = ({ waitingJoin }: StoredHouseholdInvite, joiner: Identity) =>
+  waitingJoin !== undefined && !sameIdentity(waitingJoin.joiner, joiner);
+
 export const waitingJoinFor = (input: {
   readonly existing: Household | undefined;
   readonly invite: StoredHouseholdInvite | undefined;
@@ -72,12 +81,9 @@ export const waitingJoinFor = (input: {
   if (existing) {
     return err(existing.id === invite?.householdId ? "already-in-this-household" : "household-already-set-up");
   }
-  const waitsElsewhere =
-    alreadyAwaited && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== invite?.householdId;
-  if (waitsElsewhere) return err("already-waiting-to-join");
-  if (!invite || !isLive(invite, now)) return err("join-code-not-valid");
-  const takenByAnother = invite.waitingJoin && !sameIdentity(invite.waitingJoin.joiner, joiner);
-  return takenByAnother ? err("join-code-not-valid") : ok({ id, joiner, redeemedAt: now });
+  if (waitsElsewhere(alreadyAwaited, invite, now)) return err("already-waiting-to-join");
+  if (!invite || !isLive(invite, now) || takenByAnother(invite, joiner)) return err("join-code-not-valid");
+  return ok({ id, joiner, redeemedAt: now });
 };
 
 export const afterRedeemedOrRaced = (
