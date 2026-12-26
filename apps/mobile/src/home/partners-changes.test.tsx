@@ -143,3 +143,23 @@ it("keeps the next person signed in when an earlier person's Topics are answered
 
   expect(screen.getByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
+
+it("keeps a Private Topic added after Consent in its author's inbox only, off Home's count and the Agenda", async () => {
+  const couple = await bothJoined();
+  const { api, alex, clock } = couple;
+  await api.addTopic(alex, { text: "Plan a weekend away", private: true });
+  const started = await api.startMeeting(alex);
+  if (!started.ok) throw new Error(started.error);
+  await api.recordConsent(alex, started.value.id);
+  clock.advance(1);
+  await api.addTopic(alex, { text: "Feeling stretched at work", private: true });
+
+  await alexsPhone(couple);
+
+  expect(await screen.findByText("Feeling stretched at work")).toBeOnTheScreen();
+  expect(await screen.findByText("1 from Alex")).toBeOnTheScreen();
+  await press("Agenda");
+  expect(await screen.findByRole("header", { name: "This meeting's agenda" })).toBeOnTheScreen();
+  expect(screen.getByText("Plan a weekend away")).toBeOnTheScreen();
+  expect(screen.queryByText("Feeling stretched at work")).not.toBeOnTheScreen();
+});

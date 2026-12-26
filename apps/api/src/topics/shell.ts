@@ -32,7 +32,7 @@ import type { TopicsRepository } from "./ports";
 export type TopicsDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: TopicsRepository;
-  readonly meetingsRepository: Pick<MeetingsRepository, "latestFor">;
+  readonly meetingsRepository: Pick<MeetingsRepository, "latestConsentedFor">;
   readonly idGenerator: Pick<IdGenerator, "newTopicId">;
   readonly clock: Clock;
 };
@@ -44,7 +44,7 @@ export const makeTopics = (deps: TopicsDeps) => {
     const member = linkedMemberOf(household, identity);
     return {
       household,
-      viewer: topicViewer(member, await deps.meetingsRepository.latestFor(household.id)),
+      viewer: topicViewer(member, await deps.meetingsRepository.latestConsentedFor(household.id)),
       topics: await deps.topicsRepository.topicsOf(household.id),
     };
   };

@@ -18,6 +18,12 @@ const added = async ({ api }: Couple, author: Couple["alex"], text: string, isPr
   return topic.value;
 };
 
+const samRecordsConsent = async ({ api, sam }: Couple) => {
+  const started = await api.startMeeting(sam);
+  if (!started.ok) throw new Error(started.error);
+  await api.recordConsent(sam, started.value.id);
+};
+
 const kept = async ({ api, alex }: Couple) => {
   const listed = await api.listTopics(alex);
   if (!listed.ok) throw new Error(listed.error);
@@ -218,11 +224,11 @@ describe("Private", () => {
     expect(await kept(couple)).toEqual([{ text: "Daycare costs", private: false }]);
   });
 
-  it("turned on by a Topic's author doesn't stop the partner's new words once a Meeting has started", async () => {
+  it("turned on by a Topic's author doesn't stop the partner's new words once Consent is given", async () => {
     const couple = await bothJoined();
     const { api, sam } = couple;
     const { id } = await added(couple, sam, "Rent");
-    await api.startMeeting(sam);
+    await samRecordsConsent(couple);
     await alexsPhone(couple);
     await press("Edit “Rent”");
     await api.updateTopic(sam, id, { private: true });
@@ -238,7 +244,7 @@ describe("Private", () => {
     const couple = await bothJoined();
     const { api, sam } = couple;
     const { id } = await added(couple, sam, "Rent", true);
-    await api.startMeeting(sam);
+    await samRecordsConsent(couple);
     await alexsPhone(couple);
     await press("Edit “Rent”");
     await api.updateTopic(sam, id, { private: false });

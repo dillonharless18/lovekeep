@@ -19,6 +19,7 @@ import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-s
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
+import { recordingVersion } from "../testing/recording";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
@@ -40,6 +41,7 @@ const alexAndSam: Household = {
 };
 
 const fridayMorning = new Date("2026-11-20T09:30:00.000Z");
+const laterThatMorning = new Date("2026-11-20T10:15:00.000Z");
 
 const setUp = (household = alexAndSam) => {
   const householdsRepository = makeFakeHouseholdsRepository([household]);
@@ -97,7 +99,13 @@ const setUp = (household = alexAndSam) => {
     return previewed.value;
   };
 
-  return { agenda, meetings, scheduling, importantDates, meetingSchedulesRepository, add, previewFor };
+  const start = async (identity: Identity) => {
+    const started = await meetings.startUnscheduledMeetingFor(identity);
+    if (!started.ok) throw new Error(started.error);
+    return started.value.meeting.id;
+  };
+
+  return { agenda, meetings, meetingsRepository, scheduling, importantDates, meetingSchedulesRepository, clock, add, previewFor, start };
 };
 
 const newTopicTexts = (agenda: AgendaView) =>
@@ -141,22 +149,51 @@ describe("previewAgendaFor", () => {
     expect(meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
   });
 
-  it("hides each Member's Private Topics from the other until the Meeting starts", async () => {
-    const { meetings, add, previewFor } = setUp();
+  it("holds back every Private Topic from both Members until Consent is given", async () => {
+    const { meetings, add, previewFor, start } = setUp();
     await add(alex, "Plan a weekend away");
     await add(alex, "Feeling stretched at work", true);
     await add(sam, "Alex's birthday surprise", true);
+    const bothSee = async (texts: readonly string[]) => {
+      for (const member of [alex, sam]) expect(newTopicTexts(await previewFor(member))).toEqual(texts);
+    };
 
-    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
-    expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
+    await bothSee(["Plan a weekend away"]);
+    const meetingId = await start(sam);
+    await bothSee(["Plan a weekend away"]);
+    await meetings.recordConsentFor(sam, meetingId);
+    await bothSee(["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"]);
+  });
 
-    await meetings.startUnscheduledMeetingFor(sam);
+  it("holds back a Private Topic added after Consent, from its author too, until the next Consent", async () => {
+    const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
+    const firstMeeting = await start(sam);
+    await meetings.recordConsentFor(sam, firstMeeting);
+    clock.set(laterThatMorning);
+    await add(alex, "Feeling stretched at work", true);
 
-    const everyTopic = ["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"];
-    const startedForAlex = await previewFor(alex);
-    expect(startedForAlex.meeting).toMatchObject({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
-    expect(newTopicTexts(startedForAlex)).toEqual(everyTopic);
-    expect(newTopicTexts(await previewFor(sam))).toEqual(everyTopic);
+    expect(newTopicTexts(await previewFor(alex))).toEqual([]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual([]);
+
+    await meetingsRepository.markUploaded(alexAndSam.id, firstMeeting, recordingVersion);
+    await meetings.recordConsentFor(sam, await start(sam));
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Feeling stretched at work"]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(["Feeling stretched at work"]);
+  });
+
+  it("still shows a revealed Private Topic once its Meeting is uploaded and another starts without Consent", async () => {
+    const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
+    await add(sam, "Alex's birthday surprise", true);
+    const firstMeeting = await start(sam);
+    await meetings.recordConsentFor(sam, firstMeeting);
+    await meetingsRepository.markUploaded(alexAndSam.id, firstMeeting, recordingVersion);
+    clock.set(laterThatMorning);
+
+    const secondMeeting = await start(alex);
+
+    const agenda = await previewFor(alex);
+    expect(agenda.meeting).toMatchObject({ kind: "in-progress", meetingId: secondMeeting, consented: false });
+    expect(newTopicTexts(agenda)).toEqual(["Alex's birthday surprise"]);
   });
 
   it("brings up the Household's ImportantDates falling in the next four weeks", async () => {

@@ -21,6 +21,7 @@ import {
   type HouseholdSetup,
   type IdentityProvider,
   type ProcessingFailureReason,
+  type TopicView,
   type UploadSlotView,
 } from "@kin/shared";
 import type { KinApi } from "./ports";
@@ -526,7 +527,7 @@ export const describeKinApi = (
         expect(await subject.api.listImportantDates(sam)).toEqual({ ok: true, value: { importantDates: [] } });
       });
 
-      it("once confirmed, keeps each Private Topic and Device to its Member, until they're in one Meeting, which reveals the Topics and only one of them records", async () => {
+      it("once confirmed, keeps each Private Topic and Device to its Member, until Consent in one Meeting reveals the Topics, and only one of them records", async () => {
         const { alex, sam } = await samHasJoined();
         const add = async (person: string, text: string, isPrivate: boolean) => {
           const added = await subject.api.addTopic(person, { text, private: isPrivate });
@@ -538,10 +539,14 @@ export const describeKinApi = (
         const daycare = await add(sam, "Daycare costs", false);
         const topicsSeenBy = async (person: string) => {
           const listed = await subject.api.listTopics(person);
-          const agenda = await subject.api.getAgenda(person);
-          if (!listed.ok || !agenda.ok) throw new Error("The Topics can't be read");
-          expect(agenda.value.sections[0]).toEqual({ kind: "new-topics", topics: listed.value.topics });
+          if (!listed.ok) throw new Error(listed.error);
           return listed.value.topics;
+        };
+        const bothAgendasShow = async (topics: readonly TopicView[]) => {
+          for (const person of [alex, sam]) {
+            const agenda = await subject.api.getAgenda(person);
+            expect(agenda.ok && agenda.value.sections[0]).toEqual({ kind: "new-topics", topics });
+          }
         };
         await subject.api.registerDeviceToken(sam, DeviceToken.parse("ExponentPushToken[sams-phone]"));
         const exportedFor = async (person: string) => {
@@ -555,11 +560,14 @@ export const describeKinApi = (
         expect(await subject.api.removeTopic(sam, surprise.id)).toEqual(refused("topic-not-found"));
         expect(await subject.api.reorderTopics(sam, [daycare.id, weekend.id])).toEqual({ ok: true, value: { topics: [daycare, weekend] } });
         expect(await topicsSeenBy(alex)).toEqual([daycare, surprise, weekend]);
+        await bothAgendasShow([daycare, weekend]);
 
         const started = await subject.api.startMeeting(alex);
         if (!started.ok) throw new Error(started.error);
         expect(await subject.api.startMeeting(sam)).toEqual(started);
-        expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
+        expect(await topicsSeenBy(sam)).toEqual([daycare, weekend]);
+        await bothAgendasShow([daycare, weekend]);
+        expect(await subject.api.updateTopic(sam, surprise.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
         for (const person of [alex, sam]) {
           expect(await subject.api.getAgenda(person)).toMatchObject({
             ok: true,
@@ -567,6 +575,8 @@ export const describeKinApi = (
           });
         }
         const consented = await subject.api.recordConsent(alex, started.value.id);
+        expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
+        await bothAgendasShow([daycare, surprise, weekend]);
         expect(await subject.api.getMeeting(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
@@ -1177,9 +1187,10 @@ export const describeKinApi = (
         });
       });
 
-      it("previews the next Meeting's Agenda with the inbox's Topics as new Topics", async () => {
+      it("previews the next Meeting's Agenda with the inbox's Topics as new Topics, holding back your own Private Topic", async () => {
         const { sessionToken, saved } = await withSchedule();
-        const added = await subject.api.addTopic(sessionToken, { text: "Plan a weekend away", private: true });
+        const added = await subject.api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
+        await subject.api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
 
         expect(await subject.api.getAgenda(sessionToken)).toEqual({
           ok: true,

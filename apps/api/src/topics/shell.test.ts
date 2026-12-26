@@ -32,7 +32,8 @@ const alexAndSam: Household = {
 };
 
 const now = new Date("2026-11-20T09:30:00.000Z");
-const afterTheStart = new Date("2026-11-20T10:15:00.000Z");
+const atConsent = new Date("2026-11-20T09:40:00.000Z");
+const afterConsent = new Date("2026-11-20T10:15:00.000Z");
 
 const makeTestTopics = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
@@ -55,7 +56,20 @@ const makeTestTopics = () => {
     return listed.value.topics.map(({ text }) => text);
   };
 
-  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor };
+  const start = async (identity: typeof alex | typeof sam) => {
+    const started = await meetings.startUnscheduledMeetingFor(identity);
+    if (!started.ok) throw new Error(started.error);
+    return started.value.meeting.id;
+  };
+
+  const startWithConsent = async (identity: typeof alex | typeof sam) => {
+    const meetingId = await start(identity);
+    const consented = await meetings.recordConsentFor(identity, meetingId);
+    if (!consented.ok) throw new Error(consented.error);
+    return meetingId;
+  };
+
+  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor, start, startWithConsent };
 };
 
 describe("Topics", () => {
@@ -123,12 +137,26 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(["Plan a weekend away"]);
   });
 
-  it("shows every Member's Private Topics to both Members once a Meeting starts", async () => {
-    const { meetings, add, textsFor } = makeTestTopics();
+  it("reveals no Private Topic to a Member who starts a Meeting alone", async () => {
+    const { topics, add, textsFor, start } = makeTestTopics();
+    const surprise = await add(sam, "Alex's birthday surprise", true);
+
+    await start(alex);
+
+    expect(await textsFor(alex)).toEqual([]);
+    expect(await topics.editTopicFor(alex, surprise.id, { text: "Found it" })).toEqual({ ok: false, error: "topic-not-found" });
+    expect(await topics.removeTopicFor(alex, surprise.id)).toEqual({ ok: false, error: "topic-not-found" });
+    expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("shows every Member's Private Topics to both Members once Consent is given, those added since the start included", async () => {
+    const { meetings, clock, add, textsFor, start } = makeTestTopics();
     await add(alex, "Feeling stretched at work", true);
+    const meetingId = await start(sam);
+    clock.set(atConsent);
     await add(sam, "Alex's birthday surprise", true);
 
-    await meetings.startUnscheduledMeetingFor(sam);
+    await meetings.recordConsentFor(sam, meetingId);
 
     const both = ["Feeling stretched at work", "Alex's birthday surprise"];
     expect(await textsFor(alex)).toEqual(both);
@@ -136,10 +164,10 @@ describe("Topics", () => {
     expect(await textsFor(jordan)).toEqual([]);
   });
 
-  it("keeps hidden a Private Topic added after the Meeting started, which belongs to the next one", async () => {
-    const { meetings, clock, add, textsFor } = makeTestTopics();
-    await meetings.startUnscheduledMeetingFor(alex);
-    clock.set(afterTheStart);
+  it("keeps hidden a Private Topic added after Consent, which belongs to the next Meeting", async () => {
+    const { clock, add, textsFor, startWithConsent } = makeTestTopics();
+    await startWithConsent(alex);
+    clock.set(afterConsent);
 
     await add(sam, "Alex's birthday surprise", true);
 
@@ -147,25 +175,25 @@ describe("Topics", () => {
     expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
   });
 
-  it("keeps a Private Topic revealed once its Meeting is over, and the next one hidden", async () => {
-    const { meetings, meetingsRepository, clock, add, textsFor } = makeTestTopics();
+  it("keeps a Private Topic revealed once its Meeting is over and another starts, and a newer one hidden", async () => {
+    const { meetingsRepository, clock, add, textsFor, start, startWithConsent } = makeTestTopics();
     await add(sam, "Alex's birthday surprise", true);
-    const started = await meetings.startUnscheduledMeetingFor(sam);
-    if (!started.ok) throw new Error(started.error);
-    await meetingsRepository.markUploaded(alexAndSam.id, started.value.meeting.id, recordingVersion);
-    clock.set(afterTheStart);
+    const meetingId = await startWithConsent(sam);
+    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion);
+    clock.set(afterConsent);
 
     await add(sam, "Anniversary trip", true);
+    await start(alex);
 
     expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
     expect(await textsFor(sam)).toEqual(["Alex's birthday surprise", "Anniversary trip"]);
   });
 
-  it("lets the other Member edit and remove a Private Topic once a Meeting starts", async () => {
-    const { topics, meetings, add, textsFor } = makeTestTopics();
+  it("lets the other Member edit and remove a Private Topic once Consent is given", async () => {
+    const { topics, add, textsFor, startWithConsent } = makeTestTopics();
     const surprise = await add(sam, "Alex's birthday surprise", true);
     const worry = await add(sam, "Feeling stretched at work", true);
-    await meetings.startUnscheduledMeetingFor(alex);
+    await startWithConsent(alex);
 
     const edited = await topics.editTopicFor(alex, surprise.id, { text: "Party on Saturday" });
     const removed = await topics.removeTopicFor(alex, worry.id);
@@ -286,11 +314,11 @@ describe("Topics", () => {
       expect(section).toEqual([exported(weekend), exported(worry)]);
     });
 
-    it("leaves out the other Member's Private Topics even during a Meeting, since the file outlives it", async () => {
-      const { topics, meetings, add } = makeTestTopics();
+    it("leaves out the other Member's Private Topics even once Consent is given, since the file outlives it", async () => {
+      const { topics, add, startWithConsent } = makeTestTopics();
       const weekend = await add(alex, "Plan a weekend away");
       await add(sam, "Alex's birthday surprise", true);
-      await meetings.startUnscheduledMeetingFor(alex);
+      await startWithConsent(alex);
 
       const section = await topics.householdData.exportHouseholdData?.(alexAndSam, alex);
 

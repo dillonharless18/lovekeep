@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, claimedForProcessing, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
+import { afterProcessing, claimedForProcessing, hasConsent, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -25,6 +25,7 @@ export const makeFakeMeetingsRepository = () => {
   const repository: MeetingsRepository = {
     inProgressFor: async (householdId) => inProgressFor(householdId),
     latestFor: async (householdId) => allFor(householdId).at(-1),
+    latestConsentedFor: async (householdId) => allFor(householdId).findLast(hasConsent),
     add: async (meeting) => addAtomically(meeting),
     find: async (householdId, meetingId) => storedMeeting(householdId, meetingId),
     addConsent: async (householdId, meetingId, consent) => {

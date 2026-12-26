@@ -19,9 +19,9 @@ const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
 const later = new Date("2026-11-20T10:15:00.000Z");
 
-const alex: TopicViewer = { member: alexId, meetingStartedAt: undefined };
-const sam: TopicViewer = { member: samId, meetingStartedAt: undefined };
-const alexInMeeting: TopicViewer = { ...alex, meetingStartedAt: now };
+const alex: TopicViewer = { member: alexId, revealedUpTo: undefined };
+const sam: TopicViewer = { member: samId, revealedUpTo: undefined };
+const alexAfterConsent: TopicViewer = { ...alex, revealedUpTo: now };
 
 const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
 
@@ -62,17 +62,17 @@ describe("toTopicInbox", () => {
     ]);
   });
 
-  it("keeps hidden another Member's Private Topic added after the Meeting started", () => {
+  it("keeps hidden another Member's Private Topic added after Consent", () => {
     const addedDuring = topic(5, { text: "Next week's worry", author: samId, private: true, addedAt: later });
-    const addedAtTheStart = topic(6, { text: "Raised at the start", author: samId, private: true, addedAt: now });
+    const addedAtConsent = topic(6, { text: "Raised at Consent", author: samId, private: true, addedAt: now });
 
-    expect(textsOf(toTopicInbox([addedDuring, addedAtTheStart], alexInMeeting).topics)).toEqual([
-      "Raised at the start",
+    expect(textsOf(toTopicInbox([addedDuring, addedAtConsent], alexAfterConsent).topics)).toEqual([
+      "Raised at Consent",
     ]);
   });
 
-  it("shows every Member the other Members' Private Topics once a Meeting is in progress", () => {
-    expect(textsOf(toTopicInbox([weekendAway, samsSurprise, alexsWorry], alexInMeeting).topics)).toEqual([
+  it("shows every Member the other Members' Private Topics once Consent is given", () => {
+    expect(textsOf(toTopicInbox([weekendAway, samsSurprise, alexsWorry], alexAfterConsent).topics)).toEqual([
       "Plan a weekend away",
       "Alex's birthday surprise",
       "Feeling stretched at work",
@@ -232,16 +232,16 @@ describe("editTopic", () => {
   });
 });
 
-describe("editTopic during a Meeting", () => {
+describe("editTopic once Consent is given", () => {
   it("reaches another Member's Private Topic, but still lets only its author unmark it", () => {
-    expect(editTopic([samsSurprise], alexInMeeting, samsSurprise.id, { text: "Party on Saturday" })).toEqual({
+    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { text: "Party on Saturday" })).toEqual({
       ok: true,
       value: {
         topic: { ...samsSurprise, text: "Party on Saturday" },
         write: { id: samsSurprise.id, text: "Party on Saturday" },
       },
     });
-    expect(editTopic([samsSurprise], alexInMeeting, samsSurprise.id, { private: false })).toEqual({
+    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { private: false })).toEqual({
       ok: false,
       error: "not-topic-author",
     });
@@ -287,9 +287,9 @@ describe("removeTopic", () => {
   });
 });
 
-describe("removeTopic during a Meeting", () => {
+describe("removeTopic once Consent is given", () => {
   it("removes another Member's Private Topic", () => {
-    expect(removeTopic([samsSurprise], alexInMeeting, samsSurprise.id)).toEqual({
+    expect(removeTopic([samsSurprise], alexAfterConsent, samsSurprise.id)).toEqual({
       ok: true,
       value: samsSurprise.id,
     });
@@ -327,8 +327,8 @@ describe("reorderTopics", () => {
     ]);
   });
 
-  it("orders the other Members' Private Topics too once a Meeting is in progress", () => {
-    const reordered = reorderTopics(inbox, alexInMeeting, [
+  it("orders the other Members' Private Topics too once Consent is given", () => {
+    const reordered = reorderTopics(inbox, alexAfterConsent, [
       samsSurprise.id,
       alexsWorry.id,
       weekendAway.id,

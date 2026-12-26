@@ -130,13 +130,20 @@ const toHouseholdView = ({ id, language, timeZone, members }: HeldHousehold, vie
 
 const isMemberOf = (household: HeldHousehold, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
 
-const latestMeetingStart = ({ meetings }: HeldHousehold) => meetings.map(({ startedAt }) => startedAt).toSorted().at(-1);
+const latestConsentGivenAt = ({ meetings }: HeldHousehold) =>
+  meetings.flatMap(({ consent }) => consent?.givenAt ?? []).toSorted().at(-1);
 
-const topicIsVisible = (meetingStartedAt: string | undefined, you: MemberId) => (topic: HeldTopic) =>
-  !topic.private || topic.author === you || (meetingStartedAt !== undefined && topic.addedAt <= meetingStartedAt);
+const isRevealed = (topic: HeldTopic, revealedUpTo: string | undefined) =>
+  !topic.private || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+
+const topicIsVisible = (revealedUpTo: string | undefined, you: MemberId) => (topic: HeldTopic) =>
+  topic.author === you || isRevealed(topic, revealedUpTo);
 
 const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) =>
-  household.topics.filter(topicIsVisible(latestMeetingStart(household), you));
+  household.topics.filter(topicIsVisible(latestConsentGivenAt(household), you));
+
+const topicsRevealedToAll = (household: HeldHousehold) =>
+  household.topics.filter((topic) => isRevealed(topic, latestConsentGivenAt(household)));
 
 const toTopicView = ({ addedAt: _addedAt, ...topic }: HeldTopic): TopicView => topic;
 
@@ -814,7 +821,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok({
         meeting: agendaMeetingFor(household),
         sections: [
-          { kind: "new-topics", topics: topicsVisibleTo(found.value).map(toTopicView) },
+          { kind: "new-topics", topics: topicsRevealedToAll(household).map(toTopicView) },
           { kind: "important-dates", importantDates: upcomingImportantDates(household.importantDates, todayFor(household, now())) },
         ],
       });

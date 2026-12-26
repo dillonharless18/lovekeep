@@ -229,10 +229,12 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 
-  it("once confirmed, hides a Private Topic added after the Meeting started, but counts it towards a full inbox", async () => {
+  it("once confirmed, hides a Private Topic added after Consent, but counts it towards a full inbox", async () => {
     const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
     await api.confirmWaitingJoin(alex, waitingJoinId);
-    await api.startMeeting(alex);
+    const started = await api.startMeeting(alex);
+    if (!started.ok) throw new Error(started.error);
+    await api.recordConsent(alex, started.value.id);
     timePasses(1);
     for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) await api.addTopic(alex, { text: "A surprise", private: true });
 
@@ -282,7 +284,7 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.getMeeting(jordan, alexsMeeting)).toEqual(refused("meeting-not-found"));
   });
 
-  it("once confirmed, keeps a revealed Private Topic visible after its Meeting, and hides a newer one until the next", async () => {
+  it("once confirmed, keeps a revealed Private Topic visible after its Meeting and when another starts, and hides a newer one until the next Consent", async () => {
     const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
     await api.confirmWaitingJoin(alex, waitingJoinId);
     const addPrivately = async (text: string) => {
@@ -299,18 +301,31 @@ describe("a Household invite, as the API answers it", () => {
     };
     const surprise = await addPrivately("Sam's birthday surprise");
     const firstMeeting = await startMeeting();
+    const cabins = await addPrivately("Look at cabins");
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
+    timePasses(1);
+    await api.recordConsent(alex, firstMeeting);
+    timePasses(1);
     api.uploadMeeting("Alex", firstMeeting);
 
-    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [surprise] } });
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [surprise, cabins] } });
     expect(await api.listPastMeetings(sam)).toMatchObject({ ok: true, value: { meetings: [{ id: firstMeeting }] } });
 
     const edited = { ...surprise, text: "Sam's birthday trip" };
     await api.updateTopic(alex, surprise.id, { text: edited.text });
     const worry = await addPrivately("Feeling stretched at work");
-    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited] } });
+    expect(await api.listTopics(alex)).toEqual({ ok: true, value: { topics: [edited, cabins, worry] } });
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, cabins] } });
 
-    await startMeeting();
-    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, worry] } });
+    const secondMeeting = await startMeeting();
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, cabins] } });
+
+    for (const person of [alex, sam]) {
+      expect(await api.getAgenda(person)).toMatchObject({ ok: true, value: { sections: [{ topics: [edited, cabins] }, {}] } });
+    }
+
+    await api.recordConsent(sam, secondMeeting);
+    expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, cabins, worry] } });
   });
 
   it("can't be redeemed while Kin can't be reached", async () => {

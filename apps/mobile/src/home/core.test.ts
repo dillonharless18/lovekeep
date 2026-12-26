@@ -254,13 +254,15 @@ describe("nextMeetingCard", () => {
     expect(nextMeetingCard(agendaWith({ meeting: unscheduled }), household, mondayMorning).topicCounts).toEqual([]);
   });
 
-  it("leaves private Topics out of the counts until the Meeting is under way", () => {
+  it("leaves private Topics out of the counts until Consent is given", () => {
     const topics = [topic(1, alex.id, true), topic(2, alex.id)];
     const before = agendaWith({ sections: [{ kind: "new-topics", topics }] });
-    const during = { ...before, meeting: underWay };
+    const started = { ...before, meeting: underWay };
+    const agreed = { ...before, meeting: { ...underWay, consented: true } };
 
     expect(nextMeetingCard(before, household, mondayMorning).topicCounts[0]?.count).toBe(1);
-    expect(nextMeetingCard(during, household, mondayMorning).topicCounts[0]?.count).toBe(2);
+    expect(nextMeetingCard(started, household, mondayMorning).topicCounts[0]?.count).toBe(1);
+    expect(nextMeetingCard(agreed, household, mondayMorning).topicCounts[0]?.count).toBe(2);
   });
 
   it.each([
