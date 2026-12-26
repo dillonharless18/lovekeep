@@ -232,7 +232,7 @@ describe("editTopic", () => {
   });
 });
 
-describe("editTopic during a Meeting", () => {
+describe("editTopic once Consent is given", () => {
   it("reaches another Member's Private Topic, but still lets only its author unmark it", () => {
     expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { text: "Party on Saturday" })).toEqual({
       ok: true,
@@ -287,7 +287,7 @@ describe("removeTopic", () => {
   });
 });
 
-describe("removeTopic during a Meeting", () => {
+describe("removeTopic once Consent is given", () => {
   it("removes another Member's Private Topic", () => {
     expect(removeTopic([samsSurprise], alexAfterConsent, samsSurprise.id)).toEqual({
       ok: true,
