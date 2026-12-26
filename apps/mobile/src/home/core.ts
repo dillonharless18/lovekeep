@@ -35,6 +35,8 @@ import { memberColourOf } from "../ui/core";
 
 export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
+export type EndMeetingError = MeetingErrors["end"] | RequestFailure;
+
 export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | { readonly kind: "unreachable" };
 
 export type MeetingStartShown =
@@ -135,6 +137,31 @@ export const afterMeetingStarted = (
       return { kind: "unreachable" };
     case "too-many-meetings-today":
       return { kind: "too-many-meetings-today" };
+    case "signed-out":
+    case "household-not-set-up":
+      return undefined;
+  }
+};
+
+export type EndMeetingProblem = "home.recordingUnderWay" | "common.unreachable";
+
+export type AfterEndAsked =
+  | { readonly kind: "over"; readonly meetingId: MeetingId }
+  | { readonly kind: "not-ended"; readonly problem: EndMeetingProblem };
+
+export const afterEndAsked = (
+  result: Result<MeetingView, EndMeetingError>,
+  meetingId: MeetingId,
+): AfterEndAsked | undefined => {
+  if (result.ok) return { kind: "over", meetingId };
+  switch (result.error) {
+    case "meeting-not-in-progress":
+    case "meeting-not-found":
+      return { kind: "over", meetingId };
+    case "recording-under-way":
+      return { kind: "not-ended", problem: "home.recordingUnderWay" };
+    case "unreachable":
+      return { kind: "not-ended", problem: "common.unreachable" };
     case "signed-out":
     case "household-not-set-up":
       return undefined;

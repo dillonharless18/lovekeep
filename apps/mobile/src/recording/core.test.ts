@@ -196,8 +196,9 @@ describe("recorderOpening", () => {
     expect(recorderOpening(ok(consented(sam)), alex)).toEqual({ kind: "needs-consent" });
   });
 
-  it("still offers recording on a Meeting that ended with Consent, whose late recording Kin takes", () => {
-    expect(recorderOpening(ok({ ...consented(alex), status: "ended" }), alex)).toEqual({ kind: "ready", recordingMember: "Alex" });
+  it("offers neither recording nor Consent on a Meeting that has ended", () => {
+    expect(recorderOpening(ok({ ...consented(alex), status: "ended" }), alex)).toEqual({ kind: "ended" });
+    expect(recorderOpening(ok({ ...uploaded, status: "ended" }), alex)).toEqual({ kind: "ended" });
   });
 
   it.each(["uploaded", "processing", "summarized", "failed"] as const)("says a Meeting %s is uploaded", (status) => {

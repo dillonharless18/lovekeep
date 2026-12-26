@@ -770,6 +770,12 @@ export const describeKinApi = (
         ).toEqual({ ok: false, error: "not-an-occurrence" });
       });
 
+      const startedMeeting = async (sessionToken: string) => {
+        const started = await subject.api.startMeeting(sessionToken);
+        if (!started.ok) throw new Error(started.error);
+        return started.value;
+      };
+
       it("starts a Meeting now without Consent, and joins it when asked again", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
@@ -784,13 +790,12 @@ export const describeKinApi = (
       it("records Consent on the Meeting, naming both Members, with you recording", async () => {
         const sessionToken = await signIn();
         const { alex, sam } = await setUpAlexAndSam(sessionToken);
-        const started = await subject.api.startMeeting(sessionToken);
-        if (!started.ok) throw new Error(started.error);
+        const started = await startedMeeting(sessionToken);
 
-        const recorded = await subject.api.recordConsent(sessionToken, started.value.id);
+        const recorded = await subject.api.recordConsent(sessionToken, started.id);
 
         expect(recorded.ok && recorded.value).toMatchObject({
-          id: started.value.id,
+          id: started.id,
           consent: {
             givenAt: expect.any(String),
             recordingMemberId: alex.id,
@@ -800,7 +805,7 @@ export const describeKinApi = (
             ],
           },
         });
-        expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual(recorded);
+        expect(await subject.api.recordConsent(sessionToken, started.id)).toEqual(recorded);
         expect(await subject.api.startMeeting(sessionToken)).toEqual(recorded);
       });
 
@@ -809,22 +814,20 @@ export const describeKinApi = (
         if (!uploadMeeting) return;
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
-        const started = await subject.api.startMeeting(sessionToken);
-        if (!started.ok) throw new Error(started.error);
+        const started = await startedMeeting(sessionToken);
 
-        await uploadMeeting(started.value.id);
+        await uploadMeeting(started.id);
 
-        expect(await subject.api.recordConsent(sessionToken, started.value.id)).toEqual({
+        expect(await subject.api.recordConsent(sessionToken, started.id)).toEqual({
           ok: false,
           error: "meeting-not-in-progress",
         });
       });
 
       const consentedMeeting = async (sessionToken: string) => {
-        const started = await subject.api.startMeeting(sessionToken);
-        if (!started.ok) throw new Error(started.error);
-        await subject.api.recordConsent(sessionToken, started.value.id);
-        return started.value;
+        const started = await startedMeeting(sessionToken);
+        await subject.api.recordConsent(sessionToken, started.id);
+        return started;
       };
 
       const slotFor = async (sessionToken: string, meetingId: MeetingId) => {
@@ -861,14 +864,13 @@ export const describeKinApi = (
       it("refuses an upload slot for a Meeting without Consent", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
-        const started = await subject.api.startMeeting(sessionToken);
-        if (!started.ok) throw new Error(started.error);
+        const started = await startedMeeting(sessionToken);
 
-        expect(await subject.api.requestUploadSlot(sessionToken, started.value.id)).toEqual({
+        expect(await subject.api.requestUploadSlot(sessionToken, started.id)).toEqual({
           ok: false,
           error: "consent-missing",
         });
-        expect(await subject.api.confirmUpload(sessionToken, started.value.id)).toEqual({
+        expect(await subject.api.confirmUpload(sessionToken, started.id)).toEqual({
           ok: false,
           error: "consent-missing",
         });
@@ -925,9 +927,7 @@ export const describeKinApi = (
         if (!timePasses) return;
         const alex = await signIn();
         await setUpAlexAndSam(alex);
-        const started = await api.startMeeting(alex);
-        if (!started.ok) throw new Error(started.error);
-        const { id } = started.value;
+        const { id } = await startedMeeting(alex);
         timePasses(THREE_HOURS_MS - 1);
         expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "in-progress" } });
         timePasses(1);
@@ -981,6 +981,59 @@ export const describeKinApi = (
         expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "ended" } });
         expect(await subject.uploadThrough(slot, someAudio)).toBe("stored");
         expect(await api.confirmUpload(alex, id)).toMatchObject({ value: { id, status: "uploaded" } });
+      });
+
+      it("ends a Meeting nobody recorded when asked, answers the same when asked again, and lets another start", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await startedMeeting(alex);
+
+        const ended = await api.endMeeting(alex, id);
+
+        expect(ended).toMatchObject({ value: { id, status: "ended" } });
+        expect(await api.endMeeting(alex, id)).toEqual(ended);
+        expect(await api.getMeeting(alex, id)).toEqual(ended);
+        expect(await api.getAgenda(alex)).toMatchObject({ value: { meeting: { kind: "unscheduled" } } });
+        expect((await startedMeeting(alex)).id).not.toBe(id);
+      });
+
+      it("won't end a Meeting while its upload slot is open, nor once it's uploaded", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const slot = await slotFor(alex, id);
+
+        expect(await api.endMeeting(alex, id)).toEqual({ ok: false, error: "recording-under-way" });
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "in-progress" } });
+        await subject.uploadThrough(slot, someAudio);
+        await api.confirmUpload(alex, id);
+        expect(await api.endMeeting(alex, id)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      });
+
+      it("ends a Meeting by hand once its upload slot has closed, and still takes its recording, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        await slotFor(alex, id);
+        timePasses(UPLOAD_SLOT_LIFETIME_MS);
+
+        expect(await api.endMeeting(alex, id)).toMatchObject({ value: { id, status: "ended" } });
+        await subject.uploadThrough(await slotFor(alex, id), someAudio);
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ value: { id, status: "uploaded" } });
+      });
+
+      it("can't end a Meeting that isn't stored, before setup, or signed out", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        expect(await api.endMeeting(alex, someMeetingId)).toEqual({ ok: false, error: "household-not-set-up" });
+        await setUpAlexAndSam(alex);
+
+        expect(await api.endMeeting(alex, someMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+        expect(await api.endMeeting("made-up", someMeetingId)).toEqual({ ok: false, error: "signed-out" });
       });
 
       it("keeps the Topics a Consent revealed on the Agenda after its Meeting ends, where time can pass", async () => {
@@ -1138,6 +1191,23 @@ export const describeKinApi = (
         await failProcessing(meeting.id, "audio-missing");
 
         expect(await subject.api.retryProcessing(sessionToken, meeting.id)).toEqual({ ok: false, error: "audio-gone" });
+      });
+
+      it("doesn't spend the free Meeting on a failed one, and won't retry that once another took it, where subscriptions can change", async () => {
+        const { api, failProcessing, setSubscribed } = subject;
+        if (!failProcessing || !setSubscribed) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        setSubscribed(false);
+        const failed = await failedMeeting(alex);
+        const free = await consentedMeeting(alex);
+        await subject.uploadThrough(await slotFor(alex, free.id), someAudio);
+
+        expect(await api.confirmUpload(alex, free.id)).toMatchObject({ value: { status: "uploaded" } });
+        expect(await api.retryProcessing(alex, failed.id)).toEqual({ ok: false, error: "no-entitlement" });
+        expect(await api.getMeeting(alex, failed.id)).toMatchObject({ value: { status: "failed" } });
+        setSubscribed(true);
+        expect(await api.retryProcessing(alex, failed.id)).toMatchObject({ value: { status: "uploaded" } });
       });
 
       it("can't retry a Meeting that hasn't failed", async () => {
@@ -1370,15 +1440,14 @@ export const describeKinApi = (
       it("says in the Agenda once Consent is recorded for the Meeting in progress", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
-        const started = await subject.api.startMeeting(sessionToken);
-        if (!started.ok) throw new Error(started.error);
-        await subject.api.recordConsent(sessionToken, started.value.id);
+        const started = await startedMeeting(sessionToken);
+        await subject.api.recordConsent(sessionToken, started.id);
 
         const agenda = await subject.api.getAgenda(sessionToken);
 
         expect(agenda.ok && agenda.value.meeting).toMatchObject({
           kind: "in-progress",
-          meetingId: started.value.id,
+          meetingId: started.id,
           consented: true,
         });
       });

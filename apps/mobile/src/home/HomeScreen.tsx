@@ -1,5 +1,5 @@
 import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
-import { router, useFocusEffect, type Href } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
@@ -31,6 +31,7 @@ import {
   type MeetingStartShown,
   type NextMeetingCard,
 } from "./core";
+import { EndMeeting, type EndingAMeeting } from "./EndMeeting";
 import { LastMeeting } from "./LastMeeting";
 import { OpenActionItems } from "./OpenActionItems";
 import { useHomeSections } from "./useHomeSections";
@@ -69,9 +70,10 @@ const NextStep = (props: {
   readonly action: LeadingAction;
   readonly starting: boolean;
   readonly onStart: () => void;
+  readonly ending: EndingAMeeting;
 }) => {
   const { t } = useTranslation();
-  const { action, ...start } = props;
+  const { action, ending, ...start } = props;
   switch (action.kind) {
     case "pick-when-to-meet":
       return (
@@ -90,6 +92,7 @@ const NextStep = (props: {
         <>
           <Notice message={t("home.consentNeeded")} />
           <Button label={t("home.giveConsent")} onPress={() => open(consentFor(action.meetingId))} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} {...ending} />
         </>
       );
     case "record":
@@ -97,6 +100,7 @@ const NextStep = (props: {
         <>
           <Notice message={t("home.meetingStarted")} />
           <Button label={t("home.record")} onPress={() => open(recorderFor(action.meetingId))} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} {...ending} />
         </>
       );
   }
@@ -146,15 +150,12 @@ export const HomeScreen = () => {
   const scroll = useRef<ScrollViewInstance>(null);
   const topicInboxAt = useRef(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!followedMeetingId) return;
-      call((api, token) => api.getMeeting(token, followedMeetingId)).then((loaded) => {
-        const shown = afterMeetingLoaded(loaded);
-        if (shown) setStart(shown);
-      });
-    }, [call, followedMeetingId]),
-  );
+  const loadFollowedMeeting = useCallback(async () => {
+    if (!followedMeetingId) return;
+    const shown = afterMeetingLoaded(await call((api, token) => api.getMeeting(token, followedMeetingId)));
+    if (shown) setStart(shown);
+  }, [call, followedMeetingId]);
+  useRefreshOnReturn(loadFollowedMeeting, "loads");
 
   const startMeeting = async () => {
     setStarting(true);
@@ -166,6 +167,12 @@ export const HomeScreen = () => {
     } finally {
       setStarting(false);
     }
+  };
+
+  const meetingIsOver = (meetingId: MeetingId) => {
+    setStart({ kind: "over", meetingId });
+    loadAgenda();
+    reload();
   };
 
   const reloadHome = () => {
@@ -190,7 +197,13 @@ export const HomeScreen = () => {
       {inviteCard === "someone-waiting" && <SomeoneWaitingCard />}
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
-        <NextStep key={action.kind} action={action} starting={starting} onStart={startMeeting} />
+        <NextStep
+          key={action.kind}
+          action={action}
+          starting={starting}
+          onStart={startMeeting}
+          ending={{ partnerName: partner.name, onOver: meetingIsOver }}
+        />
       </Card>
       <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic"} />
       {inviteCard === "offer" && <PartnerInviteCard />}

@@ -122,6 +122,7 @@ const callsThatReadA404 = [
   ["startMeeting", (api: KinApi) => api.startMeeting("any")],
   ["recordConsent", (api: KinApi) => api.recordConsent("any", someMeetingId)],
   ["getMeeting", (api: KinApi) => api.getMeeting("any", someMeetingId)],
+  ["endMeeting", (api: KinApi) => api.endMeeting("any", someMeetingId)],
   ["requestUploadSlot", (api: KinApi) => api.requestUploadSlot("any", someMeetingId)],
   ["confirmUpload", (api: KinApi) => api.confirmUpload("any", someMeetingId)],
   ["getAgenda", (api: KinApi) => api.getAgenda("any")],
@@ -293,6 +294,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.listTopics("any")).toEqual({ ok: false, error });
     expect(await api.getAgenda("any")).toEqual({ ok: false, error });
     expect(await api.getMeeting("any", someMeetingId)).toEqual({ ok: false, error });
+    expect(await api.endMeeting("any", someMeetingId)).toEqual({ ok: false, error });
     expect(await api.listPastMeetings("any")).toEqual({ ok: false, error });
     expect(await api.getSummary("any", someMeetingId)).toEqual({ ok: false, error });
     expect(await api.listActionItems("any")).toEqual({ ok: false, error });

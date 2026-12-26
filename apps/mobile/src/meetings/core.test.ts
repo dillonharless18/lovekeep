@@ -262,7 +262,7 @@ describe("retryOutcome", () => {
     expect(retryOutcome({ ok: true, value: { ...meeting, status: "in-progress" } })).toEqual({ kind: "reload" });
   });
 
-  it("says Kin needs a subscription, keeping Try again for once there is one", () => {
+  it("says Kin has already used the free Meeting, keeping Try again for once you subscribe", () => {
     expect(retryOutcome({ ok: false, error: "no-entitlement" })).toEqual({
       kind: "refused",
       key: "meetings.retryRefusals.no-entitlement",

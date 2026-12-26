@@ -60,7 +60,7 @@ import type {
   WithdrawWaitingJoinError,
 } from "../household-invites/core";
 import type { ConfirmUploadError, GetMeetingError, RequestUploadSlotError } from "../recording/core";
-import type { StartMeetingError } from "../home/core";
+import type { EndMeetingError, StartMeetingError } from "../home/core";
 import type { ListPastMeetingsError, MeetingReadError, RetryProcessingError } from "../meetings/core";
 import type {
   AddImportantDateError,
@@ -184,6 +184,10 @@ export type KinApi = {
     sessionToken: string,
     meetingId: MeetingId,
   ) => Promise<Result<MeetingView, GetMeetingError>>;
+  readonly endMeeting: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<MeetingView, EndMeetingError>>;
   readonly requestUploadSlot: (
     sessionToken: string,
     meetingId: MeetingId,

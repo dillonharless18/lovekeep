@@ -757,6 +757,20 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return meeting ? ok(meeting) : err("meeting-not-found");
     },
 
+    endMeeting: async (sessionToken, meetingId) => {
+      const found = householdOf("endMeeting", sessionToken);
+      if (!found.ok) return found;
+      const { household } = found.value;
+      const meeting = meetingOf(household, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      if (meeting.status === "ended") return ok(meeting);
+      if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
+      if (uploadSlotIsOpen(meeting)) return err("recording-under-way");
+      const ended: MeetingView = { ...meeting, status: "ended" };
+      replaceMeeting(household, ended);
+      return ok(ended);
+    },
+
     listPastMeetings: async (sessionToken, before) => {
       const found = householdOf("listPastMeetings", sessionToken);
       if (!found.ok) return found;

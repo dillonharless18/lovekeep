@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -34,6 +35,7 @@ import {
   afterStartOnceLeft,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
+  loadsAgainOnReturn,
   stageAfterOpeningLoaded,
   recordedMsAt,
   afterCaptureChecked,
@@ -41,6 +43,7 @@ import {
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
+  stageAfterReturn,
   stageAfterRecorderStarted,
   stageAfterSafeAnswer,
   stageAfterStopFailed,
@@ -272,6 +275,8 @@ const OpenedView = ({
           <Button label={t("common.retry")} onPress={onRetry} />
         </>
       );
+    case "ended":
+      return <Text>{t("consent.meetingNotInProgress")}</Text>;
     case "uploaded":
       return <Text>{t("record.uploaded")}</Text>;
     case "upload-under-way":
@@ -502,9 +507,9 @@ export const RecordScreen = () => {
     return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
   }, [call, meeting, you]);
 
-  const show = useCallback((opening: RecorderOpening | undefined) => {
+  const show = useCallback((opening: RecorderOpening | undefined, stageAfter = stageAfterOpeningLoaded) => {
     if (opening?.kind === "ready") setRecordingMember(opening.recordingMember);
-    if (opening) setStage((current) => stageAfterOpeningLoaded(current, opening));
+    if (opening) setStage((current) => stageAfter(current, opening));
   }, []);
 
   useEffect(() => {
@@ -518,6 +523,12 @@ export const RecordScreen = () => {
       gone = true;
     };
   }, [fetchOpening, show]);
+
+  const openAgainOnReturn = useCallback(async () => {
+    await uploadUnderWay.ended();
+    if (!left.current && loadsAgainOnReturn(stageNow.current)) show(await fetchOpening(), stageAfterReturn);
+  }, [fetchOpening, show]);
+  useRefreshOnReturn(openAgainOnReturn, "already-loaded");
 
   const open = async () => show(await fetchOpening());
 

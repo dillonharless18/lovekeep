@@ -72,12 +72,18 @@ export const householdThatCanGo = ({ api }: Couple) => {
   };
 };
 
-export const alexsPhone = async (couple: Couple, overrides: FakeDepsOverrides = {}) => {
+const phoneOnHome = async (couple: Couple, sessionToken: string, welcome: string, overrides: FakeDepsOverrides) => {
   const appForeground = makeFakeAppForeground();
-  await renderAppWith(couple.phoneOf(couple.alex, { appForeground, ...overrides }));
-  await screen.findByText("Welcome, Alex & Sam");
+  await renderAppWith(couple.phoneOf(sessionToken, { appForeground, ...overrides }));
+  await screen.findByText(welcome);
   return {
     backToKin: () => act(async () => appForeground.returnToKin()),
     listensForReturns: appForeground.isListenedTo,
   };
 };
+
+export const alexsPhone = (couple: Couple, overrides: FakeDepsOverrides = {}) =>
+  phoneOnHome(couple, couple.alex, "Welcome, Alex & Sam", overrides);
+
+export const samsPhone = (couple: Couple, overrides: FakeDepsOverrides = {}) =>
+  phoneOnHome(couple, couple.sam, "Welcome, Sam & Alex", overrides);

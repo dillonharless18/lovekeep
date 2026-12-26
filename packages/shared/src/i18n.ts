@@ -152,6 +152,13 @@ export const translations = {
       consentNeeded: "Your meeting has started. Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       record: "Record the meeting",
+      endMeeting: "End this meeting",
+      endMeetingQuestion:
+        "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
+      endMeetingConfirm: "End it",
+      keepMeeting: "Keep it going",
+      recordingUnderWay:
+        "A recording of this meeting may be under way, so it can't be ended yet. Wait a while, then try again.",
       allActionItems: "See the whole list",
       fromLastMeeting: "From your last meeting",
       readSummary: "Read the summary",
@@ -187,7 +194,7 @@ export const translations = {
         "too-many-attempts": "Kin tried several times and couldn't finish this one. This doesn't count against your next meeting.",
       } satisfies Record<ProcessingFailureReason, string>,
       retryRefusals: {
-        "no-entitlement": "Kin needs a subscription to try this meeting again. Your first meeting was free.",
+        "no-entitlement": "Kin has already used your free meeting. It can try this one again once you subscribe.",
         "too-many-attempts": "Kin has tried this one as many times as it can. This doesn't count against your next meeting.",
         "audio-gone": "The recording is no longer kept, so there's nothing to try again.",
       },
@@ -345,7 +352,7 @@ export const translations = {
       consentNeeded: "Kin records only once you've both agreed.",
       giveConsent: "Agree to recording",
       tooManyMeetingsToday: "Kin takes up to {{max}} meetings a day. Try again tomorrow.",
-      noEntitlement: "Kin needs a subscription to take new meetings. Your first meeting was free.",
+      noEntitlement: "Kin has already used your free meeting. It can take this one once you subscribe.",
       microphoneDenied: "Kin can't use the microphone. Allow it in Settings › Kin, then try again.",
       cantRecord: "This phone couldn't record. Please try again.",
       retryUpload: "Try the upload again",
