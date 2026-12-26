@@ -8,7 +8,7 @@ jest.mock("expo-sharing", () => jest.requireActual("./in-memory-expo-modules").s
 
 const { standIn } = jest.requireActual<typeof InMemoryExpoModules>("./in-memory-expo-modules");
 
-const file = { name: "kin-export-2026-11-01.json", contents: '{ "exportedAt": "…" }\n' };
+const file = { name: "lovekeep-export-2026-11-01.json", contents: '{ "exportedAt": "…" }\n' };
 const stillWanted = () => true;
 
 beforeEach(() => {
@@ -17,8 +17,8 @@ beforeEach(() => {
 
 describe("expoExportSharer", () => {
   it("clears export copies an earlier share left in the cache, and nothing else", async () => {
-    standIn.putInCache("kin-export-2026-10-30.json", "{}");
-    standIn.putInCache("kin-export-2026-10-31.json", "{}");
+    standIn.putInCache("lovekeep-export-2026-10-30.json", "{}");
+    standIn.putInCache("lovekeep-export-2026-10-31.json", "{}");
     standIn.putInCache("avatar.png", "…");
 
     await expoExportSharer.clearLeftovers();
@@ -27,7 +27,7 @@ describe("expoExportSharer", () => {
   });
 
   it("hands the file to the share sheet, then keeps no copy, old or new", async () => {
-    standIn.putInCache("kin-export-2026-10-30.json", "{}");
+    standIn.putInCache("lovekeep-export-2026-10-30.json", "{}");
 
     expect(await expoExportSharer.share(file, stillWanted)).toEqual({ ok: true, value: undefined });
 

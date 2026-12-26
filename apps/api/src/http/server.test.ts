@@ -2069,7 +2069,7 @@ const startedMeeting = async (server: TestServer, headers: { readonly authorizat
 describe("the phone a request comes from", () => {
   it("holds the Meeting it started: the same Member's other phone is told so, and its slot, confirm and discard are refused", async () => {
     const { server, headers } = await alexAndSamSignedIn();
-    const from = (phoneId: string) => ({ ...headers, "kin-phone-id": phoneId });
+    const from = (phoneId: string) => ({ ...headers, "lovekeep-phone-id": phoneId });
     const { id } = await startedMeeting(server, from(phone));
     await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: from(phone) });
 
@@ -2091,7 +2091,7 @@ describe("the phone a request comes from", () => {
   it("is refused with 400 when its id isn't one the app makes", async () => {
     const { server, headers } = await alexAndSamSignedIn();
 
-    const response = await server.inject({ method: "POST", url: "/meetings", headers: { ...headers, "kin-phone-id": "Alex's phone" } });
+    const response = await server.inject({ method: "POST", url: "/meetings", headers: { ...headers, "lovekeep-phone-id": "Alex's phone" } });
 
     expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
   });

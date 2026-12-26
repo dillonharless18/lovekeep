@@ -35,7 +35,7 @@ export const keepsAudioAfter = (reason: ProcessingFailureReason) => !AUDIO_UNFIT
 
 export const MAX_PROCESSING_ATTEMPTS = 4;
 
-export const DEV_UNTRANSCRIBABLE_AUDIO = Uint8Array.from("kin-dev-untranscribable-audio", (character) => character.charCodeAt(0));
+export const DEV_UNTRANSCRIBABLE_AUDIO = Uint8Array.from("lovekeep-dev-untranscribable-audio", (character) => character.charCodeAt(0));
 
 export const MeetingHeldOn = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("this-phone") }),

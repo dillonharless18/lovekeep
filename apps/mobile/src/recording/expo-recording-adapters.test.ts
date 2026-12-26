@@ -143,13 +143,13 @@ describe("useExpoAudioRecorder", () => {
   });
 
   it("clears only the recordings directories", async () => {
-    standIn.putFile("file:///cache/kin-export-2026-11-01.json", 10);
+    standIn.putFile("file:///cache/lovekeep-export-2026-11-01.json", 10);
     standIn.putFile("file:///cache/Audio/recording-on-android.m4a", 10);
     standIn.putFile("file:///cache/ExpoAudio/recording-on-ios.m4a", 10);
 
     await (await recorder()).clearLeftovers();
 
-    expect(standIn.filesOnDevice()).toEqual(["file:///cache/kin-export-2026-11-01.json"]);
+    expect(standIn.filesOnDevice()).toEqual(["file:///cache/lovekeep-export-2026-11-01.json"]);
   });
 });
 

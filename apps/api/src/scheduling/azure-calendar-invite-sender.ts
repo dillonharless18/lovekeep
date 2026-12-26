@@ -26,7 +26,7 @@ const toMessage = (invite: CalendarInvite, recipient: InviteRecipient, senderAdd
     content: { subject, plainText },
     recipients: { to: [{ address: recipient.address }] },
     attachments: [
-      { name: "kin-meetings.ics", contentType: "text/calendar", contentInBase64: Buffer.from(ics).toString("base64") },
+      { name: "lovekeep-meetings.ics", contentType: "text/calendar", contentInBase64: Buffer.from(ics).toString("base64") },
     ],
     disableUserEngagementTracking: true,
   };

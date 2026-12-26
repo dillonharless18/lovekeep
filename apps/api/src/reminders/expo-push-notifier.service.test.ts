@@ -7,7 +7,7 @@ import { tokensOf } from "../testing/device-tokens";
 import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
-const registeredDevice = process.env.KIN_EXPO_TEST_DEVICE_TOKEN;
+const registeredDevice = process.env.LOVEKEEP_EXPO_TEST_DEVICE_TOKEN;
 const accessToken = process.env.EXPO_ACCESS_TOKEN;
 
 const fromKinsTests = { title: "Lovekeep", body: "A test notification from Lovekeep's push notifier tests." };

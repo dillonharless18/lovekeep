@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Lovekeep",
-    "slug": "kin",
+    "slug": "lovekeep",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -30,6 +30,6 @@
       "expo-secure-store",
       "expo-sharing"
     ],
-    "scheme": "kin"
+    "scheme": "lovekeep"
   }
 }

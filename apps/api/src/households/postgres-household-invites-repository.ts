@@ -20,7 +20,7 @@ const HASH_BYTES = 32;
 
 // A join code has 50 random bits, few enough to find from a leaked fast hash, so it
 // takes scrypt. The salt is the same for every code because redeeming looks a code up by its hash.
-const SALT = "kin-household-invite-join-code";
+const SALT = "lovekeep-household-invite-join-code";
 const deriveKey = promisify<string, string, number, Buffer>(scrypt);
 const hashJoinCode = async (joinCode: JoinCode) =>
   (await deriveKey(joinCode, SALT, HASH_BYTES)).toString("base64url");

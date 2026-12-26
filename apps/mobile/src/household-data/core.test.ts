@@ -17,7 +17,7 @@ const exported: HouseholdExport = {
 
 describe("exportFileFor", () => {
   it("names the file after the day it was exported", () => {
-    expect(exportFileFor(exported).name).toBe("kin-export-2026-11-01.json");
+    expect(exportFileFor(exported).name).toBe("lovekeep-export-2026-11-01.json");
   });
 
   it("holds the whole export, readable as the same document", () => {
@@ -50,7 +50,7 @@ describe("isExportFileName", () => {
     expect(isExportFileName(exportFileFor(exported).name)).toBe(true);
   });
 
-  it.each(["kin-export-2026-11-01.json.tmp", "notes.json", "kin-export-latest.json", "x-kin-export-2026-11-01.json"])(
+  it.each(["lovekeep-export-2026-11-01.json.tmp", "notes.json", "lovekeep-export-latest.json", "x-lovekeep-export-2026-11-01.json"])(
     "leaves other files alone: %s",
     (name) => {
       expect(isExportFileName(name)).toBe(false);

@@ -6,7 +6,7 @@ export type ExportFile = {
   readonly contents: string;
 };
 
-const EXPORT_FILE_PREFIX = "kin-export-";
+const EXPORT_FILE_PREFIX = "lovekeep-export-";
 const EXPORT_FILE_EXTENSION = ".json";
 const EXPORT_DAY = /^\d{4}-\d{2}-\d{2}$/;
 

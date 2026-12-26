@@ -16,12 +16,12 @@ const storageConnectionString =
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
 const postgres = {
-  KIN_ADAPTERS: "postgres",
+  LOVEKEEP_ADAPTERS: "postgres",
   DATABASE_URL: "postgres://localhost/kin",
   APPLE_AUDIENCES: "app.kin",
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
-  KIN_INVITE_SENDER_ADDRESS: kinSender,
-  KIN_INVITE_LEDGER_KEY: ledgerKey,
+  LOVEKEEP_INVITE_SENDER_ADDRESS: kinSender,
+  LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
   AZURE_STORAGE_CONNECTION_STRING: storageConnectionString,
 };
 
@@ -29,18 +29,18 @@ const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com"
 const SECOND_GOOGLE_IOS_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
 
 const fakesConfig = (env: Readonly<Record<string, string>>) => {
-  const config = readConfig({ KIN_ADAPTERS: "fakes", ...env });
+  const config = readConfig({ LOVEKEEP_ADAPTERS: "fakes", ...env });
   if (config.adapters !== "fakes") throw new Error("the fakes weren't chosen");
   return config;
 };
 
 describe("readConfig", () => {
   it("requires the adapters to be chosen explicitly", () => {
-    expect(() => readConfig({})).toThrow(/KIN_ADAPTERS/);
+    expect(() => readConfig({})).toThrow(/LOVEKEEP_ADAPTERS/);
   });
 
   it("keeps the all-fakes API on this computer by default, taking audio uploads there too", () => {
-    expect(readConfig({ KIN_ADAPTERS: "fakes" })).toEqual({
+    expect(readConfig({ LOVEKEEP_ADAPTERS: "fakes" })).toEqual({
       adapters: "fakes",
       host: "127.0.0.1",
       port: 3000,
@@ -50,37 +50,37 @@ describe("readConfig", () => {
 
   it("opens the all-fakes API to the local network only when asked, for a phone, taking uploads at this computer's address", () => {
     expect(
-      readConfig({ KIN_ADAPTERS: "fakes", KIN_LISTEN_ON_NETWORK: "1", PORT: "3001" }, { networkAddress: () => "192.168.1.20" }),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1", PORT: "3001" }, { networkAddress: () => "192.168.1.20" }),
     ).toMatchObject({ host: "0.0.0.0", audioUploadOrigin: "http://192.168.1.20:3001" });
   });
 
   it("takes the all-fakes API's audio uploads at the origin it's told", () => {
     expect(
-      readConfig({ KIN_ADAPTERS: "fakes", KIN_FAKE_AUDIO_UPLOAD_ORIGIN: "http://kin-dev.local:3000" }),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN: "http://kin-dev.local:3000" }),
     ).toMatchObject({ audioUploadOrigin: "http://kin-dev.local:3000" });
   });
 
   it.each(["kin-dev.local", "ftp://kin-dev.local", "http://kin-dev.local:3000/uploads"])(
     "refuses an audio upload origin of %s",
     (origin) => {
-      expect(() => readConfig({ KIN_ADAPTERS: "fakes", KIN_FAKE_AUDIO_UPLOAD_ORIGIN: origin })).toThrow(
-        /KIN_FAKE_AUDIO_UPLOAD_ORIGIN/,
+      expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN: origin })).toThrow(
+        /LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN/,
       );
     },
   );
 
   it("asks for the audio upload origin when this computer has no network address to offer a phone", () => {
     expect(() =>
-      readConfig({ KIN_ADAPTERS: "fakes", KIN_LISTEN_ON_NETWORK: "1" }, { networkAddress: () => undefined }),
-    ).toThrow(/KIN_FAKE_AUDIO_UPLOAD_ORIGIN/);
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1" }, { networkAddress: () => undefined }),
+    ).toThrow(/LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN/);
   });
 
   it.each(["abc", "", "00", "70000", "8080.5"])("refuses a PORT of '%s'", (port) => {
-    expect(() => readConfig({ KIN_ADAPTERS: "fakes", PORT: port })).toThrow(/PORT/);
+    expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", PORT: port })).toThrow(/PORT/);
   });
 
   it("lets the all-fakes API listen on whichever port is free, and nothing else", () => {
-    expect(readConfig({ KIN_ADAPTERS: "fakes", PORT: "0" })).toMatchObject({ port: 0 });
+    expect(readConfig({ LOVEKEEP_ADAPTERS: "fakes", PORT: "0" })).toMatchObject({ port: 0 });
     expect(() => readConfig({ ...postgres, PORT: "0" })).toThrow(/PORT/);
   });
 
@@ -93,7 +93,7 @@ describe("readConfig", () => {
 
   it("trusts the proxies it's given by address", () => {
     expect(
-      readConfig({ ...postgres, KIN_TRUSTED_PROXIES: "10.0.0.0/8, 192.168.1.5" }),
+      readConfig({ ...postgres, LOVEKEEP_TRUSTED_PROXIES: "10.0.0.0/8, 192.168.1.5" }),
     ).toMatchObject({ trustedProxies: ["10.0.0.0/8", "192.168.1.5"] });
   });
 
@@ -104,14 +104,14 @@ describe("readConfig", () => {
   it.each(["true", "1", "everything", "10.0.0.0/99"])(
     "refuses a trusted proxy of %s, which isn't an address or range",
     (value) => {
-      expect(() => readConfig({ ...postgres, KIN_TRUSTED_PROXIES: value })).toThrow(
-        /KIN_TRUSTED_PROXIES/,
+      expect(() => readConfig({ ...postgres, LOVEKEEP_TRUSTED_PROXIES: value })).toThrow(
+        /LOVEKEEP_TRUSTED_PROXIES/,
       );
     },
   );
 
   it("refuses the all-fakes API in production", () => {
-    expect(() => readConfig({ KIN_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
+    expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
       /production/,
     );
   });
@@ -168,7 +168,7 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "KIN_INVITE_SENDER_ADDRESS", "KIN_INVITE_LEDGER_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
+  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "LOVEKEEP_INVITE_SENDER_ADDRESS", "LOVEKEEP_INVITE_LEDGER_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
     "requires %s for Postgres",
     (name) => {
       expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
@@ -212,7 +212,7 @@ describe("readConfig", () => {
 
     it("accepts Azurite's http endpoint only when told it's the emulator", () => {
       expect(
-        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, KIN_STORAGE_EMULATOR: "1" }),
+        readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: azurite, LOVEKEEP_STORAGE_EMULATOR: "1" }),
       ).toMatchObject({
         audioStorage: { connectionString: azurite, emulator: true },
         workQueue: { connectionString: azurite, emulator: true },
@@ -235,9 +235,9 @@ describe("readConfig", () => {
           NODE_ENV: "production",
           EXPO_ACCESS_TOKEN: "expo",
           AZURE_STORAGE_CONNECTION_STRING: azurite,
-          KIN_STORAGE_EMULATOR: "1",
+          LOVEKEEP_STORAGE_EMULATOR: "1",
         }),
-      ).toThrow("KIN_STORAGE_EMULATOR");
+      ).toThrow("LOVEKEEP_STORAGE_EMULATOR");
     });
   });
 
@@ -263,30 +263,30 @@ describe("readConfig", () => {
     });
 
     it("refuses an invite ledger key shorter than 32 bytes, without repeating it", () => {
-      const read = () => readConfig({ ...postgres, KIN_INVITE_LEDGER_KEY: "0123456789abcdef0123456789abcde" });
+      const read = () => readConfig({ ...postgres, LOVEKEEP_INVITE_LEDGER_KEY: "0123456789abcdef0123456789abcde" });
 
-      expect(read).toThrow(/KIN_INVITE_LEDGER_KEY/);
+      expect(read).toThrow(/LOVEKEEP_INVITE_LEDGER_KEY/);
       expect(read).not.toThrow(/0123456789abcdef/);
     });
 
     it("refuses a sender that isn't an email address", () => {
-      expect(() => readConfig({ ...postgres, KIN_INVITE_SENDER_ADDRESS: "DoNotReply" })).toThrow(
-        /KIN_INVITE_SENDER_ADDRESS/,
+      expect(() => readConfig({ ...postgres, LOVEKEEP_INVITE_SENDER_ADDRESS: "DoNotReply" })).toThrow(
+        /LOVEKEEP_INVITE_SENDER_ADDRESS/,
       );
     });
 
     it("refuses Azure's managed test domain in production", () => {
       expect(() =>
-        readConfig({ ...postgres, NODE_ENV: "production", KIN_INVITE_SENDER_ADDRESS: azureTestSender }),
+        readConfig({ ...postgres, NODE_ENV: "production", LOVEKEEP_INVITE_SENDER_ADDRESS: azureTestSender }),
       ).toThrow(/azurecomm\.net/);
-      expect(readConfig({ ...postgres, KIN_INVITE_SENDER_ADDRESS: azureTestSender })).toMatchObject({
+      expect(readConfig({ ...postgres, LOVEKEEP_INVITE_SENDER_ADDRESS: azureTestSender })).toMatchObject({
         calendarInvites: { senderAddress: azureTestSender },
       });
       expect(
         readConfig({
           ...postgres,
           NODE_ENV: "production",
-          KIN_INVITE_SENDER_ADDRESS: "meetings@kin.app",
+          LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@kin.app",
           EXPO_ACCESS_TOKEN: "expo-access-token",
         }),
       ).toMatchObject({ calendarInvites: { senderAddress: "meetings@kin.app" } });
@@ -297,7 +297,7 @@ describe("readConfig", () => {
     const withExpoGo = { ...postgres, APPLE_AUDIENCES: "app.kin,host.exp.Exponent" };
 
     expect(() => readConfig(withExpoGo)).toThrow(/host\.exp\.Exponent/);
-    expect(readConfig({ ...withExpoGo, KIN_ALLOW_EXPO_GO: "1" })).toMatchObject({
+    expect(readConfig({ ...withExpoGo, LOVEKEEP_ALLOW_EXPO_GO: "1" })).toMatchObject({
       appleAudiences: ["app.kin", "host.exp.Exponent"],
     });
   });
@@ -307,7 +307,7 @@ describe("readConfig", () => {
       readConfig({
         ...postgres,
         APPLE_AUDIENCES: "host.exp.Exponent",
-        KIN_ALLOW_EXPO_GO: "1",
+        LOVEKEEP_ALLOW_EXPO_GO: "1",
         NODE_ENV: "production",
       }),
     ).toThrow(/host\.exp\.Exponent/);
@@ -318,8 +318,8 @@ describe("the Functions' configuration", () => {
   const reminders = {
     DATABASE_URL: "postgres://localhost/kin",
     AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
-    KIN_INVITE_SENDER_ADDRESS: kinSender,
-    KIN_INVITE_LEDGER_KEY: ledgerKey,
+    LOVEKEEP_INVITE_SENDER_ADDRESS: kinSender,
+    LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
   };
 
   it("refuses to start in Azure unless NODE_ENV says production", () => {
@@ -364,7 +364,7 @@ describe("the audio-sweep and work Functions' configuration", () => {
       databaseUrl: "postgres://localhost/kin",
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
     });
-    expect(() => readStoredAudioFunctionConfig({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
+    expect(() => readStoredAudioFunctionConfig({ ...env, NODE_ENV: "production", LOVEKEEP_STORAGE_EMULATOR: "1" })).toThrow("LOVEKEEP_STORAGE_EMULATOR");
   });
 });
 
@@ -376,6 +376,6 @@ describe("the processing-reclaim Function's configuration", () => {
       databaseUrl: "postgres://localhost/kin",
       workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
-    expect(() => readProcessingReclaimFunctionConfig({ ...env, NODE_ENV: "production", KIN_STORAGE_EMULATOR: "1" })).toThrow("KIN_STORAGE_EMULATOR");
+    expect(() => readProcessingReclaimFunctionConfig({ ...env, NODE_ENV: "production", LOVEKEEP_STORAGE_EMULATOR: "1" })).toThrow("LOVEKEEP_STORAGE_EMULATOR");
   });
 });

@@ -71,7 +71,7 @@ export type InviteOutcome =
       readonly cancel?: Result<void, "not-sent">;
     };
 
-export const inviteUidFor = (householdId: HouseholdId) => `meeting-schedule-${householdId}@kin`;
+export const inviteUidFor = (householdId: HouseholdId) => `meeting-schedule-${householdId}@lovekeep`;
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
