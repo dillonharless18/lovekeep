@@ -77,7 +77,7 @@ describe("toICalendar", () => {
       "DURATION:PT60M",
       "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU",
       "SUMMARY:Lovekeep meeting",
-      "DESCRIPTION:Your Lovekeep meeting. Open Lovekeep to see what's on the agenda.",
+      "DESCRIPTION:Your Lovekeep meeting. Open the app to see what's on the agenda.",
       "STATUS:CONFIRMED",
       "TRANSP:OPAQUE",
       `ORGANIZER;CN=Lovekeep:mailto:${organizer}`,
