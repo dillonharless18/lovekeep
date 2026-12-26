@@ -5,9 +5,9 @@ import {
   MAX_AUDIO_BYTES,
   MAX_PROCESSING_ATTEMPTS,
   MeetingStatus,
+  OPEN_SLOT_ENDS_AFTER_MS,
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
-  UPLOADS_DELAY_THE_END_FOR_MS,
   MAX_MEETINGS_PER_DAY,
   type ConsentView,
   type HouseholdId,
@@ -60,7 +60,7 @@ export const awaitsRecording = (meeting: Meeting) =>
 
 const uploadSlotIsOpen = ({ uploadSlotUntil }: Meeting, now: Date) => uploadSlotUntil !== undefined && uploadSlotUntil > now;
 
-export const uploadsStopDelayingCutoff = (now: Date) => new Date(now.getTime() - UPLOADS_DELAY_THE_END_FOR_MS);
+export const uploadsStopDelayingCutoff = (now: Date) => new Date(now.getTime() - OPEN_SLOT_ENDS_AFTER_MS);
 
 const uploadDelaysTheEnd = (meeting: Meeting, now: Date) =>
   uploadSlotIsOpen(meeting, now) && meeting.startedAt > uploadsStopDelayingCutoff(now);

@@ -70,7 +70,7 @@ export const MAX_MEETINGS_PER_DAY = 5;
 
 export const LONGEST_MEETING_SECONDS = 3 * 60 * 60;
 
-export const UPLOADS_DELAY_THE_END_FOR_MS = 6 * 60 * 60_000;
+export const OPEN_SLOT_ENDS_AFTER_MS = 2 * LONGEST_MEETING_SECONDS * 1000;
 export const RECORDING_BITS_PER_SECOND = 128_000;
 const CONTAINER_HEADROOM = 1.25;
 export const MAX_AUDIO_BYTES = Math.ceil(
