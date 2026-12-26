@@ -94,8 +94,28 @@ const daysUntil = ({ startsAt, timeZone }: ScheduledMeeting, now: Date) =>
 
 const isDueTodayOrLastNight = (meeting: ScheduledMeeting, now: Date) => daysUntil(meeting, now) <= 0;
 
-export const agendaUntilMeetingIsOver = (agenda: AgendaView | undefined, now: Date): AgendaView | undefined =>
-  agenda?.meeting.kind === "scheduled" && !endsAfter(new Date(agenda.meeting.startsAt), now) ? undefined : agenda;
+const isOver = (meeting: AgendaMeeting, thrownAway: readonly MeetingId[], now: Date) => {
+  switch (meeting.kind) {
+    case "scheduled":
+      return !endsAfter(new Date(meeting.startsAt), now);
+    case "in-progress":
+      return thrownAway.includes(meeting.meetingId);
+    case "unscheduled":
+      return false;
+  }
+};
+
+export const agendaUntilMeetingIsOver = (
+  agenda: AgendaView | undefined,
+  thrownAway: readonly MeetingId[],
+  now: Date,
+): AgendaView | undefined => (agenda && isOver(agenda.meeting, thrownAway, now) ? undefined : agenda);
+
+export const startUntilThrownAway = (
+  start: MeetingStartShown | undefined,
+  thrownAway: readonly MeetingId[],
+): MeetingStartShown | undefined =>
+  isUnderWay(start) && thrownAway.includes(start.meetingId) ? { kind: "over", meetingId: start.meetingId } : start;
 
 type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic" | "not-known-yet";
 

@@ -4,7 +4,7 @@ import type { KinApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
-import { makeRecordingNotes } from "./recording-notes";
+import { makeRecordingNotes, type RecordingAttempt } from "./recording-notes";
 import { uploadRecording } from "./upload-recording";
 
 const identityToken = "alex-apple-token";
@@ -53,9 +53,9 @@ const setUp = async (
     request(kinApi, sessionToken);
   const notesStore = makeFakeRecordingNotesStore();
   const recordingNotes = makeRecordingNotes(notesStore);
-  const notes = { ...recordingNotes, thrownAway: (meetingId: MeetingId) => recordingNotes.thrownAway(call, meetingId) };
+  const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
   const upload = (meetingId: MeetingId = started.value.id) =>
-    uploadRecording({ call, uploader, recorder, notes }, meetingId, recording.value);
+    uploadRecording({ call, uploader, recorder, notes }, recordingNotes.attempt(meetingId), recording.value);
   const status = async (token = sessionToken) => {
     const meeting = await api.getMeeting(token, started.value.id);
     return meeting.ok && meeting.value.status;
@@ -71,6 +71,7 @@ const setUp = async (
     uploader,
     upload,
     status,
+    notesStored: notesStore.stored,
     statusAfterSigningInAgain,
     endSession: () => api.endSession(sessionToken),
     markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
@@ -80,13 +81,14 @@ const setUp = async (
 
 describe("uploadRecording", () => {
   it("puts the recording through a slot, confirms it, and removes it from the phone", async () => {
-    const { upload, status, recorder } = await setUp();
+    const { upload, status, recorder, notesStored } = await setUp();
 
     const end = await upload();
 
     expect(end).toEqual({ kind: "uploaded", meeting: expect.objectContaining({ status: "uploaded" }) });
     expect(await status()).toBe("uploaded");
     expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(notesStored()).toEqual([]);
   });
 
   it("asks for a fresh slot when the first one has expired by the time the audio arrives", async () => {

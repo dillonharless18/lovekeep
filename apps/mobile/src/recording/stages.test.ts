@@ -9,6 +9,7 @@ import {
   loadsAgainOnReturn,
   recordedMsAt,
   afterCaptureChecked,
+  afterStopFailed,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -19,7 +20,6 @@ import {
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
   stageAfterReturn,
-  stageAfterStopFailed,
   stageOnArrival,
   stageAfterUpload,
   swipeMayLeave,
@@ -503,10 +503,13 @@ describe("afterStartOnceLeft", () => {
   });
 });
 
-describe("stageAfterStopFailed", () => {
-  it("says a stop failed only while the screen is still there", () => {
-    expect(stageAfterStopFailed("unavailable", "on-screen")).toEqual({ kind: "ready", notice: "record.cantRecord" });
-    expect(stageAfterStopFailed("unavailable", "left")).toBeUndefined();
+describe("afterStopFailed", () => {
+  it("offers Start again while the screen is still there, and counts the recording as thrown away once it's gone", () => {
+    expect(afterStopFailed("unavailable", "on-screen")).toEqual({
+      fate: "nothing-recorded",
+      stage: { kind: "ready", notice: "record.cantRecord" },
+    });
+    expect(afterStopFailed("unavailable", "left")).toEqual({ fate: "thrown-away" });
   });
 });
 

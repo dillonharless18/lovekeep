@@ -29,6 +29,7 @@ import {
   leadingAction,
   meetingToFollow,
   nextMeetingCard,
+  startUntilThrownAway,
 } from "./core";
 
 const meeting: MeetingView = {
@@ -198,13 +199,28 @@ describe("agendaUntilMeetingIsOver", () => {
   it("is the Agenda until an hour after its scheduled Meeting was due, past midnight included, then none", () => {
     const agenda = agendaOf(dueLateOnSunday);
 
-    expect(agendaUntilMeetingIsOver(agenda, new Date("2026-11-30T05:29:59.000Z"))).toEqual(agenda);
-    expect(agendaUntilMeetingIsOver(agenda, new Date("2026-11-30T05:30:00.000Z"))).toBeUndefined();
-    expect(agendaUntilMeetingIsOver(agenda, daysLater)).toBeUndefined();
+    expect(agendaUntilMeetingIsOver(agenda, [], new Date("2026-11-30T05:29:59.000Z"))).toEqual(agenda);
+    expect(agendaUntilMeetingIsOver(agenda, [], new Date("2026-11-30T05:30:00.000Z"))).toBeUndefined();
+    expect(agendaUntilMeetingIsOver(agenda, [], daysLater)).toBeUndefined();
   });
 
   it.each([underWay, unscheduled])("stays the Agenda however old it is while its Meeting is $kind", (agendaMeeting) => {
-    expect(agendaUntilMeetingIsOver(agendaOf(agendaMeeting), daysLater)).toEqual(agendaOf(agendaMeeting));
+    expect(agendaUntilMeetingIsOver(agendaOf(agendaMeeting), [], daysLater)).toEqual(agendaOf(agendaMeeting));
+  });
+
+  it("is none once the recording of the Meeting under way was thrown away, and stays for another's", () => {
+    expect(agendaUntilMeetingIsOver(agendaOf(underWay), [meeting.id], daysLater)).toBeUndefined();
+    expect(agendaUntilMeetingIsOver(agendaOf(underWay), [anotherMeetingId], daysLater)).toEqual(agendaOf(underWay));
+  });
+});
+
+describe("startUntilThrownAway", () => {
+  it("counts the Meeting started here as over once its recording was thrown away, and leaves any other alone", () => {
+    const started = { kind: "started", meetingId: meeting.id } as const;
+
+    expect(startUntilThrownAway(started, [meeting.id])).toEqual({ kind: "over", meetingId: meeting.id });
+    expect(startUntilThrownAway(started, [anotherMeetingId])).toEqual(started);
+    expect(startUntilThrownAway({ kind: "unreachable" }, [meeting.id])).toEqual({ kind: "unreachable" });
   });
 });
 
