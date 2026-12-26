@@ -107,14 +107,11 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
   const meetingOf = (meetingId: MeetingId) => meetingsRepository.find(alexAndSam.id, meetingId);
   const summaryOf = (meetingId: MeetingId) => summariesRepository.find(alexAndSam.id, meetingId);
   const audioOf = (meetingId: MeetingId) => audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId });
-  const meetingKeeping = async (receive: (slot: UploadSlot) => void, confirmed: (keptVersion: string) => string) => {
-    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 0 };
+  const meetingKeeping = async (receive: (slot: UploadSlot) => void) => {
+    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 3 };
     receive(await audioStore.uploadSlotFor(audio, new Date(now.getTime() + 60_000)));
-    const upload = await audioStore.inspect(audio);
-    const kept = upload && (await audioStore.keep(audio, upload.version));
-    if (!kept) throw new Error("The audio was kept");
-    const audioVersion = confirmed(kept.version);
-    await meetingsRepository.add({ id: firstMeetingId, householdId: alexAndSam.id, status: "uploaded", startedAt: now, audioVersion });
+    await audioStore.keep(audio);
+    await meetingsRepository.add({ id: firstMeetingId, householdId: alexAndSam.id, status: "uploaded", startedAt: now, uploadSlotNumber: 3 });
     return firstMeetingId;
   };
 
@@ -337,12 +334,11 @@ describe("processMeeting", () => {
   });
 
   it.each([
-    ["isn't the version confirmed", "audio-missing", recording.byteLength, (version: string) => `${version}-earlier`],
-    ["is empty", "audio-empty", 0, (version: string) => version],
-    ["is over the size cap", "audio-too-large", MAX_AUDIO_BYTES + 1, (version: string) => version],
-  ] as const)("fails the Meeting when the audio kept %s, deleting it and saving no Summary", async (_, reason, size, confirmed) => {
+    ["is empty", "audio-empty", 0],
+    ["is over the size cap", "audio-too-large", MAX_AUDIO_BYTES + 1],
+  ] as const)("fails the Meeting when the audio kept %s, deleting it and saving no Summary", async (_, reason, size) => {
     const test = setUp();
-    const meetingId = await test.meetingKeeping((slot) => test.audioStore.receiveOfSize(slot, size), confirmed);
+    const meetingId = await test.meetingKeeping((slot) => test.audioStore.receiveOfSize(slot, size));
 
     await test.process(meetingId);
 

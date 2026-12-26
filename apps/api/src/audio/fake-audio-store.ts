@@ -8,7 +8,6 @@ type IssuedReadSlot = { readonly audio: SlotAudio; readonly expiresAt: Date };
 type StoredBlob = MeetingSlot & {
   readonly bytes: Uint8Array | undefined;
   readonly sizeBytes: number;
-  readonly version: string;
   readonly writtenAt: Date;
 };
 type Blobs = readonly StoredBlob[];
@@ -32,7 +31,7 @@ const isIn = (slot: MeetingSlot) => (blob: MeetingSlot) => blob.meetingId === sl
 
 const without = (blobs: Blobs, isGone: (blob: MeetingSlot) => boolean): Blobs => blobs.filter((blob) => !isGone(blob));
 
-const storedOf = (blob: StoredBlob | undefined) => blob && { sizeBytes: blob.sizeBytes, version: blob.version };
+const storedOf = (blob: StoredBlob | undefined) => blob && { sizeBytes: blob.sizeBytes };
 
 export const makeFakeAudioStore = (
   clock: Clock,
@@ -43,14 +42,9 @@ export const makeFakeAudioStore = (
   let uploadSlots: ReadonlyMap<string, IssuedUploadSlot> = new Map();
   let readSlots: ReadonlyMap<string, IssuedReadSlot> = new Map();
   let slotsIssued = 0;
-  let versionsWritten = 0;
 
   const containerFor = (audio: MeetingAudio) => containers.get(containerOf(audio.householdId));
   const keptOf = (audio: SlotAudio) => containerFor(audio)?.kept.find(isIn(audio));
-  const keptAt = (audio: SlotAudio, version: string) => {
-    const kept = keptOf(audio);
-    return kept?.version === version ? kept : undefined;
-  };
   const withContainer = (name: string, container: Container) => {
     containers = new Map([...containers, [name, container]]);
   };
@@ -69,10 +63,6 @@ export const makeFakeAudioStore = (
     if (kept && !kept.bytes) throw new Error("Only a size was uploaded for this audio, through receiveOfSize");
     return kept?.bytes?.slice();
   };
-  const nextVersion = () => {
-    versionsWritten += 1;
-    return `"fake-${versionsWritten}"`;
-  };
 
   const issueSlotPath = (base: string, audio: SlotAudio) => {
     slotsIssued += 1;
@@ -90,25 +80,25 @@ export const makeFakeAudioStore = (
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
     inspect: async (audio) => storedOf(containerFor(audio)?.uploads.find(isIn(audio))),
-    keep: async (audio, version) => {
+    keep: async (audio) => {
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
       const upload = container?.uploads.find(isIn(audio));
       const alreadyKept = storedOf(keptOf(audio));
       if (alreadyKept) return alreadyKept;
-      if (!container || upload?.version !== version) return undefined;
-      const kept = { ...upload, version: nextVersion(), writtenAt: clock.now() };
+      if (!container || !upload) return undefined;
+      const kept = { ...upload, writtenAt: clock.now() };
       withContainer(name, {
         ...container,
         uploads: without(container.uploads, isIn(audio)),
         kept: [...container.kept, kept],
       });
-      return { sizeBytes: kept.sizeBytes, version: kept.version };
+      return storedOf(kept);
     },
-    get: async (audio, version) => bytesOf(keptAt(audio, version)),
-    readSlotFor: async (audio, version, expiresAt) => {
+    get: async (audio) => bytesOf(keptOf(audio)),
+    readSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
-      const kept = keptAt(audio, version);
+      const kept = keptOf(audio);
       if (!kept) return undefined;
       const path = issueSlotPath(FAKE_AUDIO_READ_PATH, audio);
       readSlots = new Map([...readSlots, [path, { audio, expiresAt }]]);
@@ -149,7 +139,7 @@ export const makeFakeAudioStore = (
     const container = containers.get(known.container);
     if (!container) return "refused";
     const { meetingId, slotNumber } = known.audio;
-    const upload: StoredBlob = { meetingId, slotNumber, bytes, sizeBytes, version: nextVersion(), writtenAt: clock.now() };
+    const upload: StoredBlob = { meetingId, slotNumber, bytes, sizeBytes, writtenAt: clock.now() };
     withContainer(known.container, {
       ...container,
       uploads: [...without(container.uploads, isIn(known.audio)), upload],

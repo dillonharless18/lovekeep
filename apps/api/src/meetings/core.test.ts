@@ -83,7 +83,7 @@ describe("recordConsent", () => {
 
 const alexsConsent: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recordingMemberId: alex.id, members: [alex, sam] };
 const consented: Meeting = { ...meeting, consent: alexsConsent };
-const storedRecording = { sizeBytes: 28_800_000, version: '"0x8DD0C0FFEE00001"' };
+const storedRecording = { sizeBytes: 28_800_000 };
 
 describe("dailyMeetingsWindow", () => {
   it("opens the window a day before now, and closes it at the Meeting asking for a slot", () => {
@@ -302,7 +302,7 @@ describe("decideRetry", () => {
   const failed = (failureReason: ProcessingFailureReason): Meeting => ({
     ...consented,
     status: "failed",
-    audioVersion: storedRecording.version,
+    uploadSlotNumber: 2,
     failureReason,
   });
 
@@ -311,7 +311,7 @@ describe("decideRetry", () => {
     (reason) => {
       expect(retryAlone(failed(reason))).toEqual({
         kind: "retry",
-        retried: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
+        retried: { ...consented, status: "uploaded", uploadSlotNumber: 2 },
         barredBy: ["uploaded", "processing", "summarized"],
         jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
       });
@@ -368,7 +368,7 @@ describe("decideRetry, for a Household with no subscription whose free Meeting i
   const failedAs = (failureReason: ProcessingFailureReason): Meeting => ({
     ...consented,
     status: "failed",
-    audioVersion: storedRecording.version,
+    uploadSlotNumber: 2,
     failureReason,
   });
 
@@ -388,7 +388,7 @@ describe("decideRetryAfterConflict", () => {
   const failedAgain: Meeting = {
     ...consented,
     status: "failed",
-    audioVersion: storedRecording.version,
+    uploadSlotNumber: 2,
     failureReason: "analysis-failed",
     processingAttempts: 2,
   };
@@ -412,10 +412,10 @@ describe("decideRetryAfterConflict", () => {
 });
 
 describe("retried", () => {
-  it("puts a failed Meeting back to uploaded, keeping its audio's version and dropping its reason", () => {
-    const failed: Meeting = { ...consented, status: "failed", audioVersion: storedRecording.version, failureReason: "analysis-failed" };
+  it("puts a failed Meeting back to uploaded, keeping its audio's slot and dropping its reason", () => {
+    const failed: Meeting = { ...consented, status: "failed", uploadSlotNumber: 2, failureReason: "analysis-failed" };
 
-    expect(retried(failed)).toEqual({ ...consented, status: "uploaded", audioVersion: storedRecording.version });
+    expect(retried(failed)).toEqual({ ...consented, status: "uploaded", uploadSlotNumber: 2 });
   });
 });
 
@@ -438,8 +438,7 @@ describe("decideUploadConfirmation", () => {
   it("marks the Meeting uploaded once its audio is stored", () => {
     expect(confirmationFor({ meeting: withSlot, member: alex.id, stored: storedRecording })).toEqual({
       kind: "mark-uploaded",
-      uploaded: { ...consented, status: "uploaded", uploadSlotNumber: 2, audioVersion: storedRecording.version },
-      upload: { audioVersion: storedRecording.version, slotNumber: 2 },
+      uploaded: { ...consented, status: "uploaded", uploadSlotNumber: 2 },
       barredBy: ["uploaded", "processing", "summarized"],
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
@@ -450,7 +449,7 @@ describe("decideUploadConfirmation", () => {
 
     expect(confirmationFor({ meeting: ended, member: alex.id, stored: storedRecording })).toMatchObject({
       kind: "mark-uploaded",
-      uploaded: { status: "uploaded", audioVersion: storedRecording.version },
+      uploaded: { status: "uploaded", uploadSlotNumber: 2 },
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });

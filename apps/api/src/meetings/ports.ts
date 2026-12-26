@@ -1,5 +1,5 @@
 import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
-import type { ConfirmedUpload, Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
+import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
@@ -21,7 +21,7 @@ export type MeetingsRepository = {
   readonly markUploaded: (
     householdId: HouseholdId,
     meetingId: MeetingId,
-    upload: ConfirmedUpload,
+    slotNumber: number,
     barredBy: readonly MeetingStatus[],
   ) => Promise<Result<void, "meeting-not-in-progress" | "upload-slot-changed" | "no-entitlement">>;
   readonly startProcessing: (

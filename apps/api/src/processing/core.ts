@@ -37,7 +37,6 @@ export type ProcessingStart =
       readonly household: Household;
       readonly meeting: Meeting;
       readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
-      readonly audioVersion: string;
       readonly readSlotExpiresAt: Date;
       readonly lease: ProcessingLease;
     };
@@ -52,13 +51,11 @@ export const decideProcessingStart = (input: {
   if (isSummarized(meeting)) return { kind: "delete-leftover-audio" };
   if (!mayClaimForProcessing(meeting, now)) return { kind: "skip" };
   if (attemptsExhausted(meeting)) return { kind: "give-up", lease: processingLease(now) };
-  if (meeting.audioVersion === undefined) throw new Error("An uploaded Meeting has its audio's version");
   return {
     kind: "start",
     household,
     meeting,
     members: household.members.map(({ id, name }) => ({ id, name })),
-    audioVersion: meeting.audioVersion,
     readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
     lease: processingLease(now),
   };

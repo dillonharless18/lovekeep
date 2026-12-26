@@ -59,9 +59,8 @@ describe("an upload slot from the Blob audio store", () => {
     expect(await upload({ ...slot, url: otherMeetingsUrl.toString() }, audio)).toBe("refused");
     expect(await upload({ ...slot, url: keptAudioUrl.toString() }, audio)).toBe("refused");
     expect(keptAudioUrl.pathname).not.toBe(signed.pathname);
-    const uploaded = await store.inspect(firstMeeting);
-    expect(uploaded?.sizeBytes).toBe(audio.byteLength);
-    expect(uploaded && (await store.get(firstMeeting, uploaded.version))).toBeUndefined();
+    expect((await store.inspect(firstMeeting))?.sizeBytes).toBe(audio.byteLength);
+    expect(await store.get(firstMeeting)).toBeUndefined();
     expect(await store.inspect(secondMeeting)).toBeUndefined();
   });
 });
@@ -74,14 +73,14 @@ describe("a read slot from the Blob audio store", () => {
     );
     const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
     const audio = new Uint8Array([1, 2, 3]);
-    const confirmed = await kept({ store, now: systemClock.now, upload }, meeting, audio);
+    await kept({ store, now: systemClock.now, upload }, meeting, audio);
 
-    const slot = await readSlotOrThrow(store, meeting, confirmed.version, fifteenMinutesFrom(systemClock));
+    const slot = await readSlotOrThrow(store, meeting, fifteenMinutesFrom(systemClock));
 
     expect(new URL(slot.url).searchParams.get("sp")).toBe("r");
     expect(await upload({ url: slot.url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: slot.expiresAt }, new Uint8Array([9]))).toBe("refused");
     expect((await fetch(slot.url, { method: "DELETE" })).status).toBe(403);
-    expect(await store.get(meeting, confirmed.version)).toEqual(audio);
+    expect(await store.get(meeting)).toEqual(audio);
   });
 });
 
@@ -119,13 +118,12 @@ describe("audio the Blob audio store holds from before slots had numbers", () =>
     await container.create();
     await container.getBlockBlobClient(`uploads/${meeting.meetingId}`).upload(audio, audio.byteLength);
 
-    const upload = await store.inspect(beforeNumbers);
-    const confirmed = upload && (await store.keep(beforeNumbers, upload.version));
+    await store.keep(beforeNumbers);
 
-    expect(confirmed && (await store.get(beforeNumbers, confirmed.version))).toEqual(audio);
+    expect(await store.get(beforeNumbers)).toEqual(audio);
     expect(await container.getBlockBlobClient(meeting.meetingId).exists()).toBe(true);
     await store.deleteEarlier({ ...meeting, slotNumber: 1 });
-    expect(confirmed && (await store.get(beforeNumbers, confirmed.version))).toBeUndefined();
+    expect(await store.get(beforeNumbers)).toBeUndefined();
   });
 });
 

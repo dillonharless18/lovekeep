@@ -29,8 +29,7 @@ const setUp = () => {
   };
   const kept = async (audio: SlotAudio) => {
     await uploaded(audio);
-    const upload = await audioStore.inspect(audio);
-    if (upload) await audioStore.keep(audio, upload.version);
+    await audioStore.keep(audio);
   };
   return { clock, audioStore, households, sweep, uploaded, kept };
 };

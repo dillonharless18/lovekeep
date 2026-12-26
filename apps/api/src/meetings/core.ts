@@ -44,7 +44,6 @@ export type Meeting = {
   readonly consent?: Consent;
   readonly uploadSlotUntil?: Date;
   readonly uploadSlotNumber?: number;
-  readonly audioVersion?: string;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
   readonly processingAttempts?: number;
@@ -70,8 +69,6 @@ export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && 
 
 export type UploadSlotChange = { readonly heldNumber: number; readonly until: Date | undefined };
 
-export type ConfirmedUpload = { readonly audioVersion: string; readonly slotNumber: number };
-
 export const uploadSlotOf = ({ householdId, id, uploadSlotNumber = 0 }: Meeting) => ({
   householdId,
   meetingId: id,
@@ -89,10 +86,9 @@ export const withNextUploadSlot = (meeting: Meeting, until: Date | undefined): M
   ...(until ? { uploadSlotUntil: until } : {}),
 });
 
-export const uploadedAs = (meeting: Meeting, audioVersion: string): Meeting => ({
+export const uploaded = (meeting: Meeting): Meeting => ({
   ...withoutUploadSlot(meeting),
   status: "uploaded",
-  audioVersion,
 });
 
 const ENDS_AFTER_MS = LONGEST_MEETING_SECONDS * 1000;
@@ -328,7 +324,6 @@ export type UploadConfirmation =
   | {
       readonly kind: "mark-uploaded";
       readonly uploaded: Meeting;
-      readonly upload: ConfirmedUpload;
       readonly barredBy: readonly MeetingStatus[];
       readonly jobsToEnqueue: readonly Job[];
     }
@@ -340,7 +335,7 @@ export type UploadConfirmation =
 export const decideUploadConfirmation = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
-  readonly stored: { readonly sizeBytes: number; readonly version: string } | undefined;
+  readonly stored: { readonly sizeBytes: number } | undefined;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
 }): UploadConfirmation => {
@@ -351,13 +346,11 @@ export const decideUploadConfirmation = (input: {
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
   if (!meeting.uploadSlotUntil || !stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
-  const uploaded = uploadedAs(meeting, stored.version);
   return {
     kind: "mark-uploaded",
-    uploaded,
-    upload: { audioVersion: stored.version, slotNumber: uploadSlotOf(meeting).slotNumber },
+    uploaded: uploaded(meeting),
     barredBy: statusesBarringAnother(subscription),
-    jobsToEnqueue: jobsAfterUpload(uploaded),
+    jobsToEnqueue: jobsAfterUpload(uploaded(meeting)),
   };
 };
 

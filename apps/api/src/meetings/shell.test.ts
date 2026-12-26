@@ -523,6 +523,32 @@ describe("confirmUploadFor", () => {
     expect(await meetings.endMeetingFor(alex, meetingId)).toMatchObject({ ok: true, value: { status: "ended" } });
   });
 
+  it("refuses audio over the cap that replaces what the confirm measured, keeping none of it", async () => {
+    const test = setUp();
+    const { meetings, audioStore } = test;
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receive(slot.value, recording);
+    const replacing = racingMeetings(
+      {
+        ...test,
+        audioStore: {
+          ...audioStore,
+          keep: async (audio) => {
+            audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1);
+            return audioStore.keep(audio);
+          },
+        },
+      },
+      {},
+    );
+
+    expect(await replacing.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-too-large" });
+    expect(await audioStore.householdsHoldingAudio()).toMatchObject([{ holdsKeptAudio: false }]);
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+  });
+
   it("answers both of two confirms at once with the uploaded Meeting, and queues it for each", async () => {
     const { meetings, audioStore, ranJobs } = setUp();
     const meetingId = await uploadedMeetingId(meetings, audioStore);

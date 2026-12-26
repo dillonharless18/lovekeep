@@ -105,7 +105,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         },
         storedAudio: async (meetingId = mine) => {
           const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
-          return { status: stored?.status, audio: stored?.audioVersion && (await audioStore.get(uploadSlotOf(stored), stored.audioVersion)) };
+          return { status: stored?.status, audio: stored?.status === "uploaded" ? await audioStore.get(uploadSlotOf(stored)) : undefined };
         },
       };
     };

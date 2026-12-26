@@ -14,7 +14,7 @@ import { storeHouseholds } from "../testing/postgres-households";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
-import { recording, recordingVersion } from "../testing/recording";
+import { recording } from "../testing/recording";
 import { describeMeetingsRepository } from "./meetings-repository.shared-suite";
 import { describeOverlappingUploads } from "./overlapping-uploads.shared-suite";
 import type { MeetingsRepository } from "./ports";
@@ -55,7 +55,7 @@ it.each([
   {
     write: "an upload's confirm",
     writing: (meetings: MeetingsRepository) =>
-      meetings.markUploaded(alexAndSam.id, meetingId, { audioVersion: recordingVersion, slotNumber: 1 }, []),
+      meetings.markUploaded(alexAndSam.id, meetingId, 1, []),
     left: "uploaded",
   },
 ])("ends no Meeting when $write commits while the ending waits for it", async ({ writing, left }) => {
