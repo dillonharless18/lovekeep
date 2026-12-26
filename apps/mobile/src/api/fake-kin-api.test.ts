@@ -5,6 +5,7 @@ import {
   HOUSEHOLD_INVITES_PER_HOUR,
   MAX_OPEN_TOPICS,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
+  PhoneId,
   REDEEMS_PER_HOUR,
 } from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
@@ -18,6 +19,7 @@ describeKinApi("in-memory fake", async () => {
   api.registerIdentityToken("alex-google-token", "google");
   return {
     api,
+    onAnotherPhone: api.onPhone(PhoneId.parse("a2000000-0000-4000-8000-000000000002")),
     now,
     setSubscribed: (subscribed) => api.setSubscribed("alex-apple-token", subscribed),
     timePasses: (ms) => {

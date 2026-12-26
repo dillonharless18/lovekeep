@@ -20,6 +20,8 @@ import { router } from "expo-router";
 import * as ReactNative from "react-native";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import type { KinApi } from "./api/ports";
+import { makeFakePhoneIdStore } from "./phone/fake-phone-id-store";
+import { makeThisPhone } from "./phone/this-phone";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
 import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeClock, type FakeClock } from "./clock/fake-clock";
@@ -541,9 +543,17 @@ describe("a partner's data", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("is deleted after confirming, which signs the phone out", async () => {
+  const phoneWithAnId = async () => {
+    const phoneIdStore = makeFakePhoneIdStore();
+    const thisPhone = makeThisPhone(phoneIdStore, () => "a1000000-0000-4000-8000-000000000001");
+    await thisPhone.id();
+    return { phoneIdStore, thisPhone };
+  };
+
+  it("is deleted after confirming, which signs the phone out and forgets the phone's id", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
+    const { phoneIdStore, thisPhone } = await phoneWithAnId();
+    await renderApp({ api, sessionStore, thisPhone });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
@@ -552,6 +562,7 @@ describe("a partner's data", () => {
 
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
     expect(await sessionStore.load()).toBeUndefined();
+    expect(await phoneIdStore.load()).toEqual(ok(undefined));
     expect(await api.getHousehold(sessionToken)).toEqual({ ok: false, error: "signed-out" });
   });
 
@@ -583,7 +594,8 @@ describe("a partner's data", () => {
 
   it("is kept, and the partner told, when deleting can't reach Kin", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
-    await renderApp({ api, sessionStore });
+    const { phoneIdStore, thisPhone } = await phoneWithAnId();
+    await renderApp({ api, sessionStore, thisPhone });
 
     await openYourData();
     await fireEvent.press(await screen.findByRole("button", { name: "Delete account" }));
@@ -592,6 +604,7 @@ describe("a partner's data", () => {
 
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
+    expect(await phoneIdStore.load()).toMatchObject({ value: expect.any(String) });
     api.setUnreachable(false);
     expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });

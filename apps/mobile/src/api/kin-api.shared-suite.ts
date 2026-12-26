@@ -2,6 +2,7 @@ import {
   ActionItemId,
   addDays,
   DeviceToken,
+  err,
   EXPORTS_PER_MINUTE,
   HOUSEHOLD_INVITES_PER_HOUR,
   ImportantDateId,
@@ -30,6 +31,7 @@ import type { KinApi } from "./ports";
 
 export type KinApiSubject = {
   readonly api: KinApi;
+  readonly onAnotherPhone: KinApi;
   readonly now: () => Date;
   readonly timePasses?: (ms: number) => void;
   readonly setSubscribed?: (subscribed: boolean) => void;
@@ -1572,6 +1574,34 @@ export const describeKinApi = (
           startedAt: started.value.startedAt,
           consented: false,
         });
+      });
+
+      it("holds a Meeting on the phone that started it, and keeps the same Member's other phone out until it's over", async () => {
+        const sessionToken = await signIn();
+        await setUpAlexAndSam(sessionToken);
+        const { api, onAnotherPhone } = subject;
+        const started = await startedMeeting(sessionToken);
+        const heldOnYourOtherPhone = { ok: true, value: { heldOn: { kind: "your-other-phone" } } };
+
+        expect(started.heldOn).toEqual({ kind: "this-phone" });
+        expect(await onAnotherPhone.startMeeting(sessionToken)).toEqual(err("on-your-other-phone"));
+        expect(await onAnotherPhone.recordConsent(sessionToken, started.id)).toEqual(err("on-your-other-phone"));
+        expect(await onAnotherPhone.getMeeting(sessionToken, started.id)).toMatchObject(heldOnYourOtherPhone);
+        expect(await onAnotherPhone.getAgenda(sessionToken)).toMatchObject({
+          ok: true,
+          value: { meeting: { kind: "in-progress", heldOn: { kind: "your-other-phone" } } },
+        });
+
+        await api.recordConsent(sessionToken, started.id);
+        const slot = await api.requestUploadSlot(sessionToken, started.id);
+        if (!slot.ok) throw new Error(slot.error);
+        expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id)).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.confirmUpload(sessionToken, started.id)).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.discardRecording(sessionToken, started.id, slot.value.slotNumber)).toEqual(err("not-recording-phone"));
+
+        await subject.uploadThrough(slot.value, someAudio);
+        expect(await api.confirmUpload(sessionToken, started.id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+        expect(await onAnotherPhone.startMeeting(sessionToken)).toMatchObject({ ok: true, value: { heldOn: { kind: "this-phone" } } });
       });
 
       it("says in the Agenda once Consent is recorded for the Meeting in progress", async () => {

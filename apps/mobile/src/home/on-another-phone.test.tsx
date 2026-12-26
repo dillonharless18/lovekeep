@@ -1,3 +1,4 @@
+import { PhoneId } from "@kin/shared";
 import { act, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";
@@ -13,6 +14,7 @@ beforeAll(async () => {
 
 const ON_ALEXS_PHONE = "Your meeting is in progress on Alex's phone.";
 const ON_YOUR_OTHER_DEVICE = "Your meeting is in progress on your other device. To record on this one, end it and start again.";
+const ALEXS_TABLET = PhoneId.parse("a2000000-0000-4000-8000-000000000002");
 const START = "Start a meeting now";
 
 const coupleWithAStarter = async () => {
@@ -150,4 +152,43 @@ it("says so on an Agenda left open once Kin comes back to the front, and keeps t
   couple.api.setUnreachable(true);
   await backToKin();
   expect(screen.getByText("This meeting's agenda")).toBeOnTheScreen();
+});
+
+it.each(["before", "after"])("tells the Member on their other device %s Consent, and lets them end it there", async (when) => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  if (when === "after") await couple.api.recordConsent(couple.alex, id);
+
+  await alexsPhone(couple, { api: couple.api.onPhone(ALEXS_TABLET) });
+
+  expect(await screen.findByText(ON_YOUR_OTHER_DEVICE)).toBeOnTheScreen();
+  expectNothingToStartOrRecord();
+  await press("End this meeting");
+  expect(screen.getByText("End this meeting? This won't stop a recording on your other device.")).toBeOnTheScreen();
+  couple.clock.advance(1000);
+  await press("End it");
+  expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
+});
+
+it("tells the Member who taps Start on their other device before Home knew", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  await alexsPhone(couple, { api: couple.api.onPhone(ALEXS_TABLET) });
+  const id = await alexStarts();
+  couple.api.setUnreachable(new Set(["getAgenda"]));
+
+  await press(START);
+
+  expect(await screen.findByText(ON_YOUR_OTHER_DEVICE)).toBeOnTheScreen();
+  expect(couple.api.meetingInProgress("Alex")?.id).toBe(id);
+});
+
+it("says so on the Record screen of the Member's other device, with only Home to go to", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  await couple.api.recordConsent(couple.alex, id);
+
+  await renderAppWith(couple.phoneOf(couple.alex, { api: couple.api.onPhone(ALEXS_TABLET) }), { openedAt: `/record?meeting=${id}` });
+
+  expect(await screen.findByText(ON_YOUR_OTHER_DEVICE)).toBeOnTheScreen();
+  expectNothingToStartOrRecord();
 });

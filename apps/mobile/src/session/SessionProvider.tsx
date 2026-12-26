@@ -68,7 +68,7 @@ type Save = (sessionToken: string) => Promise<Result<HouseholdView, SaveHousehol
 const SessionContext = createContext<Session | undefined>(undefined);
 
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const { api, signInWith, sessionStore, exportSharer, pushRegistration, recordingLeftovers } = useDeps();
+  const { api, signInWith, sessionStore, exportSharer, pushRegistration, recordingLeftovers, thisPhone } = useDeps();
   const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
   const stateNow = useRef<SessionState>(state);
@@ -208,8 +208,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
-    return applyIfHeld(token, afterHouseholdDeleted(await api.deleteHousehold(token)));
-  }, [api, applyIfHeld, sessionToken]);
+    const decision = afterHouseholdDeleted(await api.deleteHousehold(token));
+    if (decision.kind === "sign-out") await thisPhone.forget();
+    return applyIfHeld(token, decision);
+  }, [api, applyIfHeld, sessionToken, thisPhone]);
 
   const exportHousehold = useCallback(async () => {
     const token = sessionToken();

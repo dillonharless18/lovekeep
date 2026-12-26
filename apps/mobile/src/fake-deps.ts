@@ -5,6 +5,8 @@ import type { Deps } from "./deps";
 import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
 import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { makeFakeJoinCodeSharer } from "./household-invites/fake-join-code-sharer";
+import { makeFakePhoneIdStore } from "./phone/fake-phone-id-store";
+import { makeThisPhone } from "./phone/this-phone";
 import { makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./recording/fake-recording-notes-store";
@@ -25,6 +27,7 @@ export const makeFakeDeps = ({
   ...overrides
 }: FakeDepsOverrides = {}): Deps => ({
   api: makeFakeKinApi(),
+  thisPhone: makeThisPhone(makeFakePhoneIdStore(), () => "a1000000-0000-4000-8000-000000000001"),
   sessionStore: makeFakeSessionStore(),
   exportSharer: makeFakeExportSharer(),
   joinCodeSharer: makeFakeJoinCodeSharer(),
