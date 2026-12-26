@@ -34,6 +34,8 @@ export type DiscardAnswer = Result<MeetingView, DiscardRecordingError>;
 export const tellsAgainAfter = (answer: DiscardAnswer): boolean =>
   !answer.ok && (answer.error === "unreachable" || answer.error === "signed-out");
 
+export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answer?: DiscardAnswer };
+
 export type DiscardNews = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.kinHadIt";
 
 export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews => {
@@ -53,4 +55,12 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
     case "household-not-set-up":
       return "record.discarded";
   }
+};
+
+export const meetingsThrownAwayAfter = (
+  current: readonly MeetingId[],
+  { meetingId, answer }: RecordingThrownAway,
+): readonly MeetingId[] => {
+  const others = current.filter((id) => id !== meetingId);
+  return answer && discardNewsAfter(answer) === "record.discardedButOpen" ? others : [...others, meetingId];
 };

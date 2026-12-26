@@ -71,6 +71,7 @@ const setUp = async (
     uploader,
     upload,
     status,
+    notesStored: notesStore.stored,
     statusAfterSigningInAgain,
     endSession: () => api.endSession(sessionToken),
     markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
@@ -80,13 +81,14 @@ const setUp = async (
 
 describe("uploadRecording", () => {
   it("puts the recording through a slot, confirms it, and removes it from the phone", async () => {
-    const { upload, status, recorder } = await setUp();
+    const { upload, status, recorder, notesStored } = await setUp();
 
     const end = await upload();
 
     expect(end).toEqual({ kind: "uploaded", meeting: expect.objectContaining({ status: "uploaded" }) });
     expect(await status()).toBe("uploaded");
     expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(notesStored()).toEqual([]);
   });
 
   it("asks for a fresh slot when the first one has expired by the time the audio arrives", async () => {

@@ -29,6 +29,7 @@ import {
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
+import { settleNote } from "./recording-notes";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import {
   afterBackHomePressed,
@@ -40,6 +41,7 @@ import {
   stageAfterOpeningLoaded,
   recordedMsAt,
   afterCaptureChecked,
+  afterStopFailed,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -48,7 +50,6 @@ import {
   stageAfterReturn,
   stageAfterRecorderStarted,
   stageAfterSafeAnswer,
-  stageAfterStopFailed,
   stageAfterUpload,
   stageOnArrival,
   swipeMayLeave,
@@ -596,11 +597,10 @@ export const RecordScreen = () => {
     setStage({ kind: "stopping", capture });
     const stopped = await recorder.stop();
     if (stopped.ok) return upload(stopped.value);
-    const failed = stageAfterStopFailed(stopped.error, left.current ? "left" : "on-screen");
+    const after = afterStopFailed(stopped.error, left.current ? "left" : "on-screen");
     await recorder.clearLeftovers();
-    if (!failed) return void (await notes.thrownAway(meeting));
-    await notes.nothingToTell(meeting);
-    setStage(failed);
+    await settleNote(notes, meeting, after.fate);
+    if (after.fate === "nothing-recorded") setStage(after.stage);
   };
 
   const moveTo = (next: RecorderStage) => {

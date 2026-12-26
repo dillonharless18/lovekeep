@@ -223,8 +223,12 @@ export const afterStartOnceLeft = (
 ): Extract<LeavingTheRecorder, { kind: "stop-and-discard" | "nothing-held" }> =>
   started.ok ? { kind: "stop-and-discard" } : { kind: "nothing-held" };
 
-export const stageAfterStopFailed = (failure: RecorderFailure, screen: "on-screen" | "left"): RecorderStage | undefined =>
-  screen === "on-screen" ? stageAfterRecorderFailed(failure) : undefined;
+export type AfterStopFailed =
+  | { readonly fate: "nothing-recorded"; readonly stage: RecorderStage }
+  | { readonly fate: "thrown-away" };
+
+export const afterStopFailed = (failure: RecorderFailure, screen: "on-screen" | "left"): AfterStopFailed =>
+  screen === "on-screen" ? { fate: "nothing-recorded", stage: stageAfterRecorderFailed(failure) } : { fate: "thrown-away" };
 
 export const recordingToRemoveOnceLeft = (outcome: UploadOutcome, recording: Recording): Recording | undefined =>
   discardsRecording(outcome) ? undefined : recording;

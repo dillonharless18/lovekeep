@@ -1,6 +1,6 @@
 import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
 import { router, type Href } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { ProblemNotice } from "../action-items/ActionItemLine";
@@ -27,6 +27,7 @@ import {
   leadingAction,
   meetingToFollow,
   nextMeetingCard,
+  startUntilThrownAway,
   type LeadingAction,
   type MeetingStartNotice,
   type MeetingStartShown,
@@ -138,14 +139,15 @@ export const HomeScreen = () => {
   const { clock } = useDeps();
   const household = useHousehold();
   const { you, partner } = youAndPartner(household);
-  const { agenda, loadAgenda } = useNextMeeting();
+  const { agenda, loadAgenda, thrownAway } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellKin, onDiscardTold } = useRecordingNotes();
+  const { tellKin } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
   const [starting, setStarting] = useState(false);
-  const [start, setStart] = useState<MeetingStartShown | undefined>();
+  const [startAnswered, setStart] = useState<MeetingStartShown | undefined>();
+  const start = startUntilThrownAway(startAnswered, thrownAway);
   const meetings = { agendaMeeting: agenda?.meeting, start };
   const action = leadingAction(meetings, clock.now());
   const followedMeetingId = meetingToFollow(meetings);
@@ -154,23 +156,15 @@ export const HomeScreen = () => {
 
   const loadFollowedMeeting = useCallback(async () => {
     if (!followedMeetingId) return;
-    await tellKin();
     const shown = afterMeetingLoaded(await call((api, token) => api.getMeeting(token, followedMeetingId)));
     if (shown) setStart(shown);
-  }, [call, followedMeetingId, tellKin]);
+  }, [call, followedMeetingId]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
-  useEffect(
-    () =>
-      onDiscardTold(() => {
-        loadAgenda();
-        loadFollowedMeeting();
-      }),
-    [loadAgenda, loadFollowedMeeting, onDiscardTold],
-  );
 
   const startMeeting = async () => {
     setStarting(true);
     try {
+      await tellKin();
       const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
       setStart(shown);
       if (shown?.kind === "needs-consent") open(consentFor(shown.meetingId));

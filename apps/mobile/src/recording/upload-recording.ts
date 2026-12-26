@@ -13,17 +13,13 @@ import {
   type UploadStep,
 } from "./core";
 import type { AudioRecorder, RecordingUploader } from "./ports";
-import type { RecordingNote } from "./notes";
+import { settleNote, type NotesOnThisPhone } from "./recording-notes";
 
 export type UploadRecordingDeps = {
   readonly call: Session["call"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
-  readonly notes: {
-    readonly holding: (note: RecordingNote) => Promise<void>;
-    readonly nothingToTell: (meetingId: MeetingId) => Promise<void>;
-    readonly thrownAway: (meetingId: MeetingId) => Promise<unknown>;
-  };
+  readonly notes: Pick<NotesOnThisPhone, "holding" | "nothingToTell" | "thrownAway">;
 };
 
 export const uploadRecording = async (
@@ -50,6 +46,6 @@ export const uploadRecording = async (
   const fate = recordingFateAfter(outcome);
   if (fate === "held") return outcome;
   await recorder.discard(recording);
-  await (fate === "thrown-away" ? notes.thrownAway(meetingId) : notes.nothingToTell(meetingId));
+  await settleNote(notes, meetingId, fate);
   return outcome;
 };
