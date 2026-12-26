@@ -21,7 +21,7 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Invite budget**: at most 20 Calendar invite recipients, requests and cancels alike, per signed-in person in any rolling 24 hours. It isn't Household data, so deleting the Household doesn't reset it.
 - **Topic**: something a Member wants to discuss. It lives in the **Topic Inbox** until a Meeting takes it up.
 - **Topic author**: the Member a Topic comes from, whoever typed it. On a shared phone a Member can add a Topic from their partner; the partner is its author, and it stays theirs once they sign in on their own phone.
-- **Private Topic**: a Topic that only its author can see until the Meeting starts. Only its author can make a Topic private, so one Member never adds a Private Topic from another.
+- **Private Topic**: a Topic that only its author can see until the next Consent after it was added. From then on every Member sees it, whatever becomes of that Meeting. A Meeting that starts without Consent reveals nothing. Only its author can make a Topic private, so one Member never adds a Private Topic from another.
 - **Agenda**: what is presented at the start of a Meeting: new Topics, Carryover Topics, Resurfaced Memories, open ActionItems and upcoming ImportantDates.
 - **Carryover**: an unresolved Topic or unfinished ActionItem rolling forward onto the next Agenda.
 - **Consent**: the explicit "we're both OK recording this" confirmation, stored on the Meeting. Every Member confirms on the Recording Member's phone, so the record states what that phone reported: the Members' names, the Recording Member and when it was given.

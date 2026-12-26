@@ -4,6 +4,7 @@ import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLeas
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
   readonly latestFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
+  readonly latestConsentedFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
   readonly find: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Meeting | undefined>;
   readonly add: (meeting: Meeting) => Promise<Result<void, "meeting-in-progress">>;
   readonly addConsent: (

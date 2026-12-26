@@ -526,7 +526,7 @@ export const describeKinApi = (
         expect(await subject.api.listImportantDates(sam)).toEqual({ ok: true, value: { importantDates: [] } });
       });
 
-      it("once confirmed, keeps each Private Topic and Device to its Member, until they're in one Meeting, which reveals the Topics and only one of them records", async () => {
+      it("once confirmed, keeps each Private Topic and Device to its Member, until Consent in one Meeting reveals the Topics, and only one of them records", async () => {
         const { alex, sam } = await samHasJoined();
         const add = async (person: string, text: string, isPrivate: boolean) => {
           const added = await subject.api.addTopic(person, { text, private: isPrivate });
@@ -559,7 +559,8 @@ export const describeKinApi = (
         const started = await subject.api.startMeeting(alex);
         if (!started.ok) throw new Error(started.error);
         expect(await subject.api.startMeeting(sam)).toEqual(started);
-        expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
+        expect(await topicsSeenBy(sam)).toEqual([daycare, weekend]);
+        expect(await subject.api.updateTopic(sam, surprise.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
         for (const person of [alex, sam]) {
           expect(await subject.api.getAgenda(person)).toMatchObject({
             ok: true,
@@ -567,6 +568,7 @@ export const describeKinApi = (
           });
         }
         const consented = await subject.api.recordConsent(alex, started.value.id);
+        expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
         expect(await subject.api.getMeeting(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));

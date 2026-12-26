@@ -1599,6 +1599,17 @@ describe("recording a Meeting", () => {
     expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
   });
 
+  it("brings up your Private Topics on the recorder's Agenda once everyone has agreed", async () => {
+    const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
+    await api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
+    await renderApp({ api, sessionStore, audioRecorder });
+    await consentedFromHome();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
+
+    expect(await screen.findByText("Feeling stretched at work")).toBeOnTheScreen();
+  });
+
   it("records on the dark ink screen, marking each Topic on the Agenda with its author", async () => {
     const { api, sessionToken, sessionStore, audioRecorder } = await recordingSetUp();
     await api.addTopic(sessionToken, { text: "Plan a weekend away", private: false });
@@ -2693,7 +2704,7 @@ describe("the Agenda preview", () => {
     expect(await screen.findByRole("image", { name: "Alex" })).toHaveTextContent("A");
   });
 
-  it("leaves a Private Topic added in the inbox off the preview until the Meeting starts", async () => {
+  it("leaves a Private Topic added in the inbox off the preview until Consent is given", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await fireEvent.changeText(await screen.findByLabelText("New topic"), "Feeling stretched at work");
@@ -2703,22 +2714,24 @@ describe("the Agenda preview", () => {
 
     await openAgenda();
 
-    expect(await screen.findByText("Your private topics appear here once your meeting starts.")).toBeOnTheScreen();
+    expect(await screen.findByText("Your private topics appear here once you both agree to record the meeting.")).toBeOnTheScreen();
     expect(screen.queryByText("Feeling stretched at work")).not.toBeOnTheScreen();
     expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
   });
 
-  it("shows your Private Topics, marked private, once the Meeting is under way", async () => {
+  it("shows your Private Topics, marked private, once Consent is given", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await api.addTopic(sessionToken, { text: "Feeling stretched at work", private: true });
-    await api.startMeeting(sessionToken);
+    const started = await api.startMeeting(sessionToken);
+    if (!started.ok) throw new Error(started.error);
+    await api.recordConsent(sessionToken, started.value.id);
     await renderApp({ api, sessionStore });
 
     await openAgenda();
 
     expect(await screen.findByText("Feeling stretched at work")).toBeOnTheScreen();
     expect(screen.getByText("Private")).toBeOnTheScreen();
-    expect(screen.queryByText(/appear here once your meeting starts/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^Your private topics appear here/)).not.toBeOnTheScreen();
   });
 
   it("says when no Meeting is scheduled, or nothing is new yet", async () => {

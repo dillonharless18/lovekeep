@@ -140,6 +140,29 @@ export const describeMeetingsRepository = (
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
     });
 
+    it("finds the Household's latest Meeting with Consent, whatever started since, and only its own", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.add(jordanAndRileysMeeting);
+      expect(await repository.latestConsentedFor(alexAndSamsId)).toBeUndefined();
+
+      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      await repository.add(laterMeeting);
+
+      expect(await repository.latestConsentedFor(alexAndSamsId)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "uploaded",
+        consent: alexAndSamsConsent,
+        audioVersion,
+      });
+      expect(await repository.latestConsentedFor(jordanAndRileysId)).toBeUndefined();
+
+      const laterConsent = { ...alexAndSamsConsent, givenAt: new Date("2026-11-27T17:02:00.000Z") };
+      await repository.addConsent(alexAndSamsId, laterMeeting.id, laterConsent);
+      expect(await repository.latestConsentedFor(alexAndSamsId)).toEqual({ ...laterMeeting, consent: laterConsent });
+    });
+
     const uploaded = async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);

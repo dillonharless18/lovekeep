@@ -42,9 +42,9 @@ export type TopicViewer = {
   readonly revealedUpTo: Date | undefined;
 };
 
-export const topicViewer = (member: MemberId, latestMeeting: Meeting | undefined): TopicViewer => ({
+export const topicViewer = (member: MemberId, latestConsentedMeeting: Meeting | undefined): TopicViewer => ({
   member,
-  revealedUpTo: latestMeeting?.startedAt,
+  revealedUpTo: latestConsentedMeeting?.consent?.givenAt,
 });
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>

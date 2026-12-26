@@ -208,7 +208,7 @@ describe("Notice", () => {
   });
 
   it("doesn't announce plain information", async () => {
-    await render(<Notice message="Your private topics appear here once your meeting starts." />);
+    await render(<Notice message="Your private topics appear here once you both agree to record the meeting." />);
 
     expect(screen.queryByRole("alert")).toBeNull();
   });

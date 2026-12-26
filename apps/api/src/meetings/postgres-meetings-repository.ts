@@ -53,6 +53,18 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return row ? toMeeting(row) : undefined;
   },
 
+  latestConsentedFor: async (householdId) => {
+    const row = await db
+      .selectFrom("meetings")
+      .selectAll()
+      .where("household_id", "=", householdId)
+      .where("consent", "is not", null)
+      .orderBy("started_at", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    return row ? toMeeting(row) : undefined;
+  },
+
   add: async (meeting) => {
     try {
       await db

@@ -13,7 +13,7 @@ export type AgendaDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
   readonly topicsRepository: Pick<TopicsRepository, "topicsOf">;
   readonly importantDatesRepository: Pick<ImportantDatesRepository, "importantDatesOf">;
-  readonly meetingsRepository: Pick<MeetingsRepository, "latestFor">;
+  readonly meetingsRepository: Pick<MeetingsRepository, "latestFor" | "latestConsentedFor">;
   readonly meetingSchedulesRepository: Pick<MeetingSchedulesRepository, "find">;
   readonly clock: Clock;
 };
@@ -23,10 +23,11 @@ export const makeAgenda = (deps: AgendaDeps) => ({
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const member = linkedMemberOf(household, identity);
-    const [topics, importantDates, latestMeeting, schedule] = await Promise.all([
+    const [topics, importantDates, latestMeeting, latestConsentedMeeting, schedule] = await Promise.all([
       deps.topicsRepository.topicsOf(household.id),
       deps.importantDatesRepository.importantDatesOf(household.id),
       deps.meetingsRepository.latestFor(household.id),
+      deps.meetingsRepository.latestConsentedFor(household.id),
       deps.meetingSchedulesRepository.find(household.id),
     ]);
     return ok(
@@ -35,6 +36,7 @@ export const makeAgenda = (deps: AgendaDeps) => ({
         topics,
         importantDates,
         latestMeeting,
+        latestConsentedMeeting,
         recurrence: schedule?.recurrence,
         timeZone: household.timeZone,
         now: deps.clock.now(),

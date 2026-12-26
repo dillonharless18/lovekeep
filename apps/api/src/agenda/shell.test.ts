@@ -141,7 +141,7 @@ describe("previewAgendaFor", () => {
     expect(meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
   });
 
-  it("hides each Member's Private Topics from the other until the Meeting starts", async () => {
+  it("hides each Member's Private Topics from the other until Consent is given", async () => {
     const { meetings, add, previewFor } = setUp();
     await add(alex, "Plan a weekend away");
     await add(alex, "Feeling stretched at work", true);
@@ -150,7 +150,12 @@ describe("previewAgendaFor", () => {
     expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
     expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
 
-    await meetings.startUnscheduledMeetingFor(sam);
+    const started = await meetings.startUnscheduledMeetingFor(sam);
+    if (!started.ok) throw new Error(started.error);
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
+
+    await meetings.recordConsentFor(sam, started.value.meeting.id);
 
     const everyTopic = ["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"];
     const startedForAlex = await previewFor(alex);

@@ -67,7 +67,7 @@ export const translations = {
       title: "Invite your partner",
       offer: "Kin works best when you each have it on your own phone.",
       intro:
-        "{{partner}} can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. A private topic stays hidden only until the first meeting after you add it.",
+        "{{partner}} can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
       getCode: "Get a code",
       codeTitle: "Your code",
       worksUntil: "It works once, until {{when}}.",
@@ -104,7 +104,7 @@ export const translations = {
         "They're not waiting any more, but your code still works, so they could use it again. If it wasn't your partner, cancel the code.",
       usedAgain:
         "The last person stopped waiting, and your code has been used again. Check your partner's phone again before you answer.",
-      joined: "{{partner}} has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting after you add it.",
+      joined: "{{partner}} has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
       goHome: "Go to Home",
     },
     join: {
@@ -284,7 +284,7 @@ export const translations = {
       addedPrivate: "Private topic added to your list",
       addPrivate: "Make it private",
       privateHint:
-        "A private topic is kept out of notifications, calendar invites and agenda previews until your meeting starts.",
+        "A private topic is kept out of notifications, calendar invites and agenda previews until the next meeting you both agree to record.",
       privateOnlyYourOwn: "Only your own topics can be private. This one won't be.",
       private: "Private",
       editTopic: "Edit topic",
@@ -311,7 +311,7 @@ export const translations = {
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
-      privateHintBefore: "Your private topics appear here once your meeting starts.",
+      privateHintBefore: "Your private topics appear here once you both agree to record the meeting.",
       importantDates: "Coming up",
       noImportantDates: "No important dates in the next {{days}} days.",
       importantDateOn: "{{kind}} · {{day}}",

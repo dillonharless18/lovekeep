@@ -10,9 +10,9 @@ const sam = { member: samId, revealedUpTo: undefined };
 const jordan = { member: jordanId, revealedUpTo: undefined };
 
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
-const alexInMeeting = { ...alex, revealedUpTo: new Date("2026-11-20T09:30:00.000Z") };
-const alexInEarlierMeeting = { ...alex, revealedUpTo: new Date("2026-11-18T18:00:00.000Z") };
-const alexAtTheStart = { ...alex, revealedUpTo: addedAt };
+const alexAfterConsent = { ...alex, revealedUpTo: new Date("2026-11-20T09:30:00.000Z") };
+const alexAfterEarlierConsent = { ...alex, revealedUpTo: new Date("2026-11-18T18:00:00.000Z") };
+const alexAsConsentIsGiven = { ...alex, revealedUpTo: addedAt };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -159,35 +159,35 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
 
-    it("writes to and removes another Member's Private Topic added before the Meeting started", async () => {
+    it("writes to and removes another Member's Private Topic added before Consent", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise], [alexAndSam, weekendAway]);
 
       expect(
-        await repository.update(alexAndSam.id, alexInMeeting, { id: samsSurprise.id, text: "Party on Saturday" }),
+        await repository.update(alexAndSam.id, alexAfterConsent, { id: samsSurprise.id, text: "Party on Saturday" }),
       ).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexInMeeting, samsSurprise.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAfterConsent, samsSurprise.id)).toBe("matched");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
     });
 
-    it("writes to and removes another Member's Private Topic added at the instant the Meeting started", async () => {
+    it("writes to and removes another Member's Private Topic added at the instant Consent was given", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexAtTheStart, { id: samsSurprise.id, text: "Party on Saturday" }),
+        await repository.update(alexAndSam.id, alexAsConsentIsGiven, { id: samsSurprise.id, text: "Party on Saturday" }),
       ).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexAtTheStart, samsSurprise.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAsConsentIsGiven, samsSurprise.id)).toBe("matched");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
     });
 
-    it("never writes to or removes another Member's Private Topic added after the Meeting started", async () => {
+    it("never writes to or removes another Member's Private Topic added after Consent", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexInEarlierMeeting, { id: samsSurprise.id, text: "Found it" }),
+        await repository.update(alexAndSam.id, alexAfterEarlierConsent, { id: samsSurprise.id, text: "Found it" }),
       ).toBe("missed");
-      expect(await repository.remove(alexAndSam.id, alexInEarlierMeeting, samsSurprise.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexAfterEarlierConsent, samsSurprise.id)).toBe("missed");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });

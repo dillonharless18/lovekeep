@@ -47,6 +47,15 @@ const inProgress: Meeting = {
   startedAt: new Date("2026-11-20T09:00:00.000Z"),
 };
 
+const consented: Meeting = {
+  ...inProgress,
+  consent: {
+    givenAt: new Date("2026-11-20T09:05:00.000Z"),
+    recordingMemberId: alex,
+    members: [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }],
+  },
+};
+
 const newTopicTexts = (agenda: ReturnType<typeof buildAgenda>) =>
   agenda.sections.flatMap((section) =>
     section.kind === "new-topics" ? section.topics.map(({ text }) => text) : [],
@@ -59,6 +68,7 @@ describe("buildAgenda", () => {
       topics: [daycare, weekendAway],
       importantDates: [],
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -79,12 +89,13 @@ describe("buildAgenda", () => {
     });
   });
 
-  it("leaves out the other Member's Private Topics before the Meeting starts, without a trace", () => {
+  it("leaves out the other Member's Private Topics before Consent is given, without a trace", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -94,7 +105,7 @@ describe("buildAgenda", () => {
     expect(JSON.stringify(agenda)).not.toContain(samsSurprise.id);
   });
 
-  it("leaves off the other Member's Private Topic added after the Meeting started", () => {
+  it("leaves off the other Member's Private Topic added after Consent", () => {
     const addedDuring = topic(5, {
       text: "Next week's worry",
       author: sam,
@@ -106,7 +117,8 @@ describe("buildAgenda", () => {
       member: alex,
       topics: [weekendAway, addedDuring],
       importantDates: [],
-      latestMeeting: inProgress,
+      latestMeeting: consented,
+      latestConsentedMeeting: consented,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -115,12 +127,29 @@ describe("buildAgenda", () => {
     expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away"]);
   });
 
-  it("shows every Member's Private Topics added before the Meeting started once it's in progress", () => {
+  it("still leaves out the other Member's Private Topics while a Meeting in progress has no Consent", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: inProgress,
+      latestConsentedMeeting: undefined,
+      recurrence: sundayEvenings,
+      timeZone: newYork,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toMatchObject({ kind: "in-progress", consented: false });
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Feeling stretched at work"]);
+  });
+
+  it("shows every Member's Private Topics added before Consent once it's given", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: inbox,
+      importantDates: [],
+      latestMeeting: consented,
+      latestConsentedMeeting: consented,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -130,7 +159,7 @@ describe("buildAgenda", () => {
       kind: "in-progress",
       meetingId: inProgress.id,
       startedAt: "2026-11-20T09:00:00.000Z",
-      consented: false,
+      consented: true,
     });
     expect(newTopicTexts(agenda)).toEqual([
       "Plan a weekend away",
@@ -140,32 +169,13 @@ describe("buildAgenda", () => {
     ]);
   });
 
-  it("says once everyone has agreed to recording the Meeting in progress", () => {
-    const consent = {
-      givenAt: new Date("2026-11-20T09:01:00.000Z"),
-      recordingMemberId: alex,
-      members: [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }],
-    };
-
-    const agenda = buildAgenda({
-      member: alex,
-      topics: [],
-      importantDates: [],
-      latestMeeting: { ...inProgress, consent },
-      recurrence: undefined,
-      timeZone: newYork,
-      now: fridayMorning,
-    });
-
-    expect(agenda.meeting).toMatchObject({ kind: "in-progress", consented: true });
-  });
-
   it("previews the next scheduled Meeting once the last is over, still showing the Private Topics it revealed", () => {
     const agenda = buildAgenda({
       member: alex,
       topics: inbox,
       importantDates: [],
-      latestMeeting: { ...inProgress, status: "uploaded" },
+      latestMeeting: { ...consented, status: "uploaded" },
+      latestConsentedMeeting: { ...consented, status: "uploaded" },
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -185,6 +195,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: undefined,
       timeZone: newYork,
       now: fridayMorning,
@@ -200,6 +211,7 @@ describe("buildAgenda", () => {
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone: "Europe/London",
       now: fridayMorning,
@@ -223,6 +235,7 @@ describe("buildAgenda", () => {
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: skipped,
       timeZone: newYork,
       now: fridayMorning,
@@ -257,6 +270,7 @@ describe("buildAgenda's upcoming ImportantDates", () => {
       topics: [],
       importantDates,
       latestMeeting: undefined,
+      latestConsentedMeeting: undefined,
       recurrence: sundayEvenings,
       timeZone,
       now: fridayMorning,

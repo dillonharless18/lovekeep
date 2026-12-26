@@ -82,25 +82,28 @@ const withBothTopics = (meeting: AgendaView["meeting"]): AgendaView => ({
 const scheduled = withBothTopics(sundayEvening.meeting);
 const unscheduled = withBothTopics({ kind: "unscheduled" });
 const inProgress = withBothTopics(meetingUnderWay);
+const consented = withBothTopics({ ...meetingUnderWay, consented: true });
 
 describe("topicsToPreview", () => {
   it.each([
     ["scheduled", scheduled],
     ["unscheduled", unscheduled],
-  ])("leaves your own Private Topic out of the preview of a %s Meeting", (_, agenda) => {
+    ["started but not yet agreed to", inProgress],
+  ])("leaves your own Private Topic out of the preview of a Meeting that is %s", (_, agenda) => {
     expect(topicsToPreview(agenda)).toEqual([weekendAway]);
   });
 
-  it("shows your Private Topic, still marked private, once the Meeting is in progress", () => {
-    expect(topicsToPreview(inProgress)).toEqual([weekendAway, yourWorry]);
+  it("shows your Private Topic, still marked private, once Consent is given", () => {
+    expect(topicsToPreview(consented)).toEqual([weekendAway, yourWorry]);
   });
 });
 
 describe("privateTopicsHint", () => {
-  it("says Private Topics appear once the Meeting starts, and nothing once it has", () => {
+  it("says Private Topics appear once Consent is given, and nothing once it has been", () => {
     expect(privateTopicsHint(scheduled)).toBe("agenda.privateHintBefore");
     expect(privateTopicsHint(unscheduled)).toBe("agenda.privateHintBefore");
-    expect(privateTopicsHint(inProgress)).toBeUndefined();
+    expect(privateTopicsHint(inProgress)).toBe("agenda.privateHintBefore");
+    expect(privateTopicsHint(consented)).toBeUndefined();
   });
 });
 

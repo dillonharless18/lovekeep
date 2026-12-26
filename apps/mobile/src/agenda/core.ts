@@ -52,16 +52,18 @@ export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): A
 
 const meetingInProgress = (agenda: AgendaView) => agenda.meeting.kind === "in-progress";
 
+const consentGiven = ({ meeting }: AgendaView) => meeting.kind === "in-progress" && meeting.consented;
+
 export const agendaTitle = (agenda: AgendaView): "agenda.title" | "agenda.titleDuringMeeting" =>
   meetingInProgress(agenda) ? "agenda.titleDuringMeeting" : "agenda.title";
 
 export const topicsToPreview = (agenda: AgendaView): readonly TopicView[] =>
   agenda.sections
     .flatMap((section) => (section.kind === "new-topics" ? section.topics : []))
-    .filter((topic) => !topic.private || meetingInProgress(agenda));
+    .filter((topic) => !topic.private || consentGiven(agenda));
 
 export const privateTopicsHint = (agenda: AgendaView): "agenda.privateHintBefore" | undefined =>
-  meetingInProgress(agenda) ? undefined : "agenda.privateHintBefore";
+  consentGiven(agenda) ? undefined : "agenda.privateHintBefore";
 
 export const importantDatesComingUp = (agenda: AgendaView): readonly UpcomingImportantDate[] =>
   agenda.sections.flatMap((section) => (section.kind === "important-dates" ? section.importantDates : []));

@@ -36,15 +36,16 @@ export const buildAgenda = (input: {
   readonly topics: readonly Topic[];
   readonly importantDates: readonly ImportantDate[];
   readonly latestMeeting: Meeting | undefined;
+  readonly latestConsentedMeeting: Meeting | undefined;
   readonly recurrence: MeetingRecurrence | undefined;
   readonly timeZone: TimeZone;
   readonly now: Date;
 }): AgendaView => {
-  const { member, topics, importantDates, latestMeeting, recurrence, timeZone, now } = input;
+  const { member, topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, now } = input;
   return {
     meeting: agendaMeeting(latestMeeting, recurrence, timeZone, now),
     sections: [
-      { kind: "new-topics", topics: toTopicInbox(topics, topicViewer(member, latestMeeting)).topics },
+      { kind: "new-topics", topics: toTopicInbox(topics, topicViewer(member, latestConsentedMeeting)).topics },
       {
         kind: "important-dates",
         importantDates: upcomingImportantDates(importantDates, todayFor({ timeZone }, now)).map(
