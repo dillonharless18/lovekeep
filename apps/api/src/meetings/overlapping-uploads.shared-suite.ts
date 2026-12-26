@@ -67,7 +67,13 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       const free = await uploaded();
 
       return {
-        ...{ meetings, meetingsRepository, audioStore, entitlementProvider, meetingsWith, upload, mine },
+        meetings,
+        meetingsRepository,
+        audioStore,
+        entitlementProvider,
+        meetingsWith,
+        upload,
+        mine,
         takeTheFreePlace: async () => expect((await meetings.confirmUploadFor(alex, free)).ok).toBe(true),
         openTheFreePlace: async () => {
           const lease = processingLease(clock.now());
