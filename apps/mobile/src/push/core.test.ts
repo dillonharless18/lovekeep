@@ -42,7 +42,7 @@ describe("signOutPlan", () => {
     expect(signOutPlan(kept, err(failure))).toEqual({ kind: "unregister", token: kept });
   });
 
-  it.each(["not-allowed", "unavailable"] as const)("signs out without asking Kin when no token is known and the phone's is %s", (failure) => {
+  it.each(["not-allowed", "unavailable"] as const)("signs out without asking Lovekeep when no token is known and the phone's is %s", (failure) => {
     expect(signOutPlan(undefined, err(failure))).toEqual({ kind: "sign-out" });
   });
 });

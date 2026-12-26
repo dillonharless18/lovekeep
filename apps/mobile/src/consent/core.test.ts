@@ -34,7 +34,7 @@ describe("afterConsent", () => {
     expect(afterConsent(ok(consented))).toEqual({ kind: "recorded", recordingMember: "Alex" });
   });
 
-  it("says Kin couldn't be reached", () => {
+  it("says Lovekeep couldn't be reached", () => {
     expect(afterConsent(err("unreachable"))).toEqual({ kind: "unreachable" });
   });
 
@@ -54,7 +54,7 @@ describe("afterConsent", () => {
 describe("consentStage", () => {
   const meetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
-  it("asks for Consent before there's an outcome, and again after Kin couldn't be reached", () => {
+  it("asks for Consent before there's an outcome, and again after Lovekeep couldn't be reached", () => {
     expect(consentStage(meetingId, undefined)).toEqual({ kind: "asking", meetingId, unreachable: false });
     expect(consentStage(meetingId, { kind: "unreachable" })).toEqual({ kind: "asking", meetingId, unreachable: true });
   });

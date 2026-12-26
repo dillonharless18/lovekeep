@@ -193,7 +193,7 @@ export type ExportSection = {
 };
 
 // The identity a linked Member signs in with stays out of the export: it
-// means nothing outside Kin and Apple.
+// means nothing outside Lovekeep and Apple.
 const toExportedMember = (member: Member): ExportedMember => ({
   id: member.id,
   name: member.name,

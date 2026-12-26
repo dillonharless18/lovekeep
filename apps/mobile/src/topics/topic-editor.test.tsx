@@ -317,7 +317,7 @@ describe("an open editor", () => {
     expect((await kept(couple)).map(({ text }) => text)).toEqual(["Daycare on Mondays", "Rent", "Groceries"]);
   });
 
-  it("stays open with its words when a Save can't reach Kin", async () => {
+  it("stays open with its words when a Save can't reach Lovekeep", async () => {
     const { api } = await editingDaycare();
     api.setUnreachable(new Set(["updateTopic"]));
 
@@ -327,7 +327,7 @@ describe("an open editor", () => {
     expect(editorWords()).toHaveDisplayValue("Daycare on Mondays");
   });
 
-  it("puts the old words back in Kin when the reply to a Save of new ones was lost", async () => {
+  it("puts the old words back in Lovekeep when the reply to a Save of new ones was lost", async () => {
     const couple = await bothJoined();
     await added(couple, couple.alex, "Daycare");
     const { api, repliesArrive } = losingRepliesToEdits(couple);

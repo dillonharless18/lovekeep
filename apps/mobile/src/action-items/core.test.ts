@@ -196,7 +196,7 @@ describe("dueShown", () => {
 });
 
 describe("after a failure", () => {
-  it("offers to load again when Kin can't be reached, and otherwise checks the session", () => {
+  it("offers to load again when Lovekeep can't be reached, and otherwise checks the session", () => {
     expect(afterActionItemsLoadFailed("unreachable")).toEqual({ kind: "load-failed" });
     expect(afterActionItemsLoadFailed("signed-out")).toEqual({ kind: "check-session" });
     expect(afterActionItemsLoadFailed("household-not-set-up")).toEqual({ kind: "check-session" });

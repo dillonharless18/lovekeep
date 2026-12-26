@@ -115,7 +115,7 @@ const callsThatReadA404 = [
   ["unregisterDeviceToken", (api: KinApi) => api.unregisterDeviceToken("any", someDeviceToken)],
 ] as const;
 
-describe("HTTP adapter answered by a server that isn't Kin", () => {
+describe("HTTP adapter answered by a server that isn't Lovekeep", () => {
   let stranger: Awaited<ReturnType<typeof startStranger>>;
   beforeAll(async () => {
     stranger = await startStranger();
@@ -290,7 +290,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
     expect(await api.addTopic("any", { text: "Daycare costs", private: false, author: someMemberId })).toEqual({ ok: false, error });
   });
 
-  it("reads a 409 as the Household keeping as many dates as Kin allows", async () => {
+  it("reads a 409 as the Household keeping as many dates as Lovekeep allows", async () => {
     const api = stranger.apiAnswering({
       status: 409,
       contentType: "application/json",

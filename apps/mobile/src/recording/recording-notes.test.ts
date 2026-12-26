@@ -35,7 +35,7 @@ const holding = async (notes: RecordingNotes, { meetingId, slotNumber }: Recordi
 };
 
 describe("the phone's recording notes", () => {
-  it("tell Kin nothing about a recording this phone still holds", async () => {
+  it("tell Lovekeep nothing about a recording this phone still holds", async () => {
     const { store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     await holding(notes, note);
@@ -46,7 +46,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([note]);
   });
 
-  it("tell Kin after a restart about the recording the phone held when Kin was closed, once", async () => {
+  it("tell Lovekeep after a restart about the recording the phone held when Lovekeep was closed, once", async () => {
     const { store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
 
@@ -56,7 +56,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([]);
   });
 
-  it("tell Kin after a restart about a recording that has had a newer slot since, whose answer never came", async () => {
+  it("tell Lovekeep after a restart about a recording that has had a newer slot since, whose answer never came", async () => {
     const { api, store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
     await call((kinApi, token) => kinApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
@@ -67,7 +67,7 @@ describe("the phone's recording notes", () => {
     expect(api.meetingInProgress("Alex")).toBeUndefined();
   });
 
-  it("keep a discard Kin couldn't be told of, over a restart, until it can be", async () => {
+  it("keep a discard Lovekeep couldn't be told of, over a restart, until it can be", async () => {
     const { api, store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
@@ -82,7 +82,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([]);
   });
 
-  it("drop a discard Kin refuses because the Meeting has a newer recording", async () => {
+  it("drop a discard Lovekeep refuses because the Meeting has a newer recording", async () => {
     const { api, store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
@@ -110,8 +110,8 @@ describe("the phone's recording notes", () => {
     return { slowCall, hear, reached, asked: () => asked };
   };
 
-  // Counts calls: Kin answers a repeated discard alike, so no state shows it was told twice.
-  it("tell Kin once, however many ask while it's hearing", async () => {
+  // Counts calls: Lovekeep answers a repeated discard alike, so no state shows it was told twice.
+  it("tell Lovekeep once, however many ask while it's hearing", async () => {
     const { store, call, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
     const notes = makeRecordingNotes(store);
@@ -124,7 +124,7 @@ describe("the phone's recording notes", () => {
     expect(asked()).toBe(1);
   });
 
-  it("keep the note of a newer recording made while Kin hears about an older one of the same Meeting", async () => {
+  it("keep the note of a newer recording made while Lovekeep hears about an older one of the same Meeting", async () => {
     const { store, call, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
     const notes = makeRecordingNotes(store);
@@ -157,7 +157,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([]);
   });
 
-  it("stop waiting for Kin after 10 seconds, and tell it again the next time", async () => {
+  it("stop waiting for Lovekeep after 10 seconds, and tell it again the next time", async () => {
     const { store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
@@ -173,7 +173,7 @@ describe("the phone's recording notes", () => {
     expect(await status()).toBe("ended");
   });
 
-  it("stop waiting after 10 seconds more for Kin to say whether that Meeting is over, before a start", async () => {
+  it("stop waiting after 10 seconds more for Lovekeep to say whether that Meeting is over, before a start", async () => {
     const { store, call, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
     jest.useFakeTimers();
@@ -185,7 +185,7 @@ describe("the phone's recording notes", () => {
     expect(await makeRecordingNotes(store).tellKinBeforeStart(call)).toBe("may-start");
   });
 
-  it("go once Kin has the recording", async () => {
+  it("go once Lovekeep has the recording", async () => {
     const { store, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
@@ -227,7 +227,7 @@ describe("meetingsThrownAwayAfter", () => {
   const { meetingId } = noteOnAMeeting;
   const refused = (error: DiscardRecordingError) => ({ meetingId, answer: { ok: false, error } as const });
 
-  it("holds a Meeting once from the moment its recording is thrown away, whatever Kin answers but that it's still open", () => {
+  it("holds a Meeting once from the moment its recording is thrown away, whatever Lovekeep answers but that it's still open", () => {
     const waiting = meetingsThrownAwayAfter([], { meetingId });
 
     expect(waiting).toEqual([meetingId]);

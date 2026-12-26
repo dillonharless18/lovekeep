@@ -82,7 +82,7 @@ describe("afterHouseholdFound", () => {
     });
   });
 
-  it("says Kin can't be reached when the Household can't be loaded", () => {
+  it("says Lovekeep can't be reached when the Household can't be loaded", () => {
     expect(afterHouseholdFound(err("unreachable"))).toEqual(enterCodeSaying("common.unreachable"));
   });
 
@@ -112,7 +112,7 @@ describe("afterReloadForHome", () => {
     expect(afterReloadForHome(ok(undefined), atSetup(WAITING))).toEqual({ kind: "session-decides" });
   });
 
-  it("says Kin can't be reached where the person is at setup, and never shows the setup form", () => {
+  it("says Lovekeep can't be reached where the person is at setup, and never shows the setup form", () => {
     expect(afterReloadForHome(outOfReach, atSetup(WAITING))).toEqual(waitingSaying("join.cantCheck"));
     expect(afterReloadForHome(outOfReach, atSetup({ kind: "enter-code" }))).toEqual(enterCodeSaying("common.unreachable"));
     expect(afterReloadForHome(outOfReach, atSetup(CHECKING))).toEqual({ kind: "show", shown: UNREACHABLE });
@@ -142,7 +142,7 @@ describe("afterProgressChecked", () => {
     expect(afterProgressChecked(WAITING, NOT_WAITING)).toEqual(enterCodeSaying("join.waitEnded"));
   });
 
-  it("keeps waiting while Kin can't be reached", () => {
+  it("keeps waiting while Lovekeep can't be reached", () => {
     expect(afterProgressChecked(WAITING, err("unreachable"))).toEqual(waitingSaying("join.cantCheck"));
   });
 

@@ -88,7 +88,7 @@ describe("screenAfterLoading", () => {
     expect(screenAfterLoading(err("no-meeting-schedule"))).toEqual({ kind: "loaded", schedule: undefined });
   });
 
-  it("offers a retry when Kin can't be reached, and leaves a lost session to the session", () => {
+  it("offers a retry when Lovekeep can't be reached, and leaves a lost session to the session", () => {
     expect(screenAfterLoading(err("unreachable"))).toEqual({ kind: "unreachable" });
     expect(screenAfterLoading(err("signed-out"))).toBeUndefined();
     expect(screenAfterLoading(err("household-not-set-up"))).toBeUndefined();

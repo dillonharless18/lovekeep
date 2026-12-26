@@ -39,7 +39,7 @@ describe("a list after a change", () => {
 });
 
 describe("afterRefreshFailed", () => {
-  it("keeps the items already on screen when Kin can't be reached", () => {
+  it("keeps the items already on screen when Lovekeep can't be reached", () => {
     expect(afterRefreshFailed({ kind: "load-failed" }, list)).toEqual({ kind: "keep-items" });
     expect(afterRefreshFailed({ kind: "load-failed" }, [])).toEqual({ kind: "keep-items" });
   });
@@ -48,7 +48,7 @@ describe("afterRefreshFailed", () => {
     expect(afterRefreshFailed({ kind: "load-failed" }, undefined)).toEqual({ kind: "load-failed" });
   });
 
-  it("still checks the session when Kin says it may have ended", () => {
+  it("still checks the session when Lovekeep says it may have ended", () => {
     expect(afterRefreshFailed({ kind: "check-session" }, list)).toEqual({ kind: "check-session" });
   });
 });

@@ -18,7 +18,7 @@ const alexIsReadyToRecord = async () => {
   return couple;
 };
 
-it("leaves the Meeting free to end at once when you go home while Kin is asked about it", async () => {
+it("leaves the Meeting free to end at once when you go home while Lovekeep is asked about it", async () => {
   const { api, clock } = await alexIsReadyToRecord();
   const kinAnswers = api.holdReplies("getMeeting");
   await press(START_RECORDING);
@@ -32,7 +32,7 @@ it("leaves the Meeting free to end at once when you go home while Kin is asked a
   expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
 });
 
-it("records nothing while Kin can't say how the Meeting stands, and offers Start again once it can", async () => {
+it("records nothing while Lovekeep can't say how the Meeting stands, and offers Start again once it can", async () => {
   const { api } = await alexIsReadyToRecord();
   api.setUnreachable(new Set(["getMeeting"]));
 

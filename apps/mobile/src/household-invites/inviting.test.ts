@@ -68,7 +68,7 @@ describe("afterInviteLoaded", () => {
     expect(afterInviteLoaded(held, ok({ expiresAt: NEXT_SATURDAY })).held).toEqual(held);
   });
 
-  it("stops saying Kin can't be reached once it has been", () => {
+  it("stops saying Lovekeep can't be reached once it has been", () => {
     const afterwards = afterInviteLoaded({ ...CODE_SHOWN, note: "common.unreachable" }, ok({ expiresAt: NEXT_SATURDAY }));
     expect(afterwards.held).toEqual(CODE_SHOWN);
   });
@@ -86,7 +86,7 @@ describe("afterInviteLoaded", () => {
     });
   });
 
-  it("keeps the code on screen when a later check can't reach Kin, and says so when the first can't", () => {
+  it("keeps the code on screen when a later check can't reach Lovekeep, and says so when the first can't", () => {
     expect(afterInviteLoaded(CODE_SHOWN, err("unreachable")).held).toEqual(CODE_SHOWN);
     expect(afterInviteLoaded(NOT_LOADED_YET, err("unreachable")).held).toEqual({ shown: { kind: "unreachable" } });
   });
@@ -133,7 +133,7 @@ describe("a waiting join", () => {
       expect(usedAgain(load(between, someoneElse))).toBe(true);
     });
 
-    it("goes on saying so through an answer or a check that can't reach Kin", () => {
+    it("goes on saying so through an answer or a check that can't reach Lovekeep", () => {
       const answered = afterJoinAnswered(withoutNote(taken), "confirm", err("unreachable"));
       if (answered.kind !== "settled") throw new Error(answered.kind);
       const { held } = answered.step;
@@ -142,7 +142,7 @@ describe("a waiting join", () => {
       expect([held, missed, load(missed, someoneElse)].map(usedAgain)).toEqual([true, true, true]);
     });
 
-    it("goes on knowing it after a cancel or a new code that can't reach Kin", () => {
+    it("goes on knowing it after a cancel or a new code that can't reach Lovekeep", () => {
       const between = load(SOMEONE_WAITING, nobody);
       const failed = [
         afterInviteCancelled(between, err("unreachable")),
@@ -207,7 +207,7 @@ describe("a waiting join", () => {
     });
   });
 
-  it("stays on screen, with why, when Kin can't be reached", () => {
+  it("stays on screen, with why, when Lovekeep can't be reached", () => {
     const unreachable = { ...SOMEONE_WAITING, note: "common.unreachable" };
     expect(afterJoinAnswered(SOMEONE_WAITING, "confirm", err("unreachable"))).toEqual({
       kind: "settled",
@@ -216,7 +216,7 @@ describe("a waiting join", () => {
     expect(afterReloaded(SOMEONE_WAITING, err("unreachable")).held).toEqual(unreachable);
   });
 
-  it("is known on Home only once Kin has answered", () => {
+  it("is known on Home only once Lovekeep has answered", () => {
     expect(someoneIsWaiting(ok({ expiresAt: NEXT_SATURDAY, waitingJoin: JOIN }))).toBe(true);
     expect(someoneIsWaiting(err("no-household-invite"))).toBe(false);
     expect(someoneIsWaiting(err("unreachable"))).toBeUndefined();
@@ -277,7 +277,7 @@ describe("afterInviteCancelled", () => {
     });
   });
 
-  it("keeps the code when Kin can't be reached", () => {
+  it("keeps the code when Lovekeep can't be reached", () => {
     expect(afterInviteCancelled(CODE_SHOWN, err("unreachable")).held).toEqual({
       ...CODE_SHOWN,
       note: "common.unreachable",

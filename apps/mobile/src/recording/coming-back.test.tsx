@@ -57,7 +57,7 @@ it("says the Meeting is over, with no Start, on coming back after the partner en
   expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
 });
 
-it("keeps recording on coming back after the partner ended the Meeting, and Kin takes the recording", async () => {
+it("keeps recording on coming back after the partner ended the Meeting, and Lovekeep takes the recording", async () => {
   const { clock, audioRecorder, backToKin, samEndsIt, statusNow } = await alexReadyToRecord();
   await startRecording();
   clock.advance(UPLOAD_SLOT_LIFETIME_MS);
@@ -72,7 +72,7 @@ it("keeps recording on coming back after the partner ended the Meeting, and Kin 
   expect(await statusNow()).toBe("uploaded");
 });
 
-it("keeps a recording it couldn't upload on coming back after the partner ended the Meeting, and Kin takes it on another try", async () => {
+it("keeps a recording it couldn't upload on coming back after the partner ended the Meeting, and Lovekeep takes it on another try", async () => {
   const { clock, recordingUploader, backToKin, samEndsIt, statusNow } = await alexReadyToRecord();
   recordingUploader.setReachable(false);
   await startRecording();
@@ -90,7 +90,7 @@ it("keeps a recording it couldn't upload on coming back after the partner ended 
   expect(await statusNow()).toBe("uploaded");
 });
 
-it("still offers Start on coming back when Kin can't be reached", async () => {
+it("still offers Start on coming back when Lovekeep can't be reached", async () => {
   const { api, backToKin } = await alexReadyToRecord();
 
   api.setUnreachable(true);
@@ -99,7 +99,7 @@ it("still offers Start on coming back when Kin can't be reached", async () => {
   expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
 });
 
-it("asks Kin nothing about the Meeting on coming back while recording, so a lost session can't end the recording", async () => {
+it("asks Lovekeep nothing about the Meeting on coming back while recording, so a lost session can't end the recording", async () => {
   const { api, alex, audioRecorder, backToKin } = await alexReadyToRecord();
   await startRecording();
 

@@ -918,7 +918,7 @@ describe("discardRecordingFor", () => {
     expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).toEqual(again);
   });
 
-  it("ends the Meeting after Kin refused its recording, which closed the slot its upload was given", async () => {
+  it("ends the Meeting after Lovekeep refused its recording, which closed the slot its upload was given", async () => {
     const test = setUp();
     const { meetings, audioStore } = test;
     const { meetingId, slot } = await recordedMeeting(test);

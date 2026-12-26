@@ -103,7 +103,7 @@ afterEach(() => {
 });
 
 describe("Azure calendar invite sender", () => {
-  it("sends each recipient their own email, with Kin's .ics invite attached", async () => {
+  it("sends each recipient their own email, with Lovekeep's .ics invite attached", async () => {
     const service = makeStandInEmailService(succeeding);
 
     const sent = await senderOver(service.httpClient).send(invite);

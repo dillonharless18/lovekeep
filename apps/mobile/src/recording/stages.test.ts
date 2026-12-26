@@ -90,7 +90,7 @@ describe("stageAfterReturn", () => {
     expect(stageAfterReturn(microphoneDenied, mayRecord)).toBe(microphoneDenied);
   });
 
-  it("changes nothing when Kin can't be reached", () => {
+  it("changes nothing when Lovekeep can't be reached", () => {
     expect(stageAfterReturn({ kind: "ready" }, { kind: "unreachable" })).toEqual({ kind: "ready" });
   });
 
@@ -114,7 +114,7 @@ describe("afterStartChecked", () => {
     expect(afterStartChecked({ kind: "may-record", slotNumber: 1 })).toEqual({ kind: "start-recorder", slotNumber: 1 });
   });
 
-  it("stays ready to try again when Kin can't be reached, and ends on any other refusal", () => {
+  it("stays ready to try again when Lovekeep can't be reached, and ends on any other refusal", () => {
     expect(afterStartChecked({ kind: "refused", end: { kind: "unreachable" } })).toEqual({
       kind: "show",
       stage: { kind: "ready", notice: "common.unreachable" },
@@ -307,7 +307,7 @@ describe("stageAfterDiscardTold", () => {
     expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error })).toEqual({ kind: "discarded", news });
   });
 
-  it("says the Meeting is over once Kin ended it, and changes no other stage", () => {
+  it("says the Meeting is over once Lovekeep ended it, and changes no other stage", () => {
     expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: true, value: uploaded })).toEqual({ kind: "discarded", news: "record.discarded" });
     expect(stageAfterDiscardTold({ kind: "ready" }, { ok: true, value: uploaded })).toEqual({ kind: "ready" });
   });

@@ -41,7 +41,7 @@ const shownWith = (meetings: readonly RecordedMeeting[]): PastMeetingsShown => (
 });
 
 describe("pastMeetingsAfterLoading", () => {
-  it("shows the Meetings Kin listed, and where the earlier ones start", () => {
+  it("shows the Meetings Lovekeep listed, and where the earlier ones start", () => {
     expect(pastMeetingsAfterLoading({ ok: true, value: { meetings: [meeting], nextBefore: meeting.startedAt } })).toEqual({
       kind: "loaded",
       meetings: [meeting],
@@ -61,7 +61,7 @@ describe("pastMeetingsAfterLoading", () => {
     });
   });
 
-  it("offers a retry when Kin can't be reached", () => {
+  it("offers a retry when Lovekeep can't be reached", () => {
     expect(pastMeetingsAfterLoading({ ok: false, error: "unreachable" })).toEqual({ kind: "unreachable" });
   });
 
@@ -74,7 +74,7 @@ describe("pastMeetingsWithEarlier", () => {
   const shown = { kind: "loaded", meetings: [meeting], nextBefore: meeting.startedAt, earlierUnreachable: true } as const;
   const earlier: MeetingView = { ...meeting, id: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e") };
 
-  it("adds the earlier Meetings after those shown, and clears a failure to reach Kin", () => {
+  it("adds the earlier Meetings after those shown, and clears a failure to reach Lovekeep", () => {
     expect(pastMeetingsWithEarlier(shown, meeting.startedAt, { ok: true, value: { meetings: [earlier], nextBefore: null } })).toEqual({
       kind: "loaded",
       meetings: [meeting, earlier],
@@ -93,7 +93,7 @@ describe("pastMeetingsWithEarlier", () => {
     });
   });
 
-  it("keeps what's shown, and says Kin couldn't be reached", () => {
+  it("keeps what's shown, and says Lovekeep couldn't be reached", () => {
     expect(pastMeetingsWithEarlier({ ...shown, earlierUnreachable: false }, meeting.startedAt, { ok: false, error: "unreachable" })).toEqual(shown);
   });
 
@@ -149,11 +149,11 @@ describe("meetingStart", () => {
 
 
 describe("readingAfterLoading", () => {
-  it("shows what Kin gave", () => {
+  it("shows what Lovekeep gave", () => {
     expect(readingAfterLoading({ ok: true, value: "the Summary" })).toEqual({ kind: "loaded", value: "the Summary" });
   });
 
-  it("offers a retry when Kin can't be reached", () => {
+  it("offers a retry when Lovekeep can't be reached", () => {
     expect(readingAfterLoading({ ok: false, error: "unreachable" })).toEqual({ kind: "unreachable" });
   });
 
@@ -227,7 +227,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
     },
   );
 
-  it("says only that it failed, and offers to try again, when Kin gave no reason", () => {
+  it("says only that it failed, and offers to try again, when Lovekeep gave no reason", () => {
     expect(recordedMeetingShown(failedAs(null))).toMatchObject({
       statusLineKey: "meetings.recorded.failed",
       offersRetry: true,
@@ -248,21 +248,21 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
 describe("retryOutcome", () => {
   const uploaded: MeetingView = { ...meeting, status: "uploaded" };
 
-  it("shows the Meeting Kin took back for processing", () => {
+  it("shows the Meeting Lovekeep took back for processing", () => {
     expect(retryOutcome({ ok: true, value: uploaded })).toEqual({ kind: "retried", meeting: uploaded });
   });
 
-  it("shows the Meeting as Kin answered it, failed again when another retry lost its race", () => {
+  it("shows the Meeting as Lovekeep answered it, failed again when another retry lost its race", () => {
     const failedAgain: MeetingView = { ...meeting, status: "failed", failureReason: "analysis-failed" };
 
     expect(retryOutcome({ ok: true, value: failedAgain })).toEqual({ kind: "retried", meeting: failedAgain });
   });
 
-  it("reloads the list when Kin answers with a Meeting no longer recorded", () => {
+  it("reloads the list when Lovekeep answers with a Meeting no longer recorded", () => {
     expect(retryOutcome({ ok: true, value: { ...meeting, status: "in-progress" } })).toEqual({ kind: "reload" });
   });
 
-  it("says Kin has already used the free Meeting, keeping Try again for once you subscribe", () => {
+  it("says Lovekeep has already used the free Meeting, keeping Try again for once you subscribe", () => {
     expect(retryOutcome({ ok: false, error: "no-entitlement" })).toEqual({
       kind: "refused",
       key: "meetings.retryRefusals.no-entitlement",
@@ -276,7 +276,7 @@ describe("retryOutcome", () => {
     },
   );
 
-  it("says Kin couldn't be reached, leaving the Try again in place", () => {
+  it("says Lovekeep couldn't be reached, leaving the Try again in place", () => {
     expect(retryOutcome({ ok: false, error: "unreachable" })).toEqual({ kind: "refused", key: "common.unreachable" });
   });
 
@@ -331,7 +331,7 @@ describe("pastMeetingRowShown", () => {
   });
 });
 
-describe("following the Meetings Kin is working on", () => {
+describe("following the Meetings Lovekeep is working on", () => {
   const uploaded: RecordedMeeting = { ...meeting, status: "uploaded" };
   const processing: RecordedMeeting = { ...meeting, id: anotherMeetingId, status: "processing" };
   const failed: RecordedMeeting = { ...uploaded, status: "failed", failureReason: "analysis-failed" };
@@ -382,7 +382,7 @@ describe("following the Meetings Kin is working on", () => {
     expect(checksStartedAgain({ turn: 5, unchangedInARow: 3 })).toEqual({ turn: 5, unchangedInARow: 0 });
   });
 
-  it("shows the Meeting as Kin now answers it", () => {
+  it("shows the Meeting as Lovekeep now answers it", () => {
     expect(pastMeetingsAfterCheck(shownWith([uploaded, processing]), uploaded.id, { ok: true, value: failed })).toEqual(
       shownWith([failed, processing]),
     );

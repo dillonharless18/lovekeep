@@ -24,7 +24,7 @@ const samGivesTheirNameAndEmail = async ({ api, sam }: Couple, name: string) => 
 };
 
 describe("what the other phone changed", () => {
-  it("shows a new name and email on coming back to Kin", async () => {
+  it("shows a new name and email on coming back to Lovekeep", async () => {
     const couple = await bothJoined();
     const { backToKin } = await alexsPhone(couple);
 
@@ -134,7 +134,7 @@ describe("a Household reload nobody asked for", () => {
     expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
   });
 
-  it("leaves Home as it was when Kin can't be reached", async () => {
+  it("leaves Home as it was when Lovekeep can't be reached", async () => {
     const couple = await alexWithSamNotYetJoined();
     const { backToKin } = await alexsPhone(couple);
 
@@ -196,7 +196,7 @@ describe("a Household reload nobody asked for", () => {
     expect(screen.getByText("Welcome, Alex & Samuel")).toBeOnTheScreen();
   });
 
-  it("doesn't open Kin again after signing out", async () => {
+  it("doesn't open Lovekeep again after signing out", async () => {
     const couple = await alexWithSamNotYetJoined();
     const { backToKin } = await alexsPhone(couple);
     const reloadAnswers = couple.api.holdReplies("getHousehold");
@@ -237,7 +237,7 @@ describe("after signing out", () => {
     return { ...couple, ...phone };
   };
 
-  it("stays signed out on coming back to Kin", async () => {
+  it("stays signed out on coming back to Lovekeep", async () => {
     const { backToKin } = await signedOut();
 
     await backToKin();
@@ -245,7 +245,7 @@ describe("after signing out", () => {
     expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
-  it("no longer listens for a return to Kin", async () => {
+  it("no longer listens for a return to Lovekeep", async () => {
     const couple = await alexWithSamNotYetJoined();
     const { listensForReturns } = await alexsPhone(couple);
     expect(listensForReturns()).toBe(true);
@@ -257,7 +257,7 @@ describe("after signing out", () => {
     expect(listensForReturns()).toBe(false);
   });
 
-  it("says Kin can't be reached when the Household can't be loaded on signing in again", async () => {
+  it("says Lovekeep can't be reached when the Household can't be loaded on signing in again", async () => {
     const { api } = await signedOut();
     api.setUnreachable(new Set(["getHousehold"]));
 
@@ -317,7 +317,7 @@ describe("a late answer", () => {
       return { api, saveAnswers };
     };
 
-    it("doesn't open Kin again", async () => {
+    it("doesn't open Lovekeep again", async () => {
       const { saveAnswers } = await signedOutWithASaveUnanswered();
 
       await act(async () => saveAnswers());
@@ -487,7 +487,7 @@ describe("a late answer", () => {
   });
 });
 
-describe("when an answer says the Household may be gone, but Kin can't be reached to check", () => {
+describe("when an answer says the Household may be gone, but Lovekeep can't be reached to check", () => {
   const alexOnHome = async () => {
     const couple = await alexWithSamNotYetJoined();
     const api = { ...couple.api, getMeetingSchedule: async () => err("household-not-set-up") };

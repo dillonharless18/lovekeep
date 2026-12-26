@@ -63,7 +63,7 @@ describe("NewImportantDate", () => {
     ).toBe(false);
   });
 
-  it("accepts the latest year Kin keeps", () => {
+  it("accepts the latest year Lovekeep keeps", () => {
     expect(NewImportantDate.safeParse({ ...momsBirthday, year: 2200 }).success).toBe(true);
   });
 

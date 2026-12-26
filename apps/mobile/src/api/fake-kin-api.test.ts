@@ -335,7 +335,7 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, cabins, worry] } });
   });
 
-  it("can't be redeemed while Kin can't be reached", async () => {
+  it("can't be redeemed while Lovekeep can't be reached", async () => {
     const { api, jordan, signIn, invites } = await samIsWaiting();
     const joinCode = await invites(jordan);
     const riley = await signIn("Riley");

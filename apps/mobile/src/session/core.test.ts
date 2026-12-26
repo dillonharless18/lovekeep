@@ -75,7 +75,7 @@ describe("afterHouseholdLoaded", () => {
     expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
   });
 
-  it("offers a retry when Kin can't be reached and there's no Household to show", () => {
+  it("offers a retry when Lovekeep can't be reached and there's no Household to show", () => {
     expect(afterHouseholdLoaded(launching, "session-1", err("unreachable"))).toEqual({
       kind: "show",
       state: { status: "unreachable" },
@@ -120,7 +120,7 @@ describe("afterHouseholdSaved", () => {
     });
   });
 
-  it("stays put and reports it when Kin can't be reached", () => {
+  it("stays put and reports it when Lovekeep can't be reached", () => {
     expect(afterHouseholdSaved("session-1", err("unreachable"))).toEqual({
       kind: "stay",
       problem: "unreachable",
@@ -156,7 +156,7 @@ describe("afterDeviceTokenUnregistered", () => {
     expect(afterDeviceTokenUnregistered(unregistered)).toEqual({ kind: "sign-out" });
   });
 
-  it.each(["unreachable", "rate-limited"] as const)("stays signed in when Kin is %s, so the phone can try again", (error) => {
+  it.each(["unreachable", "rate-limited"] as const)("stays signed in when Lovekeep is %s, so the phone can try again", (error) => {
     expect(afterDeviceTokenUnregistered(err(error))).toEqual({ kind: "stay", problem: error });
   });
 });
@@ -218,7 +218,7 @@ describe("afterSignedInCallFailed", () => {
 describe("errorOnceSettled", () => {
   const held = { status: "ready", sessionToken: "session-1", household: alexAndSam } as const;
 
-  it("offers Try again when Kin says there's no Household but this session still holds one", () => {
+  it("offers Try again when Lovekeep says there's no Household but this session still holds one", () => {
     expect(errorOnceSettled(held, "session-1", "household-not-set-up")).toBe("unreachable");
   });
 
@@ -297,7 +297,7 @@ describe("signInMessage", () => {
     },
   );
 
-  it("says Kin can't be reached when it can't", () => {
+  it("says Lovekeep can't be reached when it can't", () => {
     expect(signInMessage("unreachable")).toBe("common.unreachable");
   });
 });

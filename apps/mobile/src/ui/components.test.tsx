@@ -216,7 +216,7 @@ describe("Notice", () => {
 });
 
 describe("UnreachableNotice", () => {
-  it("says Kin couldn't be reached, and tries again when asked", async () => {
+  it("says Lovekeep couldn't be reached, and tries again when asked", async () => {
     let retries = 0;
     await render(<UnreachableNotice onRetry={() => (retries += 1)} />);
 

@@ -85,7 +85,7 @@ it("ends the Meeting when a recording is discarded, says so with Home and no Sta
   expect(await api.startMeeting(sam)).toMatchObject({ ok: true, value: { status: "in-progress" } });
 });
 
-it("says the recording is gone from this phone until Kin answers", async () => {
+it("says the recording is gone from this phone until Lovekeep answers", async () => {
   const { api, confirm } = await alexRecording();
   const release = api.holdReplies("discardRecording");
   await press("Discard the recording");
@@ -117,7 +117,7 @@ it("stops the recorder, keeps no recording and ends the Meeting when the screen 
   expect(await statusNow()).toBe("ended");
 });
 
-it.each(["while recording", "after a failed upload"])("says the Meeting is still open when Kin refuses a discard %s", async (when) => {
+it.each(["while recording", "after a failed upload"])("says the Meeting is still open when Lovekeep refuses a discard %s", async (when) => {
   const { api, alex, meeting, audioRecorder, statusNow, confirm, holdAfterFailedUpload } = await alexRecording();
   if (when === "after a failed upload") await holdAfterFailedUpload();
   await api.requestUploadSlot(alex, meeting.id);
@@ -265,7 +265,7 @@ it.each([
   expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
 });
 
-it("takes the recording off the phone with Kin out of reach, and ends the Meeting on coming back to Home once it isn't", async () => {
+it("takes the recording off the phone with Lovekeep out of reach, and ends the Meeting on coming back to Home once it isn't", async () => {
   const { api, audioRecorder, backToKin, statusNow, confirm } = await alexRecording();
   api.setUnreachable(true);
   await press("Discard the recording");
@@ -284,7 +284,7 @@ it("takes the recording off the phone with Kin out of reach, and ends the Meetin
   expect(await screen.findByRole("button", { name: "Pick when you'll meet" })).toBeOnTheScreen();
 });
 
-it("says the recording wasn't discarded when Kin had taken it but its answer never came", async () => {
+it("says the recording wasn't discarded when Lovekeep had taken it but its answer never came", async () => {
   const { api, meeting, statusNow, confirm } = await alexRecording();
   api.setUnreachable(new Set(["confirmUpload"]));
   await press(STOP);
@@ -298,7 +298,7 @@ it("says the recording wasn't discarded when Kin had taken it but its answer nev
   expect(await statusNow()).toBe("uploaded");
 });
 
-describe("opening Kin with a discard Kin hasn't heard of", () => {
+describe("opening Lovekeep with a discard Lovekeep hasn't heard of", () => {
   const alexOpensKin = async ({
     on = "home",
     hearsAtOnce = true,
@@ -333,7 +333,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     return { api, id, notesStored: recordingNotesStore.stored, hear: () => act(async () => hear()) };
   };
 
-  it("shows Home at once, with that Meeting over, and the next one once Kin hears", async () => {
+  it("shows Home at once, with that Meeting over, and the next one once Lovekeep hears", async () => {
     const { hear } = await alexOpensKin({ hearsAtOnce: false });
 
     expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
@@ -345,7 +345,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(await screen.findByRole("button", { name: "Pick when you'll meet" })).toBeOnTheScreen();
   });
 
-  it("starts nothing, and says Kin can't be reached, when Start is pressed and Kin still can't be told", async () => {
+  it("starts nothing, and says Lovekeep can't be reached, when Start is pressed and Lovekeep still can't be told", async () => {
     const { api, id } = await alexOpensKin({ reachable: false });
 
     await press("Start a meeting now");
@@ -355,7 +355,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(api.meetingInProgress("Alex")).toMatchObject({ id, status: "in-progress" });
   });
 
-  it("starts a new Meeting, and keeps the note, when Kin has ended that one but keeps failing to answer the discard", async () => {
+  it("starts a new Meeting, and keeps the note, when Lovekeep has ended that one but keeps failing to answer the discard", async () => {
     const { api, id, notesStored } = await alexOpensKin({ answerWasLost: true, reachable: false });
 
     await press("Start a meeting now");
@@ -365,7 +365,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(notesStored()).toMatchObject([{ meetingId: id }]);
   });
 
-  it("starts nothing when Kin answers neither the discard nor whether that Meeting is over", async () => {
+  it("starts nothing when Lovekeep answers neither the discard nor whether that Meeting is over", async () => {
     const { api } = await alexOpensKin({ answerWasLost: true, reachable: false, meetingLoads: false });
 
     await press("Start a meeting now");
@@ -374,20 +374,20 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(api.meetingInProgress("Alex")).toBeUndefined();
   });
 
-  it("says that Meeting is over on the Record screen when Kin has ended it but keeps failing to answer the discard", async () => {
+  it("says that Meeting is over on the Record screen when Lovekeep has ended it but keeps failing to answer the discard", async () => {
     await alexOpensKin({ on: "record", answerWasLost: true, reachable: false });
 
     expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
   });
 
-  it("offers no recording of that Meeting while Kin can't be told, only another try", async () => {
+  it("offers no recording of that Meeting while Lovekeep can't be told, only another try", async () => {
     await alexOpensKin({ on: "record", reachable: false });
 
     expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
   });
 
-  it("starts a new Meeting, not that one, when Start is pressed before Kin hears", async () => {
+  it("starts a new Meeting, not that one, when Start is pressed before Lovekeep hears", async () => {
     const { api, id, hear } = await alexOpensKin({ hearsAtOnce: false });
     await press("Start a meeting now");
     await hear();
@@ -396,7 +396,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(api.meetingInProgress("Alex")?.id).not.toBe(id);
   });
 
-  it("shows what comes next without waiting for Kin to answer, when Kin had ended that Meeting already", async () => {
+  it("shows what comes next without waiting for Lovekeep to answer, when Lovekeep had ended that Meeting already", async () => {
     const { hear } = await alexOpensKin({ hearsAtOnce: false, answerWasLost: true });
 
     expect(await screen.findByRole("button", { name: "Pick when you'll meet" })).toBeOnTheScreen();

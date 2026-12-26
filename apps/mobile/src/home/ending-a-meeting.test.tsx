@@ -95,7 +95,7 @@ it("keeps the Meeting going on the safe answer", async () => {
   expect(await statusNow()).toBe("in-progress");
 });
 
-it("says a recording may be under way, then ends the Meeting once Kin can't tell", async () => {
+it("says a recording may be under way, then ends the Meeting once Lovekeep can't tell", async () => {
   const { couple, clock, statusNow, confirmEnding } = await alexIsRecording();
   await samsPhone(couple);
   await press(END);
@@ -110,7 +110,7 @@ it("says a recording may be under way, then ends the Meeting once Kin can't tell
   expect(await statusNow()).toBe("ended");
 });
 
-it("shows the recording Kin took when it arrived before the answer", async () => {
+it("shows the recording Lovekeep took when it arrived before the answer", async () => {
   const { couple, api, alex, id, slot, statusNow, confirmEnding } = await alexIsRecording();
   await samsPhone(couple);
   await press(END);
@@ -123,7 +123,7 @@ it("shows the recording Kin took when it arrived before the answer", async () =>
   expect(await statusNow()).toBe("uploaded");
 });
 
-it("keeps the question open when Kin can't be reached, and ends the Meeting on another try", async () => {
+it("keeps the question open when Lovekeep can't be reached, and ends the Meeting on another try", async () => {
   const { couple, api, statusNow, confirmEnding } = await alexStartedAMeeting();
   await samsPhone(couple);
   await press(END);

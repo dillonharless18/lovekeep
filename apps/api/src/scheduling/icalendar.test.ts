@@ -156,7 +156,7 @@ describe("toICalendar", () => {
     expect(moved).not.toContainEqual(expect.stringMatching(/^RRULE/));
   });
 
-  it("refuses to write a zone that isn't one Kin lists, so nothing unescaped reaches TZID", () => {
+  it("refuses to write a zone that isn't one Lovekeep lists, so nothing unescaped reaches TZID", () => {
     const smuggled = inviteFor(recurrenceOf(everyOtherTuesday), { timeZone: "Europe/London\r\nATTACH:http://x" });
     const knownOnlyToIntl = inviteFor(recurrenceOf(everyOtherTuesday), { timeZone: "US/Eastern" });
 

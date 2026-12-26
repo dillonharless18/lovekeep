@@ -221,7 +221,7 @@ describe("a new user", () => {
     expect(await screen.findByText("That email address doesn't look right.")).toBeOnTheScreen();
   });
 
-  it("keeps Apple's name when the first sign-in can't reach Kin", async () => {
+  it("keeps Apple's name when the first sign-in can't reach Lovekeep", async () => {
     const api = apiKnowingAlex();
     const appleNamesAlexOnTheFirstSignInOnly = makeFakeSignIn("apple", {
       outcomes: [
@@ -245,7 +245,7 @@ describe("a new user", () => {
     expect(await screen.findByDisplayValue("Alex")).toBeOnTheScreen();
   });
 
-  it("keeps Apple's name when loading the new Household can't reach Kin", async () => {
+  it("keeps Apple's name when loading the new Household can't reach Lovekeep", async () => {
     const api = apiKnowingAlex();
     await renderApp({ api, sessionStore: makeFakeSessionStore() });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
@@ -341,7 +341,7 @@ describe("a returning user", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 
-  it("can retry when Kin can't be reached", async () => {
+  it("can retry when Lovekeep can't be reached", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     api.setUnreachable(true);
     await renderApp({ api, sessionStore });
@@ -355,7 +355,7 @@ describe("a returning user", () => {
     expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
-  it.each(SCHEMES)("is alerted in the %s theme, on its ground, when Kin can't be reached", (scheme) =>
+  it.each(SCHEMES)("is alerted in the %s theme, on its ground, when Lovekeep can't be reached", (scheme) =>
     inThePhonesTheme(scheme, async () => {
       const { colours } = themes[scheme];
       const { api, sessionStore } = await signedInDevice({ withHousehold: true });
@@ -396,7 +396,7 @@ describe("a returning user", () => {
     expect(household.ok && household.value.members[1]?.email).toBe("samuel@example.com");
   });
 
-  it("stays on the form, keeping what was typed, when Kin can't be reached to save the names", async () => {
+  it("stays on the form, keeping what was typed, when Lovekeep can't be reached to save the names", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await fireEvent.press(await screen.findByRole("button", { name: "Edit names" }));
@@ -428,7 +428,7 @@ describe("a partner's data", () => {
       expect(backgroundsAround(confirmation)[0]).toBe(themes[scheme].colours.dangerTint);
     }));
 
-  it("says inside the confirmation when deleting can't reach Kin", async () => {
+  it("says inside the confirmation when deleting can't reach Lovekeep", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
@@ -592,7 +592,7 @@ describe("a partner's data", () => {
     expect(household.ok).toBe(true);
   });
 
-  it("is kept, and the partner told, when deleting can't reach Kin", async () => {
+  it("is kept, and the partner told, when deleting can't reach Lovekeep", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     const { phoneIdStore, thisPhone } = await phoneWithAnId();
     await renderApp({ api, sessionStore, thisPhone });
@@ -609,7 +609,7 @@ describe("a partner's data", () => {
     expect((await api.getHousehold(sessionToken)).ok).toBe(true);
   });
 
-  it("is kept, and the partner can sign in again, when Kin doesn't accept the session while deleting", async () => {
+  it("is kept, and the partner can sign in again, when Lovekeep doesn't accept the session while deleting", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
@@ -632,7 +632,7 @@ describe("a partner's data", () => {
 });
 
 describe("reminders on this phone", () => {
-  it("registers the phone with Kin once the Household is ready", async () => {
+  it("registers the phone with Lovekeep once the Household is ready", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
 
@@ -685,7 +685,7 @@ describe("reminders on this phone", () => {
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
   };
 
-  it("waits for a registration in flight, then takes the phone off Kin's reminders when signing out", async () => {
+  it("waits for a registration in flight, then takes the phone off Lovekeep's reminders when signing out", async () => {
     const { issue, pushRegistration } = heldRegistration();
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore, pushRegistration });
@@ -696,7 +696,7 @@ describe("reminders on this phone", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 
-  it("stays signed in when Kin can't be reached to take the phone off its reminders", async () => {
+  it("stays signed in when Lovekeep can't be reached to take the phone off its reminders", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
@@ -709,7 +709,7 @@ describe("reminders on this phone", () => {
     expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
   });
 
-  it("signs out without asking Kin when the phone has no token", async () => {
+  it("signs out without asking Lovekeep when the phone has no token", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     const pushRegistration = makeFakePushRegistration({ refuse: "unavailable", unavailableAtSignOut: true });
     await renderApp({ api, sessionStore, pushRegistration });
@@ -721,7 +721,7 @@ describe("reminders on this phone", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 
-  it("keeps the phone registered when Kin ended the session, since it can't be asked", async () => {
+  it("keeps the phone registered when Lovekeep ended the session, since it can't be asked", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await waitFor(() => expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]));
@@ -954,7 +954,7 @@ describe("the Meeting Schedule", () => {
     expect(saved.ok && saved.value.timeZone).toBe("America/New_York");
   });
 
-  it("offers a retry when the schedule can't be loaded, then shows it once Kin answers", async () => {
+  it("offers a retry when the schedule can't be loaded, then shows it once Lovekeep answers", async () => {
     const { api, sessionStore } = await withSchedule();
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["getMeetingSchedule"]));
@@ -1077,7 +1077,7 @@ describe("the Meeting Schedule", () => {
     });
   });
 
-  it("scrolls to a skip that can't reach Kin", async () => {
+  it("scrolls to a skip that can't reach Lovekeep", async () => {
     const { api, sessionStore } = await withSchedule();
     api.setUnreachable(new Set(["changeOccurrence"]));
     await whileWatchingScrolls(async (scrollTo) => {
@@ -1116,7 +1116,7 @@ describe("the Meeting Schedule", () => {
     expect(await screen.findByText(/something went wrong sending the calendar invites/)).toBeOnTheScreen();
   });
 
-  it("is told under the form when a save can't reach Kin, until the form is closed", async () => {
+  it("is told under the form when a save can't reach Lovekeep, until the form is closed", async () => {
     const { api, sessionStore } = await withSchedule();
     await renderApp({ api, sessionStore });
     await openSchedule();
@@ -1291,7 +1291,7 @@ describe("Home's next step", () => {
     expectOnlyPrimary(START, [ADD]);
   });
 
-  it("becomes starting the Meeting when Kin is brought back on its day, though Kin can't be reached", async () => {
+  it("becomes starting the Meeting when Lovekeep is brought back on its day, though Lovekeep can't be reached", async () => {
     const device = await onASaturdayWithMeetingsOn("sunday");
     const appForeground = makeFakeAppForeground();
     await renderApp({ ...device, appForeground });
@@ -1306,7 +1306,7 @@ describe("Home's next step", () => {
     expectOnlyPrimary(START, [ADD]);
   });
 
-  it("follows the next Meeting when Kin is brought back the day after one", async () => {
+  it("follows the next Meeting when Lovekeep is brought back the day after one", async () => {
     const device = await onASaturdayWithMeetingsOn("saturday");
     const appForeground = makeFakeAppForeground();
     await renderApp({ ...device, appForeground });
@@ -1319,7 +1319,7 @@ describe("Home's next step", () => {
     expectOnlyPrimary(ADD, [START]);
   });
 
-  it("isn't named once the Meeting it knew of is over and Kin can't be reached", async () => {
+  it("isn't named once the Meeting it knew of is over and Lovekeep can't be reached", async () => {
     const device = await onASaturdayWithMeetingsOn("sunday");
     const appForeground = makeFakeAppForeground();
     await renderApp({ ...device, appForeground });
@@ -1530,7 +1530,7 @@ describe("Consent", () => {
     expect(screen.getByRole("button", { name: "We're OK recording" })).toBeDisabled();
   });
 
-  it("stays unrecorded when Kin can't be reached, and is recorded on a retry", async () => {
+  it("stays unrecorded when Lovekeep can't be reached, and is recorded on a retry", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await startFromHome();
@@ -1775,7 +1775,7 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.capturing()).toBe(true);
   });
 
-  it("discards a recording before upload once you confirm, leaving nothing on the phone or with Kin", async () => {
+  it("discards a recording before upload once you confirm, leaving nothing on the phone or with Lovekeep", async () => {
     const { api, sessionStore, audioRecorder } = await recordingSetUp();
     const sentToStorage: number[] = [];
     const recordingUploader = makeFakeRecordingUploader((slot, sizeBytes) => {
@@ -1986,7 +1986,7 @@ describe("recording a Meeting", () => {
     expect(screen.getByRole("button", { name: "Discard the recording" })).toBeOnTheScreen();
   });
 
-  it("offers a retry when the Meeting can't be loaded, then asks for Consent once Kin answers", async () => {
+  it("offers a retry when the Meeting can't be loaded, then asks for Consent once Lovekeep answers", async () => {
     const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
 
     expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
@@ -2185,7 +2185,7 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("keeps Start recording on offer, with the microphone never opened, when Kin can't be reached for an upload slot", async () => {
+  it("keeps Start recording on offer, with the microphone never opened, when Lovekeep can't be reached for an upload slot", async () => {
     const { api, sessionStore, audioRecorder } = await recordingSetUp();
     await renderApp({ api, sessionStore, audioRecorder });
     await consentedFromHome();
@@ -2402,7 +2402,7 @@ describe("recording a Meeting", () => {
     await uploadEnds();
   });
 
-  it("says beside the question when signing out during an upload couldn't reach Kin", async () => {
+  it("says beside the question when signing out during an upload couldn't reach Lovekeep", async () => {
     const { api, audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
     api.setUnreachable(new Set(["unregisterDeviceToken"]));
     aSecondPasses();
@@ -2682,7 +2682,7 @@ describe("the way back", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   });
 
-  it("leads from signing in back to what Kin is", async () => {
+  it("leads from signing in back to what Lovekeep is", async () => {
     const app = await renderApp({ api: apiKnowingAlex(), sessionStore: makeFakeSessionStore() });
     await fireEvent.press(await screen.findByRole("button", { name: "Get started" }));
 
@@ -2799,7 +2799,7 @@ describe("the Agenda preview", () => {
     expect(screen.queryByText("Next meeting's agenda")).not.toBeOnTheScreen();
   });
 
-  it("offers a retry when Kin can't be reached", async () => {
+  it("offers a retry when Lovekeep can't be reached", async () => {
     const { api, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["getAgenda"]));
@@ -3029,7 +3029,7 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });
 
-  it("keeps what was typed and whose it is, and says so, when adding can't reach Kin", async () => {
+  it("keeps what was typed and whose it is, and says so, when adding can't reach Lovekeep", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["addTopic"]));
@@ -3045,7 +3045,7 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toEqual([]);
   });
 
-  it("keeps a Topic private when adding can't reach Kin, so trying again adds it as private", async () => {
+  it("keeps a Topic private when adding can't reach Lovekeep, so trying again adds it as private", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["addTopic"]));
@@ -3156,7 +3156,7 @@ describe("the Topic Inbox", () => {
     expect(await topicsKept(api, sessionToken)).toHaveLength(1);
   });
 
-  it("says once, beside the question, when Kin can't be reached to remove a Topic, which stays", async () => {
+  it("says once, beside the question, when Lovekeep can't be reached to remove a Topic, which stays", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithTopics("Daycare costs");
     await renderApp({ api, sessionStore });
     const question = await askToRemove("Daycare costs");
@@ -3306,7 +3306,7 @@ describe("the Topic Inbox", () => {
     expect(await sessionStore.load()).toBeUndefined();
   });
 
-  it("can try loading the inbox again when Kin can't be reached", async () => {
+  it("can try loading the inbox again when Lovekeep can't be reached", async () => {
     const { api, sessionStore } = await deviceWithTopics("Daycare costs");
     api.setUnreachable(new Set(["listTopics"]));
     await renderApp({ api, sessionStore });
@@ -3391,7 +3391,7 @@ describe("ActionItems", () => {
     expect(screen.getByRole("button", { name: BY_WHEN })).toHaveAccessibilityValue({ text: "Friday, November 20, 2026" });
   });
 
-  it("keeps the same text field after an add, so one tapped again while Kin was saving keeps its keyboard", async () => {
+  it("keeps the same text field after an add, so one tapped again while Lovekeep was saving keeps its keyboard", async () => {
     await openList(await deviceWithActionItems());
     await screen.findAllByText("Nothing to do right now.");
     const textField = screen.getByLabelText("Something to do");
@@ -3483,7 +3483,7 @@ describe("ActionItems", () => {
 
   const ownerOption = (name: string) => screen.getByRole("radio", { name: `${name} “Look at cabins”` });
 
-  it("shows a Meeting's ActionItem Kin only has a speaker for under No owner yet, for either Member to be chosen", async () => {
+  it("shows a Meeting's ActionItem Lovekeep only has a speaker for under No owner yet, for either Member to be chosen", async () => {
     await openList(await deviceWithAMeetingsActionItem());
 
     expect(await screen.findByRole("header", { name: "No owner yet" })).toBeOnTheScreen();
@@ -3534,7 +3534,7 @@ describe("ActionItems", () => {
     expect(ownerOption("Alex")).toBeSelected();
   });
 
-  it("holds the owner choice and the row's tick until Kin answers, and keeps what was typed in another's edit", async () => {
+  it("holds the owner choice and the row's tick until Lovekeep answers, and keeps what was typed in another's edit", async () => {
     const device = await deviceWithAMeetingsActionItem("Call the insurer");
     await openList(device);
     const editor = await startEditing("Call the insurer");
@@ -3585,7 +3585,7 @@ describe("ActionItems", () => {
     expect(screen.queryByText(/^Added to/)).toBeNull();
   });
 
-  it("says at the top when Kin can't be reached to choose an owner, and leaves the ActionItem as it was", async () => {
+  it("says at the top when Lovekeep can't be reached to choose an owner, and leaves the ActionItem as it was", async () => {
     const device = await deviceWithAMeetingsActionItem();
     await openList(device);
     await screen.findByRole("header", { name: "No owner yet" });
@@ -3700,7 +3700,7 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual(["Call the insurer"]);
   });
 
-  it("says beside the edit what's wrong with it or that Kin can't be reached, and keeps what was typed", async () => {
+  it("says beside the edit what's wrong with it or that Lovekeep can't be reached, and keeps what was typed", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     const editor = await startEditing("Call the insurer");
@@ -3808,7 +3808,7 @@ describe("ActionItems", () => {
     expect(exported.ok && exported.value.sections["actionItems"]).toEqual({ addedByHand: [], done: [], chosenOwners: [] });
   });
 
-  it("says beside the question when Kin can't be reached to delete one, which stays", async () => {
+  it("says beside the question when Lovekeep can't be reached to delete one, which stays", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     const question = await askToDelete("Call the insurer");
@@ -3910,7 +3910,7 @@ describe("ActionItems", () => {
     expect(await openTexts(device)).toEqual([]);
   });
 
-  it("keeps what was typed when Kin can't be reached to add it", async () => {
+  it("keeps what was typed when Lovekeep can't be reached to add it", async () => {
     const device = await deviceWithActionItems();
     await openList(device);
     await screen.findAllByText("Nothing to do right now.");
@@ -3923,7 +3923,7 @@ describe("ActionItems", () => {
     expect(screen.getByLabelText("Something to do")).toHaveDisplayValue("Book the cabin");
   });
 
-  it("leaves an ActionItem as it was when Kin can't be reached to mark it done or to undo that", async () => {
+  it("leaves an ActionItem as it was when Lovekeep can't be reached to mark it done or to undo that", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     const tick = await screen.findByRole("checkbox", { name: "Call the insurer" });
@@ -3944,7 +3944,7 @@ describe("ActionItems", () => {
     expect(screen.getByRole("checkbox", { name: "Call the insurer" })).toBeChecked();
   });
 
-  it("can try loading again when Kin can't be reached", async () => {
+  it("can try loading again when Lovekeep can't be reached", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     device.api.setUnreachable(new Set(["listActionItems"]));
     await openList(device);
@@ -3958,7 +3958,7 @@ describe("ActionItems", () => {
     expect(screen.getByRole("button", { name: "Add to the list" })).toBeEnabled();
   });
 
-  it("leaves for onboarding when choosing an owner finds Kin no longer accepts the session", async () => {
+  it("leaves for onboarding when choosing an owner finds Lovekeep no longer accepts the session", async () => {
     const device = await deviceWithAMeetingsActionItem();
     await openList(device);
     await screen.findByRole("header", { name: "No owner yet" });
@@ -3969,7 +3969,7 @@ describe("ActionItems", () => {
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
-  it("leaves for onboarding when a tick finds Kin no longer accepts the session", async () => {
+  it("leaves for onboarding when a tick finds Lovekeep no longer accepts the session", async () => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     const tick = await screen.findByRole("checkbox", { name: "Call the insurer" });
@@ -3980,7 +3980,7 @@ describe("ActionItems", () => {
     expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
 
-  it("leaves for onboarding when opened after Kin stopped accepting the session", async () => {
+  it("leaves for onboarding when opened after Lovekeep stopped accepting the session", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithActionItems();
     await renderApp({ api, sessionStore });
     const tile = await screen.findByRole("button", { name: HOME_TILES.actionItems });
@@ -4064,7 +4064,7 @@ describe("ImportantDates", () => {
     expect((await datesKept(api, sessionToken)).map(({ leadTimeDays }) => leadTimeDays)).toEqual([7]);
   });
 
-  it("says which years Kin keeps", async () => {
+  it("says which years Lovekeep keeps", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     await renderApp({ api, sessionStore });
     await openImportantDates();
@@ -4152,7 +4152,7 @@ describe("ImportantDates", () => {
     expect(await titlesKept(api, sessionToken)).toEqual(["Mom"]);
   });
 
-  it("says once, beside the question, when Kin can't be reached to delete a date, which stays", async () => {
+  it("says once, beside the question, when Lovekeep can't be reached to delete a date, which stays", async () => {
     const { api, sessionToken, sessionStore } = await deviceWithMomsBirthday();
     await renderApp({ api, sessionStore });
     await openImportantDates();
@@ -4323,7 +4323,7 @@ describe("ImportantDates", () => {
     expect(await titlesKept(api, sessionToken)).toEqual([]);
   });
 
-  it("can try loading the dates again when Kin can't be reached", async () => {
+  it("can try loading the dates again when Lovekeep can't be reached", async () => {
     const { api, sessionStore } = await deviceWithMomsBirthday();
     api.setUnreachable(new Set(["listImportantDates"]));
     await renderApp({ api, sessionStore });
@@ -4502,7 +4502,7 @@ describe("Home after a Meeting", () => {
     expect(screen.queryByText("Lovekeep is working on it")).not.toBeOnTheScreen();
   });
 
-  it("says when Kin can't be reached to try again, until the Member leaves Home", async () => {
+  it("says when Lovekeep can't be reached to try again, until the Member leaves Home", async () => {
     const device = await deviceAfterAFailedMeeting();
     await renderApp(device);
     await screen.findByRole("button", tryAgain);
@@ -4544,7 +4544,7 @@ describe("Home after a Meeting", () => {
     expect(screen.getByRole("button", { name: "Read the summary" })).toBeOnTheScreen();
   });
 
-  it("keeps what it shows when Kin can't be reached on coming back", async () => {
+  it("keeps what it shows when Lovekeep can't be reached on coming back", async () => {
     const device = await deviceAfterAFailedMeeting();
     await renderApp(device);
     await screen.findByText("Visit Asheville");
@@ -4681,7 +4681,7 @@ describe("Home after a Meeting", () => {
     ]);
   });
 
-  it("says when a tick can't reach Kin, until the Member leaves Home", async () => {
+  it("says when a tick can't reach Lovekeep, until the Member leaves Home", async () => {
     const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
     await renderApp(device);
     const checkbox = await screen.findByRole("checkbox", { name: "Look at cabins" });
@@ -4848,7 +4848,7 @@ describe("past Meetings", () => {
     ).toBeOnTheScreen();
   });
 
-  it("shows earlier Meetings a page at a time, and says when Kin can't be reached for them", async () => {
+  it("shows earlier Meetings a page at a time, and says when Lovekeep can't be reached for them", async () => {
     let now = new Date("2026-10-01T23:30:00.000Z");
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true, now: () => now });
     for (let held = 0; held <= PAST_MEETINGS_PAGE_SIZE; held += 1) {
@@ -4926,7 +4926,7 @@ describe("past Meetings", () => {
     expect(screen.getByRole("button", tryAgainFailedMeeting)).toBeOnTheScreen();
   });
 
-  it("shows the Summary is ready without leaving the screen, after a check that couldn't reach Kin", async () => {
+  it("shows the Summary is ready without leaving the screen, after a check that couldn't reach Lovekeep", async () => {
     const { api, meetingId } = await followingARetriedMeeting();
     api.summarizeMeeting("alex-apple-token", meetingId, {
       transcript: { segments: [] },
@@ -5052,7 +5052,7 @@ describe("past Meetings", () => {
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   });
 
-  it("stops offering Try again once Kin has tried the Meeting as many times as it may", async () => {
+  it("stops offering Try again once Lovekeep has tried the Meeting as many times as it may", async () => {
     const { api, sessionStore, meetingId } = await deviceWithFailedMeeting("transcription-failed");
     for (let failed = 1; failed < MAX_PROCESSING_ATTEMPTS; failed += 1) {
       api.failMeeting("alex-apple-token", meetingId, "transcription-failed");
@@ -5069,7 +5069,7 @@ describe("past Meetings", () => {
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
-  it("says when Kin can't be reached to try again, keeping Try again in place", async () => {
+  it("says when Lovekeep can't be reached to try again, keeping Try again in place", async () => {
     const { api, sessionStore } = await deviceWithFailedMeeting("transcription-unavailable");
     await renderApp({ api, sessionStore });
     await openPastMeetings();
@@ -5094,7 +5094,7 @@ describe("past Meetings", () => {
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
-  it("offers a retry when they can't be loaded, then lists them once Kin answers", async () => {
+  it("offers a retry when they can't be loaded, then lists them once Lovekeep answers", async () => {
     const { api, sessionStore } = await deviceAfterTwoMeetings();
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["listPastMeetings"]));
@@ -5197,7 +5197,7 @@ describe("a Meeting's Summary", () => {
     expect(screen.getByText("Yes, and I'll look at cabins.")).toBeOnTheScreen();
   });
 
-  it("offers a retry when it can't be loaded, then shows it once Kin answers", async () => {
+  it("offers a retry when it can't be loaded, then shows it once Lovekeep answers", async () => {
     const { api, sessionStore } = await deviceWithASummary();
     await renderApp({ api, sessionStore });
     api.setUnreachable(new Set(["getSummary"]));
@@ -5244,7 +5244,7 @@ describe("a Meeting's Summary", () => {
     expect(screen.getByRole("button", { name: HOME_TILES.pastMeetings })).toBeOnTheScreen();
   });
 
-  it("says it can't show a Summary when its link names a Meeting Kin hasn't summarized", async () => {
+  it("says it can't show a Summary when its link names a Meeting Lovekeep hasn't summarized", async () => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
     const started = await api.startMeeting(sessionToken);
     if (!started.ok) throw new Error(started.error);

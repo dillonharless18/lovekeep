@@ -50,7 +50,7 @@ it("lets a new person enter a code instead of setting up, and wait until their p
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
 
-it("lands them on Home as soon as they come back to Kin", async () => {
+it("lands them on Home as soon as they come back to Lovekeep", async () => {
   const appForeground = makeFakeAppForeground();
   const couple = await samWaiting({ appForeground });
 
@@ -86,7 +86,7 @@ it("stays on the wait when their partner said yes but the Household can't be loa
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });
 
-it("shows no setup form until Kin has said whether someone is waiting", async () => {
+it("shows no setup form until Lovekeep has said whether someone is waiting", async () => {
   const { api, sam, phoneOf } = await alexWithSamNotYetJoined();
   const progressArrives = api.holdReplies("getJoinProgress");
   await renderAppWith(phoneOf(sam));
@@ -99,7 +99,7 @@ it("shows no setup form until Kin has said whether someone is waiting", async ()
   expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
 });
 
-it("remembers that someone is waiting after they close Kin", async () => {
+it("remembers that someone is waiting after they close Lovekeep", async () => {
   const couple = await alexWithSamNotYetJoined();
   await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
   await renderAppWith(couple.phoneOf(couple.sam));
@@ -107,7 +107,7 @@ it("remembers that someone is waiting after they close Kin", async () => {
   expect(await screen.findByText(WAITING)).toBeOnTheScreen();
 });
 
-it("never shows the setup form to someone waiting when Kin can't be reached at first", async () => {
+it("never shows the setup form to someone waiting when Lovekeep can't be reached at first", async () => {
   const couple = await alexWithSamNotYetJoined();
   await couple.api.redeemJoinCode(couple.sam, await alexMakesACode(couple));
   couple.api.setUnreachable(new Set(["getJoinProgress"]));
@@ -150,7 +150,7 @@ it("asks for a code again once the partner cancels it, without saying why the wa
   expect(screen.getByLabelText("Your partner's code")).toBeOnTheScreen();
 });
 
-it("keeps waiting while Kin can't be reached", async () => {
+it("keeps waiting while Lovekeep can't be reached", async () => {
   const { api } = await samWaiting();
 
   api.setUnreachable(true);
@@ -163,7 +163,7 @@ it("keeps waiting while Kin can't be reached", async () => {
   expect(screen.getByText(WAITING)).toBeOnTheScreen();
 });
 
-it("stays on the wait when Kin can't say how the join stands after they stop", async () => {
+it("stays on the wait when Lovekeep can't say how the join stands after they stop", async () => {
   const { api } = await samWaiting();
   api.setUnreachable(new Set(["getJoinProgress"]));
 
@@ -199,7 +199,7 @@ it("asks how the join stands once, however long the Household takes to load", as
   const couple = await alexWithSamNotYetJoined();
   const joinCode = await alexMakesACode(couple);
   const progressArrives = couple.api.holdReplies("getJoinProgress");
-  // Repeated checks change nothing on screen or in Kin, so only the calls show them.
+  // Repeated checks change nothing on screen or in Lovekeep, so only the calls show them.
   const checks = jest.spyOn(couple.api, "getJoinProgress");
   await renderAppWith(couple.phoneOf(couple.sam));
   await secondsPass(1);
@@ -235,7 +235,7 @@ it.each([
   expect(await screen.findByText(WAITING)).toBeOnTheScreen();
 });
 
-it("says a whole pasted message isn't a code, not that Kin can't be reached", async () => {
+it("says a whole pasted message isn't a code, not that Lovekeep can't be reached", async () => {
   const { joinCode } = await samOnTheCodeScreen();
 
   await enterCode(`Join me on Lovekeep. Get the app, sign in, tap “I have a code” and enter ${joinCode}. It works for a week.`);
@@ -279,7 +279,7 @@ it("disables its buttons while a code is on its way", async () => {
 
 it("can't be stopped twice, and doesn't check, while stopping is on its way", async () => {
   const { api } = await samWaiting();
-  // A check that overlaps the withdrawal changes nothing on screen or in Kin, so only the calls show it.
+  // A check that overlaps the withdrawal changes nothing on screen or in Lovekeep, so only the calls show it.
   const checks = jest.spyOn(api, "getJoinProgress");
   api.holdReplies("withdrawWaitingJoin");
   await press("Stop waiting");
@@ -309,7 +309,7 @@ it("goes back to setting up a new Household", async () => {
   expect(await screen.findByLabelText("Your partner's name")).toBeOnTheScreen();
 });
 
-it("says Kin can't be reached, not the setup form, until Kin can say whether they're waiting, then keeps the typed names", async () => {
+it("says Lovekeep can't be reached, not the setup form, until Lovekeep can say whether they're waiting, then keeps the typed names", async () => {
   const { api, sam, phoneOf } = await alexWithSamNotYetJoined();
   await renderAppWith(phoneOf(sam));
   await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Alex");
@@ -325,7 +325,7 @@ it("says Kin can't be reached, not the setup form, until Kin can say whether the
   expect(await screen.findByLabelText("Your partner's name")).toHaveDisplayValue("Alex");
 });
 
-it("keeps the code screen up, its buttons disabled, until Kin says whether they're waiting", async () => {
+it("keeps the code screen up, its buttons disabled, until Lovekeep says whether they're waiting", async () => {
   const { api } = await samOnTheCodeScreen();
   const progressAnswers = api.holdReplies("getJoinProgress");
 
