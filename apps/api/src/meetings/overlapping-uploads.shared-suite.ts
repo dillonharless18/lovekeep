@@ -28,6 +28,17 @@ const until = () => {
   return { happen, happened };
 };
 
+const heldBackDeletes = () => {
+  const deleting = until();
+  const landing = until();
+  const late = (land: AudioStore["deleteKept"]): AudioStore["deleteKept"] => async (audio, version) => {
+    deleting.happen();
+    await landing.happened;
+    await land(audio, version);
+  };
+  return { deleting, landing, late };
+};
+
 export const describeOverlappingUploads = (name: string, makeRepositories: () => Promise<Repositories>) => {
   describe(`a Meeting's overlapping uploads, for a Household with no subscription: ${name}`, () => {
     const setUp = async () => {
@@ -53,6 +64,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         const slot = await meetings.requestUploadSlotFor(alex, meetingId);
         if (!slot.ok) throw new Error(slot.error);
         expect(audioStore.receive(slot.value, recording)).toBe("stored");
+        return slot.value;
       };
       const uploaded = async () => {
         const started = await meetings.startUnscheduledMeetingFor(alex);
@@ -72,6 +84,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         audioStore,
         entitlementProvider,
         meetingsWith,
+        clock,
         upload,
         mine,
         takeTheFreePlace: async () => expect((await meetings.confirmUploadFor(alex, free)).ok).toBe(true),
@@ -92,13 +105,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
     it("keeps a recording accepted after a refused confirm, whose deletes land late", async () => {
       const test = await setUp();
       const { meetings, meetingsRepository, audioStore, mine } = test;
-      const deleting = until();
-      const landing = until();
-      const late = (land: AudioStore["deleteKept"]): AudioStore["deleteKept"] => async (audio, version) => {
-        deleting.happen();
-        await landing.happened;
-        await land(audio, version);
-      };
+      const { deleting, landing, late } = heldBackDeletes();
       const refusing = test.meetingsWith({
         audioStore: { ...audioStore, deleteKept: late(audioStore.deleteKept), deleteUpload: late(audioStore.deleteUpload) },
         meetingsRepository: {
@@ -179,6 +186,32 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "audio-not-uploaded" });
       expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
       expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
+    it("takes no recording through an earlier slot while a new one's delete of the kept audio is under way", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, audioStore, clock, mine } = test;
+      const { deleting, landing, late } = heldBackDeletes();
+      const clearing = test.meetingsWith({ audioStore: { ...audioStore, deleteKept: late(audioStore.deleteKept) } });
+      const earlierSlot = await test.upload(mine);
+      const overtaken = test.meetingsWith({
+        meetingsRepository: {
+          ...meetingsRepository,
+          markUploaded: async (...marking) => {
+            clock.set(new Date(clock.now().getTime() + 60_000));
+            const nextSlot = clearing.requestUploadSlotFor(alex, mine);
+            await deleting.happened;
+            expect(audioStore.receive(earlierSlot, recording)).toBe("stored");
+            expect(await meetings.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "audio-not-uploaded" });
+            landing.happen();
+            expect((await nextSlot).ok).toBe(true);
+            return meetingsRepository.markUploaded(...marking);
+          },
+        },
+      });
+
+      expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "audio-not-uploaded" });
+      expect(await test.storedAudio()).toEqual({ status: "ended", audio: undefined });
     });
 
     it("keeps a recording accepted just before a new slot would clear it", async () => {
