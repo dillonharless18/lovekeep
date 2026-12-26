@@ -1,5 +1,5 @@
 import { isMemberOf, type Household } from "../households/core";
-import type { Meeting } from "../meetings/core";
+import type { ConsentedMeeting } from "../meetings/core";
 import {
   err,
   MAX_OPEN_TOPICS,
@@ -42,9 +42,9 @@ export type TopicViewer = {
   readonly revealedUpTo: Date | undefined;
 };
 
-export const topicViewer = (member: MemberId, latestConsentedMeeting: Meeting | undefined): TopicViewer => ({
+export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedMeeting | undefined): TopicViewer => ({
   member,
-  revealedUpTo: latestConsentedMeeting?.consent?.givenAt,
+  revealedUpTo: latestConsentedMeeting?.consent.givenAt,
 });
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>

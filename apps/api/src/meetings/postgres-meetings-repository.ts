@@ -2,7 +2,7 @@ import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, Processing
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
-import { toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
+import { hasConsent, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
@@ -62,7 +62,8 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .orderBy("started_at", "desc")
       .limit(1)
       .executeTakeFirst();
-    return row ? toMeeting(row) : undefined;
+    const meeting = row && toMeeting(row);
+    return meeting && hasConsent(meeting) ? meeting : undefined;
   },
 
   add: async (meeting) => {

@@ -45,6 +45,10 @@ export type Meeting = {
   readonly processingAttempts?: number;
 };
 
+export type ConsentedMeeting = Meeting & { readonly consent: Consent };
+
+export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => meeting.consent !== undefined;
+
 export type ProcessingEnd =
   | { readonly status: "summarized" }
   | { readonly status: "failed"; readonly reason: ProcessingFailureReason };

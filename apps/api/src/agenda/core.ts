@@ -9,7 +9,7 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
-import type { Meeting } from "../meetings/core";
+import type { ConsentedMeeting, Meeting } from "../meetings/core";
 import { toTopicInbox, topicViewer, type Topic } from "../topics/core";
 
 const agendaMeeting = (
@@ -36,7 +36,7 @@ export const buildAgenda = (input: {
   readonly topics: readonly Topic[];
   readonly importantDates: readonly ImportantDate[];
   readonly latestMeeting: Meeting | undefined;
-  readonly latestConsentedMeeting: Meeting | undefined;
+  readonly latestConsentedMeeting: ConsentedMeeting | undefined;
   readonly recurrence: MeetingRecurrence | undefined;
   readonly timeZone: TimeZone;
   readonly now: Date;

@@ -1,7 +1,7 @@
 import { HouseholdId, ImportantDateId, MeetingId, MemberId, TopicId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import type { ImportantDate } from "../important-dates/core";
-import type { Meeting } from "../meetings/core";
+import type { ConsentedMeeting, Meeting } from "../meetings/core";
 import { recurrenceOf } from "../scheduling/recurrence-for-tests";
 import type { Topic } from "../topics/core";
 import { buildAgenda } from "./core";
@@ -47,7 +47,7 @@ const inProgress: Meeting = {
   startedAt: new Date("2026-11-20T09:00:00.000Z"),
 };
 
-const consented: Meeting = {
+const consented: ConsentedMeeting = {
   ...inProgress,
   consent: {
     givenAt: new Date("2026-11-20T09:05:00.000Z"),
