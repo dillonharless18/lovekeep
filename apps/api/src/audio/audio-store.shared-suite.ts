@@ -19,9 +19,9 @@ const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7
 const firstMeeting: SlotAudio = {
   householdId: alexAndSamsId,
   meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
-  slotNumber: 1,
+  slotNumber: 9,
 };
-const nextSlot: SlotAudio = { ...firstMeeting, slotNumber: 2 };
+const nextSlot: SlotAudio = { ...firstMeeting, slotNumber: 10 };
 const secondMeeting: SlotAudio = {
   householdId: alexAndSamsId,
   meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"),
