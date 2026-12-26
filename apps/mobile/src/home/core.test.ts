@@ -18,6 +18,7 @@ import {
 } from "@kin/shared";
 import type { ListedActionItem } from "../action-items/core";
 import {
+  afterEndAsked,
   afterMeetingLoaded,
   afterMeetingStarted,
   agendaUntilMeetingIsOver,
@@ -86,6 +87,27 @@ describe("afterMeetingLoaded", () => {
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
     expect(afterMeetingLoaded(err(error))).toBeUndefined();
+  });
+});
+
+describe("afterEndAsked", () => {
+  it("is over once Kin ended it, or when it was already recorded or is gone", () => {
+    const over = { kind: "over", meetingId: meeting.id };
+
+    expect(afterEndAsked(ok({ ...meeting, status: "ended" }), meeting.id)).toEqual(over);
+    expect(afterEndAsked(err("meeting-not-in-progress"), meeting.id)).toEqual(over);
+    expect(afterEndAsked(err("meeting-not-found"), meeting.id)).toEqual(over);
+  });
+
+  it.each([
+    ["recording-under-way", "home.recordingUnderWay"],
+    ["unreachable", "common.unreachable"],
+  ] as const)("isn't over on %s, and says why", (error, problem) => {
+    expect(afterEndAsked(err(error), meeting.id)).toEqual({ kind: "not-ended", problem });
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(afterEndAsked(err(error), meeting.id)).toBeUndefined();
   });
 });
 

@@ -2457,7 +2457,7 @@ describe("recording a Meeting", () => {
     api.setSubscribed("alex-apple-token", false);
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/^Kin needs a subscription/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kin has already used your free meeting. It can take this one once you subscribe.");
     expect(screen.getByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
     api.setSubscribed("alex-apple-token", true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));

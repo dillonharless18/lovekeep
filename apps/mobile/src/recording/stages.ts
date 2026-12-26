@@ -197,6 +197,14 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
 export const stageAfterOpeningLoaded = (stage: RecorderStage, opening: RecorderOpening): RecorderStage =>
   leavingTheRecorder(stage).kind === "nothing-held" ? stageAfterOpening(opening) : stage;
 
+export const loadsAgainOnReturn = ({ kind }: RecorderStage): boolean =>
+  kind === "opening" || kind === "opened" || kind === "ready";
+
+export const stageAfterReturn = (stage: RecorderStage, opening: RecorderOpening): RecorderStage => {
+  if (!loadsAgainOnReturn(stage) || opening.kind === "unreachable") return stage;
+  return stage.kind === "ready" && opening.kind === "ready" ? stage : stageAfterOpening(opening);
+};
+
 export const swipeMayLeave = (stage: RecorderStage): boolean => {
   const leaving = leavingTheRecorder(stage);
   return leaving.kind === "nothing-held" || leaving.kind === "cancel-start";

@@ -37,4 +37,4 @@ Kin's domain terms. Code, tests, tickets and docs use these terms in exactly the
 - **Date Idea**: a date-night suggestion derived from the Household's Memories, never from a generic list.
 - **Job**: one piece of background work, such as "process meeting" for a Meeting. Running a Job again gives the same result, so a Job queued twice is harmless.
 - **Work queue**: where Kin puts Jobs to run in the background, after the request that asked for them has answered.
-- **Entitlement**: whether the Household may process new Meetings. The first Meeting is free; after that a subscription is needed.
+- **Entitlement**: whether the Household may process new Meetings. One Meeting is free: the first whose recording Kin takes, not the first started. One Kin couldn't process doesn't use it up. After that a subscription is needed.

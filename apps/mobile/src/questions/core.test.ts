@@ -12,6 +12,7 @@ describe("answersTo", () => {
     ["cancel-join-code", "invite.keepCode", "invite.cancelConfirm"],
     ["decline-join", "invite.goBack", "invite.declineConfirm"],
     ["replace-join-code", "invite.keepCode", "invite.newCodeConfirm"],
+    ["end-meeting", "home.keepMeeting", "home.endMeetingConfirm"],
     ["sign-out-during-upload", "yourData.staySignedIn", "yourData.signOut"],
   ] as const)(
     "offers the safe answer to %s first, and the destructive one second",

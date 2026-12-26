@@ -9,6 +9,7 @@ const LABELS = {
   "cancel-join-code": { safe: "invite.keepCode", destructive: "invite.cancelConfirm" },
   "decline-join": { safe: "invite.goBack", destructive: "invite.declineConfirm" },
   "replace-join-code": { safe: "invite.keepCode", destructive: "invite.newCodeConfirm" },
+  "end-meeting": { safe: "home.keepMeeting", destructive: "home.endMeetingConfirm" },
   "sign-out-during-upload": { safe: "yourData.staySignedIn", destructive: "yourData.signOut" },
 } as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
 

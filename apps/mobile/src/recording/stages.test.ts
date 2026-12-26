@@ -6,6 +6,7 @@ import {
   followsOutsideLinks,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
+  loadsAgainOnReturn,
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
@@ -16,6 +17,7 @@ import {
   stageAfterOpeningLoaded,
   stageAfterRecorderFailed,
   stageAfterRecorderStarted,
+  stageAfterReturn,
   stageAfterStopFailed,
   stageOnArrival,
   stageAfterUpload,
@@ -69,6 +71,36 @@ describe("stageAfterOpeningLoaded", () => {
   ])("never takes the controls away while $kind, however late the Meeting loads", (stage) => {
     expect(stageAfterOpeningLoaded(stage, mayRecord)).toBe(stage);
     expect(stageAfterOpeningLoaded(stage, { kind: "unreachable" })).toBe(stage);
+  });
+});
+
+describe("stageAfterReturn", () => {
+  const mayRecord = { kind: "ready", recordingMember: "Alex" } as const;
+  const uploadedMeanwhile = { kind: "uploaded" } as const;
+  const microphoneDenied = { kind: "ready", notice: "record.microphoneDenied" } as const;
+
+  it("shows the Meeting as it is now, keeping what a Meeting still ready to record says", () => {
+    expect(stageAfterReturn(microphoneDenied, uploadedMeanwhile)).toEqual({ kind: "opened", opening: uploadedMeanwhile });
+    expect(stageAfterReturn({ kind: "opened", opening: { kind: "needs-consent" } }, mayRecord)).toEqual({ kind: "ready" });
+    expect(stageAfterReturn(microphoneDenied, mayRecord)).toBe(microphoneDenied);
+  });
+
+  it("changes nothing when Kin can't be reached", () => {
+    expect(stageAfterReturn({ kind: "ready" }, { kind: "unreachable" })).toEqual({ kind: "ready" });
+  });
+
+  it.each<RecorderStage>([
+    { kind: "starting" },
+    { kind: "recording", capture },
+    { kind: "confirming-discard", capture },
+    { kind: "stopping", capture },
+    { kind: "uploading", recording },
+    { kind: "confirming-leave-during-upload", recording },
+    { kind: "finished", end: { kind: "too-large" } },
+    { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" },
+  ])("leaves $kind as it is, and doesn't load for it", (stage) => {
+    expect(loadsAgainOnReturn(stage)).toBe(false);
+    expect(stageAfterReturn(stage, uploadedMeanwhile)).toBe(stage);
   });
 });
 
