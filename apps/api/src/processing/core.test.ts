@@ -11,7 +11,6 @@ import { describe, expect, it } from "vitest";
 import { MAX_PROCESSING_ATTEMPTS, PROCESSING_LEASE_MS, type Meeting } from "../meetings/core";
 import { alexAndSam, alexId, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
-import { recordingVersion } from "../testing/recording";
 import {
   AUDIO_READ_LIFETIME_MS,
   checkAudio,
@@ -30,11 +29,10 @@ const uploaded: Meeting = {
   householdId: alexAndSam.id,
   status: "uploaded",
   startedAt: new Date("2026-11-20T17:00:00.000Z"),
-  audioVersion: recordingVersion,
 };
 
 describe("decideProcessingStart", () => {
-  it("starts an uploaded Meeting, reading its audio at the version stored at confirm, for a limited time", () => {
+  it("starts an uploaded Meeting, reading its audio for a limited time", () => {
     expect(decideProcessingStart({ household: alexAndSam, meeting: uploaded, now })).toEqual({
       kind: "start",
       household: alexAndSam,
@@ -43,7 +41,6 @@ describe("decideProcessingStart", () => {
         { id: alexId, name: "Alex" },
         { id: samId, name: "Sam" },
       ],
-      audioVersion: recordingVersion,
       readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
       lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
     });

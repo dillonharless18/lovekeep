@@ -28,8 +28,7 @@ const setUp = (breakStore: (store: AudioStore) => Partial<AudioStore> = () => ({
   const stored = async (audio: SlotAudio, keeping: boolean) => {
     const slot = await fakeStore.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
     fakeStore.receive(slot, recording);
-    const upload = await fakeStore.inspect(audio);
-    if (keeping && upload) await fakeStore.keep(audio, upload.version);
+    if (keeping) await fakeStore.keep(audio);
   };
   return { clock, households, sweepFunction, stored };
 };

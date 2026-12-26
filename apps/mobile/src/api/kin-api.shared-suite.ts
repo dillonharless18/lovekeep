@@ -7,6 +7,7 @@ import {
   ImportantDateId,
   MAX_IMPORTANT_DATES,
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
+  MAX_AUDIO_BYTES,
   MAX_MEETINGS_PER_DAY,
   MAX_OPEN_TOPICS,
   MAX_PROCESSING_ATTEMPTS,
@@ -891,6 +892,31 @@ export const describeKinApi = (
         expect(stillRecording.ok && stillRecording.value.status).toBe("in-progress");
       });
 
+      it("refuses audio over the cap, and takes nothing more through its slot", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const slot = await slotFor(alex, id);
+        await subject.uploadThrough(slot, new Uint8Array(MAX_AUDIO_BYTES + 1));
+
+        expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "audio-too-large" });
+        await subject.uploadThrough(slot, someAudio);
+        expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "audio-not-uploaded" });
+        expect((await slotFor(alex, id)).url).not.toBe(slot.url);
+      });
+
+      it("lets a Meeting be ended straight after its audio is refused as over the cap", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        await subject.uploadThrough(await slotFor(alex, id), new Uint8Array(MAX_AUDIO_BYTES + 1));
+        await api.confirmUpload(alex, id);
+
+        expect(await api.endMeeting(alex, id)).toMatchObject({ ok: true, value: { status: "ended" } });
+      });
+
       it("refuses an upload through a slot it never handed out", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
@@ -1096,6 +1122,22 @@ export const describeKinApi = (
         expect(await api.confirmUpload(alex, late.id)).toEqual({ ok: false, error: "audio-not-uploaded" });
         await subject.uploadThrough(await slotFor(alex, late.id), someAudio);
         expect((await api.confirmUpload(alex, late.id)).ok).toBe(true);
+      });
+
+      it("lets a Meeting be ended straight after its recording is refused without an Entitlement, where subscriptions can change and time can pass", async () => {
+        const { api, timePasses, setSubscribed } = subject;
+        if (!timePasses || !setSubscribed) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        setSubscribed(false);
+        const free = await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS);
+        const refused = await consentedMeeting(alex);
+        for (const { id } of [free, refused]) await subject.uploadThrough(await slotFor(alex, id), someAudio);
+        await api.confirmUpload(alex, free.id);
+
+        expect(await api.confirmUpload(alex, refused.id)).toEqual({ ok: false, error: "no-entitlement" });
+        expect(await api.endMeeting(alex, refused.id)).toMatchObject({ ok: true, value: { status: "ended" } });
       });
 
       const summarizedMeeting = async (sessionToken: string) => {

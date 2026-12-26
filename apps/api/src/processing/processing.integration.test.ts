@@ -82,9 +82,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
   const confirmed = await meetings.confirmUploadFor(alex, meetingId);
   if (!confirmed.ok) throw new Error(confirmed.error);
   const uploaded = await meetingsRepository.find(alexAndSam.id, meetingId);
-  if (!uploaded?.audioVersion) throw new Error("The confirm stored the audio's version");
-
-  const confirmedVersion = uploaded.audioVersion;
+  if (!uploaded) throw new Error("The confirmed Meeting is stored");
 
   return {
     meetingId,
@@ -97,7 +95,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
     meetings,
     meeting: () => meetingsRepository.find(alexAndSam.id, meetingId),
     summary: () => summariesRepository.find(alexAndSam.id, meetingId),
-    audio: () => audioStore.get(uploadSlotOf(uploaded), confirmedVersion),
+    audio: () => audioStore.get(uploadSlotOf(uploaded)),
   };
 };
 

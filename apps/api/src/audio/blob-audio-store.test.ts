@@ -145,7 +145,6 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
   it("rejects a read slot Blob Storage refuses to describe the audio for, repeating no credential", async () => {
     const asking = storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).readSlotFor(
       audio,
-      '"0x8DD0C0FFEE00001"',
       fifteenMinutesFrom(clock),
     );
 
@@ -153,8 +152,8 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
     await expect(asking).rejects.not.toThrow(new RegExp(`${key}|sig=`));
   });
 
-  it("rejects an inspection Blob Storage answers without a size or an ETag", async () => {
-    await expect(storeAnswering(answeringEveryRequest(200)).inspect(audio)).rejects.toThrow("without a size or an ETag");
+  it("rejects an inspection Blob Storage answers without a size", async () => {
+    await expect(storeAnswering(answeringEveryRequest(200)).inspect(audio)).rejects.toThrow("without a size");
   });
 });
 

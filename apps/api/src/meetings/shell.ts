@@ -173,11 +173,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return closed.ok ? err(reason) : answerAfterConflict(meeting, member, entitlement);
   };
 
-  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, audioVersion: string, entitlement: HouseholdEntitlement) => {
-    const kept = await audioStore.keep(uploadSlotOf(meeting), audioVersion);
+  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
+    const slot = uploadSlotOf(meeting);
+    const kept = await audioStore.keep(slot);
     const keeping = decideUploadConfirmation({ meeting, member, stored: kept, ...entitlement });
+    if (keeping.kind === "discard-too-large") return discard(meeting, member, "audio-too-large", entitlement);
     if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, entitlement);
-    const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.upload, keeping.barredBy);
+    const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, slot.slotNumber, keeping.barredBy);
     if (!marked.ok && marked.error === "no-entitlement") return discard(meeting, member, marked.error, entitlement);
     if (!marked.ok) return answerAfterConflict(meeting, member, entitlement);
     return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
@@ -292,7 +294,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
       if (confirmation.kind === "discard-unentitled") return discard(meeting, member, "no-entitlement", entitlement);
       if (confirmation.kind === "discard-too-large") return discard(meeting, member, "audio-too-large", entitlement);
-      return keepAndMarkUploaded(meeting, member, confirmation.upload.audioVersion, entitlement);
+      return keepAndMarkUploaded(meeting, member, entitlement);
     },
 
     retryProcessingFor: async (

@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeUploaded } from "../testing/meetings";
-import { recordingVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
 const jordanAndRileysId = jordanAndRiley.id;
-const accepted = { audioVersion: recordingVersion, uploadSlotNumber: 1 };
+const accepted = { uploadSlotNumber: 1 };
 const lease = processingLease(new Date("2026-11-20T18:00:00.000Z"));
 
 const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeting => ({
@@ -168,14 +167,14 @@ export const describeMeetingsRepository = (
 
       expect(await endAt(new Date(sixHoursIn.getTime() - 1))).toEqual({ ok: false, error: "not-endable" });
       expect((await endAt(sixHoursIn)).ok).toBe(true);
-      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, { audioVersion: recordingVersion, slotNumber: 1 }, [])).ok).toBe(true);
+      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, 1, [])).ok).toBe(true);
     });
 
     it("changes an upload slot only for whoever holds the one stored, and takes only its holder's upload", async () => {
       const repository = await consentedAlone();
       const changed = { ok: false, error: "upload-slot-changed" };
       const markedFrom = (slotNumber: number) =>
-        repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, { audioVersion: recordingVersion, slotNumber }, []);
+        repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, slotNumber, []);
 
       await openSlot(repository, threeHoursIn);
       expect(await openSlot(repository, threeHoursIn)).toEqual(changed);
@@ -464,7 +463,7 @@ export const describeMeetingsRepository = (
       return repository;
     };
 
-    it("retries a failed Meeting as uploaded, with no reason and its audio's version", async () => {
+    it("retries a failed Meeting as uploaded, with no reason and its audio's slot", async () => {
       const repository = await failed();
 
       expect(await repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id, [])).toEqual({

@@ -23,15 +23,14 @@ export type ReadSlot = {
 
 export type StoredAudio = {
   readonly sizeBytes: number;
-  readonly version: string;
 };
 
 export type AudioStore = {
   readonly uploadSlotFor: (audio: SlotAudio, expiresAt: Date) => Promise<UploadSlot>;
   readonly inspect: (audio: SlotAudio) => Promise<StoredAudio | undefined>;
-  readonly keep: (audio: SlotAudio, version: string) => Promise<StoredAudio | undefined>;
-  readonly get: (audio: SlotAudio, version: string) => Promise<Uint8Array | undefined>;
-  readonly readSlotFor: (audio: SlotAudio, version: string, expiresAt: Date) => Promise<ReadSlot | undefined>;
+  readonly keep: (audio: SlotAudio) => Promise<StoredAudio | undefined>;
+  readonly get: (audio: SlotAudio) => Promise<Uint8Array | undefined>;
+  readonly readSlotFor: (audio: SlotAudio, expiresAt: Date) => Promise<ReadSlot | undefined>;
   readonly clearUploads: (householdId: HouseholdId, lastSlots: readonly MeetingSlot[]) => Promise<void>;
   readonly deleteEarlier: (audio: SlotAudio) => Promise<void>;
   readonly delete: (audio: MeetingAudio) => Promise<void>;

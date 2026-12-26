@@ -114,7 +114,7 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     if (start.kind === "give-up") return endInFailure(audio, start.lease, processingFailure("too-many-attempts"));
     const { household, members, lease } = start;
 
-    const check = checkAudio(await audioStore.readSlotFor(uploadSlotOf(start.meeting), start.audioVersion, start.readSlotExpiresAt));
+    const check = checkAudio(await audioStore.readSlotFor(uploadSlotOf(start.meeting), start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, lease, check.failure);
 
     const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);

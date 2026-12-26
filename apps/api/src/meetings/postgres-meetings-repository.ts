@@ -58,7 +58,6 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
-    ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
     ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
@@ -177,11 +176,11 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-endable");
   },
 
-  markUploaded: async (householdId, meetingId, { audioVersion, slotNumber }, barredBy) =>
+  markUploaded: async (householdId, meetingId, slotNumber, barredBy) =>
     holdingHousehold(db, householdId, async (transaction) => {
       const updated = await transaction
         .updateTable("meetings")
-        .set({ status: "uploaded", audio_version: audioVersion, upload_slot_until: null })
+        .set({ status: "uploaded", upload_slot_until: null })
         .where("household_id", "=", householdId)
         .where("id", "=", meetingId)
         .where(rowHoldsUploadSlot(slotNumber))

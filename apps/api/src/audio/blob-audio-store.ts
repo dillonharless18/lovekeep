@@ -26,7 +26,7 @@ export type BlobAudioStoreConfig = StorageAccountConfig & {
 };
 
 const NOT_FOUND = 404;
-const VERSION_CHANGED = 412;
+const PRECONDITION_FAILED = 412;
 const ALREADY_KEPT = 409;
 
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
@@ -88,20 +88,18 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
   const storedAt = async (blob: BlockBlobClient): Promise<StoredAudio | undefined> => {
     try {
       const properties = await blob.getProperties();
-      if (properties.contentLength === undefined || properties.etag === undefined) {
-        throw new Error("Blob Storage answered without a size or an ETag");
-      }
-      return { sizeBytes: properties.contentLength, version: properties.etag };
+      if (properties.contentLength === undefined) throw new Error("Blob Storage answered without a size");
+      return { sizeBytes: properties.contentLength };
     } catch (error) {
       if (isAnswered(error, NOT_FOUND)) return undefined;
       throw error;
     }
   };
-  const deleteBlob = async (blob: BlockBlobClient, version?: string) => {
+  const deleteBlob = async (blob: BlockBlobClient) => {
     try {
-      await blob.deleteIfExists({ deleteSnapshots: "include", ...(version ? { conditions: { ifMatch: version } } : {}) });
+      await blob.deleteIfExists({ deleteSnapshots: "include" });
     } catch (error) {
-      if (!isAnswered(error, NOT_FOUND) && !isAnswered(error, VERSION_CHANGED)) throw error;
+      if (!isAnswered(error, NOT_FOUND)) throw error;
     }
   };
   const deleteBlobs = async (
@@ -137,37 +135,36 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     inspect: async (audio) => storedAt(uploadOf(audio)),
 
-    keep: async (audio, version) => {
+    keep: async (audio) => {
       try {
         const copying = await keptOf(audio).beginCopyFromURL(uploadOf(audio).url, {
-          sourceConditions: { ifMatch: version },
           conditions: { ifNoneMatch: "*" },
           intervalInMs: COPY_POLL_INTERVAL_MS,
         });
         await copying.pollUntilDone();
       } catch (error) {
-        if ([NOT_FOUND, VERSION_CHANGED, ALREADY_KEPT].some((status) => isAnswered(error, status))) {
+        if ([NOT_FOUND, PRECONDITION_FAILED, ALREADY_KEPT].some((status) => isAnswered(error, status))) {
           return storedAt(keptOf(audio));
         }
         throw error;
       }
-      await deleteBlob(uploadOf(audio), version);
+      await deleteBlob(uploadOf(audio));
       return storedAt(keptOf(audio));
     },
 
-    get: async (audio, version) => {
+    get: async (audio) => {
       try {
-        return new Uint8Array(await keptOf(audio).downloadToBuffer(0, undefined, { conditions: { ifMatch: version } }));
+        return new Uint8Array(await keptOf(audio).downloadToBuffer());
       } catch (error) {
-        if (isAnswered(error, NOT_FOUND) || isAnswered(error, VERSION_CHANGED)) return undefined;
+        if (isAnswered(error, NOT_FOUND)) return undefined;
         throw error;
       }
     },
 
-    readSlotFor: async (audio, version, expiresAt) => {
+    readSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
       const kept = await storedAt(keptOf(audio));
-      if (kept?.version !== version) return undefined;
+      if (!kept) return undefined;
       const url = await keptOf(audio).generateSasUrl({
         permissions: BlobSASPermissions.parse("r"),
         expiresOn: expiresAt,

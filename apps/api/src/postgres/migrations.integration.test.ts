@@ -530,6 +530,29 @@ describe("migration 202612261800-meeting-upload-slot-numbers", () => {
   });
 });
 
+describe("migration 202612261810-no-meeting-audio-version", () => {
+  it("keeps every Meeting, and going down fails those the older code would look for by their audio's version", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = "3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f";
+    const stored = async () =>
+      (await sql<{ status: string; failure_reason: string | null }>`select status, failure_reason from meetings order by started_at`.execute(db)).rows;
+    await migrateTo(db, "202612261800-meeting-upload-slot-numbers");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    for (const [status, reason] of [["uploaded", null], ["failed", "analysis-failed"], ["summarized", null], ["failed", "audio-empty"], ["in-progress", null]]) {
+      await sql`insert into meetings (id, household_id, status, started_at, failure_reason, audio_version)
+        values (gen_random_uuid(), ${alexAndSams}, ${status}, clock_timestamp(), ${reason}, 'v1')`.execute(db);
+    }
+    const before = await stored();
+
+    await migrateTo(db, "202612261810-no-meeting-audio-version");
+    expect(await stored()).toEqual(before);
+
+    await migrateTo(db, "202612261800-meeting-upload-slot-numbers");
+    const lost = { status: "failed", failure_reason: "audio-missing" };
+    expect(await stored()).toEqual([lost, lost, ...before.slice(2)]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

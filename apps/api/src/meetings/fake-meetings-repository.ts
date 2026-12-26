@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploadedAs, withNextUploadSlot, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -50,13 +50,13 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, ended(meeting));
       return ok(undefined);
     },
-    markUploaded: async (householdId, meetingId, { audioVersion, slotNumber }, barredBy) => {
+    markUploaded: async (householdId, meetingId, slotNumber, barredBy) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (!holdsUploadSlot(meeting, slotNumber)) return err("upload-slot-changed");
       if (isBarred(meeting, barredBy)) return err("no-entitlement");
-      replace(meeting, uploadedAs(meeting, audioVersion));
+      replace(meeting, uploaded(meeting));
       return ok(undefined);
     },
     startProcessing: async (householdId, meetingId, lease) => {
