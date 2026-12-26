@@ -51,9 +51,15 @@ export type MeetingsDeps = {
   readonly clock: Clock;
 };
 
-const START_ATTEMPTS = 3;
-const UPLOAD_SLOT_ATTEMPTS = 3;
-const END_ATTEMPTS = 3;
+const ATTEMPTS = 3;
+
+const settling = async <Settled>(attempt: () => Promise<Settled | "changed-meanwhile">, neverSettled: string): Promise<Settled> => {
+  for (let made = 1; made <= ATTEMPTS; made += 1) {
+    const outcome = await attempt();
+    if (outcome !== "changed-meanwhile") return outcome;
+  }
+  throw new Error(neverSettled);
+};
 
 export type StartedMeeting = {
   readonly meeting: MeetingView;
@@ -108,7 +114,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     });
   };
 
-  const meetingAfterConflict = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
+  const reloadMeeting = async (householdId: Household["id"], meetingId: MeetingId): Promise<Meeting> => {
     const meeting = await meetingsRepository.find(householdId, meetingId);
     if (!meeting) throw new Error("A Meeting was stored, then wasn't");
     return meeting;
@@ -159,7 +165,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   };
 
   const answerAfterConflict = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
-    const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
+    const reloaded = await reloadMeeting(meeting.householdId, meeting.id);
     const afterConflict = decideConfirmationAfterConflict({ meeting: reloaded, member, ...entitlement });
     if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
     return err(afterConflict.reason);
@@ -194,7 +200,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
     if (retried.error === "no-entitlement") return err(retried.error);
 
-    const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
+    const reloaded = await reloadMeeting(meeting.householdId, meeting.id);
     const afterConflict = decideRetryAfterConflict({ meeting: reloaded, ...entitlement });
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
     return ok(toMeetingView(reloaded));
@@ -207,14 +213,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
 
-      for (let attempt = 1; attempt <= START_ATTEMPTS; attempt += 1) {
+      return settling(async () => {
         const start = await decideStart(household);
         if (start.kind === "refused") return err(start.reason);
         if (start.kind === "join") return ok(startedAs(start));
         const added = await meetingsRepository.add(start.meeting);
-        if (added.ok) return ok(startedAs(start));
-      }
-      throw new Error("Other Meetings kept starting and ending");
+        return added.ok ? ok(startedAs(start)) : "changed-meanwhile";
+      }, "Other Meetings kept starting and ending");
     },
 
     meetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["get"]>> => {
@@ -246,14 +251,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
       if (added.ok) return consentAnswer(meeting, recording);
 
-      const reloaded = await meetingAfterConflict(household.id, meeting.id);
+      const reloaded = await reloadMeeting(household.id, meeting.id);
       const afterConflict = decideConsent(reloaded);
       if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
       return consentAnswer(reloaded, afterConflict);
     },
 
-    endMeetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["end"]>> => {
-      for (let attempt = 1; attempt <= END_ATTEMPTS; attempt += 1) {
+    endMeetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["end"]>> =>
+      settling(async () => {
         const loaded = await loadMeeting(identity, meetingId);
         if (!loaded.ok) return loaded;
         const { meeting } = loaded.value;
@@ -262,28 +267,24 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         if (ending.kind === "refused") return err(ending.reason);
         if (ending.kind === "answer-as-is") return ok(toMeetingView(meeting));
         const stored = await meetingsRepository.end(meeting.householdId, meeting.id, now);
-        if (stored.ok) return ok(toMeetingView(ending.ended));
-      }
-      throw new Error("The Meeting kept changing while it was being ended");
-    },
+        return stored.ok ? ok(toMeetingView(await reloadMeeting(meeting.householdId, meeting.id))) : "changed-meanwhile";
+      }, "The Meeting kept changing while it was being ended"),
 
     requestUploadSlotFor: async (
       identity: Identity,
       meetingId: MeetingId,
-    ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> => {
-      for (let attempt = 1; attempt <= UPLOAD_SLOT_ATTEMPTS; attempt += 1) {
+    ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> =>
+      settling(async () => {
         const loaded = await loadMeeting(identity, meetingId);
         if (!loaded.ok) return loaded;
         const { meeting, member } = loaded.value;
         const decision = await decideSlot(meeting, member);
         if (decision.kind === "refused") return err(decision.reason);
         const opened = await openUploadSlot(meeting, decision.expiresAt);
-        if (!opened.ok) continue;
+        if (!opened.ok) return "changed-meanwhile";
         await audioStore.clearUploads(meeting.householdId, decision.keepsUploadsOf);
         return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
-      }
-      throw new Error("The Meeting's upload slot kept changing");
-    },
+      }, "The Meeting's upload slot kept changing"),
 
     confirmUploadFor: async (
       identity: Identity,

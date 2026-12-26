@@ -163,7 +163,7 @@ describe("decideEnding", () => {
     { which: "with Consent", started: consented },
     { which: "whose upload slot has closed", started: { ...consented, uploadSlotUntil: now } },
   ])("ends a Meeting in progress $which", ({ started }) => {
-    expect(decideEnding(started, now)).toEqual({ kind: "end", ended: { ...started, status: "ended" } });
+    expect(decideEnding(started, now)).toEqual({ kind: "end" });
   });
 
   it("refuses while the upload slot is open, when a recording may be under way", () => {

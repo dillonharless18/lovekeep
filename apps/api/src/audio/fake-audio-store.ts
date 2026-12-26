@@ -179,6 +179,7 @@ export const makeFakeAudioStore = (
   return {
     ...store,
     readThrough,
+    uploadOf: (audio: MeetingAudio) => containerFor(audio)?.uploads.get(audio.meetingId),
     keptAudioOf: (audio: MeetingAudio) => bytesOf(keptOf(audio)),
     isOpenSlot: (slot: Pick<UploadSlot, "url">) => openSlotAt(slot) !== undefined,
     receive: (slot: Pick<UploadSlot, "url">, audio: Uint8Array) => receiveAs(slot, audio.slice(), audio.byteLength),
