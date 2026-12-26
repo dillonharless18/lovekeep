@@ -79,26 +79,32 @@ const noteOnceLoaded = (held: HeldInvite, now: InviteShown): InviteNote | undefi
   return before.kind === now.kind ? noteOnceReached(held) : undefined;
 };
 
-export const afterInviteLoaded = (
-  held: HeldInvite,
-  loaded: Result<HouseholdInviteView, LoadHouseholdInviteError>,
-): InviteStep => {
-  if (loaded.ok) {
-    const shown = liveInvite(held, loaded.value);
-    const firstWaitingId = firstWaitingSoFar(held, loaded.value);
-    return keep({ shown, ...(firstWaitingId !== undefined && { firstWaitingId }) }, noteOnceLoaded(held, shown));
-  }
-  const neverLoaded = held.shown.kind === "loading" || held.shown.kind === "unreachable";
-  switch (loaded.error) {
+const afterInviteFound = (held: HeldInvite, invite: HouseholdInviteView): InviteStep => {
+  const shown = liveInvite(held, invite);
+  const firstWaitingId = firstWaitingSoFar(held, invite);
+  return keep({ shown, ...(firstWaitingId !== undefined && { firstWaitingId }) }, noteOnceLoaded(held, shown));
+};
+
+const neverLoaded = ({ shown }: HeldInvite) => shown.kind === "loading" || shown.kind === "unreachable";
+
+const afterInviteLoadFailed = (held: HeldInvite, error: LoadHouseholdInviteError): InviteStep => {
+  switch (error) {
     case "no-household-invite":
-      return neverLoaded ? show({ kind: "no-code" }) : checkingHousehold(show({ kind: "no-code" }, "invite.codeEnded"));
+      return neverLoaded(held)
+        ? show({ kind: "no-code" })
+        : checkingHousehold(show({ kind: "no-code" }, "invite.codeEnded"));
     case "unreachable":
-      return neverLoaded ? show({ kind: "unreachable" }) : keep(held, held.note);
+      return neverLoaded(held) ? show({ kind: "unreachable" }) : keep(held, held.note);
     case "signed-out":
     case "household-not-set-up":
       return keep(held, held.note);
   }
 };
+
+export const afterInviteLoaded = (
+  held: HeldInvite,
+  loaded: Result<HouseholdInviteView, LoadHouseholdInviteError>,
+): InviteStep => (loaded.ok ? afterInviteFound(held, loaded.value) : afterInviteLoadFailed(held, loaded.error));
 
 export const afterInviteMade = (
   held: HeldInvite,
