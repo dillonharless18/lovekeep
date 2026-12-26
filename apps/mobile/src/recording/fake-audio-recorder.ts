@@ -5,6 +5,7 @@ import type { AudioRecorder } from "./ports";
 export const makeFakeAudioRecorder = (
   options: { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean } = {},
 ) => {
+  let starting = false;
   let recording = false;
   let pausedBySystem = false;
   let pausedByMember = false;
@@ -18,7 +19,9 @@ export const makeFakeAudioRecorder = (
 
   const recorder: AudioRecorder = {
     start: async () => {
+      starting = true;
       await startHeld;
+      starting = false;
       if (options.refuse) return err(options.refuse);
       recording = true;
       return ok(undefined);
@@ -62,6 +65,7 @@ export const makeFakeAudioRecorder = (
 
   return {
     ...recorder,
+    isStarting: () => starting,
     isRecording: () => recording,
     systemTakesMicrophone: () => {
       pausedBySystem = recording;
