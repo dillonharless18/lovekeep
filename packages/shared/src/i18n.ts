@@ -154,11 +154,11 @@ export const translations = {
       record: "Record the meeting",
       endMeeting: "End this meeting",
       endMeetingQuestion:
-        "End this meeting? Ask {{partner}} first: after the first {{minutes}} minutes, Kin can't tell if a recording is under way. If one arrives later, Kin still accepts it.",
+        "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
       recordingUnderWay:
-        "A recording of this meeting may be under way, so it can't be ended yet. Try again in {{minutes}} minutes.",
+        "A recording of this meeting may be under way, so it can't be ended yet. Wait a while, then try again.",
       allActionItems: "See the whole list",
       fromLastMeeting: "From your last meeting",
       readSummary: "Read the summary",

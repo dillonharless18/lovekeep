@@ -5,7 +5,7 @@ import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Surfaces";
-import { afterEndAsked, MINUTES_A_RECORDING_SHOWS, type EndMeetingProblem } from "./core";
+import { afterEndAsked, type EndMeetingProblem } from "./core";
 
 export type EndingAMeeting = { readonly partnerName: string; readonly onOver: (meetingId: MeetingId) => void };
 
@@ -15,7 +15,6 @@ export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & 
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false);
   const [problem, setProblem] = useState<EndMeetingProblem>();
-  const minutes = MINUTES_A_RECORDING_SHOWS;
 
   const ask = () => {
     setProblem(undefined);
@@ -38,8 +37,8 @@ export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & 
   return (
     <DestructiveQuestion
       asks="end-meeting"
-      text={t("home.endMeetingQuestion", { partner: partnerName, minutes })}
-      problem={problem && <Notice tone="error" message={t(problem, { minutes })} />}
+      text={t("home.endMeetingQuestion", { partner: partnerName })}
+      problem={problem && <Notice tone="error" message={t(problem)} />}
       busy={ending}
       onKeep={() => setAsking(false)}
       onConfirm={end}

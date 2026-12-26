@@ -3,7 +3,6 @@ import {
   endsAfter,
   formatWeekdayDayAndTime,
   localDateOf,
-  UPLOAD_SLOT_LIFETIME_MS,
   type AgendaMeeting,
   type AgendaView,
   type DecisionView,
@@ -149,8 +148,6 @@ export type EndMeetingProblem = "home.recordingUnderWay" | "common.unreachable";
 export type AfterEndAsked =
   | { readonly kind: "over"; readonly meetingId: MeetingId }
   | { readonly kind: "not-ended"; readonly problem: EndMeetingProblem };
-
-export const MINUTES_A_RECORDING_SHOWS = UPLOAD_SLOT_LIFETIME_MS / 60_000;
 
 export const afterEndAsked = (
   result: Result<MeetingView, EndMeetingError>,

@@ -11,7 +11,7 @@ beforeAll(async () => {
 const START = "Start a meeting now";
 const END = "End this meeting";
 const UNDER_WAY =
-  "A recording of this meeting may be under way, so it can't be ended yet. Try again in 15 minutes.";
+  "A recording of this meeting may be under way, so it can't be ended yet. Wait a while, then try again.";
 
 const alexStartedAMeeting = async () => {
   const couple = await bothJoined();
@@ -44,7 +44,7 @@ it("lets the partner end a Meeting the other started, after asking, and start a 
 
   await press(END);
   const question = within(screen.getByTestId("end-meeting"));
-  expect(question.getByText(/^End this meeting\? Ask Alex first: after the first 15 minutes/)).toBeOnTheScreen();
+  expect(question.getByText("End this meeting? This won't stop a recording on Alex's phone, so check with Alex first.")).toBeOnTheScreen();
   expect(question.getAllByRole("button").map((button) => button.props.accessibilityLabel)).toEqual([
     "Keep it going",
     "End it",
