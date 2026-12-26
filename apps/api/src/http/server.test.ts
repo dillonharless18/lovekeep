@@ -2061,10 +2061,10 @@ describe("POST /meetings", () => {
   });
 });
 
-describe("PUT /meetings/:id/consent", () => {
-  const startedMeeting = async (server: TestServer, headers: { readonly authorization: string }) =>
-    MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+const startedMeeting = async (server: TestServer, headers: { readonly authorization: string }) =>
+  MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
 
+describe("PUT /meetings/:id/consent", () => {
   it("stores Consent on the Meeting, naming both Members, with the caller recording", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     const [alex, sam] = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers })).json()).members;
@@ -2164,7 +2164,7 @@ describe("GET /agenda", () => {
 });
 
 const consentedMeeting = async (server: TestServer, headers: { readonly authorization: string }) => {
-  const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+  const meeting = await startedMeeting(server, headers);
   await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
   return meeting;
 };
