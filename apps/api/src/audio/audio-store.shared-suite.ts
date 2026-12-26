@@ -95,6 +95,15 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(keeping && (await subject.store.get(firstMeeting, keeping.version))).toEqual(recording);
     });
 
+    it("removes the upload once it's kept", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+
+      expect(await subject.store.keep(firstMeeting, await uploadVersion(subject))).toBeDefined();
+
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+    });
+
     it("keeps nothing when the upload is no longer at the version asked for", async () => {
       const subject = await makeSubject();
       await uploaded(subject, firstMeeting);
