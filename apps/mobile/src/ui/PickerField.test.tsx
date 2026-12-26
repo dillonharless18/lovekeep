@@ -2,6 +2,7 @@ import { TimeZone, type LocalDate } from "@kin/shared";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { initI18n } from "../i18n";
+import "../test-support/load-react-native";
 import { pickOnPhone, pickTimeOnPhone } from "../test-support/phone-picker";
 import { DateField, OptionalDateField, TimeField } from "./PickerField";
 import { ThemeProvider } from "./ThemeProvider";
