@@ -2,13 +2,16 @@ import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, Processing
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
-import { awaitsRecording, hasConsent, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
+import { awaitsRecording, hasConsent, holdsUploadSlot, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
 
 const rowAwaitsRecording = (eb: ExpressionBuilder<Database, "meetings">) =>
   eb.or([eb("status", "=", "in-progress"), eb.and([eb("status", "=", "ended"), eb("consent", "is not", null)])]);
+
+const rowHoldsUploadSlot = (until: Date | undefined) => (eb: ExpressionBuilder<Database, "meetings">) =>
+  eb.and([rowAwaitsRecording(eb), eb("upload_slot_until", "is not distinct from", until ?? null)]);
 
 const unlessAnotherIsIn =
   (householdId: HouseholdId, meetingId: MeetingId, barredBy: readonly MeetingStatus[]) =>
@@ -144,15 +147,15 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
   },
 
-  openUploadSlot: async (householdId, meetingId, until) => {
+  changeUploadSlot: async (householdId, meetingId, { heldUntil, until }) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ upload_slot_until: until })
+      .set({ upload_slot_until: until ?? null })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
-      .where(rowAwaitsRecording)
+      .where(rowHoldsUploadSlot(heldUntil))
       .executeTakeFirst();
-    return updated.numUpdatedRows > 0n ? ok(undefined) : err("meeting-not-in-progress");
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("upload-slot-changed");
   },
 
   end: async (householdId, meetingId, now) => {
@@ -167,20 +170,21 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-endable");
   },
 
-  markUploaded: async (householdId, meetingId, audioVersion, barredBy) =>
+  markUploaded: async (householdId, meetingId, { audioVersion, slotUntil }, barredBy) =>
     holdingHousehold(db, householdId, async (transaction) => {
       const updated = await transaction
         .updateTable("meetings")
-        .set({ status: "uploaded", audio_version: audioVersion })
+        .set({ status: "uploaded", audio_version: audioVersion, upload_slot_until: null })
         .where("household_id", "=", householdId)
         .where("id", "=", meetingId)
-        .where(rowAwaitsRecording)
+        .where(rowHoldsUploadSlot(slotUntil))
         .where(unlessAnotherIsIn(householdId, meetingId, barredBy))
         .executeTakeFirst();
       if (updated.numUpdatedRows > 0n) return ok(undefined);
       const stored = await makePostgresMeetingsRepository(transaction).find(householdId, meetingId);
       if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
-      return err(awaitsRecording(stored) ? "no-entitlement" : "meeting-not-in-progress");
+      if (!awaitsRecording(stored)) return err("meeting-not-in-progress");
+      return err(holdsUploadSlot(stored, slotUntil) ? "no-entitlement" : "upload-slot-changed");
     }),
 
   startProcessing: async (householdId, meetingId, lease) => {

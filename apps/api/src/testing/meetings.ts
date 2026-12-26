@@ -12,8 +12,14 @@ export const processMeetingJob = (householdId: HouseholdId, meetingId: MeetingId
   meetingId,
 });
 
-export const storeUploaded = (
+const closedSlot = new Date("2026-11-20T00:15:00.000Z");
+
+export const storeUploaded = async (
   repository: MeetingsRepository,
   meeting: Pick<Meeting, "householdId" | "id">,
   barredBy: readonly MeetingStatus[] = [],
-) => repository.markUploaded(meeting.householdId, meeting.id, recordingVersion, barredBy);
+) => {
+  const stored = await repository.find(meeting.householdId, meeting.id);
+  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldUntil: stored?.uploadSlotUntil, until: closedSlot });
+  return repository.markUploaded(meeting.householdId, meeting.id, { audioVersion: recordingVersion, slotUntil: closedSlot }, barredBy);
+};

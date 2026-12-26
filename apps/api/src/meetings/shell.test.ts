@@ -15,6 +15,7 @@ import { makeFakeWorkQueue, makeIdleWorkQueue } from "../work-queue/fake-work-qu
 import type { Job } from "../work-queue/job";
 import { MAX_PROCESSING_ATTEMPTS, processingLease } from "./core";
 import { makeFakeMeetingsRepository } from "./fake-meetings-repository";
+import { describeOverlappingUploads } from "./overlapping-uploads.shared-suite";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type Meetings } from "./shell";
 
@@ -388,9 +389,9 @@ describe("requestUploadSlotFor", () => {
     const { meetings, meetingsRepository, audioStore } = test;
     const meetingId = await uploadedMeetingId(meetings, audioStore);
     const racing = racingMeetings(test, {
-      openUploadSlot: async (...slot) => {
+      changeUploadSlot: async (...change) => {
         await meetings.confirmUploadFor(alex, meetingId);
-        return meetingsRepository.openUploadSlot(...slot);
+        return meetingsRepository.changeUploadSlot(...change);
       },
     });
 
@@ -687,7 +688,7 @@ describe("confirmUploadFor, for a Household with no subscription", () => {
 
   it("refuses a retry of a failed Meeting that loses the free one to a confirm", async () => {
     const test = await twoUploaded();
-    const { meetings, meetingsRepository, first, second } = test;
+    const { meetings, meetingsRepository, audioStore, first, second } = test;
     await meetings.confirmUploadFor(alex, first);
     await fails(test, first);
     const racing = racingMeetings(test, {
@@ -699,8 +700,14 @@ describe("confirmUploadFor, for a Household with no subscription", () => {
 
     expect(await racing.retryProcessingFor(alex, first)).toEqual({ ok: false, error: "no-entitlement" });
     expect((await meetingsRepository.find(alexAndSam.id, first))?.status).toBe("failed");
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
   });
 });
+
+describeOverlappingUploads("in-memory fakes", async () => ({
+  meetingsRepository: makeFakeMeetingsRepository(),
+  householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+}));
 
 describe("confirmUploadFor, queueing the Meeting for processing", () => {
   it("queues the uploaded Meeting for processing", async () => {
@@ -837,6 +844,7 @@ describe("retryProcessingFor", () => {
 
     expect(await test.meetings.retryProcessingFor(alex, failedId)).toEqual({ ok: false, error: "no-entitlement" });
     expect((await test.meetingsRepository.find(alexAndSam.id, failedId))?.status).toBe("failed");
+    expect(test.audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: failedId })).toEqual(recording);
     expect(test.ranJobs).toEqual([]);
     test.entitlementProvider.subscribe(alexAndSam.id);
     expect((await test.meetings.retryProcessingFor(alex, failedId)).ok).toBe(true);

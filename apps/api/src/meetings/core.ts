@@ -61,6 +61,26 @@ const uploadSlotIsOpen = ({ uploadSlotUntil }: Meeting, now: Date) => uploadSlot
 
 export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadSlotIsOpen(meeting, now);
 
+export type UploadSlotChange = { readonly heldUntil: Date | undefined; readonly until: Date | undefined };
+
+export type ConfirmedUpload = { readonly audioVersion: string; readonly slotUntil: Date };
+
+export const holdsUploadSlot = (meeting: Meeting, until: Date | undefined) =>
+  awaitsRecording(meeting) && meeting.uploadSlotUntil?.getTime() === until?.getTime();
+
+const withoutUploadSlot = ({ uploadSlotUntil: _closed, ...meeting }: Meeting): Meeting => meeting;
+
+export const withUploadSlot = (meeting: Meeting, until: Date | undefined): Meeting => ({
+  ...withoutUploadSlot(meeting),
+  ...(until ? { uploadSlotUntil: until } : {}),
+});
+
+export const uploadedAs = (meeting: Meeting, audioVersion: string): Meeting => ({
+  ...withoutUploadSlot(meeting),
+  status: "uploaded",
+  audioVersion,
+});
+
 const ENDS_AFTER_MS = LONGEST_MEETING_SECONDS * 1000;
 
 export const isOverdue = (meeting: Meeting, now: Date) =>
@@ -276,12 +296,12 @@ export type UploadConfirmation =
   | {
       readonly kind: "mark-uploaded";
       readonly uploaded: Meeting;
-      readonly audioVersion: string;
+      readonly upload: ConfirmedUpload;
       readonly barredBy: readonly MeetingStatus[];
       readonly jobsToEnqueue: readonly Job[];
     }
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
-  | { readonly kind: "discard-too-large" }
+  | { readonly kind: "discard-too-large"; readonly version: string }
   | { readonly kind: "discard-unentitled" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
 
@@ -297,16 +317,28 @@ export const decideUploadConfirmation = (input: {
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
-  if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
-  if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
-  const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
+  if (!meeting.uploadSlotUntil || !stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
+  if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large", version: stored.version };
+  const uploaded = uploadedAs(meeting, stored.version);
   return {
     kind: "mark-uploaded",
     uploaded,
-    audioVersion: stored.version,
+    upload: { audioVersion: stored.version, slotUntil: meeting.uploadSlotUntil },
     barredBy: statusesBarringAnother(subscription),
     jobsToEnqueue: jobsAfterUpload(uploaded),
   };
+};
+
+export type ConfirmationAfterConflict =
+  | Extract<UploadConfirmation, { readonly kind: "already-uploaded" }>
+  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" | "no-entitlement" };
+
+export const decideConfirmationAfterConflict = (
+  input: Omit<Parameters<typeof decideUploadConfirmation>[0], "stored">,
+): ConfirmationAfterConflict => {
+  const confirmation = decideUploadConfirmation({ ...input, stored: undefined });
+  if (confirmation.kind === "already-uploaded" || confirmation.kind === "refused") return confirmation;
+  return { kind: "refused", reason: "no-entitlement" };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({

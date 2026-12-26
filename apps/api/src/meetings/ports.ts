@@ -1,5 +1,5 @@
 import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
-import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease } from "./core";
+import type { ConfirmedUpload, Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
@@ -12,18 +12,18 @@ export type MeetingsRepository = {
     meetingId: MeetingId,
     consent: Consent,
   ) => Promise<Result<void, "consent-already-recorded" | "meeting-not-in-progress">>;
-  readonly openUploadSlot: (
+  readonly changeUploadSlot: (
     householdId: HouseholdId,
     meetingId: MeetingId,
-    until: Date,
-  ) => Promise<Result<void, "meeting-not-in-progress">>;
+    change: UploadSlotChange,
+  ) => Promise<Result<void, "upload-slot-changed">>;
   readonly end: (householdId: HouseholdId, meetingId: MeetingId, now: Date) => Promise<Result<void, "not-endable">>;
   readonly markUploaded: (
     householdId: HouseholdId,
     meetingId: MeetingId,
-    audioVersion: string,
+    upload: ConfirmedUpload,
     barredBy: readonly MeetingStatus[],
-  ) => Promise<Result<void, "meeting-not-in-progress" | "no-entitlement">>;
+  ) => Promise<Result<void, "meeting-not-in-progress" | "upload-slot-changed" | "no-entitlement">>;
   readonly startProcessing: (
     householdId: HouseholdId,
     meetingId: MeetingId,
