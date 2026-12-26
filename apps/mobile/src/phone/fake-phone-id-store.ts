@@ -3,11 +3,11 @@ import type { PhoneIdStore } from "./ports";
 
 export const makeFakePhoneIdStore = () => {
   let kept: PhoneId | undefined;
-  let refusing: "nothing" | "saves" | "everything" = "nothing";
+  let refusing: "nothing" | "loads" | "saves" | "everything" = "nothing";
   const store: PhoneIdStore = {
-    load: async () => (refusing === "everything" ? err("unavailable") : ok(kept)),
+    load: async () => (refusing === "loads" || refusing === "everything" ? err("unavailable") : ok(kept)),
     save: async (phoneId) => {
-      if (refusing !== "nothing") return err("unavailable");
+      if (refusing === "saves" || refusing === "everything") return err("unavailable");
       kept = phoneId;
       return ok(undefined);
     },

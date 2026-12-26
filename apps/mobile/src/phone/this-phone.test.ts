@@ -25,7 +25,7 @@ it("makes one id, however many ask at once, and keeps it across launches", async
 it("has no id while the store can't be read, and the one kept once it can", async () => {
   const { store, launch } = phone();
   await launch()();
-  store.refuse("everything");
+  store.refuse("loads");
   const thisPhone = launch();
 
   expect(await thisPhone()).toBeUndefined();
