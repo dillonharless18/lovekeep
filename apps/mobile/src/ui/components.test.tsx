@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { Dimensions, Text as NativeText, StyleSheet } from "react-native";
 import { initI18n } from "../i18n";
 import { ancestorsOf, type RenderedElement } from "../test-support/ancestors";
+import "../test-support/load-react-native";
 import { Avatar, AvatarGroup } from "./Avatar";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";

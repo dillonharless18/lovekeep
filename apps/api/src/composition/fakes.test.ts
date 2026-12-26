@@ -24,7 +24,7 @@ const pathOf = (url: string) => {
 };
 
 const fakesServer = () => {
-  const composition = composeWithFakes({ audioSlotOrigin: origin });
+  const composition = composeWithFakes({ audioSlotOrigin: () => origin });
   const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
   const signIn = async (provider: IdentityProvider) => {
     const signedIn = await server.inject({

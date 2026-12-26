@@ -3,6 +3,7 @@ import {
   assertFunctionsEnvironment,
   readProcessingReclaimFunctionConfig,
   readStoredAudioFunctionConfig,
+  originOnPort,
   readConfig,
   readRemindersFunctionConfig,
 } from "./config";
@@ -26,6 +27,12 @@ const postgres = {
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
 const SECOND_GOOGLE_IOS_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
+
+const fakesConfig = (env: Readonly<Record<string, string>>) => {
+  const config = readConfig({ KIN_ADAPTERS: "fakes", ...env });
+  if (config.adapters !== "fakes") throw new Error("the fakes weren't chosen");
+  return config;
+};
 
 describe("readConfig", () => {
   it("requires the adapters to be chosen explicitly", () => {
@@ -68,8 +75,20 @@ describe("readConfig", () => {
     ).toThrow(/KIN_FAKE_AUDIO_UPLOAD_ORIGIN/);
   });
 
-  it.each(["abc", "0", "70000", "8080.5"])("refuses a PORT of %s", (port) => {
+  it.each(["abc", "", "00", "70000", "8080.5"])("refuses a PORT of '%s'", (port) => {
     expect(() => readConfig({ KIN_ADAPTERS: "fakes", PORT: port })).toThrow(/PORT/);
+  });
+
+  it("lets the all-fakes API listen on whichever port is free, and nothing else", () => {
+    expect(readConfig({ KIN_ADAPTERS: "fakes", PORT: "0" })).toMatchObject({ port: 0 });
+    expect(() => readConfig({ ...postgres, PORT: "0" })).toThrow(/PORT/);
+  });
+
+  it("takes audio uploads at the port the all-fakes API was given, unless told another", () => {
+    const { audioUploadOrigin } = fakesConfig({ PORT: "0" });
+
+    expect(originOnPort(audioUploadOrigin, 51234)).toBe("http://127.0.0.1:51234");
+    expect(originOnPort("http://kin-dev.local:3000", 51234)).toBe("http://kin-dev.local:3000");
   });
 
   it("trusts the proxies it's given by address", () => {

@@ -1,5 +1,6 @@
+import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
-import { readConfig } from "./composition/config";
+import { originOnPort, readConfig } from "./composition/config";
 import { composeWithFakes } from "./composition/fakes";
 import { externalIPv4Among } from "./composition/network-address";
 import { composeWithPostgres } from "./composition/postgres";
@@ -13,9 +14,11 @@ const networkAddress = () => externalIPv4Among(networkInterfaces());
 
 const config = readConfig(process.env, { networkAddress });
 
+const listeningPort = () => (server.server.address() as AddressInfo).port;
+
 const composition =
   config.adapters === "fakes"
-    ? composeWithFakes({ audioSlotOrigin: config.audioUploadOrigin })
+    ? composeWithFakes({ audioSlotOrigin: () => originOnPort(config.audioUploadOrigin, listeningPort()) })
     : await composeWithPostgres(config);
 const server = buildServer(composition, {
   ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
@@ -34,4 +37,4 @@ process.once("SIGTERM", async () => {
   ]);
   process.exit(0);
 });
-console.log(`Kin API (${config.adapters}) listening on ${config.host}:${config.port}`);
+console.log(`Kin API (${config.adapters}) listening on ${config.host}:${listeningPort()}`);

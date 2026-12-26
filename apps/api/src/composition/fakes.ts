@@ -43,7 +43,7 @@ import { makeFakeTranscriber } from "../processing/fake-transcriber";
 import { makeProcessing } from "../processing/shell";
 import { sampleAnalysis, sampleTranscript } from "./sample-meeting";
 
-export const composeWithFakes = (options: { readonly audioSlotOrigin: string }): Composition => {
+export const composeWithFakes = (options: { readonly audioSlotOrigin: () => string }): Composition => {
   const identityVerifier = makeFakeIdentityVerifier();
   identityVerifier.register(DEV_IDENTITY_TOKENS.apple, { provider: "apple", subject: "dev-user" });
   identityVerifier.register(DEV_IDENTITY_TOKENS.google, {

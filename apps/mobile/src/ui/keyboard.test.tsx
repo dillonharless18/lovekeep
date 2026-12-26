@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, ScrollView, TextInput, type MeasureInWindowOnSuccessCallback } from "react-native";
 import { initI18n } from "../i18n";
 import { ancestorsOf } from "../test-support/ancestors";
+import "../test-support/load-react-native";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { Choice } from "./Choice";

@@ -33,6 +33,7 @@ const EXPO_GO_AUDIENCE = "host.exp.Exponent";
 const GoogleClientId = z.string().regex(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
 
 const Port = z.coerce.number().int().min(1).max(65535);
+const PortOrWhicheverIsFree = z.union([z.literal("0").transform(Number), Port]);
 const SenderAddress = z.email();
 
 const AZURE_MANAGED_TEST_DOMAIN = /\.azurecomm\.net$/i;
@@ -178,6 +179,12 @@ const fakeAudioUploadOriginFrom = (
   return `http://${address}:${port}`;
 };
 
+export const originOnPort = (origin: string, listeningPort: number): string => {
+  const url = new URL(origin);
+  if (url.port === "0") url.port = String(listeningPort);
+  return url.origin;
+};
+
 const appleAudiencesFrom = (env: Env, production: boolean) => {
   const appleAudiences = required(env, "APPLE_AUDIENCES").split(",").filter(Boolean);
   if (appleAudiences.length === 0) throw new Error("APPLE_AUDIENCES is required");
@@ -236,7 +243,7 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
   const shared: SettingsEveryAdapterSetReads = {
     env,
     production: env.NODE_ENV === "production",
-    port: env.PORT === undefined ? 3000 : parse(env, "PORT", Port),
+    port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.KIN_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
     trustedProxySetting:
       env.KIN_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.KIN_TRUSTED_PROXIES) },
   };
