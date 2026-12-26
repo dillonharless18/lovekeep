@@ -2,6 +2,7 @@ import { PhoneId } from "@kin/shared";
 import { act, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";
+import { makeFakeAudioRecorder } from "../recording/fake-audio-recorder";
 import { alexsPhone, bothJoined, samsPhone } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
 import { everyoneAgrees } from "../test-support/recording";
@@ -12,7 +13,7 @@ beforeAll(async () => {
 });
 
 const ON_ALEXS_PHONE = "Your meeting is in progress on Alex's phone.";
-const ON_YOUR_OTHER_DEVICE = "Your meeting is in progress on your other device.";
+const ON_YOUR_OTHER_DEVICE = "Your meeting is in progress on your other device. To record on this one, end it and start again.";
 const ALEXS_TABLET = PhoneId.parse("a2000000-0000-4000-8000-000000000002");
 const START = "Start a meeting now";
 
@@ -85,6 +86,34 @@ it("leaves the phone that started it free to go on", async () => {
 
   expect(await screen.findByRole("button", { name: "Agree to recording" })).toBeOnTheScreen();
   expect(screen.queryByText(ON_YOUR_OTHER_DEVICE)).not.toBeOnTheScreen();
+});
+
+it.each(["before", "after"])("asks the holder to end the Meeting for both, %s Consent, with no word of another phone", async (when) => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  if (when === "after") await couple.api.recordConsent(couple.alex, id);
+  await alexsPhone(couple);
+
+  await press("End this meeting");
+
+  expect(await screen.findByText("End this meeting for both of you? You can start a new one from home.")).toBeOnTheScreen();
+});
+
+it("records nothing when the partner ended the Meeting and started another since the Record screen opened", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  await couple.api.recordConsent(couple.alex, id);
+  const audioRecorder = makeFakeAudioRecorder();
+  await renderAppWith(couple.phoneOf(couple.alex, { useAudioRecorder: () => audioRecorder }), { openedAt: `/record?meeting=${id}` });
+  await screen.findByRole("button", { name: "Start recording" });
+  await couple.api.endMeeting(couple.sam, id);
+  await couple.api.startMeeting(couple.sam);
+
+  await press("Start recording");
+
+  expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
+  expect(audioRecorder.isRecording()).toBe(false);
+  expectNothingToStartOrRecord();
 });
 
 it("keeps the partner from agreeing on the Consent screen, and says where the Meeting is", async () => {

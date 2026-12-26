@@ -1,8 +1,9 @@
-import { HouseholdId, MeetingId, MemberId, PhoneId, ProcessingFailureReason, type MeetingStatus } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeUploaded } from "../testing/meetings";
+import { alexsPhoneId } from "../testing/phones";
 import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
@@ -50,7 +51,7 @@ export const describeMeetingsRepository = (
       const memberId = alexAndSamsConsent.recordingMemberId;
       const onAPhone: Meeting = {
         ...alexAndSamsMeeting,
-        startedOn: { memberId, phoneId: PhoneId.parse("a1000000-0000-4000-8000-000000000001") },
+        startedOn: { memberId, phoneId: alexsPhoneId },
       };
       const onAnOlderApp: Meeting = { ...jordanAndRileysMeeting, startedOn: { memberId } };
       await repository.add(onAPhone);
@@ -95,6 +96,26 @@ export const describeMeetingsRepository = (
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(withConsent);
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(withConsent);
       expect(await repository.allFor(alexAndSamsId)).toEqual([withConsent]);
+    });
+
+    it("keeps the starter's phone given with Consent, and forgets it once the recording is in or discarded", async () => {
+      const startedOn = { memberId: alexAndSamsConsent.recordingMemberId };
+      const consentedOnAPhone = async () => {
+        const repository = await makeRepository();
+        await repository.add({ ...alexAndSamsMeeting, startedOn });
+        await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent, alexsPhoneId);
+        const startedOnNow = async () => (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.startedOn;
+        expect(await startedOnNow()).toEqual({ ...startedOn, phoneId: alexsPhoneId });
+        return { repository, startedOnNow };
+      };
+
+      const recorded = await consentedOnAPhone();
+      expect((await storeUploaded(recorded.repository, alexAndSamsMeeting)).ok).toBe(true);
+      expect(await recorded.startedOnNow()).toEqual(startedOn);
+
+      const discarded = await consentedOnAPhone();
+      expect((await discarded.repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, 0)).ok).toBe(true);
+      expect(await discarded.startedOnNow()).toEqual(startedOn);
     });
 
     it("doesn't store Consent on another Household's Meeting", async () => {

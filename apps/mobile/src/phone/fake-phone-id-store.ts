@@ -6,6 +6,11 @@ export const makeFakePhoneIdStore = () => {
   let refusing: "nothing" | "loads" | "saves" | "everything" = "nothing";
   const store: PhoneIdStore = {
     load: async () => (refusing === "loads" || refusing === "everything" ? err("unavailable") : ok(kept)),
+    clear: async () => {
+      if (refusing === "saves" || refusing === "everything") return err("unavailable");
+      kept = undefined;
+      return ok(undefined);
+    },
     save: async (phoneId) => {
       if (refusing === "saves" || refusing === "everything") return err("unavailable");
       kept = phoneId;

@@ -57,8 +57,11 @@ const signInWith: Deps["signInWith"] =
       }
     : { apple: expoAppleSignIn, google: nativeGoogleSignIn() };
 
+const thisPhone = makeThisPhone(securePhoneIdStore, uuid.v4);
+
 export const deps: Deps = {
-  api: makeHttpKinApi(apiUrl, makeThisPhone(securePhoneIdStore, uuid.v4)),
+  api: makeHttpKinApi(apiUrl, thisPhone.id),
+  thisPhone,
   signInWith,
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,

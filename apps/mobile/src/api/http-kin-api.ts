@@ -127,12 +127,12 @@ const withoutBody = (method: string, sessionToken: string): RequestInit => ({
   method,
 });
 
-const sentFrom = async (thisPhone: ThisPhone, init: RequestInit): Promise<RequestInit> => {
-  const phoneId = await thisPhone();
+const sentFrom = async (phoneIdOf: ThisPhone["id"], init: RequestInit): Promise<RequestInit> => {
+  const phoneId = await phoneIdOf();
   return phoneId ? { ...init, headers: { ...init.headers, [PHONE_ID_HEADER]: phoneId } } : init;
 };
 
-export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi => ({
+export const makeHttpKinApi = (baseUrl: string, phoneIdOf: ThisPhone["id"]): KinApi => ({
   signIn: (signInRequest) =>
     request(`${baseUrl}/sessions`, withJsonBody("POST", signInRequest), SignInResponse, {
       401: "invalid-identity-token",
@@ -320,7 +320,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   startMeeting: (sessionToken) =>
     request(
       `${baseUrl}/meetings`,
-      sentFrom(thisPhone, withoutBody("POST", sessionToken)),
+      sentFrom(phoneIdOf, withoutBody("POST", sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: "household-not-set-up", 409: ["on-partners-phone", "on-your-other-phone"], 429: "too-many-meetings-today" },
       KIN_NAMES_ITS_404_AND_429,
@@ -329,7 +329,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   recordConsent: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/consent`,
-      sentFrom(thisPhone, withoutBody("PUT", sessionToken)),
+      sentFrom(phoneIdOf, withoutBody("PUT", sessionToken)),
       MeetingView,
       {
         401: "signed-out",
@@ -341,7 +341,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   getMeeting: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}`,
-      sentFrom(thisPhone, withSession(sessionToken)),
+      sentFrom(phoneIdOf, withSession(sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"] },
       KIN_NAMES_ITS_401_AND_404,
@@ -363,7 +363,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   discardRecording: (sessionToken, meetingId, slotNumber) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/discard-recording`,
-      sentFrom(thisPhone, withJsonBody("POST", { slotNumber }, sessionToken)),
+      sentFrom(phoneIdOf, withJsonBody("POST", { slotNumber }, sessionToken)),
       MeetingView,
       {
         401: "signed-out",
@@ -420,7 +420,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
       sentFrom(
-        thisPhone,
+        phoneIdOf,
         recording === undefined
           ? withoutBody("POST", sessionToken)
           : withJsonBody("POST", { recording } satisfies UploadSlotRequest, sessionToken),
@@ -440,7 +440,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   confirmUpload: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload`,
-      sentFrom(thisPhone, withoutBody("PUT", sessionToken)),
+      sentFrom(phoneIdOf, withoutBody("PUT", sessionToken)),
       MeetingView,
       {
         401: "signed-out",
@@ -456,7 +456,7 @@ export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi =>
   getAgenda: (sessionToken) =>
     request(
       `${baseUrl}/agenda`,
-      sentFrom(thisPhone, withSession(sessionToken)),
+      sentFrom(phoneIdOf, withSession(sessionToken)),
       AgendaViewWithLaterSections,
       { 401: "signed-out", 404: "household-not-set-up" },
       KIN_NAMES_ITS_401_AND_404,

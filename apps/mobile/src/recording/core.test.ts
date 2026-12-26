@@ -55,6 +55,7 @@ describe("afterSlot", () => {
   it.each([
     ["consent-missing", "consent-needed"],
     ["not-recording-member", "consent-needed"],
+    ["not-recording-phone", "consent-needed"],
     ["too-many-meetings-today", "too-many-meetings-today"],
     ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
@@ -128,6 +129,7 @@ describe("recordingStartAfterSlot", () => {
 
   it.each([
     ["not-recording-member", "consent-needed"],
+    ["not-recording-phone", "consent-needed"],
     ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],

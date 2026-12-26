@@ -1,14 +1,12 @@
-import { HouseholdId, MeetingId, MemberId, PhoneId } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
+import { alexsPhone, alexsTablet, samsPhone } from "../testing/phones";
 import type { Consent, Meeting } from "./core";
 import { heldOn, heldOnViewFor, type MeetingPhone } from "./held-on";
 
 const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" };
 const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" };
-const alexsPhone: MeetingPhone = { memberId: alex.id, phoneId: PhoneId.parse("a1000000-0000-4000-8000-000000000001") };
-const alexsTablet: MeetingPhone = { memberId: alex.id, phoneId: PhoneId.parse("a2000000-0000-4000-8000-000000000002") };
 const alexsOlderApp: MeetingPhone = { memberId: alex.id };
-const samsPhone: MeetingPhone = { memberId: sam.id, phoneId: PhoneId.parse("b1000000-0000-4000-8000-000000000003") };
 const samOnAlexsPhone: MeetingPhone = { ...alexsPhone, memberId: sam.id };
 
 const now = new Date("2026-11-20T17:05:00Z");

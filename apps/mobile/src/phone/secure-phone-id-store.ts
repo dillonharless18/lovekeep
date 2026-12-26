@@ -15,6 +15,14 @@ export const securePhoneIdStore: PhoneIdStore = {
       return err("unavailable");
     }
   },
+  clear: async () => {
+    try {
+      await SecureStore.deleteItemAsync(KEY);
+      return ok(undefined);
+    } catch {
+      return err("unavailable");
+    }
+  },
   save: async (phoneId) => {
     try {
       await SecureStore.setItemAsync(KEY, phoneId, ON_THIS_PHONE_ONLY);

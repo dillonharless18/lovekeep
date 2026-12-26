@@ -13,6 +13,10 @@ export const secureStore = {
     unlessLocked();
     return items.get(key) ?? null;
   },
+  deleteItemAsync: async (key: string) => {
+    unlessLocked();
+    items.delete(key);
+  },
   setItemAsync: async (key: string, value: string, options?: { readonly keychainAccessible?: string }) => {
     unlessLocked();
     items.set(key, value);

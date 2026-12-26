@@ -12,10 +12,17 @@ export const makeThisPhone = (store: PhoneIdStore, randomUuid: () => string): Th
     return saved.ok ? made : undefined;
   };
 
-  return async () => {
-    asked ??= keptOrMade();
-    const phoneId = await asked;
-    if (!phoneId) asked = undefined;
-    return phoneId;
+  return {
+    id: async () => {
+      asked ??= keptOrMade();
+      const phoneId = await asked;
+      if (!phoneId) asked = undefined;
+      return phoneId;
+    },
+    forget: async () => {
+      await asked;
+      await store.clear();
+      asked = undefined;
+    },
   };
 };

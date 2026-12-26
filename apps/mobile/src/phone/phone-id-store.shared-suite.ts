@@ -17,12 +17,23 @@ export const describePhoneIdStore = (
       expect(await store.load()).toEqual(ok(phoneId));
     });
 
+    it("holds none once cleared, however often", async () => {
+      const { store } = makeStore();
+      await store.save(phoneId);
+
+      expect(await store.clear()).toEqual(ok(undefined));
+      expect(await store.clear()).toEqual(ok(undefined));
+
+      expect(await store.load()).toEqual(ok(undefined));
+    });
+
     it("tells an id it can't read from having none", async () => {
       const { store, becomeUnavailable } = makeStore();
       becomeUnavailable();
 
       expect(await store.load()).toEqual({ ok: false, error: "unavailable" });
       expect(await store.save(phoneId)).toEqual({ ok: false, error: "unavailable" });
+      expect(await store.clear()).toEqual({ ok: false, error: "unavailable" });
     });
   });
 };

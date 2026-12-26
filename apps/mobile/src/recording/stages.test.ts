@@ -38,13 +38,17 @@ const uploaded: MeetingView = {
 const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
 describe("stageOnArrival", () => {
-  it("waits, without offering Start, while an upload is under way", () => {
-    expect(stageOnArrival(true)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
-    expect(stageOnArrival(false)).toEqual({ kind: "opening" });
+  const uploading = { uploading: true, starting: false };
+  const starting = { uploading: false, starting: true };
+
+  it("waits, without offering Start, while an upload or a recorder's start is under way", () => {
+    expect(stageOnArrival(uploading)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
+    expect(stageOnArrival(starting)).toEqual({ kind: "opened", opening: { kind: "start-under-way" } });
+    expect(stageOnArrival({ uploading: false, starting: false })).toEqual({ kind: "opening" });
   });
 
-  it("goes home unasked while it waits", () => {
-    expect(afterBackHomePressed(stageOnArrival(true))).toEqual({ kind: "go-home" });
+  it.each([uploading, starting])("goes home unasked while it waits: %j", (leftBehind) => {
+    expect(afterBackHomePressed(stageOnArrival(leftBehind))).toEqual({ kind: "go-home" });
   });
 });
 
@@ -296,6 +300,7 @@ describe("stageAfterDiscardTold", () => {
     ["signed-out", "record.discardedOffline"],
     ["upload-slot-changed", "record.discardedButOpen"],
     ["not-recording-member", "record.discardedButOpen"],
+    ["not-recording-phone", "record.discardedButOpen"],
     ["meeting-not-in-progress", "record.kinHadIt"],
     ["meeting-not-found", "record.discarded"],
   ] as const)("after %s, shows %s", (error, news) => {

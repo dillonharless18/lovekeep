@@ -81,6 +81,7 @@ import { summaryFixture } from "../testing/summaries";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
+import { alexsPhoneId as phone, alexsTabletId as tablet } from "../testing/phones";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import {
   BODY_LIMIT_BYTES,
@@ -2066,9 +2067,6 @@ const startedMeeting = async (server: TestServer, headers: { readonly authorizat
   MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
 
 describe("the phone a request comes from", () => {
-  const phone = "a1000000-0000-4000-8000-000000000001";
-  const tablet = "a2000000-0000-4000-8000-000000000002";
-
   it("holds the Meeting it started: the same Member's other phone is told so, and its slot, confirm and discard are refused", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     const from = (phoneId: string) => ({ ...headers, "kin-phone-id": phoneId });

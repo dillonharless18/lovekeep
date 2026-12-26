@@ -1,4 +1,5 @@
 import type { MeetingErrors, MeetingId, MeetingView, MemberId, OtherPhoneError, Result } from "@kin/shared";
+import { isOnAnotherPhone } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type RecordConsentError = MeetingErrors["recordConsent"] | RequestFailure;
@@ -62,7 +63,7 @@ export type ConsentStage =
 export const consentStage = (meetingId: MeetingId | undefined, outcome: ConsentOutcome | undefined): ConsentStage => {
   if (!meetingId || outcome?.kind === "meeting-not-found") return { kind: "ended", message: "consent.meetingNotFound" };
   if (outcome?.kind === "meeting-not-in-progress") return { kind: "ended", message: "consent.meetingNotInProgress" };
-  if (outcome?.kind === "on-partners-phone" || outcome?.kind === "on-your-other-phone") {
+  if (outcome && isOnAnotherPhone(outcome.kind)) {
     return { kind: "held-elsewhere", error: outcome.kind };
   }
   if (outcome?.kind === "recorded") return { kind: "recorded", meetingId };
