@@ -25,6 +25,7 @@ import {
   MeetingId,
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
+  UPLOADS_DELAY_THE_END_FOR_MS,
   MemberId,
   NewTopic,
   nextMeeting,
@@ -200,10 +201,11 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date }>();
   const uploadSlotIsOpen = ({ id }: MeetingView) =>
     [...slotsIssued.values()].some(({ meetingId, expiresAt }) => meetingId === id && expiresAt > now());
-  const isOverdue = (meeting: MeetingView) =>
-    meetingIsInProgress(meeting) &&
-    !uploadSlotIsOpen(meeting) &&
-    now().getTime() - new Date(meeting.startedAt).getTime() >= LONGEST_MEETING_SECONDS * 1000;
+  const isOverdue = (meeting: MeetingView) => {
+    const lastedMs = now().getTime() - new Date(meeting.startedAt).getTime();
+    const endsAfterMs = uploadSlotIsOpen(meeting) ? UPLOADS_DELAY_THE_END_FOR_MS : LONGEST_MEETING_SECONDS * 1000;
+    return meetingIsInProgress(meeting) && lastedMs >= endsAfterMs;
+  };
   const endOverdueMeetingFor = (identity: IdentityToken) => {
     const household = householdLinkedTo(identity);
     const overdue = household?.meetings.find(isOverdue);

@@ -173,6 +173,13 @@ const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], numbe
   "meeting-not-in-progress": 409,
 };
 
+const endMeetingStatus: Readonly<Record<MeetingErrors["end"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "meeting-not-in-progress": 409,
+  "recording-under-way": 409,
+};
+
 const startMeetingStatus: Readonly<Record<MeetingErrors["start"], number>> = {
   "household-not-set-up": 404,
   "too-many-meetings-today": 429,
@@ -610,6 +617,15 @@ export const buildServer = (
 
       const result = await deps.meetings.confirmUploadFor(identityOf(request), params.data.id);
       if (!result.ok) return reply.code(confirmUploadStatus[result.error]).send({ error: result.error });
+      return MeetingView.parse(result.value);
+    });
+
+    signedIn.post("/meetings/:id/end", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.endMeetingFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(endMeetingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
 

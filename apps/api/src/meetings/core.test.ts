@@ -7,6 +7,7 @@ import {
   endedIfOverdue,
   dailyMeetingsWindowStart,
   decideConfirmationAfterConflict,
+  decideEnding,
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
@@ -131,6 +132,14 @@ describe("endedIfOverdue", () => {
     expect(endedIfOverdue(uploading, new Date("2026-11-20T20:10:00Z")).status).toBe("ended");
   });
 
+  it("ends a Meeting six hours after it started, though its upload slot is open", () => {
+    const sixHoursIn = new Date("2026-11-20T23:00:00Z");
+    const uploading: Meeting = { ...consented, uploadSlotUntil: new Date("2026-11-20T23:10:00Z") };
+
+    expect(endedIfOverdue(uploading, new Date(sixHoursIn.getTime() - 1))).toEqual(uploading);
+    expect(endedIfOverdue(uploading, sixHoursIn)).toEqual({ ...uploading, status: "ended" });
+  });
+
   it.each(["uploaded", "processing", "summarized", "failed"] as const)("leaves a Meeting already %s as it is", (status) => {
     expect(endedIfOverdue({ ...consented, status }, threeHoursIn).status).toBe(status);
   });
@@ -138,6 +147,30 @@ describe("endedIfOverdue", () => {
   it("exports a Meeting past its three hours as ended", () => {
     expect(toMeetingsExport([meeting], justBefore)).toMatchObject([{ status: "in-progress" }]);
     expect(toMeetingsExport([meeting], threeHoursIn)).toMatchObject([{ status: "ended" }]);
+  });
+});
+
+describe("decideEnding", () => {
+  const slotUntil = new Date(now.getTime() + 60_000);
+
+  it.each([
+    { which: "without Consent", started: meeting },
+    { which: "with Consent", started: consented },
+    { which: "whose upload slot has closed", started: { ...consented, uploadSlotUntil: now } },
+  ])("ends a Meeting in progress $which", ({ started }) => {
+    expect(decideEnding(started, now)).toEqual({ kind: "end", ended: { ...started, status: "ended" } });
+  });
+
+  it("refuses while the upload slot is open, when a recording may be under way", () => {
+    expect(decideEnding({ ...consented, uploadSlotUntil: slotUntil }, now)).toEqual({ kind: "refused", reason: "recording-under-way" });
+  });
+
+  it("answers a Meeting that has ended as it is", () => {
+    expect(decideEnding({ ...consented, status: "ended", uploadSlotUntil: slotUntil }, now)).toEqual({ kind: "answer-as-is" });
+  });
+
+  it.each(["uploaded", "processing", "summarized", "failed"] as const)("refuses a Meeting already %s", (status) => {
+    expect(decideEnding({ ...consented, status }, now)).toEqual({ kind: "refused", reason: "meeting-not-in-progress" });
   });
 });
 

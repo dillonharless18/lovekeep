@@ -2,7 +2,7 @@ import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, Processing
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
-import { awaitsRecording, hasConsent, holdsUploadSlot, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
+import { awaitsRecording, hasConsent, holdsUploadSlot, toConsentView, unclaimedUploadCutoff, uploadsStopDelayingCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
@@ -165,7 +165,13 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "in-progress")
-      .where((eb) => eb.or([eb("upload_slot_until", "is", null), eb("upload_slot_until", "<=", now)]))
+      .where((eb) =>
+        eb.or([
+          eb("upload_slot_until", "is", null),
+          eb("upload_slot_until", "<=", now),
+          eb("started_at", "<=", uploadsStopDelayingCutoff(now)),
+        ]),
+      )
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-endable");
   },

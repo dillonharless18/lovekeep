@@ -22,6 +22,7 @@ import type { WorkQueue } from "../work-queue/ports";
 import {
   dailyMeetingsWindowStart,
   decideConfirmationAfterConflict,
+  decideEnding,
   decideRetry,
   decideRetryAfterConflict,
   decideUploadConfirmation,
@@ -51,6 +52,7 @@ export type MeetingsDeps = {
 
 const START_ATTEMPTS = 3;
 const UPLOAD_SLOT_ATTEMPTS = 3;
+const END_ATTEMPTS = 3;
 
 export type StartedMeeting = {
   readonly meeting: MeetingView;
@@ -247,6 +249,21 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const afterConflict = decideConsent(reloaded);
       if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
       return consentAnswer(reloaded, afterConflict);
+    },
+
+    endMeetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["end"]>> => {
+      for (let attempt = 1; attempt <= END_ATTEMPTS; attempt += 1) {
+        const loaded = await loadMeeting(identity, meetingId);
+        if (!loaded.ok) return loaded;
+        const { meeting } = loaded.value;
+        const now = clock.now();
+        const ending = decideEnding(meeting, now);
+        if (ending.kind === "refused") return err(ending.reason);
+        if (ending.kind === "answer-as-is") return ok(toMeetingView(meeting));
+        const stored = await meetingsRepository.end(meeting.householdId, meeting.id, now);
+        if (stored.ok) return ok(toMeetingView(ending.ended));
+      }
+      throw new Error("The Meeting kept changing while it was being ended");
     },
 
     requestUploadSlotFor: async (

@@ -963,6 +963,26 @@ export const describeKinApi = (
         expect(await api.confirmUpload(alex, late.id)).toMatchObject({ value: { id: late.id, status: "uploaded" } });
       });
 
+      it("ends a Meeting six hours after it started though its upload slot is open, and still takes the recording, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS - 1);
+        for (let renewed = 0; renewed < 12; renewed += 1) {
+          await slotFor(alex, id);
+          timePasses(UPLOAD_SLOT_LIFETIME_MS - 1);
+        }
+        const slot = await slotFor(alex, id);
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "in-progress" } });
+        timePasses(UPLOAD_SLOT_LIFETIME_MS - 1);
+
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "ended" } });
+        expect(await subject.uploadThrough(slot, someAudio)).toBe("stored");
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ value: { id, status: "uploaded" } });
+      });
+
       it("keeps the Topics a Consent revealed on the Agenda after its Meeting ends, where time can pass", async () => {
         const { api, timePasses } = subject;
         if (!timePasses) return;

@@ -2535,6 +2535,51 @@ describe("PUT /meetings/:id/upload", () => {
   });
 });
 
+describe("POST /meetings/:id/end", () => {
+  const ending = ({ server, headers }: Awaited<ReturnType<typeof alexAndSamSignedIn>>, id: string) =>
+    server.inject({ method: "POST", url: `/meetings/${id}/end`, headers });
+
+  it("ends a Meeting nobody recorded, answers the same again, and lets the next one start", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await startedMeeting(test.server, test.headers);
+
+    const ended = await ending(test, meeting.id);
+    const again = await ending(test, meeting.id);
+    const next = await test.server.inject({ method: "POST", url: "/meetings", headers: test.headers });
+
+    expect(ended.statusCode).toBe(200);
+    expect(MeetingView.parse(ended.json())).toMatchObject({ id: meeting.id, status: "ended" });
+    expect(again.json()).toEqual(ended.json());
+    expect(next.statusCode).toBe(201);
+  });
+
+  it("returns 409 recording-under-way while the Meeting's upload slot is open", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await uploadedMeeting(test);
+
+    const response = await ending(test, meeting.id);
+
+    expect([response.statusCode, response.json()]).toEqual([409, { error: "recording-under-way" }]);
+  });
+
+  it("returns 409 meeting-not-in-progress for a Meeting already uploaded", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await startedMeeting(test.server, test.headers);
+    await storeUploaded(test.meetingsRepository, { householdId: test.householdId, id: meeting.id });
+
+    const response = await ending(test, meeting.id);
+
+    expect([response.statusCode, response.json()]).toEqual([409, { error: "meeting-not-in-progress" }]);
+  });
+
+  it("returns 404 for a Meeting that isn't the Household's, and 400 for an id that isn't a Meeting's", async () => {
+    const test = await alexAndSamSignedIn();
+
+    expect((await ending(test, "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")).statusCode).toBe(404);
+    expect((await ending(test, "not-an-id")).statusCode).toBe(400);
+  });
+});
+
 describe("POST /meetings/:id/retry", () => {
   const failedMeeting = async (test: Awaited<ReturnType<typeof alexAndSamSignedIn>>, reason: ProcessingFailureReason) => {
     const meeting = await uploadedMeeting(test);
