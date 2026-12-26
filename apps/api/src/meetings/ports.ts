@@ -41,7 +41,7 @@ export type MeetingsRepository = {
     barredBy: readonly MeetingStatus[],
   ) => Promise<Result<void, "not-failed" | "no-entitlement">>;
   readonly stalledProcessing: (now: Date, limit: number) => Promise<readonly Meeting[]>;
-  readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
+  readonly countConsentedStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
   readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;

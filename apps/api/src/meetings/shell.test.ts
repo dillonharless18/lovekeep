@@ -119,6 +119,7 @@ describe("startUnscheduledMeetingFor", () => {
       add: async (meeting) => {
         await meetingsRepository.add(otherPhones);
         const added = await meetingsRepository.add(meeting);
+        await meetings.recordConsentFor(alex, otherPhones.id);
         await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: otherPhones.id });
         return added;
       },
@@ -130,7 +131,7 @@ describe("startUnscheduledMeetingFor", () => {
 
   it.each([
     { read: "looked for one in progress", racedRead: "inProgressFor" },
-    { read: "counted the day's Meetings", racedRead: "countStartedSince" },
+    { read: "counted the day's Meetings", racedRead: "countConsentedStartedSince" },
   ] as const)(
     "joins the day's fifth Meeting when another phone starts it right after this start $read",
     async ({ racedRead }) => {
@@ -149,8 +150,8 @@ describe("startUnscheduledMeetingFor", () => {
       };
       const racedReads: Pick<MeetingsRepository, typeof racedRead> = {
         inProgressFor: (householdId) => thenTheOtherPhoneStarts(meetingsRepository.inProgressFor(householdId)),
-        countStartedSince: (householdId, since) =>
-          thenTheOtherPhoneStarts(meetingsRepository.countStartedSince(householdId, since)),
+        countConsentedStartedSince: (householdId, since) =>
+          thenTheOtherPhoneStarts(meetingsRepository.countConsentedStartedSince(householdId, since)),
       };
       const racing = racingMeetings(test, { [racedRead]: racedReads[racedRead] });
 
@@ -169,6 +170,18 @@ describe("startUnscheduledMeetingFor", () => {
     expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(MAX_MEETINGS_PER_DAY);
     clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
     expect((await meetings.startUnscheduledMeetingFor(alex)).ok).toBe(true);
+  });
+
+  it("doesn't count Meetings nobody agreed to record: after five of those, five more can be agreed and uploaded, and no sixth", async () => {
+    const { meetings, meetingsRepository, audioStore, clock } = setUp();
+    for (let ended = 0; ended < MAX_MEETINGS_PER_DAY; ended += 1) {
+      await meetings.endMeetingFor(alex, await startedMeetingId(meetings, alex));
+    }
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY, { meetings, audioStore, clock });
+
+    const stored = await meetingsRepository.allFor(alexAndSam.id);
+    expect(stored.filter(({ status }) => status === "uploaded")).toHaveLength(MAX_MEETINGS_PER_DAY);
+    expect(await meetings.startUnscheduledMeetingFor(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
   });
 
   it("still joins the fifth Meeting while it's in progress", async () => {
