@@ -126,7 +126,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
         }
         throw error;
       }
-      await deleteBlob(uploadOf(audio));
+      await deleteBlob(uploadOf(audio), version);
       return storedAt(keptOf(audio));
     },
 
