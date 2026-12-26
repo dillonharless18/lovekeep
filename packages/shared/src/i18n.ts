@@ -322,7 +322,7 @@ export const translations = {
       memberAgrees: "{{name}} is OK recording this meeting",
       confirm: "We're OK recording",
       meetingNotFound: "This meeting can't be found. Start it again from home.",
-      meetingNotInProgress: "This meeting has already been recorded.",
+      meetingNotInProgress: "This meeting is already over. Start a new one from home.",
       backHome: "Back to home",
     },
     record: {

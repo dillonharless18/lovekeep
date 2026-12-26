@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, claimedForProcessing, hasConsent, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -36,10 +36,22 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, { ...meeting, consent });
       return ok(undefined);
     },
+    openUploadSlot: async (householdId, meetingId, until) => {
+      const meeting = storedMeeting(householdId, meetingId);
+      if (!meeting || !awaitsRecording(meeting)) return err("meeting-not-in-progress");
+      replace(meeting, { ...meeting, uploadSlotUntil: until });
+      return ok(undefined);
+    },
+    end: async (householdId, meetingId, now) => {
+      const meeting = storedMeeting(householdId, meetingId);
+      if (!meeting || !mayEnd(meeting, now)) return err("not-endable");
+      replace(meeting, ended(meeting));
+      return ok(undefined);
+    },
     markUploaded: async (householdId, meetingId, audioVersion) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
-      if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
+      if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       replace(meeting, { ...meeting, status: "uploaded", audioVersion });
       return ok(undefined);
     },

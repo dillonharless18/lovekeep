@@ -2,6 +2,7 @@ import {
   formatDateTime,
   formatDayOf,
   formatWeekdayAndDay,
+  isRecordedStatus,
   keepsAudioAfter,
   type ActionItemOwner,
   type ActionItemView,
@@ -21,7 +22,7 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { withRemoved, withReplaced } from "../lists/core";
-import { isUploadedOrLater, type GetMeetingError } from "../recording/core";
+import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 
 export type ListPastMeetingsError = MeetingErrors["listPast"] | RequestFailure;
@@ -71,7 +72,7 @@ export const pastMeetingsWithEarlier = (
 
 export type RecordedMeeting = MeetingView & { readonly status: RecordedStatus };
 
-export const isRecorded = (meeting: MeetingView): meeting is RecordedMeeting => isUploadedOrLater(meeting.status);
+export const isRecorded = (meeting: MeetingView): meeting is RecordedMeeting => isRecordedStatus(meeting.status);
 
 export const isSummarized = (status: MeetingStatus) => status === "summarized";
 

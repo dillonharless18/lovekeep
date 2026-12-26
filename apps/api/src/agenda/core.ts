@@ -8,7 +8,7 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
-import type { ConsentedMeeting, Meeting } from "../meetings/core";
+import { endedIfOverdue, type ConsentedMeeting, type Meeting } from "../meetings/core";
 import { topicsRevealedToAll, type Topic } from "../topics/core";
 
 const agendaMeeting = (
@@ -41,7 +41,7 @@ export const buildAgenda = (input: {
 }): AgendaView => {
   const { topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, now } = input;
   return {
-    meeting: agendaMeeting(latestMeeting, recurrence, timeZone, now),
+    meeting: agendaMeeting(latestMeeting && endedIfOverdue(latestMeeting, now), recurrence, timeZone, now),
     sections: [
       { kind: "new-topics", topics: topicsRevealedToAll(topics, latestConsentedMeeting) },
       {

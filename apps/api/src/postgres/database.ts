@@ -40,6 +40,7 @@ import * as actionItemCompletions from "./migrations/202612222113-action-item-co
 import * as actionItemOwners from "./migrations/202612231828-action-item-owners";
 import * as householdInvites from "./migrations/202612232145-household-invites";
 import * as waitingJoins from "./migrations/202612241330-waiting-joins";
+import * as meetingUploadSlots from "./migrations/202612261500-meeting-upload-slots";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -109,6 +110,7 @@ export type Database = {
     status: string;
     started_at: Date;
     consent: JSONColumnType<object, string, string> | null;
+    upload_slot_until: Date | null;
     audio_version: string | null;
     failure_reason: string | null;
     processing_lease_until: Date | null;
@@ -245,6 +247,7 @@ export const migrations: Record<string, Migration> = {
   "202612231828-action-item-owners": actionItemOwners,
   "202612232145-household-invites": householdInvites,
   "202612241330-waiting-joins": waitingJoins,
+  "202612261500-meeting-upload-slots": meetingUploadSlots,
 };
 
 export const makeMigrator = (

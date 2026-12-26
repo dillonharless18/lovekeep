@@ -62,8 +62,8 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started", meetingId: meeting.id });
   });
 
-  it.each(["uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as recorded once it's %s", (status) => {
-    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "recorded", meetingId: meeting.id });
+  it.each(["ended", "uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as over once it's %s", (status) => {
+    expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "over", meetingId: meeting.id });
   });
 
   it("says a sixth Meeting in a day can't start", () => {
@@ -81,7 +81,7 @@ describe("afterMeetingStarted", () => {
 
 describe("afterMeetingLoaded", () => {
   it("shows the Meeting as it is now", () => {
-    expect(afterMeetingLoaded(ok({ ...meeting, status: "summarized" }))).toEqual({ kind: "recorded", meetingId: meeting.id });
+    expect(afterMeetingLoaded(ok({ ...meeting, status: "summarized" }))).toEqual({ kind: "over", meetingId: meeting.id });
   });
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
@@ -102,7 +102,7 @@ describe("leadingAction", () => {
   const notKnownYet = { kind: "not-known-yet" };
   const agreeToRecording = { kind: "agree-to-recording", meetingId: meeting.id };
   const record = { kind: "record", meetingId: meeting.id };
-  const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
+  const over = { kind: "over", meetingId: meeting.id } as const;
 
   it("is picking when to meet while there is no Meeting Schedule", () => {
     expect(leadingAction({ agendaMeeting: unscheduled, start: undefined }, sundayMorning)).toEqual(pickWhenToMeet);
@@ -148,11 +148,11 @@ describe("leadingAction", () => {
   });
 
   it("is adding a Topic once the Meeting started here is recorded, even while the Agenda still has that under way", () => {
-    expect(leadingAction({ agendaMeeting: underWay, start: uploaded }, sundayMorning)).toEqual(addTopic);
+    expect(leadingAction({ agendaMeeting: underWay, start: over }, sundayMorning)).toEqual(addTopic);
   });
 
   it("is agreeing to recording a new Meeting under way after an earlier one was recorded", () => {
-    expect(leadingAction({ agendaMeeting: { ...underWay, meetingId: anotherMeetingId }, start: uploaded }, sundayMorning)).toEqual({
+    expect(leadingAction({ agendaMeeting: { ...underWay, meetingId: anotherMeetingId }, start: over }, sundayMorning)).toEqual({
       kind: "agree-to-recording",
       meetingId: anotherMeetingId,
     });
@@ -194,9 +194,9 @@ describe("meetingToFollow", () => {
   });
 
   it("is none once the Meeting is recorded, or when there is none", () => {
-    const uploaded = { kind: "recorded", meetingId: meeting.id } as const;
+    const over = { kind: "over", meetingId: meeting.id } as const;
 
-    expect(meetingToFollow({ agendaMeeting: underWay, start: uploaded })).toBeUndefined();
+    expect(meetingToFollow({ agendaMeeting: underWay, start: over })).toBeUndefined();
     expect(meetingToFollow({ agendaMeeting: unscheduled, start: undefined })).toBeUndefined();
   });
 });

@@ -25,6 +25,7 @@ import {
   decideRetryAfterConflict,
   decideUploadConfirmation,
   decideUploadSlot,
+  isOverdue,
   pastMeetingsPage,
   pastMeetingsQuery,
   recordConsent,
@@ -46,6 +47,8 @@ export type MeetingsDeps = {
   readonly idGenerator: Pick<IdGenerator, "newMeetingId">;
   readonly clock: Clock;
 };
+
+const START_ATTEMPTS = 3;
 
 export type StartedMeeting = {
   readonly meeting: MeetingView;
@@ -76,13 +79,21 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   const { householdsRepository, meetingsRepository, audioStore, workQueue, entitlementProvider, idGenerator, clock } =
     deps;
 
+  const endingOverdue = async (load: () => Promise<Meeting | undefined>) => {
+    const now = clock.now();
+    const meeting = await load();
+    if (!meeting || !isOverdue(meeting, now)) return meeting;
+    await meetingsRepository.end(meeting.householdId, meeting.id, now);
+    return load();
+  };
+
   const decideStart = async (household: Household) => {
     const now = clock.now();
     const otherMeetingsStartedInADay = await meetingsRepository.countStartedSince(
       household.id,
       dailyMeetingsWindowStart(now),
     );
-    const inProgress = await meetingsRepository.inProgressFor(household.id);
+    const inProgress = await endingOverdue(() => meetingsRepository.inProgressFor(household.id));
     return startUnscheduledMeeting({
       inProgress,
       otherMeetingsStartedInADay,
@@ -106,7 +117,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   > => {
     const household = await householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
-    const meeting = await meetingsRepository.find(household.id, meetingId);
+    const meeting = await endingOverdue(() => meetingsRepository.find(household.id, meetingId));
     if (!meeting) return err("meeting-not-found");
     return ok({ household, meeting, member: linkedMemberOf(household, identity) });
   };
@@ -157,16 +168,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
 
-      const start = await decideStart(household);
-      if (start.kind === "refused") return err(start.reason);
-      if (start.kind === "join") return ok(startedAs(start));
-      const added = await meetingsRepository.add(start.meeting);
-      if (added.ok) return ok(startedAs(start));
-
-      const afterConflict = await decideStart(household);
-      if (afterConflict.kind === "refused") return err(afterConflict.reason);
-      if (afterConflict.kind === "start") throw new Error("A Meeting was in progress, then wasn't");
-      return ok(startedAs(afterConflict));
+      for (let attempt = 1; attempt <= START_ATTEMPTS; attempt += 1) {
+        const start = await decideStart(household);
+        if (start.kind === "refused") return err(start.reason);
+        if (start.kind === "join") return ok(startedAs(start));
+        const added = await meetingsRepository.add(start.meeting);
+        if (added.ok) return ok(startedAs(start));
+      }
+      throw new Error("Other Meetings kept starting and ending");
     },
 
     meetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["get"]>> => {
@@ -228,7 +237,10 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         now,
       });
       if (decision.kind === "refused") return err(decision.reason);
-      await audioStore.clearUploads(meeting.householdId);
+      const opened = await meetingsRepository.openUploadSlot(meeting.householdId, meeting.id, decision.expiresAt);
+      if (!opened.ok) return opened;
+      if (decision.clears === "every-upload") await audioStore.clearUploads(meeting.householdId);
+      else await audioStore.deleteUpload(audioOf(meeting));
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
 
@@ -265,7 +277,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         await meetingsRepository.deleteFor(household.id);
       },
       exportHouseholdData: async (household) =>
-        toMeetingsExport(await meetingsRepository.allFor(household.id)),
+        toMeetingsExport(await meetingsRepository.allFor(household.id), clock.now()),
     } satisfies HouseholdDataOwner,
   };
 };

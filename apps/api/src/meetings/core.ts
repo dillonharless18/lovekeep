@@ -1,5 +1,7 @@
 import {
+  isRecordedStatus,
   keepsAudioAfter,
+  LONGEST_MEETING_SECONDS,
   MAX_AUDIO_BYTES,
   MAX_PROCESSING_ATTEMPTS,
   MeetingStatus,
@@ -39,6 +41,7 @@ export type Meeting = {
   readonly status: MeetingStatus;
   readonly startedAt: Date;
   readonly consent?: Consent;
+  readonly uploadSlotUntil?: Date;
   readonly audioVersion?: string;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
@@ -48,6 +51,24 @@ export type Meeting = {
 export type ConsentedMeeting = Meeting & { readonly consent: Consent };
 
 export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => meeting.consent !== undefined;
+
+const isInProgress = (meeting: Meeting) => meeting.status === "in-progress";
+
+export const awaitsRecording = (meeting: Meeting) =>
+  isInProgress(meeting) || (meeting.status === "ended" && hasConsent(meeting));
+
+const uploadSlotIsOpen = ({ uploadSlotUntil }: Meeting, now: Date) => uploadSlotUntil !== undefined && uploadSlotUntil > now;
+
+export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadSlotIsOpen(meeting, now);
+
+const ENDS_AFTER_MS = LONGEST_MEETING_SECONDS * 1000;
+
+export const isOverdue = (meeting: Meeting, now: Date) =>
+  mayEnd(meeting, now) && now.getTime() - meeting.startedAt.getTime() >= ENDS_AFTER_MS;
+
+export const ended = (meeting: Meeting): Meeting => ({ ...meeting, status: "ended" });
+
+export const endedIfOverdue = (meeting: Meeting, now: Date): Meeting => (isOverdue(meeting, now) ? ended(meeting) : meeting);
 
 export type ProcessingEnd =
   | { readonly status: "summarized" }
@@ -111,8 +132,18 @@ const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMe
   return undefined;
 };
 
+type UploadsCleared = "every-upload" | "own-upload";
+
+const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
+  awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
+
+const uploadsClearedFor = (meeting: Meeting, householdMeetings: readonly Meeting[], now: Date): UploadsCleared =>
+  householdMeetings.some((other) => other.id !== meeting.id && mayHoldAnUnconfirmedUpload(other, now))
+    ? "own-upload"
+    : "every-upload";
+
 export type UploadSlotDecision =
-  | { readonly kind: "issue"; readonly expiresAt: Date }
+  | { readonly kind: "issue"; readonly expiresAt: Date; readonly clears: UploadsCleared }
   | {
       readonly kind: "refused";
       readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today" | "no-entitlement";
@@ -129,10 +160,14 @@ export const decideUploadSlot = (input: {
   const { meeting, member, meetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
+  if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   if (beyondTheDailyLimit(meetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
-  return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
+  return {
+    kind: "issue",
+    expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS),
+    clears: uploadsClearedFor(meeting, householdMeetings, now),
+  };
 };
 
 export const awaitsProcessing = (meeting: Meeting) => meeting.status === "uploaded";
@@ -251,7 +286,7 @@ export const decideUploadConfirmation = (input: {
   const { meeting, member, stored } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
+  if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
@@ -278,7 +313,7 @@ export type MeetingsPageQuery = {
   readonly limit: number;
 };
 
-const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter((status) => status !== "in-progress");
+const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter(isRecordedStatus);
 
 export const pastMeetingsQuery = (before: Date | undefined): MeetingsPageQuery => ({
   statuses: PAST_STATUSES,
@@ -295,8 +330,8 @@ export const pastMeetingsPage = (newestFirst: readonly Meeting[]): PastMeetings 
   };
 };
 
-export const toMeetingsExport = (meetings: readonly Meeting[]): JsonValue =>
-  meetings.map(toMeetingView);
+export const toMeetingsExport = (meetings: readonly Meeting[], now: Date): JsonValue =>
+  meetings.map((meeting) => toMeetingView(endedIfOverdue(meeting, now)));
 
 export type AudioSweep =
   | { readonly kind: "refused"; readonly reason: "every-household-gone" }

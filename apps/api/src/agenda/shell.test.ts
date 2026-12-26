@@ -42,6 +42,7 @@ const alexAndSam: Household = {
 
 const fridayMorning = new Date("2026-11-20T09:30:00.000Z");
 const laterThatMorning = new Date("2026-11-20T10:15:00.000Z");
+const threeHoursLater = new Date("2026-11-20T12:30:00.000Z");
 
 const setUp = (household = alexAndSam) => {
   const householdsRepository = makeFakeHouseholdsRepository([household]);
@@ -193,6 +194,34 @@ describe("previewAgendaFor", () => {
 
     const agenda = await previewFor(alex);
     expect(agenda.meeting).toMatchObject({ kind: "in-progress", meetingId: secondMeeting, consented: false });
+    expect(newTopicTexts(agenda)).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("shows no Meeting in progress once three hours have passed, holding back the Private Topics it never revealed", async () => {
+    const { clock, add, previewFor, start } = setUp();
+    await add(sam, "Alex's birthday surprise", true);
+    await start(sam);
+    clock.set(threeHoursLater);
+
+    const agenda = await previewFor(alex);
+
+    expect(agenda.meeting).toEqual({ kind: "unscheduled" });
+    expect(newTopicTexts(agenda)).toEqual([]);
+  });
+
+  it("follows the newer Meeting when an ended one's recording arrives late, revealing nothing more", async () => {
+    const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
+    await add(sam, "Alex's birthday surprise", true);
+    const ended = await start(sam);
+    await meetings.recordConsentFor(sam, ended);
+    clock.set(threeHoursLater);
+    await add(sam, "Feeling stretched at work", true);
+    const newer = await start(alex);
+
+    expect((await meetingsRepository.markUploaded(alexAndSam.id, ended, recordingVersion)).ok).toBe(true);
+
+    const agenda = await previewFor(alex);
+    expect(agenda.meeting).toMatchObject({ kind: "in-progress", meetingId: newer, consented: false });
     expect(newTopicTexts(agenda)).toEqual(["Alex's birthday surprise"]);
   });
 
