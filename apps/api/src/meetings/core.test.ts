@@ -91,25 +91,25 @@ describe("dailyMeetingsWindowStart", () => {
 });
 
 describe("startUnscheduledMeeting", () => {
-  const start = (input: { readonly inProgress?: Meeting; readonly otherMeetingsStartedInADay: number }) =>
+  const start = (input: { readonly inProgress?: Meeting; readonly otherConsentedMeetingsInADay: number }) =>
     startUnscheduledMeeting({
       inProgress: input.inProgress,
-      otherMeetingsStartedInADay: input.otherMeetingsStartedInADay,
+      otherConsentedMeetingsInADay: input.otherConsentedMeetingsInADay,
       id: meeting.id,
       householdId: meeting.householdId,
       now,
     });
 
   it("starts a fifth Meeting in a day, and refuses a sixth", () => {
-    expect(start({ otherMeetingsStartedInADay: 4 })).toEqual({
+    expect(start({ otherConsentedMeetingsInADay: 4 })).toEqual({
       kind: "start",
       meeting: { ...meeting, startedAt: now },
     });
-    expect(start({ otherMeetingsStartedInADay: 5 })).toEqual({ kind: "refused", reason: "too-many-meetings-today" });
+    expect(start({ otherConsentedMeetingsInADay: 5 })).toEqual({ kind: "refused", reason: "too-many-meetings-today" });
   });
 
   it("joins the Meeting in progress whatever the day's count", () => {
-    expect(start({ inProgress: meeting, otherMeetingsStartedInADay: 5 })).toEqual({ kind: "join", meeting });
+    expect(start({ inProgress: meeting, otherConsentedMeetingsInADay: 5 })).toEqual({ kind: "join", meeting });
   });
 });
 
@@ -179,7 +179,7 @@ describe("decideUploadSlot", () => {
     decideUploadSlot({
       meeting: consented,
       member: alex.id,
-      meetingsInADayCountingThisOne: 1,
+      consentedMeetingsInADayCountingThisOne: 1,
       householdMeetings: [consented],
       subscription: "inactive",
       now,
@@ -226,8 +226,8 @@ describe("decideUploadSlot", () => {
   });
 
   it("refuses a slot once the Household has started more than five Meetings in a day", () => {
-    expect(slotDecisionFor({ meetingsInADayCountingThisOne: 5 })).toMatchObject({ kind: "issue" });
-    expect(slotDecisionFor({ meetingsInADayCountingThisOne: 6 })).toEqual({
+    expect(slotDecisionFor({ consentedMeetingsInADayCountingThisOne: 5 })).toMatchObject({ kind: "issue" });
+    expect(slotDecisionFor({ consentedMeetingsInADayCountingThisOne: 6 })).toEqual({
       kind: "refused",
       reason: "too-many-meetings-today",
     });
@@ -249,7 +249,7 @@ describe("decideUploadSlot", () => {
     { refusal: "consent-missing", overrides: { meeting } },
     { refusal: "not-recording-member", overrides: { member: sam.id } },
     { refusal: "meeting-not-in-progress", overrides: { meeting: { ...consented, status: "uploaded" } } },
-    { refusal: "too-many-meetings-today", overrides: { meetingsInADayCountingThisOne: 6 } },
+    { refusal: "too-many-meetings-today", overrides: { consentedMeetingsInADayCountingThisOne: 6 } },
   ] as const)("refuses $refusal ahead of a missing Entitlement", ({ refusal, overrides }) => {
     const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
 

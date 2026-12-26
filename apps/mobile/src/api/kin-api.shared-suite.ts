@@ -1050,13 +1050,28 @@ export const describeKinApi = (
         expect(after.ok && after.value.sections[0]).toMatchObject({ topics: [{ text: "Surprise" }] });
       });
 
-      it("counts ended Meetings towards the day's five, where time can pass", async () => {
+      it("doesn't count Meetings nobody agreed to record towards the day's five, where time can pass", async () => {
         const { api, timePasses } = subject;
         if (!timePasses) return;
         const alex = await signIn();
         await setUpAlexAndSam(alex);
         for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
-          expect((await api.startMeeting(alex)).ok).toBe(true);
+          await api.startMeeting(alex);
+          timePasses(THREE_HOURS_MS);
+        }
+
+        const sixth = await consentedMeeting(alex);
+
+        expect((await api.requestUploadSlot(alex, sixth.id)).ok).toBe(true);
+      });
+
+      it("counts ended Meetings with Consent towards the day's five, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
+          await consentedMeeting(alex);
           timePasses(THREE_HOURS_MS);
         }
 

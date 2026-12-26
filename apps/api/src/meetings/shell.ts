@@ -93,14 +93,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
   const decideStart = async (household: Household) => {
     const now = clock.now();
-    const otherMeetingsStartedInADay = await meetingsRepository.countStartedSince(
+    const otherConsentedMeetingsInADay = await meetingsRepository.countConsentedStartedSince(
       household.id,
       dailyMeetingsWindowStart(now),
     );
     const inProgress = await endingOverdue(() => meetingsRepository.inProgressFor(household.id));
     return startUnscheduledMeeting({
       inProgress,
-      otherMeetingsStartedInADay,
+      otherConsentedMeetingsInADay,
       id: idGenerator.newMeetingId(),
       householdId: household.id,
       now,
@@ -153,8 +153,8 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
   const decideSlot = async (meeting: Meeting, member: MemberId) => {
     const now = clock.now();
-    const meetingsInADayCountingThisOne = await meetingsRepository.countStartedSince(meeting.householdId, dailyMeetingsWindowStart(now));
-    return decideUploadSlot({ meeting, member, meetingsInADayCountingThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
+    const consentedMeetingsInADayCountingThisOne = await meetingsRepository.countConsentedStartedSince(meeting.householdId, dailyMeetingsWindowStart(now));
+    return decideUploadSlot({ meeting, member, consentedMeetingsInADayCountingThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
   };
 
   const answerAfterConflict = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
