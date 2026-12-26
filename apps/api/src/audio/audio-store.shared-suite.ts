@@ -61,6 +61,12 @@ export const kept = async (subject: StoreThroughSlots, audio: MeetingAudio, byte
   return keeping;
 };
 
+const uploadVersion = async ({ store }: StoreThroughSlots) => {
+  const upload = await store.inspect(firstMeeting);
+  if (!upload) throw new Error("The audio was uploaded");
+  return upload.version;
+};
+
 export const describeAudioStore = (name: string, makeSubject: () => Promise<AudioStoreSubject>) => {
   describe(`AudioStore: ${name}`, () => {
 
@@ -87,6 +93,15 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
 
       expect(keeping).toEqual({ sizeBytes: recording.byteLength, version: expect.any(String) });
       expect(keeping && (await subject.store.get(firstMeeting, keeping.version))).toEqual(recording);
+    });
+
+    it("removes the upload once it's kept", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+
+      expect(await subject.store.keep(firstMeeting, await uploadVersion(subject))).toBeDefined();
+
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
     });
 
     it("keeps nothing when the upload is no longer at the version asked for", async () => {
@@ -214,13 +229,32 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       const confirmed = await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting);
       await uploaded(subject, secondMeeting);
+      const version = await uploadVersion(subject);
 
-      await subject.store.deleteUpload(firstMeeting);
-      await subject.store.deleteUpload(firstMeeting);
+      await subject.store.deleteUpload(firstMeeting, version);
+      await subject.store.deleteUpload(firstMeeting, version);
 
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
       expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
       expect(await subject.store.inspect(secondMeeting)).toBeDefined();
+    });
+
+    it("deletes an upload or kept audio only at the version named, leaving the same recording stored again", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+      const replacedUpload = await uploadVersion(subject);
+      const replaced = await kept(subject, firstMeeting);
+      await subject.store.deleteKept(firstMeeting, replaced.version);
+      await subject.store.deleteKept(firstMeeting, replaced.version);
+      expect(await subject.store.inspectKept(firstMeeting)).toBeUndefined();
+      const current = await kept(subject, firstMeeting);
+      await uploaded(subject, firstMeeting);
+
+      await subject.store.deleteKept(firstMeeting, replaced.version);
+      await subject.store.deleteUpload(firstMeeting, replacedUpload);
+
+      expect(await subject.store.inspectKept(firstMeeting)).toEqual(current);
+      expect(await subject.store.inspect(firstMeeting)).toBeDefined();
     });
 
     it("hands out a read slot for kept audio at its version, telling its size, through which it can be read", async () => {

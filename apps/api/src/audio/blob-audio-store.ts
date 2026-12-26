@@ -87,11 +87,11 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       throw error;
     }
   };
-  const deleteBlob = async (blob: BlockBlobClient) => {
+  const deleteBlob = async (blob: BlockBlobClient, version?: string) => {
     try {
-      await blob.deleteIfExists({ deleteSnapshots: "include" });
+      await blob.deleteIfExists({ deleteSnapshots: "include", ...(version ? { conditions: { ifMatch: version } } : {}) });
     } catch (error) {
-      if (!isAnswered(error, NOT_FOUND)) throw error;
+      if (!isAnswered(error, NOT_FOUND) && !isAnswered(error, VERSION_CHANGED)) throw error;
     }
   };
   const credentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
@@ -110,6 +110,8 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
 
     inspect: async (audio) => storedAt(uploadOf(audio)),
 
+    inspectKept: async (audio) => storedAt(keptOf(audio)),
+
     keep: async (audio, version) => {
       try {
         const copying = await keptOf(audio).beginCopyFromURL(uploadOf(audio).url, {
@@ -124,7 +126,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
         }
         throw error;
       }
-      await deleteBlob(uploadOf(audio));
+      await deleteBlob(uploadOf(audio), version);
       return storedAt(keptOf(audio));
     },
 
@@ -161,7 +163,9 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       }
     },
 
-    deleteUpload: async (audio) => deleteBlob(uploadOf(audio)),
+    deleteUpload: async (audio, version) => deleteBlob(uploadOf(audio), version),
+
+    deleteKept: async (audio, version) => deleteBlob(keptOf(audio), version),
 
     delete: async (audio) => {
       await deleteBlob(keptOf(audio));

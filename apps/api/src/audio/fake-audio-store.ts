@@ -31,6 +31,11 @@ const slotPathOf = (url: string) => {
 const without = (blobs: Blobs, meetingId: MeetingAudio["meetingId"]): Blobs =>
   new Map([...blobs].filter(([id]) => id !== meetingId));
 
+const withoutVersion = (blobs: Blobs, meetingId: MeetingAudio["meetingId"], version: string): Blobs =>
+  blobs.get(meetingId)?.version === version ? without(blobs, meetingId) : blobs;
+
+const storedOf = (blob: StoredBlob | undefined) => blob && { sizeBytes: blob.sizeBytes, version: blob.version };
+
 export const makeFakeAudioStore = (
   clock: Clock,
   options: { readonly slotOrigin?: string } = {},
@@ -80,10 +85,8 @@ export const makeFakeAudioStore = (
       const url = `${slotOrigin}${path}`;
       return { url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt };
     },
-    inspect: async (audio) => {
-      const upload = containerFor(audio)?.uploads.get(audio.meetingId);
-      return upload && { sizeBytes: upload.sizeBytes, version: upload.version };
-    },
+    inspect: async (audio) => storedOf(containerFor(audio)?.uploads.get(audio.meetingId)),
+    inspectKept: async (audio) => storedOf(keptOf(audio)),
     keep: async (audio, version) => {
       const name = containerOf(audio.householdId);
       const container = containers.get(name);
@@ -114,10 +117,16 @@ export const makeFakeAudioStore = (
         uploads: new Map([...container.uploads].filter(([id]) => keepingUploadsOf.includes(id))),
       }));
     },
-    deleteUpload: async (audio) => {
+    deleteUpload: async (audio, version) => {
       changeContainerOf(audio.householdId, (container) => ({
         ...container,
-        uploads: without(container.uploads, audio.meetingId),
+        uploads: withoutVersion(container.uploads, audio.meetingId, version),
+      }));
+    },
+    deleteKept: async (audio, version) => {
+      changeContainerOf(audio.householdId, (container) => ({
+        ...container,
+        kept: withoutVersion(container.kept, audio.meetingId, version),
       }));
     },
     delete: async (audio) => {

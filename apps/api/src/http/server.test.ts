@@ -44,7 +44,8 @@ import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { aMeetingsActionItemId, bookTheCabin } from "../testing/action-items";
 import { tokensOf } from "../testing/device-tokens";
-import { recording, recordingVersion } from "../testing/recording";
+import { storeUploaded } from "../testing/meetings";
+import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
 import { alexAndSam as alexAndSamFixture, jordanMember } from "../testing/households";
 import { makeAgenda } from "../agenda/shell";
@@ -2085,7 +2086,7 @@ describe("PUT /meetings/:id/consent", () => {
   it("returns 409 meeting-not-in-progress for a Meeting that's over, and leaves it without Consent", async () => {
     const { server, headers, householdId, meetingsRepository } = await alexAndSamSignedIn();
     const meeting = await startedMeeting(server, headers);
-    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId, id: meeting.id });
 
     const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
 

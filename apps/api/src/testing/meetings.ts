@@ -1,5 +1,8 @@
-import { MeetingId, type HouseholdId } from "@kin/shared";
+import { MeetingId, type HouseholdId, type MeetingStatus } from "@kin/shared";
+import type { Meeting } from "../meetings/core";
+import type { MeetingsRepository } from "../meetings/ports";
 import type { Job } from "../work-queue/job";
+import { recordingVersion } from "./recording";
 
 export const firstMeetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
@@ -8,3 +11,15 @@ export const processMeetingJob = (householdId: HouseholdId, meetingId: MeetingId
   householdId,
   meetingId,
 });
+
+const closedSlot = new Date("2026-11-20T00:15:00.000Z");
+
+export const storeUploaded = async (
+  repository: MeetingsRepository,
+  meeting: Pick<Meeting, "householdId" | "id">,
+  barredBy: readonly MeetingStatus[] = [],
+) => {
+  const stored = await repository.find(meeting.householdId, meeting.id);
+  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldUntil: stored?.uploadSlotUntil, until: closedSlot });
+  return repository.markUploaded(meeting.householdId, meeting.id, { audioVersion: recordingVersion, slotUntil: closedSlot }, barredBy);
+};

@@ -132,11 +132,11 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
     makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
 
   it("deletes an upload whose container is already gone without complaint", async () => {
-    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).deleteUpload(audio)).resolves.toBeUndefined();
+    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).deleteUpload(audio, "\"0x1\"")).resolves.toBeUndefined();
   });
 
   it("rejects a delete Blob Storage refuses for any other reason", async () => {
-    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).deleteUpload(audio)).rejects.toMatchObject({
+    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).deleteUpload(audio, "\"0x1\"")).rejects.toMatchObject({
       statusCode: 403,
     });
   });

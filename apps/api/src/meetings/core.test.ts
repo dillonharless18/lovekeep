@@ -6,6 +6,7 @@ import {
   decideAudioSweep,
   endedIfOverdue,
   dailyMeetingsWindowStart,
+  decideConfirmationAfterConflict,
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
@@ -379,6 +380,7 @@ describe("decideUploadConfirmation", () => {
     input: Pick<Parameters<typeof decideUploadConfirmation>[0], "meeting" | "member" | "stored"> &
       Partial<Parameters<typeof decideUploadConfirmation>[0]>,
   ) => decideUploadConfirmation({ householdMeetings: [input.meeting], subscription: "inactive", ...input });
+  const withSlot: Meeting = { ...consented, uploadSlotUntil: now };
 
   it("takes only the first recording confirmed without a subscription, and discards the next", () => {
     const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
@@ -386,21 +388,21 @@ describe("decideUploadConfirmation", () => {
 
     expect(confirmationFor(next)).toEqual({ kind: "discard-unentitled" });
     expect(confirmationFor({ ...next, meeting: { ...consented, status: "uploaded" } })).toMatchObject({ kind: "already-uploaded" });
-    expect(confirmationFor({ ...next, subscription: "active" })).toMatchObject({ kind: "mark-uploaded", barredBy: [] });
+    expect(confirmationFor({ ...next, meeting: withSlot, subscription: "active" })).toMatchObject({ kind: "mark-uploaded", barredBy: [] });
   });
 
   it("marks the Meeting uploaded once its audio is stored", () => {
-    expect(confirmationFor({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
+    expect(confirmationFor({ meeting: withSlot, member: alex.id, stored: storedRecording })).toEqual({
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
-      audioVersion: storedRecording.version,
+      upload: { audioVersion: storedRecording.version, slotUntil: now },
       barredBy: ["uploaded", "processing", "summarized"],
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
 
   it("marks a Meeting that ended with Consent uploaded once its late recording is stored", () => {
-    const ended: Meeting = { ...consented, status: "ended" };
+    const ended: Meeting = { ...withSlot, status: "ended" };
 
     expect(confirmationFor({ meeting: ended, member: alex.id, stored: storedRecording })).toMatchObject({
       kind: "mark-uploaded",
@@ -411,14 +413,21 @@ describe("decideUploadConfirmation", () => {
 
   it("discards audio longer than three hours at 128 kbps, with a quarter for headroom", () => {
     const decide = (sizeBytes: number) =>
-      confirmationFor({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes } });
+      confirmationFor({ meeting: withSlot, member: alex.id, stored: { ...storedRecording, sizeBytes } });
 
     expect(decide(216_000_000)).toMatchObject({ kind: "mark-uploaded" });
-    expect(decide(216_000_001)).toEqual({ kind: "discard-too-large" });
+    expect(decide(216_000_001)).toEqual({ kind: "discard-too-large", version: storedRecording.version });
+  });
+
+  it("refuses stored audio once the slot it was uploaded through is closed", () => {
+    expect(confirmationFor({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
+      kind: "refused",
+      reason: "audio-not-uploaded",
+    });
   });
 
   it("refuses while the audio isn't stored", () => {
-    expect(confirmationFor({ meeting: consented, member: alex.id, stored: undefined })).toEqual({
+    expect(confirmationFor({ meeting: withSlot, member: alex.id, stored: undefined })).toEqual({
       kind: "refused",
       reason: "audio-not-uploaded",
     });
@@ -426,7 +435,7 @@ describe("decideUploadConfirmation", () => {
 
   it("refuses empty audio as not uploaded", () => {
     expect(
-      confirmationFor({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes: 0 } }),
+      confirmationFor({ meeting: withSlot, member: alex.id, stored: { ...storedRecording, sizeBytes: 0 } }),
     ).toEqual({ kind: "refused", reason: "audio-not-uploaded" });
   });
 
@@ -460,6 +469,15 @@ describe("decideUploadConfirmation", () => {
       kind: "refused",
       reason: "not-recording-member",
     });
+  });
+});
+
+describe("decideConfirmationAfterConflict", () => {
+  it("refuses a Meeting still awaiting its recording without an Entitlement", () => {
+    const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+    const conflicted = { meeting: { ...consented, uploadSlotUntil: now }, member: alex.id, householdMeetings: [summarized, consented] };
+
+    expect(decideConfirmationAfterConflict({ ...conflicted, subscription: "inactive" })).toEqual({ kind: "refused", reason: "no-entitlement" });
   });
 });
 

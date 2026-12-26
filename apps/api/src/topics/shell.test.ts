@@ -2,7 +2,7 @@ import { HouseholdId, MemberId, TopicId, type TopicView } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
-import { recordingVersion } from "../testing/recording";
+import { storeUploaded } from "../testing/meetings";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -179,7 +179,7 @@ describe("Topics", () => {
     const { meetingsRepository, clock, add, textsFor, start, startWithConsent } = makeTestTopics();
     await add(sam, "Alex's birthday surprise", true);
     const meetingId = await startWithConsent(sam);
-    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: meetingId });
     clock.set(afterConsent);
 
     await add(sam, "Anniversary trip", true);
