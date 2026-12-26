@@ -1959,7 +1959,7 @@ export const describeKinApi = (
       });
 
       (MAX_IMPORTANT_DATES < (options.requestsPerMinute ?? Number.POSITIVE_INFINITY) ? it : it.skip)(
-        "refuses a date once the Household keeps as many as Kin allows",
+        "refuses a date once the Household keeps as many as Lovekeep allows",
         async () => {
           const sessionToken = await readyForImportantDates();
           for (let i = 0; i < MAX_IMPORTANT_DATES; i++) await add(sessionToken, momsBirthday);

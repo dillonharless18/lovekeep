@@ -120,14 +120,14 @@ describe("Azure calendar invite sender", () => {
     const [message] = sends;
     if (!message) throw new Error("No email was sent");
     expect(message.senderAddress).toBe(senderAddress);
-    expect(message.content.subject).toBe("Your Kin meetings");
+    expect(message.content.subject).toBe("Your Lovekeep meetings");
     expect(message.userEngagementTrackingDisabled).toBe(true);
     const [attachment] = message.attachments;
     expect(attachment?.name).toBe("kin-meetings.ics");
     expect(attachment?.contentType).toBe("text/calendar");
     const ics = icsOf(message);
     expect(ics).toContain("METHOD:REQUEST\r\n");
-    expect(ics).toContain(`ORGANIZER;CN=Kin:mailto:${senderAddress}\r\n`);
+    expect(ics).toContain(`ORGANIZER;CN=Lovekeep:mailto:${senderAddress}\r\n`);
   });
 
   it("puts no Member's name, and no other recipient's address, in what each recipient gets", async () => {

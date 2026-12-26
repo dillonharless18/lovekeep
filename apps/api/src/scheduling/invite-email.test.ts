@@ -35,7 +35,7 @@ describe("inviteEmail", () => {
   it("greets without naming anyone and gives the next Meeting on the Household's clock", () => {
     const email = inviteEmail(requestFor());
 
-    expect(email.subject).toBe("Your Kin meetings");
+    expect(email.subject).toBe("Your Lovekeep meetings");
     expect(email.plainText).toMatch(/^Hello,\n/);
     expect(email.plainText).not.toMatch(/Alex|Sam/);
     expect(email.plainText).toContain("The next one is Tuesday, November 24, 2026 at 7:00 PM.");
@@ -44,7 +44,7 @@ describe("inviteEmail", () => {
   it("says the Meetings are cancelled, without naming anyone", () => {
     const email = inviteEmail({ ...requestFor(), method: "cancel" });
 
-    expect(email.subject).toBe("Your Kin meetings are cancelled");
+    expect(email.subject).toBe("Your Lovekeep meetings are cancelled");
     expect(email.plainText).toMatch(/^Hello,\n/);
     expect(email.plainText).not.toMatch(/Alex|Sam/);
   });

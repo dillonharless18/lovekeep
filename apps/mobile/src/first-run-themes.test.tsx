@@ -25,11 +25,11 @@ const renderIn = (scheme: ThemeScheme, element: ReactElement) =>
   );
 
 const firstRunScreens = [
-  { name: "onboarding", title: "Kin", element: <OnboardingScreen /> },
+  { name: "onboarding", title: "Lovekeep", element: <OnboardingScreen /> },
   { name: "sign-in", title: "Sign in", element: <SignInScreen /> },
   {
     name: "Household setup",
-    title: "Set up Kin",
+    title: "Set up Lovekeep",
     element: (
       <HouseholdForm
         title="household.setupTitle"

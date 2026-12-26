@@ -124,7 +124,7 @@ describe("afterScheduleChanged", () => {
     ["both", [ALEX, SAM]],
     ["you", [ALEX]],
     ["partner", [SAM]],
-  ] as const)("names %s as sent the invite, by Kin's answer rather than the emails on this phone", (recipients, sentTo) => {
+  ] as const)("names %s as sent the invite, by Lovekeep's answer rather than the emails on this phone", (recipients, sentTo) => {
     expect(afterScheduleChanged(ok({ schedule: weeklyTuesdays, invites: "sent", sentTo }), couple).message).toEqual({
       key: `schedule.invitesSent.${recipients}`,
       problem: false,

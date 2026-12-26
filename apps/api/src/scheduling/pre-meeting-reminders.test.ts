@@ -37,7 +37,7 @@ const tuesdaysAtSeven: MeetingScheduleSetting = {
   time: "19:00",
 };
 
-const meetingSoon = { title: "Your Kin meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
+const meetingSoon = { title: "Your Lovekeep meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
 
 const setUp = (
   sendingThrough: (

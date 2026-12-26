@@ -17,7 +17,7 @@ const tuesdaysAtSeven = recurrenceOf(
 );
 const halfAnHourBeforeTuesdaysMeeting = new Date("2026-11-24T23:30:00Z");
 const halfAnHourBeforeTheOneAfter = new Date("2026-12-01T23:30:00Z");
-const meetingSoon = { title: "Your Kin meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
+const meetingSoon = { title: "Your Lovekeep meeting is soon", body: "It starts at 7:00 PM. Time to sit down together." };
 
 const heldFor = (dueAt: Date, notification = meetingSoon): Reminder => ({
   id: ReminderId.parse("00000000-0000-4000-8000-000000000001"),
@@ -116,7 +116,7 @@ describe("preMeetingReminderFor", () => {
   });
 
   it("replaces a held reminder whose text has changed", () => {
-    const decision = plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting, { ...meetingSoon, title: "Kin" }) });
+    const decision = plan({ held: heldFor(halfAnHourBeforeTuesdaysMeeting, { ...meetingSoon, title: "Lovekeep" }) });
 
     expect(decision).toEqual(expect.objectContaining({ kind: "schedule" }));
   });

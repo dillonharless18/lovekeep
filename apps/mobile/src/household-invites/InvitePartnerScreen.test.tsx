@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 const FIRST_CODE = "11111-11111";
 const SECOND_CODE = "22222-22222";
-const SAM_HAS_JOINED = "Sam has joined. You now share everything in Kin. A private topic stays hidden only until the first meeting you both agree to record after you add it.";
+const SAM_HAS_JOINED = "Sam has joined. You now share everything in Lovekeep. A private topic stays hidden only until the first meeting you both agree to record after you add it.";
 const CODE_ENDED = "That code has stopped working. You can make a new one.";
 const WORKS_UNTIL = "Saturday, November 28 at 10:00 AM";
 
@@ -46,14 +46,14 @@ it("shows a new code and until when it works, and shares it from the phone's sha
   expect(screen.getByText(`It works once, until ${WORKS_UNTIL}.`)).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "Sam can join you from their own phone. They'll see what you've put in Kin so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
+      "Sam can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.getByText("Kin shows this code only now, so share it before you leave this screen.")).toBeOnTheScreen();
+  expect(screen.getByText("Lovekeep shows this code only now, so share it before you leave this screen.")).toBeOnTheScreen();
   await press("Share the code");
 
   expect(joinCodeSharer.shared()).toEqual([
-    `Join me on Kin. Get the app, sign in, tap “I have a code” and enter ${FIRST_CODE}. It works until ${WORKS_UNTIL}.`,
+    `Join me on Lovekeep. Get the app, sign in, tap “I have a code” and enter ${FIRST_CODE}. It works until ${WORKS_UNTIL}.`,
   ]);
 });
 
@@ -111,7 +111,7 @@ it("says so when Kin can't be reached, and opens once it can", async () => {
   const couple = await alexWithSamNotYetJoined();
   couple.api.setUnreachable(new Set(["getHouseholdInvite"]));
   await invitingFromHome(couple);
-  expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+  expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
 
   couple.api.setUnreachable(false);
   await press("Try again");
@@ -151,7 +151,7 @@ it("says to wait a while after too many codes, never how long", async () => {
   await press("Get a code");
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Kin can't make another code just yet. Wait a while, then try again.",
+    "Lovekeep can't make another code just yet. Wait a while, then try again.",
   );
 });
 
@@ -184,7 +184,7 @@ it("keeps the code on screen, and tries again, while Kin can't say whether the p
   couple.api.setUnreachable(new Set(["getHousehold"]));
   await secondsPass(5);
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
   expect(screen.getByText(FIRST_CODE)).toBeOnTheScreen();
   expect(screen.queryByText(CODE_ENDED)).not.toBeOnTheScreen();
   couple.api.setUnreachable(false);
@@ -335,7 +335,7 @@ describe("when someone has used the code", () => {
     api.setUnreachable(new Set(["confirmWaitingJoin"]));
 
     await press("Yes, let them in");
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getByText(QUESTION)).toBeOnTheScreen();
     await secondsPass(5);
 
@@ -383,7 +383,7 @@ describe("when someone has used the code", () => {
     clock.advance(1000);
     await press("Yes, let them in");
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByText(/^The last person stopped waiting/)).toBeOnTheScreen();
   });
 

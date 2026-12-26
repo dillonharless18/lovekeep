@@ -118,7 +118,7 @@ it("shows the recording Kin took when it arrived before the answer", async () =>
   await api.confirmUpload(alex, id);
   await confirmEnding();
 
-  expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep is working on it")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: START })).toBeOnTheScreen();
   expect(await statusNow()).toBe("uploaded");
 });
@@ -129,7 +129,7 @@ it("keeps the question open when Kin can't be reached, and ends the Meeting on a
   await press(END);
   api.setUnreachable(new Set(["endMeeting"]));
   await confirmEnding();
-  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
   api.setUnreachable(false);
   await press("End it");
 

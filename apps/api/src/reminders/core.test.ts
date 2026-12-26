@@ -23,7 +23,7 @@ import {
   type StoredReminder,
 } from "./core";
 
-const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+const meetingSoon = { title: "Lovekeep", body: "Your meeting starts in an hour." };
 const reminderId = ReminderId.parse("00000000-0000-4000-8000-000000000001");
 const now = new Date("2026-11-21T18:00:00.000Z");
 
@@ -112,7 +112,7 @@ describe("remindersDue", () => {
 describe("deliveriesFor", () => {
   it("delivers each reminder's notification to each of its Members", () => {
     const forSam = { ...reminderDueAt(now, "sam"), memberIds: [samId] };
-    const other = { title: "Kin", body: "Sam's birthday is in two weeks." };
+    const other = { title: "Lovekeep", body: "Sam's birthday is in two weeks." };
 
     expect(deliveriesFor([reminderDueAt(now), { ...forSam, notification: other }])).toEqual([
       { memberId: alexId, notification: meetingSoon },
@@ -208,14 +208,14 @@ describe("toRemindersExport", () => {
         key: "meeting-soon:2026-11-21",
         memberIds: [alexId, samId],
         dueAt: "2026-11-21T18:00:00.000Z",
-        title: "Kin",
+        title: "Lovekeep",
         body: "Your meeting starts in an hour.",
       },
       {
         key: "meeting-soon:2026-11-28",
         memberIds: [alexId, samId],
         dueAt: "2026-11-28T18:00:00.000Z",
-        title: "Kin",
+        title: "Lovekeep",
         body: "Your meeting starts in an hour.",
       },
     ]);

@@ -15,7 +15,7 @@ export const TimeZone = z
     const key = name.toLowerCase();
     const spelling = listed.get(key) ?? aliased.get(key);
     if (spelling === undefined) {
-      context.addIssue({ code: "custom", message: "a time zone Kin knows" });
+      context.addIssue({ code: "custom", message: "a time zone Lovekeep knows" });
       return z.NEVER;
     }
     return spelling;

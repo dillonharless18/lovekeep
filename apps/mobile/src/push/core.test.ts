@@ -73,7 +73,7 @@ describe("tapToFollow", () => {
   it.each([
     ["no data", undefined],
     ["data that opens nothing", {}],
-    ["a place Kin doesn't open", { opens: { kind: "settings" } }],
+    ["a place Lovekeep doesn't open", { opens: { kind: "settings" } }],
     ["a Meeting id that isn't one", { opens: { kind: "summary", meetingId: "../household" } }],
   ])("drops a tap with %s", (_, data) => {
     expect(tapToFollow({ ...whenReady, tap: { id: "push-1", data } })).toEqual({ kind: "drop", tapId: "push-1" });

@@ -9,7 +9,7 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 const TEXT_REQUIRED = "Type something to talk about first.";
 
 const added = async ({ api }: Couple, author: Couple["alex"], text: string, isPrivate = false): Promise<TopicView> => {

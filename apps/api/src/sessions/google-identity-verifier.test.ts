@@ -44,7 +44,7 @@ const refused = { ok: false, error: "invalid-identity-token" };
 
 describe("Google identity verifier", () => {
   it.each(["https://accounts.google.com", "accounts.google.com"])(
-    "returns the Google identity for a token Google signed for Kin, issued as %s",
+    "returns the Google identity for a token Google signed for Lovekeep, issued as %s",
     async (issuer) => {
       expect(await verifier.verify("google", await googleToken({ issuer }))).toEqual({
         ok: true,

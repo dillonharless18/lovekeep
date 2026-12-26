@@ -37,4 +37,4 @@ process.once("SIGTERM", async () => {
   ]);
   process.exit(0);
 });
-console.log(`Kin API (${config.adapters}) listening on ${config.host}:${listeningPort()}`);
+console.log(`Lovekeep API (${config.adapters}) listening on ${config.host}:${listeningPort()}`);

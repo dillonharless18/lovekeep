@@ -14,7 +14,7 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 
 const samGivesTheirNameAndEmail = async ({ api, sam }: Couple, name: string) => {
   const household = await api.getHousehold(sam);
@@ -70,7 +70,7 @@ describe("what the other phone changed", () => {
     await api.updateHousehold(alex, { members });
     await alexsPhone(couple);
     await press("Schedule");
-    expect(await screen.findByText(/Kin doesn't have an email for Sam/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Lovekeep doesn't have an email for Sam/)).toBeOnTheScreen();
 
     await samGivesTheirNameAndEmail(couple, "Sam");
     await press("Save schedule");
@@ -153,7 +153,7 @@ describe("a Household reload nobody asked for", () => {
     householdGoes();
     await backToKin();
 
-    expect(await screen.findByRole("header", { name: "Set up Kin" })).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "Set up Lovekeep" })).toBeOnTheScreen();
   });
 
   it.each([

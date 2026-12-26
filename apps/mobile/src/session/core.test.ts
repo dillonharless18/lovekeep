@@ -83,7 +83,7 @@ describe("afterHouseholdLoaded", () => {
   });
 
   it.each([onScreen, { status: "needs-setup", sessionToken: "session-1" } as const])(
-    "stays put and reports it when Kin can't be reached once $status",
+    "stays put and reports it when Lovekeep can't be reached once $status",
     (held) => {
       expect(afterHouseholdLoaded(held, "session-1", err("unreachable"))).toEqual({
         kind: "stay",
@@ -149,9 +149,9 @@ describe("afterHouseholdSaved", () => {
 
 describe("afterDeviceTokenUnregistered", () => {
   it.each([
-    ["Kin took the phone off its reminders", ok(undefined)],
+    ["Lovekeep took the phone off its reminders", ok(undefined)],
     ["the Household is already gone", err("household-not-set-up" as const)],
-    ["Kin had already ended the session", err("signed-out" as const)],
+    ["Lovekeep had already ended the session", err("signed-out" as const)],
   ])("signs out when %s", (_, unregistered) => {
     expect(afterDeviceTokenUnregistered(unregistered)).toEqual({ kind: "sign-out" });
   });

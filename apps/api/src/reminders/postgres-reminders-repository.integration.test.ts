@@ -54,7 +54,7 @@ describeRemindersRepository("Postgres", async (households) => {
 
 describe("dispatching due reminders over Postgres", () => {
   const dueAt = new Date("2026-11-21T17:00:00.000Z");
-  const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+  const meetingSoon = { title: "Lovekeep", body: "Your meeting starts in an hour." };
   const opensASummary = { ...meetingSoon, opens: { kind: "summary", meetingId: firstMeetingId } } as const;
   const reminderFor = (id: string, household: Household, key: string): Reminder => ({
     id: ReminderId.parse(id),
@@ -101,7 +101,7 @@ describe("dispatching due reminders over Postgres", () => {
     await storeUnreadable(recipientsUnreadable, "recipients");
 
     expect(await reminders.householdData.exportHouseholdData(alexAndSam, alexIdentity)).toEqual([
-      { key: "meeting-soon", memberIds: [alexId, samId], dueAt: dueAt.toISOString(), title: "Kin", body: meetingSoon.body },
+      { key: "meeting-soon", memberIds: [alexId, samId], dueAt: dueAt.toISOString(), title: "Lovekeep", body: meetingSoon.body },
     ]);
   });
 

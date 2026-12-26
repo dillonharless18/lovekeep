@@ -15,10 +15,10 @@ beforeAll(async () => {
 
 const WAITING = "Waiting for your partner";
 const CODE_NOT_VALID = /^That code doesn't work\./;
-const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 
 const OWN_HOUSEHOLD =
-  "You already have a household in Kin, and Kin hasn't checked this code. To join your partner's household, you'd delete yours first, and everything in it goes for good. Before you do, agree with your partner which household to keep.";
+  "You already have a household in Lovekeep, and this code hasn't been checked. To join your partner's household, you'd delete yours first, and everything in it goes for good. Before you do, agree with your partner which household to keep.";
 
 const enterCode = async (typed: string) => {
   await fireEvent.changeText(await screen.findByLabelText("Your partner's code"), typed);
@@ -42,7 +42,7 @@ const samWaiting = async (overrides: FakeDepsOverrides = {}) => {
 
 it("lets a new person enter a code instead of setting up, and wait until their partner says yes, then lands them on Home", async () => {
   const couple = await samWaiting();
-  expect(screen.getByText(/Ask your partner to open Kin and say it was you/)).toBeOnTheScreen();
+  expect(screen.getByText(/Ask your partner to open Lovekeep and say it was you/)).toBeOnTheScreen();
 
   await alexSaysItWasSam(couple);
   await secondsPass(5);
@@ -78,7 +78,7 @@ it("stays on the wait when their partner said yes but the Household can't be loa
   couple.api.setUnreachable(new Set(["getHousehold"]));
 
   await secondsPass(5);
-  expect(await screen.findByText("Kin can't be reached just now. It keeps trying.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep can't be reached just now. It keeps trying.")).toBeOnTheScreen();
   expect(screen.getByText(WAITING)).toBeOnTheScreen();
   couple.api.setUnreachable(false);
   await secondsPass(5);
@@ -155,11 +155,11 @@ it("keeps waiting while Kin can't be reached", async () => {
 
   api.setUnreachable(true);
   await secondsPass(5);
-  expect(await screen.findByText("Kin can't be reached just now. It keeps trying.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep can't be reached just now. It keeps trying.")).toBeOnTheScreen();
   api.setUnreachable(false);
   await secondsPass(5);
 
-  expect(screen.queryByText("Kin can't be reached just now. It keeps trying.")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Lovekeep can't be reached just now. It keeps trying.")).not.toBeOnTheScreen();
   expect(screen.getByText(WAITING)).toBeOnTheScreen();
 });
 
@@ -238,7 +238,7 @@ it.each([
 it("says a whole pasted message isn't a code, not that Kin can't be reached", async () => {
   const { joinCode } = await samOnTheCodeScreen();
 
-  await enterCode(`Join me on Kin. Get the app, sign in, tap “I have a code” and enter ${joinCode}. It works for a week.`);
+  await enterCode(`Join me on Lovekeep. Get the app, sign in, tap “I have a code” and enter ${joinCode}. It works for a week.`);
 
   expect(await screen.findByText("That code isn't right. Enter just the code: 10 letters and numbers.")).toBeOnTheScreen();
   expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
@@ -252,7 +252,7 @@ it("says to wait a while after too many tries, never how long", async () => {
 
   await enterCode("11111-11111");
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Kin can't do that just yet. Wait a while, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Lovekeep can't do that just yet. Wait a while, then try again.");
 });
 
 it("keeps what was typed when the code is refused", async () => {

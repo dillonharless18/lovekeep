@@ -199,7 +199,7 @@ describe("decideRecordingDiscard", () => {
     { which: "whose open slot it names", held: openSlot, named: 2 },
     { which: "that ended meanwhile", held: { ...openSlot, status: "ended" }, named: 2 },
     { which: "no slot was asked for", held: consented, named: 0 },
-    { which: "whose slot Kin closed by refusing the recording", held: closedByKin, named: 2 },
+    { which: "whose slot Lovekeep closed by refusing the recording", held: closedByKin, named: 2 },
     { which: "that has had newer slots for the same recording", held: slotsLater, named: 1 },
   ] as const)("discards the recording of a Meeting $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "discard" });
@@ -207,7 +207,7 @@ describe("decideRecordingDiscard", () => {
 
   it.each([
     { which: "older than the one its slot is for", held: openSlot, named: 1 },
-    { which: "older than the one Kin refused", held: closedByKin, named: 1 },
+    { which: "older than the one Lovekeep refused", held: closedByKin, named: 1 },
     { which: "named by a later slot than its first", held: slotsLater, named: 4 },
   ])("refuses to discard a recording $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "refused", reason: "upload-slot-changed" });
@@ -298,7 +298,7 @@ describe("decideUploadSlot", () => {
   it.each([
     { asked: "for a new recording", recording: undefined, held: { uploadSlotNumber: 3, uploadRecordingNumber: 1 }, recordingNumber: 4 },
     { asked: "again for the same recording", recording: 1, held: { uploadSlotNumber: 3, uploadRecordingNumber: 1 }, recordingNumber: 1 },
-    { asked: "for a recording begun before Kin kept its number", recording: 1, held: { uploadSlotNumber: 1 }, recordingNumber: 1 },
+    { asked: "for a recording begun before Lovekeep kept its number", recording: 1, held: { uploadSlotNumber: 1 }, recordingNumber: 1 },
     { asked: "late for an older recording, leaving the newer one's", recording: 1, held: { uploadSlotNumber: 2, uploadRecordingNumber: 2 }, recordingNumber: 2 },
     { asked: "for a number no slot has had", recording: 9, held: { uploadSlotNumber: 2, uploadRecordingNumber: 2 }, recordingNumber: 3 },
   ])("numbers the recording a slot is for when asked $asked", ({ recording, held, recordingNumber }) => {
