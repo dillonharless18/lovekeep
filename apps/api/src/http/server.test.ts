@@ -2479,7 +2479,7 @@ describe("PUT /meetings/:id/upload", () => {
     expect(response.json()).toEqual({ error: "no-entitlement" });
   });
 
-  it("returns 403 not-recording-member to another linked Member, for the slot and the confirm", async () => {
+  it("returns 403 not-recording-member to another linked Member, for the slot, the confirm and the discard", async () => {
     const [alexMember] = alexAndSamFixture.members;
     const alexAndJordan: Household = { ...alexAndSamFixture, members: [alexMember, jordanMember] };
     const test = makeTestServer({ householdsRepository: makeFakeHouseholdsRepository([alexAndJordan]) });
@@ -2493,11 +2493,19 @@ describe("PUT /meetings/:id/upload", () => {
 
     const jordansSlot = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: jordan });
     const jordansConfirm = await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: jordan });
+    const jordansDiscard = await test.server.inject({
+      method: "POST",
+      url: `/meetings/${meeting.id}/discard-recording`,
+      headers: jordan,
+      payload: { slotNumber: slot.slotNumber },
+    });
 
     expect(jordansSlot.statusCode).toBe(403);
     expect(jordansSlot.json()).toEqual({ error: "not-recording-member" });
     expect(jordansConfirm.statusCode).toBe(403);
     expect(jordansConfirm.json()).toEqual({ error: "not-recording-member" });
+    expect(jordansDiscard.statusCode).toBe(403);
+    expect(jordansDiscard.json()).toEqual({ error: "not-recording-member" });
     expect((await test.meetingsRepository.find(alexAndJordan.id, meeting.id))?.status).toBe("in-progress");
   });
 

@@ -167,6 +167,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     const reloaded = await reloadMeeting(meeting.householdId, meeting.id);
     const afterConflict = decideConfirmationAfterConflict({ meeting: reloaded, member, ...entitlement });
     if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
+    await audioStore.deleteEarlier(uploadSlotOf(reloaded));
     return err(afterConflict.reason);
   };
 
