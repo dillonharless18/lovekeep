@@ -16,14 +16,14 @@ import type { RecordingNotesStore } from "./ports";
 
 export type RecordingAttempt = RecordingNote;
 
-const KIN_ANSWERS_WITHIN_MS = 10_000;
+const LOVEKEEP_ANSWERS_WITHIN_MS = 10_000;
 
 const unreachableIfSlow = async <T, E extends string>(
   answer: Promise<Result<T, E | "unreachable">>,
 ): Promise<Result<T, E | "unreachable">> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeUp = new Promise<Result<T, E | "unreachable">>((resolve) => {
-    timer = setTimeout(() => resolve(err("unreachable")), KIN_ANSWERS_WITHIN_MS);
+    timer = setTimeout(() => resolve(err("unreachable")), LOVEKEEP_ANSWERS_WITHIN_MS);
   });
   return Promise.race([answer, timeUp]).finally(() => clearTimeout(timer));
 };
@@ -61,15 +61,15 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
     return telling;
   };
 
-  const tellKin = async (call: Session["call"]) => {
+  const tellLovekeep = async (call: Session["call"]) => {
     const notes = await (stored ??= store.load());
     const thrownAway = notes.filter(({ meetingId }) => !attemptNow.has(meetingId));
     thrownAway.forEach(({ meetingId }) => announce({ meetingId }));
     return Promise.all(thrownAway.map(async (note) => ({ note, answer: await tellOnce(call, note) })));
   };
 
-  const tellKinBeforeStart = async (call: Session["call"]): Promise<StartAfterTelling> => {
-    const untold = (await tellKin(call)).filter(({ answer }) => tellsAgainAfter(answer));
+  const tellLovekeepBeforeStart = async (call: Session["call"]): Promise<StartAfterTelling> => {
+    const untold = (await tellLovekeep(call)).filter(({ answer }) => tellsAgainAfter(answer));
     const untoldMeetings = untold.map(({ note: { meetingId } }) =>
       unreachableIfSlow(call((api, token) => api.getMeeting(token, meetingId))),
     );
@@ -96,10 +96,10 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       if (!isLatest(attempt)) return undefined;
       const { meetingId } = attempt;
       attemptNow.delete(meetingId);
-      return (await tellKin(call)).find(({ note }) => note.meetingId === meetingId)?.answer;
+      return (await tellLovekeep(call)).find(({ note }) => note.meetingId === meetingId)?.answer;
     },
-    tellKin,
-    tellKinBeforeStart,
+    tellLovekeep,
+    tellLovekeepBeforeStart,
     onRecordingThrownAway: (listener: (thrownAway: RecordingThrownAway) => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -109,10 +109,10 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
 
 export type RecordingNotes = ReturnType<typeof makeRecordingNotes>;
 
-export type NotesOnThisPhone = Omit<RecordingNotes, "thrownAway" | "tellKin" | "tellKinBeforeStart"> & {
+export type NotesOnThisPhone = Omit<RecordingNotes, "thrownAway" | "tellLovekeep" | "tellLovekeepBeforeStart"> & {
   readonly thrownAway: (attempt: RecordingAttempt) => ReturnType<RecordingNotes["thrownAway"]>;
-  readonly tellKin: () => ReturnType<RecordingNotes["tellKin"]>;
-  readonly tellKinBeforeStart: () => Promise<StartAfterTelling>;
+  readonly tellLovekeep: () => ReturnType<RecordingNotes["tellLovekeep"]>;
+  readonly tellLovekeepBeforeStart: () => Promise<StartAfterTelling>;
 };
 
 export const settleNote = async (

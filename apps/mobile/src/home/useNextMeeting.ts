@@ -12,7 +12,7 @@ import { agendaUntilMeetingIsOver, homeAgendaAfterLoading } from "./core";
 export const useNextMeeting = () => {
   const { call } = useSession();
   const { appForeground, clock } = useDeps();
-  const { tellKin, onRecordingThrownAway } = useRecordingNotes();
+  const { tellLovekeep, onRecordingThrownAway } = useRecordingNotes();
   const [thrownAway, setThrownAway] = useState<readonly MeetingId[]>([]);
   const [, redraw] = useState({});
   const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
@@ -26,7 +26,7 @@ export const useNextMeeting = () => {
       }),
     [loadAgenda, onRecordingThrownAway],
   );
-  useRefreshOnReturn(tellKin, "loads");
+  useRefreshOnReturn(tellLovekeep, "loads");
 
   useFocusEffect(
     useCallback(

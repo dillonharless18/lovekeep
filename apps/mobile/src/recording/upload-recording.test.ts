@@ -68,7 +68,7 @@ const setUp = async (
   const statusAfterSigningInAgain = async () => {
     const again = await api.signIn({ provider: "apple", identityToken });
     if (!again.ok) throw new Error(again.error);
-    await makeRecordingNotes(notesStore).tellKin((request) => request(api, again.value.sessionToken));
+    await makeRecordingNotes(notesStore).tellLovekeep((request) => request(api, again.value.sessionToken));
     return status(again.value.sessionToken);
   };
   return {

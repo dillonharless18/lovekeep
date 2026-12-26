@@ -9,7 +9,7 @@ import { makeAzureCalendarInviteSender } from "./azure-calendar-invite-sender";
 import type { CalendarInvite } from "./core";
 import { recurrenceOf } from "./recurrence-for-tests";
 
-const endpoint = "https://kin-test.communication.azure.com";
+const endpoint = "https://lovekeep-test.communication.azure.com";
 const connectionString = `endpoint=${endpoint}/;accesskey=${Buffer.from("not-a-real-key").toString("base64")}`;
 const senderAddress = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 const now = new Date("2026-11-20T17:00:00Z");
@@ -116,7 +116,7 @@ describe("Azure calendar invite sender", () => {
     ]);
     const [send] = service.received();
     expect(send?.method).toBe("POST");
-    expect(send?.url).toMatch(/^https:\/\/kin-test\.communication\.azure\.com\/emails:send\?/);
+    expect(send?.url).toMatch(/^https:\/\/lovekeep-test\.communication\.azure\.com\/emails:send\?/);
     const [message] = sends;
     if (!message) throw new Error("No email was sent");
     expect(message.senderAddress).toBe(senderAddress);

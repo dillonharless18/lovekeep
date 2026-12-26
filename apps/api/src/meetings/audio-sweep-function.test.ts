@@ -82,7 +82,7 @@ describe("makeAudioSweepFunction", () => {
 
   it("logs only the error's name when the Audio store fails", async () => {
     const { sweepFunction } = setUp(() => ({
-      householdsHoldingAudio: () => Promise.reject(new TypeError("getaddrinfo ENOTFOUND kinaudio.blob.core.windows.net")),
+      householdsHoldingAudio: () => Promise.reject(new TypeError("getaddrinfo ENOTFOUND lovekeepaudio.blob.core.windows.net")),
     }));
 
     await sweepFunction.run();

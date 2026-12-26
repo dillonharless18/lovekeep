@@ -14,8 +14,8 @@ export const RecordingNotesProvider = ({ children }: { readonly children: ReactN
     () => ({
       ...notes,
       thrownAway: (attempt) => notes.thrownAway(call, attempt),
-      tellKin: () => notes.tellKin(call),
-      tellKinBeforeStart: () => notes.tellKinBeforeStart(call),
+      tellLovekeep: () => notes.tellLovekeep(call),
+      tellLovekeepBeforeStart: () => notes.tellLovekeepBeforeStart(call),
     }),
     [call, notes],
   );

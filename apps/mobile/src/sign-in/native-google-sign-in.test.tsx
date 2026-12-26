@@ -8,7 +8,7 @@ jest.mock("@react-native-google-signin/google-signin", () => jest.requireActual(
 
 const { google, standIn } = jest.requireActual<typeof InMemorySignInModules>("./in-memory-sign-in-modules");
 
-const signIn = () => makeNativeGoogleSignIn({ iosClientId: "kin-ios-client" }).signIn();
+const signIn = () => makeNativeGoogleSignIn({ iosClientId: "lovekeep-ios-client" }).signIn();
 
 const signsInAs = (idToken: string | null, givenName: string | null) =>
   standIn.googleAnswers({ resolves: { type: "success", data: { idToken, user: { givenName } } } });
@@ -51,7 +51,7 @@ describe("makeNativeGoogleSignIn, over a stand-in for Google's native module, wh
     ["light", "Dark"],
     ["dark", "Light"],
   ] as const)("shows Google's %s-theme button in its %s colour", async (scheme, colour) => {
-    const { Button } = makeNativeGoogleSignIn({ iosClientId: "kin-ios-client" });
+    const { Button } = makeNativeGoogleSignIn({ iosClientId: "lovekeep-ios-client" });
     await render(
       <ThemeProvider scheme={scheme}>
         <Button onPress={() => {}} />

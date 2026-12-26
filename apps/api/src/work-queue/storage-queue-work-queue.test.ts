@@ -7,7 +7,7 @@ const queueFor = (connectionString: string, emulator?: true) =>
 
 describe("Storage Queue work queue, before it talks to Queue Storage", () => {
   it("refuses an http account unless told it's the emulator, without repeating the secret", () => {
-    const http = `DefaultEndpointsProtocol=http;AccountName=kindev;AccountKey=${key};EndpointSuffix=core.windows.net`;
+    const http = `DefaultEndpointsProtocol=http;AccountName=lovekeepdev;AccountKey=${key};EndpointSuffix=core.windows.net`;
 
     expect(() => queueFor(http)).toThrow(/https/);
     expect(() => queueFor(http)).not.toThrow(new RegExp(key));
@@ -23,7 +23,7 @@ describe("Storage Queue work queue, before it talks to Queue Storage", () => {
 
   it("accepts an https account", () => {
     expect(() =>
-      queueFor(`DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=${key};EndpointSuffix=core.windows.net`),
+      queueFor(`DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=${key};EndpointSuffix=core.windows.net`),
     ).not.toThrow();
   });
 });

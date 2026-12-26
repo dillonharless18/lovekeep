@@ -9,14 +9,14 @@ let googleKey: KeyPair;
 let impostorKey: KeyPair;
 let verifier: ReturnType<typeof makeGoogleIdentityVerifier>;
 
-const KIN_CLIENT_ID = "123456789012-kinios.apps.googleusercontent.com";
+const LOVEKEEP_CLIENT_ID = "123456789012-lovekeepios.apps.googleusercontent.com";
 
 beforeAll(async () => {
   googleKey = await generateKeyPair("RS256");
   impostorKey = await generateKeyPair("RS256");
   const publicJwk = { ...(await exportJWK(googleKey.publicKey)), kid: "google-key", alg: "RS256" };
   verifier = makeGoogleIdentityVerifier({
-    audiences: [KIN_CLIENT_ID],
+    audiences: [LOVEKEEP_CLIENT_ID],
     keys: createLocalJWKSet({ keys: [publicJwk] }),
   });
 });
@@ -32,7 +32,7 @@ const googleToken = (
   const token = new SignJWT({ email: "alex@gmail.com", email_verified: true })
     .setProtectedHeader({ alg: "RS256", kid: "google-key" })
     .setIssuer(overrides.issuer ?? "https://accounts.google.com")
-    .setAudience(overrides.audience ?? KIN_CLIENT_ID)
+    .setAudience(overrides.audience ?? LOVEKEEP_CLIENT_ID)
     .setSubject("110169484474386276334")
     .setIssuedAt();
   const expiresAt = overrides.expiresAt === undefined ? "10m" : overrides.expiresAt;
@@ -70,7 +70,7 @@ describe("Google identity verifier", () => {
   it("refuses a token signed with an algorithm Google doesn't use", async () => {
     const ecKey = await generateKeyPair("ES256");
     const ecVerifier = makeGoogleIdentityVerifier({
-      audiences: [KIN_CLIENT_ID],
+      audiences: [LOVEKEEP_CLIENT_ID],
       keys: createLocalJWKSet({
         keys: [{ ...(await exportJWK(ecKey.publicKey)), kid: "ec-key", alg: "ES256" }],
       }),
@@ -78,7 +78,7 @@ describe("Google identity verifier", () => {
     const token = await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: "ec-key" })
       .setIssuer("https://accounts.google.com")
-      .setAudience(KIN_CLIENT_ID)
+      .setAudience(LOVEKEEP_CLIENT_ID)
       .setSubject("110169484474386276334")
       .setExpirationTime("10m")
       .sign(ecKey.privateKey);
@@ -109,7 +109,7 @@ describe("Google identity verifier", () => {
     await new Promise<void>((resolve) => googleDown.listen(0, resolve));
     const { port } = googleDown.address() as AddressInfo;
     const outageVerifier = makeGoogleIdentityVerifier({
-      audiences: [KIN_CLIENT_ID],
+      audiences: [LOVEKEEP_CLIENT_ID],
       keys: createRemoteJWKSet(new URL(`http://localhost:${port}/oauth2/v3/certs`)),
     });
 

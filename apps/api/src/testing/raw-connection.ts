@@ -25,7 +25,7 @@ export const openRawConnection = (server: Server): RawConnection => {
 };
 
 export const stalledJsonRequest = (path: string) =>
-  `POST ${path} HTTP/1.1\r\nHost: kin.test\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"topic":`;
+  `POST ${path} HTTP/1.1\r\nHost: lovekeep.test\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"topic":`;
 
 export const nextRequestTo = (server: Server) =>
   new Promise<IncomingMessage>((resolve) => server.once("request", resolve));

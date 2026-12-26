@@ -504,7 +504,7 @@ export const RecordScreen = () => {
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const notes = useRecordingNotes();
-  const { tellKinBeforeStart } = notes;
+  const { tellLovekeepBeforeStart } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() =>
@@ -543,8 +543,8 @@ export const RecordScreen = () => {
   }, [call, meeting, you]);
 
   const fetchOpening = useCallback(
-    async () => ((await tellKinBeforeStart()) === "kin-unreachable" ? ({ kind: "unreachable" } as const) : loadOpening()),
-    [loadOpening, tellKinBeforeStart],
+    async () => ((await tellLovekeepBeforeStart()) === "lovekeep-unreachable" ? ({ kind: "unreachable" } as const) : loadOpening()),
+    [loadOpening, tellLovekeepBeforeStart],
   );
 
   const show = useCallback((opening: RecorderOpening | undefined, stageAfter = stageAfterOpeningLoaded) => {

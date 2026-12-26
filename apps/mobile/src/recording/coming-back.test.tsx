@@ -18,7 +18,7 @@ const alexReadyToRecord = async () => {
   const { api, alex, sam, clock } = couple;
   const audioRecorder = makeFakeAudioRecorder();
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
-  const { backToKin } = await alexsPhone(couple, { audioRecorder, recordingUploader });
+  const { backToLovekeep } = await alexsPhone(couple, { audioRecorder, recordingUploader });
   await agreeToRecordingFromHome();
   await screen.findByRole("button", { name: "Start recording" });
   const meeting = api.meetingInProgress("Alex");
@@ -32,24 +32,24 @@ const alexReadyToRecord = async () => {
     const loaded = await api.getMeeting(alex, meeting.id);
     return loaded.ok ? loaded.value.status : loaded.error;
   };
-  return { api, alex, clock, audioRecorder, recordingUploader, backToKin, uploadElsewhere, samEndsIt, statusNow };
+  return { api, alex, clock, audioRecorder, recordingUploader, backToLovekeep, uploadElsewhere, samEndsIt, statusNow };
 };
 
 it("stops offering Start on coming back once the Meeting is already recorded", async () => {
-  const { backToKin, uploadElsewhere } = await alexReadyToRecord();
+  const { backToLovekeep, uploadElsewhere } = await alexReadyToRecord();
 
   uploadElsewhere();
-  await backToKin();
+  await backToLovekeep();
 
   expect(await screen.findByText(UPLOADED)).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
 });
 
 it("says the Meeting is over, with no Start, on coming back after the partner ended it", async () => {
-  const { backToKin, samEndsIt } = await alexReadyToRecord();
+  const { backToLovekeep, samEndsIt } = await alexReadyToRecord();
 
   await samEndsIt();
-  await backToKin();
+  await backToLovekeep();
 
   expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
@@ -58,12 +58,12 @@ it("says the Meeting is over, with no Start, on coming back after the partner en
 });
 
 it("keeps recording on coming back after the partner ended the Meeting, and Lovekeep takes the recording", async () => {
-  const { clock, audioRecorder, backToKin, samEndsIt, statusNow } = await alexReadyToRecord();
+  const { clock, audioRecorder, backToLovekeep, samEndsIt, statusNow } = await alexReadyToRecord();
   await startRecording();
   clock.advance(UPLOAD_SLOT_LIFETIME_MS);
 
   await samEndsIt();
-  await backToKin();
+  await backToLovekeep();
 
   expect(audioRecorder.isRecording()).toBe(true);
   expect(await statusNow()).toBe("ended");
@@ -73,7 +73,7 @@ it("keeps recording on coming back after the partner ended the Meeting, and Love
 });
 
 it("keeps a recording it couldn't upload on coming back after the partner ended the Meeting, and Lovekeep takes it on another try", async () => {
-  const { clock, recordingUploader, backToKin, samEndsIt, statusNow } = await alexReadyToRecord();
+  const { clock, recordingUploader, backToLovekeep, samEndsIt, statusNow } = await alexReadyToRecord();
   recordingUploader.setReachable(false);
   await startRecording();
   await press(STOP);
@@ -81,7 +81,7 @@ it("keeps a recording it couldn't upload on coming back after the partner ended 
   clock.advance(UPLOAD_SLOT_LIFETIME_MS);
 
   await samEndsIt();
-  await backToKin();
+  await backToLovekeep();
   recordingUploader.setReachable(true);
   expect(await statusNow()).toBe("ended");
   await press("Try the upload again");
@@ -91,20 +91,20 @@ it("keeps a recording it couldn't upload on coming back after the partner ended 
 });
 
 it("still offers Start on coming back when Lovekeep can't be reached", async () => {
-  const { api, backToKin } = await alexReadyToRecord();
+  const { api, backToLovekeep } = await alexReadyToRecord();
 
   api.setUnreachable(true);
-  await backToKin();
+  await backToLovekeep();
 
   expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
 });
 
 it("asks Lovekeep nothing about the Meeting on coming back while recording, so a lost session can't end the recording", async () => {
-  const { api, alex, audioRecorder, backToKin } = await alexReadyToRecord();
+  const { api, alex, audioRecorder, backToLovekeep } = await alexReadyToRecord();
   await startRecording();
 
   api.endSession(alex);
-  await backToKin();
+  await backToLovekeep();
 
   expect(screen.getByRole("button", { name: STOP })).toBeOnTheScreen();
   expect(audioRecorder.isRecording()).toBe(true);

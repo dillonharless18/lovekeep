@@ -183,7 +183,7 @@ export const pastMeetingsWithUpdated = (shown: PastMeetingsShown, updated: Recor
   meetings: withReplaced(shown.meetings, updated),
 });
 
-const isKinWorkingOn = ({ status }: RecordedMeeting) => status === "uploaded" || status === "processing";
+const isLovekeepWorkingOn = ({ status }: RecordedMeeting) => status === "uploaded" || status === "processing";
 
 export type MeetingChecks = { readonly turn: number; readonly unchangedInARow: number };
 
@@ -201,7 +201,7 @@ export const meetingToCheck = (
   meetings: readonly RecordedMeeting[],
   { turn }: MeetingChecks,
 ): RecordedMeeting | undefined => {
-  const waiting = meetings.filter(isKinWorkingOn);
+  const waiting = meetings.filter(isLovekeepWorkingOn);
   return waiting.length === 0 ? undefined : waiting[turn % waiting.length];
 };
 

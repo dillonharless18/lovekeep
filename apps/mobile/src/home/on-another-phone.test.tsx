@@ -50,7 +50,7 @@ it.each(["before", "after"])("tells the partner on Home whose phone the Meeting 
 
 it("tells a partner who taps Start before Home knew, starting nothing, and offers Start again once that Meeting is over", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
-  const { backToKin } = await samsPhone(couple);
+  const { backToLovekeep } = await samsPhone(couple);
   const id = await alexStarts();
 
   await press(START);
@@ -59,14 +59,14 @@ it("tells a partner who taps Start before Home knew, starting nothing, and offer
   expectNothingToStartOrRecord();
   expect(couple.api.meetingInProgress("Sam")?.id).toBe(id);
   await couple.api.endMeeting(couple.alex, id);
-  await backToKin();
+  await backToLovekeep();
   expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
   expect(screen.queryByText(ON_ALEXS_PHONE)).not.toBeOnTheScreen();
 });
 
 it("still says so when the Agenda can't be loaded after a refused Start, until coming back", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
-  const { backToKin } = await samsPhone(couple);
+  const { backToLovekeep } = await samsPhone(couple);
   const id = await alexStarts();
   couple.api.setUnreachable(new Set(["getAgenda"]));
 
@@ -74,7 +74,7 @@ it("still says so when the Agenda can't be loaded after a refused Start, until c
 
   expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
   await couple.api.endMeeting(couple.alex, id);
-  await backToKin();
+  await backToLovekeep();
   expect(screen.queryByText(ON_ALEXS_PHONE)).not.toBeOnTheScreen();
 });
 
@@ -140,17 +140,17 @@ it.each(["before", "after"])("says so on the partner's Record screen %s Consent,
 
 it("says so on an Agenda left open once Lovekeep comes back to the front, and keeps the Agenda when Lovekeep can't be reached", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
-  const { backToKin } = await samsPhone(couple);
+  const { backToLovekeep } = await samsPhone(couple);
   await act(() => router.push("/agenda"));
   await screen.findByText("Next meeting's agenda");
   await alexStarts();
 
-  await backToKin();
+  await backToLovekeep();
 
   expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
   expect(screen.getByText("This meeting's agenda")).toBeOnTheScreen();
   couple.api.setUnreachable(true);
-  await backToKin();
+  await backToLovekeep();
   expect(screen.getByText("This meeting's agenda")).toBeOnTheScreen();
 });
 

@@ -160,7 +160,7 @@ it("sees that the partner has joined as soon as Lovekeep comes back to the front
   const couple = await withACodeOnScreen({ appForeground });
   await samJoins(couple, FIRST_CODE);
 
-  await act(async () => appForeground.returnToKin());
+  await act(async () => appForeground.returnToLovekeep());
 
   expect(screen.getByText(SAM_HAS_JOINED)).toBeOnTheScreen();
 });
@@ -220,7 +220,7 @@ it("keeps a code made after the last one ended, when two checks had answered tog
   await api.cancelHouseholdInvite(alex);
   const checksAnswer = api.holdReplies("getHouseholdInvite");
   await secondsPass(5);
-  await act(async () => appForeground.returnToKin());
+  await act(async () => appForeground.returnToLovekeep());
   holding = true;
   await act(async () => checksAnswer());
   await nextLoadArrives();
@@ -256,7 +256,7 @@ it("stops checking once the inviter has left the screen", async () => {
 
   await secondsPass(15);
   expect(checks).not.toHaveBeenCalled();
-  await act(async () => appForeground.returnToKin());
+  await act(async () => appForeground.returnToLovekeep());
 
   const homesOwnCheck = 1;
   expect(checks).toHaveBeenCalledTimes(homesOwnCheck);
@@ -468,7 +468,7 @@ describe("when someone has used the code", () => {
     await screen.findByRole("button", { name: "Invite your partner" });
 
     await couple.api.redeemJoinCode(couple.sam, joinCode);
-    await act(async () => appForeground.returnToKin());
+    await act(async () => appForeground.returnToLovekeep());
     expect(await screen.findByText("Someone used your code and is waiting to join.")).toBeOnTheScreen();
     await press("See if it was your partner");
 

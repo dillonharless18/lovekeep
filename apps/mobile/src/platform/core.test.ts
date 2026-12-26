@@ -2,7 +2,7 @@ import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZo
 
 describe("apiUrlFrom", () => {
   it("uses the configured API URL when there is one", () => {
-    expect(apiUrlFrom("https://api.kin.example", "192.168.1.20:8081")).toBe("https://api.kin.example");
+    expect(apiUrlFrom("https://api.lovekeep.example", "192.168.1.20:8081")).toBe("https://api.lovekeep.example");
   });
 
   it("otherwise reaches the API on the computer whose Expo dev server the phone already reached", () => {

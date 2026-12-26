@@ -290,26 +290,26 @@ describe("an open editor", () => {
     const groceries = await added(couple, couple.sam, "Groceries");
     const daycare = await added(couple, couple.alex, "Daycare");
     const rent = await added(couple, couple.sam, "Rent");
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     await press("Edit “Daycare”");
     await type("Daycare on Mondays");
-    return { ...couple, couple, groceries, daycare, rent, backToKin };
+    return { ...couple, couple, groceries, daycare, rent, backToLovekeep };
   };
 
   it("keeps its half-typed words when the partner's rewording arrives", async () => {
-    const { api, sam, daycare, backToKin } = await editingDaycare();
+    const { api, sam, daycare, backToLovekeep } = await editingDaycare();
     await api.updateTopic(sam, daycare.id, { text: "Nursery" });
 
-    await backToKin();
+    await backToLovekeep();
 
     expect(editorWords()).toHaveDisplayValue("Daycare on Mondays");
   });
 
   it("stays on its own Topic when the partner moves another", async () => {
-    const { couple, api, sam, groceries, daycare, rent, backToKin } = await editingDaycare();
+    const { couple, api, sam, groceries, daycare, rent, backToLovekeep } = await editingDaycare();
     await api.reorderTopics(sam, [daycare.id, rent.id, groceries.id]);
 
-    await backToKin();
+    await backToLovekeep();
     expect(screen.queryByRole("button", { name: "Edit “Daycare”" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Edit “Rent”" })).toBeOnTheScreen();
     await press("Save");

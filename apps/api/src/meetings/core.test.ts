@@ -192,14 +192,14 @@ describe("endedIfOverdue", () => {
 
 describe("decideRecordingDiscard", () => {
   const openSlot: Meeting = { ...consented, uploadSlotUntil: new Date(now.getTime() + 60_000), uploadSlotNumber: 2 };
-  const closedByKin: Meeting = { ...consented, uploadSlotNumber: 3, uploadRecordingNumber: 2 };
+  const closedByLovekeep: Meeting = { ...consented, uploadSlotNumber: 3, uploadRecordingNumber: 2 };
   const slotsLater: Meeting = { ...openSlot, uploadSlotNumber: 4, uploadRecordingNumber: 1 };
 
   it.each([
     { which: "whose open slot it names", held: openSlot, named: 2 },
     { which: "that ended meanwhile", held: { ...openSlot, status: "ended" }, named: 2 },
     { which: "no slot was asked for", held: consented, named: 0 },
-    { which: "whose slot Lovekeep closed by refusing the recording", held: closedByKin, named: 2 },
+    { which: "whose slot Lovekeep closed by refusing the recording", held: closedByLovekeep, named: 2 },
     { which: "that has had newer slots for the same recording", held: slotsLater, named: 1 },
   ] as const)("discards the recording of a Meeting $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "discard" });
@@ -207,7 +207,7 @@ describe("decideRecordingDiscard", () => {
 
   it.each([
     { which: "older than the one its slot is for", held: openSlot, named: 1 },
-    { which: "older than the one Lovekeep refused", held: closedByKin, named: 1 },
+    { which: "older than the one Lovekeep refused", held: closedByLovekeep, named: 1 },
     { which: "named by a later slot than its first", held: slotsLater, named: 4 },
   ])("refuses to discard a recording $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "refused", reason: "upload-slot-changed" });
