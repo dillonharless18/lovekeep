@@ -232,14 +232,8 @@ export const describeMeetingsRepository = (
       await repository.markUploaded(jordanAndRileysId, jordanAndRileysMeeting.id, audioVersion, []);
 
       expect((await repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent)).ok).toBe(true);
-      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, spent)).toEqual({
-        ok: false,
-        error: "no-entitlement",
-      });
-      expect(await repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent)).toEqual({
-        ok: false,
-        error: "meeting-not-in-progress",
-      });
+      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, spent)).toEqual({ ok: false, error: "no-entitlement" });
+      expect(await repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent)).toEqual({ ok: false, error: "meeting-not-in-progress" });
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("ended");
       expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, [])).ok).toBe(true);
     });
