@@ -833,6 +833,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
+      discardUpload(meetingId);
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
       const slotNumber = latestSlotNumberOf(meetingId) + 1;

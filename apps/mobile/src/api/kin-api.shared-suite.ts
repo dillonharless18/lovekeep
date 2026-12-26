@@ -917,6 +917,17 @@ export const describeKinApi = (
         expect(await api.endMeeting(alex, id)).toMatchObject({ ok: true, value: { status: "ended" } });
       });
 
+      it("starts a new slot from no audio, so an earlier slot's upload isn't confirmed through it", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        await subject.uploadThrough(await slotFor(alex, id), someAudio);
+        await slotFor(alex, id);
+
+        expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "audio-not-uploaded" });
+      });
+
       it("refuses an upload through a slot it never handed out", async () => {
         const sessionToken = await signIn();
         await setUpAlexAndSam(sessionToken);
