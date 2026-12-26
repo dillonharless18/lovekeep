@@ -18,6 +18,7 @@ import {
 } from "@kin/shared";
 import type { ListedActionItem } from "../action-items/core";
 import {
+  addTopicLeads,
   afterEndAsked,
   afterMeetingLoaded,
   afterMeetingStarted,
@@ -29,6 +30,8 @@ import {
   leadingAction,
   meetingToFollow,
   nextMeetingCard,
+  endMeetingQuestion,
+  startOnReturn,
   startUntilThrownAway,
 } from "./core";
 
@@ -188,6 +191,39 @@ describe("leadingAction", () => {
     ["unreachable", undefined, notKnownYet],
   ] as const)("stays the same, with a notice, when starting a Meeting ended %s", (kind, agendaMeeting, leads) => {
     expect(leadingAction({ agendaMeeting, start: { kind } }, sundayMorning)).toEqual({ ...leads, notice: { kind } });
+  });
+});
+
+describe("addTopicLeads", () => {
+  it("is so when there's nothing to start or record here, a Meeting on another phone included", () => {
+    const elsewhere = leadingAction({ agendaMeeting: { ...underWay, heldOn: { kind: "your-other-phone" } }, start: undefined }, new Date(meeting.startedAt));
+
+    expect(elsewhere).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: { kind: "your-other-phone" } });
+    expect(addTopicLeads(elsewhere)).toBe(true);
+    expect(addTopicLeads({ kind: "add-topic" })).toBe(true);
+    expect(addTopicLeads({ kind: "record", meetingId: meeting.id })).toBe(false);
+  });
+});
+
+describe("startOnReturn", () => {
+  it.each(["on-partners-phone", "on-your-other-phone"] as const)("forgets a start refused as %s, which may be over by now", (kind) => {
+    expect(startOnReturn({ kind })).toBeUndefined();
+  });
+
+  it("keeps everything else", () => {
+    expect(startOnReturn({ kind: "unreachable" })).toEqual({ kind: "unreachable" });
+    expect(startOnReturn({ kind: "started", meetingId: meeting.id })).toEqual({ kind: "started", meetingId: meeting.id });
+  });
+});
+
+describe("endMeetingQuestion", () => {
+  it("warns of a recording on another phone, unless Kin says the Meeting is on this one", () => {
+    const aboutThePartner = { key: "home.endMeetingQuestion", values: { partner: "Alex" } };
+
+    expect(endMeetingQuestion({ kind: "this-phone" }, "Alex")).toEqual({ key: "home.endMeetingQuestionThisPhone" });
+    expect(endMeetingQuestion({ kind: "your-other-phone" }, "Alex")).toEqual({ key: "home.endMeetingQuestionOtherPhone" });
+    expect(endMeetingQuestion({ kind: "partners-phone", name: "Alex" }, "Alex")).toEqual(aboutThePartner);
+    expect(endMeetingQuestion(undefined, "Alex")).toEqual(aboutThePartner);
   });
 });
 

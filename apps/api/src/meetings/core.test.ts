@@ -1,6 +1,7 @@
-import { HouseholdId, MeetingId, MemberId, PAST_MEETINGS_PAGE_SIZE, PhoneId, type ProcessingFailureReason } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
+import { alexsPhone, alexsTablet, samsPhone } from "../testing/phones";
 import {
   afterProcessing,
   decideAudioSweep,
@@ -28,13 +29,9 @@ import {
   type Consent,
   type Meeting,
 } from "./core";
-import type { MeetingPhone } from "./held-on";
 
 const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" };
 const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" };
-const alexsPhone: MeetingPhone = { memberId: alex.id, phoneId: PhoneId.parse("a1000000-0000-4000-8000-000000000001") };
-const alexsTablet: MeetingPhone = { memberId: alex.id, phoneId: PhoneId.parse("a2000000-0000-4000-8000-000000000002") };
-const samsPhone: MeetingPhone = { memberId: sam.id, phoneId: PhoneId.parse("b1000000-0000-4000-8000-000000000003") };
 const now = new Date("2026-11-20T17:05:00Z");
 
 const meeting: Meeting = {
@@ -50,6 +47,16 @@ describe("recordConsent", () => {
       kind: "record",
       consent: { givenAt: now, recordingMemberId: sam.id, members: [alex, sam] },
     });
+  });
+
+  it.each([
+    { which: "the starter's phone, when none is stored", startedOn: { memberId: alex.id }, phone: alexsPhone, stored: alexsPhone.phoneId },
+    { which: "nothing, when one is stored", startedOn: alexsPhone, phone: alexsPhone, stored: undefined },
+    { which: "nothing, when the phone sends no id", startedOn: { memberId: alex.id }, phone: { memberId: alex.id }, stored: undefined },
+  ])("gives the Meeting $which", ({ startedOn, phone, stored }) => {
+    const recording = recordConsent({ meeting: { ...meeting, startedOn }, members: [alex, sam], phone, now });
+
+    expect(recording.kind === "record" && recording.startersPhoneId).toBe(stored);
   });
 
   it("keeps the Consent already given rather than giving it again", () => {
@@ -229,6 +236,15 @@ describe("a Meeting held on the same Member's other phone", () => {
     expect(decideUploadSlot({ meeting: held, phone: alexsTablet, meetingsCountedInADayWithThisOne: 1, ...entitlement, now })).toEqual(refused);
     expect(decideUploadConfirmation({ meeting: held, phone: alexsTablet, stored: { sizeBytes: 1 }, ...entitlement })).toEqual(refused);
     expect(decideRecordingDiscard(held, alexsTablet, 1)).toEqual(refused);
+  });
+
+  it("lets a phone that sends no id upload, since it may be the holder, but discard nothing", () => {
+    const noId = { memberId: alex.id };
+
+    expect(decideUploadSlot({ meeting: held, phone: noId, meetingsCountedInADayWithThisOne: 1, ...entitlement, now })).toMatchObject({ kind: "issue" });
+    expect(decideUploadConfirmation({ meeting: held, phone: noId, stored: { sizeBytes: 1 }, ...entitlement })).toMatchObject({ kind: "mark-uploaded" });
+    expect(decideRecordingDiscard(held, noId, 1)).toEqual({ kind: "refused", reason: "not-recording-phone" });
+    expect(decideRecordingDiscard({ ...held, startedOn: noId }, noId, 1)).toEqual({ kind: "discard" });
   });
 });
 

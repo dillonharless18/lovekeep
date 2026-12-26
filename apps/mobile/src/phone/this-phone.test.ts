@@ -18,19 +18,19 @@ it("makes one id, however many ask at once, and keeps it across launches", async
   const { launch } = phone();
   const thisPhone = launch();
 
-  expect(await Promise.all([thisPhone(), thisPhone()])).toEqual([FIRST, FIRST]);
-  expect(await launch()()).toBe(FIRST);
+  expect(await Promise.all([thisPhone.id(), thisPhone.id()])).toEqual([FIRST, FIRST]);
+  expect(await launch().id()).toBe(FIRST);
 });
 
 it("has no id while the store can't be read, and the one kept once it can", async () => {
   const { store, launch } = phone();
-  await launch()();
+  await launch().id();
   store.refuse("loads");
   const thisPhone = launch();
 
-  expect(await thisPhone()).toBeUndefined();
+  expect(await thisPhone.id()).toBeUndefined();
   store.refuse("nothing");
-  expect(await thisPhone()).toBe(FIRST);
+  expect(await thisPhone.id()).toBe(FIRST);
 });
 
 it("gives out no id it couldn't keep, which the next launch wouldn't know", async () => {
@@ -38,8 +38,19 @@ it("gives out no id it couldn't keep, which the next launch wouldn't know", asyn
   store.refuse("saves");
   const thisPhone = launch();
 
-  expect(await thisPhone()).toBeUndefined();
+  expect(await thisPhone.id()).toBeUndefined();
   store.refuse("nothing");
-  expect(await thisPhone()).toBe(SECOND);
-  expect(await launch()()).toBe(SECOND);
+  expect(await thisPhone.id()).toBe(SECOND);
+  expect(await launch().id()).toBe(SECOND);
+});
+
+it("forgets its id when asked, at once and for later launches", async () => {
+  const { launch } = phone();
+  const thisPhone = launch();
+  await thisPhone.id();
+
+  await thisPhone.forget();
+
+  expect(await thisPhone.id()).toBe(SECOND);
+  expect(await launch().id()).toBe(SECOND);
 });

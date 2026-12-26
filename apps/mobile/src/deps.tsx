@@ -5,6 +5,7 @@ import type { Clock } from "./clock/ports";
 import type { AppForeground } from "./foreground/ports";
 import type { ExportSharer } from "./household-data/ports";
 import type { JoinCodeSharer } from "./household-invites/ports";
+import type { ThisPhone } from "./phone/ports";
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import type { AudioRecorder, RecordingNotesStore, RecordingUploader } from "./recording/ports";
 import type { SessionStore } from "./session/ports";
@@ -12,6 +13,7 @@ import type { ProviderSignIn } from "./sign-in/ports";
 
 export type Deps = {
   readonly api: KinApi;
+  readonly thisPhone: Pick<ThisPhone, "forget">;
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
   readonly exportSharer: ExportSharer;

@@ -68,6 +68,10 @@ describe("consentStage", () => {
     expect(consentStage(meetingId, { kind: "meeting-not-found" })).toEqual({ kind: "ended", message: "consent.meetingNotFound" });
   });
 
+  it.each(["on-partners-phone", "on-your-other-phone"] as const)("stops asking when the Meeting is %s", (kind) => {
+    expect(consentStage(meetingId, { kind })).toEqual({ kind: "held-elsewhere", error: kind });
+  });
+
   it("ends when the Meeting is no longer in progress", () => {
     expect(consentStage(meetingId, { kind: "meeting-not-in-progress" })).toEqual({
       kind: "ended",

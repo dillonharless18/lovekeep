@@ -19,13 +19,14 @@ import {
   type MemberId,
   type OtherPhoneError,
   type PastMeetings,
+  type PhoneId,
   type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio, MeetingSlot } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
-import { heldOn, heldOnViewFor, type MeetingPhone } from "./held-on";
+import { heldOn, heldOnViewFor, leavesOutTheHoldersId, type MeetingPhone } from "./held-on";
 
 export type ConsentingMember = {
   readonly id: MemberId;
@@ -92,13 +93,16 @@ export const withNextUploadSlot = (meeting: Meeting, until: Date | undefined): M
   ...(until ? { uploadSlotUntil: until } : {}),
 });
 
+const withoutPhoneId = ({ startedOn, ...meeting }: Meeting): Meeting =>
+  startedOn ? { ...meeting, startedOn: { memberId: startedOn.memberId } } : meeting;
+
 export const uploaded = (meeting: Meeting): Meeting => ({
-  ...withoutUploadSlot(meeting),
+  ...withoutPhoneId(withoutUploadSlot(meeting)),
   status: "uploaded",
 });
 
 export const withRecordingDiscarded = (meeting: Meeting): Meeting => ({
-  ...withNextUploadSlot(meeting, undefined),
+  ...withoutPhoneId(withNextUploadSlot(meeting, undefined)),
   status: "ended",
   recordingDiscarded: true,
 });
@@ -184,9 +188,18 @@ export const startUnscheduledMeeting = (input: {
 };
 
 export type ConsentRecording =
-  | { readonly kind: "record"; readonly consent: Consent }
+  | { readonly kind: "record"; readonly consent: Consent; readonly startersPhoneId?: PhoneId }
   | { readonly kind: "already-recorded"; readonly consent: Consent }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["recordConsent"], MeetingLookupError> };
+
+const startersPhoneIdFrom = ({ startedOn }: Meeting, { memberId, phoneId }: MeetingPhone) =>
+  phoneId && startedOn?.memberId === memberId && !startedOn.phoneId ? { startersPhoneId: phoneId } : {};
+
+export const withConsent = (meeting: Meeting, consent: Consent, startersPhoneId?: PhoneId): Meeting => ({
+  ...meeting,
+  consent,
+  ...(meeting.startedOn && startersPhoneId ? { startedOn: { ...meeting.startedOn, phoneId: startersPhoneId } } : {}),
+});
 
 export const recordConsent = (input: {
   readonly meeting: Meeting;
@@ -205,6 +218,7 @@ export const recordConsent = (input: {
       recordingMemberId: input.phone.memberId,
       members: input.members.map(({ id, name }) => ({ id, name })),
     },
+    ...startersPhoneIdFrom(input.meeting, input.phone),
   };
 };
 
@@ -234,6 +248,7 @@ export type RecordingDiscarding =
 export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, slotNumber: number): RecordingDiscarding => {
   const refusal = recordingPhoneRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
+  if (leavesOutTheHoldersId(meeting, phone)) return { kind: "refused", reason: "not-recording-phone" };
   if (meeting.recordingDiscarded) return { kind: "already-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   return isTheSlotOf(meeting, slotNumber) ? { kind: "discard" } : { kind: "refused", reason: "upload-slot-changed" };

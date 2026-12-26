@@ -137,10 +137,13 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return row ? toMeeting(row) : undefined;
   },
 
-  addConsent: async (householdId, meetingId, consent) => {
+  addConsent: async (householdId, meetingId, consent, startersPhoneId) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ consent: JSON.stringify(toConsentView(consent)) })
+      .set({
+        consent: JSON.stringify(toConsentView(consent)),
+        ...(startersPhoneId ? { started_on_phone: startersPhoneId } : {}),
+      })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "in-progress")
@@ -171,7 +174,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
   discardRecording: async (householdId, meetingId, heldNumber) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: "ended", recording_discarded: true, upload_slot_until: null, upload_slot_number: heldNumber + 1 })
+      .set({ status: "ended", recording_discarded: true, upload_slot_until: null, upload_slot_number: heldNumber + 1, started_on_phone: null })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where(rowHoldsUploadSlot(heldNumber))
@@ -201,7 +204,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     holdingHousehold(db, householdId, async (transaction) => {
       const updated = await transaction
         .updateTable("meetings")
-        .set({ status: "uploaded", upload_slot_until: null })
+        .set({ status: "uploaded", upload_slot_until: null, started_on_phone: null })
         .where("household_id", "=", householdId)
         .where("id", "=", meetingId)
         .where(rowHoldsUploadSlot(slotNumber))

@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting, withConsent } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -30,12 +30,12 @@ export const makeFakeMeetingsRepository = () => {
     latestConsentedFor: async (householdId) => allFor(householdId).findLast(hasConsent),
     add: async (meeting) => addAtomically(meeting),
     find: async (householdId, meetingId) => storedMeeting(householdId, meetingId),
-    addConsent: async (householdId, meetingId, consent) => {
+    addConsent: async (householdId, meetingId, consent, startersPhoneId) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Consent recorded for a Meeting that isn't stored");
       if (meeting.consent) return err("consent-already-recorded");
       if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
-      replace(meeting, { ...meeting, consent });
+      replace(meeting, withConsent(meeting, consent, startersPhoneId));
       return ok(undefined);
     },
     changeUploadSlot: async (householdId, meetingId, { heldNumber, until }) => {

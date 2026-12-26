@@ -264,7 +264,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
       const recording = decideConsent(meeting);
       if (recording.kind !== "record") return consentAnswer(meeting, recording, phone, household);
-      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
+      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent, recording.startersPhoneId);
       if (added.ok) return consentAnswer(meeting, recording, phone, household);
 
       const reloaded = await reloadMeeting(household.id, meeting.id);
