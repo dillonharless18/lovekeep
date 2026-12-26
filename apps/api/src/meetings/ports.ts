@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
+import type { HouseholdId, MeetingId, MeetingStatus, PhoneId, Result } from "@kin/shared";
 import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {
@@ -11,6 +11,7 @@ export type MeetingsRepository = {
     householdId: HouseholdId,
     meetingId: MeetingId,
     consent: Consent,
+    startersPhoneId?: PhoneId,
   ) => Promise<Result<void, "consent-already-recorded" | "meeting-not-in-progress">>;
   readonly changeUploadSlot: (
     householdId: HouseholdId,

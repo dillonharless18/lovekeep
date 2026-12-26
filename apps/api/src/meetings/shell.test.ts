@@ -1,10 +1,11 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, PhoneId, type ProcessingFailureReason } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { processMeetingJob, storeUploaded } from "../testing/meetings";
+import { alexsPhoneId as phone, alexsTabletId as tablet } from "../testing/phones";
 import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -597,8 +598,6 @@ describe("confirmUploadFor", () => {
 });
 
 describe("one Member signed in on two phones", () => {
-  const phone = PhoneId.parse("a1000000-0000-4000-8000-000000000001");
-  const tablet = PhoneId.parse("a2000000-0000-4000-8000-000000000002");
   const refused = { ok: false, error: "not-recording-phone" };
 
   const recordingOnThePhone = async ({ meetings }: ReturnType<typeof setUp>) => {
@@ -622,6 +621,18 @@ describe("one Member signed in on two phones", () => {
     expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber, tablet)).toEqual(refused);
 
     expect(await meetings.confirmUploadFor(alex, meetingId, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+  });
+
+  it("belongs to the phone that gave Consent when it was started without an id", async () => {
+    const { meetings } = setUp();
+    const started = await meetings.startUnscheduledMeetingFor(alex);
+    if (!started.ok) throw new Error(started.error);
+    const { id } = started.value.meeting;
+
+    await meetings.recordConsentFor(alex, id, phone);
+
+    expect(await meetings.requestUploadSlotFor(alex, id, tablet)).toEqual(refused);
+    expect((await meetings.requestUploadSlotFor(alex, id, phone)).ok).toBe(true);
   });
 
   it("still takes the phone's recording, and only the phone's, after the tablet ended the Meeting", async () => {

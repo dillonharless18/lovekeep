@@ -296,6 +296,7 @@ describe("stageAfterDiscardTold", () => {
     ["signed-out", "record.discardedOffline"],
     ["upload-slot-changed", "record.discardedButOpen"],
     ["not-recording-member", "record.discardedButOpen"],
+    ["not-recording-phone", "record.discardedButOpen"],
     ["meeting-not-in-progress", "record.kinHadIt"],
     ["meeting-not-found", "record.discarded"],
   ] as const)("after %s, shows %s", (error, news) => {

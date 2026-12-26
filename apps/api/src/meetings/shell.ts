@@ -260,11 +260,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!loaded.ok) return loaded;
       const { household, meeting, phone } = loaded.value;
       const decideConsent = (current: Meeting) =>
-        recordConsent({ meeting: current, members: household.members, recordingMemberId: phone.memberId, now: clock.now() });
+        recordConsent({ meeting: current, members: household.members, phone, now: clock.now() });
 
       const recording = decideConsent(meeting);
       if (recording.kind !== "record") return consentAnswer(meeting, recording, phone, household);
-      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
+      const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent, recording.startersPhoneId);
       if (added.ok) return consentAnswer(meeting, recording, phone, household);
 
       const reloaded = await reloadMeeting(household.id, meeting.id);
