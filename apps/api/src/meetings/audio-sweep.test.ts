@@ -54,7 +54,7 @@ describe("sweepAudioWithoutHousehold", () => {
     await households.deleteHousehold(alexAndSam.id);
 
     expect(await sweep.sweepAudioWithoutHousehold()).toEqual({ kind: "swept", swept: 0, goneWithKeptAudio: 0 });
-    expect(await audioStore.inspect(alexAndSamsMeeting)).toBeDefined();
+    expect(audioStore.uploadOf(alexAndSamsMeeting)).toBeDefined();
   });
 
   it("leaves the kept audio of a Household that's gone, and counts it", async () => {
@@ -77,6 +77,6 @@ describe("sweepAudioWithoutHousehold", () => {
     clock.set(aDayAndAMinuteLater);
 
     expect(await sweep.sweepAudioWithoutHousehold()).toEqual({ kind: "refused", reason: "every-household-gone" });
-    expect(await audioStore.inspect(alexAndSamsMeeting)).toBeDefined();
+    expect(audioStore.uploadOf(alexAndSamsMeeting)).toBeDefined();
   });
 });

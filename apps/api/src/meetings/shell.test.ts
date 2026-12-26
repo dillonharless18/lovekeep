@@ -343,7 +343,7 @@ describe("requestUploadSlotFor", () => {
 
     expect(slot.value).toMatchObject({ method: "PUT", expiresAt: "2026-11-20T17:15:00.000Z" });
     expect(audioStore.receive(slot.value, recording)).toBe("stored");
-    expect((await audioStore.inspect({ householdId: alexAndSam.id, meetingId }))?.sizeBytes).toBe(recording.byteLength);
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })?.sizeBytes).toBe(recording.byteLength);
   });
 
   it("refuses a slot without Consent", async () => {
@@ -463,12 +463,10 @@ describe("confirmUploadFor", () => {
     if (!earlier.ok) throw new Error(earlier.error);
     await uploadAudio(meetings, audioStore, meetingId);
     await meetings.confirmUploadFor(alex, meetingId);
-    const audio = { householdId: alexAndSam.id, meetingId };
-    const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
 
     audioStore.receive(earlier.value, new Uint8Array([0x00]));
 
-    expect(confirmedVersion && (await audioStore.get(audio, confirmedVersion))).toEqual(recording);
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
   });
 
   it("keeps the confirmed audio when a slot is asked for during the confirm", async () => {
@@ -481,9 +479,7 @@ describe("confirmUploadFor", () => {
     ]);
     if (racing.ok) audioStore.receive(racing.value, new Uint8Array([0x00]));
 
-    const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
-    const audio = { householdId: alexAndSam.id, meetingId };
-    if (confirmed.ok) expect(stored?.audioVersion && (await audioStore.get(audio, stored.audioVersion))).toEqual(recording);
+    if (confirmed.ok) expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
     else expect(confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
   });
 
@@ -501,7 +497,7 @@ describe("confirmUploadFor", () => {
 
     await meetings.requestUploadSlotFor(alex, second);
 
-    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
     expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: first })).toEqual(recording);
   });
 
@@ -511,7 +507,7 @@ describe("confirmUploadFor", () => {
 
     await meetings.requestUploadSlotFor(alex, meetingId);
 
-    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
   });
 
   it("refuses audio over the cap, and takes it out of the Audio store", async () => {
@@ -522,7 +518,7 @@ describe("confirmUploadFor", () => {
     audioStore.receiveOfSize(slot.value, MAX_AUDIO_BYTES + 1);
 
     expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-too-large" });
-    expect(await audioStore.inspect({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
   });
 
@@ -766,7 +762,7 @@ describe("confirmUploadFor, for a Household with no subscription", () => {
     expect(await meetings.confirmUploadFor(alex, first)).toEqual({ ok: false, error: "no-entitlement" });
 
     const audio = { householdId: alexAndSam.id, meetingId: first };
-    expect(await audioStore.inspect(audio)).toBeUndefined();
+    expect(audioStore.uploadOf(audio)).toBeUndefined();
     expect(audioStore.keptAudioOf(audio)).toBeUndefined();
     expect((await meetingsRepository.find(alexAndSam.id, first))?.status).toBe("ended");
     expect(ranJobs).toEqual([processAlexAndSamsMeeting(second)]);

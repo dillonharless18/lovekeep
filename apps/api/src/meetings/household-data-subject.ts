@@ -60,7 +60,7 @@ export const meetingsOwnerSubject = (repositories: {
         audioStore.receive(kept.slot, recording);
       }
       const holdsAudio =
-        kept !== undefined && (await audioStore.inspect({ householdId: household.id, meetingId: kept.meetingId }));
+        kept !== undefined && audioStore.uploadOf({ householdId: household.id, meetingId: kept.meetingId });
       return Boolean(holdsAudio) || (await meetingsRepository.allFor(household.id)).length > 0;
     },
   };
