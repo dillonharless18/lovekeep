@@ -189,6 +189,26 @@ describe("buildAgenda", () => {
     expect(newTopicTexts(agenda)).toContain("Alex's birthday surprise");
   });
 
+  it("still shows a revealed Private Topic once another Meeting has started without Consent", () => {
+    const agenda = buildAgenda({
+      member: alex,
+      topics: inbox,
+      importantDates: [],
+      latestMeeting: {
+        ...inProgress,
+        id: MeetingId.parse("8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f1a"),
+        startedAt: new Date("2026-11-20T09:20:00.000Z"),
+      },
+      latestConsentedMeeting: { ...consented, status: "uploaded" },
+      recurrence: sundayEvenings,
+      timeZone: newYork,
+      now: fridayMorning,
+    });
+
+    expect(agenda.meeting).toMatchObject({ kind: "in-progress", consented: false });
+    expect(newTopicTexts(agenda)).toContain("Alex's birthday surprise");
+  });
+
   it("previews an unscheduled next Meeting without a Meeting Schedule", () => {
     const agenda = buildAgenda({
       member: sam,
