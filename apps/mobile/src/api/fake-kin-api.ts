@@ -198,9 +198,13 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const replaceMeeting = (household: HeldHousehold, changed: MeetingView) => {
     hold({ ...household, meetings: household.meetings.map((meeting) => (meeting.id === changed.id ? changed : meeting)) });
   };
-  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date }>();
+  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date; readonly closed?: true }>();
   const uploadSlotIsOpen = ({ id }: MeetingView) =>
-    [...slotsIssued.values()].some(({ meetingId, expiresAt }) => meetingId === id && expiresAt > now());
+    [...slotsIssued.values()].some(({ meetingId, expiresAt, closed }) => meetingId === id && !closed && expiresAt > now());
+  const discardUpload = (id: MeetingId) => {
+    audioByMeeting.delete(id);
+    for (const [url, issued] of slotsIssued) if (issued.meetingId === id) slotsIssued.set(url, { ...issued, closed: true });
+  };
   const isOverdue = (meeting: MeetingView) => {
     const lastedMs = now().getTime() - new Date(meeting.startedAt).getTime();
     const endsAfterMs = uploadSlotIsOpen(meeting) ? OPEN_SLOT_ENDS_AFTER_MS : LONGEST_MEETING_SECONDS * 1000;
@@ -827,13 +831,13 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (refusal) return err(refusal);
       if (!awaitsRecording(meeting)) return ok(meeting);
       if (lacksEntitlement(household, meetingId)) {
-        audioByMeeting.delete(meetingId);
+        discardUpload(meetingId);
         return err("no-entitlement");
       }
       const sizeBytes = audioByMeeting.get(meetingId);
       if (!sizeBytes) return err("audio-not-uploaded");
       if (sizeBytes > MAX_AUDIO_BYTES) {
-        audioByMeeting.delete(meetingId);
+        discardUpload(meetingId);
         return err("audio-too-large");
       }
       const uploaded: MeetingView = { ...meeting, status: "uploaded" };
@@ -1048,7 +1052,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     receiveUpload: (slot: Pick<UploadSlotView, "url">, sizeBytes: number): "stored" | "refused" => {
       const issued = slotsIssued.get(slot.url);
       if (!issued || issued.expiresAt <= now() || !someHouseholdHolds(issued.meetingId)) return "refused";
-      audioByMeeting.set(issued.meetingId, sizeBytes);
+      if (!issued.closed) audioByMeeting.set(issued.meetingId, sizeBytes);
       return "stored";
     },
     uploadMeeting: (identityToken: IdentityToken, meetingId: MeetingId) => {
