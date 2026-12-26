@@ -155,6 +155,7 @@ export const translations = {
       endMeeting: "End this meeting",
       endMeetingQuestion:
         "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
+      endMeetingQuestionOtherPhone: "End this meeting? This won't stop a recording on your other device.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
       recordingUnderWay:
@@ -176,6 +177,8 @@ export const translations = {
     },
     meetings: {
       title: "Past meetings",
+      onPartnersPhone: "Your meeting is in progress on {{name}}'s phone.",
+      onYourOtherPhone: "Your meeting is in progress on your other device.",
       empty: "No past meetings yet. Once you've recorded a meeting, it's listed here.",
       showEarlier: "Show earlier meetings",
       recorded: {

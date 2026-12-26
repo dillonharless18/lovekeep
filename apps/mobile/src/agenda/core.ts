@@ -10,6 +10,7 @@ import {
   type UpcomingImportantDate,
 } from "@kin/shared";
 import type { Translate } from "../i18n";
+import { heldElsewhereIn, heldElsewhereLine, type HeldElsewhereLine } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type LoadAgendaError = AgendaErrors["preview"] | RequestFailure;
@@ -31,10 +32,17 @@ export const screenAfterLoading = (
   }
 };
 
-export type AgendaMeetingLine = {
-  readonly key: "agenda.scheduled" | "agenda.inProgress" | "agenda.unscheduled";
-  readonly values?: { readonly when: string };
-};
+export const agendaOnReturn = <Current extends { readonly kind: string }>(
+  current: Current,
+  loadedAgain: AgendaScreen | undefined,
+): Current | AgendaScreen => (loadedAgain?.kind === "loaded" ? loadedAgain : current);
+
+export type AgendaMeetingLine =
+  | HeldElsewhereLine
+  | {
+      readonly key: "agenda.scheduled" | "agenda.inProgress" | "agenda.unscheduled";
+      readonly values?: { readonly when: string };
+    };
 
 export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): AgendaMeetingLine => {
   switch (meeting.kind) {
@@ -43,8 +51,10 @@ export const agendaMeetingLine = (meeting: AgendaMeeting, language: Language): A
         key: "agenda.scheduled",
         values: { when: formatDateTime(new Date(meeting.startsAt), { language, timeZone: meeting.timeZone }) },
       };
-    case "in-progress":
-      return { key: "agenda.inProgress" };
+    case "in-progress": {
+      const held = heldElsewhereIn(meeting);
+      return held ? heldElsewhereLine(held) : { key: "agenda.inProgress" };
+    }
     case "unscheduled":
       return { key: "agenda.unscheduled" };
   }

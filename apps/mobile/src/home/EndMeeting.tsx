@@ -9,7 +9,12 @@ import { afterEndAsked, type EndMeetingProblem } from "./core";
 
 export type EndingAMeeting = { readonly partnerName: string; readonly onOver: (meetingId: MeetingId) => void };
 
-export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & { readonly meetingId: MeetingId }) => {
+export const EndMeeting = ({
+  meetingId,
+  partnerName,
+  onOver,
+  heldOnYourOtherPhone = false,
+}: EndingAMeeting & { readonly meetingId: MeetingId; readonly heldOnYourOtherPhone?: boolean }) => {
   const { t } = useTranslation();
   const { call } = useSession();
   const [asking, setAsking] = useState(false);
@@ -37,7 +42,7 @@ export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & 
   return (
     <DestructiveQuestion
       asks="end-meeting"
-      text={t("home.endMeetingQuestion", { partner: partnerName })}
+      text={heldOnYourOtherPhone ? t("home.endMeetingQuestionOtherPhone") : t("home.endMeetingQuestion", { partner: partnerName })}
       problem={problem && <Notice tone="error" message={t(problem)} />}
       busy={ending}
       onKeep={() => setAsking(false)}

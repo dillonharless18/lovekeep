@@ -94,11 +94,13 @@ export const MAX_AUDIO_BYTES = Math.ceil(
 export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
 export type RecordingMemberError = "consent-missing" | "not-recording-member" | "not-recording-phone";
 
+export type OtherPhoneError = "on-partners-phone" | "on-your-other-phone";
+
 export type MeetingErrors = {
-  readonly start: "household-not-set-up" | "too-many-meetings-today";
+  readonly start: "household-not-set-up" | OtherPhoneError | "too-many-meetings-today";
   readonly get: MeetingLookupError;
   readonly listPast: "household-not-set-up";
-  readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
+  readonly recordConsent: MeetingLookupError | OtherPhoneError | "meeting-not-in-progress";
   readonly end: MeetingLookupError | "meeting-not-in-progress" | "recording-under-way";
   readonly discardRecording: MeetingLookupError | RecordingMemberError | "meeting-not-in-progress" | "upload-slot-changed";
   readonly requestUploadSlot:

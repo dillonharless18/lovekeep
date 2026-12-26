@@ -13,6 +13,7 @@ import {
   type MeetingId,
   type MeetingView,
   type MemberId,
+  type OtherPhoneError,
   type PastMeetings,
   type Result,
   type SummaryView,
@@ -28,6 +29,7 @@ import {
   type PastMeetingsShown,
   type RecordedMeeting,
 } from "../meetings/core";
+import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
@@ -37,17 +39,16 @@ export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
 export type EndMeetingError = MeetingErrors["end"] | RequestFailure;
 
-export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | { readonly kind: "unreachable" };
+export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" | "unreachable" | OtherPhoneError };
 
 export type MeetingStartShown =
-  | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
-  | { readonly kind: "started"; readonly meetingId: MeetingId }
+  | { readonly kind: "needs-consent" | "started"; readonly meetingId: MeetingId; readonly held?: HeldElsewhere | undefined }
   | { readonly kind: "over"; readonly meetingId: MeetingId }
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
   if (meeting.status !== "in-progress") return { kind: "over", meetingId: meeting.id };
-  return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
+  return { kind: meeting.consent ? "started" : "needs-consent", meetingId: meeting.id, held: heldElsewhereIn(meeting) };
 };
 
 type HomeMeetings = {
@@ -55,11 +56,15 @@ type HomeMeetings = {
   readonly start: MeetingStartShown | undefined;
 };
 
-type MeetingUnderWay = { readonly meetingId: MeetingId; readonly consented: boolean };
+type MeetingUnderWay = {
+  readonly meetingId: MeetingId;
+  readonly consented: boolean;
+  readonly held: HeldElsewhere | undefined;
+};
 
 type InProgressMeeting = Extract<AgendaMeeting, { readonly kind: "in-progress" }>;
 
-type StartUnderWay = Extract<MeetingStartShown, { readonly kind: "needs-consent" | "started" }>;
+type StartUnderWay = Extract<MeetingStartShown, { readonly held?: unknown }>;
 
 const inProgressIn = (agendaMeeting: AgendaMeeting | undefined): InProgressMeeting | undefined =>
   agendaMeeting?.kind === "in-progress" ? agendaMeeting : undefined;
@@ -73,6 +78,7 @@ const consentedInAgenda = (inAgenda: InProgressMeeting | undefined, meetingId: M
 const underWayFrom = (start: StartUnderWay, inAgenda: InProgressMeeting | undefined): MeetingUnderWay => ({
   meetingId: start.meetingId,
   consented: start.kind === "started" || consentedInAgenda(inAgenda, start.meetingId),
+  held: start.held,
 });
 
 const overSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: InProgressMeeting | undefined) =>
@@ -81,11 +87,14 @@ const overSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: I
 const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
   const inAgenda = inProgressIn(agendaMeeting);
   if (isUnderWay(start)) return underWayFrom(start, inAgenda);
-  return overSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
+  return inAgenda && !overSinceAgendaLoaded(start, inAgenda) ? { ...inAgenda, held: heldElsewhereIn(inAgenda) } : undefined;
 };
 
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>
-  start?.kind === "too-many-meetings-today" || start?.kind === "unreachable" ? start : undefined;
+  !start || isUnderWay(start) || start.kind === "over" ? undefined : start;
+
+export const startOnReturn = (start: MeetingStartShown | undefined): MeetingStartShown | undefined =>
+  start?.kind === "on-partners-phone" || start?.kind === "on-your-other-phone" ? undefined : start;
 
 type ScheduledMeeting = Extract<AgendaMeeting, { readonly kind: "scheduled" }>;
 
@@ -122,7 +131,8 @@ type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic"
 export type LeadingAction =
   | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
   | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId }
-  | { readonly kind: "record"; readonly meetingId: MeetingId };
+  | { readonly kind: "record"; readonly meetingId: MeetingId }
+  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere };
 
 const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date): LeadsWithNoneUnderWay => {
   switch (nextMeeting?.kind) {
@@ -140,6 +150,7 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
 export const leadingAction = (home: HomeMeetings, now: Date): LeadingAction => {
   const underWay = meetingUnderWay(home);
   if (!underWay) return { kind: leadsWithNoneUnderWay(home.agendaMeeting, now), notice: noticeAfterStart(home.start) };
+  if (underWay.held) return { kind: "held-elsewhere", meetingId: underWay.meetingId, held: underWay.held };
   return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
 };
 
@@ -154,9 +165,10 @@ export const afterMeetingStarted = (
   if (result.ok) return meetingShown(result.value);
   switch (result.error) {
     case "unreachable":
-      return { kind: "unreachable" };
     case "too-many-meetings-today":
-      return { kind: "too-many-meetings-today" };
+    case "on-partners-phone":
+    case "on-your-other-phone":
+      return { kind: result.error };
     case "signed-out":
     case "household-not-set-up":
       return undefined;

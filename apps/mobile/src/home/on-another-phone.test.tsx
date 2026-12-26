@@ -1,0 +1,124 @@
+import { act, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { initI18n } from "../i18n";
+import { alexsPhone, bothJoined, samsPhone } from "../test-support/couple";
+import { press } from "../test-support/on-screen";
+import { everyoneAgrees } from "../test-support/recording";
+import { renderAppWith } from "../test-support/render-app";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
+
+const ON_ALEXS_PHONE = "Your meeting is in progress on Alex's phone.";
+const ON_YOUR_OTHER_DEVICE = "Your meeting is in progress on your other device.";
+const START = "Start a meeting now";
+
+const coupleWithAStarter = async () => {
+  const couple = await bothJoined();
+  const alexStarts = async () => {
+    const started = await couple.api.startMeeting(couple.alex);
+    if (!started.ok) throw new Error(started.error);
+    return started.value.id;
+  };
+  return { couple, alexStarts };
+};
+
+const expectNothingToStartOrRecord = () => {
+  for (const name of [START, "Agree to recording", "Record the meeting", "Start recording"]) {
+    expect(screen.queryByRole("button", { name })).not.toBeOnTheScreen();
+  }
+};
+
+it.each(["before", "after"])("tells the partner on Home whose phone the Meeting is on %s Consent, and lets them end it", async (when) => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  if (when === "after") await couple.api.recordConsent(couple.alex, id);
+
+  await samsPhone(couple);
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expectNothingToStartOrRecord();
+  await press("End this meeting");
+  couple.clock.advance(1000);
+  await press("End it");
+  expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
+});
+
+it("tells a partner who taps Start before Home knew, starting nothing, and offers Start again once that Meeting is over", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const { backToKin } = await samsPhone(couple);
+  const id = await alexStarts();
+
+  await press(START);
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expectNothingToStartOrRecord();
+  expect(couple.api.meetingInProgress("Sam")?.id).toBe(id);
+  await couple.api.endMeeting(couple.alex, id);
+  await backToKin();
+  expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
+  expect(screen.queryByText(ON_ALEXS_PHONE)).not.toBeOnTheScreen();
+});
+
+it("still says so when the Agenda can't be loaded after a refused Start, until coming back", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const { backToKin } = await samsPhone(couple);
+  const id = await alexStarts();
+  couple.api.setUnreachable(new Set(["getAgenda"]));
+
+  await press(START);
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  await couple.api.endMeeting(couple.alex, id);
+  await backToKin();
+  expect(screen.queryByText(ON_ALEXS_PHONE)).not.toBeOnTheScreen();
+});
+
+it("leaves the phone that started it free to go on", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  await alexStarts();
+
+  await alexsPhone(couple);
+
+  expect(await screen.findByRole("button", { name: "Agree to recording" })).toBeOnTheScreen();
+  expect(screen.queryByText(ON_YOUR_OTHER_DEVICE)).not.toBeOnTheScreen();
+});
+
+it("keeps the partner from agreeing on the Consent screen, and says where the Meeting is", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  await renderAppWith(couple.phoneOf(couple.sam), { openedAt: `/consent?meeting=${id}` });
+  await everyoneAgrees();
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expect(couple.api.meetingInProgress("Alex")?.consent).toBeNull();
+});
+
+it.each(["before", "after"])("says so on the partner's Record screen %s Consent, with only Home to go to", async (when) => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  if (when === "after") await couple.api.recordConsent(couple.alex, id);
+
+  await renderAppWith(couple.phoneOf(couple.sam), { openedAt: `/record?meeting=${id}` });
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expectNothingToStartOrRecord();
+  expect(screen.getByRole("button", { name: "Back to home" })).toBeOnTheScreen();
+});
+
+it("says so on an Agenda left open once Kin comes back to the front, and keeps the Agenda when Kin can't be reached", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const { backToKin } = await samsPhone(couple);
+  await act(() => router.push("/agenda"));
+  await screen.findByText("Next meeting's agenda");
+  await alexStarts();
+
+  await backToKin();
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expect(screen.getByText("This meeting's agenda")).toBeOnTheScreen();
+  couple.api.setUnreachable(true);
+  await backToKin();
+  expect(screen.getByText("This meeting's agenda")).toBeOnTheScreen();
+});

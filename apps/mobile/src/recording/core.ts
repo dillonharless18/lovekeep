@@ -8,6 +8,7 @@ import {
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
+import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
@@ -169,6 +170,7 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
 export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }
   | { readonly kind: "needs-consent" }
+  | { readonly kind: "held-elsewhere"; readonly held: HeldElsewhere }
   | { readonly kind: "ended" }
   | { readonly kind: "uploaded" }
   | { readonly kind: "upload-under-way" }
@@ -193,6 +195,8 @@ const youRecordingIn = ({ consent }: MeetingView, you: MemberId) =>
 const openingOf = (meeting: MeetingView, you: MemberId): RecorderOpening => {
   if (isRecordedStatus(meeting.status)) return { kind: "uploaded" };
   if (meeting.status === "ended") return { kind: "ended" };
+  const held = heldElsewhereIn(meeting);
+  if (held) return { kind: "held-elsewhere", held };
   const recordingMember = youRecordingIn(meeting, you);
   return recordingMember ? { kind: "ready", recordingMember: recordingMember.name } : { kind: "needs-consent" };
 };

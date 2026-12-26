@@ -17,6 +17,7 @@ import {
   type MeetingLookupError,
   type MeetingView,
   type MemberId,
+  type OtherPhoneError,
   type PastMeetings,
   type ProcessingFailureReason,
   type RecordingMemberError,
@@ -140,10 +141,21 @@ export const dailyMeetingsWindowUpTo = (meeting: Meeting, now: Date): StartWindo
 const beyondTheDailyLimit = (meetingsCountedInADayWithThisOne: number) =>
   meetingsCountedInADayWithThisOne > MAX_MEETINGS_PER_DAY;
 
+const otherPhoneRefusal = (meeting: Meeting, phone: MeetingPhone): OtherPhoneError | undefined => {
+  switch (heldOn(meeting, phone)) {
+    case "partners-phone":
+      return "on-partners-phone";
+    case "your-other-phone":
+      return "on-your-other-phone";
+    default:
+      return undefined;
+  }
+};
+
 export type MeetingStart =
   | { readonly kind: "start"; readonly meeting: Meeting }
   | { readonly kind: "join"; readonly meeting: Meeting }
-  | { readonly kind: "refused"; readonly reason: "too-many-meetings-today" };
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["start"], "household-not-set-up"> };
 
 export const startUnscheduledMeeting = (input: {
   readonly inProgress: Meeting | undefined;
@@ -153,6 +165,8 @@ export const startUnscheduledMeeting = (input: {
   readonly startedOn: MeetingPhone;
   readonly now: Date;
 }): MeetingStart => {
+  const elsewhere = input.inProgress && otherPhoneRefusal(input.inProgress, input.startedOn);
+  if (elsewhere) return { kind: "refused", reason: elsewhere };
   if (input.inProgress) return { kind: "join", meeting: input.inProgress };
   if (beyondTheDailyLimit(input.otherMeetingsCountedInADay + 1)) {
     return { kind: "refused", reason: "too-many-meetings-today" };
@@ -172,21 +186,23 @@ export const startUnscheduledMeeting = (input: {
 export type ConsentRecording =
   | { readonly kind: "record"; readonly consent: Consent }
   | { readonly kind: "already-recorded"; readonly consent: Consent }
-  | { readonly kind: "not-in-progress" };
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["recordConsent"], MeetingLookupError> };
 
 export const recordConsent = (input: {
   readonly meeting: Meeting;
   readonly members: readonly ConsentingMember[];
-  readonly recordingMemberId: MemberId;
+  readonly phone: MeetingPhone;
   readonly now: Date;
 }): ConsentRecording => {
+  const elsewhere = otherPhoneRefusal(input.meeting, input.phone);
+  if (elsewhere) return { kind: "refused", reason: isInProgress(input.meeting) ? elsewhere : "meeting-not-in-progress" };
   if (input.meeting.consent) return { kind: "already-recorded", consent: input.meeting.consent };
-  if (input.meeting.status !== "in-progress") return { kind: "not-in-progress" };
+  if (!isInProgress(input.meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   return {
     kind: "record",
     consent: {
       givenAt: input.now,
-      recordingMemberId: input.recordingMemberId,
+      recordingMemberId: input.phone.memberId,
       members: input.members.map(({ id, name }) => ({ id, name })),
     },
   };

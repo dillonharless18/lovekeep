@@ -568,29 +568,54 @@ export const describeKinApi = (
 
         const started = await subject.api.startMeeting(alex);
         if (!started.ok) throw new Error(started.error);
-        expect(await subject.api.startMeeting(sam)).toMatchObject({ value: { id: started.value.id } });
+        expect(await subject.api.startMeeting(sam)).toEqual(refused("on-partners-phone"));
         expect(await topicsSeenBy(sam)).toEqual([daycare, weekend]);
         await bothAgendasShow([daycare, weekend]);
         expect(await subject.api.updateTopic(sam, surprise.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
-        for (const person of [alex, sam]) {
+        const heldOnFor = [
+          { person: alex, heldOn: { kind: "this-phone" } },
+          { person: sam, heldOn: { kind: "partners-phone", name: "Alex" } },
+        ];
+        for (const { person, heldOn } of heldOnFor) {
           expect(await subject.api.getAgenda(person)).toMatchObject({
             ok: true,
-            value: { meeting: { kind: "in-progress", meetingId: started.value.id } },
+            value: { meeting: { kind: "in-progress", meetingId: started.value.id, heldOn } },
           });
         }
+        expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(refused("on-partners-phone"));
         const consented = await subject.api.recordConsent(alex, started.value.id);
         expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
         await bothAgendasShow([daycare, surprise, weekend]);
         if (!consented.ok) throw new Error(consented.error);
         const { consent } = consented.value;
-        expect(await subject.api.getMeeting(sam, started.value.id)).toMatchObject({ value: { consent } });
-        expect(await subject.api.recordConsent(sam, started.value.id)).toMatchObject({ value: { consent } });
+        expect(await subject.api.getMeeting(sam, started.value.id)).toMatchObject({ value: { consent, heldOn: { kind: "partners-phone", name: "Alex" } } });
+        expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(refused("on-partners-phone"));
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
         expect(await subject.api.confirmUpload(sam, started.value.id)).toEqual(refused("not-recording-member"));
         expect(await subject.api.discardRecording(sam, started.value.id, 1)).toEqual(refused("not-recording-member"));
 
         expect(await exportedFor(sam)).toMatchObject({ topics: [{ id: daycare.id }, { id: weekend.id }], devices: [{}] });
         expect(await exportedFor(alex)).toMatchObject({ topics: [{ id: daycare.id }, { id: surprise.id }, { id: weekend.id }], devices: [] });
+      });
+
+      it("once confirmed, makes whichever partner starts and agrees the Recording Member, and keeps the other out", async () => {
+        const { alex, sam } = await samHasJoined();
+        const household = await subject.api.getHousehold(alex);
+        if (!household.ok) throw new Error(household.error);
+        const [alexsId, samsId] = household.value.members.map(({ id }) => id);
+
+        for (const [starter, partner, recordingMemberId] of [[sam, alex, samsId], [alex, sam, alexsId]] as const) {
+          const started = await subject.api.startMeeting(starter);
+          if (!started.ok) throw new Error(started.error);
+          const { id } = started.value;
+
+          expect(await subject.api.recordConsent(partner, id)).toEqual(refused("on-partners-phone"));
+          expect(await subject.api.recordConsent(starter, id)).toMatchObject({ ok: true, value: { consent: { recordingMemberId } } });
+          expect(await subject.api.requestUploadSlot(partner, id)).toEqual(refused("not-recording-member"));
+
+          expect(await subject.api.endMeeting(partner, id)).toMatchObject({ ok: true, value: { status: "ended" } });
+          expect(await subject.api.recordConsent(partner, id)).toEqual(refused("meeting-not-in-progress"));
+        }
       });
 
       it("can't be made, seen, cancelled or answered before setup", async () => {

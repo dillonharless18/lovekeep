@@ -7,6 +7,7 @@ import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { heldElsewhereLine } from "../meetings/held-elsewhere";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -281,6 +282,10 @@ const OpenedView = ({
           <Button label={t("common.retry")} onPress={onRetry} />
         </>
       );
+    case "held-elsewhere": {
+      const { key, values } = heldElsewhereLine(opening.held);
+      return <Text>{t(key, values)}</Text>;
+    }
     case "ended":
       return <Text>{t("consent.meetingNotInProgress")}</Text>;
     case "uploaded":

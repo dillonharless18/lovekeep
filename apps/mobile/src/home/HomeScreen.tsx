@@ -10,6 +10,7 @@ import { inviteCardOnHome } from "../household-invites/inviting";
 import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { heldElsewhereAfter, heldElsewhereLine } from "../meetings/held-elsewhere";
 import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
@@ -27,6 +28,7 @@ import {
   leadingAction,
   meetingToFollow,
   nextMeetingCard,
+  startOnReturn,
   startUntilThrownAway,
   type LeadingAction,
   type MeetingStartNotice,
@@ -43,19 +45,25 @@ const open = (href: Href) => router.push(href);
 const consentFor = (meetingId: MeetingId): Href => ({ pathname: "/consent", params: { meeting: meetingId } });
 const recorderFor = (meetingId: MeetingId): Href => ({ pathname: "/record", params: { meeting: meetingId } });
 
-const StartNotice = ({ notice }: { readonly notice: MeetingStartNotice }) => {
+const StartNotice = ({ notice, partnerName }: { readonly notice: MeetingStartNotice; readonly partnerName: string }) => {
   const { t } = useTranslation();
   switch (notice.kind) {
     case "too-many-meetings-today":
       return <Notice tone="error" message={t("home.tooManyMeetingsToday", { max: MAX_MEETINGS_PER_DAY })} />;
     case "unreachable":
       return <Notice tone="error" message={t("common.unreachable")} />;
+    case "on-partners-phone":
+    case "on-your-other-phone": {
+      const { key, values } = heldElsewhereLine(heldElsewhereAfter(notice.kind, partnerName));
+      return <Notice message={t(key, values)} />;
+    }
   }
 };
 
 const StartMeeting = (props: {
   readonly variant: "primary" | "secondary";
   readonly notice: MeetingStartNotice | undefined;
+  readonly partnerName: string;
   readonly starting: boolean;
   readonly onStart: () => void;
 }) => {
@@ -63,7 +71,7 @@ const StartMeeting = (props: {
   return (
     <>
       <Button variant={props.variant} label={t("home.startMeeting")} disabled={props.starting} onPress={props.onStart} />
-      {props.notice && <StartNotice key={props.notice.kind} notice={props.notice} />}
+      {props.notice && <StartNotice key={props.notice.kind} notice={props.notice} partnerName={props.partnerName} />}
     </>
   );
 };
@@ -75,7 +83,8 @@ const NextStep = (props: {
   readonly ending: EndingAMeeting;
 }) => {
   const { t } = useTranslation();
-  const { action, ending, ...start } = props;
+  const { action, ending, ...starting } = props;
+  const start = { ...starting, partnerName: ending.partnerName };
   switch (action.kind) {
     case "pick-when-to-meet":
       return (
@@ -97,6 +106,15 @@ const NextStep = (props: {
           <EndMeeting key={action.meetingId} meetingId={action.meetingId} {...ending} />
         </>
       );
+    case "held-elsewhere": {
+      const { key, values } = heldElsewhereLine(action.held);
+      return (
+        <>
+          <Notice message={t(key, values)} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOnYourOtherPhone={action.held.kind === "your-other-phone"} {...ending} />
+        </>
+      );
+    }
     case "record":
       return (
         <>
@@ -160,6 +178,8 @@ export const HomeScreen = () => {
     if (shown) setStart(shown);
   }, [call, followedMeetingId]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
+  const forgetRefusal = useCallback(() => setStart(startOnReturn), []);
+  useRefreshOnReturn(forgetRefusal, "already-loaded");
 
   const startMeeting = async () => {
     setStarting(true);
@@ -210,7 +230,7 @@ export const HomeScreen = () => {
           ending={{ partnerName: partner.name, onOver: meetingIsOver }}
         />
       </Card>
-      <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic"} />
+      <AddTopic inbox={inbox} you={you.id} leads={action.kind === "add-topic" || action.kind === "held-elsewhere"} />
       {inviteCard === "offer" && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}
