@@ -95,7 +95,7 @@ describe("setupFrom", () => {
 });
 
 describe("the Household's time zone at setup", () => {
-  it("is the phone's zone, in Kin's spelling", () => {
+  it("is the phone's zone, in Lovekeep's spelling", () => {
     expect(setupFrom(filledIn, "Asia/Saigon")).toMatchObject({ ok: true, value: { timeZone: "Asia/Ho_Chi_Minh" } });
   });
 

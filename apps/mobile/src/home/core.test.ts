@@ -75,7 +75,7 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(err("too-many-meetings-today"))).toEqual({ kind: "too-many-meetings-today" });
   });
 
-  it("says Kin couldn't be reached", () => {
+  it("says Lovekeep couldn't be reached", () => {
     expect(afterMeetingStarted(err("unreachable"))).toEqual({ kind: "unreachable" });
   });
 
@@ -95,7 +95,7 @@ describe("afterMeetingLoaded", () => {
 });
 
 describe("afterEndAsked", () => {
-  it("is over once Kin ended it, or when it was already recorded or is gone", () => {
+  it("is over once Lovekeep ended it, or when it was already recorded or is gone", () => {
     const over = { kind: "over", meetingId: meeting.id };
 
     expect(afterEndAsked(ok({ ...meeting, status: "ended" }), meeting.id)).toEqual(over);
@@ -217,7 +217,7 @@ describe("startOnReturn", () => {
 });
 
 describe("endMeetingQuestion", () => {
-  it("warns of a recording on another phone, unless Kin says the Meeting is on this one", () => {
+  it("warns of a recording on another phone, unless Lovekeep says the Meeting is on this one", () => {
     const aboutThePartner = { key: "home.endMeetingQuestion", values: { partner: "Alex" } };
 
     expect(endMeetingQuestion({ kind: "this-phone" }, "Alex")).toEqual({ key: "home.endMeetingQuestionThisPhone" });
@@ -385,7 +385,7 @@ describe("homeAgendaAfterLoading", () => {
     expect(homeAgendaAfterLoading(ok(agenda))).toEqual(agenda);
   });
 
-  it("keeps what's shown, with no second alert, when Kin can't be reached", () => {
+  it("keeps what's shown, with no second alert, when Lovekeep can't be reached", () => {
     expect(homeAgendaAfterLoading(err("unreachable"))).toBeUndefined();
   });
 
@@ -500,7 +500,7 @@ describe("homeSections", () => {
 });
 
 describe("homeMeetingsAfterLoading", () => {
-  it("shows the recorded Meetings Kin listed", () => {
+  it("shows the recorded Meetings Lovekeep listed", () => {
     const failed = { ...meeting, status: "failed" } as const;
 
     expect(homeMeetingsAfterLoading(ok({ meetings: [meeting, failed], nextBefore: null }))?.meetings).toEqual([failed]);

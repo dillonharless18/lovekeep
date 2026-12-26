@@ -1081,7 +1081,7 @@ export const describeKinApi = (
         expect((await startedMeeting(alex)).id).not.toBe(id);
       });
 
-      it("discards no recording older than the Meeting's newest, nor one Kin already has, nor any without Consent", async () => {
+      it("discards no recording older than the Meeting's newest, nor one Lovekeep already has, nor any without Consent", async () => {
         const { api } = subject;
         const alex = await signIn();
         await setUpAlexAndSam(alex);
@@ -1111,7 +1111,7 @@ export const describeKinApi = (
         expect(await api.discardRecording(alex, id, newer.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });
       });
 
-      it("discards a recording Kin refused as over the cap, and one no slot was asked for", async () => {
+      it("discards a recording Lovekeep refused as over the cap, and one no slot was asked for", async () => {
         const { api } = subject;
         const alex = await signIn();
         await setUpAlexAndSam(alex);

@@ -134,7 +134,7 @@ it("keeps Stop on screen when a second Try again is answered while recording", a
   await expectStillRecordingUntilStopped(audioRecorder);
 });
 
-it("can start again when Kin says there's no Household, then finds it", async () => {
+it("can start again when Lovekeep says there's no Household, then finds it", async () => {
   const couple = await alexWithSamNotYetJoined();
   const { api } = couple;
   let contradictsItself = true;

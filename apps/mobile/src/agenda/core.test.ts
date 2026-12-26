@@ -33,7 +33,7 @@ describe("screenAfterLoading", () => {
     expect(screenAfterLoading(ok(sundayEvening))).toEqual({ kind: "loaded", agenda: sundayEvening });
   });
 
-  it("offers a retry when Kin can't be reached", () => {
+  it("offers a retry when Lovekeep can't be reached", () => {
     expect(screenAfterLoading(err("unreachable"))).toEqual({ kind: "unreachable" });
   });
 

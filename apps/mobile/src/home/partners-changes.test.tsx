@@ -24,7 +24,7 @@ const coupleWithTopic = async (text: string) => {
   return { couple, api, sam, samAdds, samRewords };
 };
 
-it("shows a Topic the partner added on coming back to Kin", async () => {
+it("shows a Topic the partner added on coming back to Lovekeep", async () => {
   const { couple, samAdds } = await coupleWithTopic("Plan a weekend away");
   const { backToKin } = await alexsPhone(couple);
   await screen.findByText("Plan a weekend away");
@@ -49,7 +49,7 @@ it("shows a Topic the partner added on coming back to Home from another screen",
   expect(await screen.findByText("Daycare costs")).toBeOnTheScreen();
 });
 
-it("shows a to-do the partner added on coming back to Kin", async () => {
+it("shows a to-do the partner added on coming back to Lovekeep", async () => {
   const { couple, api, sam } = await coupleWithTopic("Plan a weekend away");
   api.holdPastMeeting("Alex", new Date("2026-11-14T15:00:00.000Z"));
   const { backToKin } = await alexsPhone(couple);
@@ -80,7 +80,7 @@ it("drops a Topic the partner removed, and keeps what's half typed", async () =>
   expect(screen.getByLabelText("New topic")).toHaveDisplayValue("Swim les");
 });
 
-it("keeps the Topics as they were, saying nothing, when Kin can't be reached on coming back", async () => {
+it("keeps the Topics as they were, saying nothing, when Lovekeep can't be reached on coming back", async () => {
   const { couple, api } = await coupleWithTopic("Plan a weekend away");
   const { backToKin } = await alexsPhone(couple);
   await screen.findByText("Plan a weekend away");

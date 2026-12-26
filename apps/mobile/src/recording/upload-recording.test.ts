@@ -180,7 +180,7 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("ends the Meeting when Kin refuses the recording as too large, and removes it from the phone", async () => {
+  it("ends the Meeting when Lovekeep refuses the recording as too large, and removes it from the phone", async () => {
     const { upload, status, recorder } = await setUp({ storage: (receive) => (slot) => receive(slot, MAX_AUDIO_BYTES + 1) });
 
     expect(await upload()).toEqual({ kind: "too-large" });

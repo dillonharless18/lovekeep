@@ -97,7 +97,7 @@ it("makes a new code only after saying the old one stops working", async () => {
   expect((await api.redeemJoinCode(sam, FIRST_CODE)).ok).toBe(false);
 });
 
-it("says a code is out on coming back, since Kin can't show it again, and offers a new one", async () => {
+it("says a code is out on coming back, since Lovekeep can't show it again, and offers a new one", async () => {
   await withACodeOnScreen();
   await press("Back");
   await press("Invite your partner");
@@ -107,7 +107,7 @@ it("says a code is out on coming back, since Kin can't show it again, and offers
   expect(screen.getByRole("button", { name: "Make a new code" })).toBeEnabled();
 });
 
-it("says so when Kin can't be reached, and opens once it can", async () => {
+it("says so when Lovekeep can't be reached, and opens once it can", async () => {
   const couple = await alexWithSamNotYetJoined();
   couple.api.setUnreachable(new Set(["getHouseholdInvite"]));
   await invitingFromHome(couple);
@@ -155,7 +155,7 @@ it("says to wait a while after too many codes, never how long", async () => {
   );
 });
 
-it("sees that the partner has joined as soon as Kin comes back to the front", async () => {
+it("sees that the partner has joined as soon as Lovekeep comes back to the front", async () => {
   const appForeground = makeFakeAppForeground();
   const couple = await withACodeOnScreen({ appForeground });
   await samJoins(couple, FIRST_CODE);
@@ -178,7 +178,7 @@ it("never says the code stopped working while it finds out that the partner has 
   expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
 });
 
-it("keeps the code on screen, and tries again, while Kin can't say whether the partner has joined", async () => {
+it("keeps the code on screen, and tries again, while Lovekeep can't say whether the partner has joined", async () => {
   const couple = await withACodeOnScreen();
   await samJoins(couple, FIRST_CODE);
   couple.api.setUnreachable(new Set(["getHousehold"]));
@@ -251,7 +251,7 @@ it("stops checking once the inviter has left the screen", async () => {
   const { api } = await withACodeOnScreen({ appForeground });
   await press("Back");
   await screen.findByRole("button", { name: "Invite your partner" });
-  // A check nobody is there to see changes nothing on screen or in Kin, so only the calls show it.
+  // A check nobody is there to see changes nothing on screen or in Lovekeep, so only the calls show it.
   const checks = jest.spyOn(api, "getHouseholdInvite");
 
   await secondsPass(15);
@@ -264,7 +264,7 @@ it("stops checking once the inviter has left the screen", async () => {
 
 it("disables its buttons and doesn't check while a cancel is on its way", async () => {
   const { api, clock } = await withACodeOnScreen();
-  // A check that overlaps the cancel changes nothing on screen or in Kin, so only the calls show it.
+  // A check that overlaps the cancel changes nothing on screen or in Lovekeep, so only the calls show it.
   const checks = jest.spyOn(api, "getHouseholdInvite");
   api.holdReplies("cancelHouseholdInvite");
   await press("Cancel the code");
@@ -330,7 +330,7 @@ describe("when someone has used the code", () => {
     expect(await screen.findByText(SAM_HAS_JOINED)).toBeOnTheScreen();
   });
 
-  it("keeps the question, and says so, when a yes can't reach Kin", async () => {
+  it("keeps the question, and says so, when a yes can't reach Lovekeep", async () => {
     const { api } = await askedAboutSam();
     api.setUnreachable(new Set(["confirmWaitingJoin"]));
 
@@ -460,7 +460,7 @@ describe("when someone has used the code", () => {
     expect(await screen.findByText(/^Sam has joined/)).toBeOnTheScreen();
   });
 
-  it("says so on Home on coming back to Kin, and leads to the question", async () => {
+  it("says so on Home on coming back to Lovekeep, and leads to the question", async () => {
     const couple = await alexWithSamNotYetJoined();
     const joinCode = await alexMakesACode(couple);
     const appForeground = makeFakeAppForeground();

@@ -138,7 +138,7 @@ it.each(["before", "after"])("says so on the partner's Record screen %s Consent,
   expect(screen.getByRole("button", { name: "Back to home" })).toBeOnTheScreen();
 });
 
-it("says so on an Agenda left open once Kin comes back to the front, and keeps the Agenda when Kin can't be reached", async () => {
+it("says so on an Agenda left open once Lovekeep comes back to the front, and keeps the Agenda when Lovekeep can't be reached", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
   const { backToKin } = await samsPhone(couple);
   await act(() => router.push("/agenda"));

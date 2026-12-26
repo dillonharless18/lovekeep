@@ -76,7 +76,7 @@ describe("afterSignOutPressed", () => {
 });
 
 describe("failureOffer", () => {
-  it.each(["export", "delete", "sign-out"] as const)("offers another try when Kin can't be reached: %s", (action) => {
+  it.each(["export", "delete", "sign-out"] as const)("offers another try when Lovekeep can't be reached: %s", (action) => {
     expect(failureOffer({ action, problem: "unreachable" })).toEqual({ message: "common.unreachable", next: "retry" });
   });
 
@@ -101,14 +101,14 @@ describe("failureOffer", () => {
     });
   });
 
-  it("offers signing in again when Kin has ended the session", () => {
+  it("offers signing in again when Lovekeep has ended the session", () => {
     expect(failureOffer({ action: "delete", problem: "signed-out" })).toEqual({
       message: "yourData.signInAgainToDelete",
       next: "sign-in-again",
     });
   });
 
-  it("takes only the problems Kin can have with each action", () => {
+  it("takes only the problems Lovekeep can have with each action", () => {
     const impossible = [
       // @ts-expect-error an export never ends the session
       { action: "export", problem: "signed-out" },

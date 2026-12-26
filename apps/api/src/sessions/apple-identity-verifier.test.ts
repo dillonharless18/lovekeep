@@ -41,7 +41,7 @@ const appleToken = (
 const refused = { ok: false, error: "invalid-identity-token" };
 
 describe("Apple identity verifier", () => {
-  it("returns the Apple identity for a token Apple signed for Kin", async () => {
+  it("returns the Apple identity for a token Apple signed for Lovekeep", async () => {
     expect(await verifier.verify("apple", await appleToken())).toEqual({
       ok: true,
       value: { provider: "apple", subject: "001234.alex" },
@@ -93,7 +93,7 @@ describe("Apple identity verifier", () => {
     }
   });
 
-  it("refuses a token whose header demands an extension Kin doesn't support", async () => {
+  it("refuses a token whose header demands an extension Lovekeep doesn't support", async () => {
     const header = Buffer.from(
       JSON.stringify({ alg: "RS256", kid: "apple-key", crit: ["x-kin-extension"], "x-kin-extension": 1 }),
     ).toString("base64url");

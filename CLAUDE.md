@@ -1,4 +1,4 @@
-# Kin
+# Lovekeep
 
 A weekly meeting app for couples. The core loop: record a meeting, get a summary and memories, receive reminders, and see next week's agenda. TypeScript runs end to end:
 - a React Native + Expo app
@@ -9,7 +9,7 @@ Domain terms live in `GLOSSARY.md`. Read it before naming anything, and use its 
 
 ## Architecture: functional core, imperative shell
 
-Kin uses a light functional style: plain TypeScript functions, readonly data types and discriminated unions. No functional-programming library is used. Each module (Households, Topics, Meetings, Memory, Reminders, …) has four layers, and the mobile app follows the same layers: its React providers and screens are shell, and the decisions they act on (what follows a sign-in, a failed request or a save) are core functions.
+Lovekeep uses a light functional style: plain TypeScript functions, readonly data types and discriminated unions. No functional-programming library is used. Each module (Households, Topics, Meetings, Memory, Reminders, …) has four layers, and the mobile app follows the same layers: its React providers and screens are shell, and the decisions they act on (what follows a sign-in, a failed request or a save) are core functions.
 
 - **Core:** pure functions that take data and return data. Every business rule lives here.
   - It receives the current time as a `now` argument and the records it needs as arguments.
@@ -20,7 +20,7 @@ Kin uses a light functional style: plain TypeScript functions, readonly data typ
   2. call the core
   3. save and notify through ports
   Shell functions only sequence these steps. When a shell function grows an `if` about business meaning, move that decision into the core.
-- **Ports:** types Kin owns that describe an outside capability in domain terms, written as a plain object type of functions. Examples: `TopicsRepository`, `Transcriber`, `PushNotifier`, `Clock`.
+- **Ports:** types Lovekeep owns that describe an outside capability in domain terms, written as a plain object type of functions. Examples: `TopicsRepository`, `Transcriber`, `PushNotifier`, `Clock`.
 - **Adapters:** implement a port against a real service (Postgres, Azure Speech, Expo push, RevenueCat). Adapters are the only code that imports vendor SDKs or SQL.
 
 The rules:

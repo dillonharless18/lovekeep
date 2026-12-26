@@ -888,7 +888,7 @@ describe("/household", () => {
   });
 
   describe("GET /household/export", () => {
-    it("returns everything Kin holds for the caller's Household, and no one else's", async () => {
+    it("returns everything Lovekeep holds for the caller's Household, and no one else's", async () => {
       const { server, signIn } = makeTestServer();
       const alex = await signIn("alex-apple-token");
       const [you, partner] = await setUp(server, alex);
@@ -3262,7 +3262,7 @@ describe("/important-dates", () => {
     expect(await importantDatesRepository.importantDatesOf(householdId)).toEqual([]);
   });
 
-  it("returns 409 once the Household keeps as many dates as Kin allows", async () => {
+  it("returns 409 once the Household keeps as many dates as Lovekeep allows", async () => {
     const { server, headers, householdId, importantDatesRepository } = await alexAndSamSignedIn();
     for (let i = 0; i < MAX_IMPORTANT_DATES; i++) {
       await importantDatesRepository.add(householdId, {

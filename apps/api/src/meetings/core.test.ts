@@ -213,7 +213,7 @@ describe("decideRecordingDiscard", () => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "refused", reason: "upload-slot-changed" });
   });
 
-  it("refuses anyone but the Recording Member, a Meeting without Consent and one Kin has the recording of", () => {
+  it("refuses anyone but the Recording Member, a Meeting without Consent and one Lovekeep has the recording of", () => {
     expect(decideRecordingDiscard(openSlot, samsPhone, 2)).toEqual({ kind: "refused", reason: "not-recording-member" });
     expect(decideRecordingDiscard(meeting, alexsPhone, 0)).toEqual({ kind: "refused", reason: "consent-missing" });
     expect(decideRecordingDiscard({ ...consented, status: "uploaded", uploadSlotNumber: 2 }, alexsPhone, 2)).toEqual({

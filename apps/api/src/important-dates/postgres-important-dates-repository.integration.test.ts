@@ -51,7 +51,7 @@ it("reads a date stored before lead times as reminding two weeks ahead", async (
   expect(stored?.leadTimeDays).toBe(DEFAULT_LEAD_TIME_DAYS);
 });
 
-it("refuses a lead time Kin doesn't offer", async () => {
+it("refuses a lead time Lovekeep doesn't offer", async () => {
   await storeHouseholds(db, [alexAndSam]);
 
   await expect(

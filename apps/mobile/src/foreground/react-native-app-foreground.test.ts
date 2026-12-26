@@ -10,7 +10,7 @@ const makeStandInAppState = () => {
   return { addEventListener, becomes: (state: AppStateStatus) => listeners.forEach((listener) => listener(state)) };
 };
 
-it("tells its listener each time Kin comes back to the front, until it stops listening", () => {
+it("tells its listener each time Lovekeep comes back to the front, until it stops listening", () => {
   const appState = makeStandInAppState();
   let returns = 0;
   const stop = makeReactNativeAppForeground(appState).onReturn(() => (returns += 1));
