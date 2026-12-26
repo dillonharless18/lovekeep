@@ -90,6 +90,14 @@ describe("afterInviteLoaded", () => {
     expect(afterInviteLoaded(CODE_SHOWN, err("unreachable")).held).toEqual(CODE_SHOWN);
     expect(afterInviteLoaded(NOT_LOADED_YET, err("unreachable")).held).toEqual({ shown: { kind: "unreachable" } });
   });
+
+  it.each(["signed-out", "household-not-set-up"] as const)(
+    "leaves the screen as it was, with what was last said, after %s, which the session handles",
+    (error) => {
+      const said = { ...CODE_SHOWN, note: "invite.shareFailed" } as const;
+      expect(afterInviteLoaded(said, err(error))).toEqual({ held: said, householdMayHaveChanged: false });
+    },
+  );
 });
 
 describe("a waiting join", () => {
@@ -181,6 +189,17 @@ describe("a waiting join", () => {
     expect(afterJoinAnswered(SOMEONE_WAITING, answer, err("no-waiting-join"))).toEqual({ kind: "reload" });
   });
 
+  it.each(["signed-out", "household-not-set-up"] as const)(
+    "stays on screen, saying nothing, after %s, which the session handles",
+    (error) => {
+      const said = { ...SOMEONE_WAITING, note: "common.unreachable" } as const;
+      expect(afterJoinAnswered(said, "confirm", err(error))).toEqual({
+        kind: "settled",
+        step: { held: SOMEONE_WAITING, householdMayHaveChanged: false },
+      });
+    },
+  );
+
   it("may have been confirmed already when nothing is left on loading again", () => {
     expect(afterReloaded(SOMEONE_WAITING, err("no-household-invite"))).toEqual({
       held: { ...NO_CODE, note: "invite.codeEnded" },
@@ -229,6 +248,21 @@ describe("afterInviteMade", () => {
   it("has the Household looked at again when the partner has already joined", () => {
     expect(afterInviteMade(NO_CODE, err("every-member-linked")).householdMayHaveChanged).toBe(true);
   });
+
+  it("has the Household looked at again when more than one Member is waiting to be linked", () => {
+    expect(afterInviteMade(NO_CODE, err("several-members-unlinked"))).toEqual({
+      held: NO_CODE,
+      householdMayHaveChanged: true,
+    });
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)(
+    "keeps the code there was, saying nothing, after %s, which the session handles",
+    (error) => {
+      const said = { ...CODE_SHOWN, note: "common.unreachable" } as const;
+      expect(afterInviteMade(said, err(error))).toEqual({ held: CODE_SHOWN, householdMayHaveChanged: false });
+    },
+  );
 });
 
 describe("afterInviteCancelled", () => {
@@ -249,6 +283,14 @@ describe("afterInviteCancelled", () => {
       note: "common.unreachable",
     });
   });
+
+  it.each(["signed-out", "household-not-set-up"] as const)(
+    "keeps the code, saying nothing, after %s, which the session handles",
+    (error) => {
+      const said = { ...CODE_SHOWN, note: "common.unreachable" } as const;
+      expect(afterInviteCancelled(said, err(error))).toEqual({ held: CODE_SHOWN, householdMayHaveChanged: false });
+    },
+  );
 });
 
 describe("afterShared", () => {

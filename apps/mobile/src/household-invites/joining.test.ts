@@ -81,6 +81,14 @@ describe("afterHouseholdFound", () => {
       shown: { kind: "own-household" },
     });
   });
+
+  it("says Kin can't be reached when the Household can't be loaded", () => {
+    expect(afterHouseholdFound(err("unreachable"))).toEqual(enterCodeSaying("common.unreachable"));
+  });
+
+  it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
+    expect(afterHouseholdFound(err(error))).toEqual({ kind: "session-decides" });
+  });
 });
 
 it("opens Your data only for a Household that's still the person's own", () => {
