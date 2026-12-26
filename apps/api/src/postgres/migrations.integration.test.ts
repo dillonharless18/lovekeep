@@ -5,6 +5,7 @@ import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
@@ -490,6 +491,42 @@ describe("migration 202612261500-meeting-upload-slots", () => {
     await migrateTo(db, "202612241330-waiting-joins");
     const { rows } = await sql`select status, failure_reason from meetings`.execute(db);
     expect(rows).toEqual([{ status: "failed", failure_reason: "audio-missing" }]);
+  });
+});
+
+describe("migration 202612261800-meeting-upload-slot-numbers", () => {
+  it("keeps every Meeting, its open slot included, and going down fails those whose audio the older code can't find", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const slotUntil = new Date("2026-11-20T20:10:00Z");
+    const store = (status: string, failureReason: string | null = null) =>
+      sql`insert into meetings (id, household_id, status, started_at, failure_reason, upload_slot_until)
+        values (gen_random_uuid(), ${alexAndSams}, ${status}, clock_timestamp(), ${failureReason}, ${status === "in-progress" ? slotUntil : null})`.execute(db);
+    await migrateTo(db, "202612261500-meeting-upload-slots");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await store("uploaded");
+    await store("in-progress");
+
+    await migrateTo(db, "202612261800-meeting-upload-slot-numbers");
+
+    const [uploaded, underWay] = await makePostgresMeetingsRepository(db).allFor(alexAndSams);
+    expect(uploaded).toMatchObject({ status: "uploaded" });
+    expect(underWay).toMatchObject({ status: "in-progress", uploadSlotUntil: slotUntil });
+    expect(underWay && uploadSlotOf(underWay).slotNumber).toBe(0);
+    for (const status of ["uploaded", "processing", "summarized"]) await store(status);
+    for (const reason of ["analysis-failed", "audio-empty"]) await store("failed", reason);
+    await sql`update meetings set upload_slot_number = 1 where id != ${uploaded?.id}`.execute(db);
+
+    await migrateTo(db, "202612261500-meeting-upload-slots");
+    const { rows } = await sql`select status, failure_reason, count(*)::int as meetings from meetings
+      group by status, failure_reason order by status, failure_reason`.execute(db);
+    expect(rows).toEqual([
+      { status: "failed", failure_reason: "audio-empty", meetings: 1 },
+      { status: "failed", failure_reason: "audio-missing", meetings: 3 },
+      { status: "in-progress", failure_reason: null, meetings: 1 },
+      { status: "summarized", failure_reason: null, meetings: 1 },
+      { status: "uploaded", failure_reason: null, meetings: 1 },
+    ]);
   });
 });
 

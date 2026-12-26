@@ -1,7 +1,7 @@
 import { MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
-import type { MeetingAudio } from "../audio/ports";
+import type { SlotAudio } from "../audio/ports";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
@@ -11,10 +11,11 @@ import { makeAudioSweep } from "./audio-sweep";
 
 const writtenAt = new Date("2026-11-20T17:00:00Z");
 const aDayAndAMinuteLater = new Date(writtenAt.getTime() + 24 * 60 * 60_000 + 60_000);
-const alexAndSamsMeeting: MeetingAudio = { householdId: alexAndSam.id, meetingId: firstMeetingId };
-const jordanAndRileysMeeting: MeetingAudio = {
+const alexAndSamsMeeting: SlotAudio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 1 };
+const jordanAndRileysMeeting: SlotAudio = {
   householdId: jordanAndRiley.id,
   meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+  slotNumber: 1,
 };
 
 const setUp = () => {
@@ -22,11 +23,11 @@ const setUp = () => {
   const audioStore = makeFakeAudioStore(clock);
   const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const sweep = makeAudioSweep({ audioStore, householdsRepository: households, clock });
-  const uploaded = async (audio: MeetingAudio) => {
+  const uploaded = async (audio: SlotAudio) => {
     const slot = await audioStore.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
     audioStore.receive(slot, recording);
   };
-  const kept = async (audio: MeetingAudio) => {
+  const kept = async (audio: SlotAudio) => {
     await uploaded(audio);
     const upload = await audioStore.inspect(audio);
     if (upload) await audioStore.keep(audio, upload.version);

@@ -16,8 +16,9 @@ import {
   containerNamesStartWith,
   householdIdIn,
   type HouseholdHoldingAudio,
+  type MeetingSlot,
 } from "./meeting-audio";
-import type { AudioStore, MeetingAudio, StoredAudio } from "./ports";
+import type { AudioStore, MeetingAudio, SlotAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & {
   readonly containerPrefix: string;
@@ -31,7 +32,17 @@ const ALREADY_KEPT = 409;
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
 const UPLOADS = "uploads/";
-const uploadNameOf = (meetingId: MeetingAudio["meetingId"]) => `${UPLOADS}${meetingId}`;
+const SLOT_BEFORE_NUMBERS = 0;
+
+// Audio stored before slots had numbers is in slot 0, under a name without one.
+const keptNameOf = ({ meetingId, slotNumber }: MeetingSlot) =>
+  slotNumber === SLOT_BEFORE_NUMBERS ? meetingId : `${meetingId}/${slotNumber}`;
+const uploadNameOf = (slot: MeetingSlot) => `${UPLOADS}${keptNameOf(slot)}`;
+const prefixesOf = (meetingId: MeetingAudio["meetingId"]) => [meetingId, `${UPLOADS}${meetingId}`];
+const slotNamed = (blobName: string) => {
+  const [meetingId, slotNumber = SLOT_BEFORE_NUMBERS] = blobName.replace(UPLOADS, "").split("/");
+  return { meetingId, slotNumber: Number(slotNumber) };
+};
 
 const COPY_POLL_INTERVAL_MS = 500;
 
@@ -72,9 +83,8 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
   const service = serviceFrom(config);
   const containerOf = (householdId: MeetingAudio["householdId"]) =>
     service.getContainerClient(containerNameOf(config.containerPrefix, householdId));
-  const keptOf = (audio: MeetingAudio) => containerOf(audio.householdId).getBlockBlobClient(audio.meetingId);
-  const uploadOf = (audio: MeetingAudio) =>
-    containerOf(audio.householdId).getBlockBlobClient(uploadNameOf(audio.meetingId));
+  const keptOf = (audio: SlotAudio) => containerOf(audio.householdId).getBlockBlobClient(keptNameOf(audio));
+  const uploadOf = (audio: SlotAudio) => containerOf(audio.householdId).getBlockBlobClient(uploadNameOf(audio));
   const storedAt = async (blob: BlockBlobClient): Promise<StoredAudio | undefined> => {
     try {
       const properties = await blob.getProperties();
@@ -94,6 +104,23 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       if (!isAnswered(error, NOT_FOUND) && !isAnswered(error, VERSION_CHANGED)) throw error;
     }
   };
+  const deleteBlobs = async (
+    householdId: MeetingAudio["householdId"],
+    prefix: string,
+    isOver: (slot: ReturnType<typeof slotNamed>) => boolean = () => true,
+  ) => {
+    const container = containerOf(householdId);
+    try {
+      for await (const { name } of container.listBlobsFlat({ prefix, includeUncommitedBlobs: true })) {
+        if (!isOver(slotNamed(name))) continue;
+        const blob = container.getBlockBlobClient(name);
+        if (name.startsWith(UPLOADS)) await blob.upload(new Uint8Array(), 0);
+        await deleteBlob(blob);
+      }
+    } catch (error) {
+      if (!isAnswered(error, NOT_FOUND)) throw error;
+    }
+  };
   const credentialProtocol = config.emulator ? SASProtocol.HttpsAndHttp : SASProtocol.Https;
 
   return {
@@ -109,8 +136,6 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     inspect: async (audio) => storedAt(uploadOf(audio)),
-
-    inspectKept: async (audio) => storedAt(keptOf(audio)),
 
     keep: async (audio, version) => {
       try {
@@ -151,25 +176,19 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       return { url, sizeBytes: kept.sizeBytes, expiresAt };
     },
 
-    clearUploads: async (householdId, keepingUploadsOf) => {
-      const kept = keepingUploadsOf.map(uploadNameOf);
-      const container = containerOf(householdId);
-      if (!(await container.exists())) return;
-      for await (const upload of container.listBlobsFlat({ prefix: UPLOADS, includeUncommitedBlobs: true })) {
-        if (kept.includes(upload.name)) continue;
-        const blob = container.getBlockBlobClient(upload.name);
-        await blob.upload(new Uint8Array(), 0);
-        await deleteBlob(blob);
+    clearUploads: async (householdId, lastSlots) =>
+      deleteBlobs(householdId, UPLOADS, ({ meetingId, slotNumber }) =>
+        lastSlots.some((last) => last.meetingId === meetingId && slotNumber <= last.slotNumber),
+      ),
+
+    deleteEarlier: async ({ householdId, meetingId, slotNumber }) => {
+      for (const prefix of prefixesOf(meetingId)) {
+        await deleteBlobs(householdId, prefix, (slot) => slot.slotNumber < slotNumber);
       }
     },
 
-    deleteUpload: async (audio, version) => deleteBlob(uploadOf(audio), version),
-
-    deleteKept: async (audio, version) => deleteBlob(keptOf(audio), version),
-
-    delete: async (audio) => {
-      await deleteBlob(keptOf(audio));
-      await deleteBlob(uploadOf(audio));
+    delete: async ({ householdId, meetingId }) => {
+      for (const prefix of prefixesOf(meetingId)) await deleteBlobs(householdId, prefix);
     },
 
     deleteFor: async (householdId) => {

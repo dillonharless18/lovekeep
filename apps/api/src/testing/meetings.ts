@@ -1,5 +1,5 @@
 import { MeetingId, type HouseholdId, type MeetingStatus } from "@kin/shared";
-import type { Meeting } from "../meetings/core";
+import { uploadSlotOf, type Meeting } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { Job } from "../work-queue/job";
 import { recordingVersion } from "./recording";
@@ -20,6 +20,7 @@ export const storeUploaded = async (
   barredBy: readonly MeetingStatus[] = [],
 ) => {
   const stored = await repository.find(meeting.householdId, meeting.id);
-  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldUntil: stored?.uploadSlotUntil, until: closedSlot });
-  return repository.markUploaded(meeting.householdId, meeting.id, { audioVersion: recordingVersion, slotUntil: closedSlot }, barredBy);
+  const heldNumber = stored ? uploadSlotOf(stored).slotNumber : 0;
+  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldNumber, until: closedSlot });
+  return repository.markUploaded(meeting.householdId, meeting.id, { audioVersion: recordingVersion, slotNumber: heldNumber + 1 }, barredBy);
 };

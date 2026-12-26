@@ -4,7 +4,7 @@ import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@kin/shared";
 import type { IdGenerator } from "../ids/ports";
-import type { ProcessingLease } from "../meetings/core";
+import { uploadSlotOf, type ProcessingLease } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { ReminderSchedule } from "../reminders/shell";
 import type { SummariesRepository } from "../summaries/ports";
@@ -114,7 +114,7 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     if (start.kind === "give-up") return endInFailure(audio, start.lease, processingFailure("too-many-attempts"));
     const { household, members, lease } = start;
 
-    const check = checkAudio(await audioStore.readSlotFor(audio, start.audioVersion, start.readSlotExpiresAt));
+    const check = checkAudio(await audioStore.readSlotFor(uploadSlotOf(start.meeting), start.audioVersion, start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, lease, check.failure);
 
     const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);

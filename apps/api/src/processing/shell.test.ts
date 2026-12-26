@@ -108,7 +108,7 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
   const summaryOf = (meetingId: MeetingId) => summariesRepository.find(alexAndSam.id, meetingId);
   const audioOf = (meetingId: MeetingId) => audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId });
   const meetingKeeping = async (receive: (slot: UploadSlot) => void, confirmed: (keptVersion: string) => string) => {
-    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId };
+    const audio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 0 };
     receive(await audioStore.uploadSlotFor(audio, new Date(now.getTime() + 60_000)));
     const upload = await audioStore.inspect(audio);
     const kept = upload && (await audioStore.keep(audio, upload.version));

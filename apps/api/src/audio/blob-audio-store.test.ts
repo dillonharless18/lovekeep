@@ -127,16 +127,17 @@ describe("Blob audio store when Blob Storage answers with an error", () => {
   const audio = {
     householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
     meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+    slotNumber: 1,
   };
   const storeAnswering = (httpClient: IHttpClient) =>
     makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
 
-  it("deletes an upload whose container is already gone without complaint", async () => {
-    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).deleteUpload(audio, "\"0x1\"")).resolves.toBeUndefined();
+  it("deletes audio whose container is already gone without complaint", async () => {
+    await expect(storeAnswering(answeringEveryRequest(404, "ContainerNotFound")).delete(audio)).resolves.toBeUndefined();
   });
 
   it("rejects a delete Blob Storage refuses for any other reason", async () => {
-    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).deleteUpload(audio, "\"0x1\"")).rejects.toMatchObject({
+    await expect(storeAnswering(answeringEveryRequest(403, "AuthorizationFailure")).delete(audio)).rejects.toMatchObject({
       statusCode: 403,
     });
   });
@@ -161,6 +162,7 @@ describe("an upload slot's write credential", () => {
   const audio = {
     householdId: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
     meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+    slotNumber: 1,
   };
   const signedProtocolsOf = async (emulator?: true) => {
     const store = makeBlobAudioStore(

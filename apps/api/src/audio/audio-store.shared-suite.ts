@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Clock } from "../clock/ports";
 import { recording } from "../testing/recording";
 import { SLOT_CEILING_MS } from "./meeting-audio";
-import type { AudioStore, MeetingAudio, ReadSlot, UploadSlot } from "./ports";
+import type { AudioStore, ReadSlot, SlotAudio, UploadSlot } from "./ports";
 
 export type AudioStoreSubject = {
   readonly store: AudioStore;
@@ -16,17 +16,21 @@ export type AudioStoreSubject = {
 const alexAndSamsId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
 const jordanAndRileysId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
 
-const firstMeeting: MeetingAudio = {
+const firstMeeting: SlotAudio = {
   householdId: alexAndSamsId,
   meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  slotNumber: 1,
 };
-const secondMeeting: MeetingAudio = {
+const nextSlot: SlotAudio = { ...firstMeeting, slotNumber: 2 };
+const secondMeeting: SlotAudio = {
   householdId: alexAndSamsId,
   meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"),
+  slotNumber: 1,
 };
-const otherHouseholdsMeeting: MeetingAudio = {
+const otherHouseholdsMeeting: SlotAudio = {
   householdId: jordanAndRileysId,
   meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+  slotNumber: 1,
 };
 
 const retriedRecording = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x4d]);
@@ -41,19 +45,19 @@ type StoreThroughSlots = Pick<AudioStoreSubject, "store" | "now" | "upload">;
 
 export const fifteenMinutesFrom = (clock: Pick<Clock, "now">): Date => new Date(clock.now().getTime() + FIFTEEN_MINUTES);
 
-export const readSlotOrThrow = async (store: AudioStore, audio: MeetingAudio, version: string, expiresAt: Date) => {
+export const readSlotOrThrow = async (store: AudioStore, audio: SlotAudio, version: string, expiresAt: Date) => {
   const slot = await store.readSlotFor(audio, version, expiresAt);
   if (!slot) throw new Error("No read slot for the kept audio");
   return slot;
 };
 
-const uploaded = async (subject: StoreThroughSlots, audio: MeetingAudio, bytes = recording) => {
+const uploaded = async (subject: StoreThroughSlots, audio: SlotAudio, bytes = recording) => {
   const slot = await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
   const result = await subject.upload(slot, bytes);
   if (result !== "stored") throw new Error("The upload slot refused the audio");
 };
 
-export const kept = async (subject: StoreThroughSlots, audio: MeetingAudio, bytes = recording) => {
+export const kept = async (subject: StoreThroughSlots, audio: SlotAudio, bytes = recording) => {
   await uploaded(subject, audio, bytes);
   const upload = await subject.store.inspect(audio);
   const keeping = upload && (await subject.store.keep(audio, upload.version));
@@ -116,28 +120,30 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.get(firstMeeting, first.version)).toBeUndefined();
     });
 
-    it("clears a Household's uploads, leaving its kept audio and other Households' uploads", async () => {
+    it("clears the uploads of the Meetings named, leaving kept audio and other Households' uploads", async () => {
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
       await uploaded(subject, secondMeeting);
       await uploaded(subject, otherHouseholdsMeeting);
 
-      await subject.store.clearUploads(alexAndSamsId, []);
-      await subject.store.clearUploads(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"), []);
+      await subject.store.clearUploads(alexAndSamsId, [firstMeeting, secondMeeting, otherHouseholdsMeeting]);
+      await subject.store.clearUploads(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"), [firstMeeting]);
 
       expect(await subject.store.inspect(secondMeeting)).toBeUndefined();
       expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
       expect(await subject.store.inspect(otherHouseholdsMeeting)).toBeDefined();
     });
 
-    it("keeps the uploads it's told to while it clears a Household's others", async () => {
+    it("clears a Meeting's uploads up to the slot named, leaving its later slots' and every Meeting's not named", async () => {
       const subject = await makeSubject();
       await uploaded(subject, firstMeeting);
       await uploaded(subject, secondMeeting);
+      await uploaded(subject, nextSlot);
 
-      await subject.store.clearUploads(alexAndSamsId, [secondMeeting.meetingId]);
+      await subject.store.clearUploads(alexAndSamsId, [firstMeeting]);
 
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.inspect(nextSlot)).toBeDefined();
       expect(await subject.store.inspect(secondMeeting)).toBeDefined();
     });
 
@@ -224,37 +230,37 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
     });
 
-    it("deletes one Meeting's upload, again without complaint, leaving kept audio and other uploads", async () => {
+    it("keeps each slot's audio apart: what lands late in an earlier slot never changes a later one's", async () => {
       const subject = await makeSubject();
-      const confirmed = await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting);
-      await uploaded(subject, secondMeeting);
-      const version = await uploadVersion(subject);
+      const lateVersion = await uploadVersion(subject);
+      await uploaded(subject, nextSlot, retriedRecording);
 
-      await subject.store.deleteUpload(firstMeeting, version);
-      await subject.store.deleteUpload(firstMeeting, version);
+      const late = await subject.store.keep(firstMeeting, lateVersion);
+      expect((await subject.store.inspect(nextSlot))?.sizeBytes).toBe(retriedRecording.byteLength);
+      const confirmed = await kept(subject, nextSlot, retriedRecording);
 
-      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
-      expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
-      expect(await subject.store.inspect(secondMeeting)).toBeDefined();
+      expect(await subject.store.get(nextSlot, confirmed.version)).toEqual(retriedRecording);
+      expect(late && (await subject.store.get(firstMeeting, late.version))).toEqual(recording);
     });
 
-    it("deletes an upload or kept audio only at the version named, leaving the same recording stored again", async () => {
+    it("deletes a Meeting's audio in slots before the one named, again without complaint, leaving its own and other Meetings'", async () => {
       const subject = await makeSubject();
+      const earlier = await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting);
-      const replacedUpload = await uploadVersion(subject);
-      const replaced = await kept(subject, firstMeeting);
-      await subject.store.deleteKept(firstMeeting, replaced.version);
-      await subject.store.deleteKept(firstMeeting, replaced.version);
-      expect(await subject.store.inspectKept(firstMeeting)).toBeUndefined();
-      const current = await kept(subject, firstMeeting);
-      await uploaded(subject, firstMeeting);
+      const named = await kept(subject, nextSlot);
+      await uploaded(subject, nextSlot);
+      const others = await kept(subject, secondMeeting);
 
-      await subject.store.deleteKept(firstMeeting, replaced.version);
-      await subject.store.deleteUpload(firstMeeting, replacedUpload);
+      await subject.store.deleteEarlier(nextSlot);
+      await subject.store.deleteEarlier(nextSlot);
+      await subject.store.deleteEarlier(otherHouseholdsMeeting);
 
-      expect(await subject.store.inspectKept(firstMeeting)).toEqual(current);
-      expect(await subject.store.inspect(firstMeeting)).toBeDefined();
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.get(firstMeeting, earlier.version)).toBeUndefined();
+      expect(await subject.store.inspect(nextSlot)).toBeDefined();
+      expect(await subject.store.get(nextSlot, named.version)).toEqual(recording);
+      expect(await subject.store.get(secondMeeting, others.version)).toEqual(recording);
     });
 
     it("hands out a read slot for kept audio at its version, telling its size, through which it can be read", async () => {
@@ -325,6 +331,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       const subject = await makeSubject();
       const confirmed = await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting, retriedRecording);
+      await uploaded(subject, nextSlot);
       const secondConfirmed = await kept(subject, secondMeeting);
       const expiresAt = fifteenMinutesFrom(subject);
 
@@ -334,6 +341,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
 
       expect(await subject.store.get(firstMeeting, confirmed.version)).toBeUndefined();
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.inspect(nextSlot)).toBeUndefined();
       expect(await subject.store.readSlotFor(firstMeeting, confirmed.version, expiresAt)).toBeUndefined();
       expect(await subject.store.get(secondMeeting, secondConfirmed.version)).toEqual(recording);
     });

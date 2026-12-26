@@ -21,7 +21,7 @@ import {
   type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@kin/shared";
-import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
+import type { HouseholdHoldingAudio, MeetingSlot } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
 
@@ -43,6 +43,7 @@ export type Meeting = {
   readonly startedAt: Date;
   readonly consent?: Consent;
   readonly uploadSlotUntil?: Date;
+  readonly uploadSlotNumber?: number;
   readonly audioVersion?: string;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
@@ -67,17 +68,24 @@ const uploadDelaysTheEnd = (meeting: Meeting, now: Date) =>
 
 export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadDelaysTheEnd(meeting, now);
 
-export type UploadSlotChange = { readonly heldUntil: Date | undefined; readonly until: Date | undefined };
+export type UploadSlotChange = { readonly heldNumber: number; readonly until: Date | undefined };
 
-export type ConfirmedUpload = { readonly audioVersion: string; readonly slotUntil: Date };
+export type ConfirmedUpload = { readonly audioVersion: string; readonly slotNumber: number };
 
-export const holdsUploadSlot = (meeting: Meeting, until: Date | undefined) =>
-  awaitsRecording(meeting) && meeting.uploadSlotUntil?.getTime() === until?.getTime();
+export const uploadSlotOf = ({ householdId, id, uploadSlotNumber = 0 }: Meeting) => ({
+  householdId,
+  meetingId: id,
+  slotNumber: uploadSlotNumber,
+});
+
+export const holdsUploadSlot = (meeting: Meeting, slotNumber: number) =>
+  awaitsRecording(meeting) && uploadSlotOf(meeting).slotNumber === slotNumber;
 
 const withoutUploadSlot = ({ uploadSlotUntil: _closed, ...meeting }: Meeting): Meeting => meeting;
 
-export const withUploadSlot = (meeting: Meeting, until: Date | undefined): Meeting => ({
+export const withNextUploadSlot = (meeting: Meeting, until: Date | undefined): Meeting => ({
   ...withoutUploadSlot(meeting),
+  uploadSlotNumber: uploadSlotOf(meeting).slotNumber + 1,
   ...(until ? { uploadSlotUntil: until } : {}),
 });
 
@@ -180,7 +188,7 @@ const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
 export type UploadSlotDecision =
-  | { readonly kind: "issue"; readonly expiresAt: Date; readonly keepsUploadsOf: readonly MeetingId[] }
+  | { readonly kind: "issue"; readonly expiresAt: Date; readonly clearsUploadsUpTo: readonly MeetingSlot[] }
   | {
       readonly kind: "refused";
       readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today" | "no-entitlement";
@@ -203,9 +211,9 @@ export const decideUploadSlot = (input: {
   return {
     kind: "issue",
     expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS),
-    keepsUploadsOf: householdMeetings
-      .filter((other) => other.id !== meeting.id && mayHoldAnUnconfirmedUpload(other, now))
-      .map(({ id }) => id),
+    clearsUploadsUpTo: householdMeetings
+      .filter((other) => other.id !== meeting.id && !mayHoldAnUnconfirmedUpload(other, now))
+      .map(uploadSlotOf),
   };
 };
 
@@ -325,7 +333,7 @@ export type UploadConfirmation =
       readonly jobsToEnqueue: readonly Job[];
     }
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
-  | { readonly kind: "discard-too-large"; readonly version: string }
+  | { readonly kind: "discard-too-large" }
   | { readonly kind: "discard-unentitled" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
 
@@ -342,12 +350,12 @@ export const decideUploadConfirmation = (input: {
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
   if (!meeting.uploadSlotUntil || !stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
-  if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large", version: stored.version };
+  if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   const uploaded = uploadedAs(meeting, stored.version);
   return {
     kind: "mark-uploaded",
     uploaded,
-    upload: { audioVersion: stored.version, slotUntil: meeting.uploadSlotUntil },
+    upload: { audioVersion: stored.version, slotNumber: uploadSlotOf(meeting).slotNumber },
     barredBy: statusesBarringAnother(subscription),
     jobsToEnqueue: jobsAfterUpload(uploaded),
   };

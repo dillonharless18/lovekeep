@@ -1,7 +1,7 @@
 import { MeetingId } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
-import type { AudioStore, MeetingAudio } from "../audio/ports";
+import type { AudioStore, SlotAudio } from "../audio/ports";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
@@ -12,10 +12,11 @@ import { makeAudioSweepFunction } from "./audio-sweep-function";
 
 const writtenAt = new Date("2026-11-20T17:00:00Z");
 const aDayAndAMinuteLater = new Date(writtenAt.getTime() + 24 * 60 * 60_000 + 60_000);
-const alexAndSamsMeeting: MeetingAudio = { householdId: alexAndSam.id, meetingId: firstMeetingId };
-const jordanAndRileysMeeting: MeetingAudio = {
+const alexAndSamsMeeting: SlotAudio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 1 };
+const jordanAndRileysMeeting: SlotAudio = {
   householdId: jordanAndRiley.id,
   meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+  slotNumber: 1,
 };
 
 const setUp = (breakStore: (store: AudioStore) => Partial<AudioStore> = () => ({})) => {
@@ -24,7 +25,7 @@ const setUp = (breakStore: (store: AudioStore) => Partial<AudioStore> = () => ({
   const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
   const audioStore = { ...fakeStore, ...breakStore(fakeStore) };
   const sweepFunction = makeAudioSweepFunction(makeAudioSweep({ audioStore, householdsRepository: households, clock }));
-  const stored = async (audio: MeetingAudio, keeping: boolean) => {
+  const stored = async (audio: SlotAudio, keeping: boolean) => {
     const slot = await fakeStore.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
     fakeStore.receive(slot, recording);
     const upload = await fakeStore.inspect(audio);

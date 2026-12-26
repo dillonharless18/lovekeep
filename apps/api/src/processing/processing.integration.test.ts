@@ -8,6 +8,7 @@ import { composeWorkFunction } from "../composition/work-function";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { makeHouseholds } from "../households/shell";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
+import { uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
@@ -80,8 +81,10 @@ const uploadedOnPostgresAndBlobStorage = async () => {
   await fetch(slot.value.url, { method: slot.value.method, headers: slot.value.headers, body: recording });
   const confirmed = await meetings.confirmUploadFor(alex, meetingId);
   if (!confirmed.ok) throw new Error(confirmed.error);
-  const confirmedVersion = (await meetingsRepository.find(alexAndSam.id, meetingId))?.audioVersion;
-  if (!confirmedVersion) throw new Error("The confirm stored the audio's version");
+  const uploaded = await meetingsRepository.find(alexAndSam.id, meetingId);
+  if (!uploaded?.audioVersion) throw new Error("The confirm stored the audio's version");
+
+  const confirmedVersion = uploaded.audioVersion;
 
   return {
     meetingId,
@@ -94,7 +97,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
     meetings,
     meeting: () => meetingsRepository.find(alexAndSam.id, meetingId),
     summary: () => summariesRepository.find(alexAndSam.id, meetingId),
-    audio: () => audioStore.get({ householdId: alexAndSam.id, meetingId }, confirmedVersion),
+    audio: () => audioStore.get(uploadSlotOf(uploaded), confirmedVersion),
   };
 };
 
