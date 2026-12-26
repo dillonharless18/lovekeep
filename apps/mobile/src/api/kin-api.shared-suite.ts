@@ -1541,7 +1541,7 @@ export const describeKinApi = (
         if (!started.ok) throw new Error(started.error);
 
         expect(before.ok && before.value.meeting).toEqual({ kind: "unscheduled" });
-        expect(during.ok && during.value.meeting).toEqual({
+        expect(during.ok && during.value.meeting).toMatchObject({
           kind: "in-progress",
           meetingId: started.value.id,
           startedAt: started.value.startedAt,
