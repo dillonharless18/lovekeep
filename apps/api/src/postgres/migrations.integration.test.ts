@@ -5,6 +5,7 @@ import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
+import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
@@ -464,6 +465,26 @@ describe("migration 202612241330-waiting-joins", () => {
 
     await migrateTo(db, "202612232145-household-invites");
     expect(await codeHashes()).toEqual([{ code_hash: "hash" }]);
+  });
+});
+
+describe("migration 202612261500-meeting-upload-slots", () => {
+  it("leaves a Meeting stuck in progress as it was, with no slot open, for the next start to end", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const stuck = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const startedAt = new Date("2026-11-20T17:00:00Z");
+    await migrateTo(db, "202612241330-waiting-joins");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into meetings (id, household_id, status, started_at)
+      values (${stuck}, ${alexAndSams}, 'in-progress', ${startedAt})`.execute(db);
+
+    await migrateTo(db, "202612261500-meeting-upload-slots");
+
+    const meetings = makePostgresMeetingsRepository(db);
+    expect(await meetings.allFor(alexAndSams)).toEqual([
+      { id: stuck, householdId: alexAndSams, status: "in-progress", startedAt },
+    ]);
   });
 });
 

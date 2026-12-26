@@ -384,6 +384,26 @@ describe("requestUploadSlotFor", () => {
     expect((await meetings.requestUploadSlotFor(alex, secondId)).ok).toBe(true);
   });
 
+  it("refuses a slot when the upload is confirmed just before the slot opens", async () => {
+    const deps = setUp();
+    const { meetings, meetingsRepository, audioStore } = deps;
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+    const racing = makeMeetings({
+      ...deps,
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      idGenerator: makeFakeIdGenerator(),
+      meetingsRepository: {
+        ...meetingsRepository,
+        openUploadSlot: async (...slot) => {
+          await meetings.confirmUploadFor(alex, meetingId);
+          return meetingsRepository.openUploadSlot(...slot);
+        },
+      },
+    });
+
+    expect(await racing.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+  });
+
   it("refuses a slot once the Meeting is uploaded", async () => {
     const { meetings, audioStore } = setUp();
     const meetingId = await uploadedMeetingId(meetings, audioStore);
@@ -518,6 +538,109 @@ describe("confirmUploadFor", () => {
     const jordansMeetingId = await consentedMeetingId(meetings, jordan);
 
     expect(await meetings.confirmUploadFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+  });
+});
+
+describe("a Meeting still in progress three hours after it started", () => {
+  const threeHoursLater = new Date(now.getTime() + 3 * 60 * 60_000);
+
+  it.each([
+    { which: "without Consent", stuck: startedMeetingId },
+    { which: "with Consent", stuck: consentedMeetingId },
+  ])("has ended $which, so either phone can start another", async ({ stuck }) => {
+    const { meetings, clock } = setUp([alexAndLinkedSam]);
+    const stuckId = await stuck(meetings, alex);
+    clock.set(threeHoursLater);
+
+    const started = await meetings.startUnscheduledMeetingFor(sam);
+
+    expect(started).toMatchObject({ ok: true, value: { joined: false, meeting: { status: "in-progress" } } });
+    expect(await meetings.meetingFor(alex, stuckId)).toMatchObject({ ok: true, value: { status: "ended" } });
+  });
+
+  it("has ended for whoever reads it, takes no Consent, and leaves past Meetings alone", async () => {
+    const { meetings, meetingsRepository, clock } = setUp();
+    const meetingId = await startedMeetingId(meetings, alex);
+    clock.set(threeHoursLater);
+
+    expect(await meetings.recordConsentFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect(await meetings.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "consent-missing" });
+    expect(await meetingsRepository.find(alexAndSam.id, meetingId)).toEqual({
+      id: meetingId,
+      householdId: alexAndSam.id,
+      status: "ended",
+      startedAt: now,
+    });
+    expect(await meetings.pastMeetingsFor(alex)).toEqual({ ok: true, value: { meetings: [], nextBefore: null } });
+  });
+
+  it("stays in progress, and is joined, while its recording is being uploaded", async () => {
+    const { meetings, clock } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    clock.set(new Date(threeHoursLater.getTime() - 60_000));
+    await meetings.requestUploadSlotFor(alex, meetingId);
+    clock.set(threeHoursLater);
+
+    expect(await meetings.startUnscheduledMeetingFor(alex)).toMatchObject({
+      ok: true,
+      value: { joined: true, meeting: { id: meetingId, status: "in-progress" } },
+    });
+  });
+
+  it("still takes a full-length recording, however late it arrives, and queues it", async () => {
+    const { meetings, audioStore, clock, ranJobs } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await meetings.requestUploadSlotFor(alex, meetingId);
+    clock.set(new Date("2027-01-20T17:00:00Z"));
+    expect(await meetings.meetingFor(alex, meetingId)).toMatchObject({ value: { status: "ended" } });
+
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("keeps its late recording and the newer Meeting's when both are uploaded before either is confirmed", async () => {
+    const { meetings, meetingsRepository, audioStore, clock, ranJobs } = setUp();
+    const late = await consentedMeetingId(meetings, alex);
+    clock.set(threeHoursLater);
+    const newer = await consentedMeetingId(meetings, alex);
+
+    await uploadAudio(meetings, audioStore, late);
+    expect((await meetingsRepository.inProgressFor(alexAndSam.id))?.id).toBe(newer);
+    await uploadAudio(meetings, audioStore, newer);
+    const confirmed = [await meetings.confirmUploadFor(alex, late), await meetings.confirmUploadFor(alex, newer)];
+
+    expect(confirmed).toMatchObject([{ value: { id: late, status: "uploaded" } }, { value: { id: newer, status: "uploaded" } }]);
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(late), processAlexAndSamsMeeting(newer)]);
+  });
+
+  it("lets a start that lost to a Meeting ended meanwhile start one of its own", async () => {
+    const { meetingsRepository, audioStore, clock, workQueue, entitlementProvider } = setUp();
+    const otherPhones = { id: MeetingId.parse(randomUUID()), householdId: alexAndSam.id, status: "in-progress", startedAt: now } as const;
+    let raced = false;
+    const racing = makeMeetings({
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      meetingsRepository: {
+        ...meetingsRepository,
+        add: async (meeting) => {
+          if (raced) return meetingsRepository.add(meeting);
+          raced = true;
+          await meetingsRepository.add(otherPhones);
+          const added = await meetingsRepository.add(meeting);
+          await meetingsRepository.end(alexAndSam.id, otherPhones.id, now);
+          return added;
+        },
+      },
+      audioStore,
+      workQueue,
+      entitlementProvider,
+      idGenerator: makeFakeIdGenerator(),
+      clock,
+    });
+
+    expect(await racing.startUnscheduledMeetingFor(alex)).toMatchObject({ ok: true, value: { joined: false } });
+    expect((await meetingsRepository.allFor(alexAndSam.id)).map(({ status }) => status)).toEqual(["ended", "in-progress"]);
   });
 });
 

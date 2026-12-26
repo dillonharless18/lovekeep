@@ -12,6 +12,12 @@ export type MeetingsRepository = {
     meetingId: MeetingId,
     consent: Consent,
   ) => Promise<Result<void, "consent-already-recorded" | "meeting-not-in-progress">>;
+  readonly openUploadSlot: (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+    until: Date,
+  ) => Promise<Result<void, "meeting-not-in-progress">>;
+  readonly end: (householdId: HouseholdId, meetingId: MeetingId, now: Date) => Promise<Result<void, "not-endable">>;
   readonly markUploaded: (
     householdId: HouseholdId,
     meetingId: MeetingId,

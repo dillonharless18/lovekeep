@@ -1,11 +1,14 @@
 import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
-import type { Kysely, Selectable } from "kysely";
+import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { hasConsent, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
+
+const awaitsRecording = (eb: ExpressionBuilder<Database, "meetings">) =>
+  eb.or([eb("status", "=", "in-progress"), eb.and([eb("status", "=", "ended"), eb("consent", "is not", null)])]);
 
 const toConsent = (stored: object): Consent => {
   const view = ConsentView.parse(stored);
@@ -24,6 +27,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
   return {
     ...meeting,
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
+    ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.audio_version === null ? {} : { audioVersion: row.audio_version }),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
@@ -114,13 +118,36 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
   },
 
+  openUploadSlot: async (householdId, meetingId, until) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ upload_slot_until: until })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where(awaitsRecording)
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("meeting-not-in-progress");
+  },
+
+  end: async (householdId, meetingId, now) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: "ended" })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where("status", "=", "in-progress")
+      .where((eb) => eb.or([eb("upload_slot_until", "is", null), eb("upload_slot_until", "<=", now)]))
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-endable");
+  },
+
   markUploaded: async (householdId, meetingId, audioVersion) => {
     const updated = await db
       .updateTable("meetings")
       .set({ status: "uploaded", audio_version: audioVersion })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
-      .where("status", "=", "in-progress")
+      .where(awaitsRecording)
       .executeTakeFirst();
     if (updated.numUpdatedRows > 0n) return ok(undefined);
     const stored = await db

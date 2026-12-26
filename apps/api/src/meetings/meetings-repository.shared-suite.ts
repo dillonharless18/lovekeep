@@ -107,6 +107,117 @@ export const describeMeetingsRepository = (
       expect(await repository.add(laterMeeting)).toEqual({ ok: true, value: undefined });
     });
 
+    const threeHoursIn = new Date("2026-11-20T20:00:00.000Z");
+    const endAlexAndSams = (repository: MeetingsRepository) =>
+      repository.end(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn);
+    const consentedAlone = async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+      return repository;
+    };
+
+    it("ends a Meeting in progress, once, after which another can start", async () => {
+      const repository = await consentedAlone();
+
+      expect(await endAlexAndSams(repository)).toEqual({ ok: true, value: undefined });
+      expect(await endAlexAndSams(repository)).toEqual({ ok: false, error: "not-endable" });
+      const ended = { ...alexAndSamsMeeting, status: "ended", consent: alexAndSamsConsent };
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual(ended);
+      expect(await repository.inProgressFor(alexAndSamsId)).toBeUndefined();
+      expect(await repository.latestFor(alexAndSamsId)).toEqual(ended);
+      expect(await repository.latestConsentedFor(alexAndSamsId)).toEqual(ended);
+      expect(await repository.add(laterMeeting)).toEqual({ ok: true, value: undefined });
+    });
+
+    it("ends no Meeting already uploaded, and none of another Household's", async () => {
+      const repository = await consentedAlone();
+
+      expect(await repository.end(jordanAndRileysId, alexAndSamsMeeting.id, threeHoursIn)).toEqual({ ok: false, error: "not-endable" });
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("in-progress");
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      expect(await endAlexAndSams(repository)).toEqual({ ok: false, error: "not-endable" });
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("uploaded");
+    });
+
+    it("ends no Meeting while its upload slot is open", async () => {
+      const repository = await consentedAlone();
+      const slotUntil = new Date(threeHoursIn.getTime() + 1);
+
+      expect(await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, slotUntil)).toEqual({ ok: true, value: undefined });
+      expect(await endAlexAndSams(repository)).toEqual({ ok: false, error: "not-endable" });
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        consent: alexAndSamsConsent,
+        uploadSlotUntil: slotUntil,
+      });
+      expect((await repository.end(alexAndSamsId, alexAndSamsMeeting.id, slotUntil)).ok).toBe(true);
+    });
+
+    it("opens an upload slot on a Meeting that ended with Consent, and none once it's uploaded", async () => {
+      const repository = await consentedAlone();
+      await endAlexAndSams(repository);
+
+      expect((await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).ok).toBe(true);
+      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
+      expect(await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).toEqual({
+        ok: false,
+        error: "meeting-not-in-progress",
+      });
+    });
+
+    it("marks a Meeting that ended with Consent uploaded beside the one now in progress, which stays the latest", async () => {
+      const repository = await consentedAlone();
+      await endAlexAndSams(repository);
+      await repository.add(laterMeeting);
+
+      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion)).ok).toBe(true);
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("uploaded");
+      expect(await repository.inProgressFor(alexAndSamsId)).toEqual(laterMeeting);
+      expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
+    });
+
+    it("takes no Consent, upload slot, upload or processing for a Meeting that ended without Consent", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await endAlexAndSams(repository);
+      const refused = { ok: false, error: "meeting-not-in-progress" };
+
+      expect(await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent)).toEqual(refused);
+      expect(await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).toEqual(refused);
+      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion)).toEqual(refused);
+      expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease)).ok).toBe(false);
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({ ...alexAndSamsMeeting, status: "ended" });
+    });
+
+    it("keeps the upload when an ending races its confirm", async () => {
+      const repository = await consentedAlone();
+
+      const [, marked] = await Promise.all([
+        endAlexAndSams(repository),
+        repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion),
+      ]);
+
+      expect(marked.ok).toBe(true);
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toMatchObject({ status: "uploaded", audioVersion });
+    });
+
+    it("ends a Meeting once when two endings race, and leaves at most one in progress when starts race them", async () => {
+      const repository = await consentedAlone();
+
+      const [one, other, ...starts] = await Promise.all([
+        endAlexAndSams(repository),
+        endAlexAndSams(repository),
+        repository.add(laterMeeting),
+        repository.add(latestMeeting),
+      ]);
+
+      expect([one, other].filter(({ ok }) => ok)).toHaveLength(1);
+      const inProgress = (await repository.allFor(alexAndSamsId)).filter(({ status }) => status === "in-progress");
+      expect(inProgress).toHaveLength(starts.filter(({ ok }) => ok).length);
+      expect(inProgress.length).toBeLessThanOrEqual(1);
+    });
+
     it("doesn't mark another Household's Meeting uploaded", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);

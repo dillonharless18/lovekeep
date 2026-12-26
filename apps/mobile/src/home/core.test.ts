@@ -62,7 +62,7 @@ describe("afterMeetingStarted", () => {
     expect(afterMeetingStarted(ok(consented))).toEqual({ kind: "started", meetingId: meeting.id });
   });
 
-  it.each(["uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as recorded once it's %s", (status) => {
+  it.each(["ended", "uploaded", "processing", "summarized", "failed"] as const)("shows the Meeting as over once it's %s", (status) => {
     expect(afterMeetingStarted(ok({ ...meeting, status }))).toEqual({ kind: "over", meetingId: meeting.id });
   });
 

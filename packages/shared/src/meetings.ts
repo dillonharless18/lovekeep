@@ -11,11 +11,12 @@ export const ConsentView = z.object({
 });
 export type ConsentView = z.infer<typeof ConsentView>;
 
-export const MeetingStatus = z.enum(["in-progress", "uploaded", "processing", "summarized", "failed"]);
+export const MeetingStatus = z.enum(["in-progress", "ended", "uploaded", "processing", "summarized", "failed"]);
 export type MeetingStatus = z.infer<typeof MeetingStatus>;
-export type RecordedStatus = Exclude<MeetingStatus, "in-progress">;
+export type RecordedStatus = Exclude<MeetingStatus, "in-progress" | "ended">;
 
-export const isRecordedStatus = (status: MeetingStatus): status is RecordedStatus => status !== "in-progress";
+export const isRecordedStatus = (status: MeetingStatus): status is RecordedStatus =>
+  status !== "in-progress" && status !== "ended";
 
 export const ProcessingFailureReason = z.enum([
   "audio-missing",

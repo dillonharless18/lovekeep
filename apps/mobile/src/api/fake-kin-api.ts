@@ -20,6 +20,8 @@ import {
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
   MAX_MEETINGS_PER_DAY,
+  isRecordedStatus,
+  LONGEST_MEETING_SECONDS,
   MeetingId,
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
@@ -182,6 +184,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     [...households.values()].find((household) => linkedIdentitiesOf(household).includes(identity));
   const summariesByMeeting = new Map<MeetingId, { readonly summary: SummaryView; readonly transcript: Transcript }>();
   const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
+  const awaitsRecording = (meeting: MeetingView) => !isRecordedStatus(meeting.status);
   const meetingOf = ({ meetings }: HeldHousehold, meetingId: MeetingId) =>
     meetings.find((meeting) => meeting.id === meetingId);
   const recordingMemberRefusal = (meeting: MeetingView, you: MemberId) => {
@@ -194,6 +197,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     hold({ ...household, meetings: household.meetings.map((meeting) => (meeting.id === changed.id ? changed : meeting)) });
   };
   const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date }>();
+  const uploadSlotIsOpen = ({ id }: MeetingView) =>
+    [...slotsIssued.values()].some(({ meetingId, expiresAt }) => meetingId === id && expiresAt > now());
+  const isOverdue = (meeting: MeetingView) =>
+    meetingIsInProgress(meeting) &&
+    !uploadSlotIsOpen(meeting) &&
+    now().getTime() - new Date(meeting.startedAt).getTime() >= LONGEST_MEETING_SECONDS * 1000;
+  const endOverdueMeetingFor = (identity: IdentityToken) => {
+    const household = householdLinkedTo(identity);
+    const overdue = household?.meetings.find(isOverdue);
+    if (household && overdue) replaceMeeting(household, { ...overdue, status: "ended" });
+  };
   const someHouseholdHolds = (meetingId: MeetingId) =>
     [...households.values()].some((household) => meetingOf(household, meetingId) !== undefined);
   const audioByMeeting = new Map<MeetingId, number>();
@@ -303,6 +317,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   const callerLinkedAs = (identity: IdentityToken): Result<Caller, "household-not-set-up"> => {
+    endOverdueMeetingFor(identity);
     const household = householdLinkedTo(identity);
     const you = household?.members.find((member) => member.identity === identity);
     return household && you ? ok({ identity, household, you: you.id }) : err("household-not-set-up");
@@ -739,7 +754,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const found = householdOf("listPastMeetings", sessionToken);
       if (!found.ok) return found;
       const past = found.value.household.meetings
-        .filter((meeting) => !meetingIsInProgress(meeting) && (before === undefined || meeting.startedAt < before))
+        .filter((meeting) => isRecordedStatus(meeting.status) && (before === undefined || meeting.startedAt < before))
         .toReversed();
       const page = past.slice(0, PAST_MEETINGS_PAGE_SIZE);
       const last = page.at(-1);
@@ -766,7 +781,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!meeting) return err("meeting-not-found");
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
-      if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
+      if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (meetingsStartedInADay(household) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
@@ -788,7 +803,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!meeting) return err("meeting-not-found");
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
-      if (!meetingIsInProgress(meeting)) return ok(meeting);
+      if (!awaitsRecording(meeting)) return ok(meeting);
       const sizeBytes = audioByMeeting.get(meetingId);
       if (!sizeBytes) return err("audio-not-uploaded");
       if (sizeBytes > MAX_AUDIO_BYTES) {

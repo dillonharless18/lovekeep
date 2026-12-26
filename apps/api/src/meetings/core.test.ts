@@ -4,6 +4,7 @@ import { processMeetingJob } from "../testing/meetings";
 import {
   afterProcessing,
   decideAudioSweep,
+  endedIfOverdue,
   dailyMeetingsWindowStart,
   decideUploadConfirmation,
   decideUploadSlot,
@@ -18,6 +19,7 @@ import {
   pastMeetingsQuery,
   recordConsent,
   startUnscheduledMeeting,
+  toMeetingsExport,
   toMeetingView,
   type Consent,
   type Meeting,
@@ -48,6 +50,12 @@ describe("recordConsent", () => {
     expect(
       recordConsent({ meeting: { ...meeting, consent: given }, members: [alex, sam], recordingMemberId: sam.id, now }),
     ).toEqual({ kind: "already-recorded", consent: given });
+  });
+
+  it("gives no Consent for a Meeting that ended without it", () => {
+    expect(
+      recordConsent({ meeting: { ...meeting, status: "ended" }, members: [alex, sam], recordingMemberId: alex.id, now }),
+    ).toEqual({ kind: "not-in-progress" });
   });
 
   it("gives no Consent for a Meeting that's no longer in progress", () => {
@@ -103,6 +111,35 @@ describe("startUnscheduledMeeting", () => {
   });
 });
 
+describe("endedIfOverdue", () => {
+  const threeHoursIn = new Date("2026-11-20T20:00:00Z");
+  const justBefore = new Date(threeHoursIn.getTime() - 1);
+
+  it.each([
+    { which: "without Consent", started: meeting },
+    { which: "with Consent, which it keeps", started: consented },
+  ])("ends a Meeting $which three hours after it started, and no sooner", ({ started }) => {
+    expect(endedIfOverdue(started, justBefore)).toEqual(started);
+    expect(endedIfOverdue(started, threeHoursIn)).toEqual({ ...started, status: "ended" });
+  });
+
+  it("ends no Meeting while its upload slot is open, and ends it once the slot closes", () => {
+    const uploading: Meeting = { ...consented, uploadSlotUntil: new Date("2026-11-20T20:10:00Z") };
+
+    expect(endedIfOverdue(uploading, new Date("2026-11-20T20:09:59Z"))).toEqual(uploading);
+    expect(endedIfOverdue(uploading, new Date("2026-11-20T20:10:00Z")).status).toBe("ended");
+  });
+
+  it.each(["uploaded", "processing", "summarized", "failed"] as const)("leaves a Meeting already %s as it is", (status) => {
+    expect(endedIfOverdue({ ...consented, status }, threeHoursIn).status).toBe(status);
+  });
+
+  it("exports a Meeting past its three hours as ended", () => {
+    expect(toMeetingsExport([meeting], justBefore)).toMatchObject([{ status: "in-progress" }]);
+    expect(toMeetingsExport([meeting], threeHoursIn)).toMatchObject([{ status: "ended" }]);
+  });
+});
+
 describe("decideUploadSlot", () => {
   const slotDecisionFor = (overrides: Partial<Parameters<typeof decideUploadSlot>[0]>) =>
     decideUploadSlot({
@@ -116,7 +153,34 @@ describe("decideUploadSlot", () => {
     });
 
   it("issues the Recording Member a slot that lasts fifteen minutes", () => {
-    expect(slotDecisionFor({})).toEqual({ kind: "issue", expiresAt: new Date("2026-11-20T17:20:00Z") });
+    expect(slotDecisionFor({})).toEqual({
+      kind: "issue",
+      expiresAt: new Date("2026-11-20T17:20:00Z"),
+      clears: "every-upload",
+    });
+  });
+
+  it("issues a slot for a Meeting that ended with Consent, however long ago", () => {
+    const ended: Meeting = { ...consented, status: "ended" };
+
+    expect(slotDecisionFor({ meeting: ended, now: new Date("2027-11-20T17:05:00Z") })).toMatchObject({ kind: "issue" });
+    expect(slotDecisionFor({ meeting: { ...meeting, status: "ended" } })).toEqual({ kind: "refused", reason: "consent-missing" });
+  });
+
+  it.each([
+    { other: "had a slot within the last day", overrides: {}, clears: "own-upload" },
+    { other: "had its last slot over a day ago", overrides: { uploadSlotUntil: new Date("2026-11-19T17:05:00Z") }, clears: "every-upload" },
+    { other: "is already uploaded", overrides: { status: "uploaded" }, clears: "every-upload" },
+  ] as const)("clears $clears when another Meeting $other", ({ overrides, clears }) => {
+    const other: Meeting = {
+      ...consented,
+      id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
+      status: "ended",
+      uploadSlotUntil: new Date("2026-11-19T17:05:01Z"),
+      ...overrides,
+    };
+
+    expect(slotDecisionFor({ householdMeetings: [other, consented], subscription: "active" })).toMatchObject({ clears });
   });
 
   it("refuses a slot without Consent", () => {
@@ -315,6 +379,16 @@ describe("decideUploadConfirmation", () => {
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
       audioVersion: storedRecording.version,
+      jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
+    });
+  });
+
+  it("marks a Meeting that ended with Consent uploaded once its late recording is stored", () => {
+    const ended: Meeting = { ...consented, status: "ended" };
+
+    expect(decideUploadConfirmation({ meeting: ended, member: alex.id, stored: storedRecording })).toMatchObject({
+      kind: "mark-uploaded",
+      uploaded: { status: "uploaded", audioVersion: storedRecording.version },
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });

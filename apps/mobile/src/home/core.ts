@@ -20,7 +20,6 @@ import {
 import { openCountOf, soonestDueFirst, type ListedActionItem } from "../action-items/core";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import {
-  isRecorded,
   isSummarized,
   pastMeetingsAfterLoading,
   readingAfterLoading,
@@ -45,7 +44,7 @@ export type MeetingStartShown =
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isRecorded(meeting)) return { kind: "over", meetingId: meeting.id };
+  if (meeting.status !== "in-progress") return { kind: "over", meetingId: meeting.id };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 

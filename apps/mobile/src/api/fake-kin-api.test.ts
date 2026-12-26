@@ -6,6 +6,8 @@ import {
   MAX_OPEN_TOPICS,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   REDEEMS_PER_HOUR,
+  UPLOAD_SLOT_LIFETIME_MS,
+  type MeetingId,
 } from "@kin/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
 import { aCodeNobodyMade, alexAndSam, describeKinApi } from "./kin-api.shared-suite";
@@ -367,5 +369,59 @@ describe("a Household invite, as the API answers it", () => {
 
     expect(await act(test)).toEqual(answer);
     expect(await test.api.declineWaitingJoin(test.alex, test.waitingJoinId)).toEqual(refused("no-waiting-join"));
+  });
+});
+
+describe("a Meeting still in progress three hours after it started, as the API answers it", () => {
+  const THREE_HOURS_MS = 3 * 60 * 60_000;
+  const alexInAMeeting = async () => {
+    let now = new Date("2026-11-01T09:30:00.000Z");
+    const api = makeFakeKinApi({ now: () => now });
+    api.registerIdentityToken("Alex", "apple");
+    const signedIn = await api.signIn({ provider: "apple", identityToken: "Alex" });
+    if (!signedIn.ok) throw new Error(signedIn.error);
+    const alex = signedIn.value.sessionToken;
+    await api.setUpHousehold(alex, alexAndSam);
+    const started = await api.startMeeting(alex);
+    if (!started.ok) throw new Error(started.error);
+    const upload = async (meetingId: MeetingId) => {
+      const slot = await api.requestUploadSlot(alex, meetingId);
+      if (!slot.ok) throw new Error(slot.error);
+      return api.receiveUpload(slot.value, 8);
+    };
+    const timePasses = (ms: number) => {
+      now = new Date(now.getTime() + ms);
+    };
+    return { api, alex, meetingId: started.value.id, upload, timePasses };
+  };
+
+  it("has ended, takes no Consent, isn't a past Meeting, and lets another start", async () => {
+    const { api, alex, meetingId, timePasses } = await alexInAMeeting();
+    timePasses(THREE_HOURS_MS - 1);
+    expect(await api.getMeeting(alex, meetingId)).toMatchObject({ value: { status: "in-progress" } });
+    timePasses(1);
+
+    expect(await api.getMeeting(alex, meetingId)).toMatchObject({ value: { status: "ended" } });
+    expect(await api.recordConsent(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect(await api.getAgenda(alex)).toMatchObject({ value: { meeting: { kind: "unscheduled" } } });
+    expect(await api.listPastMeetings(alex)).toEqual({ ok: true, value: { meetings: [], nextBefore: null } });
+    const next = await api.startMeeting(alex);
+    expect(next.ok && next.value.id).not.toBe(meetingId);
+  });
+
+  it("stays in progress while an upload slot is open, then takes its late recording beside a newer Meeting", async () => {
+    const { api, alex, meetingId, upload, timePasses } = await alexInAMeeting();
+    await api.recordConsent(alex, meetingId);
+    timePasses(THREE_HOURS_MS - 1);
+    await api.requestUploadSlot(alex, meetingId);
+    timePasses(1);
+    expect(await api.startMeeting(alex)).toMatchObject({ value: { id: meetingId } });
+    timePasses(UPLOAD_SLOT_LIFETIME_MS);
+
+    const newer = await api.startMeeting(alex);
+    expect(await upload(meetingId)).toBe("stored");
+
+    expect(await api.confirmUpload(alex, meetingId)).toMatchObject({ value: { id: meetingId, status: "uploaded" } });
+    expect(await api.startMeeting(alex)).toEqual(newer);
   });
 });
