@@ -78,7 +78,7 @@ export const describeKinApi = (
       subject = await makeSubject();
     });
     afterEach(async () => {
-      await subject.stop?.();
+      await subject?.stop?.();
     });
 
     const signIn = async (provider: IdentityProvider = "apple") => {
