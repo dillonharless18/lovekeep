@@ -41,11 +41,11 @@ export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | 
 export type MeetingStartShown =
   | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
   | { readonly kind: "started"; readonly meetingId: MeetingId }
-  | { readonly kind: "recorded"; readonly meetingId: MeetingId }
+  | { readonly kind: "over"; readonly meetingId: MeetingId }
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
-  if (isRecorded(meeting)) return { kind: "recorded", meetingId: meeting.id };
+  if (isRecorded(meeting)) return { kind: "over", meetingId: meeting.id };
   return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
 };
 
@@ -74,13 +74,13 @@ const underWayFrom = (start: StartUnderWay, inAgenda: InProgressMeeting | undefi
   consented: start.kind === "started" || consentedInAgenda(inAgenda, start.meetingId),
 });
 
-const recordedSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: InProgressMeeting | undefined) =>
-  start?.kind === "recorded" && start.meetingId === inAgenda?.meetingId;
+const overSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: InProgressMeeting | undefined) =>
+  start?.kind === "over" && start.meetingId === inAgenda?.meetingId;
 
 const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
   const inAgenda = inProgressIn(agendaMeeting);
   if (isUnderWay(start)) return underWayFrom(start, inAgenda);
-  return recordedSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
+  return overSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
 };
 
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>

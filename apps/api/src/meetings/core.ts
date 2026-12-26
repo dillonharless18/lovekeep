@@ -1,4 +1,5 @@
 import {
+  isRecordedStatus,
   keepsAudioAfter,
   MAX_AUDIO_BYTES,
   MAX_PROCESSING_ATTEMPTS,
@@ -48,6 +49,8 @@ export type Meeting = {
 export type ConsentedMeeting = Meeting & { readonly consent: Consent };
 
 export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => meeting.consent !== undefined;
+
+export const awaitsRecording = (meeting: Meeting) => meeting.status === "in-progress";
 
 export type ProcessingEnd =
   | { readonly status: "summarized" }
@@ -129,7 +132,7 @@ export const decideUploadSlot = (input: {
   const { meeting, member, meetingsInADayCountingThisOne, householdMeetings, subscription, now } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "refused", reason: "meeting-not-in-progress" };
+  if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   if (beyondTheDailyLimit(meetingsInADayCountingThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   return { kind: "issue", expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS) };
@@ -251,7 +254,7 @@ export const decideUploadConfirmation = (input: {
   const { meeting, member, stored } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.status !== "in-progress") return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
+  if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
@@ -278,7 +281,7 @@ export type MeetingsPageQuery = {
   readonly limit: number;
 };
 
-const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter((status) => status !== "in-progress");
+const PAST_STATUSES: readonly MeetingStatus[] = MeetingStatus.options.filter(isRecordedStatus);
 
 export const pastMeetingsQuery = (before: Date | undefined): MeetingsPageQuery => ({
   statuses: PAST_STATUSES,

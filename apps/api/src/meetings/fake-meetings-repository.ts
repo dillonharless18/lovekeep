@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, claimedForProcessing, hasConsent, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, hasConsent, isHeldUnder, mayClaimForProcessing, processingStalled, retried, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -39,7 +39,7 @@ export const makeFakeMeetingsRepository = () => {
     markUploaded: async (householdId, meetingId, audioVersion) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
-      if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
+      if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       replace(meeting, { ...meeting, status: "uploaded", audioVersion });
       return ok(undefined);
     },

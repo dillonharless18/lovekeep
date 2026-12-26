@@ -15,6 +15,8 @@ export const MeetingStatus = z.enum(["in-progress", "uploaded", "processing", "s
 export type MeetingStatus = z.infer<typeof MeetingStatus>;
 export type RecordedStatus = Exclude<MeetingStatus, "in-progress">;
 
+export const isRecordedStatus = (status: MeetingStatus): status is RecordedStatus => status !== "in-progress";
+
 export const ProcessingFailureReason = z.enum([
   "audio-missing",
   "audio-empty",

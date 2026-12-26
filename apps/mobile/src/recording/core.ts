@@ -1,10 +1,9 @@
 import {
+  isRecordedStatus,
   MAX_AUDIO_BYTES,
   type MeetingErrors,
-  type MeetingStatus,
   type MeetingView,
   type MemberId,
-  type RecordedStatus,
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
@@ -144,8 +143,6 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
   return protocol === "https:" || (build.development && protocol === "http:");
 };
 
-export const isUploadedOrLater = (status: MeetingStatus): status is RecordedStatus => status !== "in-progress";
-
 export type RecorderOpening =
   | { readonly kind: "ready"; readonly recordingMember: string }
   | { readonly kind: "needs-consent" }
@@ -170,7 +167,7 @@ const youRecordingIn = ({ consent }: MeetingView, you: MemberId) =>
   consent?.recordingMemberId === you ? consent.members.find((member) => member.id === you) : undefined;
 
 const openingOf = (meeting: MeetingView, you: MemberId): RecorderOpening => {
-  if (isUploadedOrLater(meeting.status)) return { kind: "uploaded" };
+  if (isRecordedStatus(meeting.status)) return { kind: "uploaded" };
   const recordingMember = youRecordingIn(meeting, you);
   return recordingMember ? { kind: "ready", recordingMember: recordingMember.name } : { kind: "needs-consent" };
 };

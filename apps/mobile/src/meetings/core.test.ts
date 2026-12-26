@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
+import { HouseholdId, isRecordedStatus, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
 import {
   dueDay,
   finishedASummary,
@@ -23,7 +23,6 @@ import {
   type PastMeetingsShown,
   type RecordedMeeting,
 } from "./core";
-import { isUploadedOrLater } from "../recording/core";
 
 const meeting: RecordedMeeting = {
   id: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -119,7 +118,7 @@ describe("isLeftToTheSession", () => {
   });
 });
 
-const recordedStatuses = MeetingStatus.options.filter(isUploadedOrLater);
+const recordedStatuses = MeetingStatus.options.filter(isRecordedStatus);
 
 describe("recordedMeetingShown", () => {
   it("opens the Summary of a summarized Meeting only", () => {
