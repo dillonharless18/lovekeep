@@ -1,6 +1,5 @@
 import { err, ok, type AgendaErrors, type AgendaView, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
-import { linkedMemberOf } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import type { ImportantDatesRepository } from "../important-dates/ports";
 import type { MeetingsRepository } from "../meetings/ports";
@@ -22,7 +21,6 @@ export const makeAgenda = (deps: AgendaDeps) => ({
   previewAgendaFor: async (identity: Identity): Promise<Result<AgendaView, AgendaErrors["preview"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
-    const member = linkedMemberOf(household, identity);
     const [topics, importantDates, latestMeeting, latestConsentedMeeting, schedule] = await Promise.all([
       deps.topicsRepository.topicsOf(household.id),
       deps.importantDatesRepository.importantDatesOf(household.id),
@@ -32,7 +30,6 @@ export const makeAgenda = (deps: AgendaDeps) => ({
     ]);
     return ok(
       buildAgenda({
-        member,
         topics,
         importantDates,
         latestMeeting,

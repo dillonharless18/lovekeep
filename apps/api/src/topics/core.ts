@@ -47,10 +47,11 @@ export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedM
   revealedUpTo: latestConsentedMeeting?.consent.givenAt,
 });
 
+const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
+  !topic.private || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
-  !topic.private ||
-  topic.author === viewer.member ||
-  (viewer.revealedUpTo !== undefined && topic.addedAt <= viewer.revealedUpTo);
+  topic.author === viewer.member || isRevealed(topic, viewer.revealedUpTo);
 
 const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
   [...topics].sort(
@@ -76,6 +77,14 @@ export const toTopicView = (topic: Topic): TopicView => ({
 export const toTopicInbox = (topics: readonly Topic[], viewer: TopicViewer): TopicInbox => ({
   topics: visibleInOrder(topics, viewer).map(toTopicView),
 });
+
+export const topicsRevealedToAll = (
+  topics: readonly Topic[],
+  latestConsentedMeeting: ConsentedMeeting | undefined,
+): readonly TopicView[] =>
+  inOrder(topics)
+    .filter((topic) => isRevealed(topic, latestConsentedMeeting?.consent.givenAt))
+    .map(toTopicView);
 
 export type TopicAddition = {
   readonly topic: Topic;

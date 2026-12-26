@@ -133,11 +133,17 @@ const isMemberOf = (household: HeldHousehold, memberId: MemberId) => household.m
 const latestConsentGivenAt = ({ meetings }: HeldHousehold) =>
   meetings.flatMap(({ consent }) => consent?.givenAt ?? []).toSorted().at(-1);
 
+const isRevealed = (topic: HeldTopic, revealedUpTo: string | undefined) =>
+  !topic.private || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+
 const topicIsVisible = (revealedUpTo: string | undefined, you: MemberId) => (topic: HeldTopic) =>
-  !topic.private || topic.author === you || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+  topic.author === you || isRevealed(topic, revealedUpTo);
 
 const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) =>
   household.topics.filter(topicIsVisible(latestConsentGivenAt(household), you));
+
+const topicsRevealedToAll = (household: HeldHousehold) =>
+  household.topics.filter((topic) => isRevealed(topic, latestConsentGivenAt(household)));
 
 const toTopicView = ({ addedAt: _addedAt, ...topic }: HeldTopic): TopicView => topic;
 
@@ -815,7 +821,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok({
         meeting: agendaMeetingFor(household),
         sections: [
-          { kind: "new-topics", topics: topicsVisibleTo(found.value).map(toTopicView) },
+          { kind: "new-topics", topics: topicsRevealedToAll(household).map(toTopicView) },
           { kind: "important-dates", importantDates: upcomingImportantDates(household.importantDates, todayFor(household, now())) },
         ],
       });

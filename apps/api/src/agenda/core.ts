@@ -5,12 +5,11 @@ import {
   type AgendaMeeting,
   type AgendaView,
   type MeetingRecurrence,
-  type MemberId,
   type TimeZone,
 } from "@kin/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
 import type { ConsentedMeeting, Meeting } from "../meetings/core";
-import { toTopicInbox, topicViewer, type Topic } from "../topics/core";
+import { topicsRevealedToAll, type Topic } from "../topics/core";
 
 const agendaMeeting = (
   latestMeeting: Meeting | undefined,
@@ -32,7 +31,6 @@ const agendaMeeting = (
 };
 
 export const buildAgenda = (input: {
-  readonly member: MemberId;
   readonly topics: readonly Topic[];
   readonly importantDates: readonly ImportantDate[];
   readonly latestMeeting: Meeting | undefined;
@@ -41,11 +39,11 @@ export const buildAgenda = (input: {
   readonly timeZone: TimeZone;
   readonly now: Date;
 }): AgendaView => {
-  const { member, topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, now } = input;
+  const { topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, now } = input;
   return {
     meeting: agendaMeeting(latestMeeting, recurrence, timeZone, now),
     sections: [
-      { kind: "new-topics", topics: toTopicInbox(topics, topicViewer(member, latestConsentedMeeting)).topics },
+      { kind: "new-topics", topics: topicsRevealedToAll(topics, latestConsentedMeeting) },
       {
         kind: "important-dates",
         importantDates: upcomingImportantDates(importantDates, todayFor({ timeZone }, now)).map(

@@ -64,7 +64,6 @@ const newTopicTexts = (agenda: ReturnType<typeof buildAgenda>) =>
 describe("buildAgenda", () => {
   it("previews the next scheduled Meeting with the inbox's Topics, in order, as new Topics", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: [daycare, weekendAway],
       importantDates: [],
       latestMeeting: undefined,
@@ -89,9 +88,8 @@ describe("buildAgenda", () => {
     });
   });
 
-  it("leaves out the other Member's Private Topics before Consent is given, without a trace", () => {
+  it("leaves out every Private Topic before Consent is given, its author's own included, without a trace", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
@@ -101,21 +99,18 @@ describe("buildAgenda", () => {
       now: fridayMorning,
     });
 
-    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Feeling stretched at work"]);
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs"]);
     expect(JSON.stringify(agenda)).not.toContain(samsSurprise.id);
+    expect(JSON.stringify(agenda)).not.toContain(alexsWorry.id);
   });
 
-  it("leaves off the other Member's Private Topic added after Consent", () => {
-    const addedDuring = topic(5, {
-      text: "Next week's worry",
-      author: sam,
-      private: true,
-      addedAt: new Date("2026-11-20T09:15:00.000Z"),
-    });
+  it("leaves off a Private Topic added after Consent, whoever its author is", () => {
+    const addedAfterConsent = { private: true, addedAt: new Date("2026-11-20T09:15:00.000Z") };
+    const samsNext = topic(5, { ...addedAfterConsent, author: sam });
+    const alexsNext = topic(6, { ...addedAfterConsent, author: alex });
 
     const agenda = buildAgenda({
-      member: alex,
-      topics: [weekendAway, addedDuring],
+      topics: [weekendAway, samsNext, alexsNext],
       importantDates: [],
       latestMeeting: consented,
       latestConsentedMeeting: consented,
@@ -127,9 +122,8 @@ describe("buildAgenda", () => {
     expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away"]);
   });
 
-  it("still leaves out the other Member's Private Topics while a Meeting in progress has no Consent", () => {
+  it("still leaves out every Private Topic while a Meeting in progress has no Consent", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: inProgress,
@@ -140,12 +134,11 @@ describe("buildAgenda", () => {
     });
 
     expect(agenda.meeting).toMatchObject({ kind: "in-progress", consented: false });
-    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Feeling stretched at work"]);
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
   it("shows every Member's Private Topics added before Consent once it's given", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: consented,
@@ -171,7 +164,6 @@ describe("buildAgenda", () => {
 
   it("previews the next scheduled Meeting once the last is over, still showing the Private Topics it revealed", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: { ...consented, status: "uploaded" },
@@ -191,7 +183,6 @@ describe("buildAgenda", () => {
 
   it("still shows a revealed Private Topic once another Meeting has started without Consent", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: inbox,
       importantDates: [],
       latestMeeting: {
@@ -211,7 +202,6 @@ describe("buildAgenda", () => {
 
   it("previews an unscheduled next Meeting without a Meeting Schedule", () => {
     const agenda = buildAgenda({
-      member: sam,
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
@@ -222,12 +212,11 @@ describe("buildAgenda", () => {
     });
 
     expect(agenda.meeting).toEqual({ kind: "unscheduled" });
-    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Alex's birthday surprise"]);
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
   it("gives the next Meeting at its local time in the Household's zone", () => {
     const agenda = buildAgenda({
-      member: alex,
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
@@ -251,7 +240,6 @@ describe("buildAgenda", () => {
     };
 
     const agenda = buildAgenda({
-      member: alex,
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
@@ -286,7 +274,6 @@ describe("buildAgenda's upcoming ImportantDates", () => {
 
   const agendaWith = (importantDates: readonly ImportantDate[], timeZone = newYork) =>
     buildAgenda({
-      member: alex,
       topics: [],
       importantDates,
       latestMeeting: undefined,

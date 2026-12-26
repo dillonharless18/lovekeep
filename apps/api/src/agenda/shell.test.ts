@@ -149,26 +149,36 @@ describe("previewAgendaFor", () => {
     expect(meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
   });
 
-  it("hides each Member's Private Topics from the other until Consent is given", async () => {
+  it("holds back every Private Topic from both Members until Consent is given", async () => {
     const { meetings, add, previewFor, start } = setUp();
     await add(alex, "Plan a weekend away");
     await add(alex, "Feeling stretched at work", true);
     await add(sam, "Alex's birthday surprise", true);
+    const bothSee = async (texts: readonly string[]) => {
+      for (const member of [alex, sam]) expect(newTopicTexts(await previewFor(member))).toEqual(texts);
+    };
 
-    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
-    expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
-
+    await bothSee(["Plan a weekend away"]);
     const meetingId = await start(sam);
-    expect(newTopicTexts(await previewFor(alex))).toEqual(["Plan a weekend away", "Feeling stretched at work"]);
-    expect(newTopicTexts(await previewFor(sam))).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
-
+    await bothSee(["Plan a weekend away"]);
     await meetings.recordConsentFor(sam, meetingId);
+    await bothSee(["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"]);
+  });
 
-    const everyTopic = ["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"];
-    const startedForAlex = await previewFor(alex);
-    expect(startedForAlex.meeting).toMatchObject({ kind: "in-progress", startedAt: fridayMorning.toISOString() });
-    expect(newTopicTexts(startedForAlex)).toEqual(everyTopic);
-    expect(newTopicTexts(await previewFor(sam))).toEqual(everyTopic);
+  it("holds back a Private Topic added after Consent, from its author too, until the next Consent", async () => {
+    const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
+    const firstMeeting = await start(sam);
+    await meetings.recordConsentFor(sam, firstMeeting);
+    clock.set(laterThatMorning);
+    await add(alex, "Feeling stretched at work", true);
+
+    expect(newTopicTexts(await previewFor(alex))).toEqual([]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual([]);
+
+    await meetingsRepository.markUploaded(alexAndSam.id, firstMeeting, recordingVersion);
+    await meetings.recordConsentFor(sam, await start(sam));
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Feeling stretched at work"]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(["Feeling stretched at work"]);
   });
 
   it("still shows a revealed Private Topic once its Meeting is uploaded and another starts without Consent", async () => {
