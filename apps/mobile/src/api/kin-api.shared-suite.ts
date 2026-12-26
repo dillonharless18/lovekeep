@@ -568,7 +568,7 @@ export const describeKinApi = (
 
         const started = await subject.api.startMeeting(alex);
         if (!started.ok) throw new Error(started.error);
-        expect(await subject.api.startMeeting(sam)).toEqual(started);
+        expect(await subject.api.startMeeting(sam)).toMatchObject({ value: { id: started.value.id } });
         expect(await topicsSeenBy(sam)).toEqual([daycare, weekend]);
         await bothAgendasShow([daycare, weekend]);
         expect(await subject.api.updateTopic(sam, surprise.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
@@ -581,8 +581,10 @@ export const describeKinApi = (
         const consented = await subject.api.recordConsent(alex, started.value.id);
         expect(await topicsSeenBy(sam)).toEqual([daycare, surprise, weekend]);
         await bothAgendasShow([daycare, surprise, weekend]);
-        expect(await subject.api.getMeeting(sam, started.value.id)).toEqual(consented);
-        expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(consented);
+        if (!consented.ok) throw new Error(consented.error);
+        const { consent } = consented.value;
+        expect(await subject.api.getMeeting(sam, started.value.id)).toMatchObject({ value: { consent } });
+        expect(await subject.api.recordConsent(sam, started.value.id)).toMatchObject({ value: { consent } });
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
         expect(await subject.api.confirmUpload(sam, started.value.id)).toEqual(refused("not-recording-member"));
         expect(await subject.api.discardRecording(sam, started.value.id, 1)).toEqual(refused("not-recording-member"));

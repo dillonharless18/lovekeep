@@ -1,5 +1,6 @@
-import { err, ok, type AgendaErrors, type AgendaView, type Result } from "@kin/shared";
+import { err, ok, type AgendaErrors, type AgendaView, type PhoneId, type Result } from "@kin/shared";
 import type { Clock } from "../clock/ports";
+import { phoneOf } from "../meetings/held-on";
 import type { HouseholdsRepository } from "../households/ports";
 import type { ImportantDatesRepository } from "../important-dates/ports";
 import type { MeetingsRepository } from "../meetings/ports";
@@ -18,7 +19,7 @@ export type AgendaDeps = {
 };
 
 export const makeAgenda = (deps: AgendaDeps) => ({
-  previewAgendaFor: async (identity: Identity): Promise<Result<AgendaView, AgendaErrors["preview"]>> => {
+  previewAgendaFor: async (identity: Identity, phoneId?: PhoneId): Promise<Result<AgendaView, AgendaErrors["preview"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const [topics, importantDates, latestMeeting, latestConsentedMeeting, schedule] = await Promise.all([
@@ -36,6 +37,8 @@ export const makeAgenda = (deps: AgendaDeps) => ({
         latestConsentedMeeting,
         recurrence: schedule?.recurrence,
         timeZone: household.timeZone,
+        phone: phoneOf(household, identity, phoneId),
+        members: household.members,
         now: deps.clock.now(),
       }),
     );

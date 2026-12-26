@@ -4,6 +4,7 @@ import {
   type MeetingErrors,
   type MeetingView,
   type MemberId,
+  type RecordingMemberError,
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
@@ -60,11 +61,12 @@ export const beforeUpload = (recording: Recording): UploadStep => {
 export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
 
 const outcomeAfterRecordingMemberError = (
-  error: RequestFailure | MeetingErrors["get"] | "consent-missing" | "not-recording-member" | "recording-discarded",
+  error: RequestFailure | MeetingErrors["get"] | RecordingMemberError | "recording-discarded",
 ): UploadOutcome => {
   switch (error) {
     case "consent-missing":
     case "not-recording-member":
+    case "not-recording-phone":
       return { kind: "consent-needed" };
     case "meeting-not-found":
       return { kind: "meeting-not-found" };

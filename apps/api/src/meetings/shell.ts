@@ -6,14 +6,14 @@ import {
   type MeetingLookupError,
   type MeetingView,
   type PastMeetings,
-  type MemberId,
+  type PhoneId,
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
 import type { AudioStore, SlotAudio, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { EntitlementProvider } from "../entitlements/ports";
-import { linkedMemberOf, type Household } from "../households/core";
+import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";
@@ -36,12 +36,14 @@ import {
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
+  toMeetingViewFor,
   uploadSlotOf,
   withNextUploadSlot,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
 } from "./core";
+import { phoneOf, type MeetingPhone } from "./held-on";
 import type { MeetingsRepository } from "./ports";
 
 export type MeetingsDeps = {
@@ -69,8 +71,12 @@ export type StartedMeeting = {
   readonly joined: boolean;
 };
 
-const startedAs = ({ kind, meeting }: Exclude<MeetingStart, { kind: "refused" }>): StartedMeeting => ({
-  meeting: toMeetingView(meeting),
+const startedAs = (
+  { kind, meeting }: Exclude<MeetingStart, { kind: "refused" }>,
+  phone: MeetingPhone,
+  { members }: Household,
+): StartedMeeting => ({
+  meeting: toMeetingViewFor(meeting, phone, members),
   joined: kind === "join",
 });
 
@@ -85,10 +91,12 @@ const toUploadSlotView = ({ slotNumber }: SlotAudio, slot: UploadSlot): UploadSl
 const consentAnswer = (
   meeting: Meeting,
   recording: ConsentRecording,
+  phone: MeetingPhone,
+  { members }: Household,
 ): Result<MeetingView, MeetingErrors["recordConsent"]> =>
   recording.kind === "not-in-progress"
     ? err("meeting-not-in-progress")
-    : ok(toMeetingView({ ...meeting, consent: recording.consent }));
+    : ok(toMeetingViewFor({ ...meeting, consent: recording.consent }, phone, members));
 
 export const makeMeetings = (deps: MeetingsDeps) => {
   const { householdsRepository, meetingsRepository, audioStore, workQueue, entitlementProvider, idGenerator, clock } =
@@ -102,7 +110,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return load();
   };
 
-  const decideStart = async (household: Household) => {
+  const decideStart = async (household: Household, startedOn: MeetingPhone) => {
     const now = clock.now();
     const otherMeetingsCountedInADay = await meetingsRepository.countTowardsTheDailyLimit(
       household.id,
@@ -114,6 +122,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       otherMeetingsCountedInADay,
       id: idGenerator.newMeetingId(),
       householdId: household.id,
+      startedOn,
       now,
     });
   };
@@ -127,14 +136,15 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   const loadMeeting = async (
     identity: Identity,
     meetingId: MeetingId,
+    phoneId?: PhoneId,
   ): Promise<
-    Result<{ readonly household: Household; readonly meeting: Meeting; readonly member: MemberId }, MeetingLookupError>
+    Result<{ readonly household: Household; readonly meeting: Meeting; readonly phone: MeetingPhone }, MeetingLookupError>
   > => {
     const household = await householdsRepository.findByIdentity(identity);
     if (!household) return err("household-not-set-up");
     const meeting = await endingOverdue(() => meetingsRepository.find(household.id, meetingId));
     if (!meeting) return err("meeting-not-found");
-    return ok({ household, meeting, member: linkedMemberOf(household, identity) });
+    return ok({ household, meeting, phone: phoneOf(household, identity, phoneId) });
   };
 
   const moveToNextUploadSlot = async (meeting: Meeting, until: Date | undefined): Promise<Result<SlotAudio, "upload-slot-changed">> => {
@@ -157,34 +167,34 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   });
   type HouseholdEntitlement = Awaited<ReturnType<typeof entitlementInputsOf>>;
 
-  const decideSlot = async (meeting: Meeting, member: MemberId) => {
+  const decideSlot = async (meeting: Meeting, phone: MeetingPhone) => {
     const now = clock.now();
     const meetingsCountedInADayWithThisOne = await meetingsRepository.countTowardsTheDailyLimit(meeting.householdId, dailyMeetingsWindowUpTo(meeting, now));
-    return decideUploadSlot({ meeting, member, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
+    return decideUploadSlot({ meeting, phone, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
   };
 
-  const answerAfterConflict = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
+  const answerAfterConflict = async (meeting: Meeting, phone: MeetingPhone, entitlement: HouseholdEntitlement) => {
     const reloaded = await reloadMeeting(meeting.householdId, meeting.id);
-    const afterConflict = decideConfirmationAfterConflict({ meeting: reloaded, member, ...entitlement });
+    const afterConflict = decideConfirmationAfterConflict({ meeting: reloaded, phone, ...entitlement });
     if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
     await audioStore.deleteEarlier(uploadSlotOf(reloaded));
     return err(afterConflict.reason);
   };
 
-  const discard = async (meeting: Meeting, member: MemberId, reason: "no-entitlement" | "audio-too-large", entitlement: HouseholdEntitlement) => {
+  const discard = async (meeting: Meeting, phone: MeetingPhone, reason: "no-entitlement" | "audio-too-large", entitlement: HouseholdEntitlement) => {
     const closed = await moveToNextUploadSlot(meeting, undefined);
-    return closed.ok ? err(reason) : answerAfterConflict(meeting, member, entitlement);
+    return closed.ok ? err(reason) : answerAfterConflict(meeting, phone, entitlement);
   };
 
-  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
+  const keepAndMarkUploaded = async (meeting: Meeting, phone: MeetingPhone, entitlement: HouseholdEntitlement) => {
     const slot = uploadSlotOf(meeting);
     const kept = await audioStore.keep(slot);
-    const keeping = decideUploadConfirmation({ meeting, member, stored: kept, ...entitlement });
-    if (keeping.kind === "discard-too-large") return discard(meeting, member, "audio-too-large", entitlement);
-    if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, entitlement);
+    const keeping = decideUploadConfirmation({ meeting, phone, stored: kept, ...entitlement });
+    if (keeping.kind === "discard-too-large") return discard(meeting, phone, "audio-too-large", entitlement);
+    if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, phone, entitlement);
     const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, slot.slotNumber, keeping.barredBy);
-    if (!marked.ok && marked.error === "no-entitlement") return discard(meeting, member, marked.error, entitlement);
-    if (!marked.ok) return answerAfterConflict(meeting, member, entitlement);
+    if (!marked.ok && marked.error === "no-entitlement") return discard(meeting, phone, marked.error, entitlement);
+    if (!marked.ok) return answerAfterConflict(meeting, phone, entitlement);
     return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
   };
 
@@ -206,22 +216,30 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   return {
     startUnscheduledMeetingFor: async (
       identity: Identity,
+      phoneId?: PhoneId,
     ): Promise<Result<StartedMeeting, MeetingErrors["start"]>> => {
       const household = await householdsRepository.findByIdentity(identity);
       if (!household) return err("household-not-set-up");
 
+      const phone = phoneOf(household, identity, phoneId);
       return settling(async () => {
-        const start = await decideStart(household);
+        const start = await decideStart(household, phone);
         if (start.kind === "refused") return err(start.reason);
-        if (start.kind === "join") return ok(startedAs(start));
+        if (start.kind === "join") return ok(startedAs(start, phone, household));
         const added = await meetingsRepository.add(start.meeting);
-        return added.ok ? ok(startedAs(start)) : "changed-meanwhile";
+        return added.ok ? ok(startedAs(start, phone, household)) : "changed-meanwhile";
       }, "Other Meetings kept starting and ending");
     },
 
-    meetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["get"]>> => {
-      const loaded = await loadMeeting(identity, meetingId);
-      return loaded.ok ? ok(toMeetingView(loaded.value.meeting)) : loaded;
+    meetingFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+      phoneId?: PhoneId,
+    ): Promise<Result<MeetingView, MeetingErrors["get"]>> => {
+      const loaded = await loadMeeting(identity, meetingId, phoneId);
+      if (!loaded.ok) return loaded;
+      const { meeting, phone, household } = loaded.value;
+      return ok(toMeetingViewFor(meeting, phone, household.members));
     },
 
     pastMeetingsFor: async (
@@ -236,22 +254,23 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     recordConsentFor: async (
       identity: Identity,
       meetingId: MeetingId,
+      phoneId?: PhoneId,
     ): Promise<Result<MeetingView, MeetingErrors["recordConsent"]>> => {
-      const loaded = await loadMeeting(identity, meetingId);
+      const loaded = await loadMeeting(identity, meetingId, phoneId);
       if (!loaded.ok) return loaded;
-      const { household, meeting, member: recordingMemberId } = loaded.value;
+      const { household, meeting, phone } = loaded.value;
       const decideConsent = (current: Meeting) =>
-        recordConsent({ meeting: current, members: household.members, recordingMemberId, now: clock.now() });
+        recordConsent({ meeting: current, members: household.members, recordingMemberId: phone.memberId, now: clock.now() });
 
       const recording = decideConsent(meeting);
-      if (recording.kind !== "record") return consentAnswer(meeting, recording);
+      if (recording.kind !== "record") return consentAnswer(meeting, recording, phone, household);
       const added = await meetingsRepository.addConsent(household.id, meeting.id, recording.consent);
-      if (added.ok) return consentAnswer(meeting, recording);
+      if (added.ok) return consentAnswer(meeting, recording, phone, household);
 
       const reloaded = await reloadMeeting(household.id, meeting.id);
       const afterConflict = decideConsent(reloaded);
       if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
-      return consentAnswer(reloaded, afterConflict);
+      return consentAnswer(reloaded, afterConflict, phone, household);
     },
 
     endMeetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["end"]>> =>
@@ -271,12 +290,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       identity: Identity,
       meetingId: MeetingId,
       slotNumber: number,
+      phoneId?: PhoneId,
     ): Promise<Result<MeetingView, MeetingErrors["discardRecording"]>> =>
       settling(async () => {
-        const loaded = await loadMeeting(identity, meetingId);
+        const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
-        const { meeting, member } = loaded.value;
-        const discarding = decideRecordingDiscard(meeting, member, slotNumber);
+        const { meeting, phone } = loaded.value;
+        const discarding = decideRecordingDiscard(meeting, phone, slotNumber);
         if (discarding.kind === "refused") return err(discarding.reason);
         if (discarding.kind === "discard") {
           const stored = await meetingsRepository.discardRecording(meeting.householdId, meetingId, uploadSlotOf(meeting).slotNumber);
@@ -290,12 +310,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     requestUploadSlotFor: async (
       identity: Identity,
       meetingId: MeetingId,
+      phoneId?: PhoneId,
     ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> =>
       settling(async () => {
-        const loaded = await loadMeeting(identity, meetingId);
+        const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
-        const { meeting, member } = loaded.value;
-        const decision = await decideSlot(meeting, member);
+        const { meeting, phone } = loaded.value;
+        const decision = await decideSlot(meeting, phone);
         if (decision.kind === "refused") return err(decision.reason);
         const opened = await moveToNextUploadSlot(meeting, decision.expiresAt);
         if (!opened.ok) return "changed-meanwhile";
@@ -306,18 +327,19 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     confirmUploadFor: async (
       identity: Identity,
       meetingId: MeetingId,
+      phoneId?: PhoneId,
     ): Promise<Result<MeetingView, MeetingErrors["confirmUpload"]>> => {
-      const loaded = await loadMeeting(identity, meetingId);
+      const loaded = await loadMeeting(identity, meetingId, phoneId);
       if (!loaded.ok) return loaded;
-      const { meeting, member } = loaded.value;
+      const { meeting, phone } = loaded.value;
       const stored = await audioStore.inspect(uploadSlotOf(meeting));
       const entitlement = await entitlementInputsOf(meeting.householdId);
-      const confirmation = decideUploadConfirmation({ meeting, member, stored, ...entitlement });
+      const confirmation = decideUploadConfirmation({ meeting, phone, stored, ...entitlement });
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
-      if (confirmation.kind === "discard-unentitled") return discard(meeting, member, "no-entitlement", entitlement);
-      if (confirmation.kind === "discard-too-large") return discard(meeting, member, "audio-too-large", entitlement);
-      return keepAndMarkUploaded(meeting, member, entitlement);
+      if (confirmation.kind === "discard-unentitled") return discard(meeting, phone, "no-entitlement", entitlement);
+      if (confirmation.kind === "discard-too-large") return discard(meeting, phone, "audio-too-large", entitlement);
+      return keepAndMarkUploaded(meeting, phone, entitlement);
     },
 
     retryProcessingFor: async (

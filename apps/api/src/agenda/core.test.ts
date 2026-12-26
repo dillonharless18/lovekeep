@@ -56,14 +56,18 @@ const consented: ConsentedMeeting = {
   },
 };
 
-const newTopicTexts = (agenda: ReturnType<typeof buildAgenda>) =>
+const members = [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }];
+const agendaOnAlexsPhone = (input: Omit<Parameters<typeof buildAgenda>[0], "phone" | "members">) =>
+  buildAgenda({ ...input, phone: { memberId: alex }, members });
+
+const newTopicTexts = (agenda: ReturnType<typeof agendaOnAlexsPhone>) =>
   agenda.sections.flatMap((section) =>
     section.kind === "new-topics" ? section.topics.map(({ text }) => text) : [],
   );
 
 describe("buildAgenda", () => {
   it("previews the next scheduled Meeting with the inbox's Topics, in order, as new Topics", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: [daycare, weekendAway],
       importantDates: [],
       latestMeeting: undefined,
@@ -89,7 +93,7 @@ describe("buildAgenda", () => {
   });
 
   it("leaves out every Private Topic before Consent is given, its author's own included, without a trace", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
@@ -109,7 +113,7 @@ describe("buildAgenda", () => {
     const samsNext = topic(5, { ...addedAfterConsent, author: sam });
     const alexsNext = topic(6, { ...addedAfterConsent, author: alex });
 
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: [weekendAway, samsNext, alexsNext],
       importantDates: [],
       latestMeeting: consented,
@@ -123,7 +127,7 @@ describe("buildAgenda", () => {
   });
 
   it("still leaves out every Private Topic while a Meeting in progress has no Consent", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: inProgress,
@@ -138,7 +142,7 @@ describe("buildAgenda", () => {
   });
 
   it("shows every Member's Private Topics added before Consent once it's given", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: consented,
@@ -153,6 +157,7 @@ describe("buildAgenda", () => {
       meetingId: inProgress.id,
       startedAt: "2026-11-20T09:00:00.000Z",
       consented: true,
+      heldOn: { kind: "this-phone" },
     });
     expect(newTopicTexts(agenda)).toEqual([
       "Plan a weekend away",
@@ -163,7 +168,7 @@ describe("buildAgenda", () => {
   });
 
   it("previews the next scheduled Meeting once the last is over, still showing the Private Topics it revealed", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: { ...consented, status: "uploaded" },
@@ -182,7 +187,7 @@ describe("buildAgenda", () => {
   });
 
   it("still shows a revealed Private Topic once another Meeting has started without Consent", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: {
@@ -201,7 +206,7 @@ describe("buildAgenda", () => {
   });
 
   it("previews an unscheduled next Meeting without a Meeting Schedule", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
@@ -216,7 +221,7 @@ describe("buildAgenda", () => {
   });
 
   it("gives the next Meeting at its local time in the Household's zone", () => {
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
@@ -239,7 +244,7 @@ describe("buildAgenda", () => {
       changes: [{ kind: "skipped" as const, occurrence: "2026-11-22" }],
     };
 
-    const agenda = buildAgenda({
+    const agenda = agendaOnAlexsPhone({
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
@@ -269,11 +274,11 @@ describe("buildAgenda's upcoming ImportantDates", () => {
   const dad = importantDate(2, { title: "Dad", month: 11, day: 21 });
   const grandma = importantDate(3, { title: "Grandma", month: 3, day: 3 });
 
-  const upcomingIn = (agenda: ReturnType<typeof buildAgenda>) =>
+  const upcomingIn = (agenda: ReturnType<typeof agendaOnAlexsPhone>) =>
     agenda.sections.flatMap((section) => (section.kind === "important-dates" ? section.importantDates : []));
 
   const agendaWith = (importantDates: readonly ImportantDate[], timeZone = newYork) =>
-    buildAgenda({
+    agendaOnAlexsPhone({
       topics: [],
       importantDates,
       latestMeeting: undefined,

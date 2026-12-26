@@ -27,6 +27,8 @@ import {
   OccurrenceChange,
   PastMeetings,
   PastMeetingsQuery,
+  PHONE_ID_HEADER,
+  PhoneId,
   REDEEMS_PER_HOUR,
   SignInRequest,
   NewActionItem,
@@ -186,6 +188,7 @@ const discardRecordingStatus: Readonly<Record<MeetingErrors["discardRecording"],
   "meeting-not-found": 404,
   "consent-missing": 409,
   "not-recording-member": 403,
+  "not-recording-phone": 403,
   "meeting-not-in-progress": 409,
   "upload-slot-changed": 409,
 };
@@ -200,6 +203,7 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "meeting-not-found": 404,
   "consent-missing": 409,
   "not-recording-member": 403,
+  "not-recording-phone": 403,
   "meeting-not-in-progress": 409,
   "recording-discarded": 409,
   "too-many-meetings-today": 429,
@@ -220,6 +224,7 @@ const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], numbe
   "meeting-not-found": 404,
   "consent-missing": 409,
   "not-recording-member": 403,
+  "not-recording-phone": 403,
   "audio-not-uploaded": 409,
   "recording-discarded": 409,
   "audio-too-large": 422,
@@ -309,6 +314,7 @@ export const buildServer = (
 
   server.register(async (signedIn) => {
     const identities = new WeakMap<FastifyRequest, Identity>();
+    const phoneIds = new WeakMap<FastifyRequest, PhoneId>();
 
     signedIn.addHook("onRequest", async (_request, reply) => {
       reply.header("cache-control", "no-store");
@@ -335,6 +341,14 @@ export const buildServer = (
       if (!identity) throw new Error("Signed-in route reached without a session");
       return identity;
     };
+
+    signedIn.addHook("onRequest", async (request, reply) => {
+      const phoneId = PhoneId.optional().safeParse(request.headers[PHONE_ID_HEADER]);
+      if (!phoneId.success) return reply.code(400).send({ error: "invalid-request" });
+      if (phoneId.data) phoneIds.set(request, phoneId.data);
+    });
+
+    const phoneIdOf = (request: FastifyRequest) => phoneIds.get(request);
 
     const limitPerIdentity = (
       scope: FastifyInstance,
@@ -526,7 +540,7 @@ export const buildServer = (
     });
 
     signedIn.get("/agenda", async (request, reply) => {
-      const result = await deps.agenda.previewAgendaFor(identityOf(request));
+      const result = await deps.agenda.previewAgendaFor(identityOf(request), phoneIdOf(request));
       if (!result.ok) return reply.code(404).send({ error: result.error });
       return AgendaView.parse(result.value);
     });
@@ -563,7 +577,7 @@ export const buildServer = (
     });
 
     signedIn.post("/meetings", async (request, reply) => {
-      const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request));
+      const result = await deps.meetings.startUnscheduledMeetingFor(identityOf(request), phoneIdOf(request));
       if (!result.ok) return reply.code(startMeetingStatus[result.error]).send({ error: result.error });
       return reply.code(result.value.joined ? 200 : 201).send(MeetingView.parse(result.value.meeting));
     });
@@ -582,7 +596,7 @@ export const buildServer = (
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.meetingFor(identityOf(request), params.data.id);
+      const result = await deps.meetings.meetingFor(identityOf(request), params.data.id, phoneIdOf(request));
       if (!result.ok) return reply.code(getMeetingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
@@ -609,7 +623,7 @@ export const buildServer = (
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id);
+      const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id, phoneIdOf(request));
       if (!result.ok) return reply.code(recordConsentStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
@@ -618,7 +632,7 @@ export const buildServer = (
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.requestUploadSlotFor(identityOf(request), params.data.id);
+      const result = await deps.meetings.requestUploadSlotFor(identityOf(request), params.data.id, phoneIdOf(request));
       if (!result.ok) return reply.code(requestUploadSlotStatus[result.error]).send({ error: result.error });
       return reply.code(201).send(UploadSlotView.parse(result.value));
     });
@@ -627,7 +641,7 @@ export const buildServer = (
       const params = MeetingParams.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.confirmUploadFor(identityOf(request), params.data.id);
+      const result = await deps.meetings.confirmUploadFor(identityOf(request), params.data.id, phoneIdOf(request));
       if (!result.ok) return reply.code(confirmUploadStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
@@ -646,7 +660,7 @@ export const buildServer = (
       const body = RecordingDiscard.safeParse(request.body);
       if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.discardRecordingFor(identityOf(request), params.data.id, body.data.slotNumber);
+      const result = await deps.meetings.discardRecordingFor(identityOf(request), params.data.id, body.data.slotNumber, phoneIdOf(request));
       if (!result.ok) return reply.code(discardRecordingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });

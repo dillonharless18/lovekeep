@@ -8,7 +8,8 @@ import {
   type TimeZone,
 } from "@kin/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
-import { endedIfOverdue, type ConsentedMeeting, type Meeting } from "../meetings/core";
+import { endedIfOverdue, type ConsentedMeeting, type ConsentingMember, type Meeting } from "../meetings/core";
+import { heldOnViewFor, type MeetingPhone } from "../meetings/held-on";
 import { topicsRevealedToAll, type Topic } from "../topics/core";
 
 const agendaMeeting = (
@@ -16,6 +17,8 @@ const agendaMeeting = (
   recurrence: MeetingRecurrence | undefined,
   timeZone: TimeZone,
   now: Date,
+  phone: MeetingPhone,
+  members: readonly ConsentingMember[],
 ): AgendaMeeting => {
   if (latestMeeting?.status === "in-progress") {
     return {
@@ -23,6 +26,7 @@ const agendaMeeting = (
       meetingId: latestMeeting.id,
       startedAt: latestMeeting.startedAt.toISOString(),
       consented: latestMeeting.consent !== undefined,
+      ...heldOnViewFor(latestMeeting, phone, members),
     };
   }
   const next = recurrence && nextMeeting(recurrence, timeZone, now);
@@ -37,11 +41,13 @@ export const buildAgenda = (input: {
   readonly latestConsentedMeeting: ConsentedMeeting | undefined;
   readonly recurrence: MeetingRecurrence | undefined;
   readonly timeZone: TimeZone;
+  readonly phone: MeetingPhone;
+  readonly members: readonly ConsentingMember[];
   readonly now: Date;
 }): AgendaView => {
-  const { topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, now } = input;
+  const { topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, phone, members, now } = input;
   return {
-    meeting: agendaMeeting(latestMeeting && endedIfOverdue(latestMeeting, now), recurrence, timeZone, now),
+    meeting: agendaMeeting(latestMeeting && endedIfOverdue(latestMeeting, now), recurrence, timeZone, now, phone, members),
     sections: [
       { kind: "new-topics", topics: topicsRevealedToAll(topics, latestConsentedMeeting) },
       {

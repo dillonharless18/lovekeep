@@ -44,6 +44,7 @@ import * as meetingUploadSlots from "./migrations/202612261500-meeting-upload-sl
 import * as meetingUploadSlotNumbers from "./migrations/202612261800-meeting-upload-slot-numbers";
 import * as noMeetingAudioVersion from "./migrations/202612261810-no-meeting-audio-version";
 import * as meetingRecordingDiscarded from "./migrations/202612262000-meeting-recording-discarded";
+import * as meetingStartedOn from "./migrations/202612262100-meeting-started-on";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -112,6 +113,8 @@ export type Database = {
     household_id: string;
     status: string;
     started_at: Date;
+    started_by: string | null;
+    started_on_phone: string | null;
     consent: JSONColumnType<object, string, string> | null;
     upload_slot_until: Date | null;
     upload_slot_number: Generated<number>;
@@ -255,6 +258,7 @@ export const migrations: Record<string, Migration> = {
   "202612261800-meeting-upload-slot-numbers": meetingUploadSlotNumbers,
   "202612261810-no-meeting-audio-version": noMeetingAudioVersion,
   "202612262000-meeting-recording-discarded": meetingRecordingDiscarded,
+  "202612262100-meeting-started-on": meetingStartedOn,
 };
 
 export const makeMigrator = (

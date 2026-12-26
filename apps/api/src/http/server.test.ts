@@ -2035,6 +2035,7 @@ describe("POST /meetings", () => {
       startedAt: now.toISOString(),
       consent: null,
       failureReason: null,
+      heldOn: { kind: "this-phone" },
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -2063,6 +2064,34 @@ describe("POST /meetings", () => {
 
 const startedMeeting = async (server: TestServer, headers: { readonly authorization: string }) =>
   MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+
+describe("the phone a request comes from", () => {
+  const phone = "a1000000-0000-4000-8000-000000000001";
+  const tablet = "a2000000-0000-4000-8000-000000000002";
+
+  it("holds the Meeting it started: the same Member's other phone is told so, and gets no upload slot", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const from = (phoneId: string) => ({ ...headers, "kin-phone-id": phoneId });
+    const { id } = await startedMeeting(server, from(phone));
+    await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: from(phone) });
+
+    const agenda = await server.inject({ method: "GET", url: "/agenda", headers: from(tablet) });
+    const slotFor = (phoneId: string) => server.inject({ method: "POST", url: `/meetings/${id}/upload-slot`, headers: from(phoneId) });
+    const refused = await slotFor(tablet);
+
+    expect(AgendaView.parse(agenda.json()).meeting).toMatchObject({ kind: "in-progress", heldOn: { kind: "your-other-phone" } });
+    expect([refused.statusCode, refused.json()]).toEqual([403, { error: "not-recording-phone" }]);
+    expect((await slotFor(phone)).statusCode).toBe(201);
+  });
+
+  it("is refused with 400 when its id isn't one the app makes", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "POST", url: "/meetings", headers: { ...headers, "kin-phone-id": "Alex's phone" } });
+
+    expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+  });
+});
 
 describe("PUT /meetings/:id/consent", () => {
   it("stores Consent on the Meeting, naming both Members, with the caller recording", async () => {

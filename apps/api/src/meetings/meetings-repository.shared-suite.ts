@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, PhoneId, ProcessingFailureReason, type MeetingStatus } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
@@ -43,6 +43,21 @@ export const describeMeetingsRepository = (
 
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
       expect(await repository.inProgressFor(jordanAndRileysId)).toBeUndefined();
+    });
+
+    it("keeps who started a Meeting, and on which phone when that's known", async () => {
+      const repository = await makeRepository();
+      const memberId = alexAndSamsConsent.recordingMemberId;
+      const onAPhone: Meeting = {
+        ...alexAndSamsMeeting,
+        startedOn: { memberId, phoneId: PhoneId.parse("a1000000-0000-4000-8000-000000000001") },
+      };
+      const onAnOlderApp: Meeting = { ...jordanAndRileysMeeting, startedOn: { memberId } };
+      await repository.add(onAPhone);
+      await repository.add(onAnOlderApp);
+
+      expect(await repository.inProgressFor(alexAndSamsId)).toEqual(onAPhone);
+      expect(await repository.inProgressFor(jordanAndRileysId)).toEqual(onAnOlderApp);
     });
 
     it("refuses a second Meeting in progress for a Household", async () => {

@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, PhoneId, type ProcessingFailureReason } from "@kin/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
@@ -76,6 +76,7 @@ describe("startUnscheduledMeetingFor", () => {
           startedAt: "2026-11-20T17:00:00.000Z",
           consent: null,
           failureReason: null,
+          heldOn: { kind: "this-phone" },
         },
         joined: false,
       },
@@ -595,6 +596,60 @@ describe("confirmUploadFor", () => {
   });
 });
 
+describe("one Member signed in on two phones", () => {
+  const phone = PhoneId.parse("a1000000-0000-4000-8000-000000000001");
+  const tablet = PhoneId.parse("a2000000-0000-4000-8000-000000000002");
+  const refused = { ok: false, error: "not-recording-phone" };
+
+  const recordingOnThePhone = async ({ meetings }: ReturnType<typeof setUp>) => {
+    const started = await meetings.startUnscheduledMeetingFor(alex, phone);
+    if (!started.ok) throw new Error(started.error);
+    const meetingId = started.value.meeting.id;
+    await meetings.recordConsentFor(alex, meetingId, phone);
+    const slot = await meetings.requestUploadSlotFor(alex, meetingId, phone);
+    if (!slot.ok) throw new Error(slot.error);
+    return { meetingId, slot: slot.value };
+  };
+
+  it("can't lose the phone's recording to anything the tablet asks for", async () => {
+    const test = setUp();
+    const { meetings, audioStore } = test;
+    const { meetingId, slot } = await recordingOnThePhone(test);
+    audioStore.receive(slot, recording);
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId, tablet)).toEqual(refused);
+    expect(await meetings.confirmUploadFor(alex, meetingId, tablet)).toEqual(refused);
+    expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber, tablet)).toEqual(refused);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+  });
+
+  it("still takes the phone's recording, and only the phone's, after the tablet ended the Meeting", async () => {
+    const test = setUp();
+    const { meetings, clock } = test;
+    const { meetingId } = await recordingOnThePhone(test);
+    clock.set(new Date(now.getTime() + 20 * 60_000));
+
+    expect(await meetings.endMeetingFor(alex, meetingId)).toMatchObject({ ok: true, value: { status: "ended" } });
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId, tablet)).toEqual(refused);
+    expect((await meetings.requestUploadSlotFor(alex, meetingId, phone)).ok).toBe(true);
+  });
+
+  it("is told on each which phone has the Meeting, and gets no phone's id, in an export either", async () => {
+    const test = setUp();
+    const { meetings } = test;
+    const { meetingId } = await recordingOnThePhone(test);
+
+    const [onThePhone, onTheTablet] = [await meetings.meetingFor(alex, meetingId, phone), await meetings.meetingFor(alex, meetingId, tablet)];
+
+    expect(onThePhone).toMatchObject({ ok: true, value: { heldOn: { kind: "this-phone" } } });
+    expect(onTheTablet).toMatchObject({ ok: true, value: { heldOn: { kind: "your-other-phone" } } });
+    const exported = await meetings.householdData.exportHouseholdData(alexAndSam);
+    expect(JSON.stringify([onThePhone, onTheTablet, exported])).not.toContain(phone);
+  });
+});
+
 describe("a Meeting still in progress three hours after it started", () => {
   const threeHoursLater = new Date(now.getTime() + 3 * 60 * 60_000);
 
@@ -624,6 +679,7 @@ describe("a Meeting still in progress three hours after it started", () => {
       householdId: alexAndSam.id,
       status: "ended",
       startedAt: now,
+      startedOn: { memberId: alexAndSam.members[0]?.id },
     });
     expect(await meetings.pastMeetingsFor(alex)).toEqual({ ok: true, value: { meetings: [], nextBefore: null } });
   });
