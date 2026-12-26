@@ -8,7 +8,7 @@ import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
 const jordanAndRileysId = jordanAndRiley.id;
-const accepted = { uploadSlotNumber: 1 };
+const accepted = { uploadSlotNumber: 1, uploadRecordingNumber: 1 };
 const lease = processingLease(new Date("2026-11-20T18:00:00.000Z"));
 
 const meeting = (id: string, householdId: HouseholdId, startedAt: string): Meeting => ({
@@ -147,8 +147,8 @@ export const describeMeetingsRepository = (
     const threeHoursIn = new Date("2026-11-20T20:00:00.000Z");
     const endAlexAndSams = (repository: MeetingsRepository) =>
       repository.end(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn);
-    const openSlot = (repository: MeetingsRepository, until: Date | undefined, heldNumber = 0) =>
-      repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, { heldNumber, until });
+    const openSlot = (repository: MeetingsRepository, until: Date | undefined, heldNumber = 0, recordingNumber = 1) =>
+      repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, { heldNumber, until, recordingNumber });
     const consentedAlone = async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
@@ -190,6 +190,7 @@ export const describeMeetingsRepository = (
         consent: alexAndSamsConsent,
         uploadSlotUntil: slotUntil,
         uploadSlotNumber: 1,
+        uploadRecordingNumber: 1,
       });
       expect((await repository.end(alexAndSamsId, alexAndSamsMeeting.id, slotUntil)).ok).toBe(true);
     });
@@ -217,12 +218,13 @@ export const describeMeetingsRepository = (
       expect((await openSlot(repository, threeHoursIn, 1)).ok).toBe(true);
       expect(await openSlot(repository, undefined, 1)).toEqual(changed);
       expect(await markedFrom(1)).toEqual(changed);
-      expect((await openSlot(repository, undefined, 2)).ok).toBe(true);
+      expect((await openSlot(repository, undefined, 2, 2)).ok).toBe(true);
       expect(await markedFrom(2)).toEqual(changed);
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
         ...alexAndSamsMeeting,
         consent: alexAndSamsConsent,
         uploadSlotNumber: 3,
+        uploadRecordingNumber: 2,
       });
     });
 
@@ -286,6 +288,7 @@ export const describeMeetingsRepository = (
         status: "ended",
         consent: alexAndSamsConsent,
         uploadSlotNumber: 2,
+        uploadRecordingNumber: 1,
         recordingDiscarded: true,
       });
       expect((await repository.add(laterMeeting)).ok).toBe(true);

@@ -38,6 +38,8 @@ const setUp = async (
   const started = await api.startMeeting(sessionToken);
   if (!started.ok) throw new Error(started.error);
   if (options.consent ?? true) await api.recordConsent(sessionToken, started.value.id);
+  const startSlot = await api.requestUploadSlot(sessionToken, started.value.id);
+  const slotNumber = startSlot.ok ? startSlot.value.slotNumber : 0;
 
   const recorder = makeFakeAudioRecorder(options.sizeBytes === undefined ? {} : { sizeBytes: options.sizeBytes });
   await recorder.start();
@@ -54,8 +56,11 @@ const setUp = async (
   const notesStore = makeFakeRecordingNotesStore();
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
-  const upload = (meetingId: MeetingId = started.value.id) =>
-    uploadRecording({ call, uploader, recorder, notes }, recordingNotes.attempt(meetingId), recording.value);
+  const upload = async (meetingId: MeetingId = started.value.id) => {
+    const attempt = recordingNotes.attempt(meetingId, slotNumber);
+    await recordingNotes.holding(attempt);
+    return uploadRecording({ call, uploader, recorder, notes }, attempt, recording.value);
+  };
   const status = async (token = sessionToken) => {
     const meeting = await api.getMeeting(token, started.value.id);
     return meeting.ok && meeting.value.status;

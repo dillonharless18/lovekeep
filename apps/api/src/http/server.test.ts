@@ -2409,6 +2409,15 @@ describe("POST /meetings/:id/upload-slot", () => {
     expect(audioStore.uploadOf({ householdId, meetingId: meeting.id })?.sizeBytes).toBe(recording.byteLength);
   });
 
+  it("returns 400 when the recording it's for isn't named by a slot number", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const meeting = await consentedMeeting(server, headers);
+
+    const response = await server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers, payload: { recording: "first" } });
+
+    expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+  });
+
   it("returns 409 consent-missing for a Meeting without Consent", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     const meeting = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());

@@ -192,22 +192,24 @@ describe("endedIfOverdue", () => {
 
 describe("decideRecordingDiscard", () => {
   const openSlot: Meeting = { ...consented, uploadSlotUntil: new Date(now.getTime() + 60_000), uploadSlotNumber: 2 };
-  const closedByKin: Meeting = { ...consented, uploadSlotNumber: 3 };
+  const closedByKin: Meeting = { ...consented, uploadSlotNumber: 3, uploadRecordingNumber: 2 };
+  const slotsLater: Meeting = { ...openSlot, uploadSlotNumber: 4, uploadRecordingNumber: 1 };
 
   it.each([
     { which: "whose open slot it names", held: openSlot, named: 2 },
     { which: "that ended meanwhile", held: { ...openSlot, status: "ended" }, named: 2 },
     { which: "no slot was asked for", held: consented, named: 0 },
-    { which: "whose named slot Kin closed by refusing the recording", held: closedByKin, named: 2 },
+    { which: "whose slot Kin closed by refusing the recording", held: closedByKin, named: 2 },
+    { which: "that has had newer slots for the same recording", held: slotsLater, named: 1 },
   ] as const)("discards the recording of a Meeting $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "discard" });
   });
 
   it.each([
-    { which: "a slot since replaced by an open one", held: openSlot, named: 1 },
-    { which: "a slot closed longer ago", held: closedByKin, named: 1 },
-    { which: "a slot not opened yet", held: openSlot, named: 3 },
-  ])("refuses to discard for $which, which may hold another recording", ({ held, named }) => {
+    { which: "older than the one its slot is for", held: openSlot, named: 1 },
+    { which: "older than the one Kin refused", held: closedByKin, named: 1 },
+    { which: "named by a later slot than its first", held: slotsLater, named: 4 },
+  ])("refuses to discard a recording $which", ({ held, named }) => {
     expect(decideRecordingDiscard(held, alexsPhone, named)).toEqual({ kind: "refused", reason: "upload-slot-changed" });
   });
 
@@ -288,8 +290,19 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({})).toEqual({
       kind: "issue",
       expiresAt: new Date("2026-11-20T17:20:00Z"),
+      recordingNumber: 1,
       clearsUploadsUpTo: [],
     });
+  });
+
+  it.each([
+    { asked: "for a new recording", recording: undefined, held: { uploadSlotNumber: 3, uploadRecordingNumber: 1 }, recordingNumber: 4 },
+    { asked: "again for the same recording", recording: 1, held: { uploadSlotNumber: 3, uploadRecordingNumber: 1 }, recordingNumber: 1 },
+    { asked: "for a recording begun before Kin kept its number", recording: 1, held: { uploadSlotNumber: 1 }, recordingNumber: 1 },
+    { asked: "late for an older recording, leaving the newer one's", recording: 1, held: { uploadSlotNumber: 2, uploadRecordingNumber: 2 }, recordingNumber: 2 },
+    { asked: "for a number no slot has had", recording: 9, held: { uploadSlotNumber: 2, uploadRecordingNumber: 2 }, recordingNumber: 3 },
+  ])("numbers the recording a slot is for when asked $asked", ({ recording, held, recordingNumber }) => {
+    expect(slotDecisionFor({ meeting: { ...consented, ...held }, recording })).toMatchObject({ kind: "issue", recordingNumber });
   });
 
   it("issues a slot for a Meeting that ended with Consent, however long ago", () => {

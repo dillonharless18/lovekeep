@@ -23,6 +23,7 @@ import {
   SignInResponse,
   TopicInbox,
   TopicView,
+  type UploadSlotRequest,
   UploadSlotView,
   WaitingToJoin,
   type Result,
@@ -415,10 +416,15 @@ export const makeHttpKinApi = (baseUrl: string, phoneIdOf: ThisPhone["id"]): Kin
       409: "not-summarized",
     }),
 
-  requestUploadSlot: (sessionToken, meetingId) =>
+  requestUploadSlot: (sessionToken, meetingId, recording) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
-      sentFrom(phoneIdOf, withoutBody("POST", sessionToken)),
+      sentFrom(
+        phoneIdOf,
+        recording === undefined
+          ? withoutBody("POST", sessionToken)
+          : withJsonBody("POST", { recording } satisfies UploadSlotRequest, sessionToken),
+      ),
       UploadSlotView,
       {
         401: "signed-out",

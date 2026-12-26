@@ -14,7 +14,7 @@ import {
 } from "./notes";
 import type { RecordingNotesStore } from "./ports";
 
-export type RecordingAttempt = { readonly meetingId: MeetingId };
+export type RecordingAttempt = RecordingNote;
 
 const KIN_ANSWERS_WITHIN_MS = 10_000;
 
@@ -77,15 +77,15 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
   };
 
   return {
-    attempt: (meetingId: MeetingId): RecordingAttempt => {
-      const attempt = { meetingId };
+    attempt: (meetingId: MeetingId, slotNumber: number): RecordingAttempt => {
+      const attempt = { meetingId, slotNumber };
       attemptNow.set(meetingId, attempt);
       return attempt;
     },
     isLatest,
-    holding: async (attempt: RecordingAttempt, slotNumber: number) => {
+    holding: async (attempt: RecordingAttempt) => {
       if (!isLatest(attempt)) return;
-      await change((notes) => withNote(notes, { meetingId: attempt.meetingId, slotNumber }));
+      await change((notes) => withNote(notes, attempt));
     },
     nothingToTell: async (attempt: RecordingAttempt) => {
       if (!isLatest(attempt)) return;

@@ -19,7 +19,7 @@ beforeAll(async () => {
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
 const ENDS_ONCE_ONLINE = "The recording is gone. Once you're back online, open Home and Kin will end the meeting.";
 const STILL_OPEN =
-  "The recording is gone from this phone, but the meeting is still open. You can end it from home in about 15 minutes.";
+  "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.";
 
 type Recorder = Parameters<typeof makeFakeAudioRecorder>[0];
 
@@ -29,7 +29,13 @@ const alexStarting = async (recorder: Recorder = {}, { holdSaves = false } = {})
   const audioRecorder = makeFakeAudioRecorder(recorder);
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
   const recordingNotesStore = makeFakeRecordingNotesStore();
+  let slotAnswersLost = false;
+  const requestUploadSlot: KinApi["requestUploadSlot"] = async (...asked) => {
+    const answer = await api.requestUploadSlot(...asked);
+    return slotAnswersLost ? err("unreachable") : answer;
+  };
   const { backToKin } = await alexsPhone(couple, {
+    api: { ...api, requestUploadSlot },
     signInWith: { apple: makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Alex" })] }) },
     audioRecorder,
     recordingUploader,
@@ -54,7 +60,10 @@ const alexStarting = async (recorder: Recorder = {}, { holdSaves = false } = {})
     await screen.findByRole("button", { name: "Try the upload again" });
   };
   const notesStored = recordingNotesStore.stored;
-  return { api, clock, meeting, alex, sam, releaseSaves, notesStored, audioRecorder, recordingUploader, backToKin, statusNow, confirm, holdAfterFailedUpload };
+  const loseSlotAnswers = () => {
+    slotAnswersLost = true;
+  };
+  return { loseSlotAnswers, api, clock, meeting, alex, sam, releaseSaves, notesStored, audioRecorder, recordingUploader, backToKin, statusNow, confirm, holdAfterFailedUpload };
 };
 
 const alexRecording = async (...options: Parameters<typeof alexStarting>) => {
@@ -121,6 +130,19 @@ it.each(["while recording", "after a failed upload"])("says the Meeting is still
   expect(await statusNow()).toBe("in-progress");
   await press("Back to home");
   expect(await screen.findByRole("button", { name: "Record the meeting" })).toBeOnTheScreen();
+});
+
+it("ends the Meeting when a recording is discarded after the answer to its upload's slot was lost", async () => {
+  const { loseSlotAnswers, statusNow, confirm } = await alexRecording();
+  loseSlotAnswers();
+  await press(STOP);
+  await screen.findByRole("button", { name: "Try the upload again" });
+
+  await press("Discard the recording");
+  await confirm("Discard it");
+
+  expect(await screen.findByText(OVER)).toBeOnTheScreen();
+  expect(await statusNow()).toBe("ended");
 });
 
 it("keeps no note, and the Meeting going, when the recorder never started", async () => {

@@ -196,6 +196,7 @@ export type KinApi = {
   readonly requestUploadSlot: (
     sessionToken: string,
     meetingId: MeetingId,
+    recording?: number,
   ) => Promise<Result<UploadSlotView, RequestUploadSlotError>>;
   readonly confirmUpload: (
     sessionToken: string,

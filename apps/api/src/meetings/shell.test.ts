@@ -918,11 +918,13 @@ describe("discardRecordingFor", () => {
     expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).toEqual(again);
   });
 
-  it("ends the Meeting after Kin refused its recording, which closed the slot", async () => {
+  it("ends the Meeting after Kin refused its recording, which closed the slot its upload was given", async () => {
     const test = setUp();
     const { meetings, audioStore } = test;
     const { meetingId, slot } = await recordedMeeting(test);
-    audioStore.receiveOfSize(slot, MAX_AUDIO_BYTES + 1);
+    const uploadSlot = await meetings.requestUploadSlotFor(alex, meetingId, undefined, slot.slotNumber);
+    if (!uploadSlot.ok) throw new Error(uploadSlot.error);
+    audioStore.receiveOfSize(uploadSlot.value, MAX_AUDIO_BYTES + 1);
     await meetings.confirmUploadFor(alex, meetingId);
 
     expect((await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).ok).toBe(true);

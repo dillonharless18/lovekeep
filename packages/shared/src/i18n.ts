@@ -370,7 +370,7 @@ export const translations = {
       goneFromPhone: "The recording is gone from this phone.",
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
       discardedOffline: "The recording is gone. Once you're back online, open Home and Kin will end the meeting.",
-      discardedButOpen: "The recording is gone from this phone, but the meeting is still open. You can end it from home in about 15 minutes.",
+      discardedButOpen: "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.",
       kinHadIt: "Kin already had this recording, so it wasn't discarded.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:

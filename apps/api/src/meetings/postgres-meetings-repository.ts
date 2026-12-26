@@ -65,6 +65,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
+    ...(row.upload_recording_number ? { uploadRecordingNumber: row.upload_recording_number } : {}),
     ...(row.recording_discarded ? { recordingDiscarded: true } : {}),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
@@ -160,10 +161,10 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
   },
 
-  changeUploadSlot: async (householdId, meetingId, { heldNumber, until }) => {
+  changeUploadSlot: async (householdId, meetingId, { heldNumber, until, recordingNumber }) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ upload_slot_until: until ?? null, upload_slot_number: heldNumber + 1 })
+      .set({ upload_slot_until: until ?? null, upload_slot_number: heldNumber + 1, upload_recording_number: recordingNumber })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where(rowHoldsUploadSlot(heldNumber))

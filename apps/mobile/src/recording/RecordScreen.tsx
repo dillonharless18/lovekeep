@@ -599,7 +599,7 @@ export const RecordScreen = () => {
   };
 
   const startRecorder = async (slotNumber: number) => {
-    const attempt = notes.attempt(meeting);
+    const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
     const started = await recorder.start();
     if (left.current) {
@@ -607,7 +607,7 @@ export const RecordScreen = () => {
       return;
     }
     moveTo(stageAfterRecorderStarted(started, clock.now()));
-    if (started.ok) await notes.holding(attempt, slotNumber);
+    if (started.ok) await notes.holding(attempt);
   };
 
   const start = async () => {

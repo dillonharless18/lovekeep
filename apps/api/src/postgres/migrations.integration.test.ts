@@ -5,7 +5,7 @@ import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
-import { uploadSlotOf } from "../meetings/core";
+import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
@@ -585,6 +585,27 @@ describe("migration 202612262100-meeting-started-on", () => {
     expect(inProgress?.startedOn).toBeUndefined();
 
     await migrateTo(db, "202612262000-meeting-recording-discarded");
+    expect((await sql`select status from meetings`.execute(db)).rows).toEqual([{ status: "in-progress" }]);
+  });
+});
+
+describe("migration 202612262200-meeting-upload-recording-number", () => {
+  it("still takes a discard that names the slot a Meeting under way already had, and loses none going down", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    const consent = JSON.stringify({ givenAt: "2026-11-20T17:01:00.000Z", recordingMemberId: alex, members: [{ id: alex, name: "Alex" }] });
+    await migrateTo(db, "202612262100-meeting-started-on");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into meetings (id, household_id, status, started_at, consent, upload_slot_number)
+      values (gen_random_uuid(), ${alexAndSams}, 'in-progress', now(), ${consent}, 2)`.execute(db);
+
+    await migrateTo(db, "202612262200-meeting-upload-recording-number");
+    const underWay = await makePostgresMeetingsRepository(db).inProgressFor(alexAndSams);
+    if (!underWay) throw new Error("The Meeting was lost");
+    expect(decideRecordingDiscard(underWay, { memberId: alex }, 2)).toEqual({ kind: "discard" });
+
+    await migrateTo(db, "202612262100-meeting-started-on");
     expect((await sql`select status from meetings`.execute(db)).rows).toEqual([{ status: "in-progress" }]);
   });
 });

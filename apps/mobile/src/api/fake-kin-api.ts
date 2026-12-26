@@ -221,6 +221,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly number: number; readonly expiresAt: Date; readonly closed?: true }>();
   const latestSlotNumberOf = (id: MeetingId) =>
     [...slotsIssued.values()].findLast(({ meetingId }) => meetingId === id)?.number ?? 0;
+  const recordingNumbers = new Map<MeetingId, number>();
+  const recordingNumberOf = (id: MeetingId) => recordingNumbers.get(id) ?? 0;
   const uploadSlotIsOpen = ({ id }: MeetingView) =>
     [...slotsIssued.values()].some(({ meetingId, expiresAt, closed }) => meetingId === id && !closed && expiresAt > now());
   const discardUpload = (id: MeetingId) => {
@@ -814,7 +816,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (refusal) return err(refusal);
       if (recordingsDiscarded.has(meetingId)) return ok(meeting);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
-      if (slotNumber !== latestSlotNumberOf(meetingId)) return err("upload-slot-changed");
+      if (slotNumber !== recordingNumberOf(meetingId)) return err("upload-slot-changed");
       recordingsDiscarded.add(meetingId);
       discardUpload(meetingId);
       const ended: MeetingView = { ...meeting, status: "ended" };
@@ -845,7 +847,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return found.ok ? ok(found.value.transcript) : found;
     },
 
-    requestUploadSlot: async (sessionToken, meetingId) => {
+    requestUploadSlot: async (sessionToken, meetingId, recording) => {
       const found = householdOf("requestUploadSlot", sessionToken);
       if (!found.ok) return found;
       const { household } = found.value;
@@ -862,6 +864,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
       const slotNumber = latestSlotNumberOf(meetingId) + 1;
       slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
+      const isForOneBegun = recording !== undefined && recording < slotNumber;
+      recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recording, recordingNumberOf(meetingId)) : slotNumber);
       const slot: UploadSlotView = {
         slotNumber,
         url,
