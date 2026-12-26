@@ -1,6 +1,6 @@
 import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@lovekeep/shared";
-import { makeFakeKinApi } from "../api/fake-kin-api";
-import type { KinApi } from "../api/ports";
+import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
+import type { LovekeepApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
@@ -24,7 +24,7 @@ const setUp = async (
   const passTime = (ms: number) => {
     now = new Date(now.getTime() + ms);
   };
-  const api = makeFakeKinApi({ now: () => now });
+  const api = makeFakeLovekeepApi({ now: () => now });
   api.registerIdentityToken(identityToken, "apple");
   const signedIn = await api.signIn({ provider: "apple", identityToken });
   if (!signedIn.ok) throw new Error(signedIn.error);
@@ -50,9 +50,9 @@ const setUp = async (
     options.storage ? options.storage(api.receiveUpload, passTime, () => api.endSession(sessionToken)) : api.receiveUpload,
   );
   const { slotRefusedWith } = options;
-  const kinApi: KinApi = slotRefusedWith ? { ...api, requestUploadSlot: async () => err(slotRefusedWith) } : api;
-  const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) =>
-    request(kinApi, sessionToken);
+  const lovekeepApi: LovekeepApi = slotRefusedWith ? { ...api, requestUploadSlot: async () => err(slotRefusedWith) } : api;
+  const call = <T, E extends string>(request: (lovekeepApi: LovekeepApi, token: string) => Promise<Result<T, E>>) =>
+    request(lovekeepApi, sessionToken);
   const notesStore = makeFakeRecordingNotesStore();
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };

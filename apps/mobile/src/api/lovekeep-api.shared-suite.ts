@@ -27,11 +27,11 @@ import {
   type TopicView,
   type UploadSlotView,
 } from "@lovekeep/shared";
-import type { KinApi } from "./ports";
+import type { LovekeepApi } from "./ports";
 
-export type KinApiSubject = {
-  readonly api: KinApi;
-  readonly onAnotherPhone: KinApi;
+export type LovekeepApiSubject = {
+  readonly api: LovekeepApi;
+  readonly onAnotherPhone: LovekeepApi;
   readonly now: () => Date;
   readonly timePasses?: (ms: number) => void;
   readonly setSubscribed?: (subscribed: boolean) => void;
@@ -67,13 +67,13 @@ export const someMeetingId = MeetingId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0
 const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTimeDays: 14 } as const;
 const wedding = { kind: "anniversary", title: "Wedding", month: 6, day: 12, leadTimeDays: 14, year: 2019 } as const;
 
-export const describeKinApi = (
+export const describeLovekeepApi = (
   name: string,
-  makeSubject: () => Promise<KinApiSubject>,
+  makeSubject: () => Promise<LovekeepApiSubject>,
   options: { readonly requestsPerMinute?: number } = {},
 ) => {
-  describe(`KinApi: ${name}`, () => {
-    let subject: KinApiSubject;
+  describe(`LovekeepApi: ${name}`, () => {
+    let subject: LovekeepApiSubject;
     beforeEach(async () => {
       subject = await makeSubject();
     });

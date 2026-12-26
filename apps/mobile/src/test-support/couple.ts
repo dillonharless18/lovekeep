@@ -1,14 +1,14 @@
 import { err, ok } from "@lovekeep/shared";
 import { act, screen } from "@testing-library/react-native";
-import { makeFakeKinApi, type FakeKinApi } from "../api/fake-kin-api";
-import type { KinApi } from "../api/ports";
+import { makeFakeLovekeepApi, type FakeLovekeepApi } from "../api/fake-lovekeep-api";
+import type { LovekeepApi } from "../api/ports";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeps, type FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";
 import { makeFakeSessionStore } from "../session/fake-session-store";
 import { renderAppWith } from "./render-app";
 
-export const signedIn = async (api: FakeKinApi, person: string) => {
+export const signedIn = async (api: FakeLovekeepApi, person: string) => {
   api.registerIdentityToken(person, "apple");
   const answer = await api.signIn({ provider: "apple", identityToken: person });
   if (!answer.ok) throw new Error(answer.error);
@@ -17,7 +17,7 @@ export const signedIn = async (api: FakeKinApi, person: string) => {
 
 export const alexWithSamNotYetJoined = async () => {
   const clock = makeFakeClock(new Date("2026-11-21T15:00:00.000Z"));
-  const api = makeFakeKinApi({ now: clock.now });
+  const api = makeFakeLovekeepApi({ now: clock.now });
   const alex = await signedIn(api, "Alex");
   const sam = await signedIn(api, "Sam");
   await api.setUpHousehold(alex, {
@@ -58,11 +58,11 @@ export const bothJoined = async () => {
 
 export const householdThatCanGo = ({ api }: Couple) => {
   let gone = false;
-  const getHousehold: KinApi["getHousehold"] = async (token) => {
+  const getHousehold: LovekeepApi["getHousehold"] = async (token) => {
     const answer = await api.getHousehold(token);
     return gone ? err("household-not-set-up") : answer;
   };
-  const getJoinProgress: KinApi["getJoinProgress"] = async (token) =>
+  const getJoinProgress: LovekeepApi["getJoinProgress"] = async (token) =>
     gone ? ok({ status: "not-waiting" }) : api.getJoinProgress(token);
   return {
     api: { ...api, getHousehold, getJoinProgress },

@@ -3,9 +3,9 @@ import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, PhoneId, t
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { startApi } from "../test-support/api-process";
-import { makeHttpKinApi } from "./http-kin-api";
-import { aCodeNobodyMade, describeKinApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId, someWaitingJoinId } from "./kin-api.shared-suite";
-import type { KinApi } from "./ports";
+import { makeHttpLovekeepApi } from "./http-lovekeep-api";
+import { aCodeNobodyMade, describeLovekeepApi, someActionItemId, someImportantDateId, someMeetingId, someMemberId, someTopicId, someWaitingJoinId } from "./lovekeep-api.shared-suite";
+import type { LovekeepApi } from "./ports";
 
 jest.setTimeout(30_000);
 
@@ -17,13 +17,13 @@ const uploadThrough = async (slot: UploadSlotView, audio: Uint8Array) => {
   return response.status === 201 ? "stored" : "refused";
 };
 
-describeKinApi(
+describeLovekeepApi(
   "HTTP adapter against the API on fakes",
   async () => {
     const { url, stop } = await startApi();
     return {
-      api: makeHttpKinApi(url, async () => phone),
-      onAnotherPhone: makeHttpKinApi(url, async () => anotherPhone),
+      api: makeHttpLovekeepApi(url, async () => phone),
+      onAnotherPhone: makeHttpLovekeepApi(url, async () => anotherPhone),
       now: () => new Date(),
       identityTokens: DEV_IDENTITY_TOKENS,
       stop,
@@ -51,7 +51,7 @@ const startStranger = async () => {
   return {
     apiAnswering: (next: StrangerAnswer) => {
       answer = next;
-      return makeHttpKinApi(`http://127.0.0.1:${port}`, async () => undefined);
+      return makeHttpLovekeepApi(`http://127.0.0.1:${port}`, async () => undefined);
     },
     stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
   };
@@ -61,58 +61,58 @@ const momsBirthday = { kind: "birthday", title: "Mom", month: 3, day: 3, leadTim
 const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 
 const callsThatReadA404 = [
-  ["getHousehold", (api: KinApi) => api.getHousehold("any")],
-  ["updateHousehold", (api: KinApi) => api.updateHousehold("any", { members: [] })],
-  ["deleteHousehold", (api: KinApi) => api.deleteHousehold("any")],
-  ["exportHousehold", (api: KinApi) => api.exportHousehold("any")],
-  ["createHouseholdInvite", (api: KinApi) => api.createHouseholdInvite("any")],
-  ["getHouseholdInvite", (api: KinApi) => api.getHouseholdInvite("any")],
-  ["cancelHouseholdInvite", (api: KinApi) => api.cancelHouseholdInvite("any")],
-  ["confirmWaitingJoin", (api: KinApi) => api.confirmWaitingJoin("any", someWaitingJoinId)],
-  ["declineWaitingJoin", (api: KinApi) => api.declineWaitingJoin("any", someWaitingJoinId)],
-  ["redeemJoinCode", (api: KinApi) => api.redeemJoinCode("any", aCodeNobodyMade)],
-  ["getJoinProgress", (api: KinApi) => api.getJoinProgress("any")],
-  ["withdrawWaitingJoin", (api: KinApi) => api.withdrawWaitingJoin("any")],
-  ["listTopics", (api: KinApi) => api.listTopics("any")],
-  ["addTopic", (api: KinApi) => api.addTopic("any", { text: "Daycare", private: false })],
-  ["updateTopic", (api: KinApi) => api.updateTopic("any", someTopicId, { text: "Daycare" })],
-  ["removeTopic", (api: KinApi) => api.removeTopic("any", someTopicId)],
-  ["reorderTopics", (api: KinApi) => api.reorderTopics("any", [])],
-  ["getMeetingSchedule", (api: KinApi) => api.getMeetingSchedule("any")],
+  ["getHousehold", (api: LovekeepApi) => api.getHousehold("any")],
+  ["updateHousehold", (api: LovekeepApi) => api.updateHousehold("any", { members: [] })],
+  ["deleteHousehold", (api: LovekeepApi) => api.deleteHousehold("any")],
+  ["exportHousehold", (api: LovekeepApi) => api.exportHousehold("any")],
+  ["createHouseholdInvite", (api: LovekeepApi) => api.createHouseholdInvite("any")],
+  ["getHouseholdInvite", (api: LovekeepApi) => api.getHouseholdInvite("any")],
+  ["cancelHouseholdInvite", (api: LovekeepApi) => api.cancelHouseholdInvite("any")],
+  ["confirmWaitingJoin", (api: LovekeepApi) => api.confirmWaitingJoin("any", someWaitingJoinId)],
+  ["declineWaitingJoin", (api: LovekeepApi) => api.declineWaitingJoin("any", someWaitingJoinId)],
+  ["redeemJoinCode", (api: LovekeepApi) => api.redeemJoinCode("any", aCodeNobodyMade)],
+  ["getJoinProgress", (api: LovekeepApi) => api.getJoinProgress("any")],
+  ["withdrawWaitingJoin", (api: LovekeepApi) => api.withdrawWaitingJoin("any")],
+  ["listTopics", (api: LovekeepApi) => api.listTopics("any")],
+  ["addTopic", (api: LovekeepApi) => api.addTopic("any", { text: "Daycare", private: false })],
+  ["updateTopic", (api: LovekeepApi) => api.updateTopic("any", someTopicId, { text: "Daycare" })],
+  ["removeTopic", (api: LovekeepApi) => api.removeTopic("any", someTopicId)],
+  ["reorderTopics", (api: LovekeepApi) => api.reorderTopics("any", [])],
+  ["getMeetingSchedule", (api: LovekeepApi) => api.getMeetingSchedule("any")],
   [
     "setMeetingSchedule",
-    (api: KinApi) =>
+    (api: LovekeepApi) =>
       api.setMeetingSchedule("any", {
         cadence: { kind: "every-n-weeks", interval: 1, weekday: "tuesday" },
         time: "19:00",
       }),
   ],
-  ["changeOccurrence", (api: KinApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
-  ["startMeeting", (api: KinApi) => api.startMeeting("any")],
-  ["recordConsent", (api: KinApi) => api.recordConsent("any", someMeetingId)],
-  ["getMeeting", (api: KinApi) => api.getMeeting("any", someMeetingId)],
-  ["endMeeting", (api: KinApi) => api.endMeeting("any", someMeetingId)],
-  ["requestUploadSlot", (api: KinApi) => api.requestUploadSlot("any", someMeetingId)],
-  ["confirmUpload", (api: KinApi) => api.confirmUpload("any", someMeetingId)],
-  ["getAgenda", (api: KinApi) => api.getAgenda("any")],
-  ["listActionItems", (api: KinApi) => api.listActionItems("any")],
-  ["addActionItem", (api: KinApi) => api.addActionItem("any", { text: "Call", owner: someMemberId, dueOn: null })],
+  ["changeOccurrence", (api: LovekeepApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
+  ["startMeeting", (api: LovekeepApi) => api.startMeeting("any")],
+  ["recordConsent", (api: LovekeepApi) => api.recordConsent("any", someMeetingId)],
+  ["getMeeting", (api: LovekeepApi) => api.getMeeting("any", someMeetingId)],
+  ["endMeeting", (api: LovekeepApi) => api.endMeeting("any", someMeetingId)],
+  ["requestUploadSlot", (api: LovekeepApi) => api.requestUploadSlot("any", someMeetingId)],
+  ["confirmUpload", (api: LovekeepApi) => api.confirmUpload("any", someMeetingId)],
+  ["getAgenda", (api: LovekeepApi) => api.getAgenda("any")],
+  ["listActionItems", (api: LovekeepApi) => api.listActionItems("any")],
+  ["addActionItem", (api: LovekeepApi) => api.addActionItem("any", { text: "Call", owner: someMemberId, dueOn: null })],
   [
     "updateActionItem",
-    (api: KinApi) => api.updateActionItem("any", someActionItemId, { text: "Call", owner: someMemberId, dueOn: null }),
+    (api: LovekeepApi) => api.updateActionItem("any", someActionItemId, { text: "Call", owner: someMemberId, dueOn: null }),
   ],
-  ["removeActionItem", (api: KinApi) => api.removeActionItem("any", someActionItemId)],
-  ["markActionItemDone", (api: KinApi) => api.markActionItemDone("any", someActionItemId)],
-  ["reopenActionItem", (api: KinApi) => api.reopenActionItem("any", someActionItemId)],
-  ["listImportantDates", (api: KinApi) => api.listImportantDates("any")],
-  ["addImportantDate", (api: KinApi) => api.addImportantDate("any", momsBirthday)],
+  ["removeActionItem", (api: LovekeepApi) => api.removeActionItem("any", someActionItemId)],
+  ["markActionItemDone", (api: LovekeepApi) => api.markActionItemDone("any", someActionItemId)],
+  ["reopenActionItem", (api: LovekeepApi) => api.reopenActionItem("any", someActionItemId)],
+  ["listImportantDates", (api: LovekeepApi) => api.listImportantDates("any")],
+  ["addImportantDate", (api: LovekeepApi) => api.addImportantDate("any", momsBirthday)],
   [
     "updateImportantDate",
-    (api: KinApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
+    (api: LovekeepApi) => api.updateImportantDate("any", someImportantDateId, momsBirthday),
   ],
-  ["removeImportantDate", (api: KinApi) => api.removeImportantDate("any", someImportantDateId)],
-  ["registerDeviceToken", (api: KinApi) => api.registerDeviceToken("any", someDeviceToken)],
-  ["unregisterDeviceToken", (api: KinApi) => api.unregisterDeviceToken("any", someDeviceToken)],
+  ["removeImportantDate", (api: LovekeepApi) => api.removeImportantDate("any", someImportantDateId)],
+  ["registerDeviceToken", (api: LovekeepApi) => api.registerDeviceToken("any", someDeviceToken)],
+  ["unregisterDeviceToken", (api: LovekeepApi) => api.unregisterDeviceToken("any", someDeviceToken)],
 ] as const;
 
 describe("HTTP adapter answered by a server that isn't Lovekeep", () => {

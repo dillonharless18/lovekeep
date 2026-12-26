@@ -1,6 +1,6 @@
 import { MeetingId, type MeetingView, type Result } from "@lovekeep/shared";
-import { makeFakeKinApi } from "../api/fake-kin-api";
-import type { KinApi } from "../api/ports";
+import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
+import type { LovekeepApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import type { DiscardRecordingError, GetMeetingError } from "./core";
@@ -10,7 +10,7 @@ import { makeRecordingNotes, type RecordingNotes } from "./recording-notes";
 const noteOnAMeeting = { meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
 
 const setUp = async () => {
-  const api = makeFakeKinApi();
+  const api = makeFakeLovekeepApi();
   const alex = await signedIn(api, "Alex");
   await api.setUpHousehold(alex, { yourName: "Alex", otherMembers: [{ name: "Sam" }], language: "en", timeZone: "UTC" });
   const started = await api.startMeeting(alex);
@@ -20,7 +20,7 @@ const setUp = async () => {
   const slot = await api.requestUploadSlot(alex, meetingId);
   if (!slot.ok) throw new Error(slot.error);
   const store = makeFakeRecordingNotesStore();
-  const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) => request(api, alex);
+  const call = <T, E extends string>(request: (lovekeepApi: LovekeepApi, token: string) => Promise<Result<T, E>>) => request(api, alex);
   const status = async () => {
     const meeting = await api.getMeeting(alex, meetingId);
     return meeting.ok && meeting.value.status;
@@ -59,7 +59,7 @@ describe("the phone's recording notes", () => {
   it("tell Lovekeep after a restart about a recording that has had a newer slot since, whose answer never came", async () => {
     const { api, store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
-    await call((kinApi, token) => kinApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
+    await call((lovekeepApi, token) => lovekeepApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
 
     await makeRecordingNotes(store).tellKin(call);
 
@@ -86,7 +86,7 @@ describe("the phone's recording notes", () => {
     const { api, store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
-    await call((kinApi, token) => kinApi.requestUploadSlot(token, note.meetingId));
+    await call((lovekeepApi, token) => lovekeepApi.requestUploadSlot(token, note.meetingId));
 
     await notes.thrownAway(call, attempt);
 

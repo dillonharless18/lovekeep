@@ -1,7 +1,7 @@
 import type { ActionItemView, MeetingId, SummaryView } from "@lovekeep/shared";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { useHousehold } from "../session/SessionProvider";
 import { AvatarGroup } from "../ui/Avatar";
 import { Button } from "../ui/Button";
@@ -66,7 +66,7 @@ const SummarySections = ({ summary }: { readonly summary: SummaryView }) => {
   );
 };
 
-const readSummary = (api: KinApi, sessionToken: string, meetingId: MeetingId) => api.getSummary(sessionToken, meetingId);
+const readSummary = (api: LovekeepApi, sessionToken: string, meetingId: MeetingId) => api.getSummary(sessionToken, meetingId);
 
 export const SummaryScreen = () => {
   const { t } = useTranslation();

@@ -18,8 +18,8 @@ import {
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import * as ReactNative from "react-native";
-import { makeFakeKinApi } from "./api/fake-kin-api";
-import type { KinApi } from "./api/ports";
+import { makeFakeLovekeepApi } from "./api/fake-lovekeep-api";
+import type { LovekeepApi } from "./api/ports";
 import { makeFakePhoneIdStore } from "./phone/fake-phone-id-store";
 import { makeThisPhone } from "./phone/this-phone";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
@@ -113,7 +113,7 @@ const renderApp = ({
 };
 
 const apiKnowingAlex = (now?: () => Date) => {
-  const api = makeFakeKinApi(now ? { now } : {});
+  const api = makeFakeLovekeepApi(now ? { now } : {});
   api.registerIdentityToken("alex-apple-token", "apple");
   return api;
 };
@@ -502,7 +502,7 @@ describe("a partner's data", () => {
 
   it.each([
     ["with a stored session", () => signedInDevice({ withHousehold: true }), "Welcome, Alex & Sam"],
-    ["when signed out", async () => ({ api: makeFakeKinApi(), sessionStore: makeFakeSessionStore() }), "Get started"],
+    ["when signed out", async () => ({ api: makeFakeLovekeepApi(), sessionStore: makeFakeSessionStore() }), "Get started"],
   ])("clears an export an earlier run left on the phone when the app starts %s", async (_, device, onScreen) => {
     const exportSharer = makeFakeExportSharer();
     exportSharer.cutOffShares();
@@ -792,7 +792,7 @@ describe("signing in with Google", () => {
   const appleUnavailable = makeFakeSignIn("apple", { available: false });
 
   const apiKnowingAlexOnGoogle = () => {
-    const api = makeFakeKinApi();
+    const api = makeFakeLovekeepApi();
     api.registerIdentityToken("alex-google-token", "google");
     return api;
   };
@@ -4381,10 +4381,10 @@ describe("Home after a Meeting", () => {
     await act(() => router.back());
   };
 
-  const answeringLateAboutTheMeetings = (kin: KinApi) => {
+  const answeringLateAboutTheMeetings = (kin: LovekeepApi) => {
     let holdsBackTheNext = false;
     let release = () => {};
-    const api: KinApi = {
+    const api: LovekeepApi = {
       ...kin,
       listPastMeetings: async (token, before) => {
         const answer = await kin.listPastMeetings(token, before);
@@ -4646,7 +4646,7 @@ describe("Home after a Meeting", () => {
     const device = await deviceWithActionItems(actionItemNumbered(1, "Look at cabins"));
     let holdsBack = false;
     let release = () => {};
-    const slowToListAgain: KinApi = {
+    const slowToListAgain: LovekeepApi = {
       ...device.api,
       listActionItems: async (token) => {
         const listed = await device.api.listActionItems(token);
@@ -4975,7 +4975,7 @@ describe("past Meetings", () => {
     const earlierAnswered = new Promise<void>((answer) => {
       answerWithEarlier = answer;
     });
-    const earlierHeldBack: KinApi = {
+    const earlierHeldBack: LovekeepApi = {
       ...api,
       listPastMeetings: async (token, before) => {
         if (before !== undefined) await earlierAnswered;
@@ -5009,7 +5009,7 @@ describe("past Meetings", () => {
       answerTheFirstRetry = answer;
     });
     let retries = 0;
-    const firstRetryHeldBack: KinApi = {
+    const firstRetryHeldBack: LovekeepApi = {
       ...api,
       retryProcessing: async (token, meetingId) => {
         retries += 1;

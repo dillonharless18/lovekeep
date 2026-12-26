@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { afterExported } from "../household-data/core";
 import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
@@ -59,7 +59,7 @@ export type Session = {
   readonly signOut: () => Promise<Result<void, StayProblem>>;
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
-    request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
+    request: (api: LovekeepApi, sessionToken: string) => Promise<Result<T, E>>,
   ) => Promise<Result<T, E | "unreachable">>;
 };
 
@@ -224,7 +224,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const call = useCallback(
     async <T, E extends string>(
-      request: (api: KinApi, sessionToken: string) => Promise<Result<T, E>>,
+      request: (api: LovekeepApi, sessionToken: string) => Promise<Result<T, E>>,
     ): Promise<Result<T, E | "unreachable">> => {
       const token = sessionToken();
       const result = await request(api, token);

@@ -3,7 +3,7 @@ import { isRunningInExpoGo, uuid } from "expo";
 import Constants from "expo-constants";
 import { AppState, Platform, Share } from "react-native";
 import { getCalendars } from "expo-localization";
-import { makeHttpKinApi } from "./api/http-kin-api";
+import { makeHttpLovekeepApi } from "./api/http-lovekeep-api";
 import type { Deps } from "./deps";
 import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZoneFrom } from "./platform/core";
 import { makeReactNativeAppForeground } from "./foreground/react-native-app-foreground";
@@ -60,7 +60,7 @@ const signInWith: Deps["signInWith"] =
 const thisPhone = makeThisPhone(securePhoneIdStore, uuid.v4);
 
 export const deps: Deps = {
-  api: makeHttpKinApi(apiUrl, thisPhone.id),
+  api: makeHttpLovekeepApi(apiUrl, thisPhone.id),
   thisPhone,
   signInWith,
   sessionStore: secureSessionStore,

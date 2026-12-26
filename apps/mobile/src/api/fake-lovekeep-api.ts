@@ -68,7 +68,7 @@ import {
   type Result,
 } from "@lovekeep/shared";
 import type { RequestFailure } from "../session/core";
-import type { KinApi } from "./ports";
+import type { LovekeepApi } from "./ports";
 
 type SessionToken = string;
 type IdentityToken = string;
@@ -179,7 +179,7 @@ const makeAttemptLimit = (max: number) => {
 
 const A_PHONE = PhoneId.parse("a1000000-0000-4000-8000-000000000001");
 
-export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
+export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const households = new Map<HouseholdId, HeldHousehold>();
   const hold = (household: HeldHousehold) => {
@@ -254,8 +254,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
-  let unreachable: boolean | ReadonlySet<keyof KinApi> = false;
-  const cannotReach = (call: keyof KinApi) =>
+  let unreachable: boolean | ReadonlySet<keyof LovekeepApi> = false;
+  const cannotReach = (call: keyof LovekeepApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
   const exportedAt = "2026-11-01T09:30:00.000Z";
   const limitExports = makeAttemptLimit(EXPORTS_PER_MINUTE);
@@ -335,7 +335,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   ];
 
   const signedInAs = (
-    call: keyof KinApi,
+    call: keyof LovekeepApi,
     sessionToken: SessionToken,
   ): Result<IdentityToken, RequestFailure> => {
     if (cannotReach(call)) return err("unreachable");
@@ -343,7 +343,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return identity ? ok(identity) : err("signed-out");
   };
 
-  const summaryOf = (call: keyof KinApi, sessionToken: SessionToken, meetingId: MeetingId) => {
+  const summaryOf = (call: keyof LovekeepApi, sessionToken: SessionToken, meetingId: MeetingId) => {
     const found = householdOf(call, sessionToken);
     if (!found.ok) return found;
     const meeting = meetingOf(found.value.household, meetingId);
@@ -360,21 +360,21 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   const householdOf = (
-    call: keyof KinApi,
+    call: keyof LovekeepApi,
     sessionToken: SessionToken,
   ): Result<Caller, RequestFailure | "household-not-set-up"> => {
     const identity = signedInAs(call, sessionToken);
     return identity.ok ? callerLinkedAs(identity.value) : identity;
   };
 
-  const actionItemHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
+  const actionItemHeld = (call: keyof LovekeepApi, sessionToken: SessionToken, id: ActionItemId) => {
     const found = householdOf(call, sessionToken);
     if (!found.ok) return found;
     const { household } = found.value;
     return actionItemsOf(household).some((each) => each.id === id) ? ok(household) : err("action-item-not-found");
   };
 
-  const addedByHandHeld = (call: keyof KinApi, sessionToken: SessionToken, id: ActionItemId) => {
+  const addedByHandHeld = (call: keyof LovekeepApi, sessionToken: SessionToken, id: ActionItemId) => {
     const found = householdOf(call, sessionToken);
     if (!found.ok) return found;
     const { household } = found.value;
@@ -425,7 +425,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return topic;
   };
 
-  const apiOn = (phoneId: PhoneId): KinApi => ({
+  const apiOn = (phoneId: PhoneId): LovekeepApi => ({
     signIn: async ({ provider, identityToken }) => {
       if (cannotReach("signIn")) return err("unreachable");
       if (identityTokens.get(identityToken) !== provider) return err("invalid-identity-token");
@@ -861,7 +861,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       discardUpload(meetingId);
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
-      const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
+      const url = `https://audio.fake-lovekeep-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
       const slotNumber = latestSlotNumberOf(meetingId) + 1;
       slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
       const isForOneBegun = recording !== undefined && recording < slotNumber;
@@ -1070,22 +1070,22 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return { household, meeting };
   };
 
-  const held = new Map<keyof KinApi, Promise<void>>();
+  const held = new Map<keyof LovekeepApi, Promise<void>>();
   const onPhone = (phoneId: PhoneId) =>
     Object.fromEntries(
       Object.entries(apiOn(phoneId)).map(([name, call]) => [
         name,
         async (...args: unknown[]) => {
-          await held.get(name as keyof KinApi);
+          await held.get(name as keyof LovekeepApi);
           return (call as (...callArgs: unknown[]) => unknown)(...args);
         },
       ]),
-    ) as KinApi;
+    ) as LovekeepApi;
 
   return {
     ...onPhone(A_PHONE),
     onPhone,
-    holdReplies: (call: keyof KinApi) => {
+    holdReplies: (call: keyof LovekeepApi) => {
       let release = () => {};
       held.set(call, new Promise<void>((released) => (release = released)));
       return () => {
@@ -1156,10 +1156,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (subscribed) withoutSubscription.delete(household.id);
       else withoutSubscription.add(household.id);
     },
-    setUnreachable: (value: boolean | ReadonlySet<keyof KinApi>) => {
+    setUnreachable: (value: boolean | ReadonlySet<keyof LovekeepApi>) => {
       unreachable = value;
     },
   };
 };
 
-export type FakeKinApi = ReturnType<typeof makeFakeKinApi>;
+export type FakeLovekeepApi = ReturnType<typeof makeFakeLovekeepApi>;
