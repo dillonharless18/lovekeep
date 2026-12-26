@@ -630,9 +630,23 @@ export const describeMeetingsRepository = (
       await repository.add(jordanAndRileysMeeting);
       await repository.addConsent(jordanAndRileysId, jordanAndRileysMeeting.id, alexAndSamsConsent);
 
-      expect(await repository.countConsentedStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);
-      expect(await repository.countConsentedStartedSince(alexAndSamsId, laterMeeting.startedAt)).toBe(1);
-      expect(await repository.countConsentedStartedSince(alexAndSamsId, new Date("2026-11-28T00:00:00.000Z"))).toBe(0);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: jordanAndRileysMeeting.startedAt })).toBe(2);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: alexAndSamsMeeting.startedAt })).toBe(2);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: laterMeeting.startedAt })).toBe(1);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: new Date("2026-11-28T00:00:00.000Z") })).toBe(0);
+    });
+
+    it("counts only the Meetings with Consent started at or before a time, when given one", async () => {
+      const repository = await makeRepository();
+      for (const each of [alexAndSamsMeeting, laterMeeting]) {
+        await repository.add(each);
+        await repository.addConsent(alexAndSamsId, each.id, alexAndSamsConsent);
+        await repository.end(alexAndSamsId, each.id, each.startedAt);
+      }
+      const since = alexAndSamsMeeting.startedAt;
+
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: since })).toBe(1);
+      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: laterMeeting.startedAt })).toBe(2);
     });
 
     it("finds a page of the Household's Meetings in the statuses asked for, newest first, before a start", async () => {

@@ -32,20 +32,21 @@ const setUp = (households: readonly Household[] = [alexAndSam]) => {
   });
   const entitlementProvider = makeFakeEntitlementProvider();
   for (const household of households) entitlementProvider.subscribe(household.id);
+  const idGenerator = makeFakeIdGenerator();
   const meetings = makeMeetings({
     householdsRepository: makeFakeHouseholdsRepository(households),
     meetingsRepository,
     audioStore,
     workQueue,
     entitlementProvider,
-    idGenerator: makeFakeIdGenerator(),
+    idGenerator,
     clock,
   });
-  return { meetings, meetingsRepository, audioStore, clock, ranJobs, workQueue, entitlementProvider };
+  return { meetings, meetingsRepository, audioStore, idGenerator, clock, ranJobs, workQueue, entitlementProvider };
 };
 
 const racingMeetings = (
-  { meetingsRepository, audioStore, clock, workQueue, entitlementProvider }: ReturnType<typeof setUp>,
+  { meetingsRepository, audioStore, idGenerator, clock, workQueue, entitlementProvider }: ReturnType<typeof setUp>,
   races: Partial<MeetingsRepository>,
 ) =>
   makeMeetings({
@@ -54,7 +55,7 @@ const racingMeetings = (
     audioStore,
     workQueue,
     entitlementProvider,
-    idGenerator: makeFakeIdGenerator(),
+    idGenerator,
     clock,
   });
 
@@ -131,7 +132,7 @@ describe("startUnscheduledMeetingFor", () => {
 
   it.each([
     { read: "looked for one in progress", racedRead: "inProgressFor" },
-    { read: "counted the day's Meetings", racedRead: "countConsentedStartedSince" },
+    { read: "counted the day's Meetings", racedRead: "countConsentedStartedIn" },
   ] as const)(
     "joins the day's fifth Meeting when another phone starts it right after this start $read",
     async ({ racedRead }) => {
@@ -150,8 +151,8 @@ describe("startUnscheduledMeetingFor", () => {
       };
       const racedReads: Pick<MeetingsRepository, typeof racedRead> = {
         inProgressFor: (householdId) => thenTheOtherPhoneStarts(meetingsRepository.inProgressFor(householdId)),
-        countConsentedStartedSince: (householdId, since) =>
-          thenTheOtherPhoneStarts(meetingsRepository.countConsentedStartedSince(householdId, since)),
+        countConsentedStartedIn: (householdId, window) =>
+          thenTheOtherPhoneStarts(meetingsRepository.countConsentedStartedIn(householdId, window)),
       };
       const racing = racingMeetings(test, { [racedRead]: racedReads[racedRead] });
 
@@ -376,6 +377,29 @@ describe("requestUploadSlotFor", () => {
     expect(await meetings.requestUploadSlotFor(alex, sixth)).toEqual({ ok: false, error: "too-many-meetings-today" });
     clock.set(new Date(now.getTime() + 24 * 60 * 60_000 + 60_000));
     expect((await meetings.requestUploadSlotFor(alex, sixth)).ok).toBe(true);
+  });
+
+  it("keeps taking the fifth Meeting's recording, and refuses the sixth before it's recorded, when the fifth was agreed as the sixth started", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository, audioStore, clock } = test;
+    await holdUploadedMeetings(MAX_MEETINGS_PER_DAY - 1, { meetings, audioStore, clock });
+    const fifth = await startedMeetingId(meetings, alex);
+    clock.set(new Date(clock.now().getTime() + 60_000));
+    const racing = racingMeetings(test, {
+      countConsentedStartedIn: async (householdId, window) => {
+        const counted = await meetingsRepository.countConsentedStartedIn(householdId, window);
+        await meetings.recordConsentFor(alex, fifth);
+        await meetings.endMeetingFor(alex, fifth);
+        return counted;
+      },
+    });
+    const sixth = await startedMeetingId(racing, alex);
+    expect((await meetings.requestUploadSlotFor(alex, fifth)).ok).toBe(true);
+    await meetings.recordConsentFor(alex, sixth);
+
+    expect(await meetings.requestUploadSlotFor(alex, sixth)).toEqual({ ok: false, error: "too-many-meetings-today" });
+    await uploadAudio(meetings, audioStore, fifth);
+    expect(await meetings.confirmUploadFor(alex, fifth)).toMatchObject({ ok: true, value: { id: fifth, status: "uploaded" } });
   });
 
   it("hands a Household without a subscription a slot for its first Meeting", async () => {

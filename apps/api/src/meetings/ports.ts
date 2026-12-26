@@ -1,5 +1,5 @@
 import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
-import type { ConfirmedUpload, Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, UploadSlotChange } from "./core";
+import type { ConfirmedUpload, Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
@@ -41,7 +41,7 @@ export type MeetingsRepository = {
     barredBy: readonly MeetingStatus[],
   ) => Promise<Result<void, "not-failed" | "no-entitlement">>;
   readonly stalledProcessing: (now: Date, limit: number) => Promise<readonly Meeting[]>;
-  readonly countConsentedStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
+  readonly countConsentedStartedIn: (householdId: HouseholdId, window: StartWindow) => Promise<number>;
   readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
