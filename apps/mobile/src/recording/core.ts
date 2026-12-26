@@ -107,6 +107,8 @@ export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>): U
       return doneAs("too-large");
     case "audio-not-uploaded":
       return doneAs("unreachable");
+    case "no-entitlement":
+      return doneAs(result.error);
     default:
       return stepAfter(outcomeAfterRecordingMemberError(result.error));
   }

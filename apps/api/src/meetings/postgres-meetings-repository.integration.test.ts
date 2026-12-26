@@ -1,17 +1,23 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { MeetingId } from "@kin/shared";
-import { sql, type Kysely } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { makeFakeAudioStore } from "../audio/fake-audio-store";
+import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
+import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
+import type { Job } from "../work-queue/job";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
-import { recordingVersion } from "../testing/recording";
+import { recording, recordingVersion } from "../testing/recording";
 import { describeMeetingsRepository } from "./meetings-repository.shared-suite";
-import type { MeetingsRepository } from "./ports";
 import { makePostgresMeetingsRepository } from "./postgres-meetings-repository";
+import { makeMeetings } from "./shell";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -38,12 +44,17 @@ const meetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 it.each([
   {
     write: "an upload slot opening",
-    writing: (meetings: MeetingsRepository) => meetings.openUploadSlot(alexAndSam.id, meetingId, new Date(threeHoursIn.getTime() + 60_000)),
+    writing: async (transaction: Transaction<Database>) => {
+      const slotUntil = new Date(threeHoursIn.getTime() + 60_000);
+      await makePostgresMeetingsRepository(transaction).openUploadSlot(alexAndSam.id, meetingId, slotUntil);
+    },
     left: "in-progress",
   },
   {
     write: "an upload's confirm",
-    writing: (meetings: MeetingsRepository) => meetings.markUploaded(alexAndSam.id, meetingId, recordingVersion),
+    writing: async (transaction: Transaction<Database>) => {
+      await transaction.updateTable("meetings").set({ status: "uploaded", audio_version: recordingVersion }).where("id", "=", meetingId).execute();
+    },
     left: "uploaded",
   },
 ])("ends no Meeting when $write commits while the ending waits for it", async ({ writing, left }) => {
@@ -54,7 +65,7 @@ it.each([
     (await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db)).rows.length;
 
   const { ending } = await db.transaction().execute(async (transaction) => {
-    expect((await writing(makePostgresMeetingsRepository(transaction))).ok).toBe(true);
+    await writing(transaction);
     const ending = meetings.end(alexAndSam.id, meetingId, threeHoursIn);
     await expect.poll(waitingOnALock).toBe(1);
     return { ending };
@@ -62,6 +73,44 @@ it.each([
 
   expect(await ending).toEqual({ ok: false, error: "not-endable" });
   expect((await meetings.find(alexAndSam.id, meetingId))?.status).toBe(left);
+});
+
+it("takes one of twelve recordings confirmed at once for a Household with no subscription", async () => {
+  await storeHouseholds(db, [alexAndSam]);
+  const clock = makeFakeClock(new Date("2026-11-20T17:00:00Z"));
+  const audioStore = makeFakeAudioStore(clock);
+  const jobs: Job[] = [];
+  const meetings = makeMeetings({
+    householdsRepository: makePostgresHouseholdsRepository(db),
+    meetingsRepository: makePostgresMeetingsRepository(db),
+    audioStore,
+    workQueue: makeFakeWorkQueue(async (job) => {
+      jobs.push(job);
+    }),
+    entitlementProvider: makeFakeEntitlementProvider(),
+    idGenerator: { newMeetingId: () => MeetingId.parse(randomUUID()) },
+    clock,
+  });
+  const waiting: MeetingId[] = [];
+  for (let started = 0; started < 12; started += 1) {
+    clock.set(new Date(clock.now().getTime() + 5 * 60 * 60_000));
+    const meeting = await meetings.startUnscheduledMeetingFor(alexIdentity);
+    if (!meeting.ok) throw new Error(meeting.error);
+    await meetings.recordConsentFor(alexIdentity, meeting.value.meeting.id);
+    waiting.push(meeting.value.meeting.id);
+  }
+  for (const id of waiting) {
+    const slot = await meetings.requestUploadSlotFor(alexIdentity, id);
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receive(slot.value, recording);
+  }
+
+  const confirmed = await Promise.all(waiting.map((id) => meetings.confirmUploadFor(alexIdentity, id)));
+
+  expect(confirmed.filter(({ ok }) => ok)).toHaveLength(1);
+  expect(confirmed.filter((answer) => !answer.ok && answer.error === "no-entitlement")).toHaveLength(11);
+  expect(jobs).toHaveLength(1);
+  expect(waiting.filter((id) => audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: id }))).toHaveLength(1);
 });
 
 describeHouseholdDataOwner(

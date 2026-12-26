@@ -25,7 +25,7 @@ const setUp = () => {
   const uploadedMeeting = async (id: MeetingId = firstMeetingId, at: Date = startedAt) => {
     const meeting: Meeting = { id, householdId: alexAndSam.id, status: "in-progress", startedAt: at };
     await meetingsRepository.add(meeting);
-    await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion);
+    await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion, []);
     return id;
   };
   return { meetingsRepository, ranJobs, workQueue, reclaim, uploadedMeeting };

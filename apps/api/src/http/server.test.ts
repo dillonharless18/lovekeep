@@ -2085,7 +2085,7 @@ describe("PUT /meetings/:id/consent", () => {
   it("returns 409 meeting-not-in-progress for a Meeting that's over, and leaves it without Consent", async () => {
     const { server, headers, householdId, meetingsRepository } = await alexAndSamSignedIn();
     const meeting = await startedMeeting(server, headers);
-    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion);
+    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion, []);
 
     const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
 

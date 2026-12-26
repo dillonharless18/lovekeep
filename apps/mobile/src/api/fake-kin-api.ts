@@ -209,6 +209,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     const overdue = household?.meetings.find(isOverdue);
     if (household && overdue) replaceMeeting(household, { ...overdue, status: "ended" });
   };
+  const withoutSubscription = new Set<HouseholdId>();
+  const lacksEntitlement = (household: HeldHousehold, meetingId: MeetingId) =>
+    withoutSubscription.has(household.id) &&
+    household.meetings.some(({ id, status }) => id !== meetingId && isRecordedStatus(status) && status !== "failed");
   const someHouseholdHolds = (meetingId: MeetingId) =>
     [...households.values()].some((household) => meetingOf(household, meetingId) !== undefined);
   const audioByMeeting = new Map<MeetingId, number>();
@@ -784,6 +788,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (refusal) return err(refusal);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (meetingsStartedInADay(household) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
       slotsIssued.set(url, { meetingId, expiresAt });
@@ -805,6 +810,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
       if (!awaitsRecording(meeting)) return ok(meeting);
+      if (lacksEntitlement(household, meetingId)) {
+        audioByMeeting.delete(meetingId);
+        return err("no-entitlement");
+      }
       const sizeBytes = audioByMeeting.get(meetingId);
       if (!sizeBytes) return err("audio-not-uploaded");
       if (sizeBytes > MAX_AUDIO_BYTES) {
@@ -825,6 +834,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (stillProcessing(meeting)) return ok(meeting);
       const refusal = retryRefusalOf(meeting, processingAttemptsByMeeting.get(meetingId) ?? 0);
       if (refusal) return err(refusal);
+      if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       const retried: MeetingView = { ...meeting, status: "uploaded", failureReason: null };
       replaceMeeting(household, retried);
       return ok(retried);
@@ -1061,6 +1071,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     },
     reportInvitesAs: (delivery: "not-sent" | "over-budget" | undefined) => {
       troubledDelivery = delivery;
+    },
+    setSubscribed: (identityToken: IdentityToken, subscribed: boolean) => {
+      const household = householdLinkedTo(identityToken);
+      if (!household) throw new Error("Only a Household can subscribe");
+      if (subscribed) withoutSubscription.delete(household.id);
+      else withoutSubscription.add(household.id);
     },
     setUnreachable: (value: boolean | ReadonlySet<keyof KinApi>) => {
       unreachable = value;

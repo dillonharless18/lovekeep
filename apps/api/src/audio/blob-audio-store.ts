@@ -31,6 +31,7 @@ const ALREADY_KEPT = 409;
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
 const UPLOADS = "uploads/";
+const uploadNameOf = (meetingId: MeetingAudio["meetingId"]) => `${UPLOADS}${meetingId}`;
 
 const COPY_POLL_INTERVAL_MS = 500;
 
@@ -73,7 +74,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     service.getContainerClient(containerNameOf(config.containerPrefix, householdId));
   const keptOf = (audio: MeetingAudio) => containerOf(audio.householdId).getBlockBlobClient(audio.meetingId);
   const uploadOf = (audio: MeetingAudio) =>
-    containerOf(audio.householdId).getBlockBlobClient(`${UPLOADS}${audio.meetingId}`);
+    containerOf(audio.householdId).getBlockBlobClient(uploadNameOf(audio.meetingId));
   const storedAt = async (blob: BlockBlobClient): Promise<StoredAudio | undefined> => {
     try {
       const properties = await blob.getProperties();
@@ -148,10 +149,12 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
       return { url, sizeBytes: kept.sizeBytes, expiresAt };
     },
 
-    clearUploads: async (householdId) => {
+    clearUploads: async (householdId, keepingUploadsOf) => {
+      const kept = keepingUploadsOf.map(uploadNameOf);
       const container = containerOf(householdId);
       if (!(await container.exists())) return;
       for await (const upload of container.listBlobsFlat({ prefix: UPLOADS, includeUncommitedBlobs: true })) {
+        if (kept.includes(upload.name)) continue;
         const blob = container.getBlockBlobClient(upload.name);
         await blob.upload(new Uint8Array(), 0);
         await deleteBlob(blob);

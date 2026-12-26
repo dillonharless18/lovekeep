@@ -1,14 +1,40 @@
 import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
-import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
+import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
-import { hasConsent, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
+import { awaitsRecording, hasConsent, toConsentView, unclaimedUploadCutoff, type Consent, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
 
-const awaitsRecording = (eb: ExpressionBuilder<Database, "meetings">) =>
+const rowAwaitsRecording = (eb: ExpressionBuilder<Database, "meetings">) =>
   eb.or([eb("status", "=", "in-progress"), eb.and([eb("status", "=", "ended"), eb("consent", "is not", null)])]);
+
+const unlessAnotherIsIn =
+  (householdId: HouseholdId, meetingId: MeetingId, barredBy: readonly MeetingStatus[]) =>
+  (eb: ExpressionBuilder<Database, "meetings">) =>
+    barredBy.length === 0
+      ? eb.lit(true)
+      : eb.not(
+          eb.exists(
+            eb
+              .selectFrom("meetings as other")
+              .select("other.id")
+              .where("other.household_id", "=", householdId)
+              .where("other.id", "!=", meetingId)
+              .where("other.status", "in", barredBy),
+          ),
+        );
+
+const holdingHousehold = <Written>(
+  db: Kysely<Database>,
+  householdId: HouseholdId,
+  write: (transaction: Transaction<Database>) => Promise<Written>,
+) =>
+  db.transaction().execute(async (transaction) => {
+    await transaction.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
+    return write(transaction);
+  });
 
 const toConsent = (stored: object): Consent => {
   const view = ConsentView.parse(stored);
@@ -124,7 +150,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .set({ upload_slot_until: until })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
-      .where(awaitsRecording)
+      .where(rowAwaitsRecording)
       .executeTakeFirst();
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("meeting-not-in-progress");
   },
@@ -141,24 +167,21 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-endable");
   },
 
-  markUploaded: async (householdId, meetingId, audioVersion) => {
-    const updated = await db
-      .updateTable("meetings")
-      .set({ status: "uploaded", audio_version: audioVersion })
-      .where("household_id", "=", householdId)
-      .where("id", "=", meetingId)
-      .where(awaitsRecording)
-      .executeTakeFirst();
-    if (updated.numUpdatedRows > 0n) return ok(undefined);
-    const stored = await db
-      .selectFrom("meetings")
-      .select("id")
-      .where("household_id", "=", householdId)
-      .where("id", "=", meetingId)
-      .executeTakeFirst();
-    if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
-    return err("meeting-not-in-progress");
-  },
+  markUploaded: async (householdId, meetingId, audioVersion, barredBy) =>
+    holdingHousehold(db, householdId, async (transaction) => {
+      const updated = await transaction
+        .updateTable("meetings")
+        .set({ status: "uploaded", audio_version: audioVersion })
+        .where("household_id", "=", householdId)
+        .where("id", "=", meetingId)
+        .where(rowAwaitsRecording)
+        .where(unlessAnotherIsIn(householdId, meetingId, barredBy))
+        .executeTakeFirst();
+      if (updated.numUpdatedRows > 0n) return ok(undefined);
+      const stored = await makePostgresMeetingsRepository(transaction).find(householdId, meetingId);
+      if (!stored) throw new Error("Upload confirmed for a Meeting that isn't stored");
+      return err(awaitsRecording(stored) ? "no-entitlement" : "meeting-not-in-progress");
+    }),
 
   startProcessing: async (householdId, meetingId, lease) => {
     const updated = await db
@@ -199,16 +222,20 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-processing");
   },
 
-  retryProcessing: async (householdId, meetingId) => {
-    const updated = await db
-      .updateTable("meetings")
-      .set({ status: "uploaded", failure_reason: null })
-      .where("household_id", "=", householdId)
-      .where("id", "=", meetingId)
-      .where("status", "=", "failed")
-      .executeTakeFirst();
-    return updated.numUpdatedRows > 0n ? ok(undefined) : err("not-failed");
-  },
+  retryProcessing: async (householdId, meetingId, barredBy) =>
+    holdingHousehold(db, householdId, async (transaction) => {
+      const updated = await transaction
+        .updateTable("meetings")
+        .set({ status: "uploaded", failure_reason: null })
+        .where("household_id", "=", householdId)
+        .where("id", "=", meetingId)
+        .where("status", "=", "failed")
+        .where(unlessAnotherIsIn(householdId, meetingId, barredBy))
+        .executeTakeFirst();
+      if (updated.numUpdatedRows > 0n) return ok(undefined);
+      const stored = await makePostgresMeetingsRepository(transaction).find(householdId, meetingId);
+      return err(stored?.status === "failed" ? "no-entitlement" : "not-failed");
+    }),
 
   stalledProcessing: async (now, limit) =>
     (

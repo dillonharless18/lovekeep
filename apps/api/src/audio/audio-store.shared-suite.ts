@@ -107,12 +107,23 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await uploaded(subject, secondMeeting);
       await uploaded(subject, otherHouseholdsMeeting);
 
-      await subject.store.clearUploads(alexAndSamsId);
-      await subject.store.clearUploads(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"));
+      await subject.store.clearUploads(alexAndSamsId, []);
+      await subject.store.clearUploads(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"), []);
 
       expect(await subject.store.inspect(secondMeeting)).toBeUndefined();
       expect(await subject.store.get(firstMeeting, confirmed.version)).toEqual(recording);
       expect(await subject.store.inspect(otherHouseholdsMeeting)).toBeDefined();
+    });
+
+    it("keeps the uploads it's told to while it clears a Household's others", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+      await uploaded(subject, secondMeeting);
+
+      await subject.store.clearUploads(alexAndSamsId, [secondMeeting.meetingId]);
+
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.inspect(secondMeeting)).toBeDefined();
     });
 
     it("hands out a slot that expires when asked, with what the upload must send", async () => {

@@ -118,7 +118,7 @@ describe("startUnscheduledMeetingFor", () => {
       add: async (meeting) => {
         await meetingsRepository.add(otherPhones);
         const added = await meetingsRepository.add(meeting);
-        await meetingsRepository.markUploaded(alexAndSam.id, otherPhones.id, recordingVersion);
+        await meetingsRepository.markUploaded(alexAndSam.id, otherPhones.id, recordingVersion, []);
         return added;
       },
     });
@@ -269,7 +269,7 @@ describe("recordConsentFor", () => {
   it("refuses Consent for a Meeting that's no longer in progress, and leaves it without one", async () => {
     const { meetings, meetingsRepository } = setUp();
     const meetingId = await startedMeetingId(meetings, alex);
-    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion);
+    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion, []);
 
     expect(await meetings.recordConsentFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.consent).toBeUndefined();
@@ -629,6 +629,79 @@ describe("a Meeting still in progress three hours after it started", () => {
   });
 });
 
+describe("confirmUploadFor, for a Household with no subscription", () => {
+  const twoUploaded = async () => {
+    const test = setUp();
+    test.entitlementProvider.lapse(alexAndSam.id);
+    const first = await uploadedMeetingId(test.meetings, test.audioStore);
+    test.clock.set(new Date(now.getTime() + 3 * 60 * 60_000));
+    const second = await uploadedMeetingId(test.meetings, test.audioStore);
+    return { ...test, first, second };
+  };
+
+  it("takes the first recording confirmed, whichever Meeting it's from, and refuses the other, keeping no copy", async () => {
+    const { meetings, meetingsRepository, audioStore, ranJobs, first, second } = await twoUploaded();
+
+    expect((await meetings.confirmUploadFor(alex, second)).ok).toBe(true);
+    expect(await meetings.confirmUploadFor(alex, first)).toEqual({ ok: false, error: "no-entitlement" });
+
+    const audio = { householdId: alexAndSam.id, meetingId: first };
+    expect(await audioStore.inspect(audio)).toBeUndefined();
+    expect(audioStore.keptAudioOf(audio)).toBeUndefined();
+    expect((await meetingsRepository.find(alexAndSam.id, first))?.status).toBe("ended");
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(second)]);
+  });
+
+  it("refuses a confirm that loses the free Meeting while it keeps the audio, keeping no copy of that either", async () => {
+    const test = await twoUploaded();
+    const { meetings, meetingsRepository, audioStore, first, second } = test;
+    const racing = racingMeetings(test, {
+      markUploaded: async (...marking) => {
+        await meetings.confirmUploadFor(alex, second);
+        return meetingsRepository.markUploaded(...marking);
+      },
+    });
+
+    expect(await racing.confirmUploadFor(alex, first)).toEqual({ ok: false, error: "no-entitlement" });
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: first })).toBeUndefined();
+  });
+
+  const fails = async ({ meetingsRepository }: ReturnType<typeof setUp>, meetingId: MeetingId) => {
+    await meetingsRepository.startProcessing(alexAndSam.id, meetingId, lease);
+    await meetingsRepository.endProcessing(alexAndSam.id, meetingId, lease, { status: "failed", reason: "analysis-failed" });
+  };
+
+  it.each(["it subscribes", "the Meeting that was free fails"] as const)("takes the refused recording when it's uploaded again once %s", async (once) => {
+    const test = await twoUploaded();
+    const { meetings, audioStore, entitlementProvider, first, second } = test;
+    await meetings.confirmUploadFor(alex, first);
+    await meetings.confirmUploadFor(alex, second);
+    expect(await meetings.requestUploadSlotFor(alex, second)).toEqual({ ok: false, error: "no-entitlement" });
+
+    if (once === "it subscribes") entitlementProvider.subscribe(alexAndSam.id);
+    else await fails(test, first);
+    await uploadAudio(meetings, audioStore, second);
+
+    expect(await meetings.confirmUploadFor(alex, second)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+  });
+
+  it("refuses a retry of a failed Meeting that loses the free one to a confirm", async () => {
+    const test = await twoUploaded();
+    const { meetings, meetingsRepository, first, second } = test;
+    await meetings.confirmUploadFor(alex, first);
+    await fails(test, first);
+    const racing = racingMeetings(test, {
+      retryProcessing: async (...retrying) => {
+        await meetings.confirmUploadFor(alex, second);
+        return meetingsRepository.retryProcessing(...retrying);
+      },
+    });
+
+    expect(await racing.retryProcessingFor(alex, first)).toEqual({ ok: false, error: "no-entitlement" });
+    expect((await meetingsRepository.find(alexAndSam.id, first))?.status).toBe("failed");
+  });
+});
+
 describe("confirmUploadFor, queueing the Meeting for processing", () => {
   it("queues the uploaded Meeting for processing", async () => {
     const { meetings, audioStore, ranJobs } = setUp();
@@ -775,8 +848,8 @@ describe("retryProcessingFor", () => {
     const { meetingsRepository } = test;
     const otherRunsLease = processingLease(lease.until);
     const racedRetry: MeetingsRepository["retryProcessing"] = async (householdId, id) => {
-      await meetingsRepository.retryProcessing(householdId, id);
-      const lost = await meetingsRepository.retryProcessing(householdId, id);
+      await meetingsRepository.retryProcessing(householdId, id, []);
+      const lost = await meetingsRepository.retryProcessing(householdId, id, []);
       await meetingsRepository.startProcessing(householdId, id, otherRunsLease);
       await meetingsRepository.endProcessing(householdId, id, otherRunsLease, { status: "failed", reason: "analysis-failed" });
       return lost;
@@ -882,7 +955,7 @@ describe("pastMeetingsFor", () => {
     for (let day = 1; day <= PAST_MEETINGS_PAGE_SIZE + 1; day += 1) {
       const id = MeetingId.parse(randomUUID());
       await meetingsRepository.add({ id, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date(Date.UTC(2026, 9, day, 17)) });
-      await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion);
+      await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion, []);
     }
 
     const first = await meetings.pastMeetingsFor(alex);
