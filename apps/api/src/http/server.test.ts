@@ -2578,6 +2578,15 @@ describe("POST /meetings/:id/end", () => {
     expect((await ending(test, "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")).statusCode).toBe(404);
     expect((await ending(test, "not-an-id")).statusCode).toBe(400);
   });
+
+  it("returns 404 household-not-set-up before setup", async () => {
+    const { server, signIn } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+
+    const response = await server.inject({ method: "POST", url: "/meetings/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/end", headers });
+
+    expect([response.statusCode, response.json()]).toEqual([404, { error: "household-not-set-up" }]);
+  });
 });
 
 describe("POST /meetings/:id/retry", () => {
