@@ -1,5 +1,5 @@
 import { UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
-import { screen, within } from "@testing-library/react-native";
+import { act, screen, within } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined, samsPhone } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
@@ -57,6 +57,19 @@ it("lets the partner end a Meeting the other started, after asking, and start a 
   await press(START);
   expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
   expect(couple.api.meetingInProgress("Sam")?.id).not.toBe(id);
+});
+
+it("takes neither answer while the end is being sent", async () => {
+  const { couple, api, confirmEnding } = await alexStartedAMeeting();
+  await samsPhone(couple);
+  await press(END);
+  const endAnswers = api.holdReplies("endMeeting");
+  await confirmEnding();
+
+  expect(screen.getByRole("button", { name: "Keep it going" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "End it" })).toBeDisabled();
+  await act(async () => endAnswers());
+  expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
 });
 
 it("lets the Member who started a Meeting end it", async () => {
