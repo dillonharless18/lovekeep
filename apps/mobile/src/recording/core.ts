@@ -172,6 +172,7 @@ export type RecorderOpening =
   | { readonly kind: "ended" }
   | { readonly kind: "uploaded" }
   | { readonly kind: "upload-under-way" }
+  | { readonly kind: "start-under-way" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "unreachable" };
 

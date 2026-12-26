@@ -30,6 +30,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { recorderStartUnderWay } from "./recorder-start-under-way";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import {
@@ -186,6 +187,11 @@ const AgendaWhileRecording = () => {
   );
 };
 
+const nothingLeftBehind = async () => {
+  await uploadUnderWay.ended();
+  await recorderStartUnderWay.ended();
+};
+
 const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
@@ -287,6 +293,8 @@ const OpenedView = ({
       return <Text>{t("record.uploaded")}</Text>;
     case "upload-under-way":
       return <Text>{t("record.uploading")}</Text>;
+    case "start-under-way":
+      return <Text>{t("record.stillStarting")}</Text>;
     case "meeting-not-found":
       return <Text>{t("consent.meetingNotFound")}</Text>;
   }
@@ -492,10 +500,12 @@ export const RecordScreen = () => {
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const notes = useRecordingNotes();
-  const { tellKin } = notes;
+  const { tellKinBeforeStart } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
-  const [stage, setStage] = useState(() => stageOnArrival(uploadUnderWay.isOne()));
+  const [stage, setStage] = useState(() =>
+    stageOnArrival({ uploading: uploadUnderWay.isOne(), starting: recorderStartUnderWay.isOne() }),
+  );
   const [startedFor, setStartedFor] = useState<MeetingId>();
   const meeting = startedFor ?? linked;
   const [recordingMember, setRecordingMember] = useState("");
@@ -525,9 +535,9 @@ export const RecordScreen = () => {
 
   const fetchOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
-    if ((await tellKin()) === "some-untold") return { kind: "unreachable" } as const;
+    if ((await tellKinBeforeStart()) === "kin-unreachable") return { kind: "unreachable" } as const;
     return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
-  }, [call, meeting, tellKin, you]);
+  }, [call, meeting, tellKinBeforeStart, you]);
 
   const show = useCallback((opening: RecorderOpening | undefined, stageAfter = stageAfterOpeningLoaded) => {
     if (opening?.kind === "ready") setRecordingMember(opening.recordingMember);
@@ -536,18 +546,18 @@ export const RecordScreen = () => {
 
   useEffect(() => {
     let gone = false;
-    const openOnceNothingUploads = async () => {
-      await uploadUnderWay.ended();
+    const openOnceNothingIsLeftBehind = async () => {
+      await nothingLeftBehind();
       if (!gone) show(await fetchOpening());
     };
-    openOnceNothingUploads();
+    openOnceNothingIsLeftBehind();
     return () => {
       gone = true;
     };
   }, [fetchOpening, show]);
 
   const openAgainOnReturn = useCallback(async () => {
-    await uploadUnderWay.ended();
+    await nothingLeftBehind();
     if (!left.current && loadsAgainOnReturn(stageNow.current)) show(await fetchOpening(), stageAfterReturn);
   }, [fetchOpening, show]);
   useRefreshOnReturn(openAgainOnReturn, "already-loaded");
@@ -580,6 +590,18 @@ export const RecordScreen = () => {
     if (attemptNow.current) await uploadUnderWay.during(uploadToItsEnd(attemptNow.current, recording));
   };
 
+  const startRecorder = async (slotNumber: number) => {
+    const attempt = notes.attempt(meeting);
+    attemptNow.current = attempt;
+    const started = await recorder.start();
+    if (left.current) {
+      if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
+      return;
+    }
+    moveTo(stageAfterRecorderStarted(started, clock.now()));
+    if (started.ok) await notes.holding(attempt, slotNumber);
+  };
+
   const start = async () => {
     setStartedFor(meeting);
     setStage({ kind: "starting" });
@@ -588,17 +610,7 @@ export const RecordScreen = () => {
     );
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
-    const attempt = notes.attempt(meeting);
-    attemptNow.current = attempt;
-    const started = await recorder.start();
-    if (left.current) {
-      notes.notStarted(attempt);
-      if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
-      return;
-    }
-    moveTo(stageAfterRecorderStarted(started, clock.now()));
-    if (started.ok) await notes.holding(attempt, checked.slotNumber);
-    else notes.notStarted(attempt);
+    await recorderStartUnderWay.during(startRecorder(checked.slotNumber));
   };
 
   const stop = async (capture: Capture) => {

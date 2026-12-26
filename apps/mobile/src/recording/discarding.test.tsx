@@ -277,7 +277,13 @@ it("says the recording wasn't discarded when Kin had taken it but its answer nev
 });
 
 describe("opening Kin with a discard Kin hasn't heard of", () => {
-  const alexOpensKin = async ({ on = "home", hearsAtOnce = true, answerWasLost = false, reachable = true } = {}) => {
+  const alexOpensKin = async ({
+    on = "home",
+    hearsAtOnce = true,
+    answerWasLost = false,
+    reachable = true,
+    meetingLoads = true,
+  } = {}) => {
     const couple = await bothJoined();
     const { api, alex, phoneOf } = couple;
     const started = await api.startMeeting(alex);
@@ -299,9 +305,10 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
         if (!reachable) return err("unreachable");
         return api.discardRecording(...discard);
       },
+      getMeeting: async (...asked) => (meetingLoads ? api.getMeeting(...asked) : err("unreachable")),
     };
     await renderAppWith(phoneOf(alex, { api: slowToHear, recordingNotesStore }), { openedAt: on === "home" ? "/" : `/record?meeting=${id}` });
-    return { api, id, hear: () => act(async () => hear()) };
+    return { api, id, notesStored: recordingNotesStore.stored, hear: () => act(async () => hear()) };
   };
 
   it("shows Home at once, with that Meeting over, and the next one once Kin hears", async () => {
@@ -324,6 +331,31 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
     expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
     expect(screen.queryByText("Are you both OK recording?")).not.toBeOnTheScreen();
     expect(api.meetingInProgress("Alex")).toMatchObject({ id, status: "in-progress" });
+  });
+
+  it("starts a new Meeting, and keeps the note, when Kin has ended that one but keeps failing to answer the discard", async () => {
+    const { api, id, notesStored } = await alexOpensKin({ answerWasLost: true, reachable: false });
+
+    await press("Start a meeting now");
+
+    expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
+    expect(api.meetingInProgress("Alex")?.id).not.toBe(id);
+    expect(notesStored()).toMatchObject([{ meetingId: id }]);
+  });
+
+  it("starts nothing when Kin answers neither the discard nor whether that Meeting is over", async () => {
+    const { api } = await alexOpensKin({ answerWasLost: true, reachable: false, meetingLoads: false });
+
+    await press("Start a meeting now");
+
+    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(api.meetingInProgress("Alex")).toBeUndefined();
+  });
+
+  it("says that Meeting is over on the Record screen when Kin has ended it but keeps failing to answer the discard", async () => {
+    await alexOpensKin({ on: "record", answerWasLost: true, reachable: false });
+
+    expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
   });
 
   it("offers no recording of that Meeting while Kin can't be told, only another try", async () => {

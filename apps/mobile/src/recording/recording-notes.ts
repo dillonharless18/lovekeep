@@ -1,7 +1,8 @@
-import { err, type MeetingId } from "@kin/shared";
+import { err, type MeetingId, type Result } from "@kin/shared";
 import type { Session } from "../session/SessionProvider";
 import type { RecordingFate } from "./core";
 import {
+  startAfterTelling,
   tellsAgainAfter,
   withNote,
   withoutNote,
@@ -9,6 +10,7 @@ import {
   type DiscardAnswer,
   type RecordingNote,
   type RecordingThrownAway,
+  type StartAfterTelling,
 } from "./notes";
 import type { RecordingNotesStore } from "./ports";
 
@@ -16,9 +18,11 @@ export type RecordingAttempt = { readonly meetingId: MeetingId };
 
 const KIN_ANSWERS_WITHIN_MS = 10_000;
 
-const unreachableIfSlow = async (answer: Promise<DiscardAnswer>): Promise<DiscardAnswer> => {
+const unreachableIfSlow = async <T, E extends string>(
+  answer: Promise<Result<T, E | "unreachable">>,
+): Promise<Result<T, E | "unreachable">> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeUp = new Promise<DiscardAnswer>((resolve) => {
+  const timeUp = new Promise<Result<T, E | "unreachable">>((resolve) => {
     timer = setTimeout(() => resolve(err("unreachable")), KIN_ANSWERS_WITHIN_MS);
   });
   return Promise.race([answer, timeUp]).finally(() => clearTimeout(timer));
@@ -64,6 +68,14 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
     return Promise.all(thrownAway.map(async (note) => ({ note, answer: await tellOnce(call, note) })));
   };
 
+  const tellKinBeforeStart = async (call: Session["call"]): Promise<StartAfterTelling> => {
+    const untold = (await tellKin(call)).filter(({ answer }) => tellsAgainAfter(answer));
+    const untoldMeetings = untold.map(({ note: { meetingId } }) =>
+      unreachableIfSlow(call((api, token) => api.getMeeting(token, meetingId))),
+    );
+    return startAfterTelling(await Promise.all(untoldMeetings));
+  };
+
   return {
     attempt: (meetingId: MeetingId): RecordingAttempt => {
       const attempt = { meetingId };
@@ -71,7 +83,6 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       return attempt;
     },
     isLatest,
-    notStarted: ({ meetingId }: RecordingAttempt) => void attemptNow.delete(meetingId),
     holding: async (attempt: RecordingAttempt, slotNumber: number) => {
       if (!isLatest(attempt)) return;
       await change((notes) => withNote(notes, { meetingId: attempt.meetingId, slotNumber }));
@@ -88,6 +99,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       return (await tellKin(call)).find(({ note }) => note.meetingId === meetingId)?.answer;
     },
     tellKin,
+    tellKinBeforeStart,
     onRecordingThrownAway: (listener: (thrownAway: RecordingThrownAway) => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -97,11 +109,10 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
 
 export type RecordingNotes = ReturnType<typeof makeRecordingNotes>;
 
-export type ToldKin = "all-told" | "some-untold";
-
-export type NotesOnThisPhone = Omit<RecordingNotes, "thrownAway" | "tellKin"> & {
+export type NotesOnThisPhone = Omit<RecordingNotes, "thrownAway" | "tellKin" | "tellKinBeforeStart"> & {
   readonly thrownAway: (attempt: RecordingAttempt) => ReturnType<RecordingNotes["thrownAway"]>;
-  readonly tellKin: () => Promise<ToldKin>;
+  readonly tellKin: () => ReturnType<RecordingNotes["tellKin"]>;
+  readonly tellKinBeforeStart: () => Promise<StartAfterTelling>;
 };
 
 export const settleNote = async (
