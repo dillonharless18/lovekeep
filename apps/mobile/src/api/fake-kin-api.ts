@@ -42,6 +42,7 @@ import {
   type ListedActionItemView,
   type AgendaMeeting,
   type DeviceToken,
+  type HouseholdInviteErrors,
   type HouseholdView,
   type ImportantDateView,
   type IdentityProvider,
@@ -223,6 +224,29 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const endWaitOf = (joiner: IdentityToken) => {
     const awaited = householdAwaitedBy(joiner);
     if (awaited) hold(withoutWaitingJoin(awaited));
+  };
+  const householdToJoin = (
+    joiner: IdentityToken,
+    joinCode: JoinCode,
+  ): Result<InvitingHousehold, HouseholdInviteErrors["redeem"]> => {
+    const inviting = invitingHouseholds().find(({ householdInvite }) => householdInvite.joinCode === joinCode);
+    const own = householdLinkedTo(joiner);
+    if (own) return err(own.id === inviting?.id ? "already-in-this-household" : "household-already-set-up");
+    const awaited = householdStillAwaitedBy(joiner);
+    if (awaited && awaited.id !== inviting?.id) return err("already-waiting-to-join");
+    if (!inviting || !isLive(inviting.householdInvite)) return err("join-code-not-valid");
+    const { waitingJoin } = inviting.householdInvite;
+    return waitingJoin && waitingJoin.joiner !== joiner ? err("join-code-not-valid") : ok(inviting);
+  };
+  const startWaiting = (joiner: IdentityToken, inviting: InvitingHousehold) => {
+    endWaitOf(joiner);
+    hold({
+      ...inviting,
+      householdInvite: {
+        ...inviting.householdInvite,
+        waitingJoin: { id: WaitingJoinId.parse(nextUuid()), joiner, redeemedAt: now() },
+      },
+    });
   };
   const waitingJoinToAnswer = (call: "confirmWaitingJoin" | "declineWaitingJoin", sessionToken: SessionToken, id: WaitingJoinId) => {
     const found = householdOf(call, sessionToken);
@@ -539,22 +563,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!sent.success) return err("unreachable");
       const read = readJoinCode(sent.data.joinCode);
       if (!read.ok) return read;
-      const inviting = invitingHouseholds().find(({ householdInvite }) => householdInvite.joinCode === read.value);
-      const own = householdLinkedTo(joiner);
-      if (own) return err(own.id === inviting?.id ? "already-in-this-household" : "household-already-set-up");
-      const awaited = householdStillAwaitedBy(joiner);
-      if (awaited && awaited.id !== inviting?.id) return err("already-waiting-to-join");
-      if (!inviting || !isLive(inviting.householdInvite)) return err("join-code-not-valid");
-      const { waitingJoin } = inviting.householdInvite;
-      if (waitingJoin) return waitingJoin.joiner === joiner ? ok({ status: "waiting" }) : err("join-code-not-valid");
-      endWaitOf(joiner);
-      hold({
-        ...inviting,
-        householdInvite: {
-          ...inviting.householdInvite,
-          waitingJoin: { id: WaitingJoinId.parse(nextUuid()), joiner, redeemedAt: now() },
-        },
-      });
+      const joinable = householdToJoin(joiner, read.value);
+      if (!joinable.ok) return joinable;
+      if (!joinable.value.householdInvite.waitingJoin) startWaiting(joiner, joinable.value);
       return ok({ status: "waiting" });
     },
 
