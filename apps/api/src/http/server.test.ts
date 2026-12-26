@@ -2069,18 +2069,24 @@ describe("the phone a request comes from", () => {
   const phone = "a1000000-0000-4000-8000-000000000001";
   const tablet = "a2000000-0000-4000-8000-000000000002";
 
-  it("holds the Meeting it started: the same Member's other phone is told so, and gets no upload slot", async () => {
+  it("holds the Meeting it started: the same Member's other phone is told so, and its slot, confirm and discard are refused", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     const from = (phoneId: string) => ({ ...headers, "kin-phone-id": phoneId });
     const { id } = await startedMeeting(server, from(phone));
     await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: from(phone) });
 
     const agenda = await server.inject({ method: "GET", url: "/agenda", headers: from(tablet) });
+    const meeting = await server.inject({ method: "GET", url: `/meetings/${id}`, headers: from(tablet) });
     const slotFor = (phoneId: string) => server.inject({ method: "POST", url: `/meetings/${id}/upload-slot`, headers: from(phoneId) });
-    const refused = await slotFor(tablet);
+    const refusals = [
+      await slotFor(tablet),
+      await server.inject({ method: "PUT", url: `/meetings/${id}/upload`, headers: from(tablet) }),
+      await server.inject({ method: "POST", url: `/meetings/${id}/discard-recording`, headers: from(tablet), payload: { slotNumber: 0 } }),
+    ];
 
     expect(AgendaView.parse(agenda.json()).meeting).toMatchObject({ kind: "in-progress", heldOn: { kind: "your-other-phone" } });
-    expect([refused.statusCode, refused.json()]).toEqual([403, { error: "not-recording-phone" }]);
+    expect(MeetingView.parse(meeting.json()).heldOn).toEqual({ kind: "your-other-phone" });
+    for (const refused of refusals) expect([refused.statusCode, refused.json()]).toEqual([403, { error: "not-recording-phone" }]);
     expect((await slotFor(phone)).statusCode).toBe(201);
   });
 
