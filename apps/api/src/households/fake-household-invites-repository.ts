@@ -40,11 +40,18 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     return unlinked ? ok(undefined) : err("member-already-linked");
   };
 
+  const joinableWith = (joinCode: JoinCode) => {
+    const redeemed = heldWith(joinCode);
+    return redeemed && checkInvitedMemberUnlinked(redeemed.invite).ok ? redeemed : undefined;
+  };
+
+  const releaseWaitingJoin = ({ joinCode, invite }: HeldInvite) => hold(joinCode, withoutWaitingJoin(invite));
+
   const repository: HouseholdInvitesRepository = {
     replace: async (invite, joinCode) => {
-      const joinable = checkInvitedMemberUnlinked(invite);
-      if (joinable.ok) hold(joinCode, invite);
-      return joinable;
+      const unlinked = checkInvitedMemberUnlinked(invite);
+      if (unlinked.ok) hold(joinCode, invite);
+      return unlinked;
     },
     findByJoinCode: async (joinCode) => heldWith(joinCode)?.invite,
     findByHousehold: async (householdId) => heldFor(householdId)?.invite,
@@ -55,8 +62,8 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       return ok(undefined);
     },
     redeem: async (joinCode, waitingJoin) => {
-      const redeemed = heldWith(joinCode);
-      if (!redeemed || !checkInvitedMemberUnlinked(redeemed.invite).ok) return err("join-code-not-valid");
+      const redeemed = joinableWith(joinCode);
+      if (!redeemed) return err("join-code-not-valid");
       const alreadyWaiting = redeemed.invite.waitingJoin;
       if (alreadyWaiting) {
         return sameIdentity(alreadyWaiting.joiner, waitingJoin.joiner) ? ok(undefined) : err("join-code-not-valid");
@@ -64,7 +71,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
       const elsewhere = heldBy(waitingJoin.joiner);
       if (elsewhere && waitingJoin.redeemedAt < elsewhere.invite.expiresAt) return err("already-waiting-to-join");
-      if (elsewhere) hold(elsewhere.joinCode, withoutWaitingJoin(elsewhere.invite));
+      if (elsewhere) releaseWaitingJoin(elsewhere);
       hold(joinCode, { ...redeemed.invite, waitingJoin });
       return ok(undefined);
     },
@@ -76,7 +83,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
       const linked = householdsRepository.linkIdentity(householdId, confirmed.invite.memberId, waitingJoin.joiner);
       if (linked.ok) held.delete(householdId);
-      else hold(confirmed.joinCode, withoutWaitingJoin(confirmed.invite));
+      else releaseWaitingJoin(confirmed);
       return linked;
     },
     decline: async (householdId, waitingJoinId) => {
@@ -88,7 +95,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       if (withdrawOutage) throw withdrawOutage;
       const withdrawn = heldBy(joiner);
       if (!withdrawn) return err("no-waiting-join");
-      hold(withdrawn.joinCode, withoutWaitingJoin(withdrawn.invite));
+      releaseWaitingJoin(withdrawn);
       return ok(undefined);
     },
   };

@@ -73,16 +73,20 @@ export type TopicSave =
   | { readonly kind: "send"; readonly changes: TopicChanges }
   | { readonly kind: "refused"; readonly problem: TopicTextProblem };
 
+const sendsText = ({ opened, text, alreadySent }: TopicEditing) =>
+  text.trim() !== opened.text || alreadySent.text !== undefined;
+
+const sendsPrivacy = ({ opened, isPrivate, alreadySent }: TopicEditing, you: MemberId) =>
+  canChangePrivacy(opened, you) && (isPrivate || opened.private || alreadySent.private !== undefined);
+
 export const topicSaveFrom = (editing: TopicEditing, you: MemberId): TopicSave => {
-  const { opened, text, isPrivate, alreadySent } = editing;
-  const sendsText = text.trim() !== opened.text || alreadySent.text !== undefined;
-  const sendsPrivate =
-    canChangePrivacy(opened, you) && (isPrivate || opened.private || alreadySent.private !== undefined);
-  if (!sendsText && !sendsPrivate) return { kind: "nothing-to-send" };
+  const sendingText = sendsText(editing);
+  const sendingPrivacy = sendsPrivacy(editing, you);
+  if (!sendingText && !sendingPrivacy) return { kind: "nothing-to-send" };
 
   const parsed = TopicChanges.safeParse({
-    ...(sendsText ? { text } : {}),
-    ...(sendsPrivate ? { private: isPrivate } : {}),
+    ...(sendingText ? { text: editing.text } : {}),
+    ...(sendingPrivacy ? { private: editing.isPrivate } : {}),
   });
   return parsed.success
     ? { kind: "send", changes: parsed.data }
