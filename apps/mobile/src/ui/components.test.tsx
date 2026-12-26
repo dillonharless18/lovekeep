@@ -178,6 +178,22 @@ describe("Heading", () => {
 
     expect(screen.getByRole("header", { name: "New topics" })).toBeOnTheScreen();
   });
+
+  it("keeps the display level on one line, shrinking it to fit", async () => {
+    await render(<Heading level="display">Lovekeep</Heading>);
+
+    const heading = screen.getByRole("header", { name: "Lovekeep" });
+    expect(heading).toHaveProp("numberOfLines", 1);
+    expect(heading).toHaveProp("adjustsFontSizeToFit", true);
+  });
+
+  it.each(["title", "heading"] as const)("lets the %s level wrap at its full size", async (level) => {
+    await render(<Heading level={level}>What we decided together last week</Heading>);
+
+    const heading = screen.getByRole("header", { name: "What we decided together last week" });
+    expect(heading).not.toHaveProp("numberOfLines", 1);
+    expect(heading).not.toHaveProp("adjustsFontSizeToFit", true);
+  });
 });
 
 describe("Text", () => {
