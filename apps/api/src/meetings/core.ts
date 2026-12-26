@@ -5,6 +5,7 @@ import {
   MAX_AUDIO_BYTES,
   MAX_PROCESSING_ATTEMPTS,
   MeetingStatus,
+  OPEN_SLOT_ENDS_AFTER_MS,
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   MAX_MEETINGS_PER_DAY,
@@ -59,7 +60,12 @@ export const awaitsRecording = (meeting: Meeting) =>
 
 const uploadSlotIsOpen = ({ uploadSlotUntil }: Meeting, now: Date) => uploadSlotUntil !== undefined && uploadSlotUntil > now;
 
-export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadSlotIsOpen(meeting, now);
+export const uploadsStopDelayingCutoff = (now: Date) => new Date(now.getTime() - OPEN_SLOT_ENDS_AFTER_MS);
+
+const uploadDelaysTheEnd = (meeting: Meeting, now: Date) =>
+  uploadSlotIsOpen(meeting, now) && meeting.startedAt > uploadsStopDelayingCutoff(now);
+
+export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadDelaysTheEnd(meeting, now);
 
 export type UploadSlotChange = { readonly heldUntil: Date | undefined; readonly until: Date | undefined };
 
@@ -87,6 +93,17 @@ export const isOverdue = (meeting: Meeting, now: Date) =>
   mayEnd(meeting, now) && now.getTime() - meeting.startedAt.getTime() >= ENDS_AFTER_MS;
 
 export const ended = (meeting: Meeting): Meeting => ({ ...meeting, status: "ended" });
+
+export type MeetingEnding =
+  | { readonly kind: "end"; readonly ended: Meeting }
+  | { readonly kind: "answer-as-is" }
+  | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["end"], MeetingLookupError> };
+
+export const decideEnding = (meeting: Meeting, now: Date): MeetingEnding => {
+  if (meeting.status === "ended") return { kind: "answer-as-is" };
+  if (!isInProgress(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
+  return mayEnd(meeting, now) ? { kind: "end", ended: ended(meeting) } : { kind: "refused", reason: "recording-under-way" };
+};
 
 export const endedIfOverdue = (meeting: Meeting, now: Date): Meeting => (isOverdue(meeting, now) ? ended(meeting) : meeting);
 

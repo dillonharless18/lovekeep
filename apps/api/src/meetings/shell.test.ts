@@ -630,6 +630,88 @@ describe("a Meeting still in progress three hours after it started", () => {
   });
 });
 
+describe("endMeetingFor", () => {
+  const fifteenMinutesLater = new Date(now.getTime() + 15 * 60_000);
+
+  it.each([
+    { who: "the Member who started it", ending: alex },
+    { who: "the other Member", ending: sam },
+  ])("lets $who end a Meeting nobody recorded, after which either can start another", async ({ ending }) => {
+    const { meetings, meetingsRepository } = setUp([alexAndLinkedSam]);
+    const meetingId = await startedMeetingId(meetings, alex);
+
+    expect(await meetings.endMeetingFor(ending, meetingId)).toMatchObject({ ok: true, value: { id: meetingId, status: "ended" } });
+
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("ended");
+    expect(await meetings.startUnscheduledMeetingFor(sam)).toMatchObject({ ok: true, value: { joined: false } });
+  });
+
+  it("answers both Members with the ended Meeting when they end it at once", async () => {
+    const { meetings } = setUp([alexAndLinkedSam]);
+    const meetingId = await startedMeetingId(meetings, alex);
+
+    const [one, other] = await Promise.all([meetings.endMeetingFor(alex, meetingId), meetings.endMeetingFor(sam, meetingId)]);
+
+    expect(one).toMatchObject({ ok: true, value: { status: "ended" } });
+    expect(other).toEqual(one);
+  });
+
+  it("refuses while a recording may be under way, and ends the Meeting once its upload slot closes", async () => {
+    const { meetings, meetingsRepository, clock } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await meetings.requestUploadSlotFor(alex, meetingId);
+
+    expect(await meetings.endMeetingFor(sam, meetingId)).toEqual({ ok: false, error: "recording-under-way" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
+    clock.set(fifteenMinutesLater);
+    expect((await meetings.endMeetingFor(sam, meetingId)).ok).toBe(true);
+  });
+
+  it("still takes the recording of a Meeting ended while it was being recorded", async () => {
+    const { meetings, audioStore, clock, ranJobs } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+    await meetings.requestUploadSlotFor(alex, meetingId);
+    clock.set(fifteenMinutesLater);
+    await meetings.endMeetingFor(sam, meetingId);
+
+    await uploadAudio(meetings, audioStore, meetingId);
+
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+    expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
+  });
+
+  it("refuses when a recording starts just before the Meeting would end", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository } = test;
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const racing = racingMeetings(test, {
+      end: async (...ending) => {
+        await meetings.requestUploadSlotFor(alex, meetingId);
+        return meetingsRepository.end(...ending);
+      },
+    });
+
+    expect(await racing.endMeetingFor(alex, meetingId)).toEqual({ ok: false, error: "recording-under-way" });
+  });
+
+  it("refuses a Meeting already uploaded, which stays uploaded", async () => {
+    const { meetings, meetingsRepository, audioStore } = setUp();
+    const meetingId = await uploadedMeetingId(meetings, audioStore);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect(await meetings.endMeetingFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("uploaded");
+  });
+
+  it("refuses another Household's Meeting as not found, which stays in progress", async () => {
+    const { meetings, meetingsRepository } = setUp([alexAndSam, jordanAndRiley]);
+    const jordansMeetingId = await startedMeetingId(meetings, jordan);
+
+    expect(await meetings.endMeetingFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
+    expect((await meetingsRepository.find(jordanAndRiley.id, jordansMeetingId))?.status).toBe("in-progress");
+  });
+});
+
 describe("confirmUploadFor, for a Household with no subscription", () => {
   const twoUploaded = async () => {
     const test = setUp();
