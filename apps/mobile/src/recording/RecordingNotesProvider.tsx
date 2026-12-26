@@ -7,7 +7,7 @@ import { makeRecordingNotes, type RecordingNotes } from "./recording-notes";
 type NotesOnThisPhone = Pick<RecordingNotes, "holding" | "nothingToTell"> & {
   readonly thrownAway: (meetingId: MeetingId) => ReturnType<RecordingNotes["thrownAway"]>;
   readonly tellKin: () => Promise<void>;
-  readonly discardsTold: number;
+  readonly onDiscardTold: (listener: () => void) => () => void;
 };
 
 const NotesContext = createContext<NotesOnThisPhone | undefined>(undefined);
@@ -16,26 +16,29 @@ export const RecordingNotesProvider = ({ children }: { readonly children: ReactN
   const { recordingNotesStore } = useDeps();
   const { call } = useSession();
   const [notes] = useState(() => makeRecordingNotes(recordingNotesStore));
-  const [discardsTold, setDiscardsTold] = useState(0);
+  const [listeners] = useState(() => new Set<() => void>());
 
-  const onThisPhone = useMemo(
+  const onThisPhone = useMemo<NotesOnThisPhone>(
     () => ({
       holding: notes.holding,
       nothingToTell: notes.nothingToTell,
-      thrownAway: async (meetingId: MeetingId) => {
+      thrownAway: async (meetingId) => {
         const answer = await notes.thrownAway(call, meetingId);
-        setDiscardsTold((told) => told + 1);
+        listeners.forEach((listener) => listener());
         return answer;
       },
       tellKin: async () => {
         await notes.tellKin(call);
       },
+      onDiscardTold: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
     }),
-    [call, notes],
+    [call, listeners, notes],
   );
-  const value = useMemo(() => ({ ...onThisPhone, discardsTold }), [discardsTold, onThisPhone]);
 
-  return <NotesContext.Provider value={value}>{children}</NotesContext.Provider>;
+  return <NotesContext.Provider value={onThisPhone}>{children}</NotesContext.Provider>;
 };
 
 export const useRecordingNotes = () => {

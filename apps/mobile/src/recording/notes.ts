@@ -2,8 +2,8 @@ import { MeetingId, RecordingDiscard, type MeetingView, type Result } from "@kin
 import { z } from "zod";
 import type { DiscardRecordingError } from "./core";
 
-export const RecordingNote = RecordingDiscard.extend({ meetingId: MeetingId });
-export type RecordingNote = z.infer<typeof RecordingNote>;
+const StoredNote = RecordingDiscard.extend({ meetingId: MeetingId });
+export type RecordingNote = z.infer<typeof StoredNote>;
 
 const parsedJson = (stored: string): unknown => {
   try {
@@ -14,7 +14,7 @@ const parsedJson = (stored: string): unknown => {
 };
 
 export const notesStoredAs = (stored: string | null): readonly RecordingNote[] => {
-  const notes = z.array(RecordingNote).safeParse(stored === null ? [] : parsedJson(stored));
+  const notes = z.array(StoredNote).safeParse(stored === null ? [] : parsedJson(stored));
   return notes.success ? notes.data : [];
 };
 

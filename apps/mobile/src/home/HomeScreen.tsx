@@ -140,7 +140,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellKin, discardsTold } = useRecordingNotes();
+  const { tellKin, onDiscardTold } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -159,11 +159,14 @@ export const HomeScreen = () => {
     if (shown) setStart(shown);
   }, [call, followedMeetingId, tellKin]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
-  useEffect(() => {
-    if (discardsTold === 0) return;
-    loadAgenda();
-    loadFollowedMeeting();
-  }, [discardsTold, loadAgenda, loadFollowedMeeting]);
+  useEffect(
+    () =>
+      onDiscardTold(() => {
+        loadAgenda();
+        loadFollowedMeeting();
+      }),
+    [loadAgenda, loadFollowedMeeting, onDiscardTold],
+  );
 
   const startMeeting = async () => {
     setStarting(true);
