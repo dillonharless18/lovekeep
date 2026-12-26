@@ -1,6 +1,6 @@
 import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
 import { router, type Href } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";
 import { ProblemNotice } from "../action-items/ActionItemLine";
@@ -10,6 +10,7 @@ import { inviteCardOnHome } from "../household-invites/inviting";
 import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/PartnerInviteCard";
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
@@ -139,6 +140,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
+  const { tellKin, discardsTold } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -152,10 +154,16 @@ export const HomeScreen = () => {
 
   const loadFollowedMeeting = useCallback(async () => {
     if (!followedMeetingId) return;
+    await tellKin();
     const shown = afterMeetingLoaded(await call((api, token) => api.getMeeting(token, followedMeetingId)));
     if (shown) setStart(shown);
-  }, [call, followedMeetingId]);
+  }, [call, followedMeetingId, tellKin]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
+  useEffect(() => {
+    if (discardsTold === 0) return;
+    loadAgenda();
+    loadFollowedMeeting();
+  }, [discardsTold, loadAgenda, loadFollowedMeeting]);
 
   const startMeeting = async () => {
     setStarting(true);

@@ -1774,20 +1774,22 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
 
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
-    expect(screen.getByText(/Discard this recording\?/)).toBeOnTheScreen();
+    expect(
+      screen.getByText("Discard this recording and end the meeting? The recording is removed from this phone and never sent to Kin."),
+    ).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
     aSecondPasses();
     void fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
     await new Promise((settled) => realSetImmediate(settled));
 
-    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(await screen.findByText("The recording is gone, and this meeting is over. Start a new one from home.")).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
     expect(sentToStorage).toEqual([]);
-    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
   });
 
-  it("ends a confirmed Discard ready to record again, even when the three-hour stop comes due meanwhile", async () => {
+  it("ends the Meeting on a confirmed Discard, even when the three-hour stop comes due meanwhile", async () => {
     jest.useFakeTimers();
     const { api, sessionStore, audioRecorder, recordingUploader } = await recordingSetUp();
     let now = new Date("2026-11-21T15:00:00.000Z");
@@ -1809,10 +1811,10 @@ describe("recording a Meeting", () => {
     release();
     await discarding;
 
-    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(await screen.findByText("The recording is gone, and this meeting is over. Start a new one from home.")).toBeOnTheScreen();
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
-    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
   });
 
   it("offers to keep recording before discarding, and ignores a double tap", async () => {
@@ -2075,17 +2077,17 @@ describe("recording a Meeting", () => {
     aSecondPasses();
     await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
 
-    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(await screen.findByText("The recording is gone, and this meeting is over. Start a new one from home.")).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("says that leaving discards a recording it still holds, and goes home without it once you confirm", async () => {
     const { app, audioRecorder } = await recordingWithStorage("unreachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    expect(await screen.findByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    expect(screen.getByText(/^Go home and discard this recording\?/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Go home, discard this recording and end the meeting\?/)).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     aSecondPasses();
     await fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
@@ -2095,8 +2097,8 @@ describe("recording a Meeting", () => {
   });
 
   it.each([
-    ["Discard the recording", "Discard this recording? It's removed from this phone, and you can't get it back."],
-    ["Back to home", "Go home and discard this recording? It's removed from this phone, and you can't get it back."],
+    ["Discard the recording", "Discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back."],
+    ["Back to home", "Go home, discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back."],
   ] as const)("asks after %s only what holds even if Kin already has the audio", async (asking, text) => {
     const { question } = await heldRecordingAsked(asking);
 
@@ -2230,7 +2232,7 @@ describe("recording a Meeting", () => {
     const { app, uploadEnds, askToLeave } = await recordingUploading("reachable");
 
     const question = await askToLeave();
-    expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed/)).toBeOnTheScreen();
+    expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed from this phone and the meeting ends/)).toBeOnTheScreen();
     expectAnswersInOrder(question, ["Stay here", "Go home"], "dark");
     await fireEvent.press(question.getByRole("button", { name: "Go home" }));
     expect(app.getPathname()).toBe("/record");
@@ -2254,7 +2256,7 @@ describe("recording a Meeting", () => {
     const { api, audioRecorder, uploadEnds } = await leaveDuringTheUpload("unreachable");
     await uploadEnds();
 
-    expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
+    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
@@ -2286,12 +2288,13 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
   });
 
-  it("offers Start again once an earlier recording couldn't upload, with nothing left on the phone", async () => {
+  it("says the Meeting is over once an earlier recording couldn't upload, with nothing left on the phone", async () => {
     const { audioRecorder, uploadEnds } = await openTheRecorderAgain("unreachable");
 
     await uploadEnds();
 
-    expect(await screen.findByRole("button", { name: "Start recording" })).toBeOnTheScreen();
+    expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
@@ -2458,7 +2461,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Kin has already used your free meeting. It can take this one once you subscribe.");
-    expect(screen.getByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
+    expect(screen.getByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
     api.setSubscribed("alex-apple-token", true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
     expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();

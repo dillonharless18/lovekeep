@@ -7,6 +7,7 @@ import { makeFakeExportSharer } from "./household-data/fake-export-sharer";
 import { makeFakeJoinCodeSharer } from "./household-invites/fake-join-code-sharer";
 import { makeFakePushRegistration } from "./push/fake-push-registration";
 import { makeFakeAudioRecorder, type FakeAudioRecorder } from "./recording/fake-audio-recorder";
+import { makeFakeRecordingNotesStore } from "./recording/fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./recording/fake-recording-uploader";
 import { makeFakeSessionStore } from "./session/fake-session-store";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -32,6 +33,7 @@ export const makeFakeDeps = ({
   pushRegistration: makeFakePushRegistration(),
   useLastNotificationTap: () => undefined,
   recordingUploader: makeFakeRecordingUploader(() => "refused"),
+  recordingNotesStore: makeFakeRecordingNotesStore(),
   ...overrides,
   recordingLeftovers: audioRecorder,
   useAudioRecorder: () => audioRecorder,

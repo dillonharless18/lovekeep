@@ -1,4 +1,5 @@
 import { LONGEST_MEETING_SECONDS, type Result } from "@kin/shared";
+import { kinHasTheRecording, type DiscardAnswer } from "./notes";
 import {
   canRecordAgainAfter,
   canTryAgainAfter,
@@ -22,7 +23,7 @@ export type Capture =
 export const recordedMsAt = (capture: Capture, now: Date): number =>
   capture.kind === "running" ? capture.recordedMs + now.getTime() - capture.since.getTime() : capture.recordedMs;
 
-export type AfterHeldDiscard = "record-again" | "go-home";
+export type AfterHeldDiscard = "stay" | "go-home";
 
 export type RecorderStage =
   | { readonly kind: "opening" }
@@ -40,7 +41,8 @@ export type RecorderStage =
       readonly end: UploadEnd;
       readonly held: Recording;
       readonly afterwards: AfterHeldDiscard;
-    };
+    }
+  | { readonly kind: "discarded" };
 
 export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
@@ -53,14 +55,14 @@ const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
 
 export type StartDecision =
-  | { readonly kind: "start-recorder" }
+  | { readonly kind: "start-recorder"; readonly slotNumber: number }
   | { readonly kind: "show"; readonly stage: RecorderStage }
   | { readonly kind: "session-ended" };
 
 export const afterStartChecked = (start: RecordingStart): StartDecision => {
   switch (start.kind) {
     case "may-record":
-      return { kind: "start-recorder" };
+      return { kind: "start-recorder", slotNumber: start.slotNumber };
     case "session-ended":
       return { kind: "session-ended" };
     case "refused":
@@ -141,6 +143,9 @@ export const stageAfterHeldDiscardAsked = (stage: RecorderStage, afterwards: Aft
     ? { kind: "confirming-held-discard", end: stage.end, held: stage.held, afterwards }
     : stage;
 
+export const stageAfterDiscardTold = (stage: RecorderStage, answer: DiscardAnswer | undefined): RecorderStage =>
+  stage.kind === "discarded" && kinHasTheRecording(answer) ? { kind: "finished", end: { kind: "already-uploaded" } } : stage;
+
 export type AfterBackHomePressed =
   | { readonly kind: "go-home" }
   | { readonly kind: "stay"; readonly stage: RecorderStage };
@@ -190,6 +195,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
     case "opening":
     case "opened":
     case "ready":
+    case "discarded":
       return { kind: "nothing-held" };
   }
 };

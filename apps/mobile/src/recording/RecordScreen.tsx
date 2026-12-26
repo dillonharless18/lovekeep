@@ -29,6 +29,7 @@ import {
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
+import { useRecordingNotes } from "./RecordingNotesProvider";
 import {
   afterBackHomePressed,
   afterStartChecked,
@@ -40,6 +41,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   stageAfterDiscardAsked,
+  stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
@@ -184,14 +186,16 @@ const AgendaWhileRecording = () => {
 
 const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
 
-const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage) => {
+const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
   const leaving = leavingTheRecorder(stage);
   switch (leaving.kind) {
     case "stop-and-discard":
       stopAndDiscard(recorder);
+      thrownAway();
       return;
     case "discard-held":
       recorder.discard(leaving.recording);
+      thrownAway();
       return;
     case "cancel-start":
     case "discard-when-upload-ends":
@@ -315,7 +319,7 @@ const FinishedView = ({
 };
 
 const HELD_DISCARD_QUESTIONS = {
-  "record-again": "record.discardHeldQuestion",
+  stay: "record.discardHeldQuestion",
   "go-home": "record.leaveHeldQuestion",
 } as const satisfies Record<AfterHeldDiscard, string>;
 
@@ -457,6 +461,13 @@ const RecorderStageView = ({
           />
         </Layout>
       );
+    case "discarded":
+      return (
+        <Layout>
+          <Notice tone="info" message={t("record.discarded")} />
+          <BackHome onPress={actions.onBackHome} />
+        </Layout>
+      );
     case "confirming-held-discard":
       return (
         <Layout>
@@ -478,6 +489,8 @@ export const RecordScreen = () => {
   const household = useHousehold();
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
+  const notes = useRecordingNotes();
+  const { tellKin } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() => stageOnArrival(uploadUnderWay.isOne()));
@@ -486,6 +499,7 @@ export const RecordScreen = () => {
   const [recordingMember, setRecordingMember] = useState("");
   const stageNow = useRef(stage);
   const left = useRef(false);
+  const throwAway = useRef(() => {});
   const you = household.members.find((member) => member.you)?.id;
 
   useEffect(() => {
@@ -494,18 +508,23 @@ export const RecordScreen = () => {
   }, [stage]);
 
   useEffect(() => {
+    throwAway.current = () => void (meeting && notes.thrownAway(meeting));
+  }, [meeting, notes]);
+
+  useEffect(() => {
     const leaving = left;
     return () => {
       leaving.current = true;
       outsideLinks.followAgain();
-      releaseOnLeaving(recorder, stageNow.current);
+      releaseOnLeaving(recorder, stageNow.current, throwAway.current);
     };
   }, [recorder]);
 
   const fetchOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
+    await tellKin();
     return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
-  }, [call, meeting, you]);
+  }, [call, meeting, tellKin, you]);
 
   const show = useCallback((opening: RecorderOpening | undefined, stageAfter = stageAfterOpeningLoaded) => {
     if (opening?.kind === "ready") setRecordingMember(opening.recordingMember);
@@ -542,10 +561,12 @@ export const RecordScreen = () => {
   }
   const uploadToItsEnd = async (recording: Recording) => {
     moveTo({ kind: "uploading", recording });
-    const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder }, meeting, recording);
+    const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder, notes }, meeting, recording);
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
-      if (toRemove) await recorder.discard(toRemove);
+      if (!toRemove) return;
+      await recorder.discard(toRemove);
+      await notes.thrownAway(meeting);
       return;
     }
     const next = stageAfterUpload(outcome, recording);
@@ -567,6 +588,7 @@ export const RecordScreen = () => {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
       return;
     }
+    if (started.ok) await notes.holding({ meetingId: meeting, slotNumber: checked.slotNumber });
     setStage(stageAfterRecorderStarted(started, clock.now()));
   };
 
@@ -576,7 +598,9 @@ export const RecordScreen = () => {
     if (stopped.ok) return upload(stopped.value);
     const failed = stageAfterStopFailed(stopped.error, left.current ? "left" : "on-screen");
     await recorder.clearLeftovers();
-    if (failed) setStage(failed);
+    if (!failed) return void (await notes.thrownAway(meeting));
+    await notes.nothingToTell(meeting);
+    setStage(failed);
   };
 
   const moveTo = (next: RecorderStage) => {
@@ -602,13 +626,16 @@ export const RecordScreen = () => {
   const discardConfirmed = async (capture: Capture) => {
     moveTo({ kind: "stopping", capture });
     await stopAndDiscard(recorder);
-    setStage({ kind: "ready" });
+    moveTo({ kind: "discarded" });
+    await notes.thrownAway(meeting);
   };
 
   const heldDiscardConfirmed = async ({ held, afterwards }: HeldDiscardStage) => {
     if (afterwards === "go-home") return goHome();
-    moveTo({ kind: "ready" });
+    moveTo({ kind: "discarded" });
     await recorder.discard(held);
+    const answer = await notes.thrownAway(meeting);
+    setStage((current) => stageAfterDiscardTold(current, answer));
   };
 
   const backHome = () => {
@@ -638,7 +665,7 @@ export const RecordScreen = () => {
           onCaptureChecked: captureChecked,
           onRetryUpload: upload,
           onDiscardAsked: () => setStage(stageAfterDiscardAsked),
-          onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "record-again")),
+          onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "stay")),
           onKeep: () => setStage(stageAfterSafeAnswer),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,

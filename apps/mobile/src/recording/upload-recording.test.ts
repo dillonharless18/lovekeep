@@ -1,8 +1,10 @@
-import { err, type MeetingErrors, type MeetingId, type Result } from "@kin/shared";
+import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@kin/shared";
 import { makeFakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
+import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
+import { makeRecordingNotes } from "./recording-notes";
 import { uploadRecording } from "./upload-recording";
 
 const identityToken = "alex-apple-token";
@@ -49,8 +51,10 @@ const setUp = async (
   const kinApi: KinApi = slotRefusedWith ? { ...api, requestUploadSlot: async () => err(slotRefusedWith) } : api;
   const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) =>
     request(kinApi, sessionToken);
+  const recordingNotes = makeRecordingNotes(makeFakeRecordingNotesStore());
+  const notes = { ...recordingNotes, thrownAway: (meetingId: MeetingId) => recordingNotes.thrownAway(call, meetingId) };
   const upload = (meetingId: MeetingId = started.value.id) =>
-    uploadRecording({ call, uploader, recorder }, meetingId, recording.value);
+    uploadRecording({ call, uploader, recorder, notes }, meetingId, recording.value);
   const status = async () => {
     const meeting = await api.getMeeting(sessionToken, started.value.id);
     return meeting.ok && meeting.value.status;
@@ -144,6 +148,14 @@ describe("uploadRecording", () => {
 
     expect(await upload()).toEqual({ kind: "nothing-recorded" });
     expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("ends the Meeting when Kin refuses the recording as too large, and removes it from the phone", async () => {
+    const { upload, status, recorder } = await setUp({ storage: (receive) => (slot) => receive(slot, MAX_AUDIO_BYTES + 1) });
+
+    expect(await upload()).toEqual({ kind: "too-large" });
+    expect(await status()).toBe("ended");
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 

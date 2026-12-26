@@ -12,6 +12,7 @@ import { makeReactNativeJoinCodeSharer } from "./household-invites/react-native-
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
 import { makeExpoRecordingUploader } from "./recording/expo-recording-uploader";
+import { secureRecordingNotesStore } from "./recording/secure-recording-notes-store";
 import { secureSessionStore } from "./session/secure-session-store";
 import { expoAppleSignIn } from "./sign-in/expo-apple-sign-in";
 import { makeFakeSignIn } from "./sign-in/fake-sign-in";
@@ -68,4 +69,5 @@ export const deps: Deps = {
   recordingLeftovers: { clearLeftovers: clearRecordingLeftovers },
   useAudioRecorder: useExpoAudioRecorder,
   recordingUploader: makeExpoRecordingUploader({ development: __DEV__ }),
+  recordingNotesStore: secureRecordingNotesStore,
 };

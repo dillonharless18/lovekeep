@@ -119,7 +119,7 @@ export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>): U
 };
 
 export type RecordingStart =
-  | { readonly kind: "may-record" }
+  | { readonly kind: "may-record"; readonly slotNumber: number }
   | { readonly kind: "refused"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
@@ -127,7 +127,7 @@ const startAfter = (outcome: UploadOutcome): RecordingStart =>
   outcome.kind === "session-ended" ? outcome : { kind: "refused", end: outcome };
 
 export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>): RecordingStart => {
-  if (result.ok) return { kind: "may-record" };
+  if (result.ok) return { kind: "may-record", slotNumber: result.value.slotNumber };
   switch (result.error) {
     case "meeting-not-in-progress":
       return { kind: "refused", end: { kind: "already-uploaded" } };
@@ -141,8 +141,23 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
 
 const keepsRecordingAfter = (end: UploadEnd): boolean => canTryAgainAfter(end) || end.kind === "no-entitlement";
 
-export const discardsRecording = (outcome: UploadOutcome): boolean =>
-  outcome.kind === "session-ended" || !keepsRecordingAfter(outcome);
+export type RecordingFate = "held" | "with-kin" | "nothing-recorded" | "thrown-away";
+
+export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
+  switch (outcome.kind) {
+    case "uploaded":
+    case "already-uploaded":
+      return "with-kin";
+    case "nothing-recorded":
+      return "nothing-recorded";
+    case "session-ended":
+      return "thrown-away";
+    default:
+      return keepsRecordingAfter(outcome) ? "held" : "thrown-away";
+  }
+};
+
+export const discardsRecording = (outcome: UploadOutcome): boolean => recordingFateAfter(outcome) !== "held";
 
 export const slotUrlIsSafe = (url: string, build: { readonly development: boolean }): boolean => {
   const protocol = URL.parse(url)?.protocol;

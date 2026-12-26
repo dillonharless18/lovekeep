@@ -6,7 +6,7 @@ import type { AppForeground } from "./foreground/ports";
 import type { ExportSharer } from "./household-data/ports";
 import type { JoinCodeSharer } from "./household-invites/ports";
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
-import type { AudioRecorder, RecordingUploader } from "./recording/ports";
+import type { AudioRecorder, RecordingNotesStore, RecordingUploader } from "./recording/ports";
 import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
 
@@ -24,6 +24,7 @@ export type Deps = {
   readonly recordingLeftovers: Pick<AudioRecorder, "clearLeftovers">;
   readonly useAudioRecorder: () => AudioRecorder;
   readonly recordingUploader: RecordingUploader;
+  readonly recordingNotesStore: RecordingNotesStore;
 };
 
 const DepsContext = createContext<Deps | undefined>(undefined);
