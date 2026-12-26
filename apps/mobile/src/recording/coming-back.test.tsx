@@ -11,7 +11,7 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-const UPLOADED = "Meeting status: uploaded. Kin has your recording.";
+const UPLOADED = "Meeting status: uploaded. Lovekeep has your recording.";
 
 const alexReadyToRecord = async () => {
   const couple = await bothJoined();

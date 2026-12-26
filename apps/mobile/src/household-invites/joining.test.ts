@@ -46,7 +46,7 @@ describe("afterCodeTyped", () => {
   it.each([
     ["nothing", ""],
     ["a code cut short", "7KQ2M"],
-    ["the whole message it came in", "Join me on Kin. Get the app, sign in, tap “I have a code” and enter 7KQ2M-X9D4T."],
+    ["the whole message it came in", "Join me on Lovekeep. Get the app, sign in, tap “I have a code” and enter 7KQ2M-X9D4T."],
   ])("says %s isn't a code", (_, typed) => {
     expect(afterCodeTyped(typed)).toEqual(enterCodeSaying("join.notACode"));
   });
@@ -151,7 +151,7 @@ describe("afterProgressChecked", () => {
     ["common.unreachable", WAITING],
     ["join.notJustYet", { kind: "waiting", notice: "join.notJustYet" }],
     ["join.stillWaiting", { kind: "waiting", notice: "join.stillWaiting" }],
-  ] as const)("once Kin answers, turns %s into what's still true", (notice, shown) => {
+  ] as const)("once Lovekeep answers, turns %s into what's still true", (notice, shown) => {
     expect(afterProgressChecked({ kind: "waiting", notice }, STILL)).toEqual({ kind: "show", shown });
   });
 
@@ -167,11 +167,11 @@ describe("afterWithdrawn", () => {
     ["the partner said yes just before", err("no-waiting-join"), IN, { kind: "go-home" }],
     ["their own code landed after it", err("no-waiting-join"), STILL, waitingSaying("join.stillWaiting")],
     ["there were too many tries", err("rate-limited"), STILL, waitingSaying("join.notJustYet")],
-    ["it couldn't reach Kin", err("unreachable"), STILL, waitingSaying("common.unreachable")],
+    ["it couldn't reach Lovekeep", err("unreachable"), STILL, waitingSaying("common.unreachable")],
     ["the check after it finds them still waiting", ok(undefined), STILL, waitingSaying("join.stillWaiting")],
     ["the partner said yes and it went through too", ok(undefined), IN, { kind: "go-home" }],
     ["they turn out to be signed out", ok(undefined), err("signed-out"), { kind: "session-decides" }],
-    ["Kin can't say how the join stands", ok(undefined), err("unreachable"), waitingSaying("common.unreachable")],
+    ["Lovekeep can't say how the join stands", ok(undefined), err("unreachable"), waitingSaying("common.unreachable")],
   ] as const)("when %s", (_, withdrawn, progress, next) => {
     expect(afterWithdrawn(WAITING, withdrawn, progress)).toEqual(next);
   });

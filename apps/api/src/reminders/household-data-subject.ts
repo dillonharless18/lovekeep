@@ -30,7 +30,7 @@ export const remindersOwnerSubject = (repositories: {
       key: `reminder:${body}`,
       for: recipients,
       dueAt: new Date("2026-11-21T17:00:00.000Z"),
-      notification: { title: "Kin", body },
+      notification: { title: "Lovekeep", body },
     });
     if (!scheduled.ok) throw new Error(scheduled.error);
   };

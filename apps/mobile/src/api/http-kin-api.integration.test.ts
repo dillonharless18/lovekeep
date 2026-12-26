@@ -127,7 +127,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
   it.each([
     ["an empty body", { status: 404, contentType: "text/plain", body: "" }],
     ["a gateway's page", { status: 404, contentType: "text/html", body: "<h1>Not Found</h1>" }],
-    ["an error Kin doesn't send", { status: 404, contentType: "application/json", body: '{"error":"not-found"}' }],
+    ["an error Lovekeep doesn't send", { status: 404, contentType: "application/json", body: '{"error":"not-found"}' }],
   ])("treats a 404 with %s as unreachable on every call", async (_, answer) => {
     const api = stranger.apiAnswering(answer);
 

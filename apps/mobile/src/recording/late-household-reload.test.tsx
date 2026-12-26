@@ -68,7 +68,7 @@ const expectStillRecordingUntilStopped = async (audioRecorder: ReturnType<typeof
   expect(screen.getByRole("button", { name: STOP })).toBeEnabled();
   expect(audioRecorder.isRecording()).toBe(true);
   await press(STOP);
-  expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
 };
 
 it.each(RELOADS)("keeps Stop on screen when the Household from %s arrives while recording", async (_, leaveAReloadOut) => {
@@ -109,7 +109,7 @@ it("closes the recorder, leaving no audio, when a reload finds no Household whil
   householdGoes();
   await act(async () => reloadAnswers());
 
-  expect(await screen.findByRole("header", { name: "Set up Kin" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "Set up Lovekeep" })).toBeOnTheScreen();
   expect(audioRecorder.isRecording()).toBe(false);
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 });
@@ -144,7 +144,7 @@ it("can start again when Kin says there's no Household, then finds it", async ()
   await agreeToRecordingFromHome();
 
   await press("Start recording");
-  expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+  expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
   contradictsItself = false;
   await startRecording();
 
@@ -152,7 +152,7 @@ it("can start again when Kin says there's no Household, then finds it", async ()
 });
 
 it.each(["requestUploadSlot", "confirmUpload"] as const)(
-  "keeps the recording to try again when %s finds no Household after Stop, but Kin then finds it",
+  "keeps the recording to try again when %s finds no Household after Stop, but Lovekeep then finds it",
   async (contradicted) => {
     const couple = await alexWithSamNotYetJoined();
     const { api } = couple;
@@ -172,6 +172,6 @@ it.each(["requestUploadSlot", "confirmUpload"] as const)(
     contradictsItself = false;
     await press("Try the upload again");
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   },
 );

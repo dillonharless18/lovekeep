@@ -17,7 +17,7 @@ beforeAll(async () => {
 });
 
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
-const ENDS_ONCE_ONLINE = "The recording is gone. Once you're back online, open Home and Kin will end the meeting.";
+const ENDS_ONCE_ONLINE = "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.";
 const STILL_OPEN =
   "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.";
 
@@ -171,7 +171,7 @@ it("ends the Meeting, and says so, when the recording is too large to send", asy
   await press(STOP);
 
   expect(
-    await screen.findByText("This recording is too long for Kin to take, so it's been removed. That ends the meeting."),
+    await screen.findByText("This recording is too long for Lovekeep to take, so it's been removed. That ends the meeting."),
   ).toBeOnTheScreen();
   expect(await statusNow()).toBe("ended");
 });
@@ -262,7 +262,7 @@ it.each([
   expect(notesStored()).toEqual(newRecordingsNote);
   recordingUploader.setReachable(true);
   await press(STOP);
-  expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
 });
 
 it("takes the recording off the phone with Kin out of reach, and ends the Meeting on coming back to Home once it isn't", async () => {
@@ -293,7 +293,7 @@ it("says the recording wasn't discarded when Kin had taken it but its answer nev
   await press("Discard the recording");
   await confirm("Discard it");
 
-  expect(await screen.findByText("Kin already had this recording, so it wasn't discarded.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep already had this recording, so it wasn't discarded.")).toBeOnTheScreen();
   expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   expect(await statusNow()).toBe("uploaded");
 });
@@ -350,7 +350,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
 
     await press("Start a meeting now");
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.queryByText("Are you both OK recording?")).not.toBeOnTheScreen();
     expect(api.meetingInProgress("Alex")).toMatchObject({ id, status: "in-progress" });
   });
@@ -370,7 +370,7 @@ describe("opening Kin with a discard Kin hasn't heard of", () => {
 
     await press("Start a meeting now");
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(api.meetingInProgress("Alex")).toBeUndefined();
   });
 

@@ -1,7 +1,7 @@
 import { err, ok } from "@kin/shared";
 import { makeReactNativeJoinCodeSharer } from "./react-native-join-code-sharer";
 
-const MESSAGE = "Join me on Kin with 7KQ2M-X9D4T.";
+const MESSAGE = "Join me on Lovekeep with 7KQ2M-X9D4T.";
 
 it("opens the phone's share sheet on the message", async () => {
   let opened: unknown;

@@ -208,7 +208,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
   });
 
   it.each(["transcription-unavailable", "transcription-failed", "analysis-failed"] as const)(
-    "gives the reason it failed as %s and offers to try again, since Kin kept its recording",
+    "gives the reason it failed as %s and offers to try again, since Lovekeep kept its recording",
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
         statusLineKey: `meetings.failures.${reason}`,
@@ -218,7 +218,7 @@ describe("recordedMeetingShown, for a failed Meeting", () => {
   );
 
   it.each(["audio-missing", "audio-empty", "audio-too-large", "too-many-attempts"] as const)(
-    "gives the reason it failed as %s, offering no retry Kin would refuse",
+    "gives the reason it failed as %s, offering no retry Lovekeep would refuse",
     (reason) => {
       expect(recordedMeetingShown(failedAs(reason))).toMatchObject({
         statusLineKey: `meetings.failures.${reason}`,
@@ -270,7 +270,7 @@ describe("retryOutcome", () => {
   });
 
   it.each(["too-many-attempts", "audio-gone"] as const)(
-    "says why Kin refused it as %s, ending the offer to try again",
+    "says why Lovekeep refused it as %s, ending the offer to try again",
     (error) => {
       expect(retryOutcome({ ok: false, error })).toEqual({ kind: "ended", key: `meetings.retryRefusals.${error}` });
     },
@@ -366,7 +366,7 @@ describe("following the Meetings Kin is working on", () => {
 
   it.each([
     ["the same status", stillUploaded],
-    ["a failure to reach Kin", unreachable],
+    ["a failure to reach Lovekeep", unreachable],
   ] as const)("counts %s as a check that changed nothing, and moves on to the next turn", (_, answer) => {
     expect(checksAfter({ turn: 4, unchangedInARow: 2 }, uploaded, answer)).toEqual({ turn: 5, unchangedInARow: 3 });
   });

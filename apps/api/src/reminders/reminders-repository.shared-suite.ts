@@ -20,7 +20,7 @@ const reminder = (id: string, household: Household, key: string, dueAt: string):
   key,
   memberIds: household.members.map((member) => member.id),
   dueAt: new Date(dueAt),
-  notification: { title: "Kin", body: `Reminder ${key}` },
+  notification: { title: "Lovekeep", body: `Reminder ${key}` },
 });
 
 const soonest = reminder("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", alexAndSam, "meeting:2026-11-21", "2026-11-21T18:00:00.000Z");

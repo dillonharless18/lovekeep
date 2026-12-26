@@ -8,7 +8,7 @@ import { alexAndSam, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
-const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+const meetingSoon = { title: "Lovekeep", body: "Your meeting starts in an hour." };
 const samsPhone = DeviceToken.parse("ExponentPushToken[sams-phone]");
 const samsTablet = DeviceToken.parse("ExponentPushToken[sams-tablet]");
 const sentAt = new Date("2026-11-21T17:00:00.000Z");
@@ -178,8 +178,8 @@ describe("Expo push notifier", () => {
     expect(service.received[0]?.redirect).toBe("error");
     expect(service.sends()).toEqual([
       [
-        { to: samsPhone, title: "Kin", body: "Your meeting starts in an hour.", sound: "default" },
-        { to: samsTablet, title: "Kin", body: "Your meeting starts in an hour.", sound: "default" },
+        { to: samsPhone, title: "Lovekeep", body: "Your meeting starts in an hour.", sound: "default" },
+        { to: samsTablet, title: "Lovekeep", body: "Your meeting starts in an hour.", sound: "default" },
       ],
     ]);
   });

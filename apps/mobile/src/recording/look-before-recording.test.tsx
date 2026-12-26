@@ -38,7 +38,7 @@ it("records nothing while Kin can't say how the Meeting stands, and offers Start
 
   await press(START_RECORDING);
 
-  expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+  expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: START_RECORDING })).not.toBeOnTheScreen();
   api.setUnreachable(false);
   await press("Try again");

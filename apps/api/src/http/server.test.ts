@@ -2808,7 +2808,7 @@ describe("reminders in deletion and export", () => {
       key: "meeting-soon:2026-11-03",
       for: { kind: "household" },
       dueAt: new Date("2026-11-03T23:00:00.000Z"),
-      notification: { title: "Kin", body: "Your meeting starts in an hour." },
+      notification: { title: "Lovekeep", body: "Your meeting starts in an hour." },
     });
     expect(scheduled).toEqual({ ok: true, value: undefined });
     return household;
@@ -2827,7 +2827,7 @@ describe("reminders in deletion and export", () => {
         key: "meeting-soon:2026-11-03",
         memberIds: household.members.map((member) => member.id),
         dueAt: "2026-11-03T23:00:00.000Z",
-        title: "Kin",
+        title: "Lovekeep",
         body: "Your meeting starts in an hour.",
       },
     ]);

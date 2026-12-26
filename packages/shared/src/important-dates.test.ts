@@ -77,7 +77,7 @@ describe("NewImportantDate", () => {
     ["a title past the limit", { ...momsBirthday, title: "a".repeat(MAX_IMPORTANT_DATE_TITLE_LENGTH + 1) }],
     ["a year before 1900", { ...momsBirthday, year: 1899 }],
     ["a year after 2200", { ...momsBirthday, year: 2201 }],
-    ["a lead time Kin doesn't offer", { ...momsBirthday, leadTimeDays: 10 }],
+    ["a lead time Lovekeep doesn't offer", { ...momsBirthday, leadTimeDays: 10 }],
     ["an unknown kind", { ...momsBirthday, kind: "holiday" }],
   ])("refuses %s", (_, input) => {
     expect(NewImportantDate.safeParse(input).success).toBe(false);

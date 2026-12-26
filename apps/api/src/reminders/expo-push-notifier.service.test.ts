@@ -10,7 +10,7 @@ import { makeExpoPushNotifier } from "./expo-push-notifier";
 const registeredDevice = process.env.KIN_EXPO_TEST_DEVICE_TOKEN;
 const accessToken = process.env.EXPO_ACCESS_TOKEN;
 
-const fromKinsTests = { title: "Kin", body: "A test notification from Kin's push notifier tests." };
+const fromKinsTests = { title: "Lovekeep", body: "A test notification from Lovekeep's push notifier tests." };
 
 const samHolds = async (token: DeviceToken, registeredAt = systemClock.now()) => {
   const deviceTokens = makeFakeDeviceTokensRepository();

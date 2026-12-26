@@ -203,9 +203,9 @@ describe("Chip", () => {
 
 describe("Notice", () => {
   it("announces an error", async () => {
-    await render(<Notice tone="error" message="Kin can't be reached." />);
+    await render(<Notice tone="error" message="Lovekeep can't be reached." />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Kin can't be reached.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Lovekeep can't be reached.");
   });
 
   it("doesn't announce plain information", async () => {
@@ -220,7 +220,7 @@ describe("UnreachableNotice", () => {
     let retries = 0;
     await render(<UnreachableNotice onRetry={() => (retries += 1)} />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(retries).toBe(1);
   });

@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 
 const STILL_STARTING =
-  "Your phone is still getting the microphone ready. If this message stays, close Kin and open it again.";
+  "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
 
 const alexLeavesWhileTheRecorderStarts = async (first: Parameters<typeof makeFakeAudioRecorder>[0]) => {
   const couple = await bothJoined();
@@ -40,7 +40,7 @@ const alexLeavesWhileTheRecorderStarts = async (first: Parameters<typeof makeFak
 it.each([
   { how: "succeeds", first: {} },
   { how: "fails", first: { refuse: "unavailable" } },
-] as const)("offers no Start until a start left behind ends, then Kin gets the new recording, when it $how", async ({ first }) => {
+] as const)("offers no Start until a start left behind ends, then Lovekeep gets the new recording, when it $how", async ({ first }) => {
   const { api, leftBehind, next, firstStartEnds } = await alexLeavesWhileTheRecorderStarts(first);
 
   expect(await screen.findByText(STILL_STARTING)).toBeOnTheScreen();
@@ -52,7 +52,7 @@ it.each([
   expect(leftBehind.isRecording()).toBe(false);
   expect(next.isRecording()).toBe(true);
   await press(STOP);
-  expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   expect(api.meetingInProgress("Alex")).toBeUndefined();
 });
 

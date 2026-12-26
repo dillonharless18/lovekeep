@@ -157,7 +157,7 @@ const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConf
   const senderAddress = parse(env, "KIN_INVITE_SENDER_ADDRESS", SenderAddress);
   if (production && AZURE_MANAGED_TEST_DOMAIN.test(senderAddress)) {
     throw new Error(
-      "KIN_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Kin domain",
+      "KIN_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Lovekeep domain",
     );
   }
   return { connectionString, senderAddress, ledgerKey: ledgerKeyFrom(env) };

@@ -44,7 +44,7 @@ describe("expoExportSharer", () => {
   });
 
   it.each([
-    ["Kin asks whether the phone can share", "availability"],
+    ["Lovekeep asks whether the phone can share", "availability"],
     ["the file is written", "write"],
   ] as const)("opens no share sheet and keeps no copy when the export stops being wanted while %s", async (_, step) => {
     const { reached, release } = standIn.hold(step);

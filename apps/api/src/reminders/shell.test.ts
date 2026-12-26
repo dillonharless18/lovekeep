@@ -12,7 +12,7 @@ const [{ id: alexId }, { id: samId }] = alexAndSam.members;
 
 const scheduledAt = new Date("2026-11-21T12:00:00.000Z");
 const meetingAt = new Date("2026-11-21T18:00:00.000Z");
-const meetingSoon = { title: "Kin", body: "Your meeting starts in an hour." };
+const meetingSoon = { title: "Lovekeep", body: "Your meeting starts in an hour." };
 
 const beforeTheMeeting: ReminderRequest = {
   key: "meeting-soon:2026-11-21",

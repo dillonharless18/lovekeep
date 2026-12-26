@@ -238,7 +238,7 @@ describe("a new user", () => {
 
     api.setUnreachable(true);
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Sign in with Apple" }));
 
@@ -252,7 +252,7 @@ describe("a new user", () => {
 
     api.setUnreachable(new Set(["getHousehold"]));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with Apple" }));
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -347,7 +347,7 @@ describe("a returning user", () => {
     await renderApp({ api, sessionStore });
 
     expect(
-      await screen.findByText("We couldn't reach Kin. Please try again."),
+      await screen.findByText("We couldn't reach Lovekeep. Please try again."),
     ).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -363,7 +363,7 @@ describe("a returning user", () => {
       await renderApp({ api, sessionStore });
 
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
+      expect(alert).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
       expect(alert).toHaveStyle({ color: colours.danger });
       expect(backgroundsAround(alert)).toEqual([colours.dangerTint, colours.ground]);
     }));
@@ -405,7 +405,7 @@ describe("a returning user", () => {
     api.setUnreachable(new Set(["updateHousehold"]));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getByLabelText("Your partner's name")).toHaveDisplayValue("Samuel");
   });
 });
@@ -438,7 +438,7 @@ describe("a partner's data", () => {
     await confirmDeletingEverything();
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(alert).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     const { dangerTint, ground } = themes.light.colours;
     const noticeOnDangerCard = [dangerTint, dangerTint, ground];
     expect(backgroundsAround(alert).slice(0, noticeOnDangerCard.length)).toEqual(noticeOnDangerCard);
@@ -602,7 +602,7 @@ describe("a partner's data", () => {
     api.setUnreachable(new Set(["deleteHousehold"]));
     await confirmDeletingEverything();
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
     expect(await phoneIdStore.load()).toMatchObject({ value: expect.any(String) });
     api.setUnreachable(false);
@@ -704,7 +704,7 @@ describe("reminders on this phone", () => {
 
     await signOutFromYourData();
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(await sessionStore.load()).toBe(sessionToken);
     expect(api.devicesOf("alex-apple-token")).toEqual([FAKE_DEVICE_TOKEN]);
   });
@@ -770,7 +770,7 @@ describe("reminders on this phone", () => {
   });
 
   it.each([
-    ["Kin's answer to registering it was lost", { unavailableAtSignOut: true }],
+    ["Lovekeep's answer to registering it was lost", { unavailableAtSignOut: true }],
     ["notifications were turned off after it registered", { refuse: "not-allowed" }],
   ] as const)("takes the phone off even when %s", async (_, push) => {
     const { api, sessionToken, sessionStore } = await signedInDevice({ withHousehold: true });
@@ -960,18 +960,18 @@ describe("the Meeting Schedule", () => {
     api.setUnreachable(new Set(["getMeetingSchedule"]));
 
     await openSchedule();
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Save schedule" })).not.toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
   });
 
-  const NO_INVITE_SENT = "No calendar invite was sent, because Kin doesn't have an email for either of you.";
+  const NO_INVITE_SENT = "No calendar invite was sent, because Lovekeep doesn't have an email for either of you.";
   const EMAIL_NOW_ON_FILE =
-    "Kin has an email now. To send the calendar invite, tap Change schedule at the top, then Save schedule.";
+    "Lovekeep has an email now. To send the calendar invite, tap Change schedule at the top, then Save schedule.";
   const ADD_EMAILS = { name: "Add your emails" };
 
   const whileWatchingScrolls = async (journey: (scrollTo: jest.SpyInstance) => Promise<void>) => {
@@ -1011,7 +1011,7 @@ describe("the Meeting Schedule", () => {
     await openSchedule();
     expect(
       await screen.findByText(
-        "Pick when you'll meet. Kin doesn't have an email for either of you, so no calendar invites will go out.",
+        "Pick when you'll meet. Lovekeep doesn't have an email for either of you, so no calendar invites will go out.",
       ),
     ).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
@@ -1087,7 +1087,7 @@ describe("the Meeting Schedule", () => {
         await screen.findByRole("button", { name: "Skip the meeting on Tuesday, November 17, 2026 at 7:00 PM" }),
       );
 
-      await placeAt(700, await screen.findByText("We couldn't reach Kin. Please try again."));
+      await placeAt(700, await screen.findByText("We couldn't reach Lovekeep. Please try again."));
 
       expect(scrollTo.mock.calls).toEqual([[{ y: 700, animated: true }]]);
     });
@@ -1098,7 +1098,7 @@ describe("the Meeting Schedule", () => {
     await renderApp({ api, sessionStore });
 
     await openSchedule();
-    expect(await screen.findByText(/Sam will get a calendar invite.* Kin doesn't have an email for you/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Sam will get a calendar invite.* Lovekeep doesn't have an email for you/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
 
     expect(await screen.findByText("Calendar invite sent to Sam.")).toBeOnTheScreen();
@@ -1124,16 +1124,16 @@ describe("the Meeting Schedule", () => {
 
     api.setUnreachable(new Set(["setMeetingSchedule"]));
     await fireEvent.press(screen.getByRole("button", { name: "Save schedule" }));
-    await screen.findByText("We couldn't reach Kin. Please try again.");
-    expect(inReadingOrder(/^(Save schedule|Cancel|We couldn't reach Kin.*)$/)).toEqual([
+    await screen.findByText("We couldn't reach Lovekeep. Please try again.");
+    expect(inReadingOrder(/^(Save schedule|Cancel|We couldn't reach Lovekeep.*)$/)).toEqual([
       "Save schedule",
       "Cancel",
-      "We couldn't reach Kin. Please try again.",
+      "We couldn't reach Lovekeep. Please try again.",
     ]);
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.getByText("Every 2 weeks on Tuesday at 7:00 PM")).toBeOnTheScreen();
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
   });
 
   it("is told the calendar invites are already up to date when saving with nothing changed", async () => {
@@ -1465,7 +1465,7 @@ describe("Consent", () => {
     await act(() => router.back());
 
     expect(
-      await screen.findByText("Your meeting has started. Kin records only once you've both agreed."),
+      await screen.findByText("Your meeting has started. Lovekeep records only once you've both agreed."),
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Start a meeting now" })).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
@@ -1539,7 +1539,7 @@ describe("Consent", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(api.meetingInProgress("alex-apple-token")?.consent).toBeNull();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "We're OK recording" }));
@@ -1605,7 +1605,7 @@ describe("recording a Meeting", () => {
     const meeting = api.meetingInProgress("alex-apple-token");
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
     expect(stored?.ok && stored.value.status).toBe("uploaded");
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
@@ -1721,7 +1721,7 @@ describe("recording a Meeting", () => {
       jest.advanceTimersByTime(1000);
     });
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
     const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
     expect(stored?.ok && stored.value.status).toBe("uploaded");
@@ -1756,7 +1756,7 @@ describe("recording a Meeting", () => {
     expect(screen.getByLabelText("Recording for 00:15")).toBeOnTheScreen();
     expect(audioRecorder.capturing()).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
     expect(stored?.ok && stored.value.status).toBe("uploaded");
   });
@@ -1866,7 +1866,7 @@ describe("recording a Meeting", () => {
 
     expect(audioRecorder.isRecording()).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
   it("stops and removes the recording when leaving while asked to confirm a discard", async () => {
@@ -1901,7 +1901,7 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
     expect(stored?.ok && stored.value.status).toBe("uploaded");
   });
@@ -1943,7 +1943,7 @@ describe("recording a Meeting", () => {
 
     await act(() => router.push({ pathname: "/record", params: { meeting: started.value.id } }));
 
-    expect(await screen.findByText("Kin records only once you've both agreed.")).toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep records only once you've both agreed.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Agree to recording" }));
     expect(await screen.findByText("Are you both OK recording?")).toBeOnTheScreen();
@@ -1989,10 +1989,10 @@ describe("recording a Meeting", () => {
   it("offers a retry when the Meeting can't be loaded, then asks for Consent once Kin answers", async () => {
     const { api } = await recorderOpenedOn(({ api }) => api.setUnreachable(new Set(["getMeeting"])));
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Kin records only once you've both agreed.")).toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep records only once you've both agreed.")).toBeOnTheScreen();
   });
 
   it("says the Meeting is already uploaded when the recorder opens on one", async () => {
@@ -2001,7 +2001,7 @@ describe("recording a Meeting", () => {
       if (meeting) api.uploadMeeting("alex-apple-token", meeting.id);
     });
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Back to home" })).toBeOnTheScreen();
   });
@@ -2014,13 +2014,13 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
 
     expect(await screen.findByText("Your meeting has started.")).toBeOnTheScreen();
-    expect(screen.queryByText(/Kin records only once you've both agreed/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Lovekeep records only once you've both agreed/)).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Record the meeting" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Start recording" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+    await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.");
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep is working on it")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Record the meeting" })).not.toBeOnTheScreen();
   });
@@ -2036,7 +2036,7 @@ describe("recording a Meeting", () => {
     await act(() => taps.tap({ opens: { kind: "summary", meetingId: anotherMeetingId } }));
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     expect(screen.queryByRole("header", { name: "What you talked about" })).not.toBeOnTheScreen();
   });
 
@@ -2056,7 +2056,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Start a meeting now" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Kin takes up to 5 meetings a day, so this one can't start. Try again tomorrow.",
+      "Lovekeep takes up to 5 meetings a day, so this one can't start. Try again tomorrow.",
     );
     expect(screen.queryByText("Are you both OK recording?")).not.toBeOnTheScreen();
     expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
@@ -2112,7 +2112,7 @@ describe("recording a Meeting", () => {
   it.each([
     ["Discard the recording", "Discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
     ["Back to home", "Go home and discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
-  ] as const)("asks after %s only what holds even if Kin already has the audio", async (asking, text) => {
+  ] as const)("asks after %s only what holds even if Lovekeep already has the audio", async (asking, text) => {
     const { question } = await heldRecordingAsked(asking);
 
     expect(question.getByText(text)).toBeOnTheScreen();
@@ -2130,7 +2130,7 @@ describe("recording a Meeting", () => {
       recordingUploader.setReachable(true);
       await fireEvent.press(await screen.findByRole("button", { name: "Try the upload again" }));
 
-      expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+      expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     },
   );
 
@@ -2153,7 +2153,7 @@ describe("recording a Meeting", () => {
     expect(screen.queryByText("This meeting can't be found. Start it again from home.")).not.toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
     expect(stored?.ok && stored.value.status).toBe("uploaded");
   });
@@ -2193,7 +2193,7 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(false);
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
@@ -2254,7 +2254,7 @@ describe("recording a Meeting", () => {
     expect(screen.getByText("Uploading your recording…")).toBeOnTheScreen();
     expect(screen.queryByTestId("leave-during-upload")).toBeNull();
     await uploadEnds();
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
   it("uploads the Meeting after you go home during the upload", async () => {
@@ -2298,7 +2298,7 @@ describe("recording a Meeting", () => {
 
     await uploadEnds();
 
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
   it("says the Meeting is over once an earlier recording couldn't upload, with nothing left on the phone", async () => {
@@ -2408,11 +2408,11 @@ describe("recording a Meeting", () => {
     aSecondPasses();
     await fireEvent.press(question.getByRole("button", { name: "Sign out" }));
 
-    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     await uploadEnds();
     expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
   });
 
   it("signs out at once when the upload has ended", async () => {
@@ -2446,7 +2446,7 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Start recording" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Plan a weekend away")).toBeOnTheScreen();
@@ -2458,12 +2458,12 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     expect(api.meetingInProgress("alex-apple-token")?.status).toBe("in-progress");
     recordingUploader.setReachable(true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
@@ -2473,11 +2473,11 @@ describe("recording a Meeting", () => {
     api.setSubscribed("alex-apple-token", false);
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Kin has already used your free meeting. It can take this one once you subscribe.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Lovekeep has already used your free meeting. It can take this one once you subscribe.");
     expect(screen.getByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
     api.setSubscribed("alex-apple-token", true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
   it.each(["kin://x", "kin://consent", "kin://"])(
@@ -2490,7 +2490,7 @@ describe("recording a Meeting", () => {
       expect(app.getPathname()).toBe("/record");
       expect(audioRecorder.isRecording()).toBe(true);
       await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
-      expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+      expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
       const stored = meeting && (await api.getMeeting(sessionToken, meeting.id));
       expect(stored?.ok && stored.value.status).toBe("uploaded");
     },
@@ -2507,13 +2507,13 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     recordingUploader.setReachable(true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
-    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
   it("follows links again once the recording is uploaded", async () => {
     const { app } = await recordingFromHome();
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
-    await screen.findByText("Meeting status: uploaded. Kin has your recording.");
+    await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.");
 
     await openLink("kin://household");
 
@@ -2663,7 +2663,7 @@ describe("the way back", () => {
 
     api.setUnreachable(new Set(["deleteHousehold"]));
     release();
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   });
 
@@ -2805,7 +2805,7 @@ describe("the Agenda preview", () => {
     api.setUnreachable(new Set(["getAgenda"]));
 
     await openAgenda();
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -3013,7 +3013,7 @@ describe("the Topic Inbox", () => {
     expect(await form.findByRole("alert")).toHaveTextContent("Type something to talk about first.");
     await fireEvent.press(moveUp);
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(form.queryByRole("alert")).toBeNull();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
@@ -3038,7 +3038,7 @@ describe("the Topic Inbox", () => {
     await fireEvent.press(from("Sam"));
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByLabelText("New topic").props.value).toBe("Plan a weekend away");
     expect(from("Sam")).toBeSelected();
     api.setUnreachable(false);
@@ -3054,7 +3054,7 @@ describe("the Topic Inbox", () => {
     await fireEvent(screen.getByRole("switch", { name: "Make it private" }), "valueChange", true);
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByRole("switch", { name: "Make it private" })).toBeChecked();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
@@ -3165,7 +3165,7 @@ describe("the Topic Inbox", () => {
     api.setUnreachable(new Set(["removeTopic"]));
     await fireEvent.press(question.getByRole("button", { name: "Remove it" }));
 
-    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -3229,7 +3229,7 @@ describe("the Topic Inbox", () => {
     await submitted;
     await screen.findByText("Swim lessons");
 
-    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
@@ -3248,7 +3248,7 @@ describe("the Topic Inbox", () => {
 
     api.setUnreachable(new Set(["removeTopic"]));
     releaseRemoval();
-    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(question.getByRole("button", { name: "Keep it" })).toBeDisabled();
 
     releaseAdd();
@@ -3311,7 +3311,7 @@ describe("the Topic Inbox", () => {
     api.setUnreachable(new Set(["listTopics"]));
     await renderApp({ api, sessionStore });
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -3320,7 +3320,7 @@ describe("the Topic Inbox", () => {
 });
 
 describe("ActionItems", () => {
-  const UNREACHABLE = "We couldn't reach Kin. Please try again.";
+  const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 
   const deviceWithActionItems = async (...texts: readonly string[]) => {
     const device = await signedInDevice({ withHousehold: true });
@@ -3884,7 +3884,7 @@ describe("ActionItems", () => {
   it.each([
     ["an edit", "Edit “Call the insurer”", "Save"],
     ["a delete", "Delete “Call the insurer”", "Delete it"],
-  ])("leaves for onboarding when %s finds Kin no longer accepts the session", async (_, open, confirm) => {
+  ])("leaves for onboarding when %s finds Lovekeep no longer accepts the session", async (_, open, confirm) => {
     const device = await deviceWithActionItems("Call the insurer");
     await openList(device);
     await fireEvent.press(await screen.findByRole("button", { name: open }));
@@ -4161,7 +4161,7 @@ describe("ImportantDates", () => {
     api.setUnreachable(new Set(["removeImportantDate"]));
     await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
 
-    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -4191,7 +4191,7 @@ describe("ImportantDates", () => {
     const question = await askToDelete("Mom");
     api.setUnreachable(new Set(["removeImportantDate"]));
     await fireEvent.press(question.getByRole("button", { name: "Delete it" }));
-    const unreachable = "We couldn't reach Kin. Please try again.";
+    const unreachable = "We couldn't reach Lovekeep. Please try again.";
     expect(await question.findByRole("alert")).toHaveTextContent(unreachable);
 
     await fireEvent.press(screen.getByRole("button", { name: "Edit “Dad”" }));
@@ -4329,7 +4329,7 @@ describe("ImportantDates", () => {
     await renderApp({ api, sessionStore });
     await openImportantDates();
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -4346,7 +4346,7 @@ describe("Home after a Meeting", () => {
   const FIRST_EVENING = "2026-11-01T23:30:00.000Z";
   const NEXT_EVENING = "2026-11-08T23:30:00.000Z";
   const tryAgain = { name: "Try again Sunday, November 8, 2026 at 6:30 PM" };
-  const whyItFailed = "Kin couldn't make out the recording. It's kept, so you can try again.";
+  const whyItFailed = "Lovekeep couldn't make out the recording. It's kept, so you can try again.";
 
   const summaryDeciding = (...decisions: readonly string[]) => ({
     transcript: { segments: [] },
@@ -4452,7 +4452,7 @@ describe("Home after a Meeting", () => {
     expect(await screen.findByText("Visit Asheville")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole("button", tryAgain));
-    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep is working on it")).toBeOnTheScreen();
     expect(screen.queryByText(whyItFailed)).not.toBeOnTheScreen();
     device.api.summarizeMeeting("alex-apple-token", device.failedId, summaryDeciding("Swap school runs"));
     await act(async () => {
@@ -4462,7 +4462,7 @@ describe("Home after a Meeting", () => {
     expect(await screen.findByText("Swap school runs")).toBeOnTheScreen();
     expect(screen.getByText("Sunday, November 8, 2026")).toBeOnTheScreen();
     expect(screen.queryByText("Visit Asheville")).not.toBeOnTheScreen();
-    expect(screen.queryByText("Kin is working on it")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Lovekeep is working on it")).not.toBeOnTheScreen();
   });
 
   it("keeps the Meeting tried again when an older answer about the Meetings arrives after it", async () => {
@@ -4474,10 +4474,10 @@ describe("Home after a Meeting", () => {
     await leaveHomeAndComeBack();
 
     await fireEvent.press(screen.getByRole("button", tryAgain));
-    await screen.findByText("Kin is working on it");
+    await screen.findByText("Lovekeep is working on it");
     await act(async () => releaseIt());
 
-    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.getByText("Lovekeep is working on it")).toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgain)).not.toBeOnTheScreen();
   });
 
@@ -4487,7 +4487,7 @@ describe("Home after a Meeting", () => {
     const meetingId = await device.holdMeeting(FIRST_EVENING);
     const { api, holdBackTheNextAnswer, releaseIt } = answeringLateAboutTheMeetings(device.api);
     await renderApp({ ...device, api });
-    await screen.findByText("Kin is working on it");
+    await screen.findByText("Lovekeep is working on it");
     holdBackTheNextAnswer();
     await leaveHomeAndComeBack();
     device.api.summarizeMeeting("alex-apple-token", meetingId, summaryDeciding("Visit Asheville"));
@@ -4499,7 +4499,7 @@ describe("Home after a Meeting", () => {
     await act(async () => releaseIt());
 
     expect(screen.getByText("Visit Asheville")).toBeOnTheScreen();
-    expect(screen.queryByText("Kin is working on it")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Lovekeep is working on it")).not.toBeOnTheScreen();
   });
 
   it("says when Kin can't be reached to try again, until the Member leaves Home", async () => {
@@ -4509,12 +4509,12 @@ describe("Home after a Meeting", () => {
     device.api.setUnreachable(new Set(["retryProcessing"]));
 
     await fireEvent.press(screen.getByRole("button", tryAgain));
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     await act(() => router.push("/agenda"));
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.", { includeHiddenElements: true })).toBeNull();
     await act(() => router.back());
 
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", tryAgain)).toBeOnTheScreen();
   });
 
@@ -4531,7 +4531,7 @@ describe("Home after a Meeting", () => {
     await act(() => new Promise((settled) => realSetImmediate(settled)));
     await act(() => router.back());
 
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", tryAgain)).toBeEnabled();
   });
 
@@ -4688,7 +4688,7 @@ describe("Home after a Meeting", () => {
     device.api.setUnreachable(new Set(["markActionItemDone"]));
 
     await fireEvent.press(checkbox);
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kin. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(screen.getByRole("checkbox", { name: "Look at cabins" })).not.toBeChecked();
     await leaveHomeAndComeBack();
 
@@ -4759,7 +4759,7 @@ describe("Home after a Meeting", () => {
     const device = await householdDevice();
     const meetingId = await device.holdMeeting(FIRST_EVENING);
     await renderApp(device);
-    await screen.findByText("Kin is working on it");
+    await screen.findByText("Lovekeep is working on it");
     const actionItems = [actionItemNumbered(1, "Look at cabins")];
     device.api.summarizeMeeting("alex-apple-token", meetingId, { ...summaryDeciding("Visit Asheville"), actionItems });
 
@@ -4815,7 +4815,7 @@ describe("past Meetings", () => {
       "Sunday, November 8, 2026 at 6:30 PM",
       "Sunday, November 1, 2026 at 6:30 PM",
     ]);
-    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.getByText("Lovekeep is working on it")).toBeOnTheScreen();
     expect(screen.getByText("Summary ready")).toBeOnTheScreen();
     expect(screen.queryByText(/^Sunday, November 15, 2026/)).not.toBeOnTheScreen();
   });
@@ -4864,14 +4864,14 @@ describe("past Meetings", () => {
 
     api.setUnreachable(new Set(["listPastMeetings"]));
     await fireEvent.press(screen.getByRole("button", { name: "Show earlier meetings" }));
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Show earlier meetings" }));
 
     expect(await screen.findByText("Thursday, October 1, 2026 at 7:30 PM")).toBeOnTheScreen();
     expect(screen.getByText("Wednesday, October 21, 2026 at 7:30 PM")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Show earlier meetings" })).not.toBeOnTheScreen();
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
   });
 
   const deviceWithFailedMeeting = async (reason: ProcessingFailureReason) => {
@@ -4890,12 +4890,12 @@ describe("past Meetings", () => {
 
     await openPastMeetings();
     expect(
-      await screen.findByText("Kin couldn't make out the recording. It's kept, so you can try again."),
+      await screen.findByText("Lovekeep couldn't make out the recording. It's kept, so you can try again."),
     ).toBeOnTheScreen();
-    expect(screen.queryByText("Kin couldn't write the summary")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Lovekeep couldn't write the summary")).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", tryAgainFailedMeeting));
 
-    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep is working on it")).toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
@@ -4910,7 +4910,7 @@ describe("past Meetings", () => {
     await renderApp(device);
     await openPastMeetings();
     await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
-    await screen.findByText("Kin is working on it");
+    await screen.findByText("Lovekeep is working on it");
     return device;
   };
 
@@ -4921,7 +4921,7 @@ describe("past Meetings", () => {
     await afterSeconds(3);
 
     expect(
-      screen.getByText("Kin couldn't write up what you said. The recording is kept, so you can try again."),
+      screen.getByText("Lovekeep couldn't write up what you said. The recording is kept, so you can try again."),
     ).toBeOnTheScreen();
     expect(screen.getByRole("button", tryAgainFailedMeeting)).toBeOnTheScreen();
   });
@@ -4937,10 +4937,10 @@ describe("past Meetings", () => {
 
     api.setUnreachable(new Set(["getMeeting"]));
     await afterSeconds(3);
-    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.getByText("Lovekeep is working on it")).toBeOnTheScreen();
     api.setUnreachable(false);
     await afterSeconds(5);
-    expect(screen.getByText("Kin is working on it")).toBeOnTheScreen();
+    expect(screen.getByText("Lovekeep is working on it")).toBeOnTheScreen();
     await afterSeconds(1);
 
     expect(screen.getByRole("button", { name: /Summary ready/ })).toBeOnTheScreen();
@@ -5029,7 +5029,7 @@ describe("past Meetings", () => {
       await firstPress;
     });
 
-    expect(screen.getAllByText("Kin is working on it")).toHaveLength(2);
+    expect(screen.getAllByText("Lovekeep is working on it")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /^Try again/ })).not.toBeOnTheScreen();
   });
 
@@ -5063,9 +5063,9 @@ describe("past Meetings", () => {
     await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
 
     expect(
-      await screen.findByText("Kin has tried this one as many times as it can. This doesn't count against your next meeting."),
+      await screen.findByText("Lovekeep has tried this one as many times as it can. This doesn't count against your next meeting."),
     ).toBeOnTheScreen();
-    expect(screen.queryByText(/Kin couldn't make out the recording/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Lovekeep couldn't make out the recording/)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", tryAgainFailedMeeting)).not.toBeOnTheScreen();
   });
 
@@ -5077,13 +5077,13 @@ describe("past Meetings", () => {
 
     await fireEvent.press(await screen.findByRole("button", tryAgainFailedMeeting));
 
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     expect(screen.getByRole("button", tryAgainFailedMeeting)).toBeOnTheScreen();
   });
 
   it.each([
-    ["audio-missing", "The recording didn't reach Kin, so there's nothing to try again."],
-    ["too-many-attempts", "Kin tried several times and couldn't finish this one. This doesn't count against your next meeting."],
+    ["audio-missing", "The recording didn't reach Lovekeep, so there's nothing to try again."],
+    ["too-many-attempts", "Lovekeep tried several times and couldn't finish this one. This doesn't count against your next meeting."],
   ] as const)("says why a Meeting failed as %s, offering no Try again", async (reason, why) => {
     const { api, sessionStore } = await deviceWithFailedMeeting(reason);
     await renderApp({ api, sessionStore });
@@ -5100,12 +5100,12 @@ describe("past Meetings", () => {
     api.setUnreachable(new Set(["listPastMeetings"]));
 
     await openPastMeetings();
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Sunday, November 8, 2026 at 6:30 PM")).toBeOnTheScreen();
-    expect(screen.queryByText("We couldn't reach Kin. Please try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't reach Lovekeep. Please try again.")).not.toBeOnTheScreen();
   });
 });
 
@@ -5203,7 +5203,7 @@ describe("a Meeting's Summary", () => {
     api.setUnreachable(new Set(["getSummary"]));
 
     await openTheSummary();
-    expect(await screen.findByText("We couldn't reach Kin. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
     api.setUnreachable(false);
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
 
@@ -5219,8 +5219,8 @@ describe("a Meeting's Summary", () => {
 
     await fireEvent.press(await screen.findByRole("button", { name: HOME_TILES.pastMeetings }));
 
-    expect(await screen.findByText("Kin is working on it")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: /Kin is working on it/ })).not.toBeOnTheScreen();
+    expect(await screen.findByText("Lovekeep is working on it")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Lovekeep is working on it/ })).not.toBeOnTheScreen();
   });
 
   it("opens the Summary a tapped summary-ready push names, once the session is ready", async () => {
@@ -5255,7 +5255,7 @@ describe("a Meeting's Summary", () => {
 
     expect(
       await screen.findByText(
-        "Kin can't show this summary. It may not be written yet, or the meeting may be gone. Past meetings lists every meeting Kin has.",
+        "Lovekeep can't show this summary. It may not be written yet, or the meeting may be gone. Past meetings lists every meeting Lovekeep has.",
       ),
     ).toBeOnTheScreen();
   });
