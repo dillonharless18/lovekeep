@@ -593,7 +593,7 @@ export const RecordScreen = () => {
     );
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
-    const attempt = notes.attempt(meeting);
+    const attempt = notes.attempt(meeting, checked.slotNumber);
     attemptNow.current = attempt;
     const started = await recorder.start();
     if (left.current) {
@@ -602,7 +602,7 @@ export const RecordScreen = () => {
       return;
     }
     moveTo(stageAfterRecorderStarted(started, clock.now()));
-    if (started.ok) await notes.holding(attempt, checked.slotNumber);
+    if (started.ok) await notes.holding(attempt);
     else notes.notStarted(attempt);
   };
 

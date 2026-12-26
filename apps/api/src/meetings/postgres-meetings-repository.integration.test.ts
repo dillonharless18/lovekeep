@@ -49,7 +49,7 @@ it.each([
   {
     write: "an upload slot opening",
     writing: (meetings: MeetingsRepository) =>
-      meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 1, until: new Date(threeHoursIn.getTime() + 60_000) }),
+      meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 1, until: new Date(threeHoursIn.getTime() + 60_000), recordingNumber: 1 }),
     left: "in-progress",
   },
   {
@@ -62,7 +62,7 @@ it.each([
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const meetings = makePostgresMeetingsRepository(db);
   await meetings.add({ id: meetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date("2026-11-20T17:00:00Z") });
-  await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot });
+  await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot, recordingNumber: 1 });
   const waitingOnALock = async () =>
     (await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db)).rows.length;
 

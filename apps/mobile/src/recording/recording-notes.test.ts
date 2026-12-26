@@ -29,8 +29,8 @@ const setUp = async () => {
 };
 
 const holding = async (notes: RecordingNotes, { meetingId, slotNumber }: RecordingNote) => {
-  const attempt = notes.attempt(meetingId);
-  await notes.holding(attempt, slotNumber);
+  const attempt = notes.attempt(meetingId, slotNumber);
+  await notes.holding(attempt);
   return attempt;
 };
 
@@ -56,6 +56,17 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([]);
   });
 
+  it("tell Kin after a restart about a recording that has had a newer slot since, whose answer never came", async () => {
+    const { api, store, call, status, note } = await setUp();
+    await holding(makeRecordingNotes(store), note);
+    await call((kinApi, token) => kinApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
+
+    await makeRecordingNotes(store).tellKin(call);
+
+    expect(await status()).toBe("ended");
+    expect(api.meetingInProgress("Alex")).toBeUndefined();
+  });
+
   it("keep a discard Kin couldn't be told of, over a restart, until it can be", async () => {
     const { api, store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
@@ -71,7 +82,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([]);
   });
 
-  it("drop a discard Kin refuses because the slot is now another recording's", async () => {
+  it("drop a discard Kin refuses because the Meeting has a newer recording", async () => {
     const { api, store, call, status, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
@@ -136,7 +147,7 @@ describe("the phone's recording notes", () => {
     const newer = { ...note, slotNumber: note.slotNumber + 1 };
     const latest = await holding(notes, newer);
 
-    await notes.holding(older, 9);
+    await notes.holding(older);
     await notes.nothingToTell(older);
     expect(await notes.thrownAway(call, older)).toBeUndefined();
 
@@ -163,12 +174,10 @@ describe("the phone's recording notes", () => {
     expect(await status()).toBe("ended");
   });
 
-  it("follow a recording to its newer slot, and go once Kin has it", async () => {
+  it("go once Kin has the recording", async () => {
     const { store, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
-    await notes.holding(attempt, 2);
-    expect(store.stored()).toEqual([{ ...note, slotNumber: 2 }]);
 
     await notes.nothingToTell(attempt);
 

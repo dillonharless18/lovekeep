@@ -1081,7 +1081,7 @@ export const describeKinApi = (
         expect((await startedMeeting(alex)).id).not.toBe(id);
       });
 
-      it("discards no recording for a slot since replaced, nor one Kin already has, nor any without Consent", async () => {
+      it("discards no recording older than the Meeting's newest, nor one Kin already has, nor any without Consent", async () => {
         const { api } = subject;
         const alex = await signIn();
         await setUpAlexAndSam(alex);
@@ -1095,6 +1095,20 @@ export const describeKinApi = (
         await subject.uploadThrough(newer, someAudio);
         expect((await api.confirmUpload(alex, id)).ok).toBe(true);
         expect(await api.discardRecording(alex, id, newer.slotNumber)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      });
+
+      it("discards a recording by its first slot, however many it has had, and leaves a newer one alone when its slot is asked for late", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const older = await slotFor(alex, id);
+        const newer = await slotFor(alex, id);
+        await api.requestUploadSlot(alex, id, newer.slotNumber);
+        await api.requestUploadSlot(alex, id, older.slotNumber);
+
+        expect(await api.discardRecording(alex, id, older.slotNumber)).toEqual(err("upload-slot-changed"));
+        expect(await api.discardRecording(alex, id, newer.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });
       });
 
       it("discards a recording Kin refused as over the cap, and one no slot was asked for", async () => {

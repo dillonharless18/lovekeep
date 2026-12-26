@@ -38,10 +38,10 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, { ...meeting, consent });
       return ok(undefined);
     },
-    changeUploadSlot: async (householdId, meetingId, { heldNumber, until }) => {
+    changeUploadSlot: async (householdId, meetingId, { heldNumber, ...nextSlot }) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting || !holdsUploadSlot(meeting, heldNumber)) return err("upload-slot-changed");
-      replace(meeting, withNextUploadSlot(meeting, until));
+      replace(meeting, withNextUploadSlot(meeting, nextSlot));
       return ok(undefined);
     },
     discardRecording: async (householdId, meetingId, heldNumber) => {

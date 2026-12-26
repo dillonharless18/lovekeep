@@ -39,6 +39,8 @@ import {
   toMeetingViewFor,
   uploadSlotOf,
   withNextUploadSlot,
+  closedUploadSlot,
+  type NextUploadSlot,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
@@ -147,11 +149,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return ok({ household, meeting, phone: phoneOf(household, identity, phoneId) });
   };
 
-  const moveToNextUploadSlot = async (meeting: Meeting, until: Date | undefined): Promise<Result<SlotAudio, "upload-slot-changed">> => {
+  const moveToNextUploadSlot = async (meeting: Meeting, nextSlot: NextUploadSlot): Promise<Result<SlotAudio, "upload-slot-changed">> => {
     const { householdId, meetingId, slotNumber } = uploadSlotOf(meeting);
-    const changed = await meetingsRepository.changeUploadSlot(householdId, meetingId, { heldNumber: slotNumber, until });
+    const changed = await meetingsRepository.changeUploadSlot(householdId, meetingId, { heldNumber: slotNumber, ...nextSlot });
     if (!changed.ok) return changed;
-    const next = uploadSlotOf(withNextUploadSlot(meeting, until));
+    const next = uploadSlotOf(withNextUploadSlot(meeting, nextSlot));
     await audioStore.deleteEarlier(next);
     return ok(next);
   };
@@ -167,10 +169,10 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   });
   type HouseholdEntitlement = Awaited<ReturnType<typeof entitlementInputsOf>>;
 
-  const decideSlot = async (meeting: Meeting, phone: MeetingPhone) => {
+  const decideSlot = async (meeting: Meeting, phone: MeetingPhone, recording: number | undefined) => {
     const now = clock.now();
     const meetingsCountedInADayWithThisOne = await meetingsRepository.countTowardsTheDailyLimit(meeting.householdId, dailyMeetingsWindowUpTo(meeting, now));
-    return decideUploadSlot({ meeting, phone, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
+    return decideUploadSlot({ meeting, phone, recording, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
   };
 
   const answerAfterConflict = async (meeting: Meeting, phone: MeetingPhone, entitlement: HouseholdEntitlement) => {
@@ -182,7 +184,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   };
 
   const discard = async (meeting: Meeting, phone: MeetingPhone, reason: "no-entitlement" | "audio-too-large", entitlement: HouseholdEntitlement) => {
-    const closed = await moveToNextUploadSlot(meeting, undefined);
+    const closed = await moveToNextUploadSlot(meeting, closedUploadSlot(meeting));
     return closed.ok ? err(reason) : answerAfterConflict(meeting, phone, entitlement);
   };
 
@@ -289,14 +291,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     discardRecordingFor: async (
       identity: Identity,
       meetingId: MeetingId,
-      slotNumber: number,
+      recordingNumber: number,
       phoneId?: PhoneId,
     ): Promise<Result<MeetingView, MeetingErrors["discardRecording"]>> =>
       settling(async () => {
         const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
         const { meeting, phone } = loaded.value;
-        const discarding = decideRecordingDiscard(meeting, phone, slotNumber);
+        const discarding = decideRecordingDiscard(meeting, phone, recordingNumber);
         if (discarding.kind === "refused") return err(discarding.reason);
         if (discarding.kind === "discard") {
           const stored = await meetingsRepository.discardRecording(meeting.householdId, meetingId, uploadSlotOf(meeting).slotNumber);
@@ -311,14 +313,15 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       identity: Identity,
       meetingId: MeetingId,
       phoneId?: PhoneId,
+      recording?: number,
     ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> =>
       settling(async () => {
         const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
         const { meeting, phone } = loaded.value;
-        const decision = await decideSlot(meeting, phone);
+        const decision = await decideSlot(meeting, phone, recording);
         if (decision.kind === "refused") return err(decision.reason);
-        const opened = await moveToNextUploadSlot(meeting, decision.expiresAt);
+        const opened = await moveToNextUploadSlot(meeting, { until: decision.expiresAt, recordingNumber: decision.recordingNumber });
         if (!opened.ok) return "changed-meanwhile";
         await audioStore.clearUploads(meeting.householdId, decision.clearsUploadsUpTo);
         return ok(toUploadSlotView(opened.value, await audioStore.uploadSlotFor(opened.value, decision.expiresAt)));

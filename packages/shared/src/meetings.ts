@@ -76,6 +76,9 @@ export const UploadSlotView = z.object({
 });
 export type UploadSlotView = z.infer<typeof UploadSlotView>;
 
+export const UploadSlotRequest = z.object({ recording: UploadSlotNumber });
+export type UploadSlotRequest = z.infer<typeof UploadSlotRequest>;
+
 export const RecordingDiscard = z.object({ slotNumber: UploadSlotNumber });
 export type RecordingDiscard = z.infer<typeof RecordingDiscard>;
 

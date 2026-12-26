@@ -47,6 +47,7 @@ export type Meeting = {
   readonly consent?: Consent;
   readonly uploadSlotUntil?: Date;
   readonly uploadSlotNumber?: number;
+  readonly uploadRecordingNumber?: number;
   readonly recordingDiscarded?: true;
   readonly failureReason?: ProcessingFailureReason;
   readonly processingLeaseUntil?: Date;
@@ -73,7 +74,8 @@ const uploadDelaysTheEnd = (meeting: Meeting, now: Date) =>
 
 export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadDelaysTheEnd(meeting, now);
 
-export type UploadSlotChange = { readonly heldNumber: number; readonly until: Date | undefined };
+export type NextUploadSlot = { readonly until: Date | undefined; readonly recordingNumber: number };
+export type UploadSlotChange = NextUploadSlot & { readonly heldNumber: number };
 
 export const uploadSlotOf = ({ householdId, id, uploadSlotNumber = 0 }: Meeting) => ({
   householdId,
@@ -81,14 +83,24 @@ export const uploadSlotOf = ({ householdId, id, uploadSlotNumber = 0 }: Meeting)
   slotNumber: uploadSlotNumber,
 });
 
+const recordingNumberOf = (meeting: Meeting) => meeting.uploadRecordingNumber ?? uploadSlotOf(meeting).slotNumber;
+
+const recordingNumberOfNextSlot = (meeting: Meeting, named: number | undefined) => {
+  const { slotNumber } = uploadSlotOf(meeting);
+  return named === undefined || named > slotNumber ? slotNumber + 1 : Math.max(named, recordingNumberOf(meeting));
+};
+
+export const closedUploadSlot = (meeting: Meeting): NextUploadSlot => ({ until: undefined, recordingNumber: recordingNumberOf(meeting) });
+
 export const holdsUploadSlot = (meeting: Meeting, slotNumber: number) =>
   awaitsRecording(meeting) && uploadSlotOf(meeting).slotNumber === slotNumber;
 
 const withoutUploadSlot = ({ uploadSlotUntil: _closed, ...meeting }: Meeting): Meeting => meeting;
 
-export const withNextUploadSlot = (meeting: Meeting, until: Date | undefined): Meeting => ({
+export const withNextUploadSlot = (meeting: Meeting, { until, recordingNumber }: NextUploadSlot): Meeting => ({
   ...withoutUploadSlot(meeting),
   uploadSlotNumber: uploadSlotOf(meeting).slotNumber + 1,
+  uploadRecordingNumber: recordingNumber,
   ...(until ? { uploadSlotUntil: until } : {}),
 });
 
@@ -98,7 +110,8 @@ export const uploaded = (meeting: Meeting): Meeting => ({
 });
 
 export const withRecordingDiscarded = (meeting: Meeting): Meeting => ({
-  ...withNextUploadSlot(meeting, undefined),
+  ...withoutUploadSlot(meeting),
+  uploadSlotNumber: uploadSlotOf(meeting).slotNumber + 1,
   status: "ended",
   recordingDiscarded: true,
 });
@@ -220,30 +233,24 @@ const recordingPhoneRefusal = (meeting: Meeting, phone: MeetingPhone): Recording
   }
 };
 
-const isTheSlotOf = (meeting: Meeting, slotNumber: number) => {
-  const current = uploadSlotOf(meeting).slotNumber;
-  const closedByARefusal = meeting.uploadSlotUntil === undefined && current === slotNumber + 1;
-  return current === slotNumber || closedByARefusal;
-};
-
 export type RecordingDiscarding =
   | { readonly kind: "discard" }
   | { readonly kind: "already-discarded" }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["discardRecording"], MeetingLookupError> };
 
-export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, slotNumber: number): RecordingDiscarding => {
+export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, recordingNumber: number): RecordingDiscarding => {
   const refusal = recordingPhoneRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
   if (meeting.recordingDiscarded) return { kind: "already-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
-  return isTheSlotOf(meeting, slotNumber) ? { kind: "discard" } : { kind: "refused", reason: "upload-slot-changed" };
+  return recordingNumberOf(meeting) === recordingNumber ? { kind: "discard" } : { kind: "refused", reason: "upload-slot-changed" };
 };
 
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
 export type UploadSlotDecision =
-  | { readonly kind: "issue"; readonly expiresAt: Date; readonly clearsUploadsUpTo: readonly MeetingSlot[] }
+  | { readonly kind: "issue"; readonly expiresAt: Date; readonly recordingNumber: number; readonly clearsUploadsUpTo: readonly MeetingSlot[] }
   | {
       readonly kind: "refused";
       readonly reason: Exclude<MeetingErrors["requestUploadSlot"], MeetingLookupError>;
@@ -252,6 +259,7 @@ export type UploadSlotDecision =
 export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly phone: MeetingPhone;
+  readonly recording?: number | undefined;
   readonly meetingsCountedInADayWithThisOne: number;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
@@ -267,6 +275,7 @@ export const decideUploadSlot = (input: {
   return {
     kind: "issue",
     expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS),
+    recordingNumber: recordingNumberOfNextSlot(meeting, input.recording),
     clearsUploadsUpTo: householdMeetings
       .filter((other) => other.id !== meeting.id && !mayHoldAnUnconfirmedUpload(other, now))
       .map(uploadSlotOf),

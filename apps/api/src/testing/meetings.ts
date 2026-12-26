@@ -20,6 +20,6 @@ export const storeUploaded = async (
 ) => {
   const stored = await repository.find(meeting.householdId, meeting.id);
   const heldNumber = stored ? uploadSlotOf(stored).slotNumber : 0;
-  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldNumber, until: closedSlot });
+  await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldNumber, until: closedSlot, recordingNumber: 1 });
   return repository.markUploaded(meeting.householdId, meeting.id, heldNumber + 1, barredBy);
 };
