@@ -6,6 +6,7 @@ import {
   decideAudioSweep,
   endedIfOverdue,
   dailyMeetingsWindowStart,
+  decideConfirmationAfterConflict,
   decideUploadConfirmation,
   decideUploadSlot,
   decideRetry,
@@ -468,6 +469,15 @@ describe("decideUploadConfirmation", () => {
       kind: "refused",
       reason: "not-recording-member",
     });
+  });
+});
+
+describe("decideConfirmationAfterConflict", () => {
+  it("refuses a Meeting still awaiting its recording without an Entitlement", () => {
+    const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+    const conflicted = { meeting: { ...consented, uploadSlotUntil: now }, member: alex.id, householdMeetings: [summarized, consented] };
+
+    expect(decideConfirmationAfterConflict({ ...conflicted, subscription: "inactive" })).toEqual({ kind: "refused", reason: "no-entitlement" });
   });
 });
 
