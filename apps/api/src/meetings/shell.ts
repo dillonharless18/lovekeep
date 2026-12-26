@@ -94,8 +94,8 @@ const consentAnswer = (
   phone: MeetingPhone,
   { members }: Household,
 ): Result<MeetingView, MeetingErrors["recordConsent"]> =>
-  recording.kind === "not-in-progress"
-    ? err("meeting-not-in-progress")
+  recording.kind === "refused"
+    ? err(recording.reason)
     : ok(toMeetingViewFor({ ...meeting, consent: recording.consent }, phone, members));
 
 export const makeMeetings = (deps: MeetingsDeps) => {

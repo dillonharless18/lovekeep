@@ -52,7 +52,6 @@ describe("recordConsent", () => {
   it.each([
     { which: "the starter's phone, when none is stored", startedOn: { memberId: alex.id }, phone: alexsPhone, stored: alexsPhone.phoneId },
     { which: "nothing, when one is stored", startedOn: alexsPhone, phone: alexsPhone, stored: undefined },
-    { which: "nothing, when the other Member started it", startedOn: { memberId: alex.id }, phone: samsPhone, stored: undefined },
     { which: "nothing, when the phone sends no id", startedOn: { memberId: alex.id }, phone: { memberId: alex.id }, stored: undefined },
   ])("gives the Meeting $which", ({ startedOn, phone, stored }) => {
     const recording = recordConsent({ meeting: { ...meeting, startedOn }, members: [alex, sam], phone, now });
@@ -64,20 +63,20 @@ describe("recordConsent", () => {
     const given: Consent = { givenAt: new Date("2026-11-20T17:01:00Z"), recordingMemberId: alex.id, members: [alex, sam] };
 
     expect(
-      recordConsent({ meeting: { ...meeting, consent: given }, members: [alex, sam], phone: samsPhone, now }),
+      recordConsent({ meeting: { ...meeting, consent: given }, members: [alex, sam], phone: alexsPhone, now }),
     ).toEqual({ kind: "already-recorded", consent: given });
   });
 
   it("gives no Consent for a Meeting that ended without it", () => {
     expect(
       recordConsent({ meeting: { ...meeting, status: "ended" }, members: [alex, sam], phone: alexsPhone, now }),
-    ).toEqual({ kind: "not-in-progress" });
+    ).toEqual({ kind: "refused", reason: "meeting-not-in-progress" });
   });
 
   it("gives no Consent for a Meeting that's no longer in progress", () => {
     expect(
       recordConsent({ meeting: { ...meeting, status: "uploaded" }, members: [alex, sam], phone: samsPhone, now }),
-    ).toEqual({ kind: "not-in-progress" });
+    ).toEqual({ kind: "refused", reason: "meeting-not-in-progress" });
   });
 
   it("keeps the Consent of a Meeting that's no longer in progress", () => {
@@ -87,10 +86,32 @@ describe("recordConsent", () => {
       recordConsent({
         meeting: { ...meeting, status: "uploaded", consent: given },
         members: [alex, sam],
-        phone: samsPhone,
+        phone: alexsPhone,
         now,
       }),
     ).toEqual({ kind: "already-recorded", consent: given });
+  });
+});
+
+describe("a Meeting in progress on another phone", () => {
+  const held: Meeting = { ...meeting, startedOn: alexsPhone };
+
+  it.each([
+    { asking: "the partner's phone", phone: samsPhone, reason: "on-partners-phone" },
+    { asking: "the same Member's other phone", phone: alexsTablet, reason: "on-your-other-phone" },
+  ])("can't be started or consented to from $asking, before Consent or after", ({ phone, reason }) => {
+    for (const inProgress of [held, { ...held, consent: alexsConsent }]) {
+      expect(
+        startUnscheduledMeeting({ inProgress, otherMeetingsCountedInADay: 0, id: meeting.id, householdId: meeting.householdId, startedOn: phone, now }),
+      ).toEqual({ kind: "refused", reason });
+      expect(recordConsent({ meeting: inProgress, members: [alex, sam], phone, now })).toEqual({ kind: "refused", reason });
+    }
+  });
+
+  it("is simply over for the other phone's Consent once it has ended", () => {
+    const over: Meeting = { ...held, status: "uploaded", consent: alexsConsent };
+
+    expect(recordConsent({ meeting: over, members: [alex, sam], phone: samsPhone, now })).toEqual({ kind: "refused", reason: "meeting-not-in-progress" });
   });
 });
 

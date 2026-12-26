@@ -597,6 +597,17 @@ describe("confirmUploadFor", () => {
   });
 });
 
+describe("two partners starting at once", () => {
+  it("starts one Meeting, and tells the other partner it's on the first one's phone", async () => {
+    const { meetings, meetingsRepository } = setUp([alexAndLinkedSam]);
+
+    const answers = await Promise.all([meetings.startUnscheduledMeetingFor(alex), meetings.startUnscheduledMeetingFor(sam)]);
+
+    expect(answers).toMatchObject([{ ok: true, value: { joined: false } }, { ok: false, error: "on-partners-phone" }]);
+    expect(await meetingsRepository.allFor(alexAndSam.id)).toHaveLength(1);
+  });
+});
+
 describe("one Member signed in on two phones", () => {
   const refused = { ok: false, error: "not-recording-phone" };
 

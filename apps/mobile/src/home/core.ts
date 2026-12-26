@@ -10,9 +10,11 @@ import {
   type ImportantDateKind,
   type Language,
   type MeetingErrors,
+  type MeetingHeldOn,
   type MeetingId,
   type MeetingView,
   type MemberId,
+  type OtherPhoneError,
   type PastMeetings,
   type Result,
   type SummaryView,
@@ -28,6 +30,7 @@ import {
   type PastMeetingsShown,
   type RecordedMeeting,
 } from "../meetings/core";
+import { heldElsewhereIn, isOnAnotherPhone, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";
 import type { ChipTone } from "../ui/colourRoles";
@@ -37,17 +40,16 @@ export type StartMeetingError = MeetingErrors["start"] | RequestFailure;
 
 export type EndMeetingError = MeetingErrors["end"] | RequestFailure;
 
-export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" } | { readonly kind: "unreachable" };
+export type MeetingStartNotice = { readonly kind: "too-many-meetings-today" | "unreachable" | OtherPhoneError };
 
 export type MeetingStartShown =
-  | { readonly kind: "needs-consent"; readonly meetingId: MeetingId }
-  | { readonly kind: "started"; readonly meetingId: MeetingId }
+  | { readonly kind: "needs-consent" | "started"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
   | { readonly kind: "over"; readonly meetingId: MeetingId }
   | MeetingStartNotice;
 
 const meetingShown = (meeting: MeetingView): MeetingStartShown => {
   if (meeting.status !== "in-progress") return { kind: "over", meetingId: meeting.id };
-  return meeting.consent ? { kind: "started", meetingId: meeting.id } : { kind: "needs-consent", meetingId: meeting.id };
+  return { kind: meeting.consent ? "started" : "needs-consent", meetingId: meeting.id, heldOn: meeting.heldOn };
 };
 
 type HomeMeetings = {
@@ -55,7 +57,11 @@ type HomeMeetings = {
   readonly start: MeetingStartShown | undefined;
 };
 
-type MeetingUnderWay = { readonly meetingId: MeetingId; readonly consented: boolean };
+type MeetingUnderWay = {
+  readonly meetingId: MeetingId;
+  readonly consented: boolean;
+  readonly heldOn?: MeetingHeldOn | undefined;
+};
 
 type InProgressMeeting = Extract<AgendaMeeting, { readonly kind: "in-progress" }>;
 
@@ -73,6 +79,7 @@ const consentedInAgenda = (inAgenda: InProgressMeeting | undefined, meetingId: M
 const underWayFrom = (start: StartUnderWay, inAgenda: InProgressMeeting | undefined): MeetingUnderWay => ({
   meetingId: start.meetingId,
   consented: start.kind === "started" || consentedInAgenda(inAgenda, start.meetingId),
+  heldOn: start.heldOn,
 });
 
 const overSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: InProgressMeeting | undefined) =>
@@ -81,11 +88,14 @@ const overSinceAgendaLoaded = (start: MeetingStartShown | undefined, inAgenda: I
 const meetingUnderWay = ({ agendaMeeting, start }: HomeMeetings): MeetingUnderWay | undefined => {
   const inAgenda = inProgressIn(agendaMeeting);
   if (isUnderWay(start)) return underWayFrom(start, inAgenda);
-  return overSinceAgendaLoaded(start, inAgenda) ? undefined : inAgenda;
+  return inAgenda && !overSinceAgendaLoaded(start, inAgenda) ? inAgenda : undefined;
 };
 
 const noticeAfterStart = (start: MeetingStartShown | undefined): MeetingStartNotice | undefined =>
-  start?.kind === "too-many-meetings-today" || start?.kind === "unreachable" ? start : undefined;
+  !start || isUnderWay(start) || start.kind === "over" ? undefined : start;
+
+export const startOnReturn = (start: MeetingStartShown | undefined): MeetingStartShown | undefined =>
+  isOnAnotherPhone(start?.kind) ? undefined : start;
 
 type ScheduledMeeting = Extract<AgendaMeeting, { readonly kind: "scheduled" }>;
 
@@ -121,8 +131,9 @@ type LeadsWithNoneUnderWay = "pick-when-to-meet" | "start-meeting" | "add-topic"
 
 export type LeadingAction =
   | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
-  | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId }
-  | { readonly kind: "record"; readonly meetingId: MeetingId };
+  | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
+  | { readonly kind: "record"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
+  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere };
 
 const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date): LeadsWithNoneUnderWay => {
   switch (nextMeeting?.kind) {
@@ -140,8 +151,13 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
 export const leadingAction = (home: HomeMeetings, now: Date): LeadingAction => {
   const underWay = meetingUnderWay(home);
   if (!underWay) return { kind: leadsWithNoneUnderWay(home.agendaMeeting, now), notice: noticeAfterStart(home.start) };
-  return { kind: underWay.consented ? "record" : "agree-to-recording", meetingId: underWay.meetingId };
+  const { meetingId, consented, heldOn } = underWay;
+  const held = heldElsewhereIn(underWay);
+  if (held) return { kind: "held-elsewhere", meetingId, held };
+  return { kind: consented ? "record" : "agree-to-recording", meetingId, heldOn };
 };
+
+export const addTopicLeads = ({ kind }: LeadingAction): boolean => kind === "add-topic" || kind === "held-elsewhere";
 
 export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => meetingUnderWay(home)?.meetingId;
 
@@ -154,12 +170,30 @@ export const afterMeetingStarted = (
   if (result.ok) return meetingShown(result.value);
   switch (result.error) {
     case "unreachable":
-      return { kind: "unreachable" };
     case "too-many-meetings-today":
-      return { kind: "too-many-meetings-today" };
+    case "on-partners-phone":
+    case "on-your-other-phone":
+      return { kind: result.error };
     case "signed-out":
     case "household-not-set-up":
       return undefined;
+  }
+};
+
+export type EndMeetingQuestion = {
+  readonly key: `home.endMeetingQuestion${"" | "ThisPhone" | "OtherPhone"}`;
+  readonly values?: { readonly partner: string };
+};
+
+export const endMeetingQuestion = (heldOn: MeetingHeldOn | undefined, partnerName: string): EndMeetingQuestion => {
+  switch (heldOn?.kind) {
+    case "this-phone":
+      return { key: "home.endMeetingQuestionThisPhone" };
+    case "your-other-phone":
+      return { key: "home.endMeetingQuestionOtherPhone" };
+    case "partners-phone":
+    case undefined:
+      return { key: "home.endMeetingQuestion", values: { partner: partnerName } };
   }
 };
 

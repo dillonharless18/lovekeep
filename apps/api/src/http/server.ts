@@ -171,6 +171,8 @@ const summaryLookupStatus: Readonly<Record<SummaryLookupError, number>> = {
 };
 
 const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], number>> = {
+  "on-partners-phone": 409,
+  "on-your-other-phone": 409,
   "household-not-set-up": 404,
   "meeting-not-found": 404,
   "meeting-not-in-progress": 409,
@@ -194,6 +196,8 @@ const discardRecordingStatus: Readonly<Record<MeetingErrors["discardRecording"],
 };
 
 const startMeetingStatus: Readonly<Record<MeetingErrors["start"], number>> = {
+  "on-partners-phone": 409,
+  "on-your-other-phone": 409,
   "household-not-set-up": 404,
   "too-many-meetings-today": 429,
 };

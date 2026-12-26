@@ -314,7 +314,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       `${baseUrl}/meetings`,
       withoutBody("POST", sessionToken),
       MeetingView,
-      { 401: "signed-out", 404: "household-not-set-up", 429: "too-many-meetings-today" },
+      { 401: "signed-out", 404: "household-not-set-up", 409: ["on-partners-phone", "on-your-other-phone"], 429: "too-many-meetings-today" },
       KIN_NAMES_ITS_404_AND_429,
     ),
 
@@ -323,7 +323,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/consent`,
       withoutBody("PUT", sessionToken),
       MeetingView,
-      { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"], 409: "meeting-not-in-progress" },
+      {
+        401: "signed-out",
+        404: ["household-not-set-up", "meeting-not-found"],
+        409: ["meeting-not-in-progress", "on-partners-phone", "on-your-other-phone"],
+      },
     ),
 
   getMeeting: (sessionToken, meetingId) =>

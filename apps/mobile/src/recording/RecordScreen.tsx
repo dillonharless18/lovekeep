@@ -7,6 +7,7 @@ import { AgendaSections, useAgenda } from "../agenda/AgendaSections";
 import { agendaTitle } from "../agenda/core";
 import { useDeps } from "../deps";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { heldElsewhereText } from "../meetings/held-elsewhere";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -40,6 +41,7 @@ import {
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   loadsAgainOnReturn,
+  stageAfterOpening,
   stageAfterOpeningLoaded,
   recordedMsAt,
   afterCaptureChecked,
@@ -287,6 +289,8 @@ const OpenedView = ({
           <Button label={t("common.retry")} onPress={onRetry} />
         </>
       );
+    case "held-elsewhere":
+      return <Text>{heldElsewhereText(t, opening.held)}</Text>;
     case "ended":
       return <Text>{t("consent.meetingNotInProgress")}</Text>;
     case "uploaded":
@@ -533,11 +537,15 @@ export const RecordScreen = () => {
     };
   }, [recorder]);
 
-  const fetchOpening = useCallback(async () => {
+  const loadOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
-    if ((await tellKinBeforeStart()) === "kin-unreachable") return { kind: "unreachable" } as const;
     return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
-  }, [call, meeting, tellKinBeforeStart, you]);
+  }, [call, meeting, you]);
+
+  const fetchOpening = useCallback(
+    async () => ((await tellKinBeforeStart()) === "kin-unreachable" ? ({ kind: "unreachable" } as const) : loadOpening()),
+    [loadOpening, tellKinBeforeStart],
+  );
 
   const show = useCallback((opening: RecorderOpening | undefined, stageAfter = stageAfterOpeningLoaded) => {
     if (opening?.kind === "ready") setRecordingMember(opening.recordingMember);
@@ -605,6 +613,9 @@ export const RecordScreen = () => {
   const start = async () => {
     setStartedFor(meeting);
     setStage({ kind: "starting" });
+    const opening = await loadOpening();
+    if (left.current || !opening) return;
+    if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
     const checked = afterStartChecked(
       recordingStartAfterSlot(await call((api, token) => api.requestUploadSlot(token, meeting))),
     );

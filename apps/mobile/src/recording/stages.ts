@@ -55,7 +55,7 @@ export const stageOnArrival = ({ uploading, starting }: LeftBehind): RecorderSta
   return starting ? { kind: "opened", opening: { kind: "start-under-way" } } : { kind: "opening" };
 };
 
-const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
+export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
 
 export type StartDecision =

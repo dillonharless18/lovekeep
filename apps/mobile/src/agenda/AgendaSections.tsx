@@ -9,6 +9,7 @@ import { Chip, Notice } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import {
   agendaMeetingLine,
+  agendaOnReturn,
   privateTopicsHint,
   screenAfterLoading,
   topicsToPreview,
@@ -17,8 +18,12 @@ import {
 export const useAgenda = () => {
   const { call } = useSession();
   const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
-  const { loaded, load } = useLoadedScreen(fetchAgenda, screenAfterLoading);
-  return { loaded, load };
+  const { loaded, load, setLoaded } = useLoadedScreen(fetchAgenda, screenAfterLoading);
+  const loadOnReturn = useCallback(async () => {
+    const loadedAgain = screenAfterLoading(await fetchAgenda());
+    setLoaded((current) => agendaOnReturn(current, loadedAgain));
+  }, [fetchAgenda, setLoaded]);
+  return { loaded, load, loadOnReturn };
 };
 
 export const AgendaSections = ({ agenda }: { readonly agenda: AgendaView }) => {

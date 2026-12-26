@@ -1,15 +1,20 @@
-import type { MeetingId } from "@kin/shared";
+import type { MeetingHeldOn, MeetingId } from "@kin/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Notice } from "../ui/Surfaces";
-import { afterEndAsked, type EndMeetingProblem } from "./core";
+import { afterEndAsked, endMeetingQuestion, type EndMeetingProblem } from "./core";
 
 export type EndingAMeeting = { readonly partnerName: string; readonly onOver: (meetingId: MeetingId) => void };
 
-export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & { readonly meetingId: MeetingId }) => {
+export const EndMeeting = ({
+  meetingId,
+  partnerName,
+  onOver,
+  heldOn,
+}: EndingAMeeting & { readonly meetingId: MeetingId; readonly heldOn: MeetingHeldOn | undefined }) => {
   const { t } = useTranslation();
   const { call } = useSession();
   const [asking, setAsking] = useState(false);
@@ -33,11 +38,12 @@ export const EndMeeting = ({ meetingId, partnerName, onOver }: EndingAMeeting & 
     }
   };
 
+  const question = endMeetingQuestion(heldOn, partnerName);
   if (!asking) return <Button variant="secondary" label={t("home.endMeeting")} onPress={ask} />;
   return (
     <DestructiveQuestion
       asks="end-meeting"
-      text={t("home.endMeetingQuestion", { partner: partnerName })}
+      text={t(question.key, question.values)}
       problem={problem && <Notice tone="error" message={t(problem)} />}
       busy={ending}
       onKeep={() => setAsking(false)}

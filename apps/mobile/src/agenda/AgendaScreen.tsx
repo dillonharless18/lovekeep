@@ -1,5 +1,6 @@
 import { UPCOMING_IMPORTANT_DATES_DAYS } from "@kin/shared";
 import { useTranslation } from "react-i18next";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { useHousehold } from "../session/SessionProvider";
 import { ListRow } from "../ui/Rows";
 import { Screen } from "../ui/Surfaces";
@@ -11,7 +12,8 @@ import { agendaTitle, importantDatesComingUp, whenItComesUp } from "./core";
 export const AgendaScreen = () => {
   const { t } = useTranslation();
   const { language } = useHousehold();
-  const { loaded, load } = useAgenda();
+  const { loaded, load, loadOnReturn } = useAgenda();
+  useRefreshOnReturn(loadOnReturn, "already-loaded");
 
   if (loaded.kind === "loading") return <Screen />;
 

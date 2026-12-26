@@ -3,12 +3,16 @@ import { press } from "./on-screen";
 
 export const STOP = "Stop and upload";
 
-export const agreeToRecordingFromHome = async () => {
-  await press("Start a meeting now");
+export const everyoneAgrees = async () => {
   for (const name of ["Alex", "Sam"]) {
     await fireEvent.press(await screen.findByRole("checkbox", { name: `${name} is OK recording this meeting` }));
   }
   await press("We're OK recording");
+};
+
+export const agreeToRecordingFromHome = async () => {
+  await press("Start a meeting now");
+  await everyoneAgrees();
 };
 
 export const startRecording = async () => {

@@ -329,7 +329,7 @@ describe("a Household invite, as the API answers it", () => {
       expect(await api.getAgenda(person)).toMatchObject({ ok: true, value: { sections: [{ topics: [edited, cabins] }, {}] } });
     }
 
-    await api.recordConsent(sam, secondMeeting);
+    await api.recordConsent(alex, secondMeeting);
     expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [edited, cabins, worry] } });
   });
 
