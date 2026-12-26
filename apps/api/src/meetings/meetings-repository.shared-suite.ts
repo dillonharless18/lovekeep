@@ -232,6 +232,42 @@ export const describeMeetingsRepository = (
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({ ...alexAndSamsMeeting, status: "ended" });
     });
 
+    it("ends a Meeting whose recording was discarded, for whoever holds its upload slot, and takes nothing more for it", async () => {
+      const repository = await consentedAlone();
+      const discardFrom = (slotNumber: number) => repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, slotNumber);
+      const slotChanged = { ok: false, error: "upload-slot-changed" };
+      await openSlot(repository, threeHoursIn);
+
+      expect(await discardFrom(0)).toEqual(slotChanged);
+      expect(await repository.discardRecording(jordanAndRileysId, alexAndSamsMeeting.id, 1)).toEqual(slotChanged);
+      expect((await discardFrom(1)).ok).toBe(true);
+
+      expect(await openSlot(repository, threeHoursIn, 2)).toEqual(slotChanged);
+      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, 2, [])).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      expect(await discardFrom(2)).toEqual(slotChanged);
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        status: "ended",
+        consent: alexAndSamsConsent,
+        uploadSlotNumber: 2,
+        recordingDiscarded: true,
+      });
+      expect((await repository.add(laterMeeting)).ok).toBe(true);
+    });
+
+    it("either discards a recording or takes it when both come at once", async () => {
+      const repository = await consentedAlone();
+      await openSlot(repository, threeHoursIn);
+
+      const [discarded, taken] = await Promise.all([
+        repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, 1),
+        repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, 1, []),
+      ]);
+
+      expect(discarded.ok).not.toBe(taken.ok);
+      expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe(taken.ok ? "uploaded" : "ended");
+    });
+
     it("keeps the upload when an ending races its confirm", async () => {
       const repository = await consentedAlone();
 
@@ -642,10 +678,17 @@ export const describeMeetingsRepository = (
       await repository.add(jordanAndRileysMeeting);
       await repository.addConsent(jordanAndRileysId, jordanAndRileysMeeting.id, alexAndSamsConsent);
 
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: jordanAndRileysMeeting.startedAt })).toBe(2);
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: alexAndSamsMeeting.startedAt })).toBe(2);
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: laterMeeting.startedAt })).toBe(1);
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since: new Date("2026-11-28T00:00:00.000Z") })).toBe(0);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since: jordanAndRileysMeeting.startedAt })).toBe(2);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since: alexAndSamsMeeting.startedAt })).toBe(2);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since: laterMeeting.startedAt })).toBe(1);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since: new Date("2026-11-28T00:00:00.000Z") })).toBe(0);
+    });
+
+    it("doesn't count a Meeting whose recording was discarded", async () => {
+      const repository = await consentedAlone();
+      await repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, 0);
+
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since: alexAndSamsMeeting.startedAt })).toBe(0);
     });
 
     it("counts only the Meetings with Consent started at or before a time, when given one", async () => {
@@ -657,8 +700,8 @@ export const describeMeetingsRepository = (
       }
       const since = alexAndSamsMeeting.startedAt;
 
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: since })).toBe(1);
-      expect(await repository.countConsentedStartedIn(alexAndSamsId, { since, upTo: laterMeeting.startedAt })).toBe(2);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since, upTo: since })).toBe(1);
+      expect(await repository.countTowardsTheDailyLimit(alexAndSamsId, { since, upTo: laterMeeting.startedAt })).toBe(2);
     });
 
     it("finds a page of the Household's Meetings in the statuses asked for, newest first, before a start", async () => {

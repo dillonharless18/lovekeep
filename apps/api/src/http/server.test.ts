@@ -2479,7 +2479,7 @@ describe("PUT /meetings/:id/upload", () => {
     expect(response.json()).toEqual({ error: "no-entitlement" });
   });
 
-  it("returns 403 not-recording-member to another linked Member, for the slot and the confirm", async () => {
+  it("returns 403 not-recording-member to another linked Member, for the slot, the confirm and the discard", async () => {
     const [alexMember] = alexAndSamFixture.members;
     const alexAndJordan: Household = { ...alexAndSamFixture, members: [alexMember, jordanMember] };
     const test = makeTestServer({ householdsRepository: makeFakeHouseholdsRepository([alexAndJordan]) });
@@ -2493,11 +2493,19 @@ describe("PUT /meetings/:id/upload", () => {
 
     const jordansSlot = await test.server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers: jordan });
     const jordansConfirm = await test.server.inject({ method: "PUT", url: `/meetings/${meeting.id}/upload`, headers: jordan });
+    const jordansDiscard = await test.server.inject({
+      method: "POST",
+      url: `/meetings/${meeting.id}/discard-recording`,
+      headers: jordan,
+      payload: { slotNumber: slot.slotNumber },
+    });
 
     expect(jordansSlot.statusCode).toBe(403);
     expect(jordansSlot.json()).toEqual({ error: "not-recording-member" });
     expect(jordansConfirm.statusCode).toBe(403);
     expect(jordansConfirm.json()).toEqual({ error: "not-recording-member" });
+    expect(jordansDiscard.statusCode).toBe(403);
+    expect(jordansDiscard.json()).toEqual({ error: "not-recording-member" });
     expect((await test.meetingsRepository.find(alexAndJordan.id, meeting.id))?.status).toBe("in-progress");
   });
 
@@ -2586,6 +2594,31 @@ describe("POST /meetings/:id/end", () => {
     const response = await server.inject({ method: "POST", url: "/meetings/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/end", headers });
 
     expect([response.statusCode, response.json()]).toEqual([404, { error: "household-not-set-up" }]);
+  });
+});
+
+describe("POST /meetings/:id/discard-recording", () => {
+  const discarding = ({ server, headers }: Awaited<ReturnType<typeof alexAndSamSignedIn>>, id: string, payload: object) =>
+    server.inject({ method: "POST", url: `/meetings/${id}/discard-recording`, headers, payload });
+
+  it("ends the Meeting whose upload slot it names, and no other slot's", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await uploadedMeeting(test);
+
+    const refused = await discarding(test, meeting.id, { slotNumber: 0 });
+    const discarded = await discarding(test, meeting.id, { slotNumber: 1 });
+
+    expect([refused.statusCode, refused.json()]).toEqual([409, { error: "upload-slot-changed" }]);
+    expect(discarded.statusCode).toBe(200);
+    expect(MeetingView.parse(discarded.json())).toMatchObject({ id: meeting.id, status: "ended" });
+  });
+
+  it("returns 400 without a slot number, and 404 for a Meeting that isn't the Household's", async () => {
+    const test = await alexAndSamSignedIn();
+    const meeting = await uploadedMeeting(test);
+
+    for (const payload of [{}, { slotNumber: -1 }]) expect((await discarding(test, meeting.id, payload)).statusCode).toBe(400);
+    expect((await discarding(test, "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", { slotNumber: 1 })).statusCode).toBe(404);
   });
 });
 

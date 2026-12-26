@@ -17,6 +17,11 @@ export type MeetingsRepository = {
     meetingId: MeetingId,
     change: UploadSlotChange,
   ) => Promise<Result<void, "upload-slot-changed">>;
+  readonly discardRecording: (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+    heldNumber: number,
+  ) => Promise<Result<void, "upload-slot-changed">>;
   readonly end: (householdId: HouseholdId, meetingId: MeetingId, now: Date) => Promise<Result<void, "not-endable">>;
   readonly markUploaded: (
     householdId: HouseholdId,
@@ -41,7 +46,7 @@ export type MeetingsRepository = {
     barredBy: readonly MeetingStatus[],
   ) => Promise<Result<void, "not-failed" | "no-entitlement">>;
   readonly stalledProcessing: (now: Date, limit: number) => Promise<readonly Meeting[]>;
-  readonly countConsentedStartedIn: (householdId: HouseholdId, window: StartWindow) => Promise<number>;
+  readonly countTowardsTheDailyLimit: (householdId: HouseholdId, window: StartWindow) => Promise<number>;
   readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;
   readonly allFor: (householdId: HouseholdId) => Promise<readonly Meeting[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;

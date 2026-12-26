@@ -24,6 +24,7 @@ import {
   dailyMeetingsWindowUpTo,
   decideConfirmationAfterConflict,
   decideEnding,
+  decideRecordingDiscard,
   decideRetry,
   decideRetryAfterConflict,
   decideUploadConfirmation,
@@ -73,7 +74,8 @@ const startedAs = ({ kind, meeting }: Exclude<MeetingStart, { kind: "refused" }>
   joined: kind === "join",
 });
 
-const toUploadSlotView = (slot: UploadSlot): UploadSlotView => ({
+const toUploadSlotView = ({ slotNumber }: SlotAudio, slot: UploadSlot): UploadSlotView => ({
+  slotNumber,
   url: slot.url,
   method: slot.method,
   headers: slot.headers,
@@ -102,14 +104,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
   const decideStart = async (household: Household) => {
     const now = clock.now();
-    const otherConsentedMeetingsInADay = await meetingsRepository.countConsentedStartedIn(
+    const otherMeetingsCountedInADay = await meetingsRepository.countTowardsTheDailyLimit(
       household.id,
       dailyMeetingsWindow(now),
     );
     const inProgress = await endingOverdue(() => meetingsRepository.inProgressFor(household.id));
     return startUnscheduledMeeting({
       inProgress,
-      otherConsentedMeetingsInADay,
+      otherMeetingsCountedInADay,
       id: idGenerator.newMeetingId(),
       householdId: household.id,
       now,
@@ -157,14 +159,15 @@ export const makeMeetings = (deps: MeetingsDeps) => {
 
   const decideSlot = async (meeting: Meeting, member: MemberId) => {
     const now = clock.now();
-    const consentedMeetingsInADayCountingThisOne = await meetingsRepository.countConsentedStartedIn(meeting.householdId, dailyMeetingsWindowUpTo(meeting, now));
-    return decideUploadSlot({ meeting, member, consentedMeetingsInADayCountingThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
+    const meetingsCountedInADayWithThisOne = await meetingsRepository.countTowardsTheDailyLimit(meeting.householdId, dailyMeetingsWindowUpTo(meeting, now));
+    return decideUploadSlot({ meeting, member, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
   };
 
   const answerAfterConflict = async (meeting: Meeting, member: MemberId, entitlement: HouseholdEntitlement) => {
     const reloaded = await reloadMeeting(meeting.householdId, meeting.id);
     const afterConflict = decideConfirmationAfterConflict({ meeting: reloaded, member, ...entitlement });
     if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
+    await audioStore.deleteEarlier(uploadSlotOf(reloaded));
     return err(afterConflict.reason);
   };
 
@@ -264,6 +267,26 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         return stored.ok ? ok(toMeetingView(await reloadMeeting(meeting.householdId, meeting.id))) : "changed-meanwhile";
       }, "The Meeting kept changing while it was being ended"),
 
+    discardRecordingFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+      slotNumber: number,
+    ): Promise<Result<MeetingView, MeetingErrors["discardRecording"]>> =>
+      settling(async () => {
+        const loaded = await loadMeeting(identity, meetingId);
+        if (!loaded.ok) return loaded;
+        const { meeting, member } = loaded.value;
+        const discarding = decideRecordingDiscard(meeting, member, slotNumber);
+        if (discarding.kind === "refused") return err(discarding.reason);
+        if (discarding.kind === "discard") {
+          const stored = await meetingsRepository.discardRecording(meeting.householdId, meetingId, uploadSlotOf(meeting).slotNumber);
+          if (!stored.ok) return "changed-meanwhile";
+        }
+        const discarded = await reloadMeeting(meeting.householdId, meetingId);
+        await audioStore.deleteEarlier(uploadSlotOf(discarded));
+        return ok(toMeetingView(discarded));
+      }, "The Meeting kept changing while its recording was being discarded"),
+
     requestUploadSlotFor: async (
       identity: Identity,
       meetingId: MeetingId,
@@ -277,7 +300,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         const opened = await moveToNextUploadSlot(meeting, decision.expiresAt);
         if (!opened.ok) return "changed-meanwhile";
         await audioStore.clearUploads(meeting.householdId, decision.clearsUploadsUpTo);
-        return ok(toUploadSlotView(await audioStore.uploadSlotFor(opened.value, decision.expiresAt)));
+        return ok(toUploadSlotView(opened.value, await audioStore.uploadSlotFor(opened.value, decision.expiresAt)));
       }, "The Meeting's upload slot kept changing"),
 
     confirmUploadFor: async (

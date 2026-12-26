@@ -11,6 +11,7 @@ import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
 export type RequestUploadSlotError = MeetingErrors["requestUploadSlot"] | RequestFailure;
+export type DiscardRecordingError = MeetingErrors["discardRecording"] | RequestFailure;
 export type ConfirmUploadError = MeetingErrors["confirmUpload"] | RequestFailure;
 
 export type Recording = {
@@ -30,6 +31,7 @@ export type UploadEnd =
   | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "no-entitlement" }
   | { readonly kind: "meeting-not-found" }
+  | { readonly kind: "meeting-over" }
   | { readonly kind: "unreachable" };
 
 export type UploadStep =
@@ -58,7 +60,7 @@ export const beforeUpload = (recording: Recording): UploadStep => {
 export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
 
 const outcomeAfterRecordingMemberError = (
-  error: RequestFailure | MeetingErrors["get"] | "consent-missing" | "not-recording-member",
+  error: RequestFailure | MeetingErrors["get"] | "consent-missing" | "not-recording-member" | "recording-discarded",
 ): UploadOutcome => {
   switch (error) {
     case "consent-missing":
@@ -66,6 +68,8 @@ const outcomeAfterRecordingMemberError = (
       return { kind: "consent-needed" };
     case "meeting-not-found":
       return { kind: "meeting-not-found" };
+    case "recording-discarded":
+      return { kind: "meeting-over" };
     case "unreachable":
       return { kind: "unreachable" };
     case "signed-out":
@@ -189,6 +193,7 @@ export type UploadEndMessage =
   | "record.tooManyMeetingsToday"
   | "record.noEntitlement"
   | "consent.meetingNotFound"
+  | "consent.meetingNotInProgress"
   | "common.unreachable";
 
 const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>> = {
@@ -200,6 +205,7 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
   "too-many-meetings-today": "record.tooManyMeetingsToday",
   "no-entitlement": "record.noEntitlement",
   "meeting-not-found": "consent.meetingNotFound",
+  "meeting-over": "consent.meetingNotInProgress",
   unreachable: "common.unreachable",
 };
 

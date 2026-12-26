@@ -185,8 +185,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     [...households.values()].find((household) => linkedIdentitiesOf(household).includes(identity));
   const summariesByMeeting = new Map<MeetingId, { readonly summary: SummaryView; readonly transcript: Transcript }>();
   const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
+  const recordingsDiscarded = new Set<MeetingId>();
   const awaitsRecording = (meeting: MeetingView) =>
-    meetingIsInProgress(meeting) || (meeting.status === "ended" && meeting.consent !== null);
+    meetingIsInProgress(meeting) ||
+    (meeting.status === "ended" && meeting.consent !== null && !recordingsDiscarded.has(meeting.id));
   const meetingOf = ({ meetings }: HeldHousehold, meetingId: MeetingId) =>
     meetings.find((meeting) => meeting.id === meetingId);
   const recordingMemberRefusal = (meeting: MeetingView, you: MemberId) => {
@@ -198,7 +200,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const replaceMeeting = (household: HeldHousehold, changed: MeetingView) => {
     hold({ ...household, meetings: household.meetings.map((meeting) => (meeting.id === changed.id ? changed : meeting)) });
   };
-  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date; readonly closed?: true }>();
+  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly number: number; readonly expiresAt: Date; readonly closed?: true }>();
+  const latestSlotNumberOf = (id: MeetingId) =>
+    [...slotsIssued.values()].findLast(({ meetingId }) => meetingId === id)?.number ?? 0;
   const uploadSlotIsOpen = ({ id }: MeetingView) =>
     [...slotsIssued.values()].some(({ meetingId, expiresAt, closed }) => meetingId === id && !closed && expiresAt > now());
   const discardUpload = (id: MeetingId) => {
@@ -223,9 +227,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     [...households.values()].some((household) => meetingOf(household, meetingId) !== undefined);
   const audioByMeeting = new Map<MeetingId, number>();
   const processingAttemptsByMeeting = new Map<MeetingId, number>();
-  const consentedMeetingsInADay = ({ meetings }: HeldHousehold, upTo = now().toISOString()) =>
+  const meetingsCountedInADay = ({ meetings }: HeldHousehold, upTo = now().toISOString()) =>
     meetings.filter(
-      ({ consent, startedAt }) => consent && startedAt <= upTo && new Date(startedAt).getTime() >= now().getTime() - A_DAY_MS,
+      ({ id, consent, startedAt }) =>
+        consent && !recordingsDiscarded.has(id) && startedAt <= upTo && new Date(startedAt).getTime() >= now().getTime() - A_DAY_MS,
     ).length;
   const identityTokens = new Map<IdentityToken, IdentityProvider>();
   const sessions = new Map<SessionToken, IdentityToken>();
@@ -722,7 +727,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { household } = found.value;
       const inProgress = meetingInProgressOf(household);
       if (inProgress) return ok(inProgress);
-      if (consentedMeetingsInADay(household) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      if (meetingsCountedInADay(household) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
         status: "in-progress",
@@ -775,6 +780,24 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       return ok(ended);
     },
 
+    discardRecording: async (sessionToken, meetingId, slotNumber) => {
+      const found = householdOf("discardRecording", sessionToken);
+      if (!found.ok) return found;
+      const { household, you } = found.value;
+      const meeting = meetingOf(household, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      const refusal = recordingMemberRefusal(meeting, you);
+      if (refusal) return err(refusal);
+      if (recordingsDiscarded.has(meetingId)) return ok(meeting);
+      if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
+      if (slotNumber !== latestSlotNumberOf(meetingId)) return err("upload-slot-changed");
+      recordingsDiscarded.add(meetingId);
+      discardUpload(meetingId);
+      const ended: MeetingView = { ...meeting, status: "ended" };
+      replaceMeeting(household, ended);
+      return ok(ended);
+    },
+
     listPastMeetings: async (sessionToken, before) => {
       const found = householdOf("listPastMeetings", sessionToken);
       if (!found.ok) return found;
@@ -806,13 +829,17 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!meeting) return err("meeting-not-found");
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
+      if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
-      if (consentedMeetingsInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
+      if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
+      discardUpload(meetingId);
       const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
       const url = `https://audio.fake-kin-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
-      slotsIssued.set(url, { meetingId, expiresAt });
+      const slotNumber = latestSlotNumberOf(meetingId) + 1;
+      slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
       const slot: UploadSlotView = {
+        slotNumber,
         url,
         method: "PUT",
         headers: { "x-ms-blob-type": "BlockBlob" },
@@ -829,6 +856,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!meeting) return err("meeting-not-found");
       const refusal = recordingMemberRefusal(meeting, you);
       if (refusal) return err(refusal);
+      if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return ok(meeting);
       if (lacksEntitlement(household, meetingId)) {
         discardUpload(meetingId);

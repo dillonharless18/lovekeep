@@ -1,4 +1,4 @@
-import type { MeetingId } from "@kin/shared";
+import type { MeetingErrors, MeetingId } from "@kin/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import type { AudioStore } from "../audio/ports";
@@ -276,9 +276,8 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       },
     );
 
-    it("takes the new slot's recording, though a slow confirm keeps an older one just after the new slot looked", async () => {
-      const test = await setUp();
-      const { meetings, audioStore, mine } = test;
+    const slowCopy = async (test: Awaited<ReturnType<typeof setUp>>, refusal: MeetingErrors["confirmUpload"]) => {
+      const { audioStore, mine } = test;
       const copying = until();
       const landing = until();
       const slow = test.meetingsWith({
@@ -296,18 +295,71 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
           ...audioStore,
           deleteEarlier: async () => {
             landing.happen();
-            expect(await confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
+            expect(await confirmed).toEqual({ ok: false, error: refusal });
           },
         },
       });
       const confirmed = slow.confirmUploadFor(alex, mine);
       await copying.happened;
+      return lookingBeforeTheCopyLands;
+    };
+
+    it("takes the new slot's recording, though a slow confirm keeps an older one just after the new slot looked, and keeps no older copy", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, audioStore, mine } = test;
+      const older = await meetingsRepository.find(alexAndSam.id, mine);
+      if (!older) throw new Error("The Meeting wasn't stored");
+      const lookingBeforeTheCopyLands = await slowCopy(test, "audio-not-uploaded");
 
       test.clock.set(new Date(test.clock.now().getTime() + 60_000));
       test.receive(await lookingBeforeTheCopyLands.requestUploadSlotFor(alex, mine), newerRecording);
       expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
 
       expect(await test.storedAudio()).toEqual({ status: "uploaded", audio: newerRecording });
+      expect(await audioStore.get(uploadSlotOf(older))).toBeUndefined();
+    });
+
+    it("keeps no audio of a discarded recording that a slow confirm copies just after the discard looked", async () => {
+      const test = await setUp();
+      const { audioStore, mine } = test;
+      const { slotNumber } = await test.upload(mine);
+      const lookingBeforeTheCopyLands = await slowCopy(test, "recording-discarded");
+
+      expect((await lookingBeforeTheCopyLands.discardRecordingFor(alex, mine, slotNumber)).ok).toBe(true);
+
+      expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+      expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+    });
+
+    it("keeps a recording uploaded through a newer slot when the older one's is discarded late", async () => {
+      const test = await setUp();
+      const { meetings, mine } = test;
+      const older = await meetings.requestUploadSlotFor(alex, mine);
+      if (!older.ok) throw new Error(older.error);
+      await test.upload(mine);
+
+      expect(await meetings.discardRecordingFor(alex, mine, older.value.slotNumber)).toEqual({ ok: false, error: "upload-slot-changed" });
+      expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
+      expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
+    it("takes no recording discarded while its confirm is under way, and keeps none of its audio", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, audioStore, mine } = test;
+      const { slotNumber } = await test.upload(mine);
+      const overtaken = test.meetingsWith({
+        meetingsRepository: {
+          ...meetingsRepository,
+          markUploaded: async (...marking) => {
+            expect((await meetings.discardRecordingFor(alex, mine, slotNumber)).ok).toBe(true);
+            return meetingsRepository.markUploaded(...marking);
+          },
+        },
+      });
+
+      expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "recording-discarded" });
+      expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+      expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
     });
 
     it("keeps a recording accepted just before a new slot would clear it", async () => {

@@ -57,13 +57,19 @@ export const PastMeetings = z.object({
 });
 export type PastMeetings = z.infer<typeof PastMeetings>;
 
+const UploadSlotNumber = z.int().nonnegative();
+
 export const UploadSlotView = z.object({
+  slotNumber: UploadSlotNumber,
   url: z.url(),
   method: z.literal("PUT"),
   headers: z.record(z.string(), z.string()),
   expiresAt: z.iso.datetime(),
 });
 export type UploadSlotView = z.infer<typeof UploadSlotView>;
+
+export const RecordingDiscard = z.object({ slotNumber: UploadSlotNumber });
+export type RecordingDiscard = z.infer<typeof RecordingDiscard>;
 
 export const UPLOAD_SLOT_LIFETIME_MS = 15 * 60_000;
 export const MAX_MEETINGS_PER_DAY = 5;
@@ -86,13 +92,21 @@ export type MeetingErrors = {
   readonly listPast: "household-not-set-up";
   readonly recordConsent: MeetingLookupError | "meeting-not-in-progress";
   readonly end: MeetingLookupError | "meeting-not-in-progress" | "recording-under-way";
+  readonly discardRecording: MeetingLookupError | RecordingMemberError | "meeting-not-in-progress" | "upload-slot-changed";
   readonly requestUploadSlot:
     | MeetingLookupError
     | RecordingMemberError
     | "meeting-not-in-progress"
+    | "recording-discarded"
     | "too-many-meetings-today"
     | "no-entitlement";
-  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large" | "no-entitlement";
+  readonly confirmUpload:
+    | MeetingLookupError
+    | RecordingMemberError
+    | "audio-not-uploaded"
+    | "audio-too-large"
+    | "no-entitlement"
+    | "recording-discarded";
   readonly retryProcessing:
     | MeetingLookupError
     | "meeting-not-failed"

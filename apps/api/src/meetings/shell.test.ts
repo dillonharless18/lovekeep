@@ -132,7 +132,7 @@ describe("startUnscheduledMeetingFor", () => {
 
   it.each([
     { read: "looked for one in progress", racedRead: "inProgressFor" },
-    { read: "counted the day's Meetings", racedRead: "countConsentedStartedIn" },
+    { read: "counted the day's Meetings", racedRead: "countTowardsTheDailyLimit" },
   ] as const)(
     "joins the day's fifth Meeting when another phone starts it right after this start $read",
     async ({ racedRead }) => {
@@ -151,8 +151,8 @@ describe("startUnscheduledMeetingFor", () => {
       };
       const racedReads: Pick<MeetingsRepository, typeof racedRead> = {
         inProgressFor: (householdId) => thenTheOtherPhoneStarts(meetingsRepository.inProgressFor(householdId)),
-        countConsentedStartedIn: (householdId, window) =>
-          thenTheOtherPhoneStarts(meetingsRepository.countConsentedStartedIn(householdId, window)),
+        countTowardsTheDailyLimit: (householdId, window) =>
+          thenTheOtherPhoneStarts(meetingsRepository.countTowardsTheDailyLimit(householdId, window)),
       };
       const racing = racingMeetings(test, { [racedRead]: racedReads[racedRead] });
 
@@ -386,8 +386,8 @@ describe("requestUploadSlotFor", () => {
     const fifth = await startedMeetingId(meetings, alex);
     clock.set(new Date(clock.now().getTime() + 60_000));
     const racing = racingMeetings(test, {
-      countConsentedStartedIn: async (householdId, window) => {
-        const counted = await meetingsRepository.countConsentedStartedIn(householdId, window);
+      countTowardsTheDailyLimit: async (householdId, window) => {
+        const counted = await meetingsRepository.countTowardsTheDailyLimit(householdId, window);
         await meetings.recordConsentFor(alex, fifth);
         await meetings.endMeetingFor(alex, fifth);
         return counted;
@@ -786,6 +786,102 @@ describe("endMeetingFor", () => {
 
     expect(await meetings.endMeetingFor(alex, jordansMeetingId)).toEqual({ ok: false, error: "meeting-not-found" });
     expect((await meetingsRepository.find(jordanAndRiley.id, jordansMeetingId))?.status).toBe("in-progress");
+  });
+});
+
+describe("discardRecordingFor", () => {
+  const recordedMeeting = async (test: ReturnType<typeof setUp>) => {
+    const meetingId = await consentedMeetingId(test.meetings, alex);
+    const slot = await test.meetings.requestUploadSlotFor(alex, meetingId);
+    if (!slot.ok) throw new Error(slot.error);
+    return { meetingId, slot: slot.value };
+  };
+
+  it("ends the Meeting at once though its slot is open, deletes its audio, and lets the other Member start another", async () => {
+    const test = setUp([alexAndLinkedSam]);
+    const { meetings, audioStore } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    audioStore.receive(slot, recording);
+
+    expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });
+
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    expect(await meetings.startUnscheduledMeetingFor(sam)).toMatchObject({ ok: true, value: { joined: false } });
+  });
+
+  it("takes no recording afterwards, late or not, unlike a Meeting ended by hand", async () => {
+    const test = setUp();
+    const { meetings, clock } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    clock.set(new Date(now.getTime() + 3 * 60 * 60_000));
+    await meetings.endMeetingFor(alex, meetingId);
+    expect((await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).ok).toBe(true);
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "recording-discarded" });
+    expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "recording-discarded" });
+  });
+
+  it("deletes the audio when asked again after the first delete failed, and answers the same", async () => {
+    const test = setUp();
+    const { meetings, audioStore } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    audioStore.receive(slot, recording);
+    const failing = makeMeetings({
+      ...test,
+      householdsRepository: makeFakeHouseholdsRepository([alexAndSam]),
+      audioStore: { ...audioStore, deleteEarlier: () => Promise.reject(new Error("Audio store unreachable")) },
+    });
+    await expect(failing.discardRecordingFor(alex, meetingId, slot.slotNumber)).rejects.toThrow("Audio store unreachable");
+
+    const again = await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber);
+
+    expect(again).toMatchObject({ ok: true, value: { status: "ended" } });
+    expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
+    expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).toEqual(again);
+  });
+
+  it("ends the Meeting after Kin refused its recording, which closed the slot", async () => {
+    const test = setUp();
+    const { meetings, audioStore } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    audioStore.receiveOfSize(slot, MAX_AUDIO_BYTES + 1);
+    await meetings.confirmUploadFor(alex, meetingId);
+
+    expect((await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber)).ok).toBe(true);
+  });
+
+  it("refuses the Recording Member's partner, leaving the Meeting in progress", async () => {
+    const test = setUp([alexAndLinkedSam]);
+    const { meetingId, slot } = await recordedMeeting(test);
+
+    expect(await test.meetings.discardRecordingFor(sam, meetingId, slot.slotNumber)).toEqual({ ok: false, error: "not-recording-member" });
+    expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
+  });
+
+  it("refuses a discard that a confirm of the same recording beat, and keeps the recording", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository, audioStore } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    audioStore.receive(slot, recording);
+    const racing = racingMeetings(test, {
+      discardRecording: async (...discarding) => {
+        await meetings.confirmUploadFor(alex, meetingId);
+        return meetingsRepository.discardRecording(...discarding);
+      },
+    });
+
+    expect(await racing.discardRecordingFor(alex, meetingId, slot.slotNumber)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+  });
+
+  it("leaves room for a sixth Meeting after five false starts", async () => {
+    const test = setUp();
+    for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
+      const { meetingId, slot } = await recordedMeeting(test);
+      await test.meetings.discardRecordingFor(alex, meetingId, slot.slotNumber);
+    }
+
+    expect((await recordedMeeting(test)).slot.slotNumber).toBe(1);
   });
 });
 

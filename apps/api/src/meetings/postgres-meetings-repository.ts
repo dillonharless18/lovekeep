@@ -8,7 +8,7 @@ import type { MeetingsRepository } from "./ports";
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
 
 const rowAwaitsRecording = (eb: ExpressionBuilder<Database, "meetings">) =>
-  eb.or([eb("status", "=", "in-progress"), eb.and([eb("status", "=", "ended"), eb("consent", "is not", null)])]);
+  eb.or([eb("status", "=", "in-progress"), eb.and([eb("status", "=", "ended"), eb("consent", "is not", null), eb("recording_discarded", "=", false)])]);
 
 const rowHoldsUploadSlot = (slotNumber: number) => (eb: ExpressionBuilder<Database, "meetings">) =>
   eb.and([rowAwaitsRecording(eb), eb("upload_slot_number", "=", slotNumber)]);
@@ -58,6 +58,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
+    ...(row.recording_discarded ? { recordingDiscarded: true } : {}),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
     ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
@@ -151,6 +152,17 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     const updated = await db
       .updateTable("meetings")
       .set({ upload_slot_until: until ?? null, upload_slot_number: heldNumber + 1 })
+      .where("household_id", "=", householdId)
+      .where("id", "=", meetingId)
+      .where(rowHoldsUploadSlot(heldNumber))
+      .executeTakeFirst();
+    return updated.numUpdatedRows > 0n ? ok(undefined) : err("upload-slot-changed");
+  },
+
+  discardRecording: async (householdId, meetingId, heldNumber) => {
+    const updated = await db
+      .updateTable("meetings")
+      .set({ status: "ended", recording_discarded: true, upload_slot_until: null, upload_slot_number: heldNumber + 1 })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where(rowHoldsUploadSlot(heldNumber))
@@ -266,12 +278,13 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
         .execute()
     ).map(toMeeting),
 
-  countConsentedStartedIn: async (householdId, { since, upTo }) => {
+  countTowardsTheDailyLimit: async (householdId, { since, upTo }) => {
     let query = db
       .selectFrom("meetings")
       .select((eb) => eb.fn.countAll<string>().as("count"))
       .where("household_id", "=", householdId)
       .where("consent", "is not", null)
+      .where("recording_discarded", "=", false)
       .where("started_at", ">=", since);
     if (upTo) query = query.where("started_at", "<=", upTo);
     const { count } = await query.executeTakeFirstOrThrow();
