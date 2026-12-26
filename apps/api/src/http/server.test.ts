@@ -2466,6 +2466,18 @@ describe("PUT /meetings/:id/upload", () => {
     expect(response.json()).toEqual({ error: "consent-missing" });
   });
 
+  it("returns 402 no-entitlement once another Meeting spent the Household's free one", async () => {
+    const test = await alexAndSamSignedIn();
+    await holdUploadedMeetings(1, test);
+    test.entitlementProvider.lapse(test.householdId);
+    const next = await consentedMeeting(test.server, test.headers);
+
+    const response = await test.server.inject({ method: "PUT", url: `/meetings/${next.id}/upload`, headers: test.headers });
+
+    expect(response.statusCode).toBe(402);
+    expect(response.json()).toEqual({ error: "no-entitlement" });
+  });
+
   it("returns 403 not-recording-member to another linked Member, for the slot and the confirm", async () => {
     const [alexMember] = alexAndSamFixture.members;
     const alexAndJordan: Household = { ...alexAndSamFixture, members: [alexMember, jordanMember] };
