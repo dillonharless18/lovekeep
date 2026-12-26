@@ -230,7 +230,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.inspect(secondMeeting)).toBeDefined();
     });
 
-    it("deletes an upload or kept audio only at the version named, leaving what replaced it", async () => {
+    it("deletes an upload or kept audio only at the version named, leaving the same recording stored again", async () => {
       const subject = await makeSubject();
       await uploaded(subject, firstMeeting);
       const replacedUpload = await uploadVersion(subject);
@@ -238,7 +238,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await subject.store.deleteKept(firstMeeting, replaced.version);
       await subject.store.deleteKept(firstMeeting, replaced.version);
       expect(await subject.store.inspectKept(firstMeeting)).toBeUndefined();
-      const current = await kept(subject, firstMeeting, retriedRecording);
+      const current = await kept(subject, firstMeeting);
       await uploaded(subject, firstMeeting);
 
       await subject.store.deleteKept(firstMeeting, replaced.version);
