@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@kin/shared";
+import type { IdentityProvider } from "@lovekeep/shared";
 import { makeFakeKinApi } from "./api/fake-kin-api";
 import { makeFakeClock } from "./clock/fake-clock";
 import type { Deps } from "./deps";

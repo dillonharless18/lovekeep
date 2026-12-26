@@ -7,7 +7,7 @@ import {
   translations,
   upcomingMeetings,
   type MeetingRecurrence,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { isDeepStrictEqual } from "node:util";
 import type { Household } from "../households/core";
 import type { HouseholdReminderRequest, Reminder } from "../reminders/core";

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId } from "@kin/shared";
+import { HouseholdId, MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { invitesFor } from "./core";
 import { inviteEmail } from "./invite-email";

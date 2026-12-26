@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";

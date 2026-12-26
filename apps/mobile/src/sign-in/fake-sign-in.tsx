@@ -1,4 +1,4 @@
-import { err, type IdentityProvider, type Result } from "@kin/shared";
+import { err, type IdentityProvider, type Result } from "@lovekeep/shared";
 import { useTranslation } from "react-i18next";
 import type { ProviderSignInError } from "../session/core";
 import { Button } from "../ui/Button";

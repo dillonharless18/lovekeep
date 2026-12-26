@@ -4,7 +4,7 @@ import {
   type ImportantDateList,
   type ImportantDateView,
   type LocalDate,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { useCallback } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced } from "../lists/core";

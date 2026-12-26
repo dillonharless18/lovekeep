@@ -1,4 +1,4 @@
-import { TimeZone, type LocalDate } from "@kin/shared";
+import { TimeZone, type LocalDate } from "@lovekeep/shared";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { initI18n } from "../i18n";

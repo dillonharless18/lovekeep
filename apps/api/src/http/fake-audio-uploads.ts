@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES } from "@kin/shared";
+import { MAX_AUDIO_BYTES } from "@lovekeep/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { FAKE_AUDIO_UPLOAD_PATH, type FakeAudioStore } from "../audio/fake-audio-store";
 

@@ -1,4 +1,4 @@
-import type { MemberId } from "@kin/shared";
+import type { MemberId } from "@lovekeep/shared";
 import { useHousehold } from "../session/SessionProvider";
 import { Choice, Choices } from "../ui/Choice";
 import { youAndPartner } from "./core";

@@ -1,4 +1,4 @@
-import type { MeetingHeldOn, OtherPhoneError } from "@kin/shared";
+import type { MeetingHeldOn, OtherPhoneError } from "@lovekeep/shared";
 import type { Translate } from "../i18n";
 
 export type HeldElsewhere = Exclude<MeetingHeldOn, { readonly kind: "this-phone" }>;

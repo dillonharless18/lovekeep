@@ -7,7 +7,7 @@ import {
   type HouseholdView,
   type IdentityProvider,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import {
   createContext,
   useCallback,

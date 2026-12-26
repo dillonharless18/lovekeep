@@ -1,4 +1,4 @@
-import { DAY_MS, err, HouseholdId, MemberId, ok, type MeetingRecurrence } from "@kin/shared";
+import { DAY_MS, err, HouseholdId, MemberId, ok, type MeetingRecurrence } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {

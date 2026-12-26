@@ -1,4 +1,4 @@
-import { err, HouseholdId, MemberId, ok, WaitingJoinId, type JoinCode, type Result } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok, WaitingJoinId, type JoinCode, type Result } from "@lovekeep/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import { scrypt } from "node:crypto";
 import { promisify } from "node:util";

@@ -1,4 +1,4 @@
-import { err, ok, type AgendaErrors, type AgendaView, type PhoneId, type Result } from "@kin/shared";
+import { err, ok, type AgendaErrors, type AgendaView, type PhoneId, type Result } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import { phoneOf } from "../meetings/held-on";
 import type { HouseholdsRepository } from "../households/ports";

@@ -1,4 +1,4 @@
-import { err, ok, type Result } from "@kin/shared";
+import { err, ok, type Result } from "@lovekeep/shared";
 import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting, withConsent } from "./core";
 import type { MeetingsRepository } from "./ports";
 

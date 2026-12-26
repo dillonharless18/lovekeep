@@ -1,4 +1,4 @@
-import { ImportantDateId, MAX_IMPORTANT_DATES, type NewImportantDate, type TimeZone } from "@kin/shared";
+import { ImportantDateId, MAX_IMPORTANT_DATES, type NewImportantDate, type TimeZone } from "@lovekeep/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";

@@ -1,4 +1,4 @@
-import { LEAD_TIMES_IN_DAYS } from "@kin/shared";
+import { LEAD_TIMES_IN_DAYS } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { LEAD_TIMES_IN_DAYS_AT_MIGRATION } from "./migrations/202611240450-important-date-lead-time";
 

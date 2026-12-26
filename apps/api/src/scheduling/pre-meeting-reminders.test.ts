@@ -1,4 +1,4 @@
-import { type MeetingScheduleSetting } from "@kin/shared";
+import { type MeetingScheduleSetting } from "@lovekeep/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";

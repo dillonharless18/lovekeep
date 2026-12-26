@@ -1,5 +1,5 @@
 {
-  "name": "kin",
+  "name": "lovekeep",
   "private": true,
   "workspaces": [
     "packages/*",

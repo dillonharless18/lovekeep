@@ -1,4 +1,4 @@
-import { DeviceToken, err, ok } from "@kin/shared";
+import { DeviceToken, err, ok } from "@lovekeep/shared";
 import type { PushRegistrationFailure } from "./core";
 import type { PushRegistration } from "./ports";
 

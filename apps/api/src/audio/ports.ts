@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingId } from "@kin/shared";
+import type { HouseholdId, MeetingId } from "@lovekeep/shared";
 import type { HouseholdHoldingAudio, MeetingSlot } from "./meeting-audio";
 
 export type MeetingAudio = {

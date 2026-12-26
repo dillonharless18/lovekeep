@@ -5,7 +5,7 @@ import {
   type JoinProgress,
   type Result,
   type WaitingToJoin,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { LoadHouseholdError, RequestFailure } from "../session/core";
 import { JOIN_CHECK_WAIT_MS, type RedeemJoinCodeError, type WithdrawWaitingJoinError } from "./core";
 

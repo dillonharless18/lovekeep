@@ -1,4 +1,4 @@
-import { ok, type HouseholdId, type MeetingRecurrence, type Result } from "@kin/shared";
+import { ok, type HouseholdId, type MeetingRecurrence, type Result } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";

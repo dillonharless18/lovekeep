@@ -13,7 +13,7 @@ import {
   type UpcomingMeeting,
   type Weekday,
   type WeekOfMonth,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { YouAndPartner } from "../household/core";
 import type { Translate } from "../i18n";
 import type { RequestFailure } from "../session/core";

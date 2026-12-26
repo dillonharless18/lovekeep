@@ -1,4 +1,4 @@
-import { err, MAX_AUDIO_BYTES, ok, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
+import { err, MAX_AUDIO_BYTES, ok, UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/shared";
 import { act, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";

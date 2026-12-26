@@ -1,4 +1,4 @@
-import { err, ok, type IdentityProvider } from "@kin/shared";
+import { err, ok, type IdentityProvider } from "@lovekeep/shared";
 import { errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { IdentityVerifier } from "./ports";
 

@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import type { Result } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner } from "../households/ports";

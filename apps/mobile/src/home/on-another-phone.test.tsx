@@ -1,4 +1,4 @@
-import { PhoneId } from "@kin/shared";
+import { PhoneId } from "@lovekeep/shared";
 import { act, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";

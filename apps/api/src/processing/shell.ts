@@ -2,7 +2,7 @@ import type { AudioStore, MeetingAudio, ReadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
-import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@kin/shared";
+import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@lovekeep/shared";
 import type { IdGenerator } from "../ids/ports";
 import { uploadSlotOf, type ProcessingLease } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";

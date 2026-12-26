@@ -1,4 +1,4 @@
-import type { LocalDate } from "@kin/shared";
+import type { LocalDate } from "@lovekeep/shared";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ActionItemLine, ProblemNotice } from "../action-items/ActionItemLine";

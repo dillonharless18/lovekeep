@@ -16,7 +16,7 @@ import {
   type LeadTimeDays,
   type LocalDate,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Translate } from "../i18n";
 import type { ListDecision } from "../lists/core";
 import type { RequestFailure } from "../session/core";

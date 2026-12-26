@@ -12,7 +12,7 @@ import {
   type Result,
   type SummaryView,
   type Transcript,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Meeting } from "../meetings/core";
 
 export type Decision = DecisionView;

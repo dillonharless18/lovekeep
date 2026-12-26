@@ -12,7 +12,7 @@ import {
   type MeetingScheduleView,
   type OccurrenceChange,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";

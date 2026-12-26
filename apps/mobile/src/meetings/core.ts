@@ -20,7 +20,7 @@ import {
   type Result,
   type SummaryLookupError,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { withRemoved, withReplaced } from "../lists/core";
 import type { GetMeetingError } from "../recording/core";
 import type { RequestFailure } from "../session/core";

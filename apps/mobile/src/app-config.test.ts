@@ -1,4 +1,4 @@
-import { translations } from "@kin/shared";
+import { translations } from "@lovekeep/shared";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import appConfig from "../app.config";
 import appJson from "../app.json";

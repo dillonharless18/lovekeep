@@ -1,4 +1,4 @@
-import { ReminderId } from "@kin/shared";
+import { ReminderId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";

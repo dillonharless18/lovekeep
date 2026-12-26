@@ -1,4 +1,4 @@
-import { ok, type Result } from "@kin/shared";
+import { ok, type Result } from "@lovekeep/shared";
 
 export type ListDecision<Problem extends string> =
   | { readonly kind: "stay"; readonly problem: Problem }

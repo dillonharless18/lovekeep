@@ -1,4 +1,4 @@
-import { DeviceToken, MINUTE_MS } from "@kin/shared";
+import { DeviceToken, MINUTE_MS } from "@lovekeep/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";

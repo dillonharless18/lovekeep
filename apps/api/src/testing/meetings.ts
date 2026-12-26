@@ -1,4 +1,4 @@
-import { MeetingId, type HouseholdId, type MeetingStatus } from "@kin/shared";
+import { MeetingId, type HouseholdId, type MeetingStatus } from "@lovekeep/shared";
 import { uploadSlotOf, type Meeting } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { Job } from "../work-queue/job";

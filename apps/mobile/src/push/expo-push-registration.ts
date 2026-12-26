@@ -1,4 +1,4 @@
-import { DeviceToken, err, ok, type Result } from "@kin/shared";
+import { DeviceToken, err, ok, type Result } from "@lovekeep/shared";
 import {
   AndroidImportance,
   getExpoPushTokenAsync,

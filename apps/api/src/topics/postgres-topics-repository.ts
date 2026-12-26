@@ -1,4 +1,4 @@
-import { err, MemberId, ok, TopicId } from "@kin/shared";
+import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
 import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";

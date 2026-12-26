@@ -1,4 +1,4 @@
-import type { HouseholdId, Result, TopicId } from "@kin/shared";
+import type { HouseholdId, Result, TopicId } from "@lovekeep/shared";
 import type {
   Topic,
   TopicAddition,

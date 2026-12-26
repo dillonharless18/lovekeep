@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { processingLease, type Meeting } from "../meetings/core";

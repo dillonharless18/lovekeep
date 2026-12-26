@@ -1,4 +1,4 @@
-import type { HouseholdInviteErrors } from "@kin/shared";
+import type { HouseholdInviteErrors } from "@lovekeep/shared";
 import type { RequestFailure } from "../session/core";
 
 export type CreateHouseholdInviteError = HouseholdInviteErrors["create"] | RequestFailure | "rate-limited";

@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { MAX_OPEN_TOPICS, TopicId } from "@kin/shared";
+import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";

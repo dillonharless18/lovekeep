@@ -8,7 +8,7 @@ import {
   type ImportantDateView,
   type NewImportantDate,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "../households/ports";

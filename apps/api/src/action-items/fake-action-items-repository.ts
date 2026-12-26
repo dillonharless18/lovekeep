@@ -1,4 +1,4 @@
-import { err, ok, type ActionItemId, type HouseholdId } from "@kin/shared";
+import { err, ok, type ActionItemId, type HouseholdId } from "@lovekeep/shared";
 import { isMemberOf } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import type { ChosenOwner } from "../summaries/core";

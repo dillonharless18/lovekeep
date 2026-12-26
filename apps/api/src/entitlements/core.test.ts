@@ -1,4 +1,4 @@
-import { MeetingId, type MeetingStatus } from "@kin/shared";
+import { MeetingId, type MeetingStatus } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { mayProcessNewMeeting } from "./core";
 

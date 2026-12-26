@@ -1,4 +1,4 @@
-import type { HouseholdId, JoinCode, JsonValue, MemberChanges, Result, TimeZone, WaitingJoinId } from "@kin/shared";
+import type { HouseholdId, JoinCode, JsonValue, MemberChanges, Result, TimeZone, WaitingJoinId } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 import type {

@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";

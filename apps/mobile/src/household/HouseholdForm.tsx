@@ -1,4 +1,4 @@
-import { Language, MAX_NAME_LENGTH } from "@kin/shared";
+import { Language, MAX_NAME_LENGTH } from "@lovekeep/shared";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";

@@ -9,7 +9,7 @@ import {
   type MemberId,
   type NewActionItem,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";

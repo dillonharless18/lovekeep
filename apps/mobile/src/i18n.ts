@@ -1,4 +1,4 @@
-import { translations, type Language } from "@kin/shared";
+import { translations, type Language } from "@lovekeep/shared";
 import { createInstance } from "i18next";
 import { initReactI18next } from "react-i18next";
 

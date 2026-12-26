@@ -1,4 +1,4 @@
-import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@kin/shared";
+import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemberChoice } from "../household/MemberChoice";

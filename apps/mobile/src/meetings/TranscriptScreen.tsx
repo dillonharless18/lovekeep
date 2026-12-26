@@ -1,4 +1,4 @@
-import type { MeetingId, Transcript } from "@kin/shared";
+import type { MeetingId, Transcript } from "@lovekeep/shared";
 import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";
 import { Stack } from "../ui/Rows";

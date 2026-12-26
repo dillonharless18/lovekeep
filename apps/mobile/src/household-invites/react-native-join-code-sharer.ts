@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import type { JoinCodeSharer } from "./ports";
 
 export type ShareSheet = {

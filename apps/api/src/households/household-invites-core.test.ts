@@ -1,4 +1,4 @@
-import { err, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@kin/shared";
+import { err, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, alexIdentity, alexSamAndRobin, jordanAndRiley, jordanIdentity, samId } from "../testing/households";
 import type { Identity } from "../sessions/core";

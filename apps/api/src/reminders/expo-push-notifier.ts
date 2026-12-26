@@ -1,4 +1,4 @@
-import type { MemberId } from "@kin/shared";
+import type { MemberId } from "@lovekeep/shared";
 import { z } from "zod";
 import type { Clock } from "../clock/ports";
 import type { RegisteredDevice } from "../devices/core";

@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, err, ok } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, err, ok } from "@lovekeep/shared";
 import { isRunningInExpoGo, uuid } from "expo";
 import Constants from "expo-constants";
 import { AppState, Platform, Share } from "react-native";

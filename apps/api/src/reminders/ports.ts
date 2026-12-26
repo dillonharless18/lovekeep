@@ -1,4 +1,4 @@
-import type { HouseholdId, MemberId, ReminderId, Result } from "@kin/shared";
+import type { HouseholdId, MemberId, ReminderId, Result } from "@lovekeep/shared";
 import type { PushDelivery, PushNotification, Reminder, StoredReminder } from "./core";
 
 export type RemindersRepository = {

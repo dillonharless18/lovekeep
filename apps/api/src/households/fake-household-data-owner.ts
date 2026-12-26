@@ -1,4 +1,4 @@
-import type { HouseholdId, JsonValue } from "@kin/shared";
+import type { HouseholdId, JsonValue } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import type { HouseholdDataOwner } from "./ports";
 

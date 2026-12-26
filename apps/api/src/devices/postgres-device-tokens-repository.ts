@@ -1,4 +1,4 @@
-import { DeviceToken, err, MemberId, ok } from "@kin/shared";
+import { DeviceToken, err, MemberId, ok } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
 import { isMemberOf } from "../households/core";
 import type { Database } from "../postgres/database";

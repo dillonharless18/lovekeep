@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@kin/shared";
+import type { IdentityProvider } from "@lovekeep/shared";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeps } from "../deps";

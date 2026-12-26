@@ -1,4 +1,4 @@
-import type { IdentityProvider, Result } from "@kin/shared";
+import type { IdentityProvider, Result } from "@lovekeep/shared";
 import type { Identity } from "./core";
 
 export type IdentityVerifier = {

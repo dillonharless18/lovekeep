@@ -1,4 +1,4 @@
-import type { WaitingJoinId } from "@kin/shared";
+import type { WaitingJoinId } from "@lovekeep/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { useChecksOnScreen } from "../loading/useChecksOnScreen";

@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import type { SlotAudio } from "../audio/ports";

@@ -9,7 +9,7 @@ import {
   type ReminderId,
   type Result,
   type PushOpens,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "../devices/core";
 import { memberIdOf, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";

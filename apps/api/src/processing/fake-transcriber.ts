@@ -1,4 +1,4 @@
-import { err, ok, type Language, type Transcript } from "@kin/shared";
+import { err, ok, type Language, type Transcript } from "@lovekeep/shared";
 import type { ReadSlot } from "../audio/ports";
 import type { Transcriber } from "./ports";
 

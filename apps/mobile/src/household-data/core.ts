@@ -1,4 +1,4 @@
-import type { HouseholdExport } from "@kin/shared";
+import type { HouseholdExport } from "@lovekeep/shared";
 import { isSessionHeld, type RequestFailure, type SessionState, type StayProblem } from "../session/core";
 
 export type ExportFile = {

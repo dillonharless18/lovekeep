@@ -1,4 +1,4 @@
-import type { DeviceToken, MemberId } from "@kin/shared";
+import type { DeviceToken, MemberId } from "@lovekeep/shared";
 import type { AwaitedReceipt } from "../devices/core";
 import type { DeviceTokensRepository } from "../devices/ports";
 import { samId } from "./households";

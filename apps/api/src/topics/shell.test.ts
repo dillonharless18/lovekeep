@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, TopicId, type TopicView } from "@kin/shared";
+import { HouseholdId, MemberId, TopicId, type TopicView } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";

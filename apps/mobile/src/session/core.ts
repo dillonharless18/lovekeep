@@ -1,4 +1,4 @@
-import type { DeviceErrors, HouseholdErrors, HouseholdView, Result } from "@kin/shared";
+import type { DeviceErrors, HouseholdErrors, HouseholdView, Result } from "@lovekeep/shared";
 
 export type RequestFailure = "signed-out" | "unreachable";
 export type SignInError = "invalid-identity-token" | "unreachable";

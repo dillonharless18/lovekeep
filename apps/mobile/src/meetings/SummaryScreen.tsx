@@ -1,4 +1,4 @@
-import type { ActionItemView, MeetingId, SummaryView } from "@kin/shared";
+import type { ActionItemView, MeetingId, SummaryView } from "@lovekeep/shared";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import type { KinApi } from "../api/ports";

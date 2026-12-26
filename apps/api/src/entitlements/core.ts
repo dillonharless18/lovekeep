@@ -1,4 +1,4 @@
-import type { MeetingId, MeetingStatus } from "@kin/shared";
+import type { MeetingId, MeetingStatus } from "@lovekeep/shared";
 
 export type SubscriptionStatus = "active" | "inactive";
 

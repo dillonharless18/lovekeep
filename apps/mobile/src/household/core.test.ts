@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@kin/shared";
+import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@lovekeep/shared";
 import {
   afterEditSaved,
   changesFrom,

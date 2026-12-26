@@ -1,4 +1,4 @@
-import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@kin/shared";
+import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@lovekeep/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";

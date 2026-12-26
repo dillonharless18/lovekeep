@@ -10,7 +10,7 @@ import {
   type Result,
   type TimeZone,
   type UpcomingMeeting,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { isDeepStrictEqual } from "node:util";
 import { linkedIdentities, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";

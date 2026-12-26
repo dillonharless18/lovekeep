@@ -1,6 +1,6 @@
 import { EmailClient, KnownEmailSendStatus, type EmailMessage } from "@azure/communication-email";
 import { isRestError, type HttpClient } from "@azure/core-rest-pipeline";
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import type { CalendarInvite, InviteRecipient } from "./core";
 import { toICalendar } from "./icalendar";
 import { inviteEmail } from "./invite-email";

@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import type { Result } from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";

@@ -1,4 +1,4 @@
-import type { Result, UploadSlotView } from "@kin/shared";
+import type { Result, UploadSlotView } from "@lovekeep/shared";
 import type { PutOutcome, RecorderFailure, Recording } from "./core";
 import type { RecordingNote } from "./notes";
 

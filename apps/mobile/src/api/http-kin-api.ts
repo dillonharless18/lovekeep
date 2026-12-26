@@ -27,7 +27,7 @@ import {
   UploadSlotView,
   WaitingToJoin,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { z } from "zod";
 import type { ThisPhone } from "../phone/ports";
 import type { KinApi } from "./ports";

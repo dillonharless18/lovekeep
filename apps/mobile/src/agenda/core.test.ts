@@ -1,4 +1,4 @@
-import { err, ImportantDateId, MeetingId, MemberId, ok, TopicId, type AgendaView } from "@kin/shared";
+import { err, ImportantDateId, MeetingId, MemberId, ok, TopicId, type AgendaView } from "@lovekeep/shared";
 import {
   agendaMeetingLine,
   agendaTitle,

@@ -34,7 +34,7 @@ import {
   UploadSlotView,
   WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type IdentityProvider,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";

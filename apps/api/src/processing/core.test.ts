@@ -6,7 +6,7 @@ import {
   MemoryId,
   translations,
   type MeetingAnalysis,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { MAX_PROCESSING_ATTEMPTS, PROCESSING_LEASE_MS, type Meeting } from "../meetings/core";
 import { alexAndSam, alexId, samId } from "../testing/households";

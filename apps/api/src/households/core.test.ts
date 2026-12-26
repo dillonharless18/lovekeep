@@ -1,4 +1,4 @@
-import { err, HouseholdId, MemberId, ok } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import { jordanId } from "../testing/households";

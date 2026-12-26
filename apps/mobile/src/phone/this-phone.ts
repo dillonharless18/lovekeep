@@ -1,4 +1,4 @@
-import { PhoneId } from "@kin/shared";
+import { PhoneId } from "@lovekeep/shared";
 import type { PhoneIdStore, ThisPhone } from "./ports";
 
 export const makeThisPhone = (store: PhoneIdStore, randomUuid: () => string): ThisPhone => {

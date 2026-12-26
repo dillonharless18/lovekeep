@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import type { MeetingAnalysis, MeetingId } from "@kin/shared";
+import type { MeetingAnalysis, MeetingId } from "@lovekeep/shared";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";

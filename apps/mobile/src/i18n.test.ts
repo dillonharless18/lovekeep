@@ -1,4 +1,4 @@
-import { translations } from "@kin/shared";
+import { translations } from "@lovekeep/shared";
 import { initI18n } from "./i18n";
 
 describe("initI18n", () => {

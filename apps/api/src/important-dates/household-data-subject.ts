@@ -1,4 +1,4 @@
-import { DEFAULT_LEAD_TIME_DAYS } from "@kin/shared";
+import { DEFAULT_LEAD_TIME_DAYS } from "@lovekeep/shared";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import type {

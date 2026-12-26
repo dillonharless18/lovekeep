@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import { render, screen } from "@testing-library/react-native";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import type * as InMemorySignInModules from "./in-memory-sign-in-modules";

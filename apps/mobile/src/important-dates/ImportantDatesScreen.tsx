@@ -9,7 +9,7 @@ import {
   type ImportantDateKind,
   type ImportantDateView,
   type Language,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ListQuestion } from "../lists/ListQuestion";

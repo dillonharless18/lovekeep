@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import { act, screen } from "@testing-library/react-native";
 import { makeFakeKinApi, type FakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";

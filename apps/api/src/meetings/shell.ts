@@ -9,7 +9,7 @@ import {
   type PhoneId,
   type Result,
   type UploadSlotView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { AudioStore, SlotAudio, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { EntitlementProvider } from "../entitlements/ports";

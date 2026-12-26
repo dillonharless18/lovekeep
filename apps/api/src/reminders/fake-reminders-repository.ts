@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId } from "@kin/shared";
+import { err, ok, type HouseholdId } from "@lovekeep/shared";
 import { readableReminders, soonestFirst, type Reminder, type StoredReminder } from "./core";
 import type { RemindersRepository } from "./ports";
 import type { UnreadablePart } from "./reminders-repository.shared-suite";

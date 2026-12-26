@@ -1,4 +1,4 @@
-import type { MeetingErrors, MeetingId, MeetingView, MemberId, OtherPhoneError, Result } from "@kin/shared";
+import type { MeetingErrors, MeetingId, MeetingView, MemberId, OtherPhoneError, Result } from "@lovekeep/shared";
 import { isOnAnotherPhone } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 

@@ -1,4 +1,4 @@
-import { ImportantDateId, MAX_IMPORTANT_DATES } from "@kin/shared";
+import { ImportantDateId, MAX_IMPORTANT_DATES } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";

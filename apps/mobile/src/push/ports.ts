@@ -1,4 +1,4 @@
-import type { DeviceToken, Result } from "@kin/shared";
+import type { DeviceToken, Result } from "@lovekeep/shared";
 import type { PushRegistrationFailure } from "./core";
 
 export type PushRegistration = {

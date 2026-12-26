@@ -1,4 +1,4 @@
-import type { LocalTime } from "@kin/shared";
+import type { LocalTime } from "@lovekeep/shared";
 import { fireEvent, screen } from "@testing-library/react-native";
 
 export const pickOnPhone = (field: string, picked: Date) =>

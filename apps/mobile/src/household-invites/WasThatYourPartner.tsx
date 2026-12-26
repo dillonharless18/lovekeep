@@ -1,4 +1,4 @@
-import { formatWeekdayDayAndTime } from "@kin/shared";
+import { formatWeekdayDayAndTime } from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";

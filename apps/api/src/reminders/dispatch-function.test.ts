@@ -1,4 +1,4 @@
-import { ReminderId } from "@kin/shared";
+import { ReminderId } from "@lovekeep/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { PUSH_RECEIPTS_READY_AFTER_MS } from "./core";

@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { KinApi } from "../api/ports";
 import type { FakeDepsOverrides } from "../fake-deps";

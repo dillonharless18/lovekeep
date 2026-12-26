@@ -1,4 +1,4 @@
-import type { DeviceToken, HouseholdId, MemberId, Result } from "@kin/shared";
+import type { DeviceToken, HouseholdId, MemberId, Result } from "@lovekeep/shared";
 import type { Household } from "../households/core";
 import type { AwaitedReceipt, PushedDevice, RegisteredDevice } from "./core";
 

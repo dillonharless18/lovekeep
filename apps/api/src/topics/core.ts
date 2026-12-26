@@ -13,7 +13,7 @@ import {
   type TopicId,
   type TopicInbox,
   type TopicView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 
 export type Topic = {
   readonly id: TopicId;

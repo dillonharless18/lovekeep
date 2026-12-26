@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId } from "@kin/shared";
+import { HouseholdId, MeetingId } from "@lovekeep/shared";
 import { z } from "zod";
 
 export const Job = z.discriminatedUnion("kind", [

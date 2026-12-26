@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import type { ExportFile } from "./core";
 import type { ExportSharer } from "./ports";
 

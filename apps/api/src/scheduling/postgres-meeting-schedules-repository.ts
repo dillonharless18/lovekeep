@@ -1,4 +1,4 @@
-import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok, TimeZone } from "@kin/shared";
+import { ChangedOccurrence, err, HouseholdId, MeetingRule, ok, TimeZone } from "@lovekeep/shared";
 import type { Kysely, Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";

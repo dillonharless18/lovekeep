@@ -11,7 +11,7 @@ import {
   type MeetingCadence,
   type MeetingRule,
   type Weekday,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { CalendarInvite, InviteRecipient } from "./core";
 
 const BYDAY: Readonly<Record<Weekday, string>> = {

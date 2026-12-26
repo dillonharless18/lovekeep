@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import type { Result } from "@lovekeep/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../session/SessionProvider";
 import {

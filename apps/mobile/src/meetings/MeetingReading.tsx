@@ -1,4 +1,4 @@
-import { MeetingId, type Result } from "@kin/shared";
+import { MeetingId, type Result } from "@lovekeep/shared";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, type ReactNode } from "react";
 import type { KinApi } from "../api/ports";

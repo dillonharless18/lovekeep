@@ -1,4 +1,4 @@
-import { MeetingId, RecordingDiscard, type MeetingView, type Result } from "@kin/shared";
+import { MeetingId, RecordingDiscard, type MeetingView, type Result } from "@lovekeep/shared";
 import { z } from "zod";
 import type { DiscardRecordingError, GetMeetingError } from "./core";
 

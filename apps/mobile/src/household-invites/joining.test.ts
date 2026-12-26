@@ -1,4 +1,4 @@
-import { err, HouseholdId, MemberId, ok, type HouseholdView } from "@kin/shared";
+import { err, HouseholdId, MemberId, ok, type HouseholdView } from "@lovekeep/shared";
 import {
   afterCodeSent,
   afterCodeTyped,

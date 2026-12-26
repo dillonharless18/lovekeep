@@ -1,4 +1,4 @@
-import { DeviceToken, ReminderId } from "@kin/shared";
+import { DeviceToken, ReminderId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { awaiting } from "../testing/device-tokens";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";

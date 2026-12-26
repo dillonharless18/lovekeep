@@ -1,4 +1,4 @@
-import { err, ok, type MeetingId, type Result, type SummaryErrors, type SummaryView, type Transcript } from "@kin/shared";
+import { err, ok, type MeetingId, type Result, type SummaryErrors, type SummaryView, type Transcript } from "@lovekeep/shared";
 import type { ActionItemsRepository } from "../action-items/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Meeting } from "../meetings/core";

@@ -1,4 +1,4 @@
-import { ActionItemId } from "@kin/shared";
+import { ActionItemId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";

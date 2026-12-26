@@ -1,4 +1,4 @@
-import { HouseholdId } from "@kin/shared";
+import { HouseholdId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { containerNameOf, householdIdIn } from "./meeting-audio";
 

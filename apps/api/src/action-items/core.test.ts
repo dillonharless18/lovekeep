@@ -3,7 +3,7 @@ import {
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   MeetingId,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { bookTheCabin, callTheInsurer } from "../testing/action-items";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";

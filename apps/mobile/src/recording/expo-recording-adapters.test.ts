@@ -1,4 +1,4 @@
-import { RECORDING_BITS_PER_SECOND, type UploadSlotView } from "@kin/shared";
+import { RECORDING_BITS_PER_SECOND, type UploadSlotView } from "@lovekeep/shared";
 import { renderHook } from "@testing-library/react-native";
 import { speechRecording, useExpoAudioRecorder } from "./expo-audio-recorder";
 import { describeAudioRecorder } from "./audio-recorder.shared-suite";

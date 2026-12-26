@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, MeetingView, UPLOAD_SLOT_LIFETIME_MS, UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, MeetingView, UPLOAD_SLOT_LIFETIME_MS, UploadSlotView } from "@lovekeep/shared";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { composeWithFakes } from "../composition/fakes";

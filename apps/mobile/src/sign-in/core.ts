@@ -1,4 +1,4 @@
-import { err, ok, type IdentityProvider, type Result } from "@kin/shared";
+import { err, ok, type IdentityProvider, type Result } from "@lovekeep/shared";
 
 const DISPLAY_ORDER: readonly IdentityProvider[] = ["apple", "google"];
 

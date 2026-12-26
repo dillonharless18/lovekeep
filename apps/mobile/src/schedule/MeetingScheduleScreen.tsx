@@ -12,7 +12,7 @@ import {
   type Result,
   type TimeZone,
   type UpcomingMeeting,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { router } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";

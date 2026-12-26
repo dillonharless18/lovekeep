@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type TopicId } from "@kin/shared";
+import { err, ok, type HouseholdId, type TopicId } from "@lovekeep/shared";
 import { isVisibleTo, type Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 

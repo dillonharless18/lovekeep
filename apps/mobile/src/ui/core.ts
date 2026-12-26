@@ -6,7 +6,7 @@ import {
   type LocalTime,
   type MemberId,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { MEMBER_COLOURS, opacities, spacing, themes, type ColourToken, type MemberColour, type MemberPalette, type Theme } from "./tokens";
 
 export const memberColourOf = (household: HouseholdView, memberId: MemberId): MemberColour | undefined => {

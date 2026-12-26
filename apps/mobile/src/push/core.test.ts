@@ -1,4 +1,4 @@
-import { DeviceToken, err, HouseholdId, MeetingId, MemberId, ok, type HouseholdView } from "@kin/shared";
+import { DeviceToken, err, HouseholdId, MeetingId, MemberId, ok, type HouseholdView } from "@lovekeep/shared";
 import { sessionToRegisterDeviceFor, signOutPlan, tapToFollow } from "./core";
 
 const household: HouseholdView = {

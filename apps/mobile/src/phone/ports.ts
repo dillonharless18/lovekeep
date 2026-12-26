@@ -1,4 +1,4 @@
-import type { PhoneId, Result } from "@kin/shared";
+import type { PhoneId, Result } from "@lovekeep/shared";
 
 export type PhoneIdStore = {
   readonly load: () => Promise<Result<PhoneId | undefined, "unavailable">>;

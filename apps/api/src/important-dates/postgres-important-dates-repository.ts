@@ -1,4 +1,4 @@
-import { err, HouseholdId, ImportantDateView, ok } from "@kin/shared";
+import { err, HouseholdId, ImportantDateView, ok } from "@lovekeep/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";

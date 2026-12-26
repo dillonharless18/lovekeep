@@ -1,4 +1,4 @@
-import type { DeviceToken, JsonValue, MemberId } from "@kin/shared";
+import type { DeviceToken, JsonValue, MemberId } from "@lovekeep/shared";
 import type { Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 import { memberIdOf } from "../households/core";

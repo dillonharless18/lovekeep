@@ -66,7 +66,7 @@ import {
   type TopicErrors,
   type TopicView,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { RequestFailure } from "../session/core";
 import type { KinApi } from "./ports";
 

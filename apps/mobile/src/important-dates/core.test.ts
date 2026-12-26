@@ -3,7 +3,7 @@ import {
   ImportantDateId,
   MAX_IMPORTANT_DATE_TITLE_LENGTH,
   type ImportantDateView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import {
   afterImportantDateCallFailed,
   afterImportantDatesLoadFailed,

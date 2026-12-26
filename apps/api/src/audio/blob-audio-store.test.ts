@@ -1,6 +1,6 @@
 import { createHttpHeaders } from "@azure/core-rest-pipeline";
 import type { HttpHeaders, HttpOperationResponse, IHttpClient, WebResource } from "@azure/storage-blob";
-import { HouseholdId, MeetingId } from "@kin/shared";
+import { HouseholdId, MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { fifteenMinutesFrom } from "./audio-store.shared-suite";

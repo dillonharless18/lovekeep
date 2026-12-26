@@ -1,4 +1,4 @@
-import { DeviceToken, MAX_DEVICE_TOKENS_PER_MEMBER } from "@kin/shared";
+import { DeviceToken, MAX_DEVICE_TOKENS_PER_MEMBER } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";

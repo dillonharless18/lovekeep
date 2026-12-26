@@ -1,4 +1,4 @@
-import { ActionItemId, HouseholdId, MAX_ANALYSIS_ITEM_LENGTH, MemberId, type HouseholdView } from "@kin/shared";
+import { ActionItemId, HouseholdId, MAX_ANALYSIS_ITEM_LENGTH, MemberId, type HouseholdView } from "@lovekeep/shared";
 import {
   actionItemAdded,
   actionItemFrom,

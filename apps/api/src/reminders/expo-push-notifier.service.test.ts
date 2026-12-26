@@ -1,4 +1,4 @@
-import { DeviceToken } from "@kin/shared";
+import { DeviceToken } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { systemClock } from "../clock/system-clock";

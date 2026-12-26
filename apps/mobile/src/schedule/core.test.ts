@@ -1,4 +1,4 @@
-import { err, MemberId, ok, type MeetingScheduleView, type MemberView } from "@kin/shared";
+import { err, MemberId, ok, type MeetingScheduleView, type MemberView } from "@lovekeep/shared";
 import {
   afterScheduleChanged,
   cadenceDescription,

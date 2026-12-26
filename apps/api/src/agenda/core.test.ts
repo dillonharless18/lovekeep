@@ -1,4 +1,4 @@
-import { HouseholdId, ImportantDateId, MeetingId, MemberId, TopicId } from "@kin/shared";
+import { HouseholdId, ImportantDateId, MeetingId, MemberId, TopicId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { ImportantDate } from "../important-dates/core";
 import type { ConsentedMeeting, Meeting } from "../meetings/core";
