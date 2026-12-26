@@ -14,6 +14,7 @@ export * from "./meeting-schedule-rules";
 export * from "./household-today";
 export * from "./reminders";
 export * from "./devices";
+export * from "./phones";
 export * from "./important-dates";
 export * from "./important-date-rules";
 export * from "./agenda";

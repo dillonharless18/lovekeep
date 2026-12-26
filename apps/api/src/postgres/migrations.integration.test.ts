@@ -571,6 +571,24 @@ describe("migration 202612262000-meeting-recording-discarded", () => {
   });
 });
 
+describe("migration 202612262100-meeting-started-on", () => {
+  it("keeps a Meeting already in progress, with nobody known to have started it, and loses none going down", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    await migrateTo(db, "202612262000-meeting-recording-discarded");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into meetings (id, household_id, status, started_at) values (gen_random_uuid(), ${alexAndSams}, 'in-progress', now())`.execute(db);
+
+    await migrateTo(db, "202612262100-meeting-started-on");
+    const inProgress = await makePostgresMeetingsRepository(db).inProgressFor(alexAndSams);
+    expect(inProgress?.status).toBe("in-progress");
+    expect(inProgress?.startedOn).toBeUndefined();
+
+    await migrateTo(db, "202612262000-meeting-recording-discarded");
+    expect((await sql`select status from meetings`.execute(db)).rows).toEqual([{ status: "in-progress" }]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

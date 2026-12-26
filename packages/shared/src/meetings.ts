@@ -37,12 +37,20 @@ export const MAX_PROCESSING_ATTEMPTS = 4;
 
 export const DEV_UNTRANSCRIBABLE_AUDIO = Uint8Array.from("kin-dev-untranscribable-audio", (character) => character.charCodeAt(0));
 
+export const MeetingHeldOn = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("this-phone") }),
+  z.object({ kind: z.literal("your-other-phone") }),
+  z.object({ kind: z.literal("partners-phone"), name: z.string() }),
+]);
+export type MeetingHeldOn = z.infer<typeof MeetingHeldOn>;
+
 export const MeetingView = z.object({
   id: MeetingId,
   status: MeetingStatus,
   startedAt: z.iso.datetime(),
   consent: ConsentView.nullable(),
   failureReason: ProcessingFailureReason.nullable(),
+  heldOn: MeetingHeldOn.optional(),
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
@@ -84,7 +92,7 @@ export const MAX_AUDIO_BYTES = Math.ceil(
 );
 
 export type MeetingLookupError = "household-not-set-up" | "meeting-not-found";
-export type RecordingMemberError = "consent-missing" | "not-recording-member";
+export type RecordingMemberError = "consent-missing" | "not-recording-member" | "not-recording-phone";
 
 export type MeetingErrors = {
   readonly start: "household-not-set-up" | "too-many-meetings-today";

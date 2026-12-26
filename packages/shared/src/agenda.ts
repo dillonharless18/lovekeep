@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ImportantDateView } from "./important-dates";
 import { LocalDate } from "./meeting-schedule";
-import { MeetingId } from "./meetings";
+import { MeetingHeldOn, MeetingId } from "./meetings";
 import { TimeZone } from "./time-zones";
 import { TopicView } from "./topics";
 
@@ -11,6 +11,7 @@ export const AgendaMeeting = z.discriminatedUnion("kind", [
     meetingId: MeetingId,
     startedAt: z.iso.datetime(),
     consented: z.boolean(),
+    heldOn: MeetingHeldOn.optional(),
   }),
   z.object({ kind: z.literal("scheduled"), startsAt: z.iso.datetime(), timeZone: TimeZone }),
   z.object({ kind: z.literal("unscheduled") }),

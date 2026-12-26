@@ -57,6 +57,7 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
     case "upload-slot-changed":
     case "consent-missing":
     case "not-recording-member":
+    case "not-recording-phone":
       return "record.discardedButOpen";
     case "meeting-not-in-progress":
       return "record.kinHadIt";

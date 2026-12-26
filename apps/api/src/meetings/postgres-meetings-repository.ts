@@ -1,8 +1,9 @@
-import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, ok, ProcessingFailureReason } from "@kin/shared";
+import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, MemberId, ok, PhoneId, ProcessingFailureReason } from "@kin/shared";
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { awaitsRecording, hasConsent, holdsUploadSlot, toConsentView, unclaimedUploadCutoff, uploadsStopDelayingCutoff, type Consent, type Meeting } from "./core";
+import type { MeetingPhone } from "./held-on";
 import type { MeetingsRepository } from "./ports";
 
 const isAnotherInProgress = (error: unknown) => isUniqueViolation(error, "meetings_one_in_progress_key");
@@ -44,6 +45,11 @@ const toConsent = (stored: object): Consent => {
   return { ...view, givenAt: new Date(view.givenAt) };
 };
 
+const toStartedOn = (memberId: string, phoneId: string | null): MeetingPhone => ({
+  memberId: MemberId.parse(memberId),
+  ...(phoneId === null ? {} : { phoneId: PhoneId.parse(phoneId) }),
+});
+
 const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
   const status = MeetingStatus.safeParse(row.status);
   if (!status.success) throw new Error(`Unknown Meeting status: ${row.status}`);
@@ -55,6 +61,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
   };
   return {
     ...meeting,
+    ...(row.started_by ? { startedOn: toStartedOn(row.started_by, row.started_on_phone) } : {}),
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
@@ -109,6 +116,8 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
           household_id: meeting.householdId,
           status: meeting.status,
           started_at: meeting.startedAt,
+          started_by: meeting.startedOn?.memberId ?? null,
+          started_on_phone: meeting.startedOn?.phoneId ?? null,
         })
         .execute();
       return ok(undefined);
@@ -128,10 +137,13 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return row ? toMeeting(row) : undefined;
   },
 
-  addConsent: async (householdId, meetingId, consent) => {
+  addConsent: async (householdId, meetingId, consent, startersPhoneId) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ consent: JSON.stringify(toConsentView(consent)) })
+      .set({
+        consent: JSON.stringify(toConsentView(consent)),
+        ...(startersPhoneId ? { started_on_phone: startersPhoneId } : {}),
+      })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where("status", "=", "in-progress")
@@ -162,7 +174,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
   discardRecording: async (householdId, meetingId, heldNumber) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ status: "ended", recording_discarded: true, upload_slot_until: null, upload_slot_number: heldNumber + 1 })
+      .set({ status: "ended", recording_discarded: true, upload_slot_until: null, upload_slot_number: heldNumber + 1, started_on_phone: null })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where(rowHoldsUploadSlot(heldNumber))
@@ -192,7 +204,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     holdingHousehold(db, householdId, async (transaction) => {
       const updated = await transaction
         .updateTable("meetings")
-        .set({ status: "uploaded", upload_slot_until: null })
+        .set({ status: "uploaded", upload_slot_until: null, started_on_phone: null })
         .where("household_id", "=", householdId)
         .where("id", "=", meetingId)
         .where(rowHoldsUploadSlot(slotNumber))

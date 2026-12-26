@@ -81,6 +81,7 @@ import { summaryFixture } from "../testing/summaries";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
+import { alexsPhoneId as phone, alexsTabletId as tablet } from "../testing/phones";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import {
   BODY_LIMIT_BYTES,
@@ -2035,6 +2036,7 @@ describe("POST /meetings", () => {
       startedAt: now.toISOString(),
       consent: null,
       failureReason: null,
+      heldOn: { kind: "this-phone" },
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -2063,6 +2065,37 @@ describe("POST /meetings", () => {
 
 const startedMeeting = async (server: TestServer, headers: { readonly authorization: string }) =>
   MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers })).json());
+
+describe("the phone a request comes from", () => {
+  it("holds the Meeting it started: the same Member's other phone is told so, and its slot, confirm and discard are refused", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const from = (phoneId: string) => ({ ...headers, "kin-phone-id": phoneId });
+    const { id } = await startedMeeting(server, from(phone));
+    await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: from(phone) });
+
+    const agenda = await server.inject({ method: "GET", url: "/agenda", headers: from(tablet) });
+    const meeting = await server.inject({ method: "GET", url: `/meetings/${id}`, headers: from(tablet) });
+    const slotFor = (phoneId: string) => server.inject({ method: "POST", url: `/meetings/${id}/upload-slot`, headers: from(phoneId) });
+    const refusals = [
+      await slotFor(tablet),
+      await server.inject({ method: "PUT", url: `/meetings/${id}/upload`, headers: from(tablet) }),
+      await server.inject({ method: "POST", url: `/meetings/${id}/discard-recording`, headers: from(tablet), payload: { slotNumber: 0 } }),
+    ];
+
+    expect(AgendaView.parse(agenda.json()).meeting).toMatchObject({ kind: "in-progress", heldOn: { kind: "your-other-phone" } });
+    expect(MeetingView.parse(meeting.json()).heldOn).toEqual({ kind: "your-other-phone" });
+    for (const refused of refusals) expect([refused.statusCode, refused.json()]).toEqual([403, { error: "not-recording-phone" }]);
+    expect((await slotFor(phone)).statusCode).toBe(201);
+  });
+
+  it("is refused with 400 when its id isn't one the app makes", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "POST", url: "/meetings", headers: { ...headers, "kin-phone-id": "Alex's phone" } });
+
+    expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+  });
+});
 
 describe("PUT /meetings/:id/consent", () => {
   it("stores Consent on the Meeting, naming both Members, with the caller recording", async () => {
