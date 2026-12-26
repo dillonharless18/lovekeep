@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, type UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, PhoneId, type UploadSlotView } from "@kin/shared";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -9,6 +9,9 @@ import { aCodeNobodyMade, describeKinApi, someActionItemId, someImportantDateId,
 import type { KinApi } from "./ports";
 
 jest.setTimeout(30_000);
+
+const phone = PhoneId.parse("a1000000-0000-4000-8000-000000000001");
+const anotherPhone = PhoneId.parse("a2000000-0000-4000-8000-000000000002");
 
 const apiDirectory = resolve(__dirname, "../../../api");
 const tsx = resolve(__dirname, "../../../../node_modules/.bin/tsx");
@@ -54,7 +57,8 @@ describeKinApi(
   async () => {
     const { url, stop } = await startApi();
     return {
-      api: makeHttpKinApi(url),
+      api: makeHttpKinApi(url, async () => phone),
+      onAnotherPhone: makeHttpKinApi(url, async () => anotherPhone),
       now: () => new Date(),
       identityTokens: DEV_IDENTITY_TOKENS,
       stop,
@@ -82,7 +86,7 @@ const startStranger = async () => {
   return {
     apiAnswering: (next: StrangerAnswer) => {
       answer = next;
-      return makeHttpKinApi(`http://127.0.0.1:${port}`);
+      return makeHttpKinApi(`http://127.0.0.1:${port}`, async () => undefined);
     },
     stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
   };

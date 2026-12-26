@@ -15,6 +15,7 @@ import {
   MeetingView,
   NewHouseholdInvite,
   PastMeetings,
+  PHONE_ID_HEADER,
   SummaryView,
   Transcript,
   err,
@@ -27,6 +28,7 @@ import {
   type Result,
 } from "@kin/shared";
 import type { z } from "zod";
+import type { ThisPhone } from "../phone/ports";
 import type { KinApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
@@ -64,12 +66,12 @@ const knownErrorIn = async <E extends string>(
 
 const send = async <E extends string>(
   url: string,
-  init: RequestInit,
+  init: RequestInit | Promise<RequestInit>,
   errorsByStatus: ErrorsByStatus<E>,
   statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
 ): Promise<Result<Response, E | "unreachable">> => {
   try {
-    const response = await fetch(url, init);
+    const response = await fetch(url, await init);
     if (response.ok) return ok(response);
     const knownError = await knownErrorIn(response, errorsByStatus[response.status], statusesKinMustName);
     return err(knownError ?? "unreachable");
@@ -80,7 +82,7 @@ const send = async <E extends string>(
 
 const request = async <T, E extends string>(
   url: string,
-  init: RequestInit,
+  init: RequestInit | Promise<RequestInit>,
   schema: z.ZodType<T>,
   errorsByStatus: ErrorsByStatus<E>,
   statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
@@ -97,7 +99,7 @@ const request = async <T, E extends string>(
 
 const sendExpectingNoContent = async <E extends string>(
   url: string,
-  init: RequestInit,
+  init: RequestInit | Promise<RequestInit>,
   errorsByStatus: ErrorsByStatus<E>,
   statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
 ): Promise<Result<void, E | "unreachable">> => {
@@ -124,7 +126,12 @@ const withoutBody = (method: string, sessionToken: string): RequestInit => ({
   method,
 });
 
-export const makeHttpKinApi = (baseUrl: string): KinApi => ({
+const sentFrom = async (thisPhone: ThisPhone, init: RequestInit): Promise<RequestInit> => {
+  const phoneId = await thisPhone();
+  return phoneId ? { ...init, headers: { ...init.headers, [PHONE_ID_HEADER]: phoneId } } : init;
+};
+
+export const makeHttpKinApi = (baseUrl: string, thisPhone: ThisPhone): KinApi => ({
   signIn: (signInRequest) =>
     request(`${baseUrl}/sessions`, withJsonBody("POST", signInRequest), SignInResponse, {
       401: "invalid-identity-token",
@@ -312,7 +319,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   startMeeting: (sessionToken) =>
     request(
       `${baseUrl}/meetings`,
-      withoutBody("POST", sessionToken),
+      sentFrom(thisPhone, withoutBody("POST", sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: "household-not-set-up", 409: ["on-partners-phone", "on-your-other-phone"], 429: "too-many-meetings-today" },
       KIN_NAMES_ITS_404_AND_429,
@@ -321,7 +328,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   recordConsent: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/consent`,
-      withoutBody("PUT", sessionToken),
+      sentFrom(thisPhone, withoutBody("PUT", sessionToken)),
       MeetingView,
       {
         401: "signed-out",
@@ -333,7 +340,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   getMeeting: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}`,
-      withSession(sessionToken),
+      sentFrom(thisPhone, withSession(sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"] },
       KIN_NAMES_ITS_401_AND_404,
@@ -355,11 +362,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   discardRecording: (sessionToken, meetingId, slotNumber) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/discard-recording`,
-      withJsonBody("POST", { slotNumber }, sessionToken),
+      sentFrom(thisPhone, withJsonBody("POST", { slotNumber }, sessionToken)),
       MeetingView,
       {
         401: "signed-out",
-        403: "not-recording-member",
+        403: ["not-recording-member", "not-recording-phone"],
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["consent-missing", "meeting-not-in-progress", "upload-slot-changed"],
       },
@@ -411,11 +418,11 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   requestUploadSlot: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
-      withoutBody("POST", sessionToken),
+      sentFrom(thisPhone, withoutBody("POST", sessionToken)),
       UploadSlotView,
       {
         401: "signed-out",
-        403: "not-recording-member",
+        403: ["not-recording-member", "not-recording-phone"],
         404: ["household-not-set-up", "meeting-not-found"],
         402: "no-entitlement",
         409: ["consent-missing", "meeting-not-in-progress", "recording-discarded"],
@@ -427,12 +434,12 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   confirmUpload: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload`,
-      withoutBody("PUT", sessionToken),
+      sentFrom(thisPhone, withoutBody("PUT", sessionToken)),
       MeetingView,
       {
         401: "signed-out",
         402: "no-entitlement",
-        403: "not-recording-member",
+        403: ["not-recording-member", "not-recording-phone"],
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["audio-not-uploaded", "consent-missing", "recording-discarded"],
         422: "audio-too-large",
@@ -443,7 +450,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
   getAgenda: (sessionToken) =>
     request(
       `${baseUrl}/agenda`,
-      withSession(sessionToken),
+      sentFrom(thisPhone, withSession(sessionToken)),
       AgendaViewWithLaterSections,
       { 401: "signed-out", 404: "household-not-set-up" },
       KIN_NAMES_ITS_401_AND_404,

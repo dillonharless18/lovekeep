@@ -54,6 +54,7 @@ import {
   type MeetingRecurrence,
   type MeetingScheduleSaved,
   type MeetingErrors,
+  PhoneId,
   type MeetingHeldOn,
   type MeetingView,
   type ProcessingFailureReason,
@@ -176,6 +177,8 @@ const makeAttemptLimit = (max: number) => {
   };
 };
 
+const A_PHONE = PhoneId.parse("a1000000-0000-4000-8000-000000000001");
+
 export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   const now = options.now ?? (() => new Date("2026-11-01T09:30:00.000Z"));
   const households = new Map<HouseholdId, HeldHousehold>();
@@ -192,21 +195,25 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     (meeting.status === "ended" && meeting.consent !== null && !recordingsDiscarded.has(meeting.id));
   const meetingOf = ({ meetings }: HeldHousehold, meetingId: MeetingId) =>
     meetings.find((meeting) => meeting.id === meetingId);
-  const recordingMemberRefusal = (meeting: MeetingView, you: MemberId) => {
+  const startedOn = new Map<MeetingId, { readonly memberId: MemberId; readonly phoneId: PhoneId }>();
+  const holderOf = ({ household, you }: Caller, meeting: MeetingView, phoneId: PhoneId): MeetingHeldOn => {
+    const started = startedOn.get(meeting.id);
+    const partner = household.members.find(({ id }) => id !== you && id === started?.memberId);
+    if (partner) return { kind: "partners-phone", name: partner.name };
+    return { kind: started && started.phoneId !== phoneId ? "your-other-phone" : "this-phone" };
+  };
+  const recordingPhoneRefusal = (caller: Caller, meeting: MeetingView, phoneId: PhoneId) => {
     if (!meeting.consent) return "consent-missing" as const;
-    if (meeting.consent.recordingMemberId !== you) return "not-recording-member" as const;
-    return undefined;
+    if (meeting.consent.recordingMemberId !== caller.you) return "not-recording-member" as const;
+    return holderOf(caller, meeting, phoneId).kind === "your-other-phone" ? ("not-recording-phone" as const) : undefined;
   };
-  const startedBy = new Map<MeetingId, MemberId>();
-  const heldOnFor = ({ members }: HeldHousehold, meeting: MeetingView, you: MemberId): MeetingHeldOn | undefined => {
-    if (!meetingIsInProgress(meeting)) return undefined;
-    const partner = members.find(({ id }) => id !== you && id === startedBy.get(meeting.id));
-    return partner ? { kind: "partners-phone", name: partner.name } : { kind: "this-phone" };
+  const otherPhoneRefusal = (caller: Caller, meeting: MeetingView, phoneId: PhoneId) => {
+    const holder = holderOf(caller, meeting, phoneId);
+    if (holder.kind === "this-phone") return undefined;
+    return holder.kind === "partners-phone" ? ("on-partners-phone" as const) : ("on-your-other-phone" as const);
   };
-  const seenBy = ({ household, you }: Caller, meeting: MeetingView): MeetingView => {
-    const heldOn = heldOnFor(household, meeting, you);
-    return heldOn ? { ...meeting, heldOn } : meeting;
-  };
+  const seenBy = (caller: Caller, meeting: MeetingView, phoneId: PhoneId): MeetingView =>
+    meetingIsInProgress(meeting) ? { ...meeting, heldOn: holderOf(caller, meeting, phoneId) } : meeting;
   const meetingInProgressOf = ({ meetings }: HeldHousehold) => meetings.find((meeting) => meetingIsInProgress(meeting));
   const replaceMeeting = (household: HeldHousehold, changed: MeetingView) => {
     hold({ ...household, meetings: household.meetings.map((meeting) => (meeting.id === changed.id ? changed : meeting)) });
@@ -397,11 +404,12 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     };
   };
 
-  const agendaMeetingFor = ({ household, you }: Caller): AgendaMeeting => {
+  const agendaMeetingFor = (caller: Caller, phoneId: PhoneId): AgendaMeeting => {
+    const { household } = caller;
     const inProgress = meetingInProgressOf(household);
     if (inProgress) {
       const { id: meetingId, startedAt, consent } = inProgress;
-      return { kind: "in-progress", meetingId, startedAt, consented: consent !== null, heldOn: heldOnFor(household, inProgress, you) };
+      return { kind: "in-progress", meetingId, startedAt, consented: consent !== null, heldOn: holderOf(caller, inProgress, phoneId) };
     }
     const { recurrence, timeZone } = household;
     const next = recurrence && nextMeeting(recurrence, timeZone, now());
@@ -415,7 +423,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     return topic;
   };
 
-  const api: KinApi = {
+  const apiOn = (phoneId: PhoneId): KinApi => ({
     signIn: async ({ provider, identityToken }) => {
       if (cannotReach("signIn")) return err("unreachable");
       if (identityTokens.get(identityToken) !== provider) return err("invalid-identity-token");
@@ -737,8 +745,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!found.ok) return found;
       const { household, you } = found.value;
       const inProgress = meetingInProgressOf(household);
-      if (inProgress && startedBy.get(inProgress.id) !== you) return err("on-partners-phone");
-      if (inProgress) return ok(seenBy(found.value, inProgress));
+      const elsewhere = inProgress && otherPhoneRefusal(found.value, inProgress, phoneId);
+      if (elsewhere) return err(elsewhere);
+      if (inProgress) return ok(seenBy(found.value, inProgress, phoneId));
       if (meetingsCountedInADay(household) + 1 > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       const meeting: MeetingView = {
         id: MeetingId.parse(nextUuid()),
@@ -747,9 +756,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         consent: null,
         failureReason: null,
       };
-      startedBy.set(meeting.id, you);
+      startedOn.set(meeting.id, { memberId: you, phoneId });
       hold({ ...household, meetings: [...household.meetings, meeting] });
-      return ok(seenBy(found.value, meeting));
+      return ok(seenBy(found.value, meeting, phoneId));
     },
 
     recordConsent: async (sessionToken, meetingId) => {
@@ -758,9 +767,9 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       const { household, you } = found.value;
       const meeting = meetingOf(household, meetingId);
       if (!meeting) return err("meeting-not-found");
-      const yours = startedBy.get(meetingId) === you;
-      if (meetingIsInProgress(meeting) && !yours) return err("on-partners-phone");
-      if (yours && meeting.consent) return ok(seenBy(found.value, meeting));
+      const elsewhere = otherPhoneRefusal(found.value, meeting, phoneId);
+      if (elsewhere) return err(meetingIsInProgress(meeting) ? elsewhere : "meeting-not-in-progress");
+      if (meeting.consent) return ok(seenBy(found.value, meeting, phoneId));
       if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
       const consented: MeetingView = {
         ...meeting,
@@ -771,14 +780,14 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
         },
       };
       replaceMeeting(household, consented);
-      return ok(seenBy(found.value, consented));
+      return ok(seenBy(found.value, consented, phoneId));
     },
 
     getMeeting: async (sessionToken, meetingId) => {
       const found = householdOf("getMeeting", sessionToken);
       if (!found.ok) return found;
       const meeting = meetingOf(found.value.household, meetingId);
-      return meeting ? ok(seenBy(found.value, meeting)) : err("meeting-not-found");
+      return meeting ? ok(seenBy(found.value, meeting, phoneId)) : err("meeting-not-found");
     },
 
     endMeeting: async (sessionToken, meetingId) => {
@@ -798,10 +807,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     discardRecording: async (sessionToken, meetingId, slotNumber) => {
       const found = householdOf("discardRecording", sessionToken);
       if (!found.ok) return found;
-      const { household, you } = found.value;
+      const { household } = found.value;
       const meeting = meetingOf(household, meetingId);
       if (!meeting) return err("meeting-not-found");
-      const refusal = recordingMemberRefusal(meeting, you);
+      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
       if (refusal) return err(refusal);
       if (recordingsDiscarded.has(meetingId)) return ok(meeting);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
@@ -839,10 +848,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     requestUploadSlot: async (sessionToken, meetingId) => {
       const found = householdOf("requestUploadSlot", sessionToken);
       if (!found.ok) return found;
-      const { household, you } = found.value;
+      const { household } = found.value;
       const meeting = meetingOf(household, meetingId);
       if (!meeting) return err("meeting-not-found");
-      const refusal = recordingMemberRefusal(meeting, you);
+      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
       if (refusal) return err(refusal);
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
@@ -866,10 +875,10 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     confirmUpload: async (sessionToken, meetingId) => {
       const found = householdOf("confirmUpload", sessionToken);
       if (!found.ok) return found;
-      const { household, you } = found.value;
+      const { household } = found.value;
       const meeting = meetingOf(household, meetingId);
       if (!meeting) return err("meeting-not-found");
-      const refusal = recordingMemberRefusal(meeting, you);
+      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
       if (refusal) return err(refusal);
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return ok(meeting);
@@ -908,7 +917,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!found.ok) return found;
       const { household } = found.value;
       return ok({
-        meeting: agendaMeetingFor(found.value),
+        meeting: agendaMeetingFor(found.value, phoneId),
         sections: [
           { kind: "new-topics", topics: topicsRevealedToAll(household).map(toTopicView) },
           { kind: "important-dates", importantDates: upcomingImportantDates(household.importantDates, todayFor(household, now())) },
@@ -1048,7 +1057,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       );
       return ok(undefined);
     },
-  };
+  });
 
   const meetingHeldBy = (identityToken: IdentityToken, meetingId: MeetingId) => {
     const household = householdLinkedTo(identityToken);
@@ -1058,18 +1067,20 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
   };
 
   const held = new Map<keyof KinApi, Promise<void>>();
-  const answering = Object.fromEntries(
-    Object.entries(api).map(([name, call]) => [
-      name,
-      async (...args: unknown[]) => {
-        await held.get(name as keyof KinApi);
-        return (call as (...callArgs: unknown[]) => unknown)(...args);
-      },
-    ]),
-  ) as KinApi;
+  const onPhone = (phoneId: PhoneId) =>
+    Object.fromEntries(
+      Object.entries(apiOn(phoneId)).map(([name, call]) => [
+        name,
+        async (...args: unknown[]) => {
+          await held.get(name as keyof KinApi);
+          return (call as (...callArgs: unknown[]) => unknown)(...args);
+        },
+      ]),
+    ) as KinApi;
 
   return {
-    ...answering,
+    ...onPhone(A_PHONE),
+    onPhone,
     holdReplies: (call: keyof KinApi) => {
       let release = () => {};
       held.set(call, new Promise<void>((released) => (release = released)));

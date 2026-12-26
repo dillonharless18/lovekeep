@@ -1,5 +1,5 @@
 import { DEV_IDENTITY_TOKENS, err, ok } from "@kin/shared";
-import { isRunningInExpoGo } from "expo";
+import { isRunningInExpoGo, uuid } from "expo";
 import Constants from "expo-constants";
 import { AppState, Platform, Share } from "react-native";
 import { getCalendars } from "expo-localization";
@@ -9,6 +9,8 @@ import { apiUrlFrom, canLoadPushRegistration, nativeGoogleSignInClientId, timeZo
 import { makeReactNativeAppForeground } from "./foreground/react-native-app-foreground";
 import { expoExportSharer } from "./household-data/expo-export-sharer";
 import { makeReactNativeJoinCodeSharer } from "./household-invites/react-native-join-code-sharer";
+import { securePhoneIdStore } from "./phone/secure-phone-id-store";
+import { makeThisPhone } from "./phone/this-phone";
 import type { LastNotificationTap, PushRegistration } from "./push/ports";
 import { clearRecordingLeftovers, useExpoAudioRecorder } from "./recording/expo-audio-recorder";
 import { makeExpoRecordingUploader } from "./recording/expo-recording-uploader";
@@ -56,7 +58,7 @@ const signInWith: Deps["signInWith"] =
     : { apple: expoAppleSignIn, google: nativeGoogleSignIn() };
 
 export const deps: Deps = {
-  api: makeHttpKinApi(apiUrl),
+  api: makeHttpKinApi(apiUrl, makeThisPhone(securePhoneIdStore, uuid.v4)),
   signInWith,
   sessionStore: secureSessionStore,
   exportSharer: expoExportSharer,
