@@ -2,8 +2,7 @@ import { MeetingId } from "@kin/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { alexAndSam } from "../testing/households";
-import { firstMeetingId, processMeetingJob } from "../testing/meetings";
-import { recordingVersion } from "../testing/recording";
+import { firstMeetingId, processMeetingJob, storeUploaded } from "../testing/meetings";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
 import { PROCESSING_LEASE_MS, processingLease, UNCLAIMED_UPLOAD_RECLAIMED_AFTER_MS, type Meeting } from "./core";
@@ -25,7 +24,7 @@ const setUp = () => {
   const uploadedMeeting = async (id: MeetingId = firstMeetingId, at: Date = startedAt) => {
     const meeting: Meeting = { id, householdId: alexAndSam.id, status: "in-progress", startedAt: at };
     await meetingsRepository.add(meeting);
-    await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id });
     return id;
   };
   return { meetingsRepository, ranJobs, workQueue, reclaim, uploadedMeeting };

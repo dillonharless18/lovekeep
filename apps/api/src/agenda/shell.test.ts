@@ -19,7 +19,7 @@ import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-s
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
-import { recordingVersion } from "../testing/recording";
+import { storeUploaded } from "../testing/meetings";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
@@ -176,7 +176,7 @@ describe("previewAgendaFor", () => {
     expect(newTopicTexts(await previewFor(alex))).toEqual([]);
     expect(newTopicTexts(await previewFor(sam))).toEqual([]);
 
-    await meetingsRepository.markUploaded(alexAndSam.id, firstMeeting, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: firstMeeting });
     await meetings.recordConsentFor(sam, await start(sam));
     expect(newTopicTexts(await previewFor(alex))).toEqual(["Feeling stretched at work"]);
     expect(newTopicTexts(await previewFor(sam))).toEqual(["Feeling stretched at work"]);
@@ -187,7 +187,7 @@ describe("previewAgendaFor", () => {
     await add(sam, "Alex's birthday surprise", true);
     const firstMeeting = await start(sam);
     await meetings.recordConsentFor(sam, firstMeeting);
-    await meetingsRepository.markUploaded(alexAndSam.id, firstMeeting, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: firstMeeting });
     clock.set(laterThatMorning);
 
     const secondMeeting = await start(alex);
@@ -218,7 +218,7 @@ describe("previewAgendaFor", () => {
     await add(sam, "Feeling stretched at work", true);
     const newer = await start(alex);
 
-    expect((await meetingsRepository.markUploaded(alexAndSam.id, ended, recordingVersion, [])).ok).toBe(true);
+    expect((await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: ended })).ok).toBe(true);
 
     const agenda = await previewFor(alex);
     expect(agenda.meeting).toMatchObject({ kind: "in-progress", meetingId: newer, consented: false });

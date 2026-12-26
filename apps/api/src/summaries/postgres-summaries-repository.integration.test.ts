@@ -9,8 +9,7 @@ import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-re
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { aMeetingsActionItemId } from "../testing/action-items";
 import { alexAndSam, alexIdentity, jordanAndRiley, samId } from "../testing/households";
-import { firstMeetingId } from "../testing/meetings";
-import { recordingVersion } from "../testing/recording";
+import { firstMeetingId, storeUploaded } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
 import { storeHouseholds } from "../testing/postgres-households";
 import { summariesExportSection, summariesOwnerSubject } from "./household-data-subject";
@@ -104,7 +103,7 @@ describe("SummariesRepository: Postgres, while another run reclaims the Meeting"
     const meetingsRepository = makePostgresMeetingsRepository(db);
     const meeting = { id: firstMeetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date() } as const;
     await meetingsRepository.add(meeting);
-    await meetingsRepository.markUploaded(alexAndSam.id, firstMeetingId, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: firstMeetingId });
     const lease = processingLease(new Date("2026-11-20T18:00:00.000Z"));
     await meetingsRepository.startProcessing(alexAndSam.id, firstMeetingId, lease);
     const repository = makePostgresSummariesRepository(db);

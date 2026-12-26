@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
-import { processMeetingJob } from "../testing/meetings";
-import { recording, recordingVersion } from "../testing/recording";
+import { processMeetingJob, storeUploaded } from "../testing/meetings";
+import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
@@ -118,7 +118,7 @@ describe("startUnscheduledMeetingFor", () => {
       add: async (meeting) => {
         await meetingsRepository.add(otherPhones);
         const added = await meetingsRepository.add(meeting);
-        await meetingsRepository.markUploaded(alexAndSam.id, otherPhones.id, recordingVersion, []);
+        await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: otherPhones.id });
         return added;
       },
     });
@@ -269,7 +269,7 @@ describe("recordConsentFor", () => {
   it("refuses Consent for a Meeting that's no longer in progress, and leaves it without one", async () => {
     const { meetings, meetingsRepository } = setUp();
     const meetingId = await startedMeetingId(meetings, alex);
-    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion, []);
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: meetingId });
 
     expect(await meetings.recordConsentFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.consent).toBeUndefined();
@@ -955,7 +955,7 @@ describe("pastMeetingsFor", () => {
     for (let day = 1; day <= PAST_MEETINGS_PAGE_SIZE + 1; day += 1) {
       const id = MeetingId.parse(randomUUID());
       await meetingsRepository.add({ id, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date(Date.UTC(2026, 9, day, 17)) });
-      await meetingsRepository.markUploaded(alexAndSam.id, id, recordingVersion, []);
+      await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id });
     }
 
     const first = await meetings.pastMeetingsFor(alex);

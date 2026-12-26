@@ -2,6 +2,7 @@ import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type Meeting
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { storeUploaded } from "../testing/meetings";
 import { recordingVersion as audioVersion } from "../testing/recording";
 import type { MeetingsRepository } from "./ports";
 
@@ -96,8 +97,8 @@ export const describeMeetingsRepository = (
       await repository.add(alexAndSamsMeeting);
       await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
 
-      const first = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
-      const second = await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      const first = await storeUploaded(repository, alexAndSamsMeeting);
+      const second = await storeUploaded(repository, alexAndSamsMeeting);
 
       expect(first).toEqual({ ok: true, value: undefined });
       expect(second).toEqual({ ok: false, error: "meeting-not-in-progress" });
@@ -135,7 +136,7 @@ export const describeMeetingsRepository = (
 
       expect(await repository.end(jordanAndRileysId, alexAndSamsMeeting.id, threeHoursIn)).toEqual({ ok: false, error: "not-endable" });
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("in-progress");
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       expect(await endAlexAndSams(repository)).toEqual({ ok: false, error: "not-endable" });
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("uploaded");
     });
@@ -159,7 +160,7 @@ export const describeMeetingsRepository = (
       await endAlexAndSams(repository);
 
       expect((await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).ok).toBe(true);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       expect(await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).toEqual({
         ok: false,
         error: "meeting-not-in-progress",
@@ -171,7 +172,7 @@ export const describeMeetingsRepository = (
       await endAlexAndSams(repository);
       await repository.add(laterMeeting);
 
-      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, [])).ok).toBe(true);
+      expect((await storeUploaded(repository, alexAndSamsMeeting)).ok).toBe(true);
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("uploaded");
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(laterMeeting);
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
@@ -185,7 +186,7 @@ export const describeMeetingsRepository = (
 
       expect(await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent)).toEqual(refused);
       expect(await repository.openUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn)).toEqual(refused);
-      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, [])).toEqual(refused);
+      expect(await storeUploaded(repository, alexAndSamsMeeting)).toEqual(refused);
       expect((await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease)).ok).toBe(false);
       expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({ ...alexAndSamsMeeting, status: "ended" });
     });
@@ -195,7 +196,7 @@ export const describeMeetingsRepository = (
 
       const [, marked] = await Promise.all([
         endAlexAndSams(repository),
-        repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []),
+        storeUploaded(repository, alexAndSamsMeeting),
       ]);
 
       expect(marked.ok).toBe(true);
@@ -229,20 +230,20 @@ export const describeMeetingsRepository = (
     it("marks no Meeting uploaded while another of the Household's is in a status that bars it", async () => {
       const repository = await twoAwaitingTheirRecordings();
       await repository.add(jordanAndRileysMeeting);
-      await repository.markUploaded(jordanAndRileysId, jordanAndRileysMeeting.id, audioVersion, []);
+      await storeUploaded(repository, jordanAndRileysMeeting);
 
-      expect((await repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent)).ok).toBe(true);
-      expect(await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, spent)).toEqual({ ok: false, error: "no-entitlement" });
-      expect(await repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      expect((await storeUploaded(repository, laterMeeting, spent)).ok).toBe(true);
+      expect(await storeUploaded(repository, alexAndSamsMeeting, spent)).toEqual({ ok: false, error: "no-entitlement" });
+      expect(await storeUploaded(repository, laterMeeting, spent)).toEqual({ ok: false, error: "meeting-not-in-progress" });
       expect((await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.status).toBe("ended");
-      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, [])).ok).toBe(true);
+      expect((await storeUploaded(repository, alexAndSamsMeeting)).ok).toBe(true);
     });
 
     it("marks one of two Meetings uploaded when both are confirmed at once and either bars the other", async () => {
       const repository = await twoAwaitingTheirRecordings();
 
       const marked = await Promise.all(
-        [alexAndSamsMeeting, laterMeeting].map(({ id }) => repository.markUploaded(alexAndSamsId, id, audioVersion, spent)),
+        [alexAndSamsMeeting, laterMeeting].map((awaiting) => storeUploaded(repository, awaiting, spent)),
       );
 
       expect(marked.filter(({ ok }) => ok)).toHaveLength(1);
@@ -251,12 +252,12 @@ export const describeMeetingsRepository = (
 
     it("lets one of a retry and a confirm at once through when either bars the other", async () => {
       const repository = await twoAwaitingTheirRecordings();
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       await repository.startProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease);
       await repository.endProcessing(alexAndSamsId, alexAndSamsMeeting.id, lease, { status: "failed", reason: "analysis-failed" });
 
       const [marked, retried] = await Promise.all([
-        repository.markUploaded(alexAndSamsId, laterMeeting.id, audioVersion, spent),
+        storeUploaded(repository, laterMeeting, spent),
         repository.retryProcessing(alexAndSamsId, alexAndSamsMeeting.id, spent),
       ]);
 
@@ -268,14 +269,14 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
 
-      await expect(repository.markUploaded(jordanAndRileysId, alexAndSamsMeeting.id, audioVersion, [])).rejects.toThrow();
+      await expect(storeUploaded(repository, { ...alexAndSamsMeeting, householdId: jordanAndRileysId })).rejects.toThrow();
       expect(await repository.inProgressFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
     });
 
     it("stores no Consent on a Meeting that's no longer in progress", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
 
       expect(await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent)).toEqual({
         ok: false,
@@ -291,7 +292,7 @@ export const describeMeetingsRepository = (
       await repository.add(jordanAndRileysMeeting);
 
       expect(await repository.latestFor(alexAndSamsId)).toEqual(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       expect(await repository.latestFor(alexAndSamsId)).toEqual({ ...alexAndSamsMeeting, status: "uploaded", audioVersion });
       await repository.add(laterMeeting);
       expect(await repository.latestFor(alexAndSamsId)).toEqual(laterMeeting);
@@ -304,7 +305,7 @@ export const describeMeetingsRepository = (
       expect(await repository.latestConsentedFor(alexAndSamsId)).toBeUndefined();
 
       await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       await repository.add(laterMeeting);
 
       expect(await repository.latestConsentedFor(alexAndSamsId)).toEqual({
@@ -323,7 +324,7 @@ export const describeMeetingsRepository = (
     const uploaded = async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       return repository;
     };
     const statusOf = async (repository: MeetingsRepository) =>
@@ -545,7 +546,7 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       for (const stored of [alexAndSamsMeeting, jordanAndRileysMeeting]) {
         await repository.add(stored);
-        await repository.markUploaded(stored.householdId, stored.id, audioVersion, []);
+        await storeUploaded(repository, stored);
       }
       return repository;
     };
@@ -591,7 +592,7 @@ export const describeMeetingsRepository = (
     it("counts the Household's Meetings started since a time, ended ones too, and only its own", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
-      await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion, []);
+      await storeUploaded(repository, alexAndSamsMeeting);
       await repository.add(laterMeeting);
       expect((await repository.end(alexAndSamsId, laterMeeting.id, laterMeeting.startedAt)).ok).toBe(true);
       await repository.add(jordanAndRileysMeeting);
@@ -605,7 +606,7 @@ export const describeMeetingsRepository = (
       const repository = await makeRepository();
       for (const earlier of [alexAndSamsMeeting, laterMeeting]) {
         await repository.add(earlier);
-        await repository.markUploaded(alexAndSamsId, earlier.id, audioVersion, []);
+        await storeUploaded(repository, earlier);
       }
       await repository.add(latestMeeting);
       await repository.add(jordanAndRileysMeeting);
