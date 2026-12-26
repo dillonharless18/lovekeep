@@ -585,6 +585,7 @@ export const describeKinApi = (
         expect(await subject.api.recordConsent(sam, started.value.id)).toEqual(consented);
         expect(await subject.api.requestUploadSlot(sam, started.value.id)).toEqual(refused("not-recording-member"));
         expect(await subject.api.confirmUpload(sam, started.value.id)).toEqual(refused("not-recording-member"));
+        expect(await subject.api.discardRecording(sam, started.value.id, 1)).toEqual(refused("not-recording-member"));
 
         expect(await exportedFor(sam)).toMatchObject({ topics: [{ id: daycare.id }, { id: weekend.id }], devices: [{}] });
         expect(await exportedFor(alex)).toMatchObject({ topics: [{ id: daycare.id }, { id: surprise.id }, { id: weekend.id }], devices: [] });

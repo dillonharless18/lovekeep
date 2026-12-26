@@ -858,6 +858,22 @@ describe("discardRecordingFor", () => {
     expect((await test.meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
   });
 
+  it("refuses a discard that a confirm of the same recording beat, and keeps the recording", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository, audioStore } = test;
+    const { meetingId, slot } = await recordedMeeting(test);
+    audioStore.receive(slot, recording);
+    const racing = racingMeetings(test, {
+      discardRecording: async (...discarding) => {
+        await meetings.confirmUploadFor(alex, meetingId);
+        return meetingsRepository.discardRecording(...discarding);
+      },
+    });
+
+    expect(await racing.discardRecordingFor(alex, meetingId, slot.slotNumber)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+  });
+
   it("leaves room for a sixth Meeting after five false starts", async () => {
     const test = setUp();
     for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
