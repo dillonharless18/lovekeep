@@ -1,5 +1,5 @@
 import { LONGEST_MEETING_SECONDS, type Result } from "@kin/shared";
-import { kinHasTheRecording, type DiscardAnswer } from "./notes";
+import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
 import {
   canRecordAgainAfter,
   canTryAgainAfter,
@@ -42,7 +42,7 @@ export type RecorderStage =
       readonly held: Recording;
       readonly afterwards: AfterHeldDiscard;
     }
-  | { readonly kind: "discarded" };
+  | { readonly kind: "discarded"; readonly news?: DiscardNews };
 
 export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
@@ -144,7 +144,7 @@ export const stageAfterHeldDiscardAsked = (stage: RecorderStage, afterwards: Aft
     : stage;
 
 export const stageAfterDiscardTold = (stage: RecorderStage, answer: DiscardAnswer | undefined): RecorderStage =>
-  stage.kind === "discarded" && kinHasTheRecording(answer) ? { kind: "finished", end: { kind: "already-uploaded" } } : stage;
+  stage.kind === "discarded" ? { kind: "discarded", news: discardNewsAfter(answer) } : stage;
 
 export type AfterBackHomePressed =
   | { readonly kind: "go-home" }

@@ -319,7 +319,7 @@ const FinishedView = ({
 };
 
 const HELD_DISCARD_QUESTIONS = {
-  stay: "record.discardHeldQuestion",
+  stay: "record.discardQuestion",
   "go-home": "record.leaveHeldQuestion",
 } as const satisfies Record<AfterHeldDiscard, string>;
 
@@ -464,7 +464,7 @@ const RecorderStageView = ({
     case "discarded":
       return (
         <Layout>
-          <Notice tone="info" message={t("record.discarded")} />
+          {stage.news && <Notice tone="info" message={t(stage.news)} />}
           <BackHome onPress={actions.onBackHome} />
         </Layout>
       );
@@ -588,8 +588,8 @@ export const RecordScreen = () => {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
       return;
     }
+    moveTo(stageAfterRecorderStarted(started, clock.now()));
     if (started.ok) await notes.holding({ meetingId: meeting, slotNumber: checked.slotNumber });
-    setStage(stageAfterRecorderStarted(started, clock.now()));
   };
 
   const stop = async (capture: Capture) => {
@@ -623,19 +623,23 @@ export const RecordScreen = () => {
     setStage((current) => stageAfterResumed(current, resumed, clock.now()));
   };
 
+  const tellOfDiscard = async () => {
+    const answer = await notes.thrownAway(meeting);
+    setStage((current) => stageAfterDiscardTold(current, answer));
+  };
+
   const discardConfirmed = async (capture: Capture) => {
     moveTo({ kind: "stopping", capture });
     await stopAndDiscard(recorder);
     moveTo({ kind: "discarded" });
-    await notes.thrownAway(meeting);
+    await tellOfDiscard();
   };
 
   const heldDiscardConfirmed = async ({ held, afterwards }: HeldDiscardStage) => {
     if (afterwards === "go-home") return goHome();
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
-    const answer = await notes.thrownAway(meeting);
-    setStage((current) => stageAfterDiscardTold(current, answer));
+    await tellOfDiscard();
   };
 
   const backHome = () => {

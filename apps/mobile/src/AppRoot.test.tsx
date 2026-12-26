@@ -1775,7 +1775,7 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     expect(
-      screen.getByText("Discard this recording and end the meeting? The recording is removed from this phone and never sent to Kin."),
+      screen.getByText("Discard this recording? That ends the meeting for both of you, and you can't get the recording back."),
     ).toBeOnTheScreen();
     expect(audioRecorder.isRecording()).toBe(true);
     aSecondPasses();
@@ -2087,7 +2087,7 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    expect(screen.getByText(/^Go home, discard this recording and end the meeting\?/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Go home and discard this recording\?/)).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     aSecondPasses();
     await fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
@@ -2097,8 +2097,8 @@ describe("recording a Meeting", () => {
   });
 
   it.each([
-    ["Discard the recording", "Discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back."],
-    ["Back to home", "Go home, discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back."],
+    ["Discard the recording", "Discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
+    ["Back to home", "Go home and discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
   ] as const)("asks after %s only what holds even if Kin already has the audio", async (asking, text) => {
     const { question } = await heldRecordingAsked(asking);
 
@@ -2232,7 +2232,7 @@ describe("recording a Meeting", () => {
     const { app, uploadEnds, askToLeave } = await recordingUploading("reachable");
 
     const question = await askToLeave();
-    expect(question.getByText(/The upload carries on\. If it can't get through, the recording is removed from this phone and the meeting ends/)).toBeOnTheScreen();
+    expect(question.getByText("Go home while this uploads? It keeps uploading. If it fails, the recording is deleted and the meeting ends.")).toBeOnTheScreen();
     expectAnswersInOrder(question, ["Stay here", "Go home"], "dark");
     await fireEvent.press(question.getByRole("button", { name: "Go home" }));
     expect(app.getPathname()).toBe("/record");
@@ -2340,7 +2340,7 @@ describe("recording a Meeting", () => {
   it("offers staying signed in before signing out during an upload, which then finishes", async () => {
     const { api, audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
     expect(
-      question.getByText("Sign out while your recording uploads? It's removed from this phone and may never reach Kin."),
+      question.getByText("Sign out while your recording uploads? If it doesn't get through, the recording is deleted and the meeting ends."),
     ).toBeOnTheScreen();
     expectAnswersInOrder(question, ["Stay signed in", "Sign out"]);
 

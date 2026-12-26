@@ -34,5 +34,23 @@ export type DiscardAnswer = Result<MeetingView, DiscardRecordingError>;
 export const tellsAgainAfter = (answer: DiscardAnswer): boolean =>
   !answer.ok && (answer.error === "unreachable" || answer.error === "signed-out");
 
-export const kinHasTheRecording = (answer: DiscardAnswer | undefined): boolean =>
-  answer !== undefined && !answer.ok && answer.error === "meeting-not-in-progress";
+export type DiscardNews = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.kinHadIt";
+
+export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews => {
+  if (!answer) return "record.discardedButOpen";
+  if (answer.ok) return "record.discarded";
+  switch (answer.error) {
+    case "unreachable":
+    case "signed-out":
+      return "record.discardedOffline";
+    case "upload-slot-changed":
+    case "consent-missing":
+    case "not-recording-member":
+      return "record.discardedButOpen";
+    case "meeting-not-in-progress":
+      return "record.kinHadIt";
+    case "meeting-not-found":
+    case "household-not-set-up":
+      return "record.discarded";
+  }
+};

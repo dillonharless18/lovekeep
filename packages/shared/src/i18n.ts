@@ -357,16 +357,18 @@ export const translations = {
       cantRecord: "This phone couldn't record. Please try again.",
       retryUpload: "Try the upload again",
       discard: "Discard the recording",
-      discardQuestion: "Discard this recording and end the meeting? The recording is removed from this phone and never sent to Kin.",
+      discardQuestion: "Discard this recording? That ends the meeting for both of you, and you can't get the recording back.",
       discardConfirm: "Discard it",
       keepRecording: "Keep recording",
-      discardHeldQuestion: "Discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back.",
       leaveHeldQuestion:
-        "Go home, discard this recording and end the meeting? The recording is removed from this phone, and you can't get it back.",
+        "Go home and discard this recording? That ends the meeting for both of you, and you can't get the recording back.",
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
+      discardedOffline: "The recording is gone. Kin will end the meeting once this phone is back online.",
+      discardedButOpen: "The recording is gone from this phone, but the meeting is still open. You can end it from home in about 15 minutes.",
+      kinHadIt: "Kin already had this recording, so it wasn't discarded.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:
-        "Go home while this uploads? The upload carries on. If it can't get through, the recording is removed from this phone and the meeting ends.",
+        "Go home while this uploads? It keeps uploading. If it fails, the recording is deleted and the meeting ends.",
       leaveUploadConfirm: "Go home",
       stayHere: "Stay here",
       leavingDiscards: "Leaving this screen discards the recording and ends the meeting.",
@@ -472,7 +474,7 @@ export const translations = {
       signOutRateLimited: "Kin is getting a lot from this phone just now. Please wait a minute and try again.",
       signOut: "Sign out",
       signOutDuringUploadQuestion:
-        "Sign out while your recording uploads? It's removed from this phone and may never reach Kin.",
+        "Sign out while your recording uploads? If it doesn't get through, the recording is deleted and the meeting ends.",
       staySignedIn: "Stay signed in",
     },
     notifications: {

@@ -16,7 +16,7 @@ const setUp = async (
   options: {
     readonly sizeBytes?: number;
     readonly consent?: boolean;
-    readonly storage?: (receive: Storage, passTime: (ms: number) => void) => Storage;
+    readonly storage?: (receive: Storage, passTime: (ms: number) => void, endSession: () => void) => Storage;
     readonly slotRefusedWith?: MeetingErrors["requestUploadSlot"];
   } = {},
 ) => {
@@ -45,25 +45,33 @@ const setUp = async (
   if (!recording.ok) throw new Error(recording.error);
 
   const uploader = makeFakeRecordingUploader(
-    options.storage ? options.storage(api.receiveUpload, passTime) : api.receiveUpload,
+    options.storage ? options.storage(api.receiveUpload, passTime, () => api.endSession(sessionToken)) : api.receiveUpload,
   );
   const { slotRefusedWith } = options;
   const kinApi: KinApi = slotRefusedWith ? { ...api, requestUploadSlot: async () => err(slotRefusedWith) } : api;
   const call = <T, E extends string>(request: (kinApi: KinApi, token: string) => Promise<Result<T, E>>) =>
     request(kinApi, sessionToken);
-  const recordingNotes = makeRecordingNotes(makeFakeRecordingNotesStore());
+  const notesStore = makeFakeRecordingNotesStore();
+  const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (meetingId: MeetingId) => recordingNotes.thrownAway(call, meetingId) };
   const upload = (meetingId: MeetingId = started.value.id) =>
     uploadRecording({ call, uploader, recorder, notes }, meetingId, recording.value);
-  const status = async () => {
-    const meeting = await api.getMeeting(sessionToken, started.value.id);
+  const status = async (token = sessionToken) => {
+    const meeting = await api.getMeeting(token, started.value.id);
     return meeting.ok && meeting.value.status;
+  };
+  const statusAfterSigningInAgain = async () => {
+    const again = await api.signIn({ provider: "apple", identityToken });
+    if (!again.ok) throw new Error(again.error);
+    await makeRecordingNotes(notesStore).tellKin((request) => request(api, again.value.sessionToken));
+    return status(again.value.sessionToken);
   };
   return {
     recorder,
     uploader,
     upload,
     status,
+    statusAfterSigningInAgain,
     endSession: () => api.endSession(sessionToken),
     markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
     setConfirmReachable: (reachable: boolean) => api.setUnreachable(new Set(reachable ? [] : ["confirmUpload"])),
@@ -141,6 +149,20 @@ describe("uploadRecording", () => {
 
     expect(await upload()).toEqual({ kind: "session-ended" });
     expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("ends the Meeting once the same person signs in again, when the session ended during the upload", async () => {
+    const { upload, recorder, statusAfterSigningInAgain } = await setUp({
+      storage: (receive, _passTime, endSession) => (slot, sizeBytes) => {
+        endSession();
+        return receive(slot, sizeBytes);
+      },
+    });
+
+    expect(await upload()).toEqual({ kind: "session-ended" });
+
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(await statusAfterSigningInAgain()).toBe("ended");
   });
 
   it("neither uploads nor confirms an empty recording", async () => {

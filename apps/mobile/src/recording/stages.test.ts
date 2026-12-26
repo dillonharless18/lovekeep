@@ -291,15 +291,20 @@ describe("stageAfterResumed", () => {
 });
 
 describe("stageAfterDiscardTold", () => {
-  const kinHasIt = { ok: false, error: "meeting-not-in-progress" } as const;
-
-  it("says Kin has the recording when it turns out to have taken it before the discard", () => {
-    expect(stageAfterDiscardTold({ kind: "discarded" }, kinHasIt)).toEqual({ kind: "finished", end: { kind: "already-uploaded" } });
+  it.each([
+    ["unreachable", "record.discardedOffline"],
+    ["signed-out", "record.discardedOffline"],
+    ["upload-slot-changed", "record.discardedButOpen"],
+    ["not-recording-member", "record.discardedButOpen"],
+    ["meeting-not-in-progress", "record.kinHadIt"],
+    ["meeting-not-found", "record.discarded"],
+  ] as const)("after %s, shows %s", (error, news) => {
+    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error })).toEqual({ kind: "discarded", news });
   });
 
-  it("goes on saying the Meeting is over after any other answer, and changes no other stage", () => {
-    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error: "unreachable" })).toEqual({ kind: "discarded" });
-    expect(stageAfterDiscardTold({ kind: "ready" }, kinHasIt)).toEqual({ kind: "ready" });
+  it("says the Meeting is over once Kin ended it, and changes no other stage", () => {
+    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: true, value: uploaded })).toEqual({ kind: "discarded", news: "record.discarded" });
+    expect(stageAfterDiscardTold({ kind: "ready" }, { ok: true, value: uploaded })).toEqual({ kind: "ready" });
   });
 });
 

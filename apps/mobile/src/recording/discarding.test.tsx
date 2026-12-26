@@ -1,10 +1,10 @@
 import { MAX_AUDIO_BYTES } from "@kin/shared";
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
-import { startRecordingFromHome, STOP } from "../test-support/recording";
+import { agreeToRecordingFromHome, STOP } from "../test-support/recording";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
@@ -14,19 +14,25 @@ beforeAll(async () => {
 });
 
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
-const UPLOADED = "Meeting status: uploaded. Kin has your recording.";
+const ENDS_ONCE_ONLINE = "The recording is gone. Kin will end the meeting once this phone is back online.";
+const STILL_OPEN =
+  "The recording is gone from this phone, but the meeting is still open. You can end it from home in about 15 minutes.";
 
-const alexRecording = async (recorder: Parameters<typeof makeFakeAudioRecorder>[0] = {}) => {
+const alexRecording = async (recorder: Parameters<typeof makeFakeAudioRecorder>[0] = {}, { holdSaves = false } = {}) => {
   const couple = await bothJoined();
   const { api, alex, sam, clock } = couple;
   const audioRecorder = makeFakeAudioRecorder(recorder);
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
+  const recordingNotesStore = makeFakeRecordingNotesStore();
   const { backToKin } = await alexsPhone(couple, {
     audioRecorder,
     recordingUploader,
-    recordingNotesStore: makeFakeRecordingNotesStore(),
+    recordingNotesStore,
   });
-  await startRecordingFromHome();
+  await agreeToRecordingFromHome();
+  const releaseSaves = holdSaves ? recordingNotesStore.holdSaves() : () => {};
+  await press("Start recording");
+  await waitFor(() => expect(audioRecorder.isRecording()).toBe(true));
   const meeting = api.meetingInProgress("Alex");
   if (!meeting) throw new Error("Alex started a Meeting");
   const statusNow = async () => {
@@ -42,7 +48,7 @@ const alexRecording = async (recorder: Parameters<typeof makeFakeAudioRecorder>[
     await press(STOP);
     await screen.findByRole("button", { name: "Try the upload again" });
   };
-  return { api, meeting, sam, audioRecorder, recordingUploader, backToKin, statusNow, confirm, holdAfterFailedUpload };
+  return { api, meeting, alex, sam, releaseSaves, audioRecorder, recordingUploader, backToKin, statusNow, confirm, holdAfterFailedUpload };
 };
 
 it("ends the Meeting when a recording is discarded, says so with Home and no Start, and lets the partner start another", async () => {
@@ -65,6 +71,31 @@ it("ends the Meeting when the Record screen goes while recording", async () => {
 
   expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
   expect(await statusNow()).toBe("ended");
+});
+
+it("stops the recorder, keeps no recording and ends the Meeting when the screen goes while the phone still saves its note", async () => {
+  const { audioRecorder, releaseSaves, statusNow } = await alexRecording({}, { holdSaves: true });
+
+  await act(() => router.back());
+  await act(async () => releaseSaves());
+
+  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+  expect(audioRecorder.isRecording()).toBe(false);
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  expect(await statusNow()).toBe("ended");
+});
+
+it.each(["while recording", "after a failed upload"])("says the Meeting is still open when Kin refuses a discard %s", async (when) => {
+  const { api, alex, meeting, audioRecorder, statusNow, confirm, holdAfterFailedUpload } = await alexRecording();
+  if (when === "after a failed upload") await holdAfterFailedUpload();
+  await api.requestUploadSlot(alex, meeting.id);
+
+  await press("Discard the recording");
+  await confirm("Discard it");
+
+  expect(await screen.findByText(STILL_OPEN)).toBeOnTheScreen();
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+  expect(await statusNow()).toBe("in-progress");
 });
 
 it("ends the Meeting, and says so, when the recording is too large to send", async () => {
@@ -124,7 +155,7 @@ it("takes the recording off the phone with Kin out of reach, and ends the Meetin
   api.setUnreachable(true);
   await press("Discard the recording");
   await confirm("Discard it");
-  expect(await screen.findByText(OVER)).toBeOnTheScreen();
+  expect(await screen.findByText(ENDS_ONCE_ONLINE)).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   await press("Back to home");
   api.setUnreachable(false);
@@ -136,7 +167,7 @@ it("takes the recording off the phone with Kin out of reach, and ends the Meetin
   expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
 });
 
-it("says Kin has the recording when it took it but its answer never came", async () => {
+it("says the recording wasn't discarded when Kin had taken it but its answer never came", async () => {
   const { api, meeting, statusNow, confirm } = await alexRecording();
   api.setUnreachable(new Set(["confirmUpload"]));
   await press(STOP);
@@ -145,6 +176,7 @@ it("says Kin has the recording when it took it but its answer never came", async
   await press("Discard the recording");
   await confirm("Discard it");
 
-  expect(await screen.findByText(UPLOADED)).toBeOnTheScreen();
+  expect(await screen.findByText("Kin already had this recording, so it wasn't discarded.")).toBeOnTheScreen();
+  expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   expect(await statusNow()).toBe("uploaded");
 });
