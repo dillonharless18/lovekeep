@@ -5,14 +5,14 @@ import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/
 import type { Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 
-const alex = { member: alexId, meetingStartedAt: undefined };
-const sam = { member: samId, meetingStartedAt: undefined };
-const jordan = { member: jordanId, meetingStartedAt: undefined };
+const alex = { member: alexId, revealedUpTo: undefined };
+const sam = { member: samId, revealedUpTo: undefined };
+const jordan = { member: jordanId, revealedUpTo: undefined };
 
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
-const alexInMeeting = { ...alex, meetingStartedAt: new Date("2026-11-20T09:30:00.000Z") };
-const alexInEarlierMeeting = { ...alex, meetingStartedAt: new Date("2026-11-18T18:00:00.000Z") };
-const alexAtTheStart = { ...alex, meetingStartedAt: addedAt };
+const alexInMeeting = { ...alex, revealedUpTo: new Date("2026-11-20T09:30:00.000Z") };
+const alexInEarlierMeeting = { ...alex, revealedUpTo: new Date("2026-11-18T18:00:00.000Z") };
+const alexAtTheStart = { ...alex, revealedUpTo: addedAt };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),

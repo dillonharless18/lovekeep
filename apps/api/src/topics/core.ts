@@ -39,18 +39,18 @@ export type TopicWriteOutcome = "matched" | "missed";
 
 export type TopicViewer = {
   readonly member: MemberId;
-  readonly meetingStartedAt: Date | undefined;
+  readonly revealedUpTo: Date | undefined;
 };
 
 export const topicViewer = (member: MemberId, latestMeeting: Meeting | undefined): TopicViewer => ({
   member,
-  meetingStartedAt: latestMeeting?.startedAt,
+  revealedUpTo: latestMeeting?.startedAt,
 });
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
   !topic.private ||
   topic.author === viewer.member ||
-  (viewer.meetingStartedAt !== undefined && topic.addedAt <= viewer.meetingStartedAt);
+  (viewer.revealedUpTo !== undefined && topic.addedAt <= viewer.revealedUpTo);
 
 const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
   [...topics].sort(

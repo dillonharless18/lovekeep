@@ -23,12 +23,12 @@ const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n 
 
 // Re-checked on write: the author may make the Topic private after the edit loaded it.
 const visibleTo =
-  ({ member, meetingStartedAt }: TopicViewer) =>
+  ({ member, revealedUpTo }: TopicViewer) =>
   (eb: ExpressionBuilder<Database, "topics">) =>
     eb.or([
       eb("private", "=", false),
       eb("author_member_id", "=", member),
-      ...(meetingStartedAt === undefined ? [] : [eb("added_at", "<=", meetingStartedAt)]),
+      ...(revealedUpTo === undefined ? [] : [eb("added_at", "<=", revealedUpTo)]),
     ]);
 
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({

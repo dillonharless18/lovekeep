@@ -19,9 +19,9 @@ const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
 const later = new Date("2026-11-20T10:15:00.000Z");
 
-const alex: TopicViewer = { member: alexId, meetingStartedAt: undefined };
-const sam: TopicViewer = { member: samId, meetingStartedAt: undefined };
-const alexInMeeting: TopicViewer = { ...alex, meetingStartedAt: now };
+const alex: TopicViewer = { member: alexId, revealedUpTo: undefined };
+const sam: TopicViewer = { member: samId, revealedUpTo: undefined };
+const alexInMeeting: TopicViewer = { ...alex, revealedUpTo: now };
 
 const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
 

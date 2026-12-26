@@ -132,8 +132,8 @@ const isMemberOf = (household: HeldHousehold, memberId: MemberId) => household.m
 
 const latestMeetingStart = ({ meetings }: HeldHousehold) => meetings.map(({ startedAt }) => startedAt).toSorted().at(-1);
 
-const topicIsVisible = (meetingStartedAt: string | undefined, you: MemberId) => (topic: HeldTopic) =>
-  !topic.private || topic.author === you || (meetingStartedAt !== undefined && topic.addedAt <= meetingStartedAt);
+const topicIsVisible = (revealedUpTo: string | undefined, you: MemberId) => (topic: HeldTopic) =>
+  !topic.private || topic.author === you || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
 
 const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) =>
   household.topics.filter(topicIsVisible(latestMeetingStart(household), you));
