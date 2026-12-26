@@ -164,7 +164,7 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      await tellKin();
+      if ((await tellKin()) === "some-untold") return setStart({ kind: "unreachable" });
       const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
       setStart(shown);
       if (shown?.kind === "needs-consent") open(consentFor(shown.meetingId));

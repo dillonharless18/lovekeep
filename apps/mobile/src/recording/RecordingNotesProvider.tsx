@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useDeps } from "../deps";
 import { useSession } from "../session/SessionProvider";
+import { tellsAgainAfter } from "./notes";
 import { makeRecordingNotes, type NotesOnThisPhone } from "./recording-notes";
 
 const NotesContext = createContext<NotesOnThisPhone | undefined>(undefined);
@@ -13,9 +14,10 @@ export const RecordingNotesProvider = ({ children }: { readonly children: ReactN
   const onThisPhone = useMemo<NotesOnThisPhone>(
     () => ({
       ...notes,
-      thrownAway: (meetingId) => notes.thrownAway(call, meetingId),
+      thrownAway: (attempt) => notes.thrownAway(call, attempt),
       tellKin: async () => {
-        await notes.tellKin(call);
+        const told = await notes.tellKin(call);
+        return told.some(({ answer }) => tellsAgainAfter(answer)) ? "some-untold" : "all-told";
       },
     }),
     [call, notes],

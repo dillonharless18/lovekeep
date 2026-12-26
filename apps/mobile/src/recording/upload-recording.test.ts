@@ -4,7 +4,7 @@ import type { KinApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
-import { makeRecordingNotes } from "./recording-notes";
+import { makeRecordingNotes, type RecordingAttempt } from "./recording-notes";
 import { uploadRecording } from "./upload-recording";
 
 const identityToken = "alex-apple-token";
@@ -53,9 +53,9 @@ const setUp = async (
     request(kinApi, sessionToken);
   const notesStore = makeFakeRecordingNotesStore();
   const recordingNotes = makeRecordingNotes(notesStore);
-  const notes = { ...recordingNotes, thrownAway: (meetingId: MeetingId) => recordingNotes.thrownAway(call, meetingId) };
+  const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
   const upload = (meetingId: MeetingId = started.value.id) =>
-    uploadRecording({ call, uploader, recorder, notes }, meetingId, recording.value);
+    uploadRecording({ call, uploader, recorder, notes }, recordingNotes.attempt(meetingId), recording.value);
   const status = async (token = sessionToken) => {
     const meeting = await api.getMeeting(token, started.value.id);
     return meeting.ok && meeting.value.status;
