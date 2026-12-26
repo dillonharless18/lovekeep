@@ -49,9 +49,9 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
   const repository: HouseholdInvitesRepository = {
     replace: async (invite, joinCode) => {
-      const joinable = checkInvitedMemberUnlinked(invite);
-      if (joinable.ok) hold(joinCode, invite);
-      return joinable;
+      const unlinked = checkInvitedMemberUnlinked(invite);
+      if (unlinked.ok) hold(joinCode, invite);
+      return unlinked;
     },
     findByJoinCode: async (joinCode) => heldWith(joinCode)?.invite,
     findByHousehold: async (householdId) => heldFor(householdId)?.invite,

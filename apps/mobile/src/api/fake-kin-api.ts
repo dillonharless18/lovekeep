@@ -238,7 +238,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     const { waitingJoin } = inviting.householdInvite;
     return waitingJoin && waitingJoin.joiner !== joiner ? err("join-code-not-valid") : ok(inviting);
   };
-  const startWaiting = (joiner: IdentityToken, inviting: InvitingHousehold) => {
+  const waitOn = (inviting: InvitingHousehold, joiner: IdentityToken) => {
+    if (inviting.householdInvite.waitingJoin?.joiner === joiner) return;
     endWaitOf(joiner);
     hold({
       ...inviting,
@@ -565,7 +566,7 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
       if (!read.ok) return read;
       const joinable = householdToJoin(joiner, read.value);
       if (!joinable.ok) return joinable;
-      if (!joinable.value.householdInvite.waitingJoin) startWaiting(joiner, joinable.value);
+      waitOn(joinable.value, joiner);
       return ok({ status: "waiting" });
     },
 

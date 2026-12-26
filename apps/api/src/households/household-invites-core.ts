@@ -62,9 +62,9 @@ const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
 
 const waitsElsewhere = (
   alreadyAwaited: StoredHouseholdInvite | undefined,
-  invite: StoredHouseholdInvite | undefined,
+  redeeming: StoredHouseholdInvite | undefined,
   now: Date,
-) => alreadyAwaited !== undefined && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== invite?.householdId;
+) => alreadyAwaited !== undefined && isLive(alreadyAwaited, now) && alreadyAwaited.householdId !== redeeming?.householdId;
 
 const takenByAnother = ({ waitingJoin }: StoredHouseholdInvite, joiner: Identity) =>
   waitingJoin !== undefined && !sameIdentity(waitingJoin.joiner, joiner);

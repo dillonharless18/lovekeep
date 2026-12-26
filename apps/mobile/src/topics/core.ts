@@ -80,13 +80,13 @@ const sendsPrivacy = ({ opened, isPrivate, alreadySent }: TopicEditing, you: Mem
   canChangePrivacy(opened, you) && (isPrivate || opened.private || alreadySent.private !== undefined);
 
 export const topicSaveFrom = (editing: TopicEditing, you: MemberId): TopicSave => {
-  const withText = sendsText(editing);
-  const withPrivacy = sendsPrivacy(editing, you);
-  if (!withText && !withPrivacy) return { kind: "nothing-to-send" };
+  const sendingText = sendsText(editing);
+  const sendingPrivacy = sendsPrivacy(editing, you);
+  if (!sendingText && !sendingPrivacy) return { kind: "nothing-to-send" };
 
   const parsed = TopicChanges.safeParse({
-    ...(withText ? { text: editing.text } : {}),
-    ...(withPrivacy ? { private: editing.isPrivate } : {}),
+    ...(sendingText ? { text: editing.text } : {}),
+    ...(sendingPrivacy ? { private: editing.isPrivate } : {}),
   });
   return parsed.success
     ? { kind: "send", changes: parsed.data }
