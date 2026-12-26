@@ -1,6 +1,11 @@
-import { HouseholdId } from "@kin/shared";
+import { HouseholdId, type MeetingId } from "@kin/shared";
 
 export const SLOT_CEILING_MS = 60 * 60_000;
+
+export type MeetingSlot = {
+  readonly meetingId: MeetingId;
+  readonly slotNumber: number;
+};
 
 export type HouseholdHoldingAudio = {
   readonly householdId: HouseholdId;

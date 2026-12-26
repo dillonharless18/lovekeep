@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@kin/shared";
-import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploadedAs, withUploadSlot, type Meeting } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploadedAs, withNextUploadSlot, type Meeting } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
@@ -38,10 +38,10 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, { ...meeting, consent });
       return ok(undefined);
     },
-    changeUploadSlot: async (householdId, meetingId, { heldUntil, until }) => {
+    changeUploadSlot: async (householdId, meetingId, { heldNumber, until }) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (!meeting || !holdsUploadSlot(meeting, heldUntil)) return err("upload-slot-changed");
-      replace(meeting, withUploadSlot(meeting, until));
+      if (!meeting || !holdsUploadSlot(meeting, heldNumber)) return err("upload-slot-changed");
+      replace(meeting, withNextUploadSlot(meeting, until));
       return ok(undefined);
     },
     end: async (householdId, meetingId, now) => {
@@ -50,11 +50,11 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, ended(meeting));
       return ok(undefined);
     },
-    markUploaded: async (householdId, meetingId, { audioVersion, slotUntil }, barredBy) => {
+    markUploaded: async (householdId, meetingId, { audioVersion, slotNumber }, barredBy) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
-      if (!holdsUploadSlot(meeting, slotUntil)) return err("upload-slot-changed");
+      if (!holdsUploadSlot(meeting, slotNumber)) return err("upload-slot-changed");
       if (isBarred(meeting, barredBy)) return err("no-entitlement");
       replace(meeting, uploadedAs(meeting, audioVersion));
       return ok(undefined);

@@ -9,7 +9,7 @@ import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam, alexIdentity as alex } from "../testing/households";
 import { recording } from "../testing/recording";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
-import { processingLease } from "./core";
+import { processingLease, uploadSlotOf } from "./core";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type MeetingsDeps } from "./shell";
 
@@ -28,13 +28,15 @@ const until = () => {
   return { happen, happened };
 };
 
+const newerRecording = new Uint8Array([...recording, 0x01]);
+
 const heldBackDeletes = () => {
   const deleting = until();
   const landing = until();
-  const late = (land: AudioStore["deleteKept"]): AudioStore["deleteKept"] => async (audio, version) => {
+  const late = (land: AudioStore["deleteEarlier"]): AudioStore["deleteEarlier"] => async (audio) => {
     deleting.happen();
     await landing.happened;
-    await land(audio, version);
+    await land(audio);
   };
   return { deleting, landing, late };
 };
@@ -59,18 +61,24 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
           ...changed,
         });
       const meetings = meetingsWith({});
-      const upload = async (meetingId: MeetingId) => {
-        clock.set(new Date(clock.now().getTime() + 60_000));
-        const slot = await meetings.requestUploadSlotFor(alex, meetingId);
+      const receive = (slot: Awaited<ReturnType<typeof meetings.requestUploadSlotFor>>, audio = recording) => {
         if (!slot.ok) throw new Error(slot.error);
-        expect(audioStore.receive(slot.value, recording)).toBe("stored");
+        expect(audioStore.receive(slot.value, audio)).toBe("stored");
         return slot.value;
       };
-      const uploaded = async () => {
+      const upload = async (meetingId: MeetingId, audio = recording) => {
+        clock.set(new Date(clock.now().getTime() + 60_000));
+        return receive(await meetings.requestUploadSlotFor(alex, meetingId), audio);
+      };
+      const agreed = async () => {
         const started = await meetings.startUnscheduledMeetingFor(alex);
         if (!started.ok) throw new Error(started.error);
         const { id } = started.value.meeting;
         await meetings.recordConsentFor(alex, id);
+        return id;
+      };
+      const uploaded = async () => {
+        const id = await agreed();
         await upload(id);
         clock.set(new Date(clock.now().getTime() + THREE_HOURS_MS));
         return id;
@@ -85,7 +93,9 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         entitlementProvider,
         meetingsWith,
         clock,
+        receive,
         upload,
+        agreed,
         mine,
         takeTheFreePlace: async () => expect((await meetings.confirmUploadFor(alex, free)).ok).toBe(true),
         openTheFreePlace: async () => {
@@ -93,10 +103,9 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
           await meetingsRepository.startProcessing(alexAndSam.id, free, lease);
           await meetingsRepository.endProcessing(alexAndSam.id, free, lease, { status: "failed", reason: "analysis-failed" });
         },
-        storedAudio: async () => {
-          const stored = await meetingsRepository.find(alexAndSam.id, mine);
-          const audio = { householdId: alexAndSam.id, meetingId: mine };
-          return { status: stored?.status, audio: stored?.audioVersion && (await audioStore.get(audio, stored.audioVersion)) };
+        storedAudio: async (meetingId = mine) => {
+          const stored = await meetingsRepository.find(alexAndSam.id, meetingId);
+          return { status: stored?.status, audio: stored?.audioVersion && (await audioStore.get(uploadSlotOf(stored), stored.audioVersion)) };
         },
       };
     };
@@ -107,7 +116,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       const { meetings, meetingsRepository, audioStore, mine } = test;
       const { deleting, landing, late } = heldBackDeletes();
       const refusing = test.meetingsWith({
-        audioStore: { ...audioStore, deleteKept: late(audioStore.deleteKept), deleteUpload: late(audioStore.deleteUpload) },
+        audioStore: { ...audioStore, deleteEarlier: late(audioStore.deleteEarlier) },
         meetingsRepository: {
           ...meetingsRepository,
           markUploaded: async (...marking) => {
@@ -192,7 +201,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       const test = await setUp();
       const { meetings, meetingsRepository, audioStore, clock, mine } = test;
       const { deleting, landing, late } = heldBackDeletes();
-      const clearing = test.meetingsWith({ audioStore: { ...audioStore, deleteKept: late(audioStore.deleteKept) } });
+      const clearing = test.meetingsWith({ audioStore: { ...audioStore, deleteEarlier: late(audioStore.deleteEarlier) } });
       const earlierSlot = await test.upload(mine);
       const overtaken = test.meetingsWith({
         meetingsRepository: {
@@ -214,15 +223,102 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await test.storedAudio()).toEqual({ status: "ended", audio: undefined });
     });
 
-    it("keeps a recording accepted just before a new slot would clear it", async () => {
+    it.each(["a refused confirm", "another slot request"] as const)(
+      "keeps a recording uploaded through a slot that stalled before it opened, when %s has a delete on its way",
+      async (deleter) => {
+        const test = await setUp();
+        const { meetings, meetingsRepository, audioStore } = test;
+        const late = await test.agreed();
+        const stalling = until();
+        const opening = until();
+        const stalled = test.meetingsWith({
+          meetingsRepository: {
+            ...meetingsRepository,
+            changeUploadSlot: async (...change) => {
+              stalling.happen();
+              await opening.happened;
+              return meetingsRepository.changeUploadSlot(...change);
+            },
+          },
+        });
+        const deletes = heldBackDeletes();
+        const deleting = test.meetingsWith({ audioStore: { ...audioStore, deleteEarlier: deletes.late(audioStore.deleteEarlier) } });
+        const confirming = test.meetingsWith({
+          audioStore: { ...audioStore, deleteEarlier: deletes.late(audioStore.deleteEarlier) },
+          meetingsRepository: {
+            ...meetingsRepository,
+            markUploaded: async (...marking) => {
+              if (deleter === "a refused confirm") {
+                await test.takeTheFreePlace();
+              } else {
+                overlapping.push(deleting.requestUploadSlotFor(alex, late));
+                await deletes.deleting.happened;
+              }
+              return meetingsRepository.markUploaded(...marking);
+            },
+          },
+        });
+        const overlapping: Promise<unknown>[] = [];
+
+        const stalledSlot = stalled.requestUploadSlotFor(alex, late);
+        await stalling.happened;
+        await test.upload(late);
+        overlapping.push(confirming.confirmUploadFor(alex, late));
+        await deletes.deleting.happened;
+        if (deleter === "a refused confirm") await test.openTheFreePlace();
+        opening.happen();
+        test.receive(await stalledSlot, newerRecording);
+        expect((await meetings.confirmUploadFor(alex, late)).ok).toBe(true);
+        deletes.landing.happen();
+        await Promise.all(overlapping);
+
+        expect(await test.storedAudio(late)).toEqual({ status: "uploaded", audio: newerRecording });
+      },
+    );
+
+    it("takes the new slot's recording, though a slow confirm keeps an older one just after the new slot looked", async () => {
       const test = await setUp();
       const { meetings, audioStore, mine } = test;
-      const overtaken = test.meetingsWith({
+      const copying = until();
+      const landing = until();
+      const slow = test.meetingsWith({
         audioStore: {
           ...audioStore,
-          inspectKept: async (audio) => {
+          keep: async (...keeping) => {
+            copying.happen();
+            await landing.happened;
+            return audioStore.keep(...keeping);
+          },
+        },
+      });
+      const lookingBeforeTheCopyLands = test.meetingsWith({
+        audioStore: {
+          ...audioStore,
+          deleteEarlier: async () => {
+            landing.happen();
+            expect(await confirmed).toEqual({ ok: false, error: "audio-not-uploaded" });
+          },
+        },
+      });
+      const confirmed = slow.confirmUploadFor(alex, mine);
+      await copying.happened;
+
+      test.clock.set(new Date(test.clock.now().getTime() + 60_000));
+      test.receive(await lookingBeforeTheCopyLands.requestUploadSlotFor(alex, mine), newerRecording);
+      expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
+
+      expect(await test.storedAudio()).toEqual({ status: "uploaded", audio: newerRecording });
+    });
+
+    it("keeps a recording accepted just before a new slot would clear it", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, mine } = test;
+      const overtaken = test.meetingsWith({
+        meetingsRepository: {
+          ...meetingsRepository,
+          changeUploadSlot: async (...change) => {
             await meetings.confirmUploadFor(alex, mine);
-            return audioStore.inspectKept(audio);
+            return meetingsRepository.changeUploadSlot(...change);
           },
         },
       });

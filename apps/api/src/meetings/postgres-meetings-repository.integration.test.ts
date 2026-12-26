@@ -49,20 +49,20 @@ it.each([
   {
     write: "an upload slot opening",
     writing: (meetings: MeetingsRepository) =>
-      meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldUntil: closedSlot, until: new Date(threeHoursIn.getTime() + 60_000) }),
+      meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 1, until: new Date(threeHoursIn.getTime() + 60_000) }),
     left: "in-progress",
   },
   {
     write: "an upload's confirm",
     writing: (meetings: MeetingsRepository) =>
-      meetings.markUploaded(alexAndSam.id, meetingId, { audioVersion: recordingVersion, slotUntil: closedSlot }, []),
+      meetings.markUploaded(alexAndSam.id, meetingId, { audioVersion: recordingVersion, slotNumber: 1 }, []),
     left: "uploaded",
   },
 ])("ends no Meeting when $write commits while the ending waits for it", async ({ writing, left }) => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const meetings = makePostgresMeetingsRepository(db);
   await meetings.add({ id: meetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date("2026-11-20T17:00:00Z") });
-  await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldUntil: undefined, until: closedSlot });
+  await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot });
   const waitingOnALock = async () =>
     (await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db)).rows.length;
 

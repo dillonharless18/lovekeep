@@ -10,7 +10,7 @@ import {
   type Result,
   type UploadSlotView,
 } from "@kin/shared";
-import type { AudioStore, StoredAudio, UploadSlot } from "../audio/ports";
+import type { AudioStore, SlotAudio, UploadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { EntitlementProvider } from "../entitlements/ports";
 import { linkedMemberOf, type Household } from "../households/core";
@@ -35,6 +35,8 @@ import {
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
+  uploadSlotOf,
+  withNextUploadSlot,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
@@ -133,18 +135,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return ok({ household, meeting, member: linkedMemberOf(household, identity) });
   };
 
-  const audioOf = (meeting: Meeting) => ({ householdId: meeting.householdId, meetingId: meeting.id });
-
-  const changeUploadSlot = ({ householdId, id }: Meeting, heldUntil: Date | undefined, until: Date | undefined) =>
-    meetingsRepository.changeUploadSlot(householdId, id, { heldUntil, until });
-
-  const openUploadSlot = async (meeting: Meeting, until: Date): Promise<Result<void, "upload-slot-changed">> => {
-    const kept = await audioStore.inspectKept(audioOf(meeting));
-    if (!kept) return changeUploadSlot(meeting, meeting.uploadSlotUntil, until);
-    const closed = await changeUploadSlot(meeting, meeting.uploadSlotUntil, undefined);
-    if (!closed.ok) return closed;
-    await audioStore.deleteKept(audioOf(meeting), kept.version);
-    return changeUploadSlot(meeting, undefined, until);
+  const moveToNextUploadSlot = async (meeting: Meeting, until: Date | undefined): Promise<Result<SlotAudio, "upload-slot-changed">> => {
+    const { householdId, meetingId, slotNumber } = uploadSlotOf(meeting);
+    const changed = await meetingsRepository.changeUploadSlot(householdId, meetingId, { heldNumber: slotNumber, until });
+    if (!changed.ok) return changed;
+    const next = uploadSlotOf(withNextUploadSlot(meeting, until));
+    await audioStore.deleteEarlier(next);
+    return ok(next);
   };
 
   const answerUploaded = async (uploaded: Meeting, enqueue: readonly Job[]) => {
@@ -171,22 +168,17 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return err(afterConflict.reason);
   };
 
-  const discardUnentitled = async (meeting: Meeting, member: MemberId, upload: StoredAudio | undefined, entitlement: HouseholdEntitlement) => {
-    const audio = audioOf(meeting);
-    const kept = await audioStore.inspectKept(audio);
-    const closed = await changeUploadSlot(meeting, meeting.uploadSlotUntil, undefined);
-    if (!closed.ok) return answerAfterConflict(meeting, member, entitlement);
-    if (kept) await audioStore.deleteKept(audio, kept.version);
-    if (upload) await audioStore.deleteUpload(audio, upload.version);
-    return err("no-entitlement");
+  const discard = async (meeting: Meeting, member: MemberId, reason: "no-entitlement" | "audio-too-large", entitlement: HouseholdEntitlement) => {
+    const closed = await moveToNextUploadSlot(meeting, undefined);
+    return closed.ok ? err(reason) : answerAfterConflict(meeting, member, entitlement);
   };
 
   const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, audioVersion: string, entitlement: HouseholdEntitlement) => {
-    const kept = await audioStore.keep(audioOf(meeting), audioVersion);
+    const kept = await audioStore.keep(uploadSlotOf(meeting), audioVersion);
     const keeping = decideUploadConfirmation({ meeting, member, stored: kept, ...entitlement });
     if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, entitlement);
     const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.upload, keeping.barredBy);
-    if (!marked.ok && marked.error === "no-entitlement") return discardUnentitled(meeting, member, undefined, entitlement);
+    if (!marked.ok && marked.error === "no-entitlement") return discard(meeting, member, marked.error, entitlement);
     if (!marked.ok) return answerAfterConflict(meeting, member, entitlement);
     return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
   };
@@ -280,10 +272,10 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         const { meeting, member } = loaded.value;
         const decision = await decideSlot(meeting, member);
         if (decision.kind === "refused") return err(decision.reason);
-        const opened = await openUploadSlot(meeting, decision.expiresAt);
+        const opened = await moveToNextUploadSlot(meeting, decision.expiresAt);
         if (!opened.ok) return "changed-meanwhile";
-        await audioStore.clearUploads(meeting.householdId, decision.keepsUploadsOf);
-        return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
+        await audioStore.clearUploads(meeting.householdId, decision.clearsUploadsUpTo);
+        return ok(toUploadSlotView(await audioStore.uploadSlotFor(opened.value, decision.expiresAt)));
       }, "The Meeting's upload slot kept changing"),
 
     confirmUploadFor: async (
@@ -293,16 +285,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const loaded = await loadMeeting(identity, meetingId);
       if (!loaded.ok) return loaded;
       const { meeting, member } = loaded.value;
-      const stored = await audioStore.inspect(audioOf(meeting));
+      const stored = await audioStore.inspect(uploadSlotOf(meeting));
       const entitlement = await entitlementInputsOf(meeting.householdId);
       const confirmation = decideUploadConfirmation({ meeting, member, stored, ...entitlement });
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
-      if (confirmation.kind === "discard-unentitled") return discardUnentitled(meeting, member, stored, entitlement);
-      if (confirmation.kind === "discard-too-large") {
-        await audioStore.deleteUpload(audioOf(meeting), confirmation.version);
-        return err("audio-too-large");
-      }
+      if (confirmation.kind === "discard-unentitled") return discard(meeting, member, "no-entitlement", entitlement);
+      if (confirmation.kind === "discard-too-large") return discard(meeting, member, "audio-too-large", entitlement);
       return keepAndMarkUploaded(meeting, member, confirmation.upload.audioVersion, entitlement);
     },
 

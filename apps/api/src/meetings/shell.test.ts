@@ -520,6 +520,7 @@ describe("confirmUploadFor", () => {
     expect(await meetings.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-too-large" });
     expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
     expect((await meetingsRepository.find(alexAndSam.id, meetingId))?.status).toBe("in-progress");
+    expect(await meetings.endMeetingFor(alex, meetingId)).toMatchObject({ ok: true, value: { status: "ended" } });
   });
 
   it("answers both of two confirms at once with the uploaded Meeting, and queues it for each", async () => {

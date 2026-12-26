@@ -1,10 +1,12 @@
 import type { HouseholdId, MeetingId } from "@kin/shared";
-import type { HouseholdHoldingAudio } from "./meeting-audio";
+import type { HouseholdHoldingAudio, MeetingSlot } from "./meeting-audio";
 
 export type MeetingAudio = {
   readonly householdId: HouseholdId;
   readonly meetingId: MeetingId;
 };
+
+export type SlotAudio = MeetingAudio & MeetingSlot;
 
 export type UploadSlot = {
   readonly url: string;
@@ -25,15 +27,13 @@ export type StoredAudio = {
 };
 
 export type AudioStore = {
-  readonly uploadSlotFor: (audio: MeetingAudio, expiresAt: Date) => Promise<UploadSlot>;
-  readonly inspect: (audio: MeetingAudio) => Promise<StoredAudio | undefined>;
-  readonly inspectKept: (audio: MeetingAudio) => Promise<StoredAudio | undefined>;
-  readonly keep: (audio: MeetingAudio, version: string) => Promise<StoredAudio | undefined>;
-  readonly get: (audio: MeetingAudio, version: string) => Promise<Uint8Array | undefined>;
-  readonly readSlotFor: (audio: MeetingAudio, version: string, expiresAt: Date) => Promise<ReadSlot | undefined>;
-  readonly clearUploads: (householdId: HouseholdId, keepingUploadsOf: readonly MeetingId[]) => Promise<void>;
-  readonly deleteUpload: (audio: MeetingAudio, version: string) => Promise<void>;
-  readonly deleteKept: (audio: MeetingAudio, version: string) => Promise<void>;
+  readonly uploadSlotFor: (audio: SlotAudio, expiresAt: Date) => Promise<UploadSlot>;
+  readonly inspect: (audio: SlotAudio) => Promise<StoredAudio | undefined>;
+  readonly keep: (audio: SlotAudio, version: string) => Promise<StoredAudio | undefined>;
+  readonly get: (audio: SlotAudio, version: string) => Promise<Uint8Array | undefined>;
+  readonly readSlotFor: (audio: SlotAudio, version: string, expiresAt: Date) => Promise<ReadSlot | undefined>;
+  readonly clearUploads: (householdId: HouseholdId, lastSlots: readonly MeetingSlot[]) => Promise<void>;
+  readonly deleteEarlier: (audio: SlotAudio) => Promise<void>;
   readonly delete: (audio: MeetingAudio) => Promise<void>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;
   readonly householdsHoldingAudio: () => Promise<readonly HouseholdHoldingAudio[]>;

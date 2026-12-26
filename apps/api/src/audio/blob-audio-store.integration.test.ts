@@ -35,8 +35,8 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
 
 describe("an upload slot from the Blob audio store", () => {
   const alexAndSamsId = alexAndSam.id;
-  const firstMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
-  const secondMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f") };
+  const firstMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
+  const secondMeeting = { householdId: alexAndSamsId, meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"), slotNumber: 1 };
   const audio = new Uint8Array([1, 2, 3]);
 
   it("can only create and write its own upload: it can't read or delete it, or reach kept audio or another Meeting's", async () => {
@@ -72,7 +72,7 @@ describe("a read slot from the Blob audio store", () => {
       { connectionString: azuriteConnectionString(), containerPrefix: nextPrefix(), emulator: true },
       systemClock,
     );
-    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
     const audio = new Uint8Array([1, 2, 3]);
     const confirmed = await kept({ store, now: systemClock.now, upload }, meeting, audio);
 
@@ -89,7 +89,7 @@ describe("clearing a Household's uploads from the Blob audio store", () => {
   it("also clears blocks a slot staged without committing them", async () => {
     const prefix = nextPrefix();
     const store = makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix: prefix, emulator: true }, systemClock);
-    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+    const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
     const slot = await store.uploadSlotFor(meeting, new Date(Date.now() + 15 * 60_000));
     const blockId = Buffer.from("block-1").toString("base64");
     await fetch(`${slot.url}&comp=block&blockid=${encodeURIComponent(blockId)}`, { method: "PUT", body: new Uint8Array([1, 2, 3]) });
@@ -99,11 +99,33 @@ describe("clearing a Household's uploads from the Blob audio store", () => {
       for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) names.push(blob.name);
       return names;
     };
-    expect(await listed()).toEqual([`uploads/${meeting.meetingId}`]);
+    expect(await listed()).toEqual([`uploads/${meeting.meetingId}/1`]);
 
-    await store.clearUploads(meeting.householdId, []);
+    await store.clearUploads(meeting.householdId, [meeting]);
 
     expect(await listed()).toEqual([]);
+  });
+});
+
+describe("audio the Blob audio store holds from before slots had numbers", () => {
+  const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d") };
+  const audio = new Uint8Array([1, 2, 3]);
+
+  it("is slot 0's: an upload under way is still confirmed, and a later slot deletes it", async () => {
+    const containerPrefix = nextPrefix();
+    const store = makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix, emulator: true }, systemClock);
+    const beforeNumbers = { ...meeting, slotNumber: 0 };
+    const container = BlobServiceClient.fromConnectionString(azuriteConnectionString()).getContainerClient(`${containerPrefix}-${meeting.householdId}`);
+    await container.create();
+    await container.getBlockBlobClient(`uploads/${meeting.meetingId}`).upload(audio, audio.byteLength);
+
+    const upload = await store.inspect(beforeNumbers);
+    const confirmed = upload && (await store.keep(beforeNumbers, upload.version));
+
+    expect(confirmed && (await store.get(beforeNumbers, confirmed.version))).toEqual(audio);
+    expect(await container.getBlockBlobClient(meeting.meetingId).exists()).toBe(true);
+    await store.deleteEarlier({ ...meeting, slotNumber: 1 });
+    expect(confirmed && (await store.get(beforeNumbers, confirmed.version))).toBeUndefined();
   });
 });
 
