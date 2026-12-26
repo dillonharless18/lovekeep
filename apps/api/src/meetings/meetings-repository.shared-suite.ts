@@ -542,11 +542,12 @@ export const describeMeetingsRepository = (
       expect(await repository.stalledProcessing(theNextNight, 10)).toEqual([]);
     });
 
-    it("counts the Household's Meetings started since a time, and only its own", async () => {
+    it("counts the Household's Meetings started since a time, ended ones too, and only its own", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
       await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, audioVersion);
       await repository.add(laterMeeting);
+      expect((await repository.end(alexAndSamsId, laterMeeting.id, laterMeeting.startedAt)).ok).toBe(true);
       await repository.add(jordanAndRileysMeeting);
 
       expect(await repository.countStartedSince(alexAndSamsId, alexAndSamsMeeting.startedAt)).toBe(2);

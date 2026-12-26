@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { HouseholdId, MemberId, TimeZone, toMeetingScheduleView } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@kin/shared";
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -469,7 +469,7 @@ describe("migration 202612241330-waiting-joins", () => {
 });
 
 describe("migration 202612261500-meeting-upload-slots", () => {
-  it("leaves a Meeting stuck in progress as it was, with no slot open, for the next start to end", async () => {
+  it("leaves a stuck Meeting in progress for the next start to end, and going down turns an ended one failed", async () => {
     const db = await freshDatabase();
     const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
     const stuck = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -485,6 +485,11 @@ describe("migration 202612261500-meeting-upload-slots", () => {
     expect(await meetings.allFor(alexAndSams)).toEqual([
       { id: stuck, householdId: alexAndSams, status: "in-progress", startedAt },
     ]);
+    await meetings.end(alexAndSams, MeetingId.parse(stuck), new Date("2026-11-20T20:00:00Z"));
+
+    await migrateTo(db, "202612241330-waiting-joins");
+    const { rows } = await sql`select status, failure_reason from meetings`.execute(db);
+    expect(rows).toEqual([{ status: "failed", failure_reason: "audio-missing" }]);
   });
 });
 

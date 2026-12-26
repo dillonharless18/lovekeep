@@ -18,6 +18,7 @@ import {
   MemberId,
   todayFor,
   TopicId,
+  UPLOAD_SLOT_LIFETIME_MS,
   type HouseholdSetup,
   type IdentityProvider,
   type ProcessingFailureReason,
@@ -29,6 +30,7 @@ import type { KinApi } from "./ports";
 export type KinApiSubject = {
   readonly api: KinApi;
   readonly now: () => Date;
+  readonly timePasses?: (ms: number) => void;
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
@@ -913,6 +915,78 @@ export const describeKinApi = (
         await subject.uploadThrough(await slotFor(sessionToken, fifth.id), someAudio);
         await subject.api.confirmUpload(sessionToken, fifth.id);
         expect(await subject.api.startMeeting(sessionToken)).toEqual({ ok: false, error: "too-many-meetings-today" });
+      });
+
+      const THREE_HOURS_MS = 3 * 60 * 60_000;
+
+      it("ends a Meeting still in progress after three hours: it takes no Consent, isn't a past Meeting and lets another start, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const started = await api.startMeeting(alex);
+        if (!started.ok) throw new Error(started.error);
+        const { id } = started.value;
+        timePasses(THREE_HOURS_MS - 1);
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "in-progress" } });
+        timePasses(1);
+
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { status: "ended" } });
+        expect(await api.recordConsent(alex, id)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+        expect(await api.getAgenda(alex)).toMatchObject({ value: { meeting: { kind: "unscheduled" } } });
+        expect(await api.listPastMeetings(alex)).toEqual({ ok: true, value: { meetings: [], nextBefore: null } });
+        const next = await api.startMeeting(alex);
+        expect(next.ok && next.value.id).not.toBe(id);
+      });
+
+      it("keeps a Meeting in progress while its own upload slot is open, then takes its late recording beside a newer one, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const late = await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS - 1);
+        await slotFor(alex, late.id);
+        timePasses(1);
+        expect(await api.startMeeting(alex)).toMatchObject({ value: { id: late.id } });
+        timePasses(UPLOAD_SLOT_LIFETIME_MS);
+
+        const newer = await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS - 1);
+        const slot = await slotFor(alex, late.id);
+        expect(await api.startMeeting(alex)).toMatchObject({ value: { id: newer.id } });
+        timePasses(1);
+        expect(await api.getMeeting(alex, newer.id)).toMatchObject({ value: { status: "ended" } });
+
+        expect(await subject.uploadThrough(slot, someAudio)).toBe("stored");
+        expect(await api.confirmUpload(alex, late.id)).toMatchObject({ value: { id: late.id, status: "uploaded" } });
+      });
+
+      it("keeps the Topics a Consent revealed on the Agenda after its Meeting ends, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        await api.addTopic(alex, { text: "Surprise", private: true });
+        await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS);
+
+        const after = await api.getAgenda(alex);
+        expect(after).toMatchObject({ value: { meeting: { kind: "unscheduled" } } });
+        expect(after.ok && after.value.sections[0]).toMatchObject({ topics: [{ text: "Surprise" }] });
+      });
+
+      it("counts ended Meetings towards the day's five, where time can pass", async () => {
+        const { api, timePasses } = subject;
+        if (!timePasses) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        for (let started = 0; started < MAX_MEETINGS_PER_DAY; started += 1) {
+          expect((await api.startMeeting(alex)).ok).toBe(true);
+          timePasses(THREE_HOURS_MS);
+        }
+
+        expect(await api.startMeeting(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
       });
 
       const summarizedMeeting = async (sessionToken: string) => {

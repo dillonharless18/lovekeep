@@ -184,7 +184,8 @@ export const makeFakeKinApi = (options: { readonly now?: () => Date } = {}) => {
     [...households.values()].find((household) => linkedIdentitiesOf(household).includes(identity));
   const summariesByMeeting = new Map<MeetingId, { readonly summary: SummaryView; readonly transcript: Transcript }>();
   const meetingIsInProgress = (meeting: MeetingView) => meeting.status === "in-progress";
-  const awaitsRecording = (meeting: MeetingView) => !isRecordedStatus(meeting.status);
+  const awaitsRecording = (meeting: MeetingView) =>
+    meetingIsInProgress(meeting) || (meeting.status === "ended" && meeting.consent !== null);
   const meetingOf = ({ meetings }: HeldHousehold, meetingId: MeetingId) =>
     meetings.find((meeting) => meeting.id === meetingId);
   const recordingMemberRefusal = (meeting: MeetingView, you: MemberId) => {

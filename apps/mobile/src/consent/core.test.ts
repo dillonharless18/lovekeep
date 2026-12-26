@@ -42,7 +42,7 @@ describe("afterConsent", () => {
     expect(afterConsent(err("meeting-not-found"))).toEqual({ kind: "meeting-not-found" });
   });
 
-  it("says the Meeting has already been recorded", () => {
+  it("says the Meeting is already over", () => {
     expect(afterConsent(err("meeting-not-in-progress"))).toEqual({ kind: "meeting-not-in-progress" });
   });
 
