@@ -204,6 +204,7 @@ const confirmUploadStatus: Readonly<Record<MeetingErrors["confirmUpload"], numbe
   "not-recording-member": 403,
   "audio-not-uploaded": 409,
   "audio-too-large": 422,
+  "no-entitlement": 402,
 };
 
 const importantDateStatus: Readonly<

@@ -101,7 +101,7 @@ describe("clearing a Household's uploads from the Blob audio store", () => {
     };
     expect(await listed()).toEqual([`uploads/${meeting.meetingId}`]);
 
-    await store.clearUploads(meeting.householdId);
+    await store.clearUploads(meeting.householdId, []);
 
     expect(await listed()).toEqual([]);
   });

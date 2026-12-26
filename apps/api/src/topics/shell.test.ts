@@ -179,7 +179,7 @@ describe("Topics", () => {
     const { meetingsRepository, clock, add, textsFor, start, startWithConsent } = makeTestTopics();
     await add(sam, "Alex's birthday surprise", true);
     const meetingId = await startWithConsent(sam);
-    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion);
+    await meetingsRepository.markUploaded(alexAndSam.id, meetingId, recordingVersion, []);
     clock.set(afterConsent);
 
     await add(sam, "Anniversary trip", true);

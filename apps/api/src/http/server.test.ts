@@ -2085,7 +2085,7 @@ describe("PUT /meetings/:id/consent", () => {
   it("returns 409 meeting-not-in-progress for a Meeting that's over, and leaves it without Consent", async () => {
     const { server, headers, householdId, meetingsRepository } = await alexAndSamSignedIn();
     const meeting = await startedMeeting(server, headers);
-    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion);
+    await meetingsRepository.markUploaded(householdId, meeting.id, recordingVersion, []);
 
     const response = await server.inject({ method: "PUT", url: `/meetings/${meeting.id}/consent`, headers });
 
@@ -2464,6 +2464,18 @@ describe("PUT /meetings/:id/upload", () => {
 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({ error: "consent-missing" });
+  });
+
+  it("returns 402 no-entitlement once another Meeting spent the Household's free one", async () => {
+    const test = await alexAndSamSignedIn();
+    await holdUploadedMeetings(1, test);
+    test.entitlementProvider.lapse(test.householdId);
+    const next = await consentedMeeting(test.server, test.headers);
+
+    const response = await test.server.inject({ method: "PUT", url: `/meetings/${next.id}/upload`, headers: test.headers });
+
+    expect(response.statusCode).toBe(402);
+    expect(response.json()).toEqual({ error: "no-entitlement" });
   });
 
   it("returns 403 not-recording-member to another linked Member, for the slot and the confirm", async () => {

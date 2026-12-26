@@ -12,6 +12,8 @@ export const makeFakeMeetingsRepository = () => {
     meetings
       .filter((meeting) => meeting.householdId === householdId)
       .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+  const isBarred = (meeting: Meeting, barredBy: readonly Meeting["status"][]) =>
+    allFor(meeting.householdId).some(({ id, status }) => id !== meeting.id && barredBy.includes(status));
   const replace = (stored: Meeting, changed: Meeting) => {
     meetings = meetings.map((candidate) => (candidate === stored ? changed : candidate));
   };
@@ -48,10 +50,11 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, ended(meeting));
       return ok(undefined);
     },
-    markUploaded: async (householdId, meetingId, audioVersion) => {
+    markUploaded: async (householdId, meetingId, audioVersion, barredBy) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Upload confirmed for a Meeting that isn't stored");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
+      if (isBarred(meeting, barredBy)) return err("no-entitlement");
       replace(meeting, { ...meeting, status: "uploaded", audioVersion });
       return ok(undefined);
     },
@@ -67,9 +70,10 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, afterProcessing(meeting, end));
       return ok(undefined);
     },
-    retryProcessing: async (householdId, meetingId) => {
+    retryProcessing: async (householdId, meetingId, barredBy) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting || meeting.status !== "failed") return err("not-failed");
+      if (isBarred(meeting, barredBy)) return err("no-entitlement");
       replace(meeting, retried(meeting));
       return ok(undefined);
     },

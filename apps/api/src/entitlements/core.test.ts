@@ -25,7 +25,7 @@ describe("mayProcessNewMeeting", () => {
     },
   );
 
-  it.each(["in-progress", "failed"] as const)("keeps the free Meeting while an earlier Meeting is %s", (status) => {
+  it.each(["in-progress", "ended", "failed"] as const)("keeps the free Meeting while an earlier Meeting is %s", (status) => {
     expect(
       mayProcessNewMeeting({ meeting: thisMeeting, householdMeetings: [earlier(status), thisMeeting], subscription: "inactive" }),
     ).toBe(true);

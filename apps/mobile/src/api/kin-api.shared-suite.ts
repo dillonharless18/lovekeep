@@ -31,6 +31,7 @@ export type KinApiSubject = {
   readonly api: KinApi;
   readonly now: () => Date;
   readonly timePasses?: (ms: number) => void;
+  readonly setSubscribed?: (subscribed: boolean) => void;
   readonly identityTokens: Readonly<Record<IdentityProvider, string>>;
   readonly stop?: () => Promise<void>;
   readonly uploadMeeting?: (meetingId: MeetingId) => Promise<void>;
@@ -987,6 +988,26 @@ export const describeKinApi = (
         }
 
         expect(await api.startMeeting(alex)).toEqual({ ok: false, error: "too-many-meetings-today" });
+      });
+
+      it("takes only the first recording confirmed until the Household subscribes, where subscriptions can change and time can pass", async () => {
+        const { api, timePasses, setSubscribed } = subject;
+        if (!timePasses || !setSubscribed) return;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        setSubscribed(false);
+        const late = await consentedMeeting(alex);
+        timePasses(THREE_HOURS_MS);
+        const newer = await consentedMeeting(alex);
+        for (const { id } of [late, newer]) await subject.uploadThrough(await slotFor(alex, id), someAudio);
+
+        expect((await api.confirmUpload(alex, newer.id)).ok).toBe(true);
+        expect(await api.confirmUpload(alex, late.id)).toEqual({ ok: false, error: "no-entitlement" });
+        expect(await api.requestUploadSlot(alex, late.id)).toEqual({ ok: false, error: "no-entitlement" });
+        setSubscribed(true);
+        expect(await api.confirmUpload(alex, late.id)).toEqual({ ok: false, error: "audio-not-uploaded" });
+        await subject.uploadThrough(await slotFor(alex, late.id), someAudio);
+        expect((await api.confirmUpload(alex, late.id)).ok).toBe(true);
       });
 
       const summarizedMeeting = async (sessionToken: string) => {

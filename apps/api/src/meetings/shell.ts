@@ -129,34 +129,46 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return ok(toMeetingView(uploaded));
   };
 
-  const answerAfterConflict = async (meeting: Meeting, member: MemberId, kept: StoredAudio | undefined) => {
+  const entitlementInputsOf = async (householdId: Household["id"]) => ({
+    householdMeetings: await meetingsRepository.allFor(householdId),
+    subscription: await entitlementProvider.subscriptionStatusOf(householdId),
+  });
+  type HouseholdEntitlement = Awaited<ReturnType<typeof entitlementInputsOf>>;
+
+  const discardUnentitled = async (meeting: Meeting) => {
+    await audioStore.delete(audioOf(meeting));
+    return err("no-entitlement");
+  };
+
+  const answerAfterConflict = async (meeting: Meeting, member: MemberId, kept: StoredAudio | undefined, entitlement: HouseholdEntitlement) => {
     const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-    const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept });
+    const afterConflict = decideUploadConfirmation({ meeting: reloaded, member, stored: kept, ...entitlement });
     if (afterConflict.kind === "already-uploaded") return answerUploaded(reloaded, afterConflict.jobsToEnqueue);
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
     throw new Error("A Meeting was uploaded, then wasn't");
   };
 
-  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, audioVersion: string) => {
+  const keepAndMarkUploaded = async (meeting: Meeting, member: MemberId, audioVersion: string, entitlement: HouseholdEntitlement) => {
     const kept = await audioStore.keep(audioOf(meeting), audioVersion);
-    const keeping = decideUploadConfirmation({ meeting, member, stored: kept });
-    if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, kept);
-    const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion);
-    if (!marked.ok) return answerAfterConflict(meeting, member, kept);
+    const keeping = decideUploadConfirmation({ meeting, member, stored: kept, ...entitlement });
+    if (keeping.kind !== "mark-uploaded") return answerAfterConflict(meeting, member, kept, entitlement);
+    const marked = await meetingsRepository.markUploaded(meeting.householdId, meeting.id, keeping.audioVersion, keeping.barredBy);
+    if (!marked.ok && marked.error === "no-entitlement") return discardUnentitled(meeting);
+    if (!marked.ok) return answerAfterConflict(meeting, member, kept, entitlement);
     return answerUploaded(keeping.uploaded, keeping.jobsToEnqueue);
   };
 
   const answerRetry = async (meeting: Meeting): Promise<Result<MeetingView, MeetingErrors["retryProcessing"]>> => {
-    const householdMeetings = await meetingsRepository.allFor(meeting.householdId);
-    const subscription = await entitlementProvider.subscriptionStatusOf(meeting.householdId);
-    const retry = decideRetry({ meeting, householdMeetings, subscription });
+    const entitlement = await entitlementInputsOf(meeting.householdId);
+    const retry = decideRetry({ meeting, ...entitlement });
     if (retry.kind === "refused") return err(retry.reason);
     if (retry.kind === "answer-as-is") return ok(toMeetingView(meeting));
-    const retried = await meetingsRepository.retryProcessing(meeting.householdId, meeting.id);
+    const retried = await meetingsRepository.retryProcessing(meeting.householdId, meeting.id, retry.barredBy);
     if (retried.ok) return answerUploaded(retry.retried, retry.jobsToEnqueue);
+    if (retried.error === "no-entitlement") return err(retried.error);
 
     const reloaded = await meetingAfterConflict(meeting.householdId, meeting.id);
-    const afterConflict = decideRetryAfterConflict({ meeting: reloaded, householdMeetings, subscription });
+    const afterConflict = decideRetryAfterConflict({ meeting: reloaded, ...entitlement });
     if (afterConflict.kind === "refused") return err(afterConflict.reason);
     return ok(toMeetingView(reloaded));
   };
@@ -226,21 +238,17 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         meeting.householdId,
         dailyMeetingsWindowStart(now),
       );
-      const householdMeetings = await meetingsRepository.allFor(meeting.householdId);
-      const subscription = await entitlementProvider.subscriptionStatusOf(meeting.householdId);
       const decision = decideUploadSlot({
         meeting,
         member,
         meetingsInADayCountingThisOne,
-        householdMeetings,
-        subscription,
+        ...(await entitlementInputsOf(meeting.householdId)),
         now,
       });
       if (decision.kind === "refused") return err(decision.reason);
       const opened = await meetingsRepository.openUploadSlot(meeting.householdId, meeting.id, decision.expiresAt);
       if (!opened.ok) return opened;
-      if (decision.clears === "every-upload") await audioStore.clearUploads(meeting.householdId);
-      else await audioStore.deleteUpload(audioOf(meeting));
+      await audioStore.clearUploads(meeting.householdId, decision.keepsUploadsOf);
       return ok(toUploadSlotView(await audioStore.uploadSlotFor(audioOf(meeting), decision.expiresAt)));
     },
 
@@ -252,14 +260,16 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       if (!loaded.ok) return loaded;
       const { meeting, member } = loaded.value;
       const stored = await audioStore.inspect(audioOf(meeting));
-      const confirmation = decideUploadConfirmation({ meeting, member, stored });
+      const entitlement = await entitlementInputsOf(meeting.householdId);
+      const confirmation = decideUploadConfirmation({ meeting, member, stored, ...entitlement });
       if (confirmation.kind === "refused") return err(confirmation.reason);
       if (confirmation.kind === "already-uploaded") return answerUploaded(meeting, confirmation.jobsToEnqueue);
+      if (confirmation.kind === "discard-unentitled") return discardUnentitled(meeting);
       if (confirmation.kind === "discard-too-large") {
         await audioStore.deleteUpload(audioOf(meeting));
         return err("audio-too-large");
       }
-      return keepAndMarkUploaded(meeting, member, confirmation.audioVersion);
+      return keepAndMarkUploaded(meeting, member, confirmation.audioVersion, entitlement);
     },
 
     retryProcessingFor: async (

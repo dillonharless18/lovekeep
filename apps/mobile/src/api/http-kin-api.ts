@@ -400,6 +400,7 @@ export const makeHttpKinApi = (baseUrl: string): KinApi => ({
       MeetingView,
       {
         401: "signed-out",
+        402: "no-entitlement",
         403: "not-recording-member",
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["audio-not-uploaded", "consent-missing"],

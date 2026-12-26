@@ -2451,6 +2451,19 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
+  it("keeps a recording refused for want of a subscription while the screen is open, and uploads it on a retry once subscribed", async () => {
+    const { api } = await recordingWithStorage("reachable");
+    api.holdPastMeeting("alex-apple-token", new Date("2026-10-25T17:00:00.000Z"));
+    api.setSubscribed("alex-apple-token", false);
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Kin needs a subscription/);
+    expect(screen.getByText("Leaving this screen discards the recording.")).toBeOnTheScreen();
+    api.setSubscribed("alex-apple-token", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
+    expect(await screen.findByText("Meeting status: uploaded. Kin has your recording.")).toBeOnTheScreen();
+  });
+
   it.each(["kin://x", "kin://consent", "kin://"])(
     "stays on the recorder when %s is opened mid-recording, and uploads on Stop",
     async (link) => {

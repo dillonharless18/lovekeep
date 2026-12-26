@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingId, Result } from "@kin/shared";
+import type { HouseholdId, MeetingId, MeetingStatus, Result } from "@kin/shared";
 import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease } from "./core";
 
 export type MeetingsRepository = {
@@ -22,7 +22,8 @@ export type MeetingsRepository = {
     householdId: HouseholdId,
     meetingId: MeetingId,
     audioVersion: string,
-  ) => Promise<Result<void, "meeting-not-in-progress">>;
+    barredBy: readonly MeetingStatus[],
+  ) => Promise<Result<void, "meeting-not-in-progress" | "no-entitlement">>;
   readonly startProcessing: (
     householdId: HouseholdId,
     meetingId: MeetingId,
@@ -34,7 +35,11 @@ export type MeetingsRepository = {
     lease: ProcessingLease,
     end: ProcessingEnd,
   ) => Promise<Result<void, "not-processing">>;
-  readonly retryProcessing: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Result<void, "not-failed">>;
+  readonly retryProcessing: (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+    barredBy: readonly MeetingStatus[],
+  ) => Promise<Result<void, "not-failed" | "no-entitlement">>;
   readonly stalledProcessing: (now: Date, limit: number) => Promise<readonly Meeting[]>;
   readonly countStartedSince: (householdId: HouseholdId, since: Date) => Promise<number>;
   readonly newestPageFor: (householdId: HouseholdId, query: MeetingsPageQuery) => Promise<readonly Meeting[]>;

@@ -94,6 +94,7 @@ describe("afterConfirm", () => {
   it.each([
     ["audio-too-large", "too-large"],
     ["audio-not-uploaded", "unreachable"],
+    ["no-entitlement", "no-entitlement"],
     ["consent-missing", "consent-needed"],
     ["meeting-not-found", "meeting-not-found"],
   ] as const)("ends a refused confirm's %s as %s", (error, kind) => {

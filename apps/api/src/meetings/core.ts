@@ -21,7 +21,7 @@ import {
   type RecordingMemberError,
 } from "@kin/shared";
 import type { HouseholdHoldingAudio } from "../audio/meeting-audio";
-import { mayProcessNewMeeting, type SubscriptionStatus } from "../entitlements/core";
+import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
 
 export type ConsentingMember = {
@@ -132,18 +132,11 @@ const recordingMemberRefusal = (meeting: Meeting, member: MemberId): RecordingMe
   return undefined;
 };
 
-type UploadsCleared = "every-upload" | "own-upload";
-
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
-const uploadsClearedFor = (meeting: Meeting, householdMeetings: readonly Meeting[], now: Date): UploadsCleared =>
-  householdMeetings.some((other) => other.id !== meeting.id && mayHoldAnUnconfirmedUpload(other, now))
-    ? "own-upload"
-    : "every-upload";
-
 export type UploadSlotDecision =
-  | { readonly kind: "issue"; readonly expiresAt: Date; readonly clears: UploadsCleared }
+  | { readonly kind: "issue"; readonly expiresAt: Date; readonly keepsUploadsOf: readonly MeetingId[] }
   | {
       readonly kind: "refused";
       readonly reason: RecordingMemberError | "meeting-not-in-progress" | "too-many-meetings-today" | "no-entitlement";
@@ -166,7 +159,9 @@ export const decideUploadSlot = (input: {
   return {
     kind: "issue",
     expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS),
-    clears: uploadsClearedFor(meeting, householdMeetings, now),
+    keepsUploadsOf: householdMeetings
+      .filter((other) => other.id !== meeting.id && mayHoldAnUnconfirmedUpload(other, now))
+      .map(({ id }) => id),
   };
 };
 
@@ -241,7 +236,12 @@ export const decideProcessingReclaim = (meetings: readonly Meeting[], now: Date)
   meetings.filter((meeting) => processingStalled(meeting, now)).map(processingJobFor);
 
 export type ProcessingRetry =
-  | { readonly kind: "retry"; readonly retried: Meeting; readonly jobsToEnqueue: readonly Job[] }
+  | {
+      readonly kind: "retry";
+      readonly retried: Meeting;
+      readonly barredBy: readonly MeetingStatus[];
+      readonly jobsToEnqueue: readonly Job[];
+    }
   | { readonly kind: "answer-as-is" }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["retryProcessing"], MeetingLookupError> };
 
@@ -257,7 +257,12 @@ export const decideRetry = (input: {
   if (attemptsExhausted(meeting)) return { kind: "refused", reason: "too-many-attempts" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   const uploaded = retried(meeting);
-  return { kind: "retry", retried: uploaded, jobsToEnqueue: jobsAfterUpload(uploaded) };
+  return {
+    kind: "retry",
+    retried: uploaded,
+    barredBy: statusesBarringAnother(subscription),
+    jobsToEnqueue: jobsAfterUpload(uploaded),
+  };
 };
 
 export type RetryAfterConflict = Exclude<ProcessingRetry, { readonly kind: "retry" }>;
@@ -272,25 +277,36 @@ export type UploadConfirmation =
       readonly kind: "mark-uploaded";
       readonly uploaded: Meeting;
       readonly audioVersion: string;
+      readonly barredBy: readonly MeetingStatus[];
       readonly jobsToEnqueue: readonly Job[];
     }
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
+  | { readonly kind: "discard-unentitled" }
   | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" };
 
 export const decideUploadConfirmation = (input: {
   readonly meeting: Meeting;
   readonly member: MemberId;
   readonly stored: { readonly sizeBytes: number; readonly version: string } | undefined;
+  readonly householdMeetings: readonly Meeting[];
+  readonly subscription: SubscriptionStatus;
 }): UploadConfirmation => {
-  const { meeting, member, stored } = input;
+  const { meeting, member, stored, householdMeetings, subscription } = input;
   const refusal = recordingMemberRefusal(meeting, member);
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
+  if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
   if (!stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
   if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   const uploaded: Meeting = { ...meeting, status: "uploaded", audioVersion: stored.version };
-  return { kind: "mark-uploaded", uploaded, audioVersion: stored.version, jobsToEnqueue: jobsAfterUpload(uploaded) };
+  return {
+    kind: "mark-uploaded",
+    uploaded,
+    audioVersion: stored.version,
+    barredBy: statusesBarringAnother(subscription),
+    jobsToEnqueue: jobsAfterUpload(uploaded),
+  };
 };
 
 export const toConsentView = (consent: Consent): ConsentView => ({

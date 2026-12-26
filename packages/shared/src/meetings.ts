@@ -89,7 +89,7 @@ export type MeetingErrors = {
     | "meeting-not-in-progress"
     | "too-many-meetings-today"
     | "no-entitlement";
-  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large";
+  readonly confirmUpload: MeetingLookupError | RecordingMemberError | "audio-not-uploaded" | "audio-too-large" | "no-entitlement";
   readonly retryProcessing:
     | MeetingLookupError
     | "meeting-not-failed"

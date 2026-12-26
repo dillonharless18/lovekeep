@@ -156,7 +156,7 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({})).toEqual({
       kind: "issue",
       expiresAt: new Date("2026-11-20T17:20:00Z"),
-      clears: "every-upload",
+      keepsUploadsOf: [],
     });
   });
 
@@ -167,20 +167,20 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({ meeting: { ...meeting, status: "ended" } })).toEqual({ kind: "refused", reason: "consent-missing" });
   });
 
-  it.each([
-    { other: "had a slot within the last day", overrides: {}, clears: "own-upload" },
-    { other: "had its last slot over a day ago", overrides: { uploadSlotUntil: new Date("2026-11-19T17:05:00Z") }, clears: "every-upload" },
-    { other: "is already uploaded", overrides: { status: "uploaded" }, clears: "every-upload" },
-  ] as const)("clears $clears when another Meeting $other", ({ overrides, clears }) => {
-    const other: Meeting = {
+  it("keeps the uploads of other Meetings that had a slot within the last day, and of no others", () => {
+    const withSlot = (digit: number, status: Meeting["status"], slotUntil: string): Meeting => ({
       ...consented,
-      id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
-      status: "ended",
-      uploadSlotUntil: new Date("2026-11-19T17:05:01Z"),
-      ...overrides,
-    };
+      id: MeetingId.parse(`8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5${digit}`),
+      status,
+      uploadSlotUntil: new Date(slotUntil),
+    });
+    const late = withSlot(1, "ended", "2026-11-19T17:05:01Z");
+    const lapsed = withSlot(2, "ended", "2026-11-19T17:05:00Z");
+    const uploaded = withSlot(3, "uploaded", "2026-11-20T17:10:00Z");
+    const requesting: Meeting = { ...consented, uploadSlotUntil: now };
+    const householdMeetings = [late, lapsed, uploaded, requesting];
 
-    expect(slotDecisionFor({ householdMeetings: [other, consented], subscription: "active" })).toMatchObject({ clears });
+    expect(slotDecisionFor({ meeting: requesting, householdMeetings, subscription: "active" })).toMatchObject({ keepsUploadsOf: [late.id] });
   });
 
   it("refuses a slot without Consent", () => {
@@ -267,6 +267,7 @@ describe("decideRetry", () => {
       expect(retryAlone(failed(reason))).toEqual({
         kind: "retry",
         retried: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
+        barredBy: ["uploaded", "processing", "summarized"],
         jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
       });
     },
@@ -374,11 +375,26 @@ describe("retried", () => {
 });
 
 describe("decideUploadConfirmation", () => {
+  const confirmationFor = (
+    input: Pick<Parameters<typeof decideUploadConfirmation>[0], "meeting" | "member" | "stored"> &
+      Partial<Parameters<typeof decideUploadConfirmation>[0]>,
+  ) => decideUploadConfirmation({ householdMeetings: [input.meeting], subscription: "inactive", ...input });
+
+  it("takes only the first recording confirmed without a subscription, and discards the next", () => {
+    const summarized: Meeting = { ...meeting, id: MeetingId.parse("8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), status: "summarized" };
+    const next = { meeting: consented, member: alex.id, stored: storedRecording, householdMeetings: [summarized, consented] };
+
+    expect(confirmationFor(next)).toEqual({ kind: "discard-unentitled" });
+    expect(confirmationFor({ ...next, meeting: { ...consented, status: "uploaded" } })).toMatchObject({ kind: "already-uploaded" });
+    expect(confirmationFor({ ...next, subscription: "active" })).toMatchObject({ kind: "mark-uploaded", barredBy: [] });
+  });
+
   it("marks the Meeting uploaded once its audio is stored", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
+    expect(confirmationFor({ meeting: consented, member: alex.id, stored: storedRecording })).toEqual({
       kind: "mark-uploaded",
       uploaded: { ...consented, status: "uploaded", audioVersion: storedRecording.version },
       audioVersion: storedRecording.version,
+      barredBy: ["uploaded", "processing", "summarized"],
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
     });
   });
@@ -386,7 +402,7 @@ describe("decideUploadConfirmation", () => {
   it("marks a Meeting that ended with Consent uploaded once its late recording is stored", () => {
     const ended: Meeting = { ...consented, status: "ended" };
 
-    expect(decideUploadConfirmation({ meeting: ended, member: alex.id, stored: storedRecording })).toMatchObject({
+    expect(confirmationFor({ meeting: ended, member: alex.id, stored: storedRecording })).toMatchObject({
       kind: "mark-uploaded",
       uploaded: { status: "uploaded", audioVersion: storedRecording.version },
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
@@ -395,14 +411,14 @@ describe("decideUploadConfirmation", () => {
 
   it("discards audio longer than three hours at 128 kbps, with a quarter for headroom", () => {
     const decide = (sizeBytes: number) =>
-      decideUploadConfirmation({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes } });
+      confirmationFor({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes } });
 
     expect(decide(216_000_000)).toMatchObject({ kind: "mark-uploaded" });
     expect(decide(216_000_001)).toEqual({ kind: "discard-too-large" });
   });
 
   it("refuses while the audio isn't stored", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: alex.id, stored: undefined })).toEqual({
+    expect(confirmationFor({ meeting: consented, member: alex.id, stored: undefined })).toEqual({
       kind: "refused",
       reason: "audio-not-uploaded",
     });
@@ -410,13 +426,13 @@ describe("decideUploadConfirmation", () => {
 
   it("refuses empty audio as not uploaded", () => {
     expect(
-      decideUploadConfirmation({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes: 0 } }),
+      confirmationFor({ meeting: consented, member: alex.id, stored: { ...storedRecording, sizeBytes: 0 } }),
     ).toEqual({ kind: "refused", reason: "audio-not-uploaded" });
   });
 
   it("answers a Meeting already uploaded as it is", () => {
     expect(
-      decideUploadConfirmation({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
+      confirmationFor({ meeting: { ...consented, status: "uploaded" }, member: alex.id, stored: storedRecording }),
     ).toEqual({
       kind: "already-uploaded",
       jobsToEnqueue: [processMeetingJob(consented.householdId, consented.id)],
@@ -427,20 +443,20 @@ describe("decideUploadConfirmation", () => {
     "answers a Meeting already %s as it is, enqueueing nothing",
     (status) => {
       expect(
-        decideUploadConfirmation({ meeting: { ...consented, status }, member: alex.id, stored: storedRecording }),
+        confirmationFor({ meeting: { ...consented, status }, member: alex.id, stored: storedRecording }),
       ).toEqual({ kind: "already-uploaded", jobsToEnqueue: [] });
     },
   );
 
   it("refuses without Consent, even with audio stored", () => {
-    expect(decideUploadConfirmation({ meeting, member: alex.id, stored: storedRecording })).toEqual({
+    expect(confirmationFor({ meeting, member: alex.id, stored: storedRecording })).toEqual({
       kind: "refused",
       reason: "consent-missing",
     });
   });
 
   it("refuses any Member but the Recording Member", () => {
-    expect(decideUploadConfirmation({ meeting: consented, member: sam.id, stored: storedRecording })).toEqual({
+    expect(confirmationFor({ meeting: consented, member: sam.id, stored: storedRecording })).toEqual({
       kind: "refused",
       reason: "not-recording-member",
     });

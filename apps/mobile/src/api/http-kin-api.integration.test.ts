@@ -256,6 +256,7 @@ describe("HTTP adapter answered by a server that isn't Kin", () => {
 
   it.each([
     [json(422, '{"error":"audio-too-large"}'), "audio-too-large"],
+    [json(402, '{"error":"no-entitlement"}'), "no-entitlement"],
     [json(409, '{"error":"audio-not-uploaded"}'), "audio-not-uploaded"],
     [json(409, '{"error":"consent-missing"}'), "consent-missing"],
     [json(403, '{"error":"not-recording-member"}'), "not-recording-member"],

@@ -17,7 +17,6 @@ import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import type { MemberColour } from "../ui/tokens";
 import {
-  canTryAgainAfter,
   elapsedClock,
   noticeToneOf,
   recorderOpening,
@@ -302,9 +301,7 @@ const FinishedView = ({
     <>
       <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
-      {held && canTryAgainAfter(end) && (
-        <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />
-      )}
+      {held && <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />}
       {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
       {held && <Text>{t("record.leavingDiscards")}</Text>}
       <BackHome onPress={onBackHome} />

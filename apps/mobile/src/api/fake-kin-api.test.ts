@@ -19,6 +19,7 @@ describeKinApi("in-memory fake", async () => {
   return {
     api,
     now,
+    setSubscribed: (subscribed) => api.setSubscribed("alex-apple-token", subscribed),
     timePasses: (ms) => {
       time = new Date(time.getTime() + ms);
     },

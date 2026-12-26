@@ -108,8 +108,11 @@ export const makeFakeAudioStore = (
       readSlots = new Map([...readSlots, [path, { audio, expiresAt }]]);
       return { url: `${slotOrigin}${path}`, sizeBytes: kept.sizeBytes, expiresAt };
     },
-    clearUploads: async (householdId) => {
-      changeContainerOf(householdId, (container) => ({ ...container, uploads: new Map() }));
+    clearUploads: async (householdId, keepingUploadsOf) => {
+      changeContainerOf(householdId, (container) => ({
+        ...container,
+        uploads: new Map([...container.uploads].filter(([id]) => keepingUploadsOf.includes(id))),
+      }));
     },
     deleteUpload: async (audio) => {
       changeContainerOf(audio.householdId, (container) => ({

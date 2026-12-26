@@ -104,7 +104,7 @@ describe("SummariesRepository: Postgres, while another run reclaims the Meeting"
     const meetingsRepository = makePostgresMeetingsRepository(db);
     const meeting = { id: firstMeetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date() } as const;
     await meetingsRepository.add(meeting);
-    await meetingsRepository.markUploaded(alexAndSam.id, firstMeetingId, recordingVersion);
+    await meetingsRepository.markUploaded(alexAndSam.id, firstMeetingId, recordingVersion, []);
     const lease = processingLease(new Date("2026-11-20T18:00:00.000Z"));
     await meetingsRepository.startProcessing(alexAndSam.id, firstMeetingId, lease);
     const repository = makePostgresSummariesRepository(db);
