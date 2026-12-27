@@ -81,6 +81,12 @@ export const describeLovekeepApi = (
       await subject?.stop?.();
     });
 
+    const untilTheClockMoves = async () => {
+      const before = subject.now().getTime();
+      subject.timePasses?.(1);
+      while (subject.now().getTime() <= before) await new Promise((resolve) => setTimeout(resolve, 1));
+    };
+
     const signIn = async (provider: IdentityProvider = "apple") => {
       const signedIn = await subject.api.signIn({
         provider,
@@ -531,6 +537,54 @@ export const describeLovekeepApi = (
         expect(await subject.api.removeImportantDate(alex, birthday.value.id)).toEqual(done);
         expect(await subject.api.listActionItems(sam)).toEqual({ ok: true, value: { actionItems: [] } });
         expect(await subject.api.listImportantDates(sam)).toEqual({ ok: true, value: { importantDates: [] } });
+      });
+
+      it("once confirmed, hides a Topic its author makes private after Consent, until the next Consent, but not one only reworded", async () => {
+        const { alex, sam } = await samHasJoined();
+        const { api } = subject;
+        const add = async (text: string, isPrivate: boolean) => {
+          const added = await api.addTopic(alex, { text, private: isPrivate });
+          if (!added.ok) throw new Error(added.error);
+          return added.value;
+        };
+        const consentToANewMeeting = async () => {
+          const started = await api.startMeeting(alex);
+          if (!started.ok) throw new Error(started.error);
+          expect((await api.recordConsent(alex, started.value.id)).ok).toBe(true);
+          return started.value.id;
+        };
+        const samSees = async (topics: readonly TopicView[]) =>
+          expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics } });
+        const bothAgendasShow = async (topics: readonly TopicView[]) => {
+          for (const person of [alex, sam]) {
+            const agenda = await api.getAgenda(person);
+            expect(agenda.ok && agenda.value.sections[0]).toEqual({ kind: "new-topics", topics });
+          }
+        };
+        const surprise = await add("Sam's birthday surprise", true);
+        const daycare = await add("Daycare costs", false);
+        const firstMeeting = await consentToANewMeeting();
+        await untilTheClockMoves();
+
+        const party = { ...surprise, text: "Party on Saturday" };
+        expect(await api.updateTopic(alex, surprise.id, { text: party.text, private: true })).toEqual({ ok: true, value: party });
+        const hidden = { ...daycare, private: true };
+        expect(await api.updateTopic(alex, daycare.id, { private: true })).toEqual({ ok: true, value: hidden });
+
+        await samSees([party]);
+        await bothAgendasShow([party]);
+        expect(await api.updateTopic(sam, daycare.id, { text: "Seen" })).toEqual(refused("topic-not-found"));
+        expect(await api.removeTopic(sam, daycare.id)).toEqual(refused("topic-not-found"));
+        expect(await api.reorderTopics(sam, [daycare.id, surprise.id])).toEqual(refused("order-out-of-date"));
+
+        await api.updateTopic(alex, surprise.id, { private: false });
+        await api.updateTopic(alex, surprise.id, { private: true });
+        await samSees([]);
+
+        expect((await api.endMeeting(alex, firstMeeting)).ok).toBe(true);
+        await consentToANewMeeting();
+        await samSees([party, hidden]);
+        await bothAgendasShow([party, hidden]);
       });
 
       it("once confirmed, keeps each Private Topic and Device to its Member, until Consent in one Meeting reveals the Topics, and only one of them records", async () => {

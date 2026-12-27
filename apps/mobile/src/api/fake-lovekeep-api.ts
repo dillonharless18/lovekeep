@@ -88,7 +88,7 @@ const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | 
 
 type HeldMember = Pick<MemberView, "id" | "name" | "email"> & { readonly identity?: IdentityToken };
 
-type HeldTopic = TopicView & { readonly addedAt: string };
+type HeldTopic = Omit<TopicView, "private"> & { readonly privateSince: string | null; readonly addedAt: string };
 
 type HeldHouseholdInvite = {
   readonly joinCode: JoinCode;
@@ -139,7 +139,7 @@ const latestConsentGivenAt = ({ meetings }: HeldHousehold) =>
   meetings.flatMap(({ consent }) => consent?.givenAt ?? []).toSorted().at(-1);
 
 const isRevealed = (topic: HeldTopic, revealedUpTo: string | undefined) =>
-  !topic.private || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+  topic.privateSince === null || (revealedUpTo !== undefined && topic.privateSince <= revealedUpTo);
 
 const topicIsVisible = (revealedUpTo: string | undefined, you: MemberId) => (topic: HeldTopic) =>
   topic.author === you || isRevealed(topic, revealedUpTo);
@@ -150,7 +150,12 @@ const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) 
 const topicsRevealedToAll = (household: HeldHousehold) =>
   household.topics.filter((topic) => isRevealed(topic, latestConsentGivenAt(household)));
 
-const toTopicView = ({ addedAt: _addedAt, ...topic }: HeldTopic): TopicView => topic;
+const toTopicView = ({ id, text, privateSince, author }: HeldTopic): TopicView => ({
+  id,
+  text,
+  private: privateSince !== null,
+  author,
+});
 
 type AddTopicRefusal = Exclude<TopicErrors["add"], "household-not-set-up">;
 
@@ -165,8 +170,14 @@ const addTopicRefusalOf = (
   return undefined;
 };
 
-const changesPrivacyOfAnothersTopic = (topic: TopicView, changes: TopicChanges, you: MemberId) =>
-  (changes.private ?? topic.private) !== topic.private && topic.author !== you;
+const switchesPrivacy = ({ privateSince }: HeldTopic, changes: TopicChanges) =>
+  changes.private !== undefined && changes.private !== (privateSince !== null);
+
+const withChanges = (topic: HeldTopic, changes: TopicChanges, now: Date): HeldTopic => ({
+  ...topic,
+  text: changes.text ?? topic.text,
+  ...(switchesPrivacy(topic, changes) ? { privateSince: changes.private ? now.toISOString() : null } : {}),
+});
 
 const makeAttemptLimit = (max: number) => {
   const attempts = new Map<IdentityToken, number>();
@@ -443,9 +454,11 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
   };
 
   const addToInbox = (household: HeldHousehold, newTopic: Omit<TopicView, "id">): TopicView => {
-    const topic: TopicView = { id: TopicId.parse(nextUuid()), ...newTopic };
-    hold({ ...household, topics: [...household.topics, { ...topic, addedAt: now().toISOString() }] });
-    return topic;
+    const { private: isPrivate, ...rest } = newTopic;
+    const addedAt = now().toISOString();
+    const topic: HeldTopic = { id: TopicId.parse(nextUuid()), ...rest, privateSince: isPrivate ? addedAt : null, addedAt };
+    hold({ ...household, topics: [...household.topics, topic] });
+    return toTopicView(topic);
   };
 
   const apiOn = (phoneId: PhoneId): LovekeepApi => ({
@@ -562,7 +575,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
           })),
         },
         sections: {
-          topics: household.topics.filter(topicIsVisible(undefined, you)),
+          topics: household.topics
+            .filter(topicIsVisible(undefined, you))
+            .map((topic) => ({ ...toTopicView(topic), addedAt: topic.addedAt })),
           importantDates: household.importantDates.map((date) => ({ ...date, addedAt: exportedAt })),
           actionItems: {
             addedByHand: household.actionItemsAddedByHand.map((actionItem) => ({ ...actionItem, addedAt: exportedAt })),
@@ -699,8 +714,8 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       const { household, you } = caller.value;
       const topic = topicsVisibleTo(caller.value).find((each) => each.id === id);
       if (!topic) return err("topic-not-found");
-      if (changesPrivacyOfAnothersTopic(topic, parsed.data, you)) return err("not-topic-author");
-      const edited = { ...topic, ...parsed.data };
+      if (switchesPrivacy(topic, parsed.data) && topic.author !== you) return err("not-topic-author");
+      const edited = withChanges(topic, parsed.data, now());
       hold({ ...household, topics: household.topics.map((each) => (each.id === id ? edited : each)) });
       return ok(toTopicView(edited));
     },
