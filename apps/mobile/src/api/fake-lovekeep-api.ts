@@ -212,15 +212,26 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     if (holder.kind === "this-phone") return undefined;
     return holder.kind === "partners-phone" ? ("on-partners-phone" as const) : ("on-your-other-phone" as const);
   };
-  const seenBy = (caller: Caller, meeting: MeetingView, phoneId: PhoneId): MeetingView =>
-    meetingIsInProgress(meeting) ? { ...meeting, heldOn: holderOf(caller, meeting, phoneId) } : meeting;
+  const seenBy = (caller: Caller, meeting: MeetingView, phoneId: PhoneId): MeetingView => {
+    const heldOn = holderOf(caller, meeting, phoneId);
+    return {
+      ...meeting,
+      ...(meetingIsInProgress(meeting) ? { heldOn } : {}),
+      ...(awaitsRecording(meeting) && heldOn.kind === "this-phone" ? { uploadSlotNumber: slotNumberOf(meeting.id) } : {}),
+    };
+  };
   const meetingInProgressOf = ({ meetings }: HeldHousehold) => meetings.find((meeting) => meetingIsInProgress(meeting));
   const replaceMeeting = (household: HeldHousehold, changed: MeetingView) => {
     hold({ ...household, meetings: household.meetings.map((meeting) => (meeting.id === changed.id ? changed : meeting)) });
   };
-  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly number: number; readonly expiresAt: Date; readonly closed?: true }>();
-  const latestSlotNumberOf = (id: MeetingId) =>
-    [...slotsIssued.values()].findLast(({ meetingId }) => meetingId === id)?.number ?? 0;
+  const slotsIssued = new Map<string, { readonly meetingId: MeetingId; readonly expiresAt: Date; readonly closed?: true }>();
+  const slotNumbers = new Map<MeetingId, number>();
+  const slotNumberOf = (id: MeetingId) => slotNumbers.get(id) ?? 0;
+  const moveToNextSlotNumber = (id: MeetingId) => {
+    const next = slotNumberOf(id) + 1;
+    slotNumbers.set(id, next);
+    return next;
+  };
   const recordingNumbers = new Map<MeetingId, number>();
   const recordingNumberOf = (id: MeetingId) => recordingNumbers.get(id) ?? 0;
   const uploadSlotIsOpen = ({ id }: MeetingView) =>
@@ -231,13 +242,14 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
   };
   const refuseAndDiscardUpload = (id: MeetingId, reason: "no-entitlement" | "audio-too-large") => {
     discardUpload(id);
+    moveToNextSlotNumber(id);
     return err(reason);
   };
   const issueUploadSlot = (meetingId: MeetingId, recordingNumber: number | undefined): UploadSlotView => {
     const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
     const url = `https://audio.fake-lovekeep-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
-    const slotNumber = latestSlotNumberOf(meetingId) + 1;
-    slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
+    const slotNumber = moveToNextSlotNumber(meetingId);
+    slotsIssued.set(url, { meetingId, expiresAt });
     const isForOneBegun = recordingNumber !== undefined && recordingNumber < slotNumber;
     recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recordingNumber, recordingNumberOf(meetingId)) : slotNumber);
     return { slotNumber, url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: expiresAt.toISOString() };
@@ -866,16 +878,17 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       return found.ok ? ok(found.value.transcript) : found;
     },
 
-    requestUploadSlot: async (sessionToken, meetingId, recording) => {
+    requestUploadSlot: async (sessionToken, meetingId, request) => {
       const found = recordingMeetingOf("requestUploadSlot", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
       const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
+      if (request?.after !== undefined && request.after !== slotNumberOf(meetingId)) return err("upload-slot-changed");
       if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       discardUpload(meetingId);
-      return ok(issueUploadSlot(meetingId, recording));
+      return ok(issueUploadSlot(meetingId, request?.recording));
     },
 
     confirmUpload: async (sessionToken, meetingId) => {

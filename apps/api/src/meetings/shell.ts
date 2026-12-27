@@ -8,6 +8,7 @@ import {
   type PastMeetings,
   type PhoneId,
   type Result,
+  type UploadSlotRequest,
   type UploadSlotView,
 } from "@lovekeep/shared";
 import type { AudioStore, SlotAudio, UploadSlot } from "../audio/ports";
@@ -169,10 +170,10 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   });
   type HouseholdEntitlement = Awaited<ReturnType<typeof entitlementInputsOf>>;
 
-  const decideSlot = async (meeting: Meeting, phone: MeetingPhone, recording: number | undefined) => {
+  const decideSlot = async (meeting: Meeting, phone: MeetingPhone, request: UploadSlotRequest | undefined) => {
     const now = clock.now();
     const meetingsCountedInADayWithThisOne = await meetingsRepository.countTowardsTheDailyLimit(meeting.householdId, dailyMeetingsWindowUpTo(meeting, now));
-    return decideUploadSlot({ meeting, phone, recording, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
+    return decideUploadSlot({ meeting, phone, ...request, meetingsCountedInADayWithThisOne, ...(await entitlementInputsOf(meeting.householdId)), now });
   };
 
   const answerAfterConflict = async (meeting: Meeting, phone: MeetingPhone, entitlement: HouseholdEntitlement) => {
@@ -313,13 +314,13 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       identity: Identity,
       meetingId: MeetingId,
       phoneId?: PhoneId,
-      recording?: number,
+      request?: UploadSlotRequest,
     ): Promise<Result<UploadSlotView, MeetingErrors["requestUploadSlot"]>> =>
       settling(async () => {
         const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
         const { meeting, phone } = loaded.value;
-        const decision = await decideSlot(meeting, phone, recording);
+        const decision = await decideSlot(meeting, phone, request);
         if (decision.kind === "refused") return err(decision.reason);
         const { expiresAt, recordingNumber, startersPhoneId } = decision;
         const opened = await moveToNextUploadSlot(meeting, { until: expiresAt, recordingNumber, ...(startersPhoneId ? { startersPhoneId } : {}) });
