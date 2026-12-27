@@ -305,6 +305,30 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({ meeting: { ...consented, ...held }, recording })).toMatchObject({ kind: "issue", recordingNumber });
   });
 
+  const holdingSlotTwo = { ...consented, uploadSlotNumber: 2 };
+
+  it("issues a slot when the request follows the Meeting's newest one", () => {
+    expect(slotDecisionFor({ meeting: holdingSlotTwo, after: 2 })).toMatchObject({ kind: "issue" });
+    expect(slotDecisionFor({ after: 0 })).toMatchObject({ kind: "issue" });
+  });
+
+  it.each([
+    { which: "an older slot", after: 1 },
+    { which: "no slot, though some have been opened", after: 0 },
+    { which: "a slot nobody has opened yet", after: 3 },
+    { which: "the largest number a phone can send", after: Number.MAX_SAFE_INTEGER },
+  ])("refuses a request that follows $which", ({ after }) => {
+    expect(slotDecisionFor({ meeting: holdingSlotTwo, after })).toEqual({ kind: "refused", reason: "upload-slot-changed" });
+  });
+
+  it("tells a phone that isn't the Meeting's nothing about its slots", () => {
+    expect(slotDecisionFor({ meeting: { ...holdingSlotTwo, startedOn: alexsPhone }, phone: alexsTablet, after: 1 })).toEqual({
+      kind: "refused",
+      reason: "not-recording-phone",
+    });
+    expect(slotDecisionFor({ meeting: holdingSlotTwo, phone: samsPhone, after: 1 })).toEqual({ kind: "refused", reason: "not-recording-member" });
+  });
+
   const alexsWithoutAPhone = { memberId: alex.id };
   const samsConsent = { ...alexsConsent, recordingMemberId: sam.id };
   it.each([

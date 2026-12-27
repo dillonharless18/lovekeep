@@ -127,6 +127,16 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await slotFor(other)).toEqual(refused);
     });
 
+    it("opens one slot when two requests that follow the same one arrive at once", async () => {
+      const { meetings, agreed } = await setUp();
+      const meetingId = await agreed();
+
+      const answers = await Promise.all([1, 2].map(() => meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 })));
+
+      expect(answers.filter(({ ok }) => ok)).toMatchObject([{ value: { slotNumber: 1 } }]);
+      expect(answers.filter(({ ok }) => !ok)).toEqual([{ ok: false, error: "upload-slot-changed" }]);
+    });
+
     it("keeps a recording accepted after a refused confirm, whose deletes land late", async () => {
       const test = await setUp();
       const { meetings, meetingsRepository, audioStore, mine } = test;

@@ -122,6 +122,8 @@ const withSession = (sessionToken: string): RequestInit => ({
   headers: { authorization: `Bearer ${sessionToken}` },
 });
 
+const namesASlot = ({ recording, after }: UploadSlotRequest) => recording !== undefined || after !== undefined;
+
 const withoutBody = (method: string, sessionToken: string): RequestInit => ({
   ...withSession(sessionToken),
   method,
@@ -416,14 +418,12 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       409: "not-summarized",
     }),
 
-  requestUploadSlot: (sessionToken, meetingId, recording) =>
+  requestUploadSlot: (sessionToken, meetingId, slotRequest) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
       sentFrom(
         phoneIdOf,
-        recording === undefined
-          ? withoutBody("POST", sessionToken)
-          : withJsonBody("POST", { recording } satisfies UploadSlotRequest, sessionToken),
+        slotRequest && namesASlot(slotRequest) ? withJsonBody("POST", slotRequest, sessionToken) : withoutBody("POST", sessionToken),
       ),
       UploadSlotView,
       {
@@ -431,7 +431,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         403: ["not-recording-member", "not-recording-phone"],
         404: ["household-not-set-up", "meeting-not-found"],
         402: "no-entitlement",
-        409: ["consent-missing", "meeting-not-in-progress", "recording-discarded"],
+        409: ["consent-missing", "meeting-not-in-progress", "recording-discarded", "upload-slot-changed"],
         429: "too-many-meetings-today",
       },
       LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,

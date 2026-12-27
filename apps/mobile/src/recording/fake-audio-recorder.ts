@@ -6,6 +6,21 @@ export type FakeRecorderOptions = { readonly sizeBytes?: number; readonly refuse
 
 type LiveRecorder = { readonly losesTheMicrophone: () => void; readonly losesItsFile: () => void };
 
+const makeHold = () => {
+  let held: Promise<void> | undefined;
+  return {
+    held: () => held,
+    hold: () => {
+      let release = () => {};
+      held = new Promise<void>((released) => (release = released));
+      return () => {
+        held = undefined;
+        release();
+      };
+    },
+  };
+};
+
 const makeFakePhone = () => {
   const onDevice = new Map<string, number>();
   const recorders = new Set<LiveRecorder>();
@@ -29,6 +44,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   let starting = false;
   let everStarted = false;
   let recording = false;
+  let stopping = false;
   let pausedBySystem = false;
   let pausedByMember = false;
   let endedByPhone = false;
@@ -36,16 +52,16 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   let fileLost = false;
   let nextSizeBytes: number | undefined;
   let decibels: number | undefined;
-  let startHeld: Promise<void> | undefined;
-  let stopHeld: Promise<void> | undefined;
-  let clearHeld: Promise<void> | undefined;
+  const starts = makeHold();
+  const stops = makeHold();
+  const clears = makeHold();
   const { onDevice } = phone;
   phone.recorders.add({
     losesTheMicrophone: () => {
       endedByPhone ||= capturing();
     },
     losesItsFile: () => {
-      fileLost = recording;
+      fileLost = recording || stopping;
     },
   });
 
@@ -53,7 +69,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
     start: async () => {
       starting = true;
       everStarted = true;
-      await startHeld;
+      await starts.held();
       starting = false;
       if (options.refuse === "unavailable") phone.turnRecordingOff();
       if (options.refuse) return err(options.refuse);
@@ -79,7 +95,9 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
         return err("unavailable");
       }
       recording = false;
-      await stopHeld;
+      stopping = true;
+      await stops.held();
+      stopping = false;
       pausedBySystem = false;
       pausedByMember = false;
       phone.turnRecordingOff();
@@ -92,7 +110,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       onDevice.delete(uri);
     },
     clearLeftovers: async () => {
-      await clearHeld;
+      await clears.held();
       phone.clearRecordings();
     },
     decibels: () => (capturing() ? decibels : undefined),
@@ -110,30 +128,9 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
     systemGivesMicrophoneBack: () => {
       pausedBySystem = false;
     },
-    holdStart: () => {
-      let release = () => {};
-      startHeld = new Promise<void>((released) => (release = released));
-      return () => {
-        startHeld = undefined;
-        release();
-      };
-    },
-    holdStop: () => {
-      let release = () => {};
-      stopHeld = new Promise<void>((released) => (release = released));
-      return () => {
-        stopHeld = undefined;
-        release();
-      };
-    },
-    holdClear: () => {
-      let release = () => {};
-      clearHeld = new Promise<void>((released) => (release = released));
-      return () => {
-        clearHeld = undefined;
-        release();
-      };
-    },
+    holdStart: starts.hold,
+    holdStop: stops.hold,
+    holdClear: clears.hold,
     recordingsOnDevice: () => [...onDevice.keys()],
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;

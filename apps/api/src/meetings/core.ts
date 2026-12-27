@@ -276,6 +276,8 @@ export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, re
 
 const noSlotOpenedYet = (meeting: Meeting) => uploadSlotOf(meeting).slotNumber === 0;
 
+const followsAnotherSlot = (meeting: Meeting, after: number | undefined) => after !== undefined && !holdsUploadSlot(meeting, after);
+
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
@@ -296,6 +298,7 @@ export const decideUploadSlot = (input: {
   readonly meeting: Meeting;
   readonly phone: MeetingPhone;
   readonly recording?: number | undefined;
+  readonly after?: number | undefined;
   readonly meetingsCountedInADayWithThisOne: number;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
@@ -305,6 +308,7 @@ export const decideUploadSlot = (input: {
   const refusal = sharedUploadRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
+  if (followsAnotherSlot(meeting, input.after)) return { kind: "refused", reason: "upload-slot-changed" };
   if (beyondTheDailyLimit(meetingsCountedInADayWithThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
   return {
@@ -483,7 +487,7 @@ export const toConsentView = (consent: Consent): ConsentView => ({
   members: consent.members.map(({ id, name }) => ({ id, name })),
 });
 
-export const toMeetingView = (meeting: Meeting): Omit<MeetingView, "heldOn"> => ({
+export const toMeetingView = (meeting: Meeting): Omit<MeetingView, "heldOn" | "uploadSlotNumber"> => ({
   id: meeting.id,
   status: meeting.status,
   startedAt: meeting.startedAt.toISOString(),
@@ -491,11 +495,14 @@ export const toMeetingView = (meeting: Meeting): Omit<MeetingView, "heldOn"> => 
   failureReason: meeting.failureReason ?? null,
 });
 
+const uploadSlotNumberFor = (meeting: Meeting, phone: MeetingPhone) =>
+  awaitsRecording(meeting) && heldOn(meeting, phone) === "this-phone" ? { uploadSlotNumber: uploadSlotOf(meeting).slotNumber } : {};
+
 export const toMeetingViewFor = (
   meeting: Meeting,
   phone: MeetingPhone,
   members: readonly ConsentingMember[],
-): MeetingView => ({ ...toMeetingView(meeting), ...heldOnViewFor(meeting, phone, members) });
+): MeetingView => ({ ...toMeetingView(meeting), ...heldOnViewFor(meeting, phone, members), ...uploadSlotNumberFor(meeting, phone) });
 
 export type MeetingsPageQuery = {
   readonly statuses: readonly MeetingStatus[];

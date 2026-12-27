@@ -28,12 +28,14 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
-import { leftBehindNow, nothingLeftBehind, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
+import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
+import { recordingsGivenUp } from "./recordings-given-up";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import { unreachableIfSlow } from "./unreachable-if-slow";
 import {
@@ -48,6 +50,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   afterStopFailed,
+  afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -199,7 +202,7 @@ const AgendaWhileRecording = () => {
 };
 
 const stopAndDiscard = (recorder: AudioRecorder) =>
-  recorderStopUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
+  recorderDiscardUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
   const leaving = leavingTheRecorder(stage);
@@ -523,6 +526,7 @@ export const RecordScreen = () => {
   const stageNow = useRef(stage);
   const left = useRef(false);
   const attemptNow = useRef<RecordingAttempt | undefined>(undefined);
+  const slotToFollow = useRef(0);
   const throwAway = useRef(async (): Promise<DiscardAnswer | undefined> => undefined);
   const you = household.members.find((member) => member.you)?.id;
 
@@ -597,7 +601,10 @@ export const RecordScreen = () => {
   }
   const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
     moveTo({ kind: "uploading", recording });
-    const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder, notes }, attempt, recording);
+    const deps = { call, uploader: recordingUploader, recorder, notes };
+    const ending = await uploadRecording(deps, attempt, recording, slotToFollow.current);
+    const { outcome } = ending;
+    slotToFollow.current = ending.slotToFollow;
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
       if (!toRemove) return;
@@ -616,6 +623,7 @@ export const RecordScreen = () => {
   const startRecorder = async (slotNumber: number) => {
     const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
+    slotToFollow.current = slotNumber;
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
@@ -625,12 +633,14 @@ export const RecordScreen = () => {
     if (started.ok) await notes.holding(attempt);
   };
 
+  const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
+
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
     if ((await whatWasLeftBehind) === "released" || left.current) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await unreachableIfSlow(call((api, token) => api.requestUploadSlot(token, meeting)));
+    const { result: slot } = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
@@ -654,13 +664,15 @@ export const RecordScreen = () => {
   };
 
   const stopThenHandOver = async () => {
+    const givenUpBefore = recordingsGivenUp.times();
     const stopped = await recorder.stop();
-    if (stopped.ok) {
-      void upload(stopped.value);
+    const after = afterStopped(stopped, recordingsGivenUp.times() === givenUpBefore ? "carried-on" : "given-up");
+    if (after.kind === "upload") {
+      void upload(after.recording);
       return;
     }
     await recorder.clearLeftovers();
-    void settleFailedStop(stopped.error);
+    void settleFailedStop(after.failure);
   };
 
   const stop = async (capture: Capture) => {
