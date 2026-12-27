@@ -1,10 +1,9 @@
 import { act, screen, waitFor } from "@testing-library/react-native";
-import { useState } from "react";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
-import { agreeToRecordingFromHome, startRecording, STOP } from "../test-support/recording";
-import { makeFakeAudioRecorder } from "./fake-audio-recorder";
+import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STOP } from "../test-support/recording";
+import { makeFakeRecordersOnOnePhone, type FakeRecorderOptions } from "./fake-audio-recorder";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
 
 beforeAll(async () => {
@@ -14,19 +13,13 @@ beforeAll(async () => {
 const STILL_STARTING =
   "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
 
-const alexLeavesWhileTheRecorderStarts = async (first: Parameters<typeof makeFakeAudioRecorder>[0]) => {
+const alexLeavesWhileTheRecorderStarts = async (first: FakeRecorderOptions) => {
   const couple = await bothJoined();
   const { api } = couple;
-  const leftBehind = makeFakeAudioRecorder(first);
-  const next = makeFakeAudioRecorder();
-  const recorderPerScreen = [leftBehind, next];
+  const { older: leftBehind, newer: next } = makeFakeRecordersOnOnePhone(first);
   await alexsPhone(couple, {
     recordingUploader: makeFakeRecordingUploader(api.receiveUpload),
-    useAudioRecorder: () => {
-      const [recorder] = useState(() => recorderPerScreen.shift());
-      if (!recorder) throw new Error("Only two Record screens were expected");
-      return recorder;
-    },
+    useAudioRecorder: oneRecorderPerScreen(leftBehind, next),
   });
   await agreeToRecordingFromHome();
   const releaseStart = leftBehind.holdStart();

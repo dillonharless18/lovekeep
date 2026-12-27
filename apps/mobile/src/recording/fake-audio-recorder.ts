@@ -36,6 +36,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   let decibels: number | undefined;
   let startHeld: Promise<void> | undefined;
   let stopHeld: Promise<void> | undefined;
+  let clearHeld: Promise<void> | undefined;
   const { onDevice } = phone;
   phone.recorders.add({
     losesTheMicrophone: () => {
@@ -87,7 +88,10 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
     discard: async ({ uri }) => {
       onDevice.delete(uri);
     },
-    clearLeftovers: async () => phone.clearRecordings(),
+    clearLeftovers: async () => {
+      await clearHeld;
+      phone.clearRecordings();
+    },
     decibels: () => (capturing() ? decibels : undefined),
     capturing,
   };
@@ -118,6 +122,14 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
         release();
       };
     },
+    holdClear: () => {
+      let release = () => {};
+      clearHeld = new Promise<void>((released) => (release = released));
+      return () => {
+        clearHeld = undefined;
+        release();
+      };
+    },
     recordingsOnDevice: () => [...onDevice.keys()],
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;
@@ -130,7 +142,11 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
 
 export type FakeAudioRecorder = ReturnType<typeof makeFakeAudioRecorder>;
 
-export const makeTwoFakeRecordersOnOnePhone = (olderOptions: FakeRecorderOptions = {}) => {
+export const makeFakeRecordersOnOnePhone = (olderOptions: FakeRecorderOptions = {}) => {
   const phone = makeFakePhone();
-  return { older: makeFakeAudioRecorder(olderOptions, phone), newer: makeFakeAudioRecorder({}, phone) };
+  return {
+    older: makeFakeAudioRecorder(olderOptions, phone),
+    newer: makeFakeAudioRecorder({}, phone),
+    newest: makeFakeAudioRecorder({}, phone),
+  };
 };
