@@ -65,7 +65,7 @@ const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
     ...(row.consent ? { consent: toConsent(row.consent) } : {}),
     ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
     ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
-    ...(row.upload_recording_number ? { uploadRecordingNumber: row.upload_recording_number } : {}),
+    ...(row.upload_recording_number === null ? {} : { uploadRecordingNumber: row.upload_recording_number }),
     ...(row.recording_discarded ? { recordingDiscarded: true } : {}),
     ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
     ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),

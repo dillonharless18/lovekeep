@@ -237,6 +237,18 @@ export const describeMeetingsRepository = (
       expect((await openSlot(repository, threeHoursIn, 2)).ok).toBe(true);
     });
 
+    it("gives back a recording number of 0 as stored", async () => {
+      const repository = await consentedAlone();
+
+      expect((await openSlot(repository, undefined, 0, 0)).ok).toBe(true);
+      expect(await repository.find(alexAndSamsId, alexAndSamsMeeting.id)).toEqual({
+        ...alexAndSamsMeeting,
+        consent: alexAndSamsConsent,
+        uploadSlotNumber: 1,
+        uploadRecordingNumber: 0,
+      });
+    });
+
     it("opens an upload slot on a Meeting that ended with Consent, and none once it's uploaded", async () => {
       const repository = await consentedAlone();
       await endAlexAndSams(repository);
