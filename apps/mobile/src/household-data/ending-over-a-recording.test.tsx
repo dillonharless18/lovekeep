@@ -458,6 +458,7 @@ describe("going back while a sign-out waits for Lovekeep", () => {
   it.each([
     ["while the sign-out waits", [["reload"], ["sign-out"]]],
     ["just before Lovekeep accepts the sign-out", [["reload", "sign-out"]]],
+    ["while the phone clears its storage", [["sign-out", "reload"]]],
   ] as const)("doesn't retry a failed registration when a Household reload is answered %s", async (_, redraws) => {
     const phone = await signOutThenBack(({ api, alex }) => {
       api.setUnreachable(new Set(["registerDeviceToken"]));
