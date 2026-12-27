@@ -12,7 +12,8 @@ import { makeMeetings } from "../meetings/shell";
 import { alexAndSam as alexAndUnlinkedSam, jordanAndRiley, jordanId, jordanIdentity as jordan } from "../testing/households";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { makeFakeTopicsRepository } from "./fake-topics-repository";
-import { makeTopics } from "./shell";
+import type { TopicsRepository } from "./ports";
+import { makeTopics, type Topics } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
 const sam = { provider: "apple", subject: "apple-sam" } as const;
@@ -38,7 +39,16 @@ const atNextConsent = new Date("2026-11-27T09:40:00.000Z");
 
 const makeTestTopics = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
-  const topicsRepository = makeFakeTopicsRepository();
+  const storedTopics = makeFakeTopicsRepository();
+  const landingAfterTheLoad: (() => Promise<unknown>)[] = [];
+  const topicsRepository: TopicsRepository = {
+    ...storedTopics,
+    topicsOf: async (householdId) => {
+      const loaded = await storedTopics.topicsOf(householdId);
+      await landingAfterTheLoad.pop()?.();
+      return loaded;
+    },
+  };
   const meetingsRepository = makeFakeMeetingsRepository();
   const idGenerator = makeFakeIdGenerator();
   const clock = makeFakeClock(now);
@@ -70,7 +80,7 @@ const makeTestTopics = () => {
     return meetingId;
   };
 
-  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor, start, startWithConsent };
+  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor, start, startWithConsent, landingAfterTheLoad };
 };
 
 describe("Topics", () => {
@@ -234,6 +244,20 @@ describe("Topics", () => {
     clock.set(atNextConsent);
     await startWithConsent(alex);
     expect(await textsFor(alex)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it.each<[string, (topics: Topics, daycare: TopicId, weekend: TopicId) => Promise<unknown>, string]>([
+    ["a reorder", (topics, daycare, weekend) => topics.reorderTopicsFor(alex, [daycare, weekend]), "order-out-of-date"],
+    ["an edit", (topics, daycare) => topics.editTopicFor(alex, daycare, { text: "Found it" }), "topic-not-found"],
+    ["a removal", (topics, daycare) => topics.removeTopicFor(alex, daycare), "topic-not-found"],
+  ])("refuses %s when the author makes the Topic private between its load and its save", async (_, act, error) => {
+    const { topics, add, textsFor, landingAfterTheLoad } = makeTestTopics();
+    const weekend = await add(alex, "Plan a weekend away");
+    const daycare = await add(sam, "Daycare costs");
+    landingAfterTheLoad.push(() => topics.editTopicFor(sam, daycare.id, { private: true }));
+
+    expect(await act(topics, daycare.id, weekend.id)).toEqual({ ok: false, error });
+    expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
   it("keeps a revealed Private Topic visible when its author rewords it with the switch as it was, and hides it on a new switch", async () => {
