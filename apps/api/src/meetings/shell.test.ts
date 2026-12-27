@@ -646,6 +646,23 @@ describe("one Member signed in on two phones", () => {
     expect((await meetings.requestUploadSlotFor(alex, id, phone)).ok).toBe(true);
   });
 
+  it("belongs to the first phone that asks for a slot with an id, when it was started and agreed to without one", async () => {
+    const { meetings } = setUp();
+    const started = await meetings.startUnscheduledMeetingFor(alex);
+    if (!started.ok) throw new Error(started.error);
+    const { id } = started.value.meeting;
+    await meetings.recordConsentFor(alex, id);
+    expect((await meetings.requestUploadSlotFor(alex, id)).ok).toBe(true);
+
+    const slot = await meetings.requestUploadSlotFor(alex, id, phone);
+
+    if (!slot.ok) throw new Error(slot.error);
+    expect(await meetings.requestUploadSlotFor(alex, id, tablet)).toEqual(refused);
+    expect(await meetings.confirmUploadFor(alex, id, tablet)).toEqual(refused);
+    expect(await meetings.discardRecordingFor(alex, id, slot.value.slotNumber, tablet)).toEqual(refused);
+    expect(await meetings.discardRecordingFor(alex, id, slot.value.slotNumber, phone)).toMatchObject({ ok: true, value: { status: "ended" } });
+  });
+
   it("still takes the phone's recording, and only the phone's, after the tablet ended the Meeting", async () => {
     const test = setUp();
     const { meetings, clock } = test;

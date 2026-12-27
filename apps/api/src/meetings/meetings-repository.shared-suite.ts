@@ -1,9 +1,9 @@
-import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@lovekeep/shared";
+import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus, type PhoneId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeUploaded } from "../testing/meetings";
-import { alexsPhoneId } from "../testing/phones";
+import { alexsPhoneId, alexsTabletId } from "../testing/phones";
 import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
@@ -116,6 +116,30 @@ export const describeMeetingsRepository = (
       const discarded = await consentedOnAPhone();
       expect((await discarded.repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, 0)).ok).toBe(true);
       expect(await discarded.startedOnNow()).toEqual(startedOn);
+    });
+
+    it("keeps the starter's phone given with an upload slot, unless it has one or the slot was refused", async () => {
+      const repository = await makeRepository();
+      const startedOn = { memberId: alexAndSamsConsent.recordingMemberId };
+      await repository.add({ ...alexAndSamsMeeting, startedOn });
+      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+      const slotFrom = (startersPhoneId: PhoneId | undefined, heldNumber: number) =>
+        repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, {
+          heldNumber,
+          until: new Date("2026-11-20T17:15:00.000Z"),
+          recordingNumber: 1,
+          ...(startersPhoneId ? { startersPhoneId } : {}),
+        });
+      const startedOnNow = async () => (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.startedOn;
+
+      expect((await slotFrom(undefined, 0)).ok).toBe(true);
+      expect((await slotFrom(alexsTabletId, 0)).ok).toBe(false);
+      expect(await startedOnNow()).toEqual(startedOn);
+      expect((await slotFrom(alexsPhoneId, 1)).ok).toBe(true);
+      expect(await startedOnNow()).toEqual({ ...startedOn, phoneId: alexsPhoneId });
+      expect((await slotFrom(alexsTabletId, 2)).ok).toBe(true);
+      expect((await slotFrom(undefined, 3)).ok).toBe(true);
+      expect(await startedOnNow()).toEqual({ ...startedOn, phoneId: alexsPhoneId });
     });
 
     it("doesn't store Consent on another Household's Meeting", async () => {
