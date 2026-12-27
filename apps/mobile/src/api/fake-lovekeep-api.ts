@@ -352,6 +352,16 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     return meeting.status === "summarized" && summarized ? ok({ ...summarized, household: found.value.household }) : err("not-summarized");
   };
 
+  const recordingMeetingOf = (call: keyof LovekeepApi, sessionToken: SessionToken, meetingId: MeetingId, phoneId: PhoneId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    const { household } = found.value;
+    const meeting = meetingOf(household, meetingId);
+    if (!meeting) return err("meeting-not-found");
+    const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
+    return refusal ? err(refusal) : ok({ household, meeting });
+  };
+
   const callerLinkedAs = (identity: IdentityToken): Result<Caller, "household-not-set-up"> => {
     endOverdueMeetingFor(identity);
     const household = householdLinkedTo(identity);
@@ -807,13 +817,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
 
     discardRecording: async (sessionToken, meetingId, slotNumber) => {
-      const found = householdOf("discardRecording", sessionToken);
+      const found = recordingMeetingOf("discardRecording", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return ok(meeting);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (slotNumber !== recordingNumberOf(meetingId)) return err("upload-slot-changed");
@@ -848,13 +854,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
 
     requestUploadSlot: async (sessionToken, meetingId, recording) => {
-      const found = householdOf("requestUploadSlot", sessionToken);
+      const found = recordingMeetingOf("requestUploadSlot", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
@@ -877,13 +879,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
 
     confirmUpload: async (sessionToken, meetingId) => {
-      const found = householdOf("confirmUpload", sessionToken);
+      const found = recordingMeetingOf("confirmUpload", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return ok(meeting);
       if (lacksEntitlement(household, meetingId)) {
