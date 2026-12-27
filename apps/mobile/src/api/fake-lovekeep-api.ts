@@ -229,6 +229,19 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     audioByMeeting.delete(id);
     for (const [url, issued] of slotsIssued) if (issued.meetingId === id) slotsIssued.set(url, { ...issued, closed: true });
   };
+  const refuseAndDiscardUpload = (id: MeetingId, reason: "no-entitlement" | "audio-too-large") => {
+    discardUpload(id);
+    return err(reason);
+  };
+  const issueUploadSlot = (meetingId: MeetingId, recordingNumber: number | undefined): UploadSlotView => {
+    const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
+    const url = `https://audio.fake-lovekeep-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
+    const slotNumber = latestSlotNumberOf(meetingId) + 1;
+    slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
+    const isForOneBegun = recordingNumber !== undefined && recordingNumber < slotNumber;
+    recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recordingNumber, recordingNumberOf(meetingId)) : slotNumber);
+    return { slotNumber, url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: expiresAt.toISOString() };
+  };
   const isOverdue = (meeting: MeetingView) => {
     const lastedMs = now().getTime() - new Date(meeting.startedAt).getTime();
     const endsAfterMs = uploadSlotIsOpen(meeting) ? OPEN_SLOT_ENDS_AFTER_MS : LONGEST_MEETING_SECONDS * 1000;
@@ -350,6 +363,16 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     if (!meeting) return err("meeting-not-found");
     const summarized = summariesByMeeting.get(meetingId);
     return meeting.status === "summarized" && summarized ? ok({ ...summarized, household: found.value.household }) : err("not-summarized");
+  };
+
+  const recordingMeetingOf = (call: keyof LovekeepApi, sessionToken: SessionToken, meetingId: MeetingId, phoneId: PhoneId) => {
+    const found = householdOf(call, sessionToken);
+    if (!found.ok) return found;
+    const { household } = found.value;
+    const meeting = meetingOf(household, meetingId);
+    if (!meeting) return err("meeting-not-found");
+    const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
+    return refusal ? err(refusal) : ok({ household, meeting });
   };
 
   const callerLinkedAs = (identity: IdentityToken): Result<Caller, "household-not-set-up"> => {
@@ -807,13 +830,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
 
     discardRecording: async (sessionToken, meetingId, slotNumber) => {
-      const found = householdOf("discardRecording", sessionToken);
+      const found = recordingMeetingOf("discardRecording", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return ok(meeting);
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (slotNumber !== recordingNumberOf(meetingId)) return err("upload-slot-changed");
@@ -848,54 +867,27 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
 
     requestUploadSlot: async (sessionToken, meetingId, recording) => {
-      const found = householdOf("requestUploadSlot", sessionToken);
+      const found = recordingMeetingOf("requestUploadSlot", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return err("meeting-not-in-progress");
       if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       discardUpload(meetingId);
-      const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
-      const url = `https://audio.fake-lovekeep-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
-      const slotNumber = latestSlotNumberOf(meetingId) + 1;
-      slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
-      const isForOneBegun = recording !== undefined && recording < slotNumber;
-      recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recording, recordingNumberOf(meetingId)) : slotNumber);
-      const slot: UploadSlotView = {
-        slotNumber,
-        url,
-        method: "PUT",
-        headers: { "x-ms-blob-type": "BlockBlob" },
-        expiresAt: expiresAt.toISOString(),
-      };
-      return ok(slot);
+      return ok(issueUploadSlot(meetingId, recording));
     },
 
     confirmUpload: async (sessionToken, meetingId) => {
-      const found = householdOf("confirmUpload", sessionToken);
+      const found = recordingMeetingOf("confirmUpload", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
-      const { household } = found.value;
-      const meeting = meetingOf(household, meetingId);
-      if (!meeting) return err("meeting-not-found");
-      const refusal = recordingPhoneRefusal(found.value, meeting, phoneId);
-      if (refusal) return err(refusal);
+      const { household, meeting } = found.value;
       if (recordingsDiscarded.has(meetingId)) return err("recording-discarded");
       if (!awaitsRecording(meeting)) return ok(meeting);
-      if (lacksEntitlement(household, meetingId)) {
-        discardUpload(meetingId);
-        return err("no-entitlement");
-      }
+      if (lacksEntitlement(household, meetingId)) return refuseAndDiscardUpload(meetingId, "no-entitlement");
       const sizeBytes = audioByMeeting.get(meetingId);
       if (!sizeBytes) return err("audio-not-uploaded");
-      if (sizeBytes > MAX_AUDIO_BYTES) {
-        discardUpload(meetingId);
-        return err("audio-too-large");
-      }
+      if (sizeBytes > MAX_AUDIO_BYTES) return refuseAndDiscardUpload(meetingId, "audio-too-large");
       const uploaded: MeetingView = { ...meeting, status: "uploaded" };
       replaceMeeting(household, uploaded);
       return ok(uploaded);
