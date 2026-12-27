@@ -29,7 +29,7 @@ export type RecorderStage =
   | { readonly kind: "opening" }
   | { readonly kind: "opened"; readonly opening: Exclude<RecorderOpening, { kind: "ready" }> }
   | { readonly kind: "ready"; readonly notice?: RecorderNotice }
-  | { readonly kind: "starting" }
+  | { readonly kind: "starting"; readonly waitsFor?: "upload" | "recorder" }
   | { readonly kind: "recording"; readonly capture: Capture }
   | { readonly kind: "confirming-discard"; readonly capture: Capture }
   | { readonly kind: "stopping"; readonly capture: Capture }
@@ -48,11 +48,23 @@ export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
 export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-discard" }>;
 
-type LeftBehind = { readonly uploading: boolean; readonly starting: boolean };
+export type LeftBehind = { readonly uploading: boolean; readonly recorderBusy: boolean };
 
-export const stageOnArrival = ({ uploading, starting }: LeftBehind): RecorderStage => {
+export const stageOnArrival = ({ uploading, recorderBusy }: LeftBehind): RecorderStage => {
   if (uploading) return { kind: "opened", opening: { kind: "upload-under-way" } };
-  return starting ? { kind: "opened", opening: { kind: "start-under-way" } } : { kind: "opening" };
+  return recorderBusy ? { kind: "opened", opening: { kind: "start-under-way" } } : { kind: "opening" };
+};
+
+export const stageOnStartPressed = ({ uploading, recorderBusy }: LeftBehind): RecorderStage => {
+  if (uploading) return { kind: "starting", waitsFor: "upload" };
+  return recorderBusy ? { kind: "starting", waitsFor: "recorder" } : { kind: "starting" };
+};
+
+export const stageOnceOnlyAnUploadIsLeft = (stage: RecorderStage): RecorderStage => {
+  if (stage.kind === "starting") return { kind: "starting", waitsFor: "upload" };
+  return stage.kind === "opened" && stage.opening.kind === "start-under-way"
+    ? { kind: "opened", opening: { kind: "upload-under-way" } }
+    : stage;
 };
 
 export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
@@ -101,7 +113,7 @@ const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Cap
   return capture;
 };
 
-const isCapturing = (stage: RecorderStage) => stage.kind === "recording" || stage.kind === "confirming-discard";
+export const isCapturing = (stage: RecorderStage) => stage.kind === "recording" || stage.kind === "confirming-discard";
 
 const withCapture = (stage: RecorderStage, next: (capture: Capture) => Capture): RecorderStage => {
   if (!isCapturing(stage)) return stage;

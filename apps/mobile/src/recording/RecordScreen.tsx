@@ -24,6 +24,7 @@ import {
   recorderOpening,
   recordingStartAfterSlot,
   uploadEndMessage,
+  type RecorderFailure,
   type RecorderOpening,
   type Recording,
 } from "./core";
@@ -34,11 +35,13 @@ import type { DiscardAnswer } from "./notes";
 import { recorderUnderWay } from "./recorder-under-way";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
 import { useRecordingNotes } from "./RecordingNotesProvider";
+import { unreachableIfSlow } from "./unreachable-if-slow";
 import {
   afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
   recordingToRemoveOnceLeft,
+  isCapturing,
   leavingTheRecorder,
   loadsAgainOnReturn,
   stageAfterOpening,
@@ -56,12 +59,15 @@ import {
   stageAfterSafeAnswer,
   stageAfterUpload,
   stageOnArrival,
+  stageOnceOnlyAnUploadIsLeft,
+  stageOnStartPressed,
   swipeMayLeave,
   type AfterHeldDiscard,
   type Capture,
   type CaptureCheck,
   type FinishedStage,
   type HeldDiscardStage,
+  type LeftBehind,
   type OpenedStage,
   type RecorderNotice,
   type RecorderStage,
@@ -189,12 +195,16 @@ const AgendaWhileRecording = () => {
   );
 };
 
-const nothingLeftBehind = async () => {
-  await uploadUnderWay.ended();
+const leftBehindNow = (): LeftBehind => ({ uploading: uploadUnderWay.isOne(), recorderBusy: recorderUnderWay.isOne() });
+
+const nothingLeftBehind = async (onlyAnUploadIsLeft: () => void) => {
   await recorderUnderWay.ended();
+  if (uploadUnderWay.isOne()) onlyAnUploadIsLeft();
+  await uploadUnderWay.ended();
 };
 
-const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
+const stopAndDiscard = (recorder: AudioRecorder) =>
+  recorderUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
   const leaving = leavingTheRecorder(stage);
@@ -214,6 +224,8 @@ const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownA
   }
 };
 
+const WAITS_FOR_TEXT = { upload: "record.uploading", recorder: "record.stillStarting" } as const;
+
 type StartableStage = Extract<RecorderStage, { kind: "ready" | "starting" }>;
 
 const ReadyView = ({
@@ -232,6 +244,7 @@ const ReadyView = ({
     <>
       <Text>{t("record.ready", { name: recordingMember })}</Text>
       <Button label={t("record.start")} onPress={onStart} disabled={stage.kind === "starting"} />
+      {stage.kind === "starting" && stage.waitsFor && <Text>{t(WAITS_FOR_TEXT[stage.waitsFor])}</Text>}
       {stage.kind === "ready" && stage.notice && <Notice tone="error" message={message(stage.notice)} />}
     </>
   );
@@ -507,9 +520,7 @@ export const RecordScreen = () => {
   const { tellLovekeepBeforeStart } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
-  const [stage, setStage] = useState(() =>
-    stageOnArrival({ uploading: uploadUnderWay.isOne(), starting: recorderUnderWay.isOne() }),
-  );
+  const [stage, setStage] = useState(() => stageOnArrival(leftBehindNow()));
   const [startedFor, setStartedFor] = useState<MeetingId>();
   const meeting = startedFor ?? linked;
   const [recordingMember, setRecordingMember] = useState("");
@@ -539,7 +550,7 @@ export const RecordScreen = () => {
 
   const loadOpening = useCallback(async () => {
     if (!meeting || !you) return { kind: "meeting-not-found" } as const;
-    return recorderOpening(await call((api, token) => api.getMeeting(token, meeting)), you);
+    return recorderOpening(await unreachableIfSlow(call((api, token) => api.getMeeting(token, meeting))), you);
   }, [call, meeting, you]);
 
   const fetchOpening = useCallback(
@@ -552,22 +563,24 @@ export const RecordScreen = () => {
     if (opening) setStage((current) => stageAfter(current, opening));
   }, []);
 
+  const onlyAnUploadIsLeft = useCallback(() => setStage(stageOnceOnlyAnUploadIsLeft), []);
+
   useEffect(() => {
     let gone = false;
     const openOnceNothingIsLeftBehind = async () => {
-      await nothingLeftBehind();
+      await nothingLeftBehind(onlyAnUploadIsLeft);
       if (!gone) show(await fetchOpening());
     };
     openOnceNothingIsLeftBehind();
     return () => {
       gone = true;
     };
-  }, [fetchOpening, show]);
+  }, [fetchOpening, onlyAnUploadIsLeft, show]);
 
   const openAgainOnReturn = useCallback(async () => {
-    await nothingLeftBehind();
+    await nothingLeftBehind(onlyAnUploadIsLeft);
     if (!left.current && loadsAgainOnReturn(stageNow.current)) show(await fetchOpening(), stageAfterReturn);
-  }, [fetchOpening, show]);
+  }, [fetchOpening, onlyAnUploadIsLeft, show]);
   useRefreshOnReturn(openAgainOnReturn, "already-loaded");
 
   const open = async () => show(await fetchOpening());
@@ -610,28 +623,47 @@ export const RecordScreen = () => {
     if (started.ok) await notes.holding(attempt);
   };
 
-  const start = async () => {
-    setStartedFor(meeting);
-    setStage({ kind: "starting" });
+  const startOnce = async (nothingIsLeftBehind: Promise<void>) => {
+    await nothingIsLeftBehind;
+    if (left.current) return;
+    moveTo({ kind: "starting" });
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const checked = afterStartChecked(
-      recordingStartAfterSlot(await call((api, token) => api.requestUploadSlot(token, meeting))),
-    );
+    const slot = await unreachableIfSlow(call((api, token) => api.requestUploadSlot(token, meeting)));
+    const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
-    await recorderUnderWay.during(startRecorder(checked.slotNumber));
+    await startRecorder(checked.slotNumber);
+  };
+
+  const start = async () => {
+    if (stageNow.current.kind !== "ready") return;
+    setStartedFor(meeting);
+    moveTo(stageOnStartPressed(leftBehindNow()));
+    await recorderUnderWay.during(startOnce(nothingLeftBehind(onlyAnUploadIsLeft)));
+  };
+
+  const settleFailedStop = async (failure: Extract<RecorderFailure, "unavailable">) => {
+    const after = afterStopFailed(failure, left.current ? "left" : "on-screen");
+    if (attemptNow.current) await settleNote(notes, attemptNow.current, after.fate);
+    if (after.fate === "nothing-recorded") setStage(after.stage);
+  };
+
+  const stopThenHandOver = async () => {
+    const stopped = await recorder.stop();
+    if (stopped.ok) {
+      void upload(stopped.value);
+      return;
+    }
+    await recorder.clearLeftovers();
+    void settleFailedStop(stopped.error);
   };
 
   const stop = async (capture: Capture) => {
-    setStage({ kind: "stopping", capture });
-    const stopped = await recorder.stop();
-    if (stopped.ok) return upload(stopped.value);
-    const after = afterStopFailed(stopped.error, left.current ? "left" : "on-screen");
-    await recorder.clearLeftovers();
-    if (attemptNow.current) await settleNote(notes, attemptNow.current, after.fate);
-    if (after.fate === "nothing-recorded") setStage(after.stage);
+    if (!isCapturing(stageNow.current)) return;
+    moveTo({ kind: "stopping", capture });
+    await recorderUnderWay.during(stopThenHandOver());
   };
 
   const moveTo = (next: RecorderStage) => {
