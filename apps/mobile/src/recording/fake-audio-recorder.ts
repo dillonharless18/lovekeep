@@ -31,7 +31,8 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   let recording = false;
   let pausedBySystem = false;
   let pausedByMember = false;
-  const capturing = () => recording && !pausedBySystem && !pausedByMember;
+  let endedByPhone = false;
+  const capturing = () => recording && !endedByPhone && !pausedBySystem && !pausedByMember;
   let fileLost = false;
   let nextSizeBytes: number | undefined;
   let decibels: number | undefined;
@@ -41,7 +42,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   const { onDevice } = phone;
   phone.recorders.add({
     losesTheMicrophone: () => {
-      pausedBySystem = recording;
+      endedByPhone ||= capturing();
     },
     losesItsFile: () => {
       fileLost = recording;
@@ -57,6 +58,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       if (options.refuse === "unavailable") phone.turnRecordingOff();
       if (options.refuse) return err(options.refuse);
       fileLost = recording;
+      endedByPhone = false;
       recording = true;
       return ok(undefined);
     },
@@ -82,13 +84,9 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       pausedByMember = false;
       phone.turnRecordingOff();
       const uri = phone.nextUri();
-      if (options.failToStop) {
-        onDevice.set(uri, 0);
-        return err("unavailable");
-      }
-      const sizeBytes = fileLost ? 0 : (nextSizeBytes ?? options.sizeBytes ?? 48_000);
-      onDevice.set(uri, sizeBytes);
-      return ok({ uri, sizeBytes });
+      const sizeBytes = fileLost || options.failToStop ? 0 : (nextSizeBytes ?? options.sizeBytes ?? 48_000);
+      if (!fileLost) onDevice.set(uri, sizeBytes);
+      return options.failToStop ? err("unavailable") : ok({ uri, sizeBytes });
     },
     discard: async ({ uri }) => {
       onDevice.delete(uri);
