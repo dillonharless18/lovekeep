@@ -31,7 +31,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
-import { recorderStartUnderWay } from "./recorder-start-under-way";
+import { recorderUnderWay } from "./recorder-under-way";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import {
@@ -191,7 +191,7 @@ const AgendaWhileRecording = () => {
 
 const nothingLeftBehind = async () => {
   await uploadUnderWay.ended();
-  await recorderStartUnderWay.ended();
+  await recorderUnderWay.ended();
 };
 
 const stopAndDiscard = (recorder: AudioRecorder) => recorder.stop().then(() => recorder.clearLeftovers());
@@ -508,7 +508,7 @@ export const RecordScreen = () => {
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() =>
-    stageOnArrival({ uploading: uploadUnderWay.isOne(), starting: recorderStartUnderWay.isOne() }),
+    stageOnArrival({ uploading: uploadUnderWay.isOne(), starting: recorderUnderWay.isOne() }),
   );
   const [startedFor, setStartedFor] = useState<MeetingId>();
   const meeting = startedFor ?? linked;
@@ -621,7 +621,7 @@ export const RecordScreen = () => {
     );
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
-    await recorderStartUnderWay.during(startRecorder(checked.slotNumber));
+    await recorderUnderWay.during(startRecorder(checked.slotNumber));
   };
 
   const stop = async (capture: Capture) => {
