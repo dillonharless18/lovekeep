@@ -1,5 +1,5 @@
 import { MeetingId, type HouseholdId, type MeetingStatus } from "@lovekeep/shared";
-import { uploadSlotOf, type Meeting } from "../meetings/core";
+import { processingLease, uploadSlotOf, type Meeting } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { Job } from "../work-queue/job";
 
@@ -22,4 +22,11 @@ export const storeUploaded = async (
   const heldNumber = stored ? uploadSlotOf(stored).slotNumber : 0;
   await repository.changeUploadSlot(meeting.householdId, meeting.id, { heldNumber, until: closedSlot, recordingNumber: 1 });
   return repository.markUploaded(meeting.householdId, meeting.id, heldNumber + 1, barredBy);
+};
+
+export const storeFailed = async (repository: MeetingsRepository, meeting: Pick<Meeting, "householdId" | "id">) => {
+  await storeUploaded(repository, meeting);
+  const lease = processingLease(new Date("2026-11-20T00:20:00.000Z"));
+  await repository.startProcessing(meeting.householdId, meeting.id, lease);
+  return repository.endProcessing(meeting.householdId, meeting.id, lease, { status: "failed", reason: "analysis-failed" });
 };

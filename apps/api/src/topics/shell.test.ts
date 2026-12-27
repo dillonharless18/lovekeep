@@ -2,7 +2,7 @@ import { HouseholdId, MemberId, TopicId, type TopicView } from "@lovekeep/shared
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
-import { storeUploaded } from "../testing/meetings";
+import { storeFailed, storeUploaded } from "../testing/meetings";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
@@ -187,6 +187,16 @@ describe("Topics", () => {
 
     expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
     expect(await textsFor(sam)).toEqual(["Alex's birthday surprise", "Anniversary trip"]);
+  });
+
+  it("keeps a Private Topic revealed once the Meeting that revealed it has failed", async () => {
+    const { meetingsRepository, add, textsFor, startWithConsent } = makeTestTopics();
+    await add(sam, "Alex's birthday surprise", true);
+    const meetingId = await startWithConsent(sam);
+
+    expect((await storeFailed(meetingsRepository, { householdId: alexAndSam.id, id: meetingId })).ok).toBe(true);
+
+    expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
   });
 
   it("lets the other Member edit and remove a Private Topic once Consent is given", async () => {
