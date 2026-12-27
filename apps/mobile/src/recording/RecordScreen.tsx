@@ -10,6 +10,7 @@ import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { heldElsewhereText } from "../meetings/held-elsewhere";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { StillSignedIn } from "../session/StillSignedIn";
 import { Button } from "../ui/Button";
 import { memberColourOf, type MeterBars } from "../ui/core";
 import { LevelMeter } from "../ui/LevelMeter";
@@ -30,7 +31,7 @@ import {
 } from "./core";
 import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
-import { outsideLinks } from "./outside-links";
+import { recorderNow } from "./recorder-now";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
@@ -90,6 +91,7 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
       <StatusBar style="light" />
       <Screen footer={footer}>
         <Heading>{t("record.title")}</Heading>
+        <StillSignedIn />
         {children}
       </Screen>
     </ThemeProvider>
@@ -533,7 +535,7 @@ export const RecordScreen = () => {
   }, [stage]);
 
   useEffect(() => {
-    outsideLinks.followDuring(stage);
+    recorderNow.shows(stage);
   }, [stage]);
 
   useEffect(() => {
@@ -544,7 +546,7 @@ export const RecordScreen = () => {
     const leaving = left;
     return () => {
       leaving.current = true;
-      outsideLinks.followAgain();
+      recorderNow.hasGone();
       releaseOnLeaving(recorder, stageNow.current, throwAway.current);
     };
   }, [recorder]);
@@ -641,6 +643,7 @@ export const RecordScreen = () => {
 
   const start = async () => {
     if (!mayStart(stageNow.current)) return;
+    recorderNow.startBegins();
     setStartedFor(meeting);
     moveTo(stageOnStartPressed(leftBehindNow()));
     const whatWasLeftBehind = nothingLeftBehind((leftBehind) =>

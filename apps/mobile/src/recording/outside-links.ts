@@ -1,13 +1,5 @@
-import { followsOutsideLinks, type RecorderStage } from "./stages";
-
-let followed = true;
+import { recorderNow } from "./recorder-now";
 
 export const outsideLinks = {
-  areFollowed: () => followed,
-  followDuring: (stage: RecorderStage) => {
-    followed = followsOutsideLinks(stage);
-  },
-  followAgain: () => {
-    followed = true;
-  },
+  areFollowed: () => !recorderNow.holdsSomething(),
 };

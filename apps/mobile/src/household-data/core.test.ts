@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { type YourDataFailure, afterExported, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore } from "./core";
+import { type YourDataFailure, afterExported, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, signOutIsDropped } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -65,6 +65,26 @@ describe("backWaitsFor", () => {
 
   it.each(["export", "sign-out", undefined] as const)("leaves Back open when what runs is %s", (running) => {
     expect(backWaitsFor(running)).toBe(false);
+  });
+});
+
+describe("signOutIsDropped", () => {
+  const recording = { recorderHoldsSomething: true, leftBehind: undefined };
+
+  it("drops a sign-out for a recording started after it was pressed", () => {
+    expect(signOutIsDropped({ startedSincePressed: true, ...recording })).toBe(true);
+  });
+
+  it.each(["upload", "stop"] as const)("drops it for one started since whose %s is still under way", (leftBehind) => {
+    expect(signOutIsDropped({ startedSincePressed: true, recorderHoldsSomething: false, leftBehind })).toBe(true);
+  });
+
+  it.each(["discard", "start", undefined] as const)("keeps it once what was started since has nothing to lose: %s", (leftBehind) => {
+    expect(signOutIsDropped({ startedSincePressed: true, recorderHoldsSomething: false, leftBehind })).toBe(false);
+  });
+
+  it.each(["upload", "stop", "discard", "start", undefined] as const)("never drops it for what was under way when it was pressed: %s", (leftBehind) => {
+    expect(signOutIsDropped({ startedSincePressed: false, recorderHoldsSomething: true, leftBehind })).toBe(false);
   });
 });
 

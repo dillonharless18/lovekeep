@@ -3,12 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { leftBehindNow, nothingLeftBehind } from "../recording/left-behind";
+import { recorderNow } from "../recording/recorder-now";
 import type { LeftBehind } from "../recording/stages";
 import { useSession } from "../session/SessionProvider";
+import { StillSignedIn } from "../session/StillSignedIn";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore } from "./core";
+import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, signOutIsDropped } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -54,9 +56,20 @@ export const YourDataScreen = () => {
     setFailed(undefined);
   };
 
+  const signOutNow = () => {
+    const startsWhenPressed = recorderNow.startsBegun();
+    return signOut(() =>
+      signOutIsDropped({
+        startedSincePressed: recorderNow.startsBegun() !== startsWhenPressed,
+        recorderHoldsSomething: recorderNow.holdsSomething(),
+        leftBehind: leftBehindNow(),
+      }),
+    );
+  };
+
   const endings = {
     delete: () => run("delete", deleteHousehold),
-    "sign-out": () => run("sign-out", signOut),
+    "sign-out": () => run("sign-out", signOutNow),
     "sign-in-again": signInAgain,
   } as const satisfies Record<SessionEnding, () => Promise<void>>;
 
@@ -94,6 +107,7 @@ export const YourDataScreen = () => {
   return (
     <Screen wayBackDisabled={backWaitsFor(running)}>
       <Heading>{t("yourData.title")}</Heading>
+      <StillSignedIn />
 
       <Card>
         <Heading level="heading">{t("yourData.exportTitle")}</Heading>

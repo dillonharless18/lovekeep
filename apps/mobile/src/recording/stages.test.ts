@@ -3,7 +3,7 @@ import {
   afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
-  followsOutsideLinks,
+  recorderHoldsSomething,
   recordingToRemoveOnceLeft,
   leavingTheRecorder,
   loadsAgainOnReturn,
@@ -509,21 +509,21 @@ describe("leavingTheRecorder", () => {
   });
 });
 
-describe("followsOutsideLinks", () => {
+describe("recorderHoldsSomething", () => {
   it.each([
-    [{ kind: "opening" }, true],
-    [{ kind: "opened", opening: { kind: "needs-consent" } }, true],
-    [{ kind: "ready" }, true],
-    [{ kind: "finished", end: { kind: "too-large" } }, true],
-    [{ kind: "starting" }, false],
-    [{ kind: "recording", capture }, false],
-    [{ kind: "confirming-discard", capture }, false],
-    [{ kind: "stopping", capture }, false],
-    [{ kind: "uploading", recording }, false],
-    [{ kind: "confirming-leave-during-upload", recording }, false],
-    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
-  ] as const)("on %j is %s", (stage, follows) => {
-    expect(followsOutsideLinks(stage)).toBe(follows);
+    [{ kind: "opening" }, false],
+    [{ kind: "opened", opening: { kind: "needs-consent" } }, false],
+    [{ kind: "ready" }, false],
+    [{ kind: "finished", end: { kind: "too-large" } }, false],
+    [{ kind: "starting" }, true],
+    [{ kind: "recording", capture }, true],
+    [{ kind: "confirming-discard", capture }, true],
+    [{ kind: "stopping", capture }, true],
+    [{ kind: "uploading", recording }, true],
+    [{ kind: "confirming-leave-during-upload", recording }, true],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, true],
+  ] as const)("on %j is %s", (stage, holds) => {
+    expect(recorderHoldsSomething(stage)).toBe(holds);
   });
 });
 

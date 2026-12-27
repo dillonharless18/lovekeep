@@ -254,7 +254,7 @@ export const swipeMayLeave = (stage: RecorderStage): boolean => {
   return leaving.kind === "nothing-held" || leaving.kind === "cancel-start";
 };
 
-export const followsOutsideLinks = (stage: RecorderStage) => leavingTheRecorder(stage).kind === "nothing-held";
+export const recorderHoldsSomething = (stage: RecorderStage): boolean => leavingTheRecorder(stage).kind !== "nothing-held";
 
 export const afterStartOnceLeft = (
   started: Result<void, RecorderFailure>,

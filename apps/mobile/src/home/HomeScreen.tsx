@@ -13,6 +13,7 @@ import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { heldElsewhereAfter, heldElsewhereText } from "../meetings/held-elsewhere";
 import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
+import { StillSignedIn } from "../session/StillSignedIn";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
 import { AvatarGroup } from "../ui/Avatar";
@@ -216,6 +217,7 @@ export const HomeScreen = () => {
           <Heading level="title">{t("home.welcome", { you: you.name, partner: partner.name })}</Heading>
         </Fill>
       </Row>
+      <StillSignedIn />
       {inviteCard === "someone-waiting" && <SomeoneWaitingCard />}
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}

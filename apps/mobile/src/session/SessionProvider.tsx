@@ -57,7 +57,9 @@ export type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: () => Promise<Result<void, StayProblem>>;
+  readonly signOut: (isDropped: () => boolean) => Promise<Result<void, StayProblem>>;
+  readonly signOutDropped: boolean;
+  readonly signOutDropSeen: () => void;
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: LovekeepApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -72,6 +74,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const { api, signInWith, sessionStore, exportSharer, pushRegistration, recordingLeftovers, thisPhone } = useDeps();
   const { t } = useTranslation();
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const [signOutDropped, setSignOutDropped] = useState(false);
   const stateNow = useRef<SessionState>(state);
   const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
   const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
@@ -103,6 +106,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           await exportSharer.clearLeftovers();
           await recordingLeftovers.clearLeftovers();
           uploadUnderWay.release();
+          setSignOutDropped(false);
           show({ status: "signed-out" }, nextTurn());
           return ok(undefined);
         case "check": {
@@ -129,17 +133,22 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     recordingLeftovers.clearLeftovers();
   }, [exportSharer, recordingLeftovers]);
 
-  useEffect(() => {
-    const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
-    if (!sessionToken) return;
-    deviceRegistrationTriedFor.current = sessionToken;
-    deviceRegistration.current = (async () => {
+  const registerDevice = useCallback(
+    async (sessionToken: string) => {
       const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
       if (!token.ok) return;
       keptDeviceToken.current = token.value;
       await api.registerDeviceToken(sessionToken, token.value);
-    })();
-  }, [api, pushRegistration, state, t]);
+    },
+    [api, pushRegistration, t],
+  );
+
+  useEffect(() => {
+    const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
+    if (!sessionToken) return;
+    deviceRegistrationTriedFor.current = sessionToken;
+    deviceRegistration.current = registerDevice(sessionToken);
+  }, [registerDevice, state]);
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);
@@ -207,14 +216,24 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await applyChosen(sessionToken(), { kind: "sign-out" });
   }, [applyChosen, sessionToken]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (isDropped: () => boolean) => {
     const token = sessionToken();
+    const drop = () => {
+      setSignOutDropped(true);
+      return ok(undefined);
+    };
+    setSignOutDropped(false);
     await deviceRegistration.current;
     const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
-    const decision: SessionDecision<StayProblem> =
-      plan.kind === "sign-out" ? plan : afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token));
-    return applyChosen(token, decision);
-  }, [api, applyChosen, pushRegistration, sessionToken]);
+    if (!isSessionHeld(stateNow.current, token)) return ok(undefined);
+    if (isDropped()) return drop();
+    if (plan.kind === "sign-out") return applyChosen<StayProblem>(token, plan);
+    const decision = afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token));
+    if (!isSessionHeld(stateNow.current, token)) return ok(undefined);
+    if (decision.kind !== "sign-out" || !isDropped()) return applyChosen(token, decision);
+    deviceRegistration.current = registerDevice(token);
+    return drop();
+  }, [api, applyChosen, pushRegistration, registerDevice, sessionToken]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
@@ -256,10 +275,12 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       deleteHousehold,
       exportHousehold,
       signOut,
+      signOutDropped,
+      signOutDropSeen: () => setSignOutDropped(false),
       signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signInAgain, signOut, signOutDropped, state],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

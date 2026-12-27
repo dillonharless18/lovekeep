@@ -1,7 +1,9 @@
 import { ok } from "@lovekeep/shared";
 import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import type { FakeDepsOverrides } from "../fake-deps";
 import { initI18n } from "../i18n";
+import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeRecordersOnOnePhone } from "../recording/fake-audio-recorder";
 import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
@@ -23,7 +25,7 @@ const CANT_BE_SENT =
   "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.";
 const DELETED_TOO = "The recording your phone is still working on is deleted too.";
 
-const alexsPhoneThatRecords = async () => {
+const alexsPhoneThatRecords = async (overrides: FakeDepsOverrides = {}) => {
   const couple = await bothJoined();
   const { older: recorder, newer } = makeFakeRecordersOnOnePhone();
   const recordingUploader = makeFakeRecordingUploader(couple.api.receiveUpload);
@@ -32,6 +34,7 @@ const alexsPhoneThatRecords = async () => {
     recordingUploader,
     audioRecorder: recorder,
     useAudioRecorder: oneRecorderPerScreen(recorder, newer),
+    ...overrides,
   });
   await agreeToRecordingFromHome();
   const uploadGoesOn = recordingUploader.holdPuts();
@@ -240,5 +243,108 @@ describe("deleting everything while the recorder is still stopping", () => {
     await uploadGoesOn();
     expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
     expect(question.queryByText(DELETED_TOO)).not.toBeOnTheScreen();
+  });
+});
+
+describe("going back while a sign-out waits for Lovekeep", () => {
+  const STILL_SIGNED_IN =
+    "You're still signed in. Lovekeep didn't sign you out, because you'd started a recording since. Sign out again once it's done.";
+
+  const confirmedThenBack = async (phone: Awaited<ReturnType<typeof leftWhileStopping>>) => {
+    const lovekeepAnswers = phone.api.holdReplies("unregisterDeviceToken");
+    await press("Sign out");
+    await theQuestion("sign-out");
+    aSecondPassesOn(phone.clock);
+    await press("Sign out");
+    await press("Back");
+    await act(async () => lovekeepAnswers());
+  };
+
+  it("still signs out when you confirmed it over a stop", async () => {
+    const phone = await leftWhileStopping();
+
+    await confirmedThenBack(phone);
+
+    expect(await signedOut()).toBeOnTheScreen();
+    await phone.stops();
+    await phone.uploadGoesOn();
+  });
+
+  it("still signs out when you confirmed it over an upload", async () => {
+    const phone = await leftWhileStopping();
+    await phone.stops();
+
+    await confirmedThenBack(phone);
+
+    expect(await signedOut()).toBeOnTheScreen();
+    expect(phone.recorder.recordingsOnDevice()).toEqual([]);
+    await phone.uploadGoesOn();
+  });
+
+  const signOutThenBack = async (overrides?: FakeDepsOverrides) => {
+    const phone = await alexsPhoneThatRecords(overrides);
+    await leaveForYourData();
+    const lovekeepAnswers = phone.api.holdReplies("unregisterDeviceToken");
+    await press("Sign out");
+    await press("Back");
+    return { ...phone, lovekeepAnswers: () => act(async () => lovekeepAnswers()) };
+  };
+
+  const recordFromHome = async () => {
+    await press("Record the meeting");
+    await startRecording();
+  };
+
+  const keepsTheRecordingAndSaysSo = async ({ api, uploadGoesOn }: Awaited<ReturnType<typeof alexsPhoneThatRecords>>) => {
+    expect(await screen.findByText(STILL_SIGNED_IN)).toBeOnTheScreen();
+    expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]);
+    await press("OK");
+    expect(screen.queryByText(STILL_SIGNED_IN)).not.toBeOnTheScreen();
+    await press(STOP);
+    await uploadGoesOn();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
+  };
+
+  it("keeps a recording you started meanwhile, your sign-in and your reminders, and says so", async () => {
+    const phone = await signOutThenBack();
+    await recordFromHome();
+
+    await phone.lovekeepAnswers();
+
+    await keepsTheRecordingAndSaysSo(phone);
+  });
+
+  it("does the same when the phone's push token was what it waited for", async () => {
+    let tokenComes = () => {};
+    const pushRegistration = makeFakePushRegistration({ issued: new Promise((issued) => (tokenComes = issued)) });
+    const phone = await signOutThenBack({ pushRegistration });
+    await recordFromHome();
+
+    await act(async () => tokenComes());
+
+    await keepsTheRecordingAndSaysSo(phone);
+    await phone.lovekeepAnswers();
+  });
+
+  it("says so on Home when the recording you started is already uploading", async () => {
+    const { lovekeepAnswers, uploadGoesOn, clock } = await signOutThenBack();
+    await recordFromHome();
+    await press(STOP);
+    await press("Back to home");
+    aSecondPassesOn(clock);
+    await press("Go home");
+
+    await lovekeepAnswers();
+
+    expect(await screen.findByText(STILL_SIGNED_IN)).toBeOnTheScreen();
+    await uploadGoesOn();
+  });
+
+  it("still signs out when you recorded nothing", async () => {
+    const { lovekeepAnswers } = await signOutThenBack();
+
+    await lovekeepAnswers();
+
+    expect(await signedOut()).toBeOnTheScreen();
   });
 });
