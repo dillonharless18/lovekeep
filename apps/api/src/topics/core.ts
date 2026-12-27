@@ -42,9 +42,11 @@ export type TopicViewer = {
   readonly revealedUpTo: Date | undefined;
 };
 
+const revealedUpToBy = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
+
 export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedMeeting | undefined): TopicViewer => ({
   member,
-  revealedUpTo: latestConsentedMeeting?.consent.givenAt,
+  revealedUpTo: revealedUpToBy(latestConsentedMeeting),
 });
 
 const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
@@ -83,7 +85,7 @@ export const topicsRevealedToAll = (
   latestConsentedMeeting: ConsentedMeeting | undefined,
 ): readonly TopicView[] =>
   inOrder(topics)
-    .filter((topic) => isRevealed(topic, latestConsentedMeeting?.consent.givenAt))
+    .filter((topic) => isRevealed(topic, revealedUpToBy(latestConsentedMeeting)))
     .map(toTopicView);
 
 export type TopicAddition = {
