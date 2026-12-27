@@ -2,16 +2,13 @@ import { act, screen, waitFor } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
-import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STOP } from "../test-support/recording";
+import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STILL_STARTING, STOP } from "../test-support/recording";
 import { makeFakeRecordersOnOnePhone, type FakeRecorderOptions } from "./fake-audio-recorder";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
 
 beforeAll(async () => {
   await initI18n("en");
 });
-
-const STILL_STARTING =
-  "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
 
 const alexLeavesWhileTheRecorderStarts = async (first: FakeRecorderOptions) => {
   const couple = await bothJoined();

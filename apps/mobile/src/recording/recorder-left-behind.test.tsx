@@ -5,7 +5,7 @@ import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
-import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STOP } from "../test-support/recording";
+import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STILL_STARTING, STOP } from "../test-support/recording";
 import { makeFakeRecordersOnOnePhone, type FakeAudioRecorder, type FakeRecorderOptions } from "./fake-audio-recorder";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
 
@@ -14,9 +14,7 @@ beforeAll(async () => {
 });
 
 const START = "Start recording";
-const STILL_STARTING =
-  "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
-const STILL_STOPPING = "Your phone is still finishing your last recording. You can start once it's done.";
+const STILL_STOPPING = "Your phone is still finishing your last recording.";
 const UPLOADED = "Meeting status: uploaded. Lovekeep has your recording.";
 
 const UPLOADING = "Uploading your recording…";
@@ -212,13 +210,12 @@ describe("two Record screens open for one Meeting", () => {
 
   it("records nothing after you sign out over a Record screen whose Start still waits", async () => {
     const { clock, firstScreen, uploadGoesOn } = await startWaitsForAnUpload();
-    const starts = jest.spyOn(firstScreen, "start");
     await act(async () => router.push("/your-data"));
 
     await signOutDuringTheUpload(clock);
     await uploadGoesOn();
 
-    expect(starts).not.toHaveBeenCalled();
+    expect(firstScreen.hasEverStarted()).toBe(false);
   });
 });
 

@@ -4,6 +4,8 @@ import type { AudioRecorder } from "../recording/ports";
 import { press } from "./on-screen";
 
 export const STOP = "Stop and upload";
+export const STILL_STARTING =
+  "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
 
 export const everyoneAgrees = async () => {
   for (const name of ["Alex", "Sam"]) {

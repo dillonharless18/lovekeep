@@ -27,6 +27,7 @@ const makeFakePhone = () => {
 
 export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone = makeFakePhone()) => {
   let starting = false;
+  let everStarted = false;
   let recording = false;
   let pausedBySystem = false;
   let pausedByMember = false;
@@ -50,6 +51,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   const recorder: AudioRecorder = {
     start: async () => {
       starting = true;
+      everStarted = true;
       await startHeld;
       starting = false;
       if (options.refuse === "unavailable") phone.turnRecordingOff();
@@ -99,6 +101,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   return {
     ...recorder,
     isStarting: () => starting,
+    hasEverStarted: () => everStarted,
     isRecording: () => recording,
     systemTakesMicrophone: () => {
       pausedBySystem = recording;
