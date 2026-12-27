@@ -276,8 +276,7 @@ export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, re
 
 const noSlotOpenedYet = (meeting: Meeting) => uploadSlotOf(meeting).slotNumber === 0;
 
-const followsAnotherSlot = (meeting: Meeting, after: number | undefined) =>
-  after !== undefined && after !== uploadSlotOf(meeting).slotNumber;
+const followsAnotherSlot = (meeting: Meeting, after: number | undefined) => after !== undefined && !holdsUploadSlot(meeting, after);
 
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();

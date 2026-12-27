@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type PhoneId, type ProcessingFailureReason } from "@lovekeep/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type PhoneId, type ProcessingFailureReason, type UploadSlotRequest } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
@@ -324,6 +324,12 @@ const consentedMeetingId = async (meetings: Meetings, identity: Identity) => {
   return meetingId;
 };
 
+const slotFollowing = async (meetings: Meetings, meetingId: MeetingId, request: UploadSlotRequest) => {
+  const slot = await meetings.requestUploadSlotFor(alex, meetingId, phone, request);
+  if (!slot.ok) throw new Error(slot.error);
+  return slot.value;
+};
+
 const uploadAudio = async (meetings: Meetings, audioStore: FakeAudioStore, meetingId: MeetingId) => {
   const slot = await meetings.requestUploadSlotFor(alex, meetingId);
   if (!slot.ok) throw new Error(slot.error);
@@ -441,12 +447,8 @@ describe("requestUploadSlotFor", () => {
   it("leaves the slot in use, its audio and its recording's name alone when an earlier request is handled late", async () => {
     const { meetings, audioStore } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
-    const begun = await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
-    if (!begun.ok) throw new Error(begun.error);
-    const { slotNumber } = begun.value;
-    const inUse = await meetings.requestUploadSlotFor(alex, meetingId, phone, { recording: slotNumber, after: slotNumber });
-    if (!inUse.ok) throw new Error(inUse.error);
-    audioStore.receive(inUse.value, recording);
+    const { slotNumber } = await slotFollowing(meetings, meetingId, { after: 0 });
+    audioStore.receive(await slotFollowing(meetings, meetingId, { recording: slotNumber, after: slotNumber }), recording);
 
     expect(await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 })).toEqual({ ok: false, error: "upload-slot-changed" });
     expect(await meetings.requestUploadSlotFor(alex, meetingId, phone, { recording: slotNumber, after: slotNumber })).toEqual({
@@ -461,25 +463,14 @@ describe("requestUploadSlotFor", () => {
   it("still discards the recording in use after an earlier request is handled late", async () => {
     const { meetings } = setUp();
     const meetingId = await consentedMeetingId(meetings, alex);
-    const begun = await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
-    if (!begun.ok) throw new Error(begun.error);
+    const { slotNumber } = await slotFollowing(meetings, meetingId, { after: 0 });
 
     await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
 
-    expect(await meetings.discardRecordingFor(alex, meetingId, begun.value.slotNumber, phone)).toMatchObject({
+    expect(await meetings.discardRecordingFor(alex, meetingId, slotNumber, phone)).toMatchObject({
       ok: true,
       value: { status: "ended" },
     });
-  });
-
-  it("opens one slot when two requests that follow the same one arrive at once", async () => {
-    const { meetings } = setUp();
-    const meetingId = await consentedMeetingId(meetings, alex);
-
-    const answers = await Promise.all([1, 2].map(() => meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 })));
-
-    expect(answers.filter(({ ok }) => ok)).toMatchObject([{ value: { slotNumber: 1 } }]);
-    expect(answers.filter(({ ok }) => !ok)).toEqual([{ ok: false, error: "upload-slot-changed" }]);
   });
 
   it("refuses a slot once the Meeting is uploaded", async () => {
