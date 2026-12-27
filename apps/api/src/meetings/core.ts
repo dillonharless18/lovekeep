@@ -247,9 +247,9 @@ const recordingPhoneRefusal = (meeting: Meeting, phone: MeetingPhone): Recording
   }
 };
 
-type UploadRefusal = RecordingMemberError | "recording-discarded";
+type SharedUploadRefusal = RecordingMemberError | "recording-discarded";
 
-const uploadRefusal = (meeting: Meeting, phone: MeetingPhone): UploadRefusal | undefined =>
+const sharedUploadRefusal = (meeting: Meeting, phone: MeetingPhone): SharedUploadRefusal | undefined =>
   recordingPhoneRefusal(meeting, phone) ?? (meeting.recordingDiscarded ? "recording-discarded" : undefined);
 
 export type RecordingDiscarding =
@@ -286,7 +286,7 @@ export const decideUploadSlot = (input: {
   readonly now: Date;
 }): UploadSlotDecision => {
   const { meeting, phone, meetingsCountedInADayWithThisOne, householdMeetings, subscription, now } = input;
-  const refusal = uploadRefusal(meeting, phone);
+  const refusal = sharedUploadRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   if (beyondTheDailyLimit(meetingsCountedInADayWithThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
@@ -418,11 +418,11 @@ export type UploadConfirmation =
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "discard-unentitled" }
-  | { readonly kind: "refused"; readonly reason: UploadRefusal | "audio-not-uploaded" };
+  | { readonly kind: "refused"; readonly reason: SharedUploadRefusal | "audio-not-uploaded" };
 
 type StoredUpload = { readonly sizeBytes: number };
 
-const uploadIn = ({ uploadSlotUntil }: Meeting, stored: StoredUpload | undefined) =>
+const receivedUpload = ({ uploadSlotUntil }: Meeting, stored: StoredUpload | undefined): StoredUpload | undefined =>
   uploadSlotUntil && stored && stored.sizeBytes !== 0 ? stored : undefined;
 
 export const decideUploadConfirmation = (input: {
@@ -433,13 +433,13 @@ export const decideUploadConfirmation = (input: {
   readonly subscription: SubscriptionStatus;
 }): UploadConfirmation => {
   const { meeting, phone, stored, householdMeetings, subscription } = input;
-  const refusal = uploadRefusal(meeting, phone);
+  const refusal = sharedUploadRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
-  const upload = uploadIn(meeting, stored);
-  if (!upload) return { kind: "refused", reason: "audio-not-uploaded" };
-  if (upload.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
+  const received = receivedUpload(meeting, stored);
+  if (!received) return { kind: "refused", reason: "audio-not-uploaded" };
+  if (received.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   return {
     kind: "mark-uploaded",
     uploaded: uploaded(meeting),

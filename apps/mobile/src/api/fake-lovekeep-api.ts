@@ -233,13 +233,13 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     discardUpload(id);
     return err(reason);
   };
-  const issueUploadSlot = (meetingId: MeetingId, recording: number | undefined): UploadSlotView => {
+  const issueUploadSlot = (meetingId: MeetingId, recordingNumber: number | undefined): UploadSlotView => {
     const expiresAt = new Date(now().getTime() + UPLOAD_SLOT_LIFETIME_MS);
     const url = `https://audio.fake-lovekeep-api.invalid/${meetingId}?slot=${slotsIssued.size + 1}`;
     const slotNumber = latestSlotNumberOf(meetingId) + 1;
     slotsIssued.set(url, { meetingId, number: slotNumber, expiresAt });
-    const isForOneBegun = recording !== undefined && recording < slotNumber;
-    recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recording, recordingNumberOf(meetingId)) : slotNumber);
+    const isForOneBegun = recordingNumber !== undefined && recordingNumber < slotNumber;
+    recordingNumbers.set(meetingId, isForOneBegun ? Math.max(recordingNumber, recordingNumberOf(meetingId)) : slotNumber);
     return { slotNumber, url, method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, expiresAt: expiresAt.toISOString() };
   };
   const isOverdue = (meeting: MeetingView) => {
