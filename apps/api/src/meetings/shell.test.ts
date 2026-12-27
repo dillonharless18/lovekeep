@@ -906,6 +906,60 @@ describe("endMeetingFor", () => {
     expect(ranJobs).toEqual([processAlexAndSamsMeeting(meetingId)]);
   });
 
+  const recordingOnAlexsPhone = async ({ meetings }: ReturnType<typeof setUp>) => {
+    const started = await meetings.startUnscheduledMeetingFor(alex, phone);
+    if (!started.ok) throw new Error(started.error);
+    const { id } = started.value.meeting;
+    await meetings.recordConsentFor(alex, id, phone);
+    return { id, slot: await slotFollowing(meetings, id, { after: 0 }) };
+  };
+
+  it("ends at once a Meeting whose phone says nobody records into its open slot, and takes neither the partner's nor another phone's word", async () => {
+    const test = setUp([alexAndLinkedSam]);
+    const { meetings } = test;
+    const { id, slot } = await recordingOnAlexsPhone(test);
+    const unused = { unusedSlotNumber: slot.slotNumber };
+    const refused = { ok: false, error: "recording-under-way" };
+
+    expect(await meetings.endMeetingFor(sam, id, phone, unused)).toEqual(refused);
+    expect(await meetings.endMeetingFor(alex, id, tablet, unused)).toEqual(refused);
+
+    expect(await meetings.endMeetingFor(alex, id, phone, unused)).toMatchObject({ ok: true, value: { status: "ended" } });
+    expect(await meetings.startUnscheduledMeetingFor(sam)).toMatchObject({ ok: true, value: { joined: false } });
+  });
+
+  it.each(["before its audio arrives", "after its audio has arrived"])(
+    "loses no recording when the phone wrongly says nobody is recording, %s",
+    async (when) => {
+      const test = setUp([alexAndLinkedSam]);
+      const { meetings, audioStore } = test;
+      const { id, slot } = await recordingOnAlexsPhone(test);
+      const upload = await slotFollowing(meetings, id, { recording: slot.slotNumber, after: slot.slotNumber });
+      const end = () => meetings.endMeetingFor(alex, id, phone, { unusedSlotNumber: upload.slotNumber });
+
+      if (when === "before its audio arrives") expect((await end()).ok).toBe(true);
+      audioStore.receive(upload, recording);
+      if (when === "after its audio has arrived") expect((await end()).ok).toBe(true);
+
+      expect(await meetings.confirmUploadFor(alex, id, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+      expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: id })).toEqual(recording);
+    },
+  );
+
+  it("refuses when the phone's next recording starts just before its word about the older slot would end the Meeting", async () => {
+    const test = setUp();
+    const { meetings, meetingsRepository } = test;
+    const { id, slot } = await recordingOnAlexsPhone(test);
+    const racing = racingMeetings(test, {
+      end: async (...ending) => {
+        await meetings.requestUploadSlotFor(alex, id, phone, { after: slot.slotNumber });
+        return meetingsRepository.end(...ending);
+      },
+    });
+
+    expect(await racing.endMeetingFor(alex, id, phone, { unusedSlotNumber: slot.slotNumber })).toEqual({ ok: false, error: "recording-under-way" });
+  });
+
   it("refuses when a recording starts just before the Meeting would end", async () => {
     const test = setUp();
     const { meetings, meetingsRepository } = test;

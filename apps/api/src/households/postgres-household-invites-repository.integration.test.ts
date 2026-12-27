@@ -4,6 +4,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, samId } from "../testing/households";
+import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 import type { WaitingJoin } from "./household-invites-core";
@@ -55,12 +56,6 @@ const inviteForSam = {
   expiresAt: new Date("2026-12-30T18:00:00.000Z"),
 };
 
-const statementsWaitingForALock = async () => {
-  const { rows } = await sql<{ waiting: number }>`
-    select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock'`.execute(db);
-  return rows[0]?.waiting;
-};
-
 type Outcome = Promise<Result<void, string> | void>;
 
 const lockSam = (trx: Transaction<Database>) =>
@@ -78,7 +73,7 @@ const queuedBehind = async (
     const started: Outcome[] = [];
     for (const operation of operations) {
       started.push(operation());
-      await expect.poll(statementsWaitingForALock).toBe(started.length);
+      await expect.poll(() => statementsWaitingForALock(db)).toBe(started.length);
     }
     return { underWay: started };
   });

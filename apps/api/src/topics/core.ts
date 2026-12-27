@@ -19,7 +19,7 @@ export type Topic = {
   readonly id: TopicId;
   readonly author: MemberId;
   readonly text: string;
-  readonly private: boolean;
+  readonly privateSince: Date | null;
   readonly position: number;
   readonly addedAt: Date;
 };
@@ -27,12 +27,17 @@ export type Topic = {
 export type TopicWrite = {
   readonly id: TopicId;
   readonly text?: string;
-  readonly private?: boolean;
+  readonly privateSince?: Date | null;
 };
 
 export type TopicPosition = {
   readonly id: TopicId;
   readonly position: number;
+};
+
+export type TopicReorderWrite = {
+  readonly order: readonly TopicId[];
+  readonly positions: readonly TopicPosition[];
 };
 
 export type TopicWriteOutcome = "matched" | "missed";
@@ -42,13 +47,15 @@ export type TopicViewer = {
   readonly revealedUpTo: Date | undefined;
 };
 
+const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
+
 export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedMeeting | undefined): TopicViewer => ({
   member,
-  revealedUpTo: latestConsentedMeeting?.consent.givenAt,
+  revealedUpTo: latestConsentGivenAt(latestConsentedMeeting),
 });
 
 const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
-  !topic.private || (revealedUpTo !== undefined && topic.addedAt <= revealedUpTo);
+  topic.privateSince === null || (revealedUpTo !== undefined && topic.privateSince <= revealedUpTo);
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
   topic.author === viewer.member || isRevealed(topic, viewer.revealedUpTo);
@@ -67,10 +74,13 @@ const visibleInOrder = (topics: readonly Topic[], viewer: TopicViewer): readonly
 const findVisible = (topics: readonly Topic[], viewer: TopicViewer, id: TopicId) =>
   topics.find((topic) => topic.id === id && isVisibleTo(topic, viewer));
 
+export const seesEach = (topics: readonly Topic[], viewer: TopicViewer, ids: readonly TopicId[]) =>
+  ids.every((id) => findVisible(topics, viewer, id) !== undefined);
+
 export const toTopicView = (topic: Topic): TopicView => ({
   id: topic.id,
   text: topic.text,
-  private: topic.private,
+  private: topic.privateSince !== null,
   author: topic.author,
 });
 
@@ -83,7 +93,7 @@ export const topicsRevealedToAll = (
   latestConsentedMeeting: ConsentedMeeting | undefined,
 ): readonly TopicView[] =>
   inOrder(topics)
-    .filter((topic) => isRevealed(topic, latestConsentedMeeting?.consent.givenAt))
+    .filter((topic) => isRevealed(topic, latestConsentGivenAt(latestConsentedMeeting)))
     .map(toTopicView);
 
 export type TopicAddition = {
@@ -108,7 +118,7 @@ export const addTopic = (input: {
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
   return ok({
-    topic: { id, author, text: topic.text, private: topic.private, position: last + 1, addedAt: now },
+    topic: { id, author, text: topic.text, privateSince: topic.private ? now : null, position: last + 1, addedAt: now },
     inboxHoldsAtMost: MAX_OPEN_TOPICS,
   });
 };
@@ -123,22 +133,36 @@ export type TopicEdit = {
   readonly write: TopicWrite;
 };
 
+const privateSinceAfter = (topic: Topic, written: TopicWrite["privateSince"]) => {
+  if (written === undefined) return topic.privateSince;
+  return written === null ? null : (topic.privateSince ?? written);
+};
+
+export const withWrite = (topic: Topic, { text = topic.text, privateSince }: TopicWrite): Topic => ({
+  ...topic,
+  text,
+  privateSince: privateSinceAfter(topic, privateSince),
+});
+
 export const editTopic = (
   topics: readonly Topic[],
   viewer: TopicViewer,
   id: TopicId,
   changes: TopicChanges,
+  now: Date,
 ): Result<TopicEdit, Exclude<TopicErrors["edit"], "household-not-set-up">> => {
   const topic = findVisible(topics, viewer, id);
   if (!topic) return err("topic-not-found");
-  const newPrivate = changes.private === topic.private ? undefined : changes.private;
-  if (newPrivate !== undefined && topic.author !== viewer.member) return err("not-topic-author");
+  const isPrivate = topic.privateSince !== null;
+  const switchesPrivacy = (changes.private ?? isPrivate) !== isPrivate;
+  if (switchesPrivacy && topic.author !== viewer.member) return err("not-topic-author");
 
-  const changed = {
+  const write: TopicWrite = {
+    id,
     ...(changes.text !== undefined && changes.text !== topic.text ? { text: changes.text } : {}),
-    ...(newPrivate === undefined ? {} : { private: newPrivate }),
+    ...(switchesPrivacy ? { privateSince: changes.private ? now : null } : {}),
   };
-  return ok({ topic: { ...topic, ...changed }, write: { id, ...changed } });
+  return ok({ topic: withWrite(topic, write), write });
 };
 
 export const afterTopicEdited = (
@@ -186,6 +210,13 @@ export const reorderTopics = (
     .filter((topic) => isVisibleTo(topic, viewer));
   return ok({ inbox, writes });
 };
+
+export const afterTopicsReordered = (
+  outcome: TopicWriteOutcome,
+  inbox: readonly Topic[],
+  viewer: TopicViewer,
+): Result<TopicInbox, "order-out-of-date"> =>
+  outcome === "matched" ? ok(toTopicInbox(inbox, viewer)) : err("order-out-of-date");
 
 export const topicsExport = (topics: readonly Topic[], member: MemberId | undefined): ExportedTopic[] =>
   (member ? visibleInOrder(topics, topicViewer(member, undefined)) : []).map((topic) => ({

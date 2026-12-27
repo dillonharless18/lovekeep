@@ -1553,7 +1553,7 @@ describe("/topics", () => {
       id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
       author: you.id,
       text: "Daycare \u202Estsoc",
-      private: false,
+      privateSince: null,
       position: 0,
       addedAt: now,
     };
@@ -2636,6 +2636,20 @@ describe("POST /meetings/:id/end", () => {
     const response = await ending(test, meeting.id);
 
     expect([response.statusCode, response.json()]).toEqual([409, { error: "recording-under-way" }]);
+  });
+
+  it("takes the word of the phone holding the Meeting that its open slot is unused, named by a slot number", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+    const onPhone = { ...headers, "lovekeep-phone-id": phone };
+    const { id } = await startedMeeting(server, onPhone);
+    await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: onPhone });
+    await server.inject({ method: "POST", url: `/meetings/${id}/upload-slot`, headers: onPhone });
+    const endSaying = (unusedSlotNumber: unknown) =>
+      server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: onPhone, payload: { unusedSlotNumber } });
+
+    for (const invalid of ["1", -1, 0.5, 2 ** 31]) expect((await endSaying(invalid)).statusCode).toBe(400);
+    for (const wrong of [0, 2 ** 31 - 1]) expect((await endSaying(wrong)).statusCode).toBe(409);
+    expect((await endSaying(1)).statusCode).toBe(200);
   });
 
   it("returns 409 meeting-not-in-progress for a Meeting already uploaded", async () => {

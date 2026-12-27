@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId, type TopicId } from "@lovekeep/shared";
-import { isVisibleTo, type Topic } from "./core";
+import { isVisibleTo, seesEach, withWrite, type Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export const makeFakeTopicsRepository = (): TopicsRepository => {
@@ -18,18 +18,20 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
       store(householdId, topic);
       return ok(undefined);
     },
-    update: async (householdId, viewer, { id, ...values }) => {
-      if (Object.keys(values).length === 0) return "matched";
-      const topic = inboxOf(householdId).get(id);
+    update: async (householdId, viewer, write) => {
+      if (write.text === undefined && write.privateSince === undefined) return "matched";
+      const topic = inboxOf(householdId).get(write.id);
       if (!topic || !isVisibleTo(topic, viewer)) return "missed";
-      store(householdId, { ...topic, ...values });
+      store(householdId, withWrite(topic, write));
       return "matched";
     },
-    setPositions: async (householdId, positions) => {
+    setPositions: async (householdId, viewer, { order, positions }) => {
+      if (!seesEach([...inboxOf(householdId).values()], viewer, order)) return "missed";
       for (const { id, position } of positions) {
         const topic = inboxOf(householdId).get(id);
         if (topic) store(householdId, { ...topic, position });
       }
+      return "matched";
     },
     remove: async (householdId, viewer, id) => {
       const topic = inboxOf(householdId).get(id);

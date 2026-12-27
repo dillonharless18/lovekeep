@@ -33,6 +33,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { recorderNow } from "./recorder-now";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
 import { recordingsGivenUp } from "./recordings-given-up";
 import { useRecordingNotes } from "./RecordingNotesProvider";
@@ -525,6 +526,7 @@ export const RecordScreen = () => {
   const stageNow = useRef(stage);
   const left = useRef(false);
   const attemptNow = useRef<RecordingAttempt | undefined>(undefined);
+  const slotToFollow = useRef(0);
   const throwAway = useRef(async (): Promise<DiscardAnswer | undefined> => undefined);
   const you = household.members.find((member) => member.you)?.id;
 
@@ -599,7 +601,10 @@ export const RecordScreen = () => {
   }
   const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
     moveTo({ kind: "uploading", recording });
-    const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder, notes }, attempt, recording);
+    const deps = { call, uploader: recordingUploader, recorder, notes };
+    const ending = await uploadRecording(deps, attempt, recording, slotToFollow.current);
+    const { outcome } = ending;
+    slotToFollow.current = ending.slotToFollow;
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
       if (!toRemove) return;
@@ -618,21 +623,25 @@ export const RecordScreen = () => {
   const startRecorder = async (slotNumber: number) => {
     const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
+    slotToFollow.current = slotNumber;
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
+      await notes.nothingToTell(attempt);
       return;
     }
     moveTo(stageAfterRecorderStarted(started, clock.now()));
-    if (started.ok) await notes.holding(attempt);
+    await (started.ok ? notes.holding(attempt) : notes.nothingToTell(attempt));
   };
+
+  const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
 
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
     if ((await whatWasLeftBehind) === "released" || left.current) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await unreachableIfSlow(call((api, token) => api.requestUploadSlot(token, meeting)));
+    const { result: slot } = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);

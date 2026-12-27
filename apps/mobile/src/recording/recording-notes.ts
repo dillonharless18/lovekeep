@@ -72,6 +72,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       return attempt;
     },
     isLatest,
+    hasUnsettledRecordingOf: (meetingId: MeetingId) => attemptNow.has(meetingId),
     holding: async (attempt: RecordingAttempt) => {
       if (!isLatest(attempt)) return;
       await change((notes) => withNote(notes, attempt));

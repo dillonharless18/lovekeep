@@ -35,6 +35,7 @@ import type {
   TopicInbox,
   TopicView,
   Transcript,
+  MeetingEnd,
   UploadSlotRequest,
   UploadSlotView,
   WaitingJoinId,
@@ -188,6 +189,7 @@ export type LovekeepApi = {
   readonly endMeeting: (
     sessionToken: string,
     meetingId: MeetingId,
+    end?: MeetingEnd,
   ) => Promise<Result<MeetingView, EndMeetingError>>;
   readonly discardRecording: (
     sessionToken: string,

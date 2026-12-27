@@ -28,6 +28,7 @@ import {
   homeSections,
   homeSummaryAfterLoading,
   leadingAction,
+  mayBeAnUnusedSlot,
   meetingToFollow,
   nextMeetingCard,
   endMeetingQuestion,
@@ -91,6 +92,14 @@ describe("afterMeetingLoaded", () => {
 
   it.each(["unreachable", "meeting-not-found", "signed-out"] as const)("keeps what's shown on %s", (error) => {
     expect(afterMeetingLoaded(err(error))).toBeUndefined();
+  });
+});
+
+describe("mayBeAnUnusedSlot", () => {
+  it("is so only when Lovekeep says a recording may be under way", () => {
+    expect(mayBeAnUnusedSlot(err("recording-under-way"))).toBe(true);
+    const others = [ok(meeting), err("meeting-not-in-progress"), err("meeting-not-found"), err("unreachable"), err("signed-out")] as const;
+    expect(others.map(mayBeAnUnusedSlot)).toEqual(others.map(() => false));
   });
 });
 

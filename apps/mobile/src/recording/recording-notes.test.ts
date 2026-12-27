@@ -46,6 +46,23 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([note]);
   });
 
+  it("count a recording as unsettled from before its recorder starts until Lovekeep has it, it's thrown away or there turns out to be none", async () => {
+    const { store, call, note } = await setUp();
+    const notes = makeRecordingNotes(store);
+    const unsettledNow = () => notes.hasUnsettledRecordingOf(note.meetingId);
+    expect(unsettledNow()).toBe(false);
+
+    const sent = notes.attempt(note.meetingId, note.slotNumber);
+    expect(unsettledNow()).toBe(true);
+    await notes.nothingToTell(sent);
+    expect(unsettledNow()).toBe(false);
+
+    const thrownAway = await holding(notes, note);
+    expect(unsettledNow()).toBe(true);
+    await notes.thrownAway(call, thrownAway);
+    expect(unsettledNow()).toBe(false);
+  });
+
   it("tell Lovekeep after a restart about the recording the phone held when Lovekeep was closed, once", async () => {
     const { store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);

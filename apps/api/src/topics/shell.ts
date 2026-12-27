@@ -19,6 +19,7 @@ import {
   addTopic,
   afterTopicEdited,
   afterTopicRemoved,
+  afterTopicsReordered,
   afterTopicStored,
   editTopic,
   removeTopic,
@@ -94,7 +95,7 @@ export const makeTopics = (deps: TopicsDeps) => {
       const loaded = await load(identity);
       if (!loaded) return err("household-not-set-up");
 
-      const edited = editTopic(loaded.topics, loaded.viewer, id, changes);
+      const edited = editTopic(loaded.topics, loaded.viewer, id, changes, deps.clock.now());
       if (!edited.ok) return edited;
       const outcome = await deps.topicsRepository.update(
         loaded.household.id,
@@ -130,8 +131,11 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const reordered = reorderTopics(loaded.topics, loaded.viewer, order);
       if (!reordered.ok) return reordered;
-      await deps.topicsRepository.setPositions(loaded.household.id, reordered.value.writes);
-      return ok(toTopicInbox(reordered.value.inbox, loaded.viewer));
+      const outcome = await deps.topicsRepository.setPositions(loaded.household.id, loaded.viewer, {
+        order,
+        positions: reordered.value.writes,
+      });
+      return afterTopicsReordered(outcome, reordered.value.inbox, loaded.viewer);
     },
 
     householdData,

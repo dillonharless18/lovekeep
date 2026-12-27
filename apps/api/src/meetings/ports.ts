@@ -23,7 +23,7 @@ export type MeetingsRepository = {
     meetingId: MeetingId,
     heldNumber: number,
   ) => Promise<Result<void, "upload-slot-changed">>;
-  readonly end: (householdId: HouseholdId, meetingId: MeetingId, now: Date) => Promise<Result<void, "not-endable">>;
+  readonly end: (householdId: HouseholdId, meetingId: MeetingId, now: Date, unusedSlot?: number) => Promise<Result<void, "not-endable">>;
   readonly markUploaded: (
     householdId: HouseholdId,
     meetingId: MeetingId,

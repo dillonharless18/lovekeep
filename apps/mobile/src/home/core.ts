@@ -203,6 +203,9 @@ export type AfterEndAsked =
   | { readonly kind: "over"; readonly meetingId: MeetingId }
   | { readonly kind: "not-ended"; readonly problem: EndMeetingProblem };
 
+export const mayBeAnUnusedSlot = (result: Result<MeetingView, EndMeetingError>): boolean =>
+  !result.ok && result.error === "recording-under-way";
+
 export const afterEndAsked = (
   result: Result<MeetingView, EndMeetingError>,
   meetingId: MeetingId,

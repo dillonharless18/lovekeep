@@ -26,7 +26,7 @@ import {
 import type { HouseholdHoldingAudio, MeetingSlot } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
-import { heldOn, heldOnViewFor, leavesOutTheHoldersId, type MeetingPhone } from "./held-on";
+import { heldOn, heldOnViewFor, isTheHoldersOwnPhone, leavesOutTheHoldersId, type MeetingPhone } from "./held-on";
 
 export type ConsentingMember = {
   readonly id: MemberId;
@@ -73,7 +73,11 @@ export const uploadsStopDelayingCutoff = (now: Date) => new Date(now.getTime() -
 const uploadDelaysTheEnd = (meeting: Meeting, now: Date) =>
   uploadSlotIsOpen(meeting, now) && meeting.startedAt > uploadsStopDelayingCutoff(now);
 
-export const mayEnd = (meeting: Meeting, now: Date) => isInProgress(meeting) && !uploadDelaysTheEnd(meeting, now);
+export const mayEnd = (meeting: Meeting, now: Date, unusedSlot?: number) =>
+  isInProgress(meeting) && (!uploadDelaysTheEnd(meeting, now) || uploadSlotOf(meeting).slotNumber === unusedSlot);
+
+export const slotLeftUnused = (meeting: Meeting, phone: MeetingPhone, saidToBeUnused: number | undefined): number | undefined =>
+  isTheHoldersOwnPhone(meeting, phone) && uploadSlotOf(meeting).slotNumber === saidToBeUnused ? saidToBeUnused : undefined;
 
 export type NextUploadSlot = {
   readonly until: Date | undefined;
@@ -141,10 +145,10 @@ export type MeetingEnding =
   | { readonly kind: "answer-as-is" }
   | { readonly kind: "refused"; readonly reason: Exclude<MeetingErrors["end"], MeetingLookupError> };
 
-export const decideEnding = (meeting: Meeting, now: Date): MeetingEnding => {
+export const decideEnding = (meeting: Meeting, now: Date, unusedSlot?: number): MeetingEnding => {
   if (meeting.status === "ended") return { kind: "answer-as-is" };
   if (!isInProgress(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
-  return mayEnd(meeting, now) ? { kind: "end" } : { kind: "refused", reason: "recording-under-way" };
+  return mayEnd(meeting, now, unusedSlot) ? { kind: "end" } : { kind: "refused", reason: "recording-under-way" };
 };
 
 export const endedIfOverdue = (meeting: Meeting, now: Date): Meeting => (isOverdue(meeting, now) ? ended(meeting) : meeting);

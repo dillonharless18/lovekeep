@@ -43,6 +43,7 @@ import {
   TopicInbox,
   TopicOrder,
   TopicView,
+  MeetingEnd,
   RecordingDiscard,
   UploadSlotRequest,
   UploadSlotView,
@@ -658,9 +659,10 @@ export const buildServer = (
 
     signedIn.post("/meetings/:id/end", async (request, reply) => {
       const params = MeetingParams.safeParse(request.params);
-      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+      const body = MeetingEnd.nullish().safeParse(request.body);
+      if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.endMeetingFor(identityOf(request), params.data.id);
+      const result = await deps.meetings.endMeetingFor(identityOf(request), params.data.id, phoneIdOf(request), body.data ?? undefined);
       if (!result.ok) return reply.code(endMeetingStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
     });
