@@ -62,7 +62,7 @@ export const beforeUpload = (recording: Recording): UploadStep => {
 export type UploadOutcome = UploadEnd | { readonly kind: "session-ended" };
 
 const outcomeAfterRecordingMemberError = (
-  error: RequestFailure | MeetingErrors["get"] | RecordingMemberError | "recording-discarded",
+  error: RequestFailure | MeetingErrors["get"] | RecordingMemberError | "recording-discarded" | "upload-slot-changed",
 ): UploadOutcome => {
   switch (error) {
     case "consent-missing":
@@ -74,6 +74,7 @@ const outcomeAfterRecordingMemberError = (
     case "recording-discarded":
       return { kind: "meeting-over" };
     case "unreachable":
+    case "upload-slot-changed":
       return { kind: "unreachable" };
     case "signed-out":
     case "household-not-set-up":

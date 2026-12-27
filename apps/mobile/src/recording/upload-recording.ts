@@ -31,7 +31,7 @@ export const uploadRecording = async (
   const next = async (step: Exclude<UploadStep, FinishedStep>): Promise<UploadStep> => {
     switch (step.kind) {
       case "request-slot":
-        return afterSlot(await call((api, token) => api.requestUploadSlot(token, meetingId, slotNumber)), step.attempt);
+        return afterSlot(await call((api, token) => api.requestUploadSlot(token, meetingId, { recording: slotNumber })), step.attempt);
       case "put":
         return afterPut(await uploader.put(recording, step.slot), step.attempt);
       case "confirm":

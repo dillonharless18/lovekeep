@@ -35,6 +35,7 @@ import type {
   TopicInbox,
   TopicView,
   Transcript,
+  UploadSlotRequest,
   UploadSlotView,
   WaitingJoinId,
   WaitingToJoin,
@@ -196,7 +197,7 @@ export type LovekeepApi = {
   readonly requestUploadSlot: (
     sessionToken: string,
     meetingId: MeetingId,
-    recording?: number,
+    request?: UploadSlotRequest,
   ) => Promise<Result<UploadSlotView, RequestUploadSlotError>>;
   readonly confirmUpload: (
     sessionToken: string,
