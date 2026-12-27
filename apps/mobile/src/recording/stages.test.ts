@@ -1,4 +1,4 @@
-import { MeetingId, type MeetingView } from "@lovekeep/shared";
+import { MeetingId, type MeetingView, err, ok } from "@lovekeep/shared";
 import {
   afterBackHomePressed,
   afterStartChecked,
@@ -10,6 +10,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   afterStopFailed,
+  afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -43,17 +44,18 @@ const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15
 
 describe("leftBehindIn", () => {
   it.each([
-    { uploading: true, stopping: true, starting: true, leftBehind: "upload" },
-    { uploading: false, stopping: true, starting: true, leftBehind: "stop" },
-    { uploading: false, stopping: false, starting: true, leftBehind: "start" },
-    { uploading: false, stopping: false, starting: false, leftBehind: undefined },
+    { uploading: true, stopping: true, discarding: true, starting: true, leftBehind: "upload" },
+    { uploading: false, stopping: true, discarding: true, starting: true, leftBehind: "stop" },
+    { uploading: false, stopping: false, discarding: true, starting: true, leftBehind: "discard" },
+    { uploading: false, stopping: false, discarding: false, starting: true, leftBehind: "start" },
+    { uploading: false, stopping: false, discarding: false, starting: false, leftBehind: undefined },
   ])("names what holds a recording before a start that may itself be waiting for it: $leftBehind", ({ leftBehind, ...underWay }) => {
     expect(leftBehindIn(underWay)).toBe(leftBehind);
   });
 });
 
 describe("waiting for what was left behind", () => {
-  it.each(["upload", "stop", "start"] as const)("offers no Start on arrival, and goes home unasked: %s", (leftBehind) => {
+  it.each(["upload", "stop", "discard", "start"] as const)("offers no Start on arrival, and goes home unasked: %s", (leftBehind) => {
     const stage = stageOnArrival(leftBehind);
 
     expect(stage).toEqual({ kind: "waiting", waitsFor: leftBehind });
@@ -529,6 +531,20 @@ describe("afterStartOnceLeft", () => {
   it("stops and removes a recording that started after the screen went, and has nothing to do for one that didn't", () => {
     expect(afterStartOnceLeft({ ok: true, value: undefined })).toEqual({ kind: "stop-and-discard" });
     expect(afterStartOnceLeft({ ok: false, error: "microphone-denied" })).toEqual({ kind: "nothing-held" });
+  });
+});
+
+describe("afterStopped", () => {
+  const empty = { ...recording, sizeBytes: 0 };
+
+  it.each(["carried-on", "given-up"] as const)("uploads what was recorded, and cleans up after a failed stop: %s", (meanwhile) => {
+    expect(afterStopped(ok(recording), meanwhile)).toEqual({ kind: "upload", recording });
+    expect(afterStopped(err("unavailable"), meanwhile)).toEqual({ kind: "clean-up", failure: "unavailable" });
+  });
+
+  it("counts an empty recording as lost only when the person gave it up by ending the session meanwhile", () => {
+    expect(afterStopped(ok(empty), "given-up")).toEqual({ kind: "clean-up", failure: "unavailable" });
+    expect(afterStopped(ok(empty), "carried-on")).toEqual({ kind: "upload", recording: empty });
   });
 });
 

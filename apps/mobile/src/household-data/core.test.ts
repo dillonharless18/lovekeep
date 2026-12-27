@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { type YourDataFailure, afterExported, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, afterExported, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -68,10 +68,44 @@ describe("backWaitsFor", () => {
   });
 });
 
-describe("afterSignOutPressed", () => {
-  it("asks first only while a recording uploads", () => {
-    expect(afterSignOutPressed(true)).toBe("ask");
-    expect(afterSignOutPressed(false)).toBe("sign-out");
+describe("questionBefore", () => {
+  it.each([
+    ["upload", "yourData.stillUploading", "yourData.uploadAfterSessionEnded"],
+    ["stop", "yourData.stillStopping", "yourData.stopAfterSessionEnded"],
+    ["discard", "yourData.stillClearing", "yourData.stillClearing"],
+    ["start", "yourData.stillStarting", "yourData.stillStarting"],
+  ] as const)("asks before signing out, or signing in again, over a recorder's %s, and says what is lost", (leftBehind, onSignOut, onSignInAgain) => {
+    expect(questionBefore("sign-out", leftBehind)).toEqual({
+      asks: "sign-out",
+      title: "yourData.signOutQuestion",
+      text: onSignOut,
+    });
+    expect(questionBefore("sign-in-again", leftBehind)).toEqual({
+      asks: "sign-in-again",
+      title: "yourData.signInAgainQuestion",
+      text: onSignInAgain,
+    });
+  });
+
+  it.each(["sign-out", "sign-in-again"] as const)("asks nothing with nothing under way: %s", (ending) => {
+    expect(questionBefore(ending, undefined)).toBeUndefined();
+  });
+
+  it.each([undefined, "discard", "start"] as const)("always asks before deleting everything, over %s", (leftBehind) => {
+    expect(questionBefore("delete", leftBehind)).toEqual({
+      asks: "delete-household",
+      title: "yourData.confirmTitle",
+      text: "yourData.confirmBody",
+    });
+  });
+
+  it.each(["upload", "stop"] as const)("adds that the recording is deleted too, over a recorder's %s", (leftBehind) => {
+    expect(questionBefore("delete", leftBehind)).toEqual({
+      asks: "delete-household",
+      title: "yourData.confirmTitle",
+      text: "yourData.confirmBody",
+      more: "yourData.recordingDeletedToo",
+    });
   });
 });
 

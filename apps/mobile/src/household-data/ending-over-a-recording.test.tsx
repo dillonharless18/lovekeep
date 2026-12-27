@@ -1,0 +1,244 @@
+import { ok } from "@lovekeep/shared";
+import { act, screen, waitFor, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { initI18n } from "../i18n";
+import { makeFakeRecordersOnOnePhone } from "../recording/fake-audio-recorder";
+import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
+import { makeFakeSignIn } from "../sign-in/fake-sign-in";
+import { alexsPhone, bothJoined, signedIn } from "../test-support/couple";
+import { answersIn, aSecondPassesOn, press } from "../test-support/on-screen";
+import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STOP } from "../test-support/recording";
+
+beforeAll(async () => {
+  await initI18n("en");
+});
+
+const STILL_STOPPING =
+  "Your phone is still finishing your recording. If you go ahead now, the recording is deleted and the meeting ends.";
+const STILL_UPLOADING =
+  "Your recording is still uploading. If you go ahead now, it may not get through, and then the recording is deleted and the meeting ends.";
+const STILL_CLEARING = "Your phone is still clearing away a recording you didn't keep. Nothing else is lost.";
+const STILL_STARTING = "Your phone is still getting the microphone ready. The recording you were starting won't go ahead.";
+const CANT_BE_SENT =
+  "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.";
+const DELETED_TOO = "The recording your phone is still working on is deleted too.";
+
+const alexsPhoneThatRecords = async () => {
+  const couple = await bothJoined();
+  const { older: recorder, newer } = makeFakeRecordersOnOnePhone();
+  const recordingUploader = makeFakeRecordingUploader(couple.api.receiveUpload);
+  await alexsPhone(couple, {
+    signInWith: { apple: makeFakeSignIn("apple", { outcomes: [ok({ identityToken: "Alex" })] }) },
+    recordingUploader,
+    audioRecorder: recorder,
+    useAudioRecorder: oneRecorderPerScreen(recorder, newer),
+  });
+  await agreeToRecordingFromHome();
+  const uploadGoesOn = recordingUploader.holdPuts();
+  return { ...couple, recorder, uploadGoesOn: () => act(async () => uploadGoesOn()) };
+};
+
+const leaveForYourData = async () => {
+  await act(async () => router.back());
+  await press("Your data");
+};
+
+const leftWhileStopping = async () => {
+  const phone = await alexsPhoneThatRecords();
+  await startRecording();
+  const stops = phone.recorder.holdStop();
+  await press(STOP);
+  await leaveForYourData();
+  return { ...phone, stops: () => act(async () => stops()) };
+};
+
+const leftWhileRecording = async () => {
+  const phone = await alexsPhoneThatRecords();
+  await startRecording();
+  const stops = phone.recorder.holdStop();
+  await leaveForYourData();
+  return { ...phone, stops: () => act(async () => stops()) };
+};
+
+const leftWhileStarting = async () => {
+  const phone = await alexsPhoneThatRecords();
+  const starts = phone.recorder.holdStart();
+  await press("Start recording");
+  await waitFor(() => expect(phone.recorder.isStarting()).toBe(true));
+  await leaveForYourData();
+  return { ...phone, starts: () => act(async () => starts()) };
+};
+
+const signedOut = () => screen.findByRole("button", { name: "Get started" });
+const theQuestion = async (asks: string) => within(await screen.findByTestId(asks));
+describe("signing out while the recorder is still stopping", () => {
+  it("asks first, says the recording would be lost, and offers staying signed in first", async () => {
+    const { stops, uploadGoesOn } = await leftWhileStopping();
+
+    await press("Sign out");
+
+    const question = await theQuestion("sign-out");
+    expect(question.getByRole("header", { name: "Sign out now?" })).toBeOnTheScreen();
+    expect(question.getByText(STILL_STOPPING)).toBeOnTheScreen();
+    expect(answersIn(question)).toEqual(["Stay signed in", "Sign out"]);
+    await stops();
+    await uploadGoesOn();
+  });
+
+  it("loses nothing when you wait it out, then sign out", async () => {
+    const { api, stops, uploadGoesOn } = await leftWhileStopping();
+    const meeting = api.meetingInProgress("Alex");
+    await press("Sign out");
+    await theQuestion("sign-out");
+
+    await stops();
+    expect((await theQuestion("sign-out")).getByText(STILL_UPLOADING)).toBeOnTheScreen();
+    await uploadGoesOn();
+    expect(screen.queryByTestId("sign-out")).not.toBeOnTheScreen();
+    await press("Sign out");
+
+    expect(await signedOut()).toBeOnTheScreen();
+    expect(meeting && (await api.getMeeting(await signedIn(api, "Alex"), meeting.id))).toMatchObject({
+      value: { status: "uploaded" },
+    });
+  });
+
+  it("ignores a confirmation pressed just as the question changes from the stop to the upload", async () => {
+    const { clock, stops, uploadGoesOn } = await leftWhileStopping();
+    await press("Sign out");
+    await theQuestion("sign-out");
+    aSecondPassesOn(clock);
+    await stops();
+
+    await press("Sign out");
+
+    expect((await theQuestion("sign-out")).getByText(STILL_UPLOADING)).toBeOnTheScreen();
+    await uploadGoesOn();
+  });
+
+  it("deletes the recording and ends the Meeting, as it said, once you confirm", async () => {
+    const { api, clock, recorder, stops, uploadGoesOn } = await leftWhileStopping();
+    const meeting = api.meetingInProgress("Alex");
+    await press("Sign out");
+    await theQuestion("sign-out");
+    aSecondPassesOn(clock);
+
+    await press("Sign out");
+    expect(await signedOut()).toBeOnTheScreen();
+    await stops();
+    await uploadGoesOn();
+
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(meeting && (await api.getMeeting(await signedIn(api, "Alex"), meeting.id))).toMatchObject({
+      value: { status: "ended" },
+    });
+  });
+});
+
+describe("signing out while something else of the recorder's is under way", () => {
+  it("says nothing is lost while a recording you left is still being cleared away", async () => {
+    const { stops } = await leftWhileRecording();
+
+    await press("Sign out");
+
+    expect((await theQuestion("sign-out")).getByText(STILL_CLEARING)).toBeOnTheScreen();
+    await stops();
+    expect(screen.queryByTestId("sign-out")).not.toBeOnTheScreen();
+  });
+
+  it("says the recording won't go ahead while the recorder is still starting", async () => {
+    const { starts } = await leftWhileStarting();
+
+    await press("Sign out");
+
+    expect((await theQuestion("sign-out")).getByText(STILL_STARTING)).toBeOnTheScreen();
+    await starts();
+    expect(screen.queryByTestId("sign-out")).not.toBeOnTheScreen();
+  });
+});
+
+describe("signing in again, once Lovekeep has ended the session, while the recorder is still stopping", () => {
+  const offeredToSignInAgain = async () => {
+    const phone = await leftWhileStopping();
+    await press("Delete account");
+    aSecondPassesOn(phone.clock);
+    phone.api.endSession(phone.alex);
+    await press("Delete everything");
+    await press("Sign in again");
+    return phone;
+  };
+
+  it("asks first, says the recording can't be sent, and changes nothing when you say not yet", async () => {
+    const { stops } = await offeredToSignInAgain();
+
+    const question = await theQuestion("sign-in-again");
+    expect(question.getByRole("header", { name: "Sign in again now?" })).toBeOnTheScreen();
+    expect(question.getByText(CANT_BE_SENT)).toBeOnTheScreen();
+    expect(answersIn(question)).toEqual(["Not yet", "Sign in again"]);
+    await press("Not yet");
+
+    expect(screen.queryByTestId("sign-in-again")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
+    await stops();
+  });
+
+  const theRecordingIsGoneAndTheMeetingEndsOnceBack = async ({ api, recorder }: Awaited<ReturnType<typeof offeredToSignInAgain>>) => {
+    const meeting = api.meetingInProgress("Alex");
+    expect(recorder.recordingsOnDevice()).toEqual([]);
+    await press("Get started");
+    await press("Sign in with Apple");
+    expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+    expect(meeting && (await api.getMeeting(await signedIn(api, "Alex"), meeting.id))).toMatchObject({
+      value: { status: "ended" },
+    });
+  };
+
+  it("signs the phone out, as it said, when the stop ends after you say not yet", async () => {
+    const phone = await offeredToSignInAgain();
+    await press("Not yet");
+
+    await phone.stops();
+
+    expect(await signedOut()).toBeOnTheScreen();
+    await theRecordingIsGoneAndTheMeetingEndsOnceBack(phone);
+  });
+
+  it("goes on to sign-in once you confirm", async () => {
+    const phone = await offeredToSignInAgain();
+    await theQuestion("sign-in-again");
+    aSecondPassesOn(phone.clock);
+
+    await press("Sign in again");
+
+    expect(await signedOut()).toBeOnTheScreen();
+    await phone.stops();
+    await theRecordingIsGoneAndTheMeetingEndsOnceBack(phone);
+  });
+});
+
+describe("an empty recording from a recorder whose screen has gone", () => {
+  it("leaves the Meeting going when nobody ended the session", async () => {
+    const { api, recorder, stops } = await leftWhileStopping();
+    recorder.nextRecordingHolds(0);
+
+    await stops();
+
+    expect(api.meetingInProgress("Alex")).toMatchObject({ status: "in-progress" });
+  });
+});
+
+describe("deleting everything while the recorder is still stopping", () => {
+  it("says the recording goes too, until Lovekeep has it", async () => {
+    const { stops, uploadGoesOn } = await leftWhileStopping();
+
+    await press("Delete account");
+
+    const question = await theQuestion("delete-household");
+    expect(question.getByText(DELETED_TOO)).toBeOnTheScreen();
+    await stops();
+    expect(question.getByText(DELETED_TOO)).toBeOnTheScreen();
+    await uploadGoesOn();
+    expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
+    expect(question.queryByText(DELETED_TOO)).not.toBeOnTheScreen();
+  });
+});

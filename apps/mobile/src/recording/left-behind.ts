@@ -4,14 +4,21 @@ import { uploadUnderWay } from "./upload-under-way";
 
 export const recorderStartUnderWay = makeUnderWay();
 export const recorderStopUnderWay = makeUnderWay();
+export const recorderDiscardUnderWay = makeUnderWay();
 
 const watchLeftBehind = () => {
   const earlierStarts = recorderStartUnderWay.heldNow();
-  const holders = { upload: uploadUnderWay, stop: recorderStopUnderWay, start: earlierStarts } as const;
+  const holders = {
+    upload: uploadUnderWay,
+    stop: recorderStopUnderWay,
+    discard: recorderDiscardUnderWay,
+    start: earlierStarts,
+  } as const;
   const now = () =>
     leftBehindIn({
       uploading: holders.upload.isOne(),
       stopping: holders.stop.isOne(),
+      discarding: holders.discard.isOne(),
       starting: holders.start.isOne(),
     });
   return { now, ended: (leftBehind: LeftBehind) => holders[leftBehind].ended() };
