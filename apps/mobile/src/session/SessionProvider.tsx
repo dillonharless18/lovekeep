@@ -173,7 +173,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
-    if (sessionToken && !signOutWaits(signOutPresses.current)) startRegistering(sessionToken);
+    if (!sessionToken || !isSessionHeld(stateNow.current, sessionToken) || signOutWaits(signOutPresses.current)) return;
+    startRegistering(sessionToken);
   }, [startRegistering, state]);
 
   const retry = useCallback(async () => {

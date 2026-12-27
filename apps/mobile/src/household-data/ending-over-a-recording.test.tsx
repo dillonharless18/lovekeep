@@ -450,30 +450,45 @@ describe("going back while a sign-out waits for Lovekeep", () => {
     await waitFor(() => expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]));
   });
 
-  it("doesn't retry a failed registration on Home while a sign-out waits", async () => {
-    const phone = await signOutThenBack(({ api }) => {
+  const clearsInFiveSeconds = (sessionToken: string) => {
+    const clear = () => new Promise<void>((cleared) => setTimeout(cleared, 5000));
+    return { sessionStore: { ...makeFakeSessionStore(sessionToken), clear } };
+  };
+
+  it.each([
+    ["while the sign-out waits", [["reload"], ["sign-out"]]],
+    ["just before Lovekeep accepts the sign-out", [["reload", "sign-out"]]],
+  ] as const)("doesn't retry a failed registration when a Household reload is answered %s", async (_, redraws) => {
+    const phone = await signOutThenBack(({ api, alex }) => {
       api.setUnreachable(new Set(["registerDeviceToken"]));
-      return {};
+      return clearsInFiveSeconds(alex);
     });
     phone.api.setUnreachable(false);
+    const answers = { reload: phone.api.holdReplies("getHousehold"), "sign-out": phone.lovekeepAnswers };
     await press("Your data");
     await press("Back");
 
-    await phone.lovekeepAnswers();
+    for (const beforeTheRedraw of redraws) {
+      await act(async () => {
+        for (const answered of beforeTheRedraw) {
+          await answers[answered]();
+          await jest.advanceTimersByTimeAsync(0);
+        }
+      });
+    }
+    await secondsPass(5);
 
     await thePhoneIsSignedOutAndNotRegistered(phone);
   });
 
   it("ignores a Sign out pressed while the phone clears its storage, and registers the next sign-in", async () => {
-    let clears = () => {};
-    const clear = () => new Promise<void>((cleared) => (clears = cleared));
-    const phone = await signOutThenBack(({ alex }) => ({ sessionStore: { ...makeFakeSessionStore(alex), clear } }));
+    const phone = await signOutThenBack(({ alex }) => clearsInFiveSeconds(alex));
     await phone.lovekeepAnswers();
     await press("Your data");
     await press("Sign out");
     await phone.lovekeepAnswers(2, err("unreachable"));
 
-    await act(async () => clears());
+    await secondsPass(5);
 
     await thePhoneIsSignedOutAndNotRegistered(phone);
     await press("Get started");
