@@ -123,6 +123,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return ok(undefined);
         case "sign-out":
           signOutsSettled();
+          stateNow.current = { status: "signed-out" };
+          shownAt.current = nextTurn();
           if (decision.by === "person") recordingsGivenUp.byEndingTheSession();
           await sessionStore.clear();
           // No export or recording of this Household's data stays on the phone.
@@ -234,6 +236,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const signOut = useCallback(async (pressed: SignOutPress) => {
     const token = sessionToken();
+    if (!isSessionHeld(stateNow.current, token)) return ok(undefined);
     const press = signOutPresses.current.newest + 1;
     signOutPresses.current = { ...signOutPresses.current, newest: press };
     newestSignOut.current = pressed;

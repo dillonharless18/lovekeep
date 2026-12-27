@@ -7,6 +7,7 @@ import { initI18n } from "../i18n";
 import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeRecordersOnOnePhone } from "../recording/fake-audio-recorder";
 import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
+import { makeFakeSessionStore } from "../session/fake-session-store";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexsPhone, bothJoined, signedIn, type Couple } from "../test-support/couple";
 import { answersIn, aSecondPassesOn, press, secondsPass } from "../test-support/on-screen";
@@ -461,6 +462,23 @@ describe("going back while a sign-out waits for Lovekeep", () => {
     await phone.lovekeepAnswers();
 
     await thePhoneIsSignedOutAndNotRegistered(phone);
+  });
+
+  it("ignores a Sign out pressed while the phone clears its storage, and registers the next sign-in", async () => {
+    let clears = () => {};
+    const clear = () => new Promise<void>((cleared) => (clears = cleared));
+    const phone = await signOutThenBack(({ alex }) => ({ sessionStore: { ...makeFakeSessionStore(alex), clear } }));
+    await phone.lovekeepAnswers();
+    await press("Your data");
+    await press("Sign out");
+    await phone.lovekeepAnswers(2, err("unreachable"));
+
+    await act(async () => clears());
+
+    await thePhoneIsSignedOutAndNotRegistered(phone);
+    await press("Get started");
+    await press("Sign in with Apple");
+    await waitFor(() => expect(phone.api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]));
   });
 
   describe("and no answer comes", () => {
