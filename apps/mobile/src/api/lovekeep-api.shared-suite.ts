@@ -1224,6 +1224,22 @@ export const describeLovekeepApi = (
         expect((await api.startMeeting(alex)).ok).toBe(true);
       });
 
+      it("ends a Meeting at once when its own phone says its open slot is unused, and still takes its recording", async () => {
+        const { api, onAnotherPhone } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const slot = await slotFor(alex, id);
+        const unused = { unusedSlotNumber: slot.slotNumber };
+
+        expect(await onAnotherPhone.endMeeting(alex, id, unused)).toEqual(err("recording-under-way"));
+        expect(await api.endMeeting(alex, id, { unusedSlotNumber: slot.slotNumber - 1 })).toEqual(err("recording-under-way"));
+        expect(await api.endMeeting(alex, id, unused)).toMatchObject({ ok: true, value: { status: "ended" } });
+
+        await subject.uploadThrough(slot, someAudio);
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+      });
+
       it("won't end a Meeting while its upload slot is open, nor once it's uploaded", async () => {
         const { api } = subject;
         const alex = await signIn();

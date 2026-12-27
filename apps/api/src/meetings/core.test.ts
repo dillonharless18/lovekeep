@@ -12,6 +12,7 @@ import {
   decideEnding,
   decideUploadConfirmation,
   decideUploadSlot,
+  slotLeftUnused,
   decideRecordingDiscard,
   decideRetry,
   decideRetryAfterConflict,
@@ -265,6 +266,42 @@ describe("decideEnding", () => {
     expect(decideEnding({ ...consented, uploadSlotUntil: slotUntil }, now)).toEqual({ kind: "refused", reason: "recording-under-way" });
   });
 
+  const heldWithSlotTwoOpen = { ...consented, startedOn: alexsPhone, uploadSlotUntil: slotUntil, uploadSlotNumber: 2 };
+
+  it("ends a Meeting whose open slot its own phone says nobody records into", () => {
+    const unusedSlot = slotLeftUnused(heldWithSlotTwoOpen, alexsPhone, 2);
+
+    expect(decideEnding(heldWithSlotTwoOpen, now, unusedSlot)).toEqual({ kind: "end" });
+  });
+
+  it.each([
+    { said: "about an older slot", from: alexsPhone, slot: 1 },
+    { said: "about a slot nobody has opened yet", from: alexsPhone, slot: 3 },
+    { said: "about no slot", from: alexsPhone, slot: undefined },
+    { said: "by the same Member's other phone", from: alexsTablet, slot: 2 },
+    { said: "by a phone that sends no id", from: { memberId: alex.id }, slot: 2 },
+    { said: "by the partner's phone", from: samsPhone, slot: 2 },
+    { said: "by the partner naming the holder's phone", from: { ...alexsPhone, memberId: sam.id }, slot: 2 },
+  ])("still refuses when that is said $said", ({ from, slot }) => {
+    const refused = { kind: "refused", reason: "recording-under-way" };
+
+    expect(decideEnding(heldWithSlotTwoOpen, now, slotLeftUnused(heldWithSlotTwoOpen, from, slot))).toEqual(refused);
+  });
+
+  it("drops a wrong number even with no slot open, when the Meeting may end anyway, so one too large for the database never reaches it", () => {
+    const withNoSlotOpen = { ...consented, startedOn: alexsPhone, uploadSlotNumber: 2 };
+    expect(decideEnding(withNoSlotOpen, now)).toEqual({ kind: "end" });
+
+    expect(slotLeftUnused(withNoSlotOpen, alexsPhone, Number.MAX_SAFE_INTEGER)).toBeUndefined();
+  });
+
+  it("takes no phone's word for a Meeting stored without a phone id", () => {
+    const withoutAnId = { ...heldWithSlotTwoOpen, startedOn: { memberId: alex.id } };
+
+    expect(slotLeftUnused(withoutAnId, alexsPhone, 2)).toBeUndefined();
+    expect(slotLeftUnused(withoutAnId, { memberId: alex.id }, 2)).toBeUndefined();
+  });
+
   it("answers a Meeting that has ended as it is", () => {
     expect(decideEnding({ ...consented, status: "ended", uploadSlotUntil: slotUntil }, now)).toEqual({ kind: "answer-as-is" });
   });
@@ -316,7 +353,7 @@ describe("decideUploadSlot", () => {
     { which: "an older slot", after: 1 },
     { which: "no slot, though some have been opened", after: 0 },
     { which: "a slot nobody has opened yet", after: 3 },
-    { which: "the largest number a phone can send", after: Number.MAX_SAFE_INTEGER },
+    { which: "the largest number a phone can send", after: 2 ** 31 - 1 },
   ])("refuses a request that follows $which", ({ after }) => {
     expect(slotDecisionFor({ meeting: holdingSlotTwo, after })).toEqual({ kind: "refused", reason: "upload-slot-changed" });
   });
