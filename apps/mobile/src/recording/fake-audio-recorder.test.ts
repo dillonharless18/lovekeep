@@ -1,7 +1,7 @@
 import { describeAudioRecorder } from "./audio-recorder.shared-suite";
-import { makeFakeAudioRecorder } from "./fake-audio-recorder";
+import { makeFakeRecordersOnOnePhone } from "./fake-audio-recorder";
 
 describeAudioRecorder("in-memory fake", async () => {
-  const recorder = makeFakeAudioRecorder();
-  return { ...recorder, recorder };
+  const { older, newer } = makeFakeRecordersOnOnePhone();
+  return { ...older, recorder: older, otherRecorder: newer };
 });

@@ -28,6 +28,7 @@ beforeEach(() => {
 
 describeAudioRecorder("expo-audio over in-memory stand-ins", async () => ({
   recorder: await recorder(),
+  otherRecorder: await recorder(),
   recordingsOnDevice: standIn.filesOnDevice,
   nextRecordingHolds: standIn.recordBytes,
   meterAt: standIn.meterAt,

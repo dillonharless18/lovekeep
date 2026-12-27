@@ -2,6 +2,7 @@ import type { AudioRecorder } from "./ports";
 
 export type AudioRecorderSubject = {
   readonly recorder: AudioRecorder;
+  readonly otherRecorder: AudioRecorder;
   readonly recordingsOnDevice: () => readonly string[];
   readonly nextRecordingHolds: (sizeBytes: number) => void;
   readonly meterAt: (decibels: number) => void;
@@ -123,6 +124,27 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       const subject = await makeSubject();
 
       expect(await subject.recorder.stop()).toEqual({ ok: false, error: "unavailable" });
+    });
+
+    it.each(["that recorded", "that never started"])("takes the microphone from the phone's other recorder when one %s stops", async (which) => {
+      const { recorder, otherRecorder } = await makeSubject();
+      if (which === "that recorded") await recorder.start();
+      await otherRecorder.start();
+      expect(otherRecorder.capturing()).toBe(true);
+
+      await recorder.stop();
+
+      expect(otherRecorder.capturing()).toBe(false);
+    });
+
+    it("empties the recording the phone's other recorder is making when one clears what's left", async () => {
+      const { recorder, otherRecorder, nextRecordingHolds } = await makeSubject();
+      nextRecordingHolds(48_000);
+      await otherRecorder.start();
+
+      await recorder.clearLeftovers();
+
+      expect(await otherRecorder.stop()).toMatchObject({ ok: true, value: { sizeBytes: 0 } });
     });
 
     it("removes a discarded recording, and is quiet about one already gone", async () => {
