@@ -1,21 +1,22 @@
 import type { Result } from "@lovekeep/shared";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
-import { uploadUnderWay } from "../recording/upload-under-way";
+import { leftBehindNow, nothingLeftBehind } from "../recording/left-behind";
+import type { LeftBehind } from "../recording/stages";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type YourDataAction, afterSignOutPressed, backWaitsFor, failureOffer } from "./core";
+import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore } from "./core";
 
-type Asking = Extract<YourDataAction, "delete" | "sign-out">;
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
-  const [asking, setAsking] = useState<Asking>();
+  const [asking, setAsking] = useState<SessionEnding>();
+  const [leftBehind, setLeftBehind] = useState<LeftBehind>();
   const [running, setRunning] = useState<YourDataAction>();
   const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
@@ -34,27 +35,61 @@ export const YourDataScreen = () => {
     }
   };
 
-  const ask = (next: Asking | undefined) => {
-    setAsking(next);
+  useEffect(() => {
+    if (!asking) return;
+    let answered = false;
+    void nothingLeftBehind((now) => {
+      if (answered) return;
+      setLeftBehind(now);
+      if (!questionBefore(asking, now)) setAsking(undefined);
+    });
+    return () => {
+      answered = true;
+    };
+  }, [asking]);
+
+  const ask = (ending: SessionEnding | undefined) => {
+    setAsking(ending);
+    setLeftBehind(leftBehindNow());
     setFailed(undefined);
   };
 
-  const signOutNow = () => run("sign-out", signOut);
+  const endings = {
+    delete: () => run("delete", deleteHousehold),
+    "sign-out": () => run("sign-out", signOut),
+    "sign-in-again": signInAgain,
+  } as const satisfies Record<SessionEnding, () => Promise<void>>;
 
-  const signOutPressed = async () => {
-    if (afterSignOutPressed(uploadUnderWay.isOne()) === "sign-out") return signOutNow();
-    ask("sign-out");
-    await uploadUnderWay.ended();
-    setAsking((current) => (current === "sign-out" ? undefined : current));
-  };
+  const askOrGoAhead = (ending: SessionEnding) =>
+    questionBefore(ending, leftBehindNow()) ? ask(ending) : endings[ending]();
+
+  const question = asking && questionBefore(asking, leftBehind);
 
   const problemWith = (action: YourDataAction) =>
     failed?.action === action ? (
       <>
         <Notice tone="error" message={t(failed.offer.message)} />
-        {failed.offer.next === "sign-in-again" ? <Button label={t("yourData.signInAgain")} onPress={signInAgain} /> : null}
+        {failed.offer.next === "sign-in-again" ? <Button label={t("yourData.signInAgain")} onPress={() => askOrGoAhead("sign-in-again")} /> : null}
       </>
     ) : null;
+
+  const questionOf = (ending: SessionEnding, problem?: ReactNode) =>
+    asking === ending &&
+    question && (
+      <DestructiveQuestion
+        key={question.text}
+        asks={question.asks}
+        title={t(question.title)}
+        text={t(question.text)}
+        more={question.more && t(question.more)}
+        problem={problem}
+        busy={busy}
+        onKeep={() => ask(undefined)}
+        onConfirm={endings[ending]}
+      />
+    );
+  const deleteQuestion = questionOf("delete", problemWith("delete"));
+  const signOutQuestion = questionOf("sign-out", problemWith("sign-out"));
 
   return (
     <Screen wayBackDisabled={backWaitsFor(running)}>
@@ -74,47 +109,29 @@ export const YourDataScreen = () => {
       <Card>
         <Heading level="heading">{t("yourData.deleteTitle")}</Heading>
         <Text>{t("yourData.deleteBody")}</Text>
-        {asking !== "delete" && (
+        {!deleteQuestion && (
           <Button
             variant="destructive"
             label={t("yourData.delete")}
             disabled={busy}
-            onPress={() => ask("delete")}
+            onPress={() => askOrGoAhead("delete")}
           />
         )}
       </Card>
-      {asking === "delete" && (
-        <DestructiveQuestion
-          asks="delete-household"
-          title={t("yourData.confirmTitle")}
-          text={t("yourData.confirmBody")}
-          problem={problemWith("delete")}
-          busy={busy}
-          onKeep={() => ask(undefined)}
-          onConfirm={() => run("delete", deleteHousehold)}
-        />
-      )}
+      {deleteQuestion}
+      {questionOf("sign-in-again")}
 
       <Card>
         <Heading level="heading">{t("yourData.signOutTitle")}</Heading>
         <Text>{t("yourData.signOutBody")}</Text>
-        {asking !== "sign-out" && (
+        {!signOutQuestion && (
           <>
-            <Button label={t("yourData.signOut")} disabled={busy} onPress={signOutPressed} />
+            <Button label={t("yourData.signOut")} disabled={busy} onPress={() => askOrGoAhead("sign-out")} />
             {problemWith("sign-out")}
           </>
         )}
       </Card>
-      {asking === "sign-out" && (
-        <DestructiveQuestion
-          asks="sign-out-during-upload"
-          text={t("yourData.signOutDuringUploadQuestion")}
-          problem={problemWith("sign-out")}
-          busy={busy}
-          onKeep={() => ask(undefined)}
-          onConfirm={signOutNow}
-        />
-      )}
+      {signOutQuestion}
     </Screen>
   );
 };
