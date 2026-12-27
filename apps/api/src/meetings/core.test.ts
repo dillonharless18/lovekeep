@@ -311,6 +311,7 @@ describe("decideUploadSlot", () => {
     { which: "the phone's id, when none is stored", held: { startedOn: alexsWithoutAPhone }, phone: alexsPhone, stored: alexsPhone.phoneId },
     { which: "no id, when one is stored", held: { startedOn: alexsPhone }, phone: alexsPhone, stored: undefined },
     { which: "no id, when the phone sends none", held: { startedOn: alexsWithoutAPhone }, phone: alexsWithoutAPhone, stored: undefined },
+    { which: "no id, when a slot was opened without one, since a recording may be running", held: { startedOn: alexsWithoutAPhone, uploadSlotNumber: 1 }, phone: alexsPhone, stored: undefined },
     { which: "no id, when its starter isn't stored", held: {}, phone: alexsPhone, stored: undefined },
     { which: "no id, when the partner started it", held: { startedOn: alexsWithoutAPhone, consent: samsConsent }, phone: samsPhone, stored: undefined },
   ])("gives the Meeting $which", ({ held, phone, stored }) => {

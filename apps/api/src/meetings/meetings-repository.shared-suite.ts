@@ -118,28 +118,60 @@ export const describeMeetingsRepository = (
       expect(await discarded.startedOnNow()).toEqual(startedOn);
     });
 
-    it("keeps the starter's phone given with an upload slot, unless it has one or the slot was refused", async () => {
-      const repository = await makeRepository();
+    describe("the starter's phone", () => {
       const startedOn = { memberId: alexAndSamsConsent.recordingMemberId };
-      await repository.add({ ...alexAndSamsMeeting, startedOn });
-      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
-      const slotFrom = (startersPhoneId: PhoneId | undefined, heldNumber: number) =>
-        repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, {
-          heldNumber,
-          until: new Date("2026-11-20T17:15:00.000Z"),
-          recordingNumber: 1,
-          ...(startersPhoneId ? { startersPhoneId } : {}),
-        });
-      const startedOnNow = async () => (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.startedOn;
+      const started = async (phoneId?: PhoneId) => {
+        const repository = await makeRepository();
+        await repository.add({ ...alexAndSamsMeeting, startedOn: { ...startedOn, ...(phoneId ? { phoneId } : {}) } });
+        const consent = (startersPhoneId?: PhoneId) =>
+          repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent, startersPhoneId);
+        const slot = (heldNumber: number, startersPhoneId?: PhoneId) =>
+          repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, {
+            heldNumber,
+            until: new Date("2026-11-20T17:15:00.000Z"),
+            recordingNumber: 1,
+            ...(startersPhoneId ? { startersPhoneId } : {}),
+          });
+        const phoneNow = async () => (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.startedOn?.phoneId;
+        return { consent, slot, phoneNow };
+      };
 
-      expect((await slotFrom(undefined, 0)).ok).toBe(true);
-      expect((await slotFrom(alexsTabletId, 0)).ok).toBe(false);
-      expect(await startedOnNow()).toEqual(startedOn);
-      expect((await slotFrom(alexsPhoneId, 1)).ok).toBe(true);
-      expect(await startedOnNow()).toEqual({ ...startedOn, phoneId: alexsPhoneId });
-      expect((await slotFrom(alexsTabletId, 2)).ok).toBe(true);
-      expect((await slotFrom(undefined, 3)).ok).toBe(true);
-      expect(await startedOnNow()).toEqual({ ...startedOn, phoneId: alexsPhoneId });
+      it("is kept when an upload slot brings it", async () => {
+        const { consent, slot, phoneNow } = await started();
+        await consent();
+
+        expect((await slot(0, alexsPhoneId)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
+
+      it("isn't kept from an upload slot that was refused", async () => {
+        const { consent, slot, phoneNow } = await started();
+        await consent();
+        await slot(0);
+
+        expect((await slot(0, alexsPhoneId)).ok).toBe(false);
+
+        expect(await phoneNow()).toBeUndefined();
+      });
+
+      it("stays the first one when an upload slot brings another, or none", async () => {
+        const { consent, slot, phoneNow } = await started(alexsPhoneId);
+        await consent();
+
+        expect((await slot(0, alexsTabletId)).ok).toBe(true);
+        expect((await slot(1)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
+
+      it("stays the first one when Consent brings another", async () => {
+        const { consent, phoneNow } = await started(alexsPhoneId);
+
+        expect((await consent(alexsTabletId)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
     });
 
     it("doesn't store Consent on another Household's Meeting", async () => {

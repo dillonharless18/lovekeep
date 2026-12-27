@@ -274,6 +274,8 @@ export const decideRecordingDiscard = (meeting: Meeting, phone: MeetingPhone, re
   return recordingNumberOf(meeting) === recordingNumber ? { kind: "discard" } : { kind: "refused", reason: "upload-slot-changed" };
 };
 
+const noRecordingMayHaveBegun = (meeting: Meeting) => uploadSlotOf(meeting).slotNumber === 0;
+
 const mayHoldAnUnconfirmedUpload = (meeting: Meeting, now: Date) =>
   awaitsRecording(meeting) && meeting.uploadSlotUntil !== undefined && meeting.uploadSlotUntil.getTime() + A_DAY_MS > now.getTime();
 
@@ -309,7 +311,7 @@ export const decideUploadSlot = (input: {
     kind: "issue",
     expiresAt: new Date(now.getTime() + UPLOAD_SLOT_LIFETIME_MS),
     recordingNumber: recordingNumberOfNextSlot(meeting, input.recording),
-    ...startersPhoneIdFrom(meeting, phone),
+    ...(noRecordingMayHaveBegun(meeting) ? startersPhoneIdFrom(meeting, phone) : {}),
     clearsUploadsUpTo: householdMeetings
       .filter((other) => other.id !== meeting.id && !mayHoldAnUnconfirmedUpload(other, now))
       .map(uploadSlotOf),
