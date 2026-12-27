@@ -2077,8 +2077,6 @@ export const describeLovekeepApi = (
         return { sessionToken, alex, callTheInsurer: { text: "Call the insurer", owner: sam.id, dueOn: "2026-12-01" } };
       };
 
-      const untilTheClockMovesOn = () => new Promise((resolve) => setTimeout(resolve, 5));
-
       const openIn = async (sessionToken: string) => {
         const listed = await subject.api.listActionItems(sessionToken);
         if (!listed.ok) throw new Error(`list failed: ${listed.error}`);
@@ -2209,7 +2207,7 @@ export const describeLovekeepApi = (
         if (!first.ok || !second.ok) throw new Error("The ActionItems weren't added");
 
         await subject.api.markActionItemDone(sessionToken, second.value.id);
-        await untilTheClockMovesOn();
+        await untilTheClockMoves();
         await subject.api.markActionItemDone(sessionToken, first.value.id);
 
         const exported = await subject.api.exportHousehold(sessionToken);
