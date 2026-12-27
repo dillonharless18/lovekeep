@@ -2,7 +2,7 @@ import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
 import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
-import type { Topic, TopicViewer, TopicWrite, TopicWriteOutcome } from "./core";
+import { seesEach, type Topic, type TopicViewer, type TopicWrite, type TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
 // An API from before private_since, still running during a deploy, leaves it empty on a Topic it makes private.
@@ -88,8 +88,16 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return outcomeOf(updated.numUpdatedRows);
   },
 
-  setPositions: async (householdId, positions) => {
-    await db.transaction().execute(async (trx) => {
+  setPositions: (householdId, viewer, order, positions) =>
+    db.transaction().execute(async (trx) => {
+      const held = await trx
+        .selectFrom("topics")
+        .selectAll()
+        .where("household_id", "=", householdId)
+        .orderBy("id")
+        .forUpdate()
+        .execute();
+      if (!seesEach(held.map(toTopic), viewer, order)) return "missed";
       for (const { id, position } of positions) {
         await trx
           .updateTable("topics")
@@ -98,8 +106,8 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
           .where("household_id", "=", householdId)
           .execute();
       }
-    });
-  },
+      return "matched";
+    }),
 
   remove: async (householdId, viewer, id) => {
     const deleted = await db

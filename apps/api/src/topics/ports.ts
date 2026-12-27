@@ -21,8 +21,10 @@ export type TopicsRepository = {
   ) => Promise<TopicWriteOutcome>;
   readonly setPositions: (
     householdId: HouseholdId,
+    viewer: TopicViewer,
+    order: readonly TopicId[],
     positions: readonly TopicPosition[],
-  ) => Promise<void>;
+  ) => Promise<TopicWriteOutcome>;
   readonly remove: (
     householdId: HouseholdId,
     viewer: TopicViewer,

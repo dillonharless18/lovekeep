@@ -69,6 +69,9 @@ const visibleInOrder = (topics: readonly Topic[], viewer: TopicViewer): readonly
 const findVisible = (topics: readonly Topic[], viewer: TopicViewer, id: TopicId) =>
   topics.find((topic) => topic.id === id && isVisibleTo(topic, viewer));
 
+export const seesEach = (topics: readonly Topic[], viewer: TopicViewer, ids: readonly TopicId[]) =>
+  ids.every((id) => findVisible(topics, viewer, id) !== undefined);
+
 export const toTopicView = (topic: Topic): TopicView => ({
   id: topic.id,
   text: topic.text,
@@ -202,6 +205,13 @@ export const reorderTopics = (
     .filter((topic) => isVisibleTo(topic, viewer));
   return ok({ inbox, writes });
 };
+
+export const afterTopicsReordered = (
+  outcome: TopicWriteOutcome,
+  inbox: readonly Topic[],
+  viewer: TopicViewer,
+): Result<TopicInbox, "order-out-of-date"> =>
+  outcome === "matched" ? ok(toTopicInbox(inbox, viewer)) : err("order-out-of-date");
 
 export const topicsExport = (topics: readonly Topic[], member: MemberId | undefined): ExportedTopic[] =>
   (member ? visibleInOrder(topics, topicViewer(member, undefined)) : []).map((topic) => ({

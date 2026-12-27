@@ -5,6 +5,7 @@ import {
   addTopic,
   afterTopicEdited,
   afterTopicRemoved,
+  afterTopicsReordered,
   afterTopicStored,
   editTopic,
   removeTopic,
@@ -381,6 +382,12 @@ describe("reorderTopics", () => {
     ["names another Member's Private Topic", [weekendAway.id, daycare.id, alexsWorry.id, samsSurprise.id]],
   ])("refuses an order that %s as out of date", (_, order) => {
     expect(reorderTopics(inbox, alex, order)).toEqual({ ok: false, error: "order-out-of-date" });
+  });
+});
+
+describe("afterTopicsReordered", () => {
+  it("refuses an order whose write missed, a Topic in it gone or made private since, as out of date", () => {
+    expect(afterTopicsReordered("missed", [weekendAway, daycare], alex)).toEqual({ ok: false, error: "order-out-of-date" });
   });
 });
 

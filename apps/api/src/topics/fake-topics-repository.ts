@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId, type TopicId } from "@lovekeep/shared";
-import { isVisibleTo, withWrite, type Topic } from "./core";
+import { isVisibleTo, seesEach, withWrite, type Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export const makeFakeTopicsRepository = (): TopicsRepository => {
@@ -25,11 +25,13 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
       store(householdId, withWrite(topic, write));
       return "matched";
     },
-    setPositions: async (householdId, positions) => {
+    setPositions: async (householdId, viewer, order, positions) => {
+      if (!seesEach([...inboxOf(householdId).values()], viewer, order)) return "missed";
       for (const { id, position } of positions) {
         const topic = inboxOf(householdId).get(id);
         if (topic) store(householdId, { ...topic, position });
       }
+      return "matched";
     },
     remove: async (householdId, viewer, id) => {
       const topic = inboxOf(householdId).get(id);
