@@ -119,10 +119,13 @@ export const describeTopicsRepository = (
     it("moves Topics to the positions given", async () => {
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
 
-      const moved = await repository.setPositions(alexAndSam.id, alex, [weekendAway.id], [
-        { id: samsSurprise.id, position: 0 },
-        { id: weekendAway.id, position: 1 },
-      ]);
+      const moved = await repository.setPositions(alexAndSam.id, alex, {
+        order: [weekendAway.id],
+        positions: [
+          { id: samsSurprise.id, position: 0 },
+          { id: weekendAway.id, position: 1 },
+        ],
+      });
 
       expect(moved).toBe("matched");
 
@@ -148,7 +151,10 @@ export const describeTopicsRepository = (
         await repository.update(alexAndSam.id, jordan, { id: jordansTopic.id, text: "Changed" }),
       ).toBe("missed");
       expect(
-        await repository.setPositions(alexAndSam.id, jordan, [jordansTopic.id], [{ id: jordansTopic.id, position: 5 }]),
+        await repository.setPositions(alexAndSam.id, jordan, {
+          order: [jordansTopic.id],
+          positions: [{ id: jordansTopic.id, position: 5 }],
+        }),
       ).toBe("missed");
       expect(await repository.remove(alexAndSam.id, jordan, jordansTopic.id)).toBe("missed");
 
@@ -216,10 +222,13 @@ export const describeTopicsRepository = (
       const samsDaycare = { ...topicNumbered(1, samId), privateSince: madePrivateAt };
       const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsDaycare]);
       const swap = (viewer: TopicViewer) =>
-        repository.setPositions(alexAndSam.id, viewer, [samsDaycare.id, weekendAway.id], [
-          { id: samsDaycare.id, position: 0 },
-          { id: weekendAway.id, position: 1 },
-        ]);
+        repository.setPositions(alexAndSam.id, viewer, {
+          order: [samsDaycare.id, weekendAway.id],
+          positions: [
+            { id: samsDaycare.id, position: 0 },
+            { id: weekendAway.id, position: 1 },
+          ],
+        });
 
       expect(await swap(alexAfterConsent)).toBe("missed");
       expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([weekendAway, samsDaycare]);

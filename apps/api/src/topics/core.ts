@@ -35,6 +35,11 @@ export type TopicPosition = {
   readonly position: number;
 };
 
+export type TopicReorderWrite = {
+  readonly order: readonly TopicId[];
+  readonly positions: readonly TopicPosition[];
+};
+
 export type TopicWriteOutcome = "matched" | "missed";
 
 export type TopicViewer = {

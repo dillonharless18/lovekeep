@@ -25,7 +25,7 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
       store(householdId, withWrite(topic, write));
       return "matched";
     },
-    setPositions: async (householdId, viewer, order, positions) => {
+    setPositions: async (householdId, viewer, { order, positions }) => {
       if (!seesEach([...inboxOf(householdId).values()], viewer, order)) return "missed";
       for (const { id, position } of positions) {
         const topic = inboxOf(householdId).get(id);

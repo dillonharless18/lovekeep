@@ -131,12 +131,10 @@ export const makeTopics = (deps: TopicsDeps) => {
 
       const reordered = reorderTopics(loaded.topics, loaded.viewer, order);
       if (!reordered.ok) return reordered;
-      const outcome = await deps.topicsRepository.setPositions(
-        loaded.household.id,
-        loaded.viewer,
+      const outcome = await deps.topicsRepository.setPositions(loaded.household.id, loaded.viewer, {
         order,
-        reordered.value.writes,
-      );
+        positions: reordered.value.writes,
+      });
       return afterTopicsReordered(outcome, reordered.value.inbox, loaded.viewer);
     },
 

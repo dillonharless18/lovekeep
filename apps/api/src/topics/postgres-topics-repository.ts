@@ -88,7 +88,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return outcomeOf(updated.numUpdatedRows);
   },
 
-  setPositions: (householdId, viewer, order, positions) =>
+  setPositions: (householdId, viewer, { order, positions }) =>
     db.transaction().execute(async (trx) => {
       const held = await trx
         .selectFrom("topics")

@@ -2,7 +2,7 @@ import type { HouseholdId, Result, TopicId } from "@lovekeep/shared";
 import type {
   Topic,
   TopicAddition,
-  TopicPosition,
+  TopicReorderWrite,
   TopicViewer,
   TopicWrite,
   TopicWriteOutcome,
@@ -22,8 +22,7 @@ export type TopicsRepository = {
   readonly setPositions: (
     householdId: HouseholdId,
     viewer: TopicViewer,
-    order: readonly TopicId[],
-    positions: readonly TopicPosition[],
+    write: TopicReorderWrite,
   ) => Promise<TopicWriteOutcome>;
   readonly remove: (
     householdId: HouseholdId,
