@@ -20,12 +20,12 @@ export const EndMeeting = ({
 }: EndingAMeeting & { readonly meetingId: MeetingId; readonly heldOn: MeetingHeldOn | undefined }) => {
   const { t } = useTranslation();
   const { call } = useSession();
-  const { holdsRecordingOf } = useRecordingNotes();
+  const { hasUnsettledRecordingOf } = useRecordingNotes();
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false);
   const [problem, setProblem] = useState<EndMeetingProblem>();
 
-  const recordingOnThisPhone = () => ({ held: holdsRecordingOf(meetingId), leftBehind: leftBehindNow() });
+  const recordingOnThisPhone = () => ({ unsettledRecording: hasUnsettledRecordingOf(meetingId), leftBehind: leftBehindNow() });
 
   const ask = () => {
     setProblem(undefined);

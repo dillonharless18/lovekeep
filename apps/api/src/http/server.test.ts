@@ -2644,8 +2644,8 @@ describe("POST /meetings/:id/end", () => {
     const { id } = await startedMeeting(server, onPhone);
     await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: onPhone });
     await server.inject({ method: "POST", url: `/meetings/${id}/upload-slot`, headers: onPhone });
-    const endSaying = (uploadSlotNumber: unknown) =>
-      server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: onPhone, payload: { uploadSlotNumber } });
+    const endSaying = (unusedSlotNumber: unknown) =>
+      server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: onPhone, payload: { unusedSlotNumber } });
 
     for (const invalid of ["1", -1, 0.5, 1e300]) expect((await endSaying(invalid)).statusCode).toBe(400);
     expect((await endSaying(0)).statusCode).toBe(409);

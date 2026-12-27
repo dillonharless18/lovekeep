@@ -920,7 +920,7 @@ describe("endMeetingFor", () => {
     const test = setUp([alexAndLinkedSam]);
     const { meetings } = test;
     const { id, slot } = await recordingOnAlexsPhone(test);
-    const unused = { uploadSlotNumber: slot.slotNumber };
+    const unused = { unusedSlotNumber: slot.slotNumber };
     const refused = { ok: false, error: "recording-under-way" };
 
     expect(await meetings.endMeetingFor(sam, id, phone, unused)).toEqual(refused);
@@ -938,7 +938,7 @@ describe("endMeetingFor", () => {
       const { id, slot } = await recordingOnAlexsPhone(test);
       const upload = await meetings.requestUploadSlotFor(alex, id, phone, { recording: slot.slotNumber, after: slot.slotNumber });
       if (!upload.ok) throw new Error(upload.error);
-      const end = () => meetings.endMeetingFor(alex, id, phone, { uploadSlotNumber: upload.value.slotNumber });
+      const end = () => meetings.endMeetingFor(alex, id, phone, { unusedSlotNumber: upload.value.slotNumber });
 
       if (when === "before its audio arrives") expect((await end()).ok).toBe(true);
       audioStore.receive(upload.value, recording);
@@ -960,7 +960,7 @@ describe("endMeetingFor", () => {
       },
     });
 
-    expect(await racing.endMeetingFor(alex, id, phone, { uploadSlotNumber: slot.slotNumber })).toEqual({ ok: false, error: "recording-under-way" });
+    expect(await racing.endMeetingFor(alex, id, phone, { unusedSlotNumber: slot.slotNumber })).toEqual({ ok: false, error: "recording-under-way" });
   });
 
   it("refuses when a recording starts just before the Meeting would end", async () => {

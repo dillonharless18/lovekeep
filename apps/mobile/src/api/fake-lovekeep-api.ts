@@ -836,7 +836,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (meeting.status === "ended") return ok(meeting);
       if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
       const heldHere = holderOf(found.value, meeting, phoneId).kind === "this-phone";
-      const slotIsUnused = heldHere && end?.uploadSlotNumber === slotNumberOf(meetingId);
+      const slotIsUnused = heldHere && end?.unusedSlotNumber === slotNumberOf(meetingId);
       if (uploadSlotIsOpen(meeting) && !slotIsUnused) return err("recording-under-way");
       const ended: MeetingView = { ...meeting, status: "ended" };
       replaceMeeting(household, ended);

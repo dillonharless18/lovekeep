@@ -80,7 +80,7 @@ export type UploadSlotView = z.infer<typeof UploadSlotView>;
 export const UploadSlotRequest = z.object({ recording: UploadSlotNumber.optional(), after: UploadSlotNumber.optional() });
 export type UploadSlotRequest = z.infer<typeof UploadSlotRequest>;
 
-export const MeetingEnd = z.object({ uploadSlotNumber: UploadSlotNumber.optional() });
+export const MeetingEnd = z.object({ unusedSlotNumber: UploadSlotNumber.optional() });
 export type MeetingEnd = z.infer<typeof MeetingEnd>;
 
 export const RecordingDiscard = z.object({ slotNumber: UploadSlotNumber });

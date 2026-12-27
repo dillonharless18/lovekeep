@@ -282,14 +282,14 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       identity: Identity,
       meetingId: MeetingId,
       phoneId?: PhoneId,
-      { uploadSlotNumber }: MeetingEnd = {},
+      { unusedSlotNumber }: MeetingEnd = {},
     ): Promise<Result<MeetingView, MeetingErrors["end"]>> =>
       settling(async () => {
         const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
         const { meeting, phone } = loaded.value;
         const now = clock.now();
-        const unusedSlot = slotLeftUnused(meeting, phone, uploadSlotNumber);
+        const unusedSlot = slotLeftUnused(meeting, phone, unusedSlotNumber);
         const ending = decideEnding(meeting, now, unusedSlot);
         if (ending.kind === "refused") return err(ending.reason);
         if (ending.kind === "answer-as-is") return ok(toMeetingView(meeting));

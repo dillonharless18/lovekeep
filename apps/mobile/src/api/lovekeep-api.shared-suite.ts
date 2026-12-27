@@ -1176,10 +1176,10 @@ export const describeLovekeepApi = (
         await setUpAlexAndSam(alex);
         const { id } = await consentedMeeting(alex);
         const slot = await slotFor(alex, id);
-        const unused = { uploadSlotNumber: slot.slotNumber };
+        const unused = { unusedSlotNumber: slot.slotNumber };
 
         expect(await onAnotherPhone.endMeeting(alex, id, unused)).toEqual(err("recording-under-way"));
-        expect(await api.endMeeting(alex, id, { uploadSlotNumber: slot.slotNumber - 1 })).toEqual(err("recording-under-way"));
+        expect(await api.endMeeting(alex, id, { unusedSlotNumber: slot.slotNumber - 1 })).toEqual(err("recording-under-way"));
         expect(await api.endMeeting(alex, id, unused)).toMatchObject({ ok: true, value: { status: "ended" } });
 
         await subject.uploadThrough(slot, someAudio);

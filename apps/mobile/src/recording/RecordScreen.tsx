@@ -624,10 +624,11 @@ export const RecordScreen = () => {
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
+      await notes.nothingToTell(attempt);
       return;
     }
     moveTo(stageAfterRecorderStarted(started, clock.now()));
-    if (started.ok) await notes.holding(attempt);
+    await (started.ok ? notes.holding(attempt) : notes.nothingToTell(attempt));
   };
 
   const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));

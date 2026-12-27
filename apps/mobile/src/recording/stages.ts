@@ -61,12 +61,12 @@ export const leftBehindIn = (underWay: {
   return underWay.starting ? "start" : undefined;
 };
 
-export type RecordingOnThisPhone = { readonly held: boolean; readonly leftBehind: LeftBehind | undefined };
+export type RecordingOnThisPhone = { readonly unsettledRecording: boolean; readonly leftBehind: LeftBehind | undefined };
 
 export const slotNobodyRecordsInto = (
   { uploadSlotNumber }: Pick<MeetingView, "uploadSlotNumber">,
-  { held, leftBehind }: RecordingOnThisPhone,
-): number | undefined => (held || leftBehind ? undefined : uploadSlotNumber);
+  { unsettledRecording, leftBehind }: RecordingOnThisPhone,
+): number | undefined => (unsettledRecording || leftBehind ? undefined : uploadSlotNumber);
 
 const WAIT_MESSAGES = {
   upload: "record.uploading",
