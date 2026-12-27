@@ -5,7 +5,7 @@ import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks"
 import { seesEach, type Topic, type TopicViewer, type TopicWrite, type TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
-// An API from before private_since, still running during a deploy, leaves it empty on a Topic it makes private.
+// An API from before private_since, still running during a deploy, makes a Topic private without writing it: none is stored, or an earlier time stays.
 const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   id: TopicId.parse(row.id),
   author: MemberId.parse(row.author_member_id),
