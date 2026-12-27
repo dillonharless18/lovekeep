@@ -37,6 +37,7 @@ import {
 } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
+import type { InjectOptions } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeActionItems } from "../action-items/shell";
@@ -95,7 +96,6 @@ const now = new Date("2026-11-01T09:30:00.000Z");
 const lease = processingLease(now);
 const A_MINUTE_IN_SECONDS = 60;
 const A_WEEK_FROM_NOW = "2026-11-08T09:30:00.000Z";
-const MORE_IDENTITIES_THAN_THE_LIMITER_KEEPS_BY_DEFAULT = 5_001;
 const A_CODE_NOBODY_MADE = "ZZZZZ-ZZZZZ";
 
 const alexAndSam = {
@@ -112,6 +112,7 @@ const makeTestServer = (
     readonly trustedProxies?: readonly string[];
     readonly requestTimeoutMs?: number;
     readonly servesHouseholdInvites?: boolean;
+    readonly identitiesRemembered?: number;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -227,6 +228,7 @@ const makeTestServer = (
   }, {
     ...(options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies }),
     ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
+    ...(options.identitiesRemembered === undefined ? {} : { identitiesRemembered: options.identitiesRemembered }),
   });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -1199,23 +1201,31 @@ describe("a waiting join", () => {
     expect((await withdraw(server, sam)).statusCode).toBe(204);
   });
 
-  it("still limits a person's redeems after thousands of others have redeemed", async () => {
+  it("still limits a person's redeems after enough others have redeemed to make an ordinary limit forget them", async () => {
+    const identitiesRemembered = 10;
     const sessionsRepository = makeFakeSessionsRepository();
-    const { server } = makeTestServer({ sessionsRepository });
-    const redeemAs = async (person: number) => {
+    const { server } = makeTestServer({ sessionsRepository, identitiesRemembered });
+    const requestAs = async (person: number, request: InjectOptions) => {
       await sessionsRepository.save(`token-${person}`, { provider: "google", subject: `person-${person}` });
       return server.inject({
-        method: "POST",
-        url: "/waiting-join",
-        remoteAddress: `10.0.${Math.floor(person / 250)}.${person % 250}`,
+        ...request,
+        remoteAddress: `10.0.0.${person}`,
         headers: { authorization: `Bearer token-${person}` },
-        payload: { joinCode: A_CODE_NOBODY_MADE },
       });
     };
+    const redeemAs = (person: number) =>
+      requestAs(person, { method: "POST", url: "/waiting-join", payload: { joinCode: A_CODE_NOBODY_MADE } });
+    const editAs = (person: number) => requestAs(person, { method: "PATCH", url: "/household", payload: {} });
     for (let i = 0; i < REDEEMS_PER_HOUR; i++) await redeemAs(0);
+    for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE; i++) await editAs(0);
+    expect((await editAs(0)).statusCode).toBe(429);
 
-    for (let person = 1; person <= MORE_IDENTITIES_THAN_THE_LIMITER_KEEPS_BY_DEFAULT; person++) await redeemAs(person);
+    for (let person = 1; person <= identitiesRemembered + 1; person++) {
+      await redeemAs(person);
+      await editAs(person);
+    }
 
+    expect((await editAs(0)).statusCode).not.toBe(429);
     expect((await redeemAs(0)).statusCode).toBe(429);
   });
 
