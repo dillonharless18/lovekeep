@@ -93,7 +93,7 @@ import type {
   ReorderTopicsError,
 } from "../topics/core";
 
-export type KinApi = {
+export type LovekeepApi = {
   readonly signIn: (
     request: SignInRequest,
   ) => Promise<Result<SignInResponse, SignInError>>;

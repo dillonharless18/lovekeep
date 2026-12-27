@@ -1,7 +1,7 @@
 import { MeetingId, type Result } from "@lovekeep/shared";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, type ReactNode } from "react";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
 import { useSession } from "../session/SessionProvider";
 import { Notice, Screen } from "../ui/Surfaces";
@@ -12,7 +12,7 @@ import { readingAfterLoading, type MeetingReadError } from "./core";
 type Reading<T> = {
   readonly title: string;
   readonly unavailable: string;
-  readonly read: (api: KinApi, sessionToken: string, meetingId: MeetingId) => Promise<Result<T, MeetingReadError>>;
+  readonly read: (api: LovekeepApi, sessionToken: string, meetingId: MeetingId) => Promise<Result<T, MeetingReadError>>;
   readonly children: (value: T) => ReactNode;
 };
 

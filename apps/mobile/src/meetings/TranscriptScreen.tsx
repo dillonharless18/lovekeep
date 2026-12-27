@@ -1,6 +1,6 @@
 import type { MeetingId, Transcript } from "@lovekeep/shared";
 import { useTranslation } from "react-i18next";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { Stack } from "../ui/Rows";
 import { Text } from "../ui/Text";
 import { MeetingReading } from "./MeetingReading";
@@ -16,7 +16,7 @@ const TranscriptSegments = ({ transcript }: { readonly transcript: Transcript })
   ));
 };
 
-const readTranscript = (api: KinApi, sessionToken: string, meetingId: MeetingId) =>
+const readTranscript = (api: LovekeepApi, sessionToken: string, meetingId: MeetingId) =>
   api.getTranscript(sessionToken, meetingId);
 
 export const TranscriptScreen = () => {

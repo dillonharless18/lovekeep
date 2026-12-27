@@ -30,7 +30,7 @@ import {
 } from "@lovekeep/shared";
 import type { z } from "zod";
 import type { ThisPhone } from "../phone/ports";
-import type { KinApi } from "./ports";
+import type { LovekeepApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
@@ -132,7 +132,7 @@ const sentFrom = async (phoneIdOf: ThisPhone["id"], init: RequestInit): Promise<
   return phoneId ? { ...init, headers: { ...init.headers, [PHONE_ID_HEADER]: phoneId } } : init;
 };
 
-export const makeHttpKinApi = (baseUrl: string, phoneIdOf: ThisPhone["id"]): KinApi => ({
+export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"]): LovekeepApi => ({
   signIn: (signInRequest) =>
     request(`${baseUrl}/sessions`, withJsonBody("POST", signInRequest), SignInResponse, {
       401: "invalid-identity-token",

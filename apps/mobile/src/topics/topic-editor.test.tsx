@@ -1,6 +1,6 @@
 import { err, type TopicView } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined, type Couple } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
@@ -38,7 +38,7 @@ const setPrivate = (value: boolean) => fireEvent(privateSwitch(), "valueChange",
 
 const losingRepliesToEdits = ({ api }: Couple) => {
   let losing = true;
-  const updateTopic: KinApi["updateTopic"] = async (...edit) => {
+  const updateTopic: LovekeepApi["updateTopic"] = async (...edit) => {
     const answer = await api.updateTopic(...edit);
     return losing ? err("unreachable") : answer;
   };
@@ -106,7 +106,7 @@ describe("Private", () => {
   });
 
   describe("is on after a Save with its switch on", () => {
-    const editingPrivateDaycare = async (overrides: (couple: Couple) => { readonly api?: KinApi } = () => ({})) => {
+    const editingPrivateDaycare = async (overrides: (couple: Couple) => { readonly api?: LovekeepApi } = () => ({})) => {
       const couple = await bothJoined();
       const { id } = await added(couple, couple.alex, "Daycare", true);
       await alexsPhone(couple, overrides(couple));

@@ -8,13 +8,13 @@ import {
   PhoneId,
   REDEEMS_PER_HOUR,
 } from "@lovekeep/shared";
-import { makeFakeKinApi } from "./fake-kin-api";
-import { aCodeNobodyMade, alexAndSam, describeKinApi } from "./kin-api.shared-suite";
+import { makeFakeLovekeepApi } from "./fake-lovekeep-api";
+import { aCodeNobodyMade, alexAndSam, describeLovekeepApi } from "./lovekeep-api.shared-suite";
 
-describeKinApi("in-memory fake", async () => {
+describeLovekeepApi("in-memory fake", async () => {
   let time = new Date("2026-11-01T09:30:00.000Z");
   const now = () => time;
-  const api = makeFakeKinApi({ now });
+  const api = makeFakeLovekeepApi({ now });
   api.registerIdentityToken("alex-apple-token", "apple");
   api.registerIdentityToken("alex-google-token", "google");
   return {
@@ -52,7 +52,7 @@ describeKinApi("in-memory fake", async () => {
 });
 
 it("refuses another ActionItem once it stores as many as the API does, even with every one done", async () => {
-  const api = makeFakeKinApi();
+  const api = makeFakeLovekeepApi();
   api.registerIdentityToken("alex-apple-token", "apple");
   const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
   if (!signedIn.ok) throw new Error(signedIn.error);
@@ -89,7 +89,7 @@ describe("a Household invite, as the API answers it", () => {
 
   const samIsWaiting = async () => {
     let now = new Date("2026-11-01T09:30:00.000Z");
-    const api = makeFakeKinApi({ now: () => now });
+    const api = makeFakeLovekeepApi({ now: () => now });
     const signIn = async (identityToken: string) => {
       api.registerIdentityToken(identityToken, "apple");
       const signedIn = await api.signIn({ provider: "apple", identityToken });

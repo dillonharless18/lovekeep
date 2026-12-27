@@ -2,7 +2,7 @@ import { err, MAX_AUDIO_BYTES, ok, UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/sha
 import { act, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initI18n } from "../i18n";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
@@ -30,7 +30,7 @@ const alexStarting = async (recorder: Recorder = {}, { holdSaves = false } = {})
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
   const recordingNotesStore = makeFakeRecordingNotesStore();
   let slotAnswersLost = false;
-  const requestUploadSlot: KinApi["requestUploadSlot"] = async (...asked) => {
+  const requestUploadSlot: LovekeepApi["requestUploadSlot"] = async (...asked) => {
     const answer = await api.requestUploadSlot(...asked);
     return slotAnswersLost ? err("unreachable") : answer;
   };
@@ -320,7 +320,7 @@ describe("opening Lovekeep with a discard Lovekeep hasn't heard of", () => {
     await recordingNotesStore.save([{ meetingId: id, slotNumber }]);
     let hear = () => {};
     const heard = hearsAtOnce ? Promise.resolve() : new Promise<void>((resolve) => (hear = resolve));
-    const slowToHear: KinApi = {
+    const slowToHear: LovekeepApi = {
       ...api,
       discardRecording: async (...discard) => {
         await heard;

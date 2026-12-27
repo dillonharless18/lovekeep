@@ -1,6 +1,6 @@
 import { err, ok } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import type { KinApi } from "../api/ports";
+import type { LovekeepApi } from "../api/ports";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
 import { initI18n } from "../i18n";
@@ -270,7 +270,7 @@ describe("after signing out", () => {
 
 describe("a late answer", () => {
   const alexsPhoneWithKimNext = async (
-    apiFor = ({ api }: Couple): KinApi => api,
+    apiFor = ({ api }: Couple): LovekeepApi => api,
     overrides: FakeDepsOverrides = {},
   ) => {
     const couple = await alexWithSamNotYetJoined();

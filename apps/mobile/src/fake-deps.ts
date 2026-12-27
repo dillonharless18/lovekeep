@@ -1,5 +1,5 @@
 import type { IdentityProvider } from "@lovekeep/shared";
-import { makeFakeKinApi } from "./api/fake-kin-api";
+import { makeFakeLovekeepApi } from "./api/fake-lovekeep-api";
 import { makeFakeClock } from "./clock/fake-clock";
 import type { Deps } from "./deps";
 import { makeFakeAppForeground } from "./foreground/fake-app-foreground";
@@ -26,7 +26,7 @@ export const makeFakeDeps = ({
   signInWith,
   ...overrides
 }: FakeDepsOverrides = {}): Deps => ({
-  api: makeFakeKinApi(),
+  api: makeFakeLovekeepApi(),
   thisPhone: makeThisPhone(makeFakePhoneIdStore(), () => "a1000000-0000-4000-8000-000000000001"),
   sessionStore: makeFakeSessionStore(),
   exportSharer: makeFakeExportSharer(),

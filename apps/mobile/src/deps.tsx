@@ -1,6 +1,6 @@
 import type { IdentityProvider } from "@lovekeep/shared";
 import { createContext, useContext, type ReactNode } from "react";
-import type { KinApi } from "./api/ports";
+import type { LovekeepApi } from "./api/ports";
 import type { Clock } from "./clock/ports";
 import type { AppForeground } from "./foreground/ports";
 import type { ExportSharer } from "./household-data/ports";
@@ -12,7 +12,7 @@ import type { SessionStore } from "./session/ports";
 import type { ProviderSignIn } from "./sign-in/ports";
 
 export type Deps = {
-  readonly api: KinApi;
+  readonly api: LovekeepApi;
   readonly thisPhone: Pick<ThisPhone, "forget">;
   readonly signInWith: Readonly<Record<IdentityProvider, ProviderSignIn>>;
   readonly sessionStore: SessionStore;
