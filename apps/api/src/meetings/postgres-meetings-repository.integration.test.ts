@@ -10,6 +10,7 @@ import { describeHouseholdDataOwner } from "../households/household-data-owner.s
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
+import { alexsPhoneId } from "../testing/phones";
 import { storeHouseholds } from "../testing/postgres-households";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
@@ -78,6 +79,17 @@ it.each([
   expect((await written).ok).toBe(true);
   expect(await ending).toEqual({ ok: false, error: "not-endable" });
   expect((await meetings.find(alexAndSam.id, meetingId))?.status).toBe(left);
+});
+
+it("writes no phone's id for a Meeting whose starter isn't stored", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const meetings = makePostgresMeetingsRepository(db);
+  await meetings.add({ id: meetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date("2026-11-20T17:00:00Z") });
+
+  await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot, recordingNumber: 1, startersPhoneId: alexsPhoneId });
+
+  const stored = await db.selectFrom("meetings").select("started_on_phone").where("id", "=", meetingId).executeTakeFirstOrThrow();
+  expect(stored.started_on_phone).toBeNull();
 });
 
 describeOverlappingUploads("Postgres", async () => {

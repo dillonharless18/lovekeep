@@ -321,10 +321,11 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         const { meeting, phone } = loaded.value;
         const decision = await decideSlot(meeting, phone, recording);
         if (decision.kind === "refused") return err(decision.reason);
-        const opened = await moveToNextUploadSlot(meeting, { until: decision.expiresAt, recordingNumber: decision.recordingNumber });
+        const { expiresAt, recordingNumber, startersPhoneId } = decision;
+        const opened = await moveToNextUploadSlot(meeting, { until: expiresAt, recordingNumber, ...(startersPhoneId ? { startersPhoneId } : {}) });
         if (!opened.ok) return "changed-meanwhile";
         await audioStore.clearUploads(meeting.householdId, decision.clearsUploadsUpTo);
-        return ok(toUploadSlotView(opened.value, await audioStore.uploadSlotFor(opened.value, decision.expiresAt)));
+        return ok(toUploadSlotView(opened.value, await audioStore.uploadSlotFor(opened.value, expiresAt)));
       }, "The Meeting's upload slot kept changing"),
 
     confirmUploadFor: async (

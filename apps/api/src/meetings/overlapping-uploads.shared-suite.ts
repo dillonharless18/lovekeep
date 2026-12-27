@@ -7,6 +7,7 @@ import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-pr
 import type { HouseholdsRepository } from "../households/ports";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { alexAndSam, alexIdentity as alex } from "../testing/households";
+import { alexsPhoneId as phone, alexsTabletId as tablet } from "../testing/phones";
 import { recording } from "../testing/recording";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import { processingLease, uploadSlotOf } from "./core";
@@ -110,6 +111,21 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       };
     };
     const uploadedWithItsAudio = { status: "uploaded", audio: recording };
+
+    it("settles on one phone when two of a Member's ask for a slot at once, for a Meeting that has none stored", async () => {
+      const { meetings, agreed } = await setUp();
+      const meetingId = await agreed();
+      const slotFor = (phoneId: typeof phone) => meetings.requestUploadSlotFor(alex, meetingId, phoneId);
+
+      const answers = await Promise.all([slotFor(phone), slotFor(tablet)]);
+
+      const refused = { ok: false, error: "not-recording-phone" };
+      expect(answers.filter(({ ok }) => ok)).toHaveLength(1);
+      expect(answers).toContainEqual(refused);
+      const [holder, other] = answers[0].ok ? [phone, tablet] : [tablet, phone];
+      expect((await slotFor(holder)).ok).toBe(true);
+      expect(await slotFor(other)).toEqual(refused);
+    });
 
     it("keeps a recording accepted after a refused confirm, whose deletes land late", async () => {
       const test = await setUp();

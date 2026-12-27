@@ -305,6 +305,28 @@ describe("decideUploadSlot", () => {
     expect(slotDecisionFor({ meeting: { ...consented, ...held }, recording })).toMatchObject({ kind: "issue", recordingNumber });
   });
 
+  const alexsWithoutAPhone = { memberId: alex.id };
+  const samsConsent = { ...alexsConsent, recordingMemberId: sam.id };
+  it.each([
+    { which: "the phone's id, when none is stored", held: { startedOn: alexsWithoutAPhone }, phone: alexsPhone, stored: alexsPhone.phoneId },
+    { which: "no id, when one is stored", held: { startedOn: alexsPhone }, phone: alexsPhone, stored: undefined },
+    { which: "no id, when the phone sends none", held: { startedOn: alexsWithoutAPhone }, phone: alexsWithoutAPhone, stored: undefined },
+    { which: "no id, when a slot was opened without one, since a recording may be running", held: { startedOn: alexsWithoutAPhone, uploadSlotNumber: 1 }, phone: alexsPhone, stored: undefined },
+    { which: "no id, when its starter isn't stored", held: {}, phone: alexsPhone, stored: undefined },
+    { which: "no id, when the partner started it", held: { startedOn: alexsWithoutAPhone, consent: samsConsent }, phone: samsPhone, stored: undefined },
+  ])("gives the Meeting $which", ({ held, phone, stored }) => {
+    const decision = slotDecisionFor({ meeting: { ...consented, ...held }, phone });
+
+    expect(decision.kind === "issue" ? decision.startersPhoneId : decision).toBe(stored);
+  });
+
+  it("issues a Meeting's partner no slot, so their phone can't take a Meeting that has no phone stored", () => {
+    expect(slotDecisionFor({ meeting: { ...consented, startedOn: alexsWithoutAPhone }, phone: samsPhone })).toEqual({
+      kind: "refused",
+      reason: "not-recording-member",
+    });
+  });
+
   it("issues a slot for a Meeting that ended with Consent, however long ago", () => {
     const ended: Meeting = { ...consented, status: "ended" };
 

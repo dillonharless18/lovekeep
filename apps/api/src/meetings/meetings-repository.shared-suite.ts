@@ -1,9 +1,9 @@
-import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus } from "@lovekeep/shared";
+import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus, type PhoneId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeUploaded } from "../testing/meetings";
-import { alexsPhoneId } from "../testing/phones";
+import { alexsPhoneId, alexsTabletId } from "../testing/phones";
 import type { MeetingsRepository } from "./ports";
 
 const alexAndSamsId = alexAndSam.id;
@@ -116,6 +116,62 @@ export const describeMeetingsRepository = (
       const discarded = await consentedOnAPhone();
       expect((await discarded.repository.discardRecording(alexAndSamsId, alexAndSamsMeeting.id, 0)).ok).toBe(true);
       expect(await discarded.startedOnNow()).toEqual(startedOn);
+    });
+
+    describe("the starter's phone", () => {
+      const startedOn = { memberId: alexAndSamsConsent.recordingMemberId };
+      const started = async (phoneId?: PhoneId) => {
+        const repository = await makeRepository();
+        await repository.add({ ...alexAndSamsMeeting, startedOn: { ...startedOn, ...(phoneId ? { phoneId } : {}) } });
+        const consent = (startersPhoneId?: PhoneId) =>
+          repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent, startersPhoneId);
+        const slot = (heldNumber: number, startersPhoneId?: PhoneId) =>
+          repository.changeUploadSlot(alexAndSamsId, alexAndSamsMeeting.id, {
+            heldNumber,
+            until: new Date("2026-11-20T17:15:00.000Z"),
+            recordingNumber: 1,
+            ...(startersPhoneId ? { startersPhoneId } : {}),
+          });
+        const phoneNow = async () => (await repository.find(alexAndSamsId, alexAndSamsMeeting.id))?.startedOn?.phoneId;
+        return { consent, slot, phoneNow };
+      };
+
+      it("is kept when an upload slot brings it", async () => {
+        const { consent, slot, phoneNow } = await started();
+        await consent();
+
+        expect((await slot(0, alexsPhoneId)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
+
+      it("isn't kept from an upload slot that was refused", async () => {
+        const { consent, slot, phoneNow } = await started();
+        await consent();
+        await slot(0);
+
+        expect((await slot(0, alexsPhoneId)).ok).toBe(false);
+
+        expect(await phoneNow()).toBeUndefined();
+      });
+
+      it("stays the first one when an upload slot brings another, or none", async () => {
+        const { consent, slot, phoneNow } = await started(alexsPhoneId);
+        await consent();
+
+        expect((await slot(0, alexsTabletId)).ok).toBe(true);
+        expect((await slot(1)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
+
+      it("stays the first one when Consent brings another", async () => {
+        const { consent, phoneNow } = await started(alexsPhoneId);
+
+        expect((await consent(alexsTabletId)).ok).toBe(true);
+
+        expect(await phoneNow()).toBe(alexsPhoneId);
+      });
     });
 
     it("doesn't store Consent on another Household's Meeting", async () => {

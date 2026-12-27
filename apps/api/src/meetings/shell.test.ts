@@ -646,6 +646,41 @@ describe("one Member signed in on two phones", () => {
     expect((await meetings.requestUploadSlotFor(alex, id, phone)).ok).toBe(true);
   });
 
+  const agreedToWithoutAnId = async ({ meetings }: ReturnType<typeof setUp>) => {
+    const started = await meetings.startUnscheduledMeetingFor(alex);
+    if (!started.ok) throw new Error(started.error);
+    const { id } = started.value.meeting;
+    await meetings.recordConsentFor(alex, id);
+    return id;
+  };
+
+  it("belongs to the phone whose id came with its first slot, when it was started and agreed to without one", async () => {
+    const test = setUp();
+    const { meetings } = test;
+    const id = await agreedToWithoutAnId(test);
+
+    expect((await meetings.requestUploadSlotFor(alex, id, phone)).ok).toBe(true);
+
+    expect(await meetings.requestUploadSlotFor(alex, id, tablet)).toEqual(refused);
+    expect(await meetings.confirmUploadFor(alex, id, tablet)).toEqual(refused);
+    expect(await meetings.discardRecordingFor(alex, id, 1, tablet)).toEqual(refused);
+  });
+
+  it("still takes a recording begun without an id once the phone sends one, though the tablet pressed Start meanwhile", async () => {
+    const test = setUp();
+    const { meetings, audioStore } = test;
+    const id = await agreedToWithoutAnId(test);
+    const begun = await meetings.requestUploadSlotFor(alex, id);
+    if (!begun.ok) throw new Error(begun.error);
+    expect((await meetings.requestUploadSlotFor(alex, id, tablet)).ok).toBe(true);
+
+    const slot = await meetings.requestUploadSlotFor(alex, id, phone, begun.value.slotNumber);
+
+    if (!slot.ok) throw new Error(slot.error);
+    audioStore.receive(slot.value, recording);
+    expect(await meetings.confirmUploadFor(alex, id, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+  });
+
   it("still takes the phone's recording, and only the phone's, after the tablet ended the Meeting", async () => {
     const test = setUp();
     const { meetings, clock } = test;

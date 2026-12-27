@@ -30,6 +30,16 @@ const unlessAnotherIsIn =
           ),
         );
 
+const startersPhone = (startersPhoneId: PhoneId | undefined) => (eb: ExpressionBuilder<Database, "meetings">) =>
+  startersPhoneId
+    ? eb
+        .case()
+        .when("started_by", "is not", null)
+        .then(eb.fn.coalesce("started_on_phone", eb.cast<string>(eb.val(startersPhoneId), "uuid")))
+        .else(eb.ref("started_on_phone"))
+        .end()
+    : eb.ref("started_on_phone");
+
 const holdingHousehold = <Written>(
   db: Kysely<Database>,
   householdId: HouseholdId,
@@ -143,7 +153,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .updateTable("meetings")
       .set({
         consent: JSON.stringify(toConsentView(consent)),
-        ...(startersPhoneId ? { started_on_phone: startersPhoneId } : {}),
+        started_on_phone: startersPhone(startersPhoneId),
       })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
@@ -161,10 +171,15 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
   },
 
-  changeUploadSlot: async (householdId, meetingId, { heldNumber, until, recordingNumber }) => {
+  changeUploadSlot: async (householdId, meetingId, { heldNumber, until, recordingNumber, startersPhoneId }) => {
     const updated = await db
       .updateTable("meetings")
-      .set({ upload_slot_until: until ?? null, upload_slot_number: heldNumber + 1, upload_recording_number: recordingNumber })
+      .set({
+        upload_slot_until: until ?? null,
+        upload_slot_number: heldNumber + 1,
+        upload_recording_number: recordingNumber,
+        started_on_phone: startersPhone(startersPhoneId),
+      })
       .where("household_id", "=", householdId)
       .where("id", "=", meetingId)
       .where(rowHoldsUploadSlot(heldNumber))
