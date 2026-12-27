@@ -26,10 +26,11 @@ export const recordedMsAt = (capture: Capture, now: Date): number =>
 export type AfterHeldDiscard = "stay" | "go-home";
 
 export type RecorderStage =
+  | { readonly kind: "waiting"; readonly waitsFor: LeftBehind }
   | { readonly kind: "opening" }
   | { readonly kind: "opened"; readonly opening: Exclude<RecorderOpening, { kind: "ready" }> }
   | { readonly kind: "ready"; readonly notice?: RecorderNotice }
-  | { readonly kind: "starting" }
+  | { readonly kind: "starting"; readonly waitsFor?: LeftBehind }
   | { readonly kind: "recording"; readonly capture: Capture }
   | { readonly kind: "confirming-discard"; readonly capture: Capture }
   | { readonly kind: "stopping"; readonly capture: Capture }
@@ -48,12 +49,37 @@ export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
 export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-discard" }>;
 
-type LeftBehind = { readonly uploading: boolean; readonly starting: boolean };
+export type LeftBehind = "upload" | "stop" | "start";
 
-export const stageOnArrival = ({ uploading, starting }: LeftBehind): RecorderStage => {
-  if (uploading) return { kind: "opened", opening: { kind: "upload-under-way" } };
-  return starting ? { kind: "opened", opening: { kind: "start-under-way" } } : { kind: "opening" };
+export const leftBehindIn = (underWay: {
+  readonly uploading: boolean;
+  readonly stopping: boolean;
+  readonly starting: boolean;
+}): LeftBehind | undefined => {
+  if (underWay.uploading) return "upload";
+  if (underWay.stopping) return "stop";
+  return underWay.starting ? "start" : undefined;
 };
+
+const WAIT_MESSAGES = {
+  upload: "record.uploading",
+  stop: "record.stillStopping",
+  start: "record.stillStarting",
+} as const satisfies Record<LeftBehind, string>;
+
+export const waitMessage = (leftBehind: LeftBehind) => WAIT_MESSAGES[leftBehind];
+
+export const stageOnArrival = (leftBehind: LeftBehind | undefined): RecorderStage =>
+  leftBehind ? { kind: "waiting", waitsFor: leftBehind } : { kind: "opening" };
+
+export const stageOnStartPressed = (leftBehind: LeftBehind | undefined): RecorderStage =>
+  leftBehind ? { kind: "starting", waitsFor: leftBehind } : { kind: "starting" };
+
+export const stageWhileOpeningWaits = (stage: RecorderStage, leftBehind: LeftBehind | undefined): RecorderStage =>
+  stage.kind === "waiting" ? stageOnArrival(leftBehind) : stage;
+
+export const stageWhileStartWaits = (stage: RecorderStage, leftBehind: LeftBehind | undefined): RecorderStage =>
+  stage.kind === "starting" ? stageOnStartPressed(leftBehind) : stage;
 
 export const stageAfterOpening = (opening: RecorderOpening): RecorderStage =>
   opening.kind === "ready" ? { kind: "ready" } : { kind: "opened", opening };
@@ -102,6 +128,10 @@ const captureAfterCheck = (capture: Capture, capturing: boolean, now: Date): Cap
 };
 
 const isCapturing = (stage: RecorderStage) => stage.kind === "recording" || stage.kind === "confirming-discard";
+
+export const mayStart = (stage: RecorderStage): boolean => stage.kind === "ready";
+export const mayStop = isCapturing;
+export const mayDiscardHeld = (stage: RecorderStage): boolean => stage.kind === "confirming-held-discard";
 
 const withCapture = (stage: RecorderStage, next: (capture: Capture) => Capture): RecorderStage => {
   if (!isCapturing(stage)) return stage;
@@ -196,6 +226,7 @@ export const leavingTheRecorder = (stage: RecorderStage): LeavingTheRecorder => 
     case "finished":
     case "confirming-held-discard":
       return stage.held ? { kind: "discard-held", recording: stage.held } : { kind: "nothing-held" };
+    case "waiting":
     case "opening":
     case "opened":
     case "ready":
@@ -208,7 +239,7 @@ export const stageAfterOpeningLoaded = (stage: RecorderStage, opening: RecorderO
   leavingTheRecorder(stage).kind === "nothing-held" ? stageAfterOpening(opening) : stage;
 
 export const loadsAgainOnReturn = ({ kind }: RecorderStage): boolean =>
-  kind === "opening" || kind === "opened" || kind === "ready";
+  kind === "waiting" || kind === "opening" || kind === "opened" || kind === "ready";
 
 export const stageAfterReturn = (stage: RecorderStage, opening: RecorderOpening): RecorderStage => {
   if (!loadsAgainOnReturn(stage) || opening.kind === "unreachable") return stage;

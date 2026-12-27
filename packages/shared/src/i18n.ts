@@ -341,6 +341,7 @@ export const translations = {
       ready: "Consent recorded. Recording happens on {{name}}'s phone.",
       start: "Start recording",
       stillStarting: "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.",
+      stillStopping: "Your phone is still finishing your last recording.",
       recording: "Recording",
       paused: "Paused",
       elapsed: "Recording for {{time}}",

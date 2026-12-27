@@ -21,6 +21,10 @@ import {
   stageAfterRecorderStarted,
   stageAfterReturn,
   stageOnArrival,
+  stageOnStartPressed,
+  stageWhileOpeningWaits,
+  stageWhileStartWaits,
+  leftBehindIn,
   stageAfterUpload,
   swipeMayLeave,
   type RecorderStage,
@@ -37,18 +41,38 @@ const uploaded: MeetingView = {
 
 const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15:00:00.000Z") } as const;
 
-describe("stageOnArrival", () => {
-  const uploading = { uploading: true, starting: false };
-  const starting = { uploading: false, starting: true };
+describe("leftBehindIn", () => {
+  it.each([
+    { uploading: true, stopping: true, starting: true, leftBehind: "upload" },
+    { uploading: false, stopping: true, starting: true, leftBehind: "stop" },
+    { uploading: false, stopping: false, starting: true, leftBehind: "start" },
+    { uploading: false, stopping: false, starting: false, leftBehind: undefined },
+  ])("names what holds a recording before a start that may itself be waiting for it: $leftBehind", ({ leftBehind, ...underWay }) => {
+    expect(leftBehindIn(underWay)).toBe(leftBehind);
+  });
+});
 
-  it("waits, without offering Start, while an upload or a recorder's start is under way", () => {
-    expect(stageOnArrival(uploading)).toEqual({ kind: "opened", opening: { kind: "upload-under-way" } });
-    expect(stageOnArrival(starting)).toEqual({ kind: "opened", opening: { kind: "start-under-way" } });
-    expect(stageOnArrival({ uploading: false, starting: false })).toEqual({ kind: "opening" });
+describe("waiting for what was left behind", () => {
+  it.each(["upload", "stop", "start"] as const)("offers no Start on arrival, and goes home unasked: %s", (leftBehind) => {
+    const stage = stageOnArrival(leftBehind);
+
+    expect(stage).toEqual({ kind: "waiting", waitsFor: leftBehind });
+    expect(afterBackHomePressed(stage)).toEqual({ kind: "go-home" });
   });
 
-  it.each([uploading, starting])("goes home unasked while it waits: %j", (leftBehind) => {
-    expect(afterBackHomePressed(stageOnArrival(leftBehind))).toEqual({ kind: "go-home" });
+  it("opens, or starts, at once with nothing left behind", () => {
+    expect(stageOnArrival(undefined)).toEqual({ kind: "opening" });
+    expect(stageOnStartPressed(undefined)).toEqual({ kind: "starting" });
+  });
+
+  it("follows what is under way on the screen that waits, and changes no other stage", () => {
+    const recordingNow = { kind: "recording", capture } as const;
+
+    expect(stageWhileOpeningWaits(stageOnArrival("stop"), "upload")).toEqual(stageOnArrival("upload"));
+    expect(stageWhileStartWaits(stageOnStartPressed("stop"), "upload")).toEqual(stageOnStartPressed("upload"));
+    expect(stageWhileOpeningWaits(stageOnStartPressed(undefined), "start")).toEqual({ kind: "starting" });
+    expect(stageWhileOpeningWaits(recordingNow, "stop")).toBe(recordingNow);
+    expect(stageWhileStartWaits(recordingNow, "stop")).toBe(recordingNow);
   });
 });
 

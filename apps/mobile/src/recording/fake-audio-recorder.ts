@@ -2,27 +2,61 @@ import { err, ok } from "@lovekeep/shared";
 import type { RecorderFailure } from "./core";
 import type { AudioRecorder } from "./ports";
 
-export const makeFakeAudioRecorder = (
-  options: { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean } = {},
-) => {
+export type FakeRecorderOptions = { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean };
+
+type LiveRecorder = { readonly losesTheMicrophone: () => void; readonly losesItsFile: () => void };
+
+const makeFakePhone = () => {
+  const onDevice = new Map<string, number>();
+  const recorders = new Set<LiveRecorder>();
+  let made = 0;
+  return {
+    onDevice,
+    recorders,
+    nextUri: () => {
+      made += 1;
+      return `file:///fake-recordings/${made}.m4a`;
+    },
+    turnRecordingOff: () => recorders.forEach((recorder) => recorder.losesTheMicrophone()),
+    clearRecordings: () => {
+      onDevice.clear();
+      recorders.forEach((recorder) => recorder.losesItsFile());
+    },
+  };
+};
+
+export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone = makeFakePhone()) => {
   let starting = false;
+  let everStarted = false;
   let recording = false;
   let pausedBySystem = false;
   let pausedByMember = false;
   const capturing = () => recording && !pausedBySystem && !pausedByMember;
-  let made = 0;
+  let fileLost = false;
   let nextSizeBytes: number | undefined;
   let decibels: number | undefined;
   let startHeld: Promise<void> | undefined;
   let stopHeld: Promise<void> | undefined;
-  const onDevice = new Map<string, number>();
+  let clearHeld: Promise<void> | undefined;
+  const { onDevice } = phone;
+  phone.recorders.add({
+    losesTheMicrophone: () => {
+      pausedBySystem = recording;
+    },
+    losesItsFile: () => {
+      fileLost = recording;
+    },
+  });
 
   const recorder: AudioRecorder = {
     start: async () => {
       starting = true;
+      everStarted = true;
       await startHeld;
       starting = false;
+      if (options.refuse === "unavailable") phone.turnRecordingOff();
       if (options.refuse) return err(options.refuse);
+      fileLost = recording;
       recording = true;
       return ok(undefined);
     },
@@ -43,13 +77,13 @@ export const makeFakeAudioRecorder = (
       await stopHeld;
       pausedBySystem = false;
       pausedByMember = false;
-      made += 1;
-      const uri = `file:///fake-recordings/${made}.m4a`;
+      phone.turnRecordingOff();
+      const uri = phone.nextUri();
       if (options.failToStop) {
         onDevice.set(uri, 0);
         return err("unavailable");
       }
-      const sizeBytes = nextSizeBytes ?? options.sizeBytes ?? 48_000;
+      const sizeBytes = fileLost ? 0 : (nextSizeBytes ?? options.sizeBytes ?? 48_000);
       onDevice.set(uri, sizeBytes);
       return ok({ uri, sizeBytes });
     },
@@ -57,7 +91,8 @@ export const makeFakeAudioRecorder = (
       onDevice.delete(uri);
     },
     clearLeftovers: async () => {
-      onDevice.clear();
+      await clearHeld;
+      phone.clearRecordings();
     },
     decibels: () => (capturing() ? decibels : undefined),
     capturing,
@@ -66,6 +101,7 @@ export const makeFakeAudioRecorder = (
   return {
     ...recorder,
     isStarting: () => starting,
+    hasEverStarted: () => everStarted,
     isRecording: () => recording,
     systemTakesMicrophone: () => {
       pausedBySystem = recording;
@@ -89,6 +125,14 @@ export const makeFakeAudioRecorder = (
         release();
       };
     },
+    holdClear: () => {
+      let release = () => {};
+      clearHeld = new Promise<void>((released) => (release = released));
+      return () => {
+        clearHeld = undefined;
+        release();
+      };
+    },
     recordingsOnDevice: () => [...onDevice.keys()],
     nextRecordingHolds: (sizeBytes: number) => {
       nextSizeBytes = sizeBytes;
@@ -100,3 +144,12 @@ export const makeFakeAudioRecorder = (
 };
 
 export type FakeAudioRecorder = ReturnType<typeof makeFakeAudioRecorder>;
+
+export const makeFakeRecordersOnOnePhone = (olderOptions: FakeRecorderOptions = {}) => {
+  const phone = makeFakePhone();
+  return {
+    older: makeFakeAudioRecorder(olderOptions, phone),
+    newer: makeFakeAudioRecorder({}, phone),
+    newest: makeFakeAudioRecorder({}, phone),
+  };
+};

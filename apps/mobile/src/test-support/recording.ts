@@ -1,7 +1,11 @@
 import { fireEvent, screen } from "@testing-library/react-native";
+import { useState } from "react";
+import type { AudioRecorder } from "../recording/ports";
 import { press } from "./on-screen";
 
 export const STOP = "Stop and upload";
+export const STILL_STARTING =
+  "Your phone is still getting the microphone ready. If this message stays, close Lovekeep and open it again.";
 
 export const everyoneAgrees = async () => {
   for (const name of ["Alex", "Sam"]) {
@@ -23,4 +27,14 @@ export const startRecording = async () => {
 export const startRecordingFromHome = async () => {
   await agreeToRecordingFromHome();
   await startRecording();
+};
+
+export const oneRecorderPerScreen = (...recorders: readonly AudioRecorder[]) => {
+  const unused = [...recorders];
+  const useAudioRecorder = () => {
+    const [recorder] = useState(() => unused.shift());
+    if (!recorder) throw new Error(`Only ${recorders.length} Record screens were expected`);
+    return recorder;
+  };
+  return useAudioRecorder;
 };
