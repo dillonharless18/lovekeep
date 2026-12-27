@@ -524,7 +524,7 @@ export const RecordScreen = () => {
   const stageNow = useRef(stage);
   const left = useRef(false);
   const attemptNow = useRef<RecordingAttempt | undefined>(undefined);
-  const newestSlot = useRef(0);
+  const slotToFollow = useRef(0);
   const throwAway = useRef(async (): Promise<DiscardAnswer | undefined> => undefined);
   const you = household.members.find((member) => member.you)?.id;
 
@@ -600,8 +600,9 @@ export const RecordScreen = () => {
   const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
     moveTo({ kind: "uploading", recording });
     const deps = { call, uploader: recordingUploader, recorder, notes };
-    const { outcome, slotToFollow } = await uploadRecording(deps, attempt, recording, newestSlot.current);
-    newestSlot.current = slotToFollow;
+    const ending = await uploadRecording(deps, attempt, recording, slotToFollow.current);
+    const { outcome } = ending;
+    slotToFollow.current = ending.slotToFollow;
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
       if (!toRemove) return;
@@ -620,7 +621,7 @@ export const RecordScreen = () => {
   const startRecorder = async (slotNumber: number) => {
     const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
-    newestSlot.current = slotNumber;
+    slotToFollow.current = slotNumber;
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);

@@ -48,11 +48,11 @@ export type FinishedStep = Extract<UploadStep, { kind: "done" | "session-ended" 
 export const isFinished = (step: UploadStep): step is FinishedStep =>
   step.kind === "done" || step.kind === "session-ended";
 
-export type UploadProgress = { readonly step: UploadStep; readonly follows: number };
+export type UploadProgress = { readonly step: UploadStep; readonly slotToFollow: number };
 
-export const withStep = ({ follows }: UploadProgress, step: UploadStep): UploadProgress => ({
+export const withStep = ({ slotToFollow }: UploadProgress, step: UploadStep): UploadProgress => ({
   step,
-  follows: step.kind === "put" ? step.slot.slotNumber : follows,
+  slotToFollow: step.kind === "put" ? step.slot.slotNumber : slotToFollow,
 });
 
 export type SlotAnswer = {
@@ -100,7 +100,7 @@ const outcomeAfterRecordingMemberError = (
 
 const stepAfter = (outcome: UploadOutcome): UploadStep => (outcome.kind === "session-ended" ? outcome : done(outcome));
 
-export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attempt: number): UploadStep => {
+const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attempt: number): UploadStep => {
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":

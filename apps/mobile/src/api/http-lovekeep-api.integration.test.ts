@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, PhoneId, type UploadSlotView } from "@lovekeep/shared";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { startApi } from "../test-support/api-process";
 import { makeHttpLovekeepApi } from "./http-lovekeep-api";
@@ -40,32 +40,8 @@ type StrangerAnswer = {
   readonly body: string;
 };
 
-const startStranger = async () => {
-  let answer: StrangerAnswer = { status: 404, contentType: "text/plain", body: "" };
-  const server = createHttpServer((_, response) => {
-    response.writeHead(answer.status, { "content-type": answer.contentType });
-    response.end(answer.body);
-  });
-  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-  const { port } = server.address() as AddressInfo;
-  return {
-    apiAnswering: (next: StrangerAnswer) => {
-      answer = next;
-      return makeHttpLovekeepApi(`http://127.0.0.1:${port}`, async () => undefined);
-    },
-    stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
-  };
-};
-
-const startApiThatOnlyKnowsRecording = async () => {
-  const server = createHttpServer(async (request, response) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const body = Buffer.concat(chunks).toString();
-    const accepted = body === "" || "recording" in JSON.parse(body);
-    response.writeHead(accepted ? 201 : 400, { "content-type": "application/json" });
-    response.end(JSON.stringify(accepted ? slotFromAnOlderApi : { error: "invalid-request" }));
-  });
+const serveAnswers = async (answerTo: RequestListener) => {
+  const server = createHttpServer(answerTo);
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
   const { port } = server.address() as AddressInfo;
   return {
@@ -73,6 +49,31 @@ const startApiThatOnlyKnowsRecording = async () => {
     stop: () => new Promise<void>((stopped) => server.close(() => stopped())),
   };
 };
+
+const startStranger = async () => {
+  let answer: StrangerAnswer = { status: 404, contentType: "text/plain", body: "" };
+  const { api, stop } = await serveAnswers((_, response) => {
+    response.writeHead(answer.status, { "content-type": answer.contentType });
+    response.end(answer.body);
+  });
+  return {
+    apiAnswering: (next: StrangerAnswer) => {
+      answer = next;
+      return api;
+    },
+    stop,
+  };
+};
+
+const startApiThatOnlyKnowsRecording = () =>
+  serveAnswers(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString();
+    const accepted = body === "" || "recording" in JSON.parse(body);
+    response.writeHead(accepted ? 201 : 400, { "content-type": "application/json" });
+    response.end(JSON.stringify(accepted ? slotFromAnOlderApi : { error: "invalid-request" }));
+  });
 
 const slotFromAnOlderApi: UploadSlotView = {
   slotNumber: 1,
