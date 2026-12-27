@@ -22,8 +22,9 @@ import { useTranslation } from "react-i18next";
 import type { LovekeepApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { afterExported } from "../household-data/core";
-import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
+import { registeringIsRetried, sessionToRegisterDeviceFor, signOutPlan, type SignOutPlan } from "../push/core";
 import { recordingsGivenUp } from "../recording/recordings-given-up";
+import { unreachableIfSlow } from "../recording/unreachable-if-slow";
 import { uploadUnderWay } from "../recording/upload-under-way";
 import {
   afterExportFailed,
@@ -50,6 +51,7 @@ import {
   afterUnregistering,
   beforeUnregistering,
   signOutStanding,
+  signOutWaits,
   stillSignedInAfter,
   type AfterUnregistering,
   type SignOutPresses,
@@ -90,15 +92,19 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [stillSignedIn, setStillSignedIn] = useState<StillSignedInReason>();
   const stateNow = useRef<SessionState>(state);
   const keptDeviceToken = useRef<DeviceToken | undefined>(undefined);
-  const deviceRegistration = useRef<Promise<void>>(Promise.resolve());
-  const remindersOffFor = useRef<string | undefined>(undefined);
-  const signOutPresses = useRef<SignOutPresses>({ newest: 0, answered: 0 });
+  const deviceRegistrations = useRef<Promise<unknown>>(Promise.resolve());
+  const signOutPresses = useRef<SignOutPresses>({ newest: 0, settled: 0 });
+  const newestSignOut = useRef<SignOutPress>({ recordingStartedSince: () => false, screen: () => "left" });
   const deviceRegistrationTriedFor = useRef<string | undefined>(undefined);
 
   const turnsTaken = useRef(0);
   const shownAt = useRef(0);
 
   const nextTurn = useCallback(() => ++turnsTaken.current, []);
+
+  const signOutsSettled = useCallback(() => {
+    signOutPresses.current = { ...signOutPresses.current, settled: signOutPresses.current.newest };
+  }, []);
 
   const show = useCallback((next: SessionState, askedAt: number) => {
     stateNow.current = next;
@@ -116,6 +122,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           show(decision.state, askedAt);
           return ok(undefined);
         case "sign-out":
+          signOutsSettled();
           if (decision.by === "person") recordingsGivenUp.byEndingTheSession();
           await sessionStore.clear();
           // No export or recording of this Household's data stays on the phone.
@@ -137,7 +144,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return err(decision.problem);
       }
     },
-    [api, exportSharer, nextTurn, recordingLeftovers, sessionStore, show],
+    [api, exportSharer, nextTurn, recordingLeftovers, sessionStore, show, signOutsSettled],
   );
 
   useEffect(() => {
@@ -149,22 +156,23 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     recordingLeftovers.clearLeftovers();
   }, [exportSharer, recordingLeftovers]);
 
-  const registerDevice = useCallback(
-    async (sessionToken: string) => {
+  const startRegistering = useCallback((sessionToken: string) => {
+    deviceRegistrationTriedFor.current = sessionToken;
+    const registering = (async () => {
       const token = await pushRegistration.deviceToken(t("notifications.remindersChannel"));
-      if (!token.ok) return;
+      if (!token.ok) return token;
       keptDeviceToken.current = token.value;
-      await api.registerDeviceToken(sessionToken, token.value);
-    },
-    [api, pushRegistration, t],
-  );
+      return api.registerDeviceToken(sessionToken, token.value);
+    })().then((registered) => {
+      if (registeringIsRetried(registered)) deviceRegistrationTriedFor.current = undefined;
+    });
+    deviceRegistrations.current = Promise.all([deviceRegistrations.current, registering]);
+  }, [api, pushRegistration, t]);
 
   useEffect(() => {
     const sessionToken = sessionToRegisterDeviceFor(state, deviceRegistrationTriedFor.current);
-    if (!sessionToken) return;
-    deviceRegistrationTriedFor.current = sessionToken;
-    deviceRegistration.current = registerDevice(sessionToken);
-  }, [registerDevice, state]);
+    if (sessionToken && !signOutWaits(signOutPresses.current)) startRegistering(sessionToken);
+  }, [startRegistering, state]);
 
   const retry = useCallback(async () => {
     const waitingName = suggestedNameOf(state);
@@ -224,65 +232,45 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await applyIfHeld(sessionToken(), { kind: "sign-out", by: "person" });
   }, [applyIfHeld, sessionToken]);
 
-  const registerDeviceAgain = useCallback(
-    (sessionToken: string) => {
-      remindersOffFor.current = undefined;
-      deviceRegistration.current = deviceRegistration.current.then(() => registerDevice(sessionToken));
-    },
-    [registerDevice],
-  );
-
-  const settleSignOut = useCallback(
-    async (step: AfterUnregistering, token: string, press: number): Promise<Result<void, StayProblem>> => {
-      const stays = () => {
-        signOutPresses.current = { ...signOutPresses.current, answered: press };
-      };
+  const signOut = useCallback(async (pressed: SignOutPress) => {
+    const token = sessionToken();
+    const press = signOutPresses.current.newest + 1;
+    signOutPresses.current = { ...signOutPresses.current, newest: press };
+    newestSignOut.current = pressed;
+    setStillSignedIn(undefined);
+    const factsNow = () => ({
+      sessionHeld: isSessionHeld(stateNow.current, token),
+      standing: signOutStanding(press, signOutPresses.current),
+      recordingStartedSince: newestSignOut.current.recordingStartedSince(),
+    });
+    const settle = async (step: AfterUnregistering): Promise<Result<void, StayProblem>> => {
+      const reason = stillSignedInAfter(step, newestSignOut.current.screen());
+      if (reason) setStillSignedIn(reason);
       switch (step.kind) {
         case "overtaken":
           return ok(undefined);
         case "sign-out":
           return applyIfHeld(token, step);
         case "register-again":
-          registerDeviceAgain(token);
-          return ok(undefined);
         case "drop":
-          stays();
-          if (step.registerAgain) registerDeviceAgain(token);
-          return ok(undefined);
         case "stay":
-          stays();
-          if (step.registerAgain) registerDeviceAgain(token);
-          return err(step.problem);
+          signOutsSettled();
+          startRegistering(token);
+          return step.kind === "stay" ? err(step.problem) : ok(undefined);
       }
-    },
-    [applyIfHeld, registerDeviceAgain],
-  );
-
-  const signOut = useCallback(async ({ recordingStartedSince, screen }: SignOutPress) => {
-    const token = sessionToken();
-    const press = signOutPresses.current.newest + 1;
-    signOutPresses.current = { ...signOutPresses.current, newest: press };
-    setStillSignedIn(undefined);
-    const factsNow = () => ({
-      sessionHeld: isSessionHeld(stateNow.current, token),
-      standing: signOutStanding(press, signOutPresses.current),
-      recordingStartedSince: recordingStartedSince(),
-      remindersOff: remindersOffFor.current === token,
-    });
-    const settle = (step: AfterUnregistering) => {
-      const reason = stillSignedInAfter(step, screen());
-      if (reason) setStillSignedIn(reason);
-      return settleSignOut(step, token, press);
     };
 
-    await deviceRegistration.current;
-    const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
+    const planned = deviceRegistrations.current.then(async () =>
+      ok(signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking())),
+    );
+    const plan = await unreachableIfSlow<SignOutPlan, never>(planned);
     const first = beforeUnregistering(factsNow(), plan);
     if (first.kind !== "unregister") return settle(first);
-    const unregistered = await api.unregisterDeviceToken(token, first.token);
-    if (unregistered.ok) remindersOffFor.current = token;
+    const asked = api.unregisterDeviceToken(token, first.token);
+    const unregistered = await unreachableIfSlow(asked);
+    void asked.then((answer) => (answer === unregistered ? undefined : settle(afterUnregistering(factsNow(), answer))));
     return settle(afterUnregistering(factsNow(), unregistered));
-  }, [api, pushRegistration, sessionToken, settleSignOut]);
+  }, [api, applyIfHeld, pushRegistration, sessionToken, signOutsSettled, startRegistering]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();

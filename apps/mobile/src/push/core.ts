@@ -1,6 +1,6 @@
 import { PushData, type DeviceToken, type Result } from "@lovekeep/shared";
 import { summaryOf } from "../meetings/core";
-import type { SessionState } from "../session/core";
+import type { RegisterDeviceTokenError, SessionState } from "../session/core";
 import type { NotificationTap } from "./ports";
 
 export type PushRegistrationFailure = "not-allowed" | "unavailable";
@@ -14,6 +14,10 @@ export const sessionToRegisterDeviceFor = (
   lastAttemptedFor: string | undefined,
 ): string | undefined =>
   state.status === "ready" && state.sessionToken !== lastAttemptedFor ? state.sessionToken : undefined;
+
+export const registeringIsRetried = (
+  registered: Result<void, PushRegistrationFailure | RegisterDeviceTokenError>,
+): boolean => !registered.ok && registered.error !== "not-allowed";
 
 export const signOutPlan = (
   kept: DeviceToken | undefined,
