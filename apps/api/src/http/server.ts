@@ -98,7 +98,8 @@ export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
 
-const IDENTITIES_WITH_COUNTED_REDEEMS = 100_000;
+const IDENTITIES_REMEMBERED_PER_LIMIT = 5_000;
+const REDEEM_LIMIT_REMEMBERS_TIMES_MORE = 20;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
@@ -276,9 +277,11 @@ export const buildServer = (
     readonly trustedProxies?: readonly string[];
     readonly extraRoutes?: FastifyPluginAsync | undefined;
     readonly requestTimeoutMs?: number | undefined;
+    readonly identitiesRemembered?: number | undefined;
   } = {},
 ) => {
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const identitiesRememberedPerLimit = options.identitiesRemembered ?? IDENTITIES_REMEMBERED_PER_LIMIT;
   const server = Fastify({
     ...(options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {}),
     bodyLimit: BODY_LIMIT_BYTES,
@@ -358,14 +361,14 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow, identitiesRemembered }: {
+      { max, timeWindow, identitiesRemembered = identitiesRememberedPerLimit }: {
         readonly max: number;
         readonly timeWindow: "1 minute" | "1 hour";
         readonly identitiesRemembered?: number;
       },
     ) => {
       const limitOptions: RateLimitOptions = {
-        ...(identitiesRemembered === undefined ? {} : { cache: identitiesRemembered }),
+        cache: identitiesRemembered,
         max,
         timeWindow,
         keyGenerator: (request) => {
@@ -464,7 +467,7 @@ export const buildServer = (
         limitPerIdentity(redeeming, "redeem", {
           max: REDEEMS_PER_HOUR,
           timeWindow: "1 hour",
-          identitiesRemembered: IDENTITIES_WITH_COUNTED_REDEEMS,
+          identitiesRemembered: identitiesRememberedPerLimit * REDEEM_LIMIT_REMEMBERS_TIMES_MORE,
         });
 
         redeeming.post("/waiting-join", async (request, reply) => {
