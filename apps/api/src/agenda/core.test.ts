@@ -18,7 +18,7 @@ const topic = (n: number, fields: Partial<Topic>): Topic => ({
   id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
   author: alex,
   text: `Topic ${n}`,
-  private: false,
+  privateSince: null,
   position: n,
   addedAt,
   ...fields,
@@ -26,8 +26,8 @@ const topic = (n: number, fields: Partial<Topic>): Topic => ({
 
 const weekendAway = topic(1, { text: "Plan a weekend away" });
 const daycare = topic(2, { text: "Daycare costs", author: sam });
-const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: sam, private: true });
-const alexsWorry = topic(4, { text: "Feeling stretched at work", private: true });
+const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: sam, privateSince: addedAt });
+const alexsWorry = topic(4, { text: "Feeling stretched at work", privateSince: addedAt });
 const inbox = [daycare, samsSurprise, alexsWorry, weekendAway];
 
 const sundayEvenings = recurrenceOf(
@@ -109,7 +109,8 @@ describe("buildAgenda", () => {
   });
 
   it("leaves off a Private Topic added after Consent, whoever its author is", () => {
-    const addedAfterConsent = { private: true, addedAt: new Date("2026-11-20T09:15:00.000Z") };
+    const afterConsent = new Date("2026-11-20T09:15:00.000Z");
+    const addedAfterConsent = { privateSince: afterConsent, addedAt: afterConsent };
     const samsNext = topic(5, { ...addedAfterConsent, author: sam });
     const alexsNext = topic(6, { ...addedAfterConsent, author: alex });
 

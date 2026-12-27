@@ -19,7 +19,7 @@ import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-s
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
-import { storeUploaded } from "../testing/meetings";
+import { storeFailed, storeUploaded } from "../testing/meetings";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
@@ -92,6 +92,7 @@ const setUp = (household = alexAndSam) => {
   const add = async (identity: Identity, text: string, isPrivate = false) => {
     const added = await topics.addTopicFor(identity, { text, private: isPrivate });
     if (!added.ok) throw new Error(added.error);
+    return added.value;
   };
 
   const previewFor = async (identity: Identity) => {
@@ -106,7 +107,7 @@ const setUp = (household = alexAndSam) => {
     return started.value.meeting.id;
   };
 
-  return { agenda, meetings, meetingsRepository, scheduling, importantDates, meetingSchedulesRepository, clock, add, previewFor, start };
+  return { agenda, topics, meetings, meetingsRepository, scheduling, importantDates, meetingSchedulesRepository, clock, add, previewFor, start };
 };
 
 const newTopicTexts = (agenda: AgendaView) =>
@@ -166,6 +167,29 @@ describe("previewAgendaFor", () => {
     await bothSee(["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"]);
   });
 
+  it("shows a Private Topic added between a Meeting's start and its Consent", async () => {
+    const { meetings, clock, add, previewFor, start } = setUp();
+    const meetingId = await start(sam);
+    clock.set(laterThatMorning);
+    await add(sam, "Alex's birthday surprise", true);
+
+    await meetings.recordConsentFor(sam, meetingId);
+
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Alex's birthday surprise"]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("still shows a revealed Private Topic once its Meeting has failed", async () => {
+    const { meetings, meetingsRepository, add, previewFor, start } = setUp();
+    await add(sam, "Alex's birthday surprise", true);
+    const meetingId = await start(sam);
+    await meetings.recordConsentFor(sam, meetingId);
+
+    expect((await storeFailed(meetingsRepository, { householdId: alexAndSam.id, id: meetingId })).ok).toBe(true);
+
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Alex's birthday surprise"]);
+  });
+
   it("holds back a Private Topic added after Consent, from its author too, until the next Consent", async () => {
     const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
     const firstMeeting = await start(sam);
@@ -180,6 +204,23 @@ describe("previewAgendaFor", () => {
     await meetings.recordConsentFor(sam, await start(sam));
     expect(newTopicTexts(await previewFor(alex))).toEqual(["Feeling stretched at work"]);
     expect(newTopicTexts(await previewFor(sam))).toEqual(["Feeling stretched at work"]);
+  });
+
+  it("holds back a Topic made private after Consent, from its author too, until the next Consent", async () => {
+    const { topics, meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
+    const daycare = await add(sam, "Daycare costs");
+    const firstMeeting = await start(sam);
+    await meetings.recordConsentFor(sam, firstMeeting);
+    clock.set(laterThatMorning);
+    await topics.editTopicFor(sam, daycare.id, { private: true });
+
+    expect(newTopicTexts(await previewFor(alex))).toEqual([]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual([]);
+
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: firstMeeting });
+    await meetings.recordConsentFor(sam, await start(sam));
+    expect(newTopicTexts(await previewFor(alex))).toEqual(["Daycare costs"]);
+    expect(newTopicTexts(await previewFor(sam))).toEqual(["Daycare costs"]);
   });
 
   it("still shows a revealed Private Topic once its Meeting is uploaded and another starts without Consent", async () => {

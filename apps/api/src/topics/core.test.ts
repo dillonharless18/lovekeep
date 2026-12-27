@@ -1,10 +1,11 @@
-import { MAX_OPEN_TOPICS, TopicId, type NewTopic } from "@lovekeep/shared";
+import { MAX_OPEN_TOPICS, TopicId, type NewTopic, type TopicChanges } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
   addTopic,
   afterTopicEdited,
   afterTopicRemoved,
+  afterTopicsReordered,
   afterTopicStored,
   editTopic,
   removeTopic,
@@ -29,7 +30,7 @@ const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
   id: topicId(n),
   author: alexId,
   text: `Topic ${n}`,
-  private: false,
+  privateSince: null,
   position: n,
   addedAt: earlier,
   ...fields,
@@ -37,8 +38,8 @@ const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
 
 const weekendAway = topic(1, { text: "Plan a weekend away" });
 const daycare = topic(2, { text: "Daycare costs", author: samId });
-const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: samId, private: true });
-const alexsWorry = topic(4, { text: "Feeling stretched at work", private: true });
+const samsSurprise = topic(3, { text: "Alex's birthday surprise", author: samId, privateSince: earlier });
+const alexsWorry = topic(4, { text: "Feeling stretched at work", privateSince: earlier });
 
 const textsOf = (topics: readonly { readonly text: string }[]) => topics.map(({ text }) => text);
 
@@ -63,8 +64,8 @@ describe("toTopicInbox", () => {
   });
 
   it("keeps hidden another Member's Private Topic added after Consent", () => {
-    const addedDuring = topic(5, { text: "Next week's worry", author: samId, private: true, addedAt: later });
-    const addedAtConsent = topic(6, { text: "Raised at Consent", author: samId, private: true, addedAt: now });
+    const addedDuring = topic(5, { text: "Next week's worry", author: samId, privateSince: later, addedAt: later });
+    const addedAtConsent = topic(6, { text: "Raised at Consent", author: samId, privateSince: now, addedAt: now });
 
     expect(textsOf(toTopicInbox([addedDuring, addedAtConsent], alexAfterConsent).topics)).toEqual([
       "Raised at Consent",
@@ -108,7 +109,7 @@ describe("addTopic", () => {
           id: topicId(9),
           author: alexId,
           text: "Kids' swim lessons",
-          private: true,
+          privateSince: now,
           position: 4,
           addedAt: now,
         },
@@ -125,7 +126,7 @@ describe("addTopic", () => {
 
   it("refuses a Topic once the inbox is full, counting other Members' Private Topics", () => {
     const full = Array.from({ length: MAX_OPEN_TOPICS }, (_, n) =>
-      topic(n + 10, { author: samId, private: true }),
+      topic(n + 10, { author: samId, privateSince: earlier }),
     );
 
     expect(
@@ -149,7 +150,7 @@ describe("addTopic", () => {
   it("lets a Member name themselves as the author of a private Topic", () => {
     const added = addByAlex({ text: "Feeling stretched at work", private: true, author: alexId });
 
-    expect(added.ok && added.value.topic).toMatchObject({ author: alexId, private: true });
+    expect(added.ok && added.value.topic).toMatchObject({ author: alexId, privateSince: now });
   });
 
   it("refuses a private Topic from another Member", () => {
@@ -188,7 +189,7 @@ describe("editTopic", () => {
     const edited = editTopic([weekendAway, daycare], alex, daycare.id, {
       text: "Daycare costs for next year",
       private: false,
-    });
+    }, later);
 
     expect(edited).toEqual({
       ok: true,
@@ -200,32 +201,32 @@ describe("editTopic", () => {
   });
 
   it("lets the author mark their Topic private, and back", () => {
-    const marked = editTopic([weekendAway], alex, weekendAway.id, { private: true });
-    const unmarked = editTopic([alexsWorry], alex, alexsWorry.id, { private: false });
+    const marked = editTopic([weekendAway], alex, weekendAway.id, { private: true }, later);
+    const unmarked = editTopic([alexsWorry], alex, alexsWorry.id, { private: false }, later);
 
-    expect(marked.ok && marked.value.write).toEqual({ id: weekendAway.id, private: true });
-    expect(unmarked.ok && unmarked.value.topic.private).toBe(false);
+    expect(marked.ok && marked.value.write).toEqual({ id: weekendAway.id, privateSince: later });
+    expect(unmarked.ok && unmarked.value.write).toEqual({ id: alexsWorry.id, privateSince: null });
   });
 
   it("refuses to mark another Member's Topic private", () => {
-    expect(editTopic([daycare], alex, daycare.id, { private: true })).toEqual({
+    expect(editTopic([daycare], alex, daycare.id, { private: true }, later)).toEqual({
       ok: false,
       error: "not-topic-author",
     });
   });
 
   it("names no values to write for a change that matches the Topic as it is", () => {
-    const edited = editTopic([daycare], alex, daycare.id, { text: "Daycare costs", private: false });
+    const edited = editTopic([daycare], alex, daycare.id, { text: "Daycare costs", private: false }, later);
 
     expect(edited).toEqual({ ok: true, value: { topic: daycare, write: { id: daycare.id } } });
   });
 
   it("treats another Member's Private Topic as not found, so its existence stays hidden", () => {
-    expect(editTopic([samsSurprise], alex, samsSurprise.id, { text: "Seen it" })).toEqual({
+    expect(editTopic([samsSurprise], alex, samsSurprise.id, { text: "Seen it" }, later)).toEqual({
       ok: false,
       error: "topic-not-found",
     });
-    expect(editTopic([weekendAway], alex, topicId(99), { text: "Gone" })).toEqual({
+    expect(editTopic([weekendAway], alex, topicId(99), { text: "Gone" }, later)).toEqual({
       ok: false,
       error: "topic-not-found",
     });
@@ -233,15 +234,47 @@ describe("editTopic", () => {
 });
 
 describe("editTopic once Consent is given", () => {
+  const alexSees = (topic: Topic, revealedUpTo = now) =>
+    textsOf(toTopicInbox([topic], { ...alex, revealedUpTo }).topics).length > 0;
+  const editedBySam = (topic: Topic, changes: TopicChanges, at = later) => {
+    const edited = editTopic([topic], { ...sam, revealedUpTo: now }, topic.id, changes, at);
+    if (!edited.ok) throw new Error(edited.error);
+    return edited.value.topic;
+  };
+
+  it("hides a shared Topic its author makes private, however long ago it was added, until the next Consent", () => {
+    const hidden = editedBySam(daycare, { private: true });
+
+    expect(alexSees(daycare)).toBe(true);
+    expect(alexSees(hidden)).toBe(false);
+    expect(alexSees(hidden, later)).toBe(true);
+  });
+
+  it("hides a revealed Private Topic again when its author shares it and makes it private once more", () => {
+    const shared = editedBySam(samsSurprise, { private: false });
+
+    expect(alexSees(samsSurprise)).toBe(true);
+    expect(alexSees(editedBySam(shared, { private: true }))).toBe(false);
+  });
+
+  it("keeps a revealed Private Topic visible when its author rewords it or sends the switch as it was", () => {
+    expect(alexSees(editedBySam(samsSurprise, { text: "Party on Saturday" }))).toBe(true);
+    expect(alexSees(editedBySam(samsSurprise, { text: "Party on Saturday", private: true }))).toBe(true);
+    expect(editTopic([samsSurprise], sam, samsSurprise.id, { private: true }, later)).toEqual({
+      ok: true,
+      value: { topic: samsSurprise, write: { id: samsSurprise.id } },
+    });
+  });
+
   it("reaches another Member's Private Topic, but still lets only its author unmark it", () => {
-    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { text: "Party on Saturday" })).toEqual({
+    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { text: "Party on Saturday" }, later)).toEqual({
       ok: true,
       value: {
         topic: { ...samsSurprise, text: "Party on Saturday" },
         write: { id: samsSurprise.id, text: "Party on Saturday" },
       },
     });
-    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { private: false })).toEqual({
+    expect(editTopic([samsSurprise], alexAfterConsent, samsSurprise.id, { private: false }, later)).toEqual({
       ok: false,
       error: "not-topic-author",
     });
@@ -349,6 +382,12 @@ describe("reorderTopics", () => {
     ["names another Member's Private Topic", [weekendAway.id, daycare.id, alexsWorry.id, samsSurprise.id]],
   ])("refuses an order that %s as out of date", (_, order) => {
     expect(reorderTopics(inbox, alex, order)).toEqual({ ok: false, error: "order-out-of-date" });
+  });
+});
+
+describe("afterTopicsReordered", () => {
+  it("refuses an order whose write missed, a Topic in it gone or made private since, as out of date", () => {
+    expect(afterTopicsReordered("missed", [weekendAway, daycare], alex)).toEqual({ ok: false, error: "order-out-of-date" });
   });
 });
 

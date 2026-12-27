@@ -2,7 +2,7 @@ import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type Meeting
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
-import { storeUploaded } from "../testing/meetings";
+import { storeFailed, storeUploaded } from "../testing/meetings";
 import { alexsPhoneId, alexsTabletId } from "../testing/phones";
 import type { MeetingsRepository } from "./ports";
 
@@ -514,6 +514,20 @@ export const describeMeetingsRepository = (
       const laterConsent = { ...alexAndSamsConsent, givenAt: new Date("2026-11-27T17:02:00.000Z") };
       await repository.addConsent(alexAndSamsId, laterMeeting.id, laterConsent);
       expect(await repository.latestConsentedFor(alexAndSamsId)).toEqual({ ...laterMeeting, consent: laterConsent });
+    });
+
+    it("still finds a Meeting with Consent as the latest once it has failed", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
+
+      expect((await storeFailed(repository, alexAndSamsMeeting)).ok).toBe(true);
+
+      expect(await repository.latestConsentedFor(alexAndSamsId)).toMatchObject({
+        id: alexAndSamsMeeting.id,
+        status: "failed",
+        consent: alexAndSamsConsent,
+      });
     });
 
     const uploaded = async () => {

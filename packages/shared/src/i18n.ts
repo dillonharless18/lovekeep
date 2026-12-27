@@ -67,7 +67,7 @@ export const translations = {
       title: "Invite your partner",
       offer: "Lovekeep works best when you each have it on your own phone.",
       intro:
-        "{{partner}} can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
+        "{{partner}} can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you make it private.",
       getCode: "Get a code",
       codeTitle: "Your code",
       worksUntil: "It works once, until {{when}}.",
@@ -104,7 +104,7 @@ export const translations = {
         "They're not waiting any more, but your code still works, so they could use it again. If it wasn't your partner, cancel the code.",
       usedAgain:
         "The last person stopped waiting, and your code has been used again. Check your partner's phone again before you answer.",
-      joined: "{{partner}} has joined. You now share everything in Lovekeep. A private topic stays hidden only until the first meeting you both agree to record after you add it.",
+      joined: "{{partner}} has joined. You now share everything in Lovekeep. A private topic stays hidden only until the first meeting you both agree to record after you make it private.",
       goHome: "Go to Home",
     },
     join: {
