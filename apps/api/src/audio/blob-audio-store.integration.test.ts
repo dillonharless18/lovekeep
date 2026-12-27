@@ -1,5 +1,5 @@
 import { BlobServiceClient } from "@azure/storage-blob";
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { useAzurite } from "../testing/azurite";

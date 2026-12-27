@@ -1,4 +1,4 @@
-import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/shared";
 import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeActionItems } from "../action-items/shell";
 import { makeAgenda } from "../agenda/shell";

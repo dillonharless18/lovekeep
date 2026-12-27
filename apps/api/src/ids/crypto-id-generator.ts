@@ -9,7 +9,7 @@ import {
   ReminderId,
   TopicId,
   WaitingJoinId,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import type { IdGenerator } from "./ports";
 

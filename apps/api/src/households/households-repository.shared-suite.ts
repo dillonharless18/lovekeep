@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId } from "@kin/shared";
+import { HouseholdId, MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "./core";
 import type { HouseholdsRepository } from "./ports";

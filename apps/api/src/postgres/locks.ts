@@ -1,4 +1,4 @@
-import type { HouseholdId } from "@kin/shared";
+import type { HouseholdId } from "@lovekeep/shared";
 import type { Transaction } from "kysely";
 import type { Database } from "./database";
 

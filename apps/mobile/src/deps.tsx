@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@kin/shared";
+import type { IdentityProvider } from "@lovekeep/shared";
 import { createContext, useContext, type ReactNode } from "react";
 import type { KinApi } from "./api/ports";
 import type { Clock } from "./clock/ports";

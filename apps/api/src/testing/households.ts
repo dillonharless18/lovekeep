@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId } from "@kin/shared";
+import { HouseholdId, MemberId } from "@lovekeep/shared";
 import type { Household, Member } from "../households/core";
 import type { Identity } from "../sessions/core";
 

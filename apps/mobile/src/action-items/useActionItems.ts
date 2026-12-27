@@ -1,4 +1,4 @@
-import { todayFor, type ActionItemId, type ActionItemList, type MemberId, type NewActionItem } from "@kin/shared";
+import { todayFor, type ActionItemId, type ActionItemList, type MemberId, type NewActionItem } from "@lovekeep/shared";
 import { useCallback, useState } from "react";
 import { useDeps } from "../deps";
 import { goneCountsAsRemoved, withAdded, withRemoved, withReplaced, type FailureAbout } from "../lists/core";

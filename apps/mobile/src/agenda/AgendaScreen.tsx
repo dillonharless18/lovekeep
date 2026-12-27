@@ -1,4 +1,4 @@
-import { UPCOMING_IMPORTANT_DATES_DAYS } from "@kin/shared";
+import { UPCOMING_IMPORTANT_DATES_DAYS } from "@lovekeep/shared";
 import { useTranslation } from "react-i18next";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { useHousehold } from "../session/SessionProvider";

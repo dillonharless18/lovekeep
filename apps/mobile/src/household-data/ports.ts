@@ -1,4 +1,4 @@
-import type { Result } from "@kin/shared";
+import type { Result } from "@lovekeep/shared";
 import type { ExportFile } from "./core";
 
 export type ExportSharer = {

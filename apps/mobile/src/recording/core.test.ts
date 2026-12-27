@@ -1,4 +1,4 @@
-import { err, MAX_AUDIO_BYTES, MeetingId, MemberId, ok, type MeetingView, type UploadSlotView } from "@kin/shared";
+import { err, MAX_AUDIO_BYTES, MeetingId, MemberId, ok, type MeetingView, type UploadSlotView } from "@lovekeep/shared";
 import {
   afterConfirm,
   afterPut,

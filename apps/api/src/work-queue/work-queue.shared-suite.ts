@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";

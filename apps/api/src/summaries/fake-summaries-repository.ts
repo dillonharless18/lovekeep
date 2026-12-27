@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId } from "@kin/shared";
+import { err, ok, type HouseholdId } from "@lovekeep/shared";
 import { isHeldUnder, isSummarized } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { MeetingActionItems, MeetingSummary } from "./core";

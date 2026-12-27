@@ -1,4 +1,4 @@
-import type { MeetingHeldOn, MemberId, PhoneId } from "@kin/shared";
+import type { MeetingHeldOn, MemberId, PhoneId } from "@lovekeep/shared";
 import { linkedMemberOf, type Household } from "../households/core";
 import type { Identity } from "../sessions/core";
 import type { ConsentingMember, Meeting } from "./core";

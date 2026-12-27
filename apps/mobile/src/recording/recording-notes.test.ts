@@ -1,4 +1,4 @@
-import { MeetingId, type MeetingView, type Result } from "@kin/shared";
+import { MeetingId, type MeetingView, type Result } from "@lovekeep/shared";
 import { makeFakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";

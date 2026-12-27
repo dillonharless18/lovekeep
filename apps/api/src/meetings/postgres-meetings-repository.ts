@@ -1,4 +1,4 @@
-import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, MemberId, ok, PhoneId, ProcessingFailureReason } from "@kin/shared";
+import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, MemberId, ok, PhoneId, ProcessingFailureReason } from "@lovekeep/shared";
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";

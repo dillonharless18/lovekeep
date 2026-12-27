@@ -7,7 +7,7 @@ import {
   type RecordingMemberError,
   type Result,
   type UploadSlotView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 

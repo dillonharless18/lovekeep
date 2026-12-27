@@ -57,7 +57,7 @@ import {
   type MeetingErrors,
   type MeetingScheduleErrors,
   type SummaryLookupError,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import rateLimit, { type RateLimitOptions } from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";

@@ -1,4 +1,4 @@
-import type { Language, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@kin/shared";
+import type { Language, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@lovekeep/shared";
 import type { ReadSlot } from "../audio/ports";
 
 export type TranscriptionRequest = {

@@ -8,7 +8,7 @@ import {
   TopicInbox,
   UploadSlotView,
   type IdentityProvider,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../http/server";
 import { summaryReadyNotification, summaryReadyReminderKey } from "../processing/core";

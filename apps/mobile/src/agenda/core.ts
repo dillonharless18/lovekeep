@@ -8,7 +8,7 @@ import {
   type Result,
   type TopicView,
   type UpcomingImportantDate,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Translate } from "../i18n";
 import { heldElsewhereIn, heldElsewhereLine, type HeldElsewhereLine } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";

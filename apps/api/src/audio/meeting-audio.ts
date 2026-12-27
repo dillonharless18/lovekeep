@@ -1,4 +1,4 @@
-import { HouseholdId, type MeetingId } from "@kin/shared";
+import { HouseholdId, type MeetingId } from "@lovekeep/shared";
 
 export const SLOT_CEILING_MS = 60 * 60_000;
 

@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import { makeReactNativeJoinCodeSharer } from "./react-native-join-code-sharer";
 
 const MESSAGE = "Join me on Lovekeep with 7KQ2M-X9D4T.";

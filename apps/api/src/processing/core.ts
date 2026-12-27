@@ -13,7 +13,7 @@ import {
   type ProcessingFailureReason,
   type Transcript,
   translations,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { isMemberOf, type Household } from "../households/core";
 import {
   attemptsExhausted,

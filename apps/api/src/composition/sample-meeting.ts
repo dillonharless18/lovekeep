@@ -1,4 +1,4 @@
-import type { MeetingAnalysis, Transcript } from "@kin/shared";
+import type { MeetingAnalysis, Transcript } from "@lovekeep/shared";
 
 export const sampleTranscript: Transcript = {
   segments: [

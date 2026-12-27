@@ -1,4 +1,4 @@
-import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@kin/shared";
+import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@lovekeep/shared";
 import { makeFakeKinApi } from "../api/fake-kin-api";
 import type { KinApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";

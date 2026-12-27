@@ -1,4 +1,4 @@
-import { changeOccurrence, type MeetingRecurrence } from "@kin/shared";
+import { changeOccurrence, type MeetingRecurrence } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { CalendarInvite } from "./core";
 import { toICalendar } from "./icalendar";

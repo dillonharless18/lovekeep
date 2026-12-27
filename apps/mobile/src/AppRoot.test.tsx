@@ -14,7 +14,7 @@ import {
   ok,
   type IdentityProvider,
   type ProcessingFailureReason,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import * as ReactNative from "react-native";

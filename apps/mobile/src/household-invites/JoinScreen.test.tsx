@@ -1,4 +1,4 @@
-import { err } from "@kin/shared";
+import { err } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { FakeDepsOverrides } from "../fake-deps";
 import { makeFakeAppForeground } from "../foreground/fake-app-foreground";

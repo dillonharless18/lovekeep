@@ -1,4 +1,4 @@
-import { JOIN_CODE_LENGTH, joinCodeFrom } from "@kin/shared";
+import { JOIN_CODE_LENGTH, joinCodeFrom } from "@lovekeep/shared";
 import { randomBytes } from "node:crypto";
 import type { JoinCodeGenerator } from "./ports";
 

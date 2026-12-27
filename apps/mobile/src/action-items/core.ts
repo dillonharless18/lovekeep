@@ -13,7 +13,7 @@ import {
   type MemberId,
   type MemberView,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { ListDecision, ProblemShown } from "../lists/core";
 import { dueDay, ownerShown } from "../meetings/core";
 import type { RequestFailure } from "../session/core";

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, type AgendaView } from "@kin/shared";
+import { HouseholdId, MemberId, type AgendaView } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeClock } from "../clock/fake-clock";

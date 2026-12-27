@@ -5,7 +5,7 @@ import {
   type LocalDate,
   type LocalTime,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";

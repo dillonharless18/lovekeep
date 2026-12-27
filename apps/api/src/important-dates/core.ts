@@ -21,7 +21,7 @@ import {
   type NewImportantDate,
   type Result,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Household } from "../households/core";
 import type { PushNotification, Reminder, ReminderRequest } from "../reminders/core";
 

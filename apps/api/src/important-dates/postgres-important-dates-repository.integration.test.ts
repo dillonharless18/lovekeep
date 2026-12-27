@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { DEFAULT_LEAD_TIME_DAYS, ImportantDateId } from "@kin/shared";
+import { DEFAULT_LEAD_TIME_DAYS, ImportantDateId } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";

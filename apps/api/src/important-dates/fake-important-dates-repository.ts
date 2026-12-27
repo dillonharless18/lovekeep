@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type ImportantDateId } from "@kin/shared";
+import { err, ok, type HouseholdId, type ImportantDateId } from "@lovekeep/shared";
 import type { ImportantDate } from "./core";
 import type { ImportantDatesRepository } from "./ports";
 

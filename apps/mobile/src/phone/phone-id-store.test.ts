@@ -1,4 +1,4 @@
-import { ok, PhoneId } from "@kin/shared";
+import { ok, PhoneId } from "@lovekeep/shared";
 import type * as InMemorySecureStore from "../test-support/in-memory-secure-store";
 import { makeFakePhoneIdStore } from "./fake-phone-id-store";
 import { describePhoneIdStore } from "./phone-id-store.shared-suite";

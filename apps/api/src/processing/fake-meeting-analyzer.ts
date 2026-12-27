@@ -1,4 +1,4 @@
-import { err, ok, type Language, type MeetingAnalysis } from "@kin/shared";
+import { err, ok, type Language, type MeetingAnalysis } from "@lovekeep/shared";
 import { hold } from "../testing/hold";
 import type { MeetingAnalyzer } from "./ports";
 

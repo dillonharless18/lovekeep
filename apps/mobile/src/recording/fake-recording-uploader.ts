@@ -1,4 +1,4 @@
-import type { UploadSlotView } from "@kin/shared";
+import type { UploadSlotView } from "@lovekeep/shared";
 import type { RecordingUploader } from "./ports";
 
 export const makeFakeRecordingUploader = (

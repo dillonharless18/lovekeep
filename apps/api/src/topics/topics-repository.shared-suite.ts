@@ -1,4 +1,4 @@
-import { MAX_OPEN_TOPICS, TopicId } from "@kin/shared";
+import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";

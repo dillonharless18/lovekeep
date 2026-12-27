@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { ReminderId } from "@kin/shared";
+import { ReminderId } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";

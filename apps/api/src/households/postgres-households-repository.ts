@@ -1,4 +1,4 @@
-import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@kin/shared";
+import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@lovekeep/shared";
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";

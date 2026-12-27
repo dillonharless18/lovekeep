@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@kin/shared";
+import type { IdentityProvider } from "@lovekeep/shared";
 
 export type Identity = {
   readonly provider: IdentityProvider;

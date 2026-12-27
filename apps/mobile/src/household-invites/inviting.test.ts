@@ -1,4 +1,4 @@
-import { err, ok, WaitingJoinId } from "@kin/shared";
+import { err, ok, WaitingJoinId } from "@lovekeep/shared";
 import {
   afterHouseholdRechecked,
   afterInviteCancelled,

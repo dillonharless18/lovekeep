@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingId, Result } from "@kin/shared";
+import type { HouseholdId, MeetingId, Result } from "@lovekeep/shared";
 import type { ProcessingLease } from "../meetings/core";
 import type { MeetingActionItems, MeetingSummary } from "./core";
 

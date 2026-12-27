@@ -1,4 +1,4 @@
-import type { MeetingErrors, MeetingId } from "@kin/shared";
+import type { MeetingErrors, MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import type { AudioStore } from "../audio/ports";

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@kin/shared";
+import { HouseholdId, MemberId, TimeZone, type HouseholdView, type MemberView } from "@lovekeep/shared";
 import {
   CONTRAST_PAIRS,
   contrastRatio,

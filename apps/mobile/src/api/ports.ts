@@ -38,7 +38,7 @@ import type {
   UploadSlotView,
   WaitingJoinId,
   WaitingToJoin,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type {
   AddActionItemError,
   ChooseActionItemOwnerError,

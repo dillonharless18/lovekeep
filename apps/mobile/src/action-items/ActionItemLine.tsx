@@ -1,4 +1,4 @@
-import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate, type MemberId } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate, type MemberId } from "@lovekeep/shared";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { MemberChoice } from "../household/MemberChoice";

@@ -1,4 +1,4 @@
-import { MeetingId, type MeetingView } from "@kin/shared";
+import { MeetingId, type MeetingView } from "@lovekeep/shared";
 import {
   afterBackHomePressed,
   afterStartChecked,

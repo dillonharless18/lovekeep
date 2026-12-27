@@ -1,4 +1,4 @@
-import { LONGEST_MEETING_SECONDS, type Result } from "@kin/shared";
+import { LONGEST_MEETING_SECONDS, type Result } from "@lovekeep/shared";
 import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
 import {
   canRecordAgainAfter,

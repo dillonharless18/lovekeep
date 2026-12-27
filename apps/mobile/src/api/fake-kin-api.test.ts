@@ -7,7 +7,7 @@ import {
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   PhoneId,
   REDEEMS_PER_HOUR,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { makeFakeKinApi } from "./fake-kin-api";
 import { aCodeNobodyMade, alexAndSam, describeKinApi } from "./kin-api.shared-suite";
 

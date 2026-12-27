@@ -1,4 +1,4 @@
-import { HouseholdExport, HouseholdId, MemberId } from "@kin/shared";
+import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
 import { type YourDataFailure, afterExported, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
 
 const exported: HouseholdExport = {

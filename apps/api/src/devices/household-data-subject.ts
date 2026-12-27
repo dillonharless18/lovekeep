@@ -1,4 +1,4 @@
-import { DeviceToken } from "@kin/shared";
+import { DeviceToken } from "@lovekeep/shared";
 import { makeFakeClock } from "../clock/fake-clock";
 import type {
   ExportSectionContract,

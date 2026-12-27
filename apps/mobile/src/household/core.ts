@@ -8,7 +8,7 @@ import {
   type Language,
   type MemberView,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 
 export type HouseholdFormValues = {
   readonly yourName: string;

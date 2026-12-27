@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import type * as InMemorySecureStore from "../test-support/in-memory-secure-store";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { describeRecordingNotesStore } from "./recording-notes-store.shared-suite";

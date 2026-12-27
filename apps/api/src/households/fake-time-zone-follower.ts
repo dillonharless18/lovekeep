@@ -1,4 +1,4 @@
-import type { HouseholdId, TimeZone } from "@kin/shared";
+import type { HouseholdId, TimeZone } from "@lovekeep/shared";
 import type { HouseholdTimeZoneFollower } from "./ports";
 
 export const makeFakeTimeZoneFollower = (module: string) => {

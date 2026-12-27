@@ -1,4 +1,4 @@
-import { ok } from "@kin/shared";
+import { ok } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";

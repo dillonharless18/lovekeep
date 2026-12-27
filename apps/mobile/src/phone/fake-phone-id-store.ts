@@ -1,4 +1,4 @@
-import { err, ok, type PhoneId } from "@kin/shared";
+import { err, ok, type PhoneId } from "@lovekeep/shared";
 import type { PhoneIdStore } from "./ports";
 
 export const makeFakePhoneIdStore = () => {

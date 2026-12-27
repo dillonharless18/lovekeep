@@ -1,4 +1,4 @@
-import { MeetingId } from "@kin/shared";
+import { MeetingId } from "@lovekeep/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { alexAndSam } from "../testing/households";

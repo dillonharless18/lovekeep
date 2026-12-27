@@ -1,4 +1,4 @@
-import { err } from "@kin/shared";
+import { err } from "@lovekeep/shared";
 import type { ProviderSignIn } from "./ports";
 
 export const unavailableSignIn: ProviderSignIn = {

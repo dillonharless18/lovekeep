@@ -1,4 +1,4 @@
-import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@kin/shared";
+import { ActionItemId, MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND, MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import {

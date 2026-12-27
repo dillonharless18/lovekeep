@@ -1,4 +1,4 @@
-import { changeOccurrence, MAX_OCCURRENCE_CHANGES, ReminderId, type LocalDate, type MeetingRecurrence } from "@kin/shared";
+import { changeOccurrence, MAX_OCCURRENCE_CHANGES, ReminderId, type LocalDate, type MeetingRecurrence } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import type { Reminder } from "../reminders/core";

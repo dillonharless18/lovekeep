@@ -1,4 +1,4 @@
-import { err, type MeetingId, type Result } from "@kin/shared";
+import { err, type MeetingId, type Result } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
 import type { RecordingFate } from "./core";
 import {

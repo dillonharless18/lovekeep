@@ -1,4 +1,4 @@
-import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@kin/shared";
+import { MAX_MEETINGS_PER_DAY, type MeetingId } from "@lovekeep/shared";
 import { router, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import type { ActionItemId, HouseholdId, Result } from "@kin/shared";
+import type { ActionItemId, HouseholdId, Result } from "@lovekeep/shared";
 import type { ChosenOwner } from "../summaries/core";
 import type { ActionItemAddition, ActionItemCompletion, ActionItemKind, ActionItemWriteOutcome, HandAddedActionItem } from "./core";
 

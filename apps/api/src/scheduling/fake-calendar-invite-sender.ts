@@ -1,4 +1,4 @@
-import { err, ok, type MeetingRecurrence, type TimeZone } from "@kin/shared";
+import { err, ok, type MeetingRecurrence, type TimeZone } from "@lovekeep/shared";
 import type { CalendarInvite } from "./core";
 import type { CalendarInviteSender } from "./ports";
 

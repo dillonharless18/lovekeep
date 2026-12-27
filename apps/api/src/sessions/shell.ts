@@ -4,7 +4,7 @@ import {
   type Result,
   type SignInRequest,
   type SignInResponse,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { makeAccessOwner } from "../households/access-owner";
 import { MAX_SESSIONS_PER_IDENTITY, type Identity } from "./core";
 import type { IdentityVerifier, SessionsRepository, TokenGenerator } from "./ports";

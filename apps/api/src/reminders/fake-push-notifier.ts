@@ -1,4 +1,4 @@
-import type { MemberId } from "@kin/shared";
+import type { MemberId } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import { systemClock } from "../clock/system-clock";
 import { hold } from "../testing/hold";

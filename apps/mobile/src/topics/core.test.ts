@@ -1,4 +1,4 @@
-import { HouseholdId, MAX_TOPIC_LENGTH, MemberId, TimeZone, TopicId, type HouseholdView, type TopicView } from "@kin/shared";
+import { HouseholdId, MAX_TOPIC_LENGTH, MemberId, TimeZone, TopicId, type HouseholdView, type TopicView } from "@lovekeep/shared";
 import {
   afterTopicCallFailed,
   afterTopicsLoadFailed,

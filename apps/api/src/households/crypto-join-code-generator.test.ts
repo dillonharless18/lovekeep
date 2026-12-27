@@ -1,4 +1,4 @@
-import { formatJoinCode } from "@kin/shared";
+import { formatJoinCode } from "@lovekeep/shared";
 import { expect, it } from "vitest";
 import { makeCryptoJoinCodeGenerator } from "./crypto-join-code-generator";
 

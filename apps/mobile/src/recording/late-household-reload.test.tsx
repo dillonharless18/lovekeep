@@ -1,4 +1,4 @@
-import { err } from "@kin/shared";
+import { err } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";

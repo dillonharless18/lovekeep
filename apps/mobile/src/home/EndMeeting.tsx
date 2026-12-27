@@ -1,4 +1,4 @@
-import type { MeetingHeldOn, MeetingId } from "@kin/shared";
+import type { MeetingHeldOn, MeetingId } from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";

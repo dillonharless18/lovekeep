@@ -1,4 +1,4 @@
-import type { HouseholdId, ImportantDateId, Result } from "@kin/shared";
+import type { HouseholdId, ImportantDateId, Result } from "@lovekeep/shared";
 import type { ImportantDate, ImportantDateAddition, ImportantDateWriteOutcome } from "./core";
 
 export type ImportantDatesRepository = {

@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type JoinCode, type Result } from "@kin/shared";
+import { err, ok, type HouseholdId, type JoinCode, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import type { HouseholdInvite, ReplaceConflict, StoredHouseholdInvite } from "./household-invites-core";

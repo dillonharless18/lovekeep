@@ -1,4 +1,4 @@
-import { PushData, type DeviceToken, type Result } from "@kin/shared";
+import { PushData, type DeviceToken, type Result } from "@lovekeep/shared";
 import { summaryOf } from "../meetings/core";
 import type { SessionState } from "../session/core";
 import type { NotificationTap } from "./ports";

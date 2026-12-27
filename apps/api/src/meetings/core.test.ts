@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { processMeetingJob } from "../testing/meetings";
 import { alexsPhone, alexsTablet, samsPhone } from "../testing/phones";

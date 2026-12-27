@@ -1,4 +1,4 @@
-import { DeviceToken, type MemberId } from "@kin/shared";
+import { DeviceToken, type MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { tokensOf } from "../testing/device-tokens";

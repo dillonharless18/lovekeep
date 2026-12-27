@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingRecurrence, Result } from "@kin/shared";
+import type { HouseholdId, MeetingRecurrence, Result } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
 import type { CalendarInvite, InviteReservation, MeetingSchedule } from "./core";
 

@@ -15,7 +15,7 @@ import {
   type MeetingView,
   type SummaryView,
   type TopicView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { ListedActionItem } from "../action-items/core";
 import {
   addTopicLeads,

@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type Result } from "@kin/shared";
+import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type Result } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";

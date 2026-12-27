@@ -1,4 +1,4 @@
-import { err, MemberId, ok, PushOpens } from "@kin/shared";
+import { err, MemberId, ok, PushOpens } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
 import { z } from "zod";
 import type { Database } from "../postgres/database";

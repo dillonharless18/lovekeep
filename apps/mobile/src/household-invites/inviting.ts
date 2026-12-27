@@ -1,4 +1,4 @@
-import type { HouseholdInviteView, NewHouseholdInvite, Result, WaitingJoinId } from "@kin/shared";
+import type { HouseholdInviteView, NewHouseholdInvite, Result, WaitingJoinId } from "@lovekeep/shared";
 import {
   JOIN_CHECK_WAIT_MS,
   type CancelHouseholdInviteError,

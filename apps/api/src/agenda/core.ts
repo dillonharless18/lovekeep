@@ -6,7 +6,7 @@ import {
   type AgendaView,
   type MeetingRecurrence,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
 import { endedIfOverdue, type ConsentedMeeting, type ConsentingMember, type Meeting } from "../meetings/core";
 import { heldOnViewFor, type MeetingPhone } from "../meetings/held-on";

@@ -18,7 +18,7 @@ import {
   type PastMeetings,
   type Result,
   type SummaryView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { openCountOf, soonestDueFirst, type ListedActionItem } from "../action-items/core";
 import { importantDatesComingUp, screenAfterLoading, topicsToPreview, type LoadAgendaError } from "../agenda/core";
 import {

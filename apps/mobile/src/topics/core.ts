@@ -10,7 +10,7 @@ import {
   type TopicErrors,
   type TopicId,
   type TopicView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { ListDecision } from "../lists/core";
 import type { RequestFailure } from "../session/core";
 

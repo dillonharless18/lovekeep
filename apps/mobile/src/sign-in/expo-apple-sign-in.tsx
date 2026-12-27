@@ -1,4 +1,4 @@
-import { err } from "@kin/shared";
+import { err } from "@lovekeep/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useTheme } from "../ui/ThemeProvider";
 import type { ThemeScheme } from "../ui/tokens";

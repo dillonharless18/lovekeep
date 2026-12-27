@@ -1,4 +1,4 @@
-import { MeetingId, type MemberId } from "@kin/shared";
+import { MeetingId, type MemberId } from "@lovekeep/shared";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

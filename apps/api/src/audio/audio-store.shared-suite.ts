@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId } from "@kin/shared";
+import { HouseholdId, MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Clock } from "../clock/ports";
 import { recording } from "../testing/recording";

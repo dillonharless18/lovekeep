@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@kin/shared";
+import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";

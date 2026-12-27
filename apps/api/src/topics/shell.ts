@@ -8,7 +8,7 @@ import {
   type TopicId,
   type TopicInbox,
   type TopicView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import { linkedMemberOf, memberIdOf } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";

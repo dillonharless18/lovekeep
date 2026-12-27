@@ -1,4 +1,4 @@
-import type { MeetingId } from "@kin/shared";
+import type { MeetingId } from "@lovekeep/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { useDeps } from "../deps";

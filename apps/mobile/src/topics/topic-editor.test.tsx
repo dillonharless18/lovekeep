@@ -1,4 +1,4 @@
-import { err, type TopicView } from "@kin/shared";
+import { err, type TopicView } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { KinApi } from "../api/ports";
 import { initI18n } from "../i18n";

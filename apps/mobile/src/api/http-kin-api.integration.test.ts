@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, PhoneId, type UploadSlotView } from "@kin/shared";
+import { DEV_IDENTITY_TOKENS, DEV_UNTRANSCRIBABLE_AUDIO, DeviceToken, PhoneId, type UploadSlotView } from "@lovekeep/shared";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { startApi } from "../test-support/api-process";

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, type JsonValue } from "@kin/shared";
+import { HouseholdId, MemberId, type JsonValue } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import { jordanAndRiley, jordanMember, type LinkedMember } from "../testing/households";

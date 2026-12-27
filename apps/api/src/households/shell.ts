@@ -7,7 +7,7 @@ import {
   type HouseholdSetup,
   type HouseholdView,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { Identity } from "../sessions/core";

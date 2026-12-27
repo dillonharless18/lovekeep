@@ -22,7 +22,7 @@ import {
   type PhoneId,
   type ProcessingFailureReason,
   type RecordingMemberError,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { HouseholdHoldingAudio, MeetingSlot } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";

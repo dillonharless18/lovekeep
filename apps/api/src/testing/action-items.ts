@@ -1,4 +1,4 @@
-import { ActionItemId } from "@kin/shared";
+import { ActionItemId } from "@lovekeep/shared";
 import type { HandAddedActionItem } from "../action-items/core";
 import { alexId, jordanId, samId } from "./households";
 

@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { isExportFileName } from "./core";

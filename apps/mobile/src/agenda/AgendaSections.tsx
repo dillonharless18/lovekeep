@@ -1,4 +1,4 @@
-import type { AgendaView } from "@kin/shared";
+import type { AgendaView } from "@lovekeep/shared";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";

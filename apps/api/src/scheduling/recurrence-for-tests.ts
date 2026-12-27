@@ -1,4 +1,4 @@
-import { setRecurrence, type MeetingRecurrence, type MeetingScheduleSetting, type TimeZone } from "@kin/shared";
+import { setRecurrence, type MeetingRecurrence, type MeetingScheduleSetting, type TimeZone } from "@lovekeep/shared";
 
 export type SettingInZone = MeetingScheduleSetting & { readonly timeZone: TimeZone };
 

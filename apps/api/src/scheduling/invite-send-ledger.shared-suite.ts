@@ -1,4 +1,4 @@
-import { DAY_MS } from "@kin/shared";
+import { DAY_MS } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
 import type { InviteReservation, InviteSend } from "./core";

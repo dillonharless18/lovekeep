@@ -1,4 +1,4 @@
-import type { TopicId, TopicInbox, TopicView } from "@kin/shared";
+import type { TopicId, TopicInbox, TopicView } from "@lovekeep/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useDeps } from "../deps";

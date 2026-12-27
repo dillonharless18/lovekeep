@@ -9,7 +9,7 @@ import type {
   ReminderId,
   TopicId,
   WaitingJoinId,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 
 export type IdGenerator = {
   readonly newHouseholdId: () => HouseholdId;

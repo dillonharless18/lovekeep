@@ -1,4 +1,4 @@
-// Expo loads this config as plain ESM, which can't resolve @kin/shared's extensionless imports.
+// Expo loads this config as plain ESM, which can't resolve @lovekeep/shared's extensionless imports.
 import { translations } from "../../packages/shared/src/i18n.ts";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 

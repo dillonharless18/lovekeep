@@ -12,7 +12,7 @@ import {
   type NewHouseholdInvite,
   type Result,
   type WaitingJoinId,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import { toHouseholdView, type Household } from "./core";
 

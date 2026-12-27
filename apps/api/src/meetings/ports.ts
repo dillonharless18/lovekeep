@@ -1,4 +1,4 @@
-import type { HouseholdId, MeetingId, MeetingStatus, PhoneId, Result } from "@kin/shared";
+import type { HouseholdId, MeetingId, MeetingStatus, PhoneId, Result } from "@lovekeep/shared";
 import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {

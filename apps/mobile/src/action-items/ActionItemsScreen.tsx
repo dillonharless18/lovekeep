@@ -1,4 +1,4 @@
-import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@kin/shared";
+import { MAX_ANALYSIS_ITEM_LENGTH, type LocalDate } from "@lovekeep/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrollViewInstance } from "react-native";

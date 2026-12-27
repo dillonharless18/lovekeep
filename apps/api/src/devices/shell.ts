@@ -5,7 +5,7 @@ import {
   type DeviceErrors,
   type DeviceToken,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";

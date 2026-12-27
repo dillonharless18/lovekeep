@@ -1,4 +1,4 @@
-import { ActionItemId, DecisionId, MemoryId } from "@kin/shared";
+import { ActionItemId, DecisionId, MemoryId } from "@lovekeep/shared";
 import type { Meeting } from "../meetings/core";
 import type { MeetingSummary } from "../summaries/core";
 import { alexId } from "./households";

@@ -12,7 +12,7 @@ import {
   type MemberId,
   type NewActionItem,
   type Result,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { isMemberOf, type Household } from "../households/core";
 import { withChosenOwners, type ActionItem, type ChosenOwner, type MeetingActionItems } from "../summaries/core";
 

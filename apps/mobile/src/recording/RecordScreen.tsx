@@ -1,4 +1,4 @@
-import { MAX_MEETINGS_PER_DAY, MeetingId } from "@kin/shared";
+import { MAX_MEETINGS_PER_DAY, MeetingId } from "@lovekeep/shared";
 import { router, Stack as NavigationStack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";

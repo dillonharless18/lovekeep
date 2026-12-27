@@ -1,4 +1,4 @@
-import type { HouseholdId } from "@kin/shared";
+import type { HouseholdId } from "@lovekeep/shared";
 import type { SubscriptionStatus } from "./core";
 
 export type EntitlementProvider = {

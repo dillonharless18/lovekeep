@@ -1,4 +1,4 @@
-import { err, ok } from "@kin/shared";
+import { err, ok } from "@lovekeep/shared";
 import type { RecorderFailure } from "./core";
 import type { AudioRecorder } from "./ports";
 

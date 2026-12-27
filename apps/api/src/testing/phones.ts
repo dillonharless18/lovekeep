@@ -1,4 +1,4 @@
-import { PhoneId } from "@kin/shared";
+import { PhoneId } from "@lovekeep/shared";
 import type { MeetingPhone } from "../meetings/held-on";
 import { alexId, samId } from "./households";
 

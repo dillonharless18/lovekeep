@@ -1,4 +1,4 @@
-import { DAY_MS, HouseholdId, MemberId, type MeetingScheduleSetting } from "@kin/shared";
+import { DAY_MS, HouseholdId, MemberId, type MeetingScheduleSetting } from "@lovekeep/shared";
 import { describe, expect, it, vi } from "vitest";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";

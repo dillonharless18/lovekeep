@@ -1,4 +1,4 @@
-import { err, MeetingId, MemberId, ok, type MeetingView } from "@kin/shared";
+import { err, MeetingId, MemberId, ok, type MeetingView } from "@lovekeep/shared";
 import { afterConsent, confirmationToggled, consentStage, everyoneConfirmed } from "./core";
 
 const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" };

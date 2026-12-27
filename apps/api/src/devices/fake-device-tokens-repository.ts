@@ -1,4 +1,4 @@
-import { err, ok, type HouseholdId } from "@kin/shared";
+import { err, ok, type HouseholdId } from "@lovekeep/shared";
 import { isMemberOf } from "../households/core";
 import { newestFirst, registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";

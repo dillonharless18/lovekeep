@@ -1,4 +1,4 @@
-import { err, HouseholdId, MeetingId, ok, SummaryItems, Transcript } from "@kin/shared";
+import { err, HouseholdId, MeetingId, ok, SummaryItems, Transcript } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";

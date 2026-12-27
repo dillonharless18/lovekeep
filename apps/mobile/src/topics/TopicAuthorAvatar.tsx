@@ -1,4 +1,4 @@
-import type { TopicView } from "@kin/shared";
+import type { TopicView } from "@lovekeep/shared";
 import { useHousehold } from "../session/SessionProvider";
 import { Avatar } from "../ui/Avatar";
 import { memberColourOf } from "../ui/core";

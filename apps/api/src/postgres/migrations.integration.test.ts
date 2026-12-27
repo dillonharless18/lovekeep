@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { HouseholdId, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@kin/shared";
+import { HouseholdId, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

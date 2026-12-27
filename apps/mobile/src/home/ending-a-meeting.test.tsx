@@ -1,4 +1,4 @@
-import { UPLOAD_SLOT_LIFETIME_MS } from "@kin/shared";
+import { UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/shared";
 import { act, screen, within } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined, samsPhone } from "../test-support/couple";

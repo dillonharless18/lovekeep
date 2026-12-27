@@ -1,4 +1,4 @@
-import { HouseholdId, isRecordedStatus, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@kin/shared";
+import { HouseholdId, isRecordedStatus, MeetingId, MeetingStatus, MemberId, type HouseholdView, type MeetingView } from "@lovekeep/shared";
 import {
   dueDay,
   finishedASummary,

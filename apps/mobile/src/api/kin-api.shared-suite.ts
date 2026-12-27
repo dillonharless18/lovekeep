@@ -26,7 +26,7 @@ import {
   type ProcessingFailureReason,
   type TopicView,
   type UploadSlotView,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import type { KinApi } from "./ports";
 
 export type KinApiSubject = {

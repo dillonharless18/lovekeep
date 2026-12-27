@@ -1,4 +1,4 @@
-import { fillTemplate, formatDateTime, translations } from "@kin/shared";
+import { fillTemplate, formatDateTime, translations } from "@lovekeep/shared";
 import type { CalendarInvite } from "./core";
 
 export type InviteEmail = {

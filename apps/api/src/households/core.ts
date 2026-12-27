@@ -18,7 +18,7 @@ import {
   type NewMember,
   type Result,
   type TimeZone,
-} from "@kin/shared";
+} from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 
 export type Member = {

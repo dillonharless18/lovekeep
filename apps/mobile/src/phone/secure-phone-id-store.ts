@@ -1,4 +1,4 @@
-import { err, ok, PhoneId } from "@kin/shared";
+import { err, ok, PhoneId } from "@lovekeep/shared";
 import * as SecureStore from "expo-secure-store";
 import type { PhoneIdStore } from "./ports";
 

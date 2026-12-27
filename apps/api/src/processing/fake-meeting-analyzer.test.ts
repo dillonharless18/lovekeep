@@ -1,4 +1,4 @@
-import type { MeetingAnalysis } from "@kin/shared";
+import type { MeetingAnalysis } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { makeFakeMeetingAnalyzer } from "./fake-meeting-analyzer";

@@ -1,4 +1,4 @@
-import { err } from "@kin/shared";
+import { err } from "@lovekeep/shared";
 import type { Transcriber } from "./ports";
 
 export const unavailableTranscriber: Transcriber = {
