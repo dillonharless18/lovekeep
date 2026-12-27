@@ -1,5 +1,5 @@
 import { DeviceToken, err, HouseholdId, MeetingId, MemberId, ok, type HouseholdView } from "@lovekeep/shared";
-import { sessionToRegisterDeviceFor, signOutPlan, tapToFollow } from "./core";
+import { registeringIsRetried, sessionToRegisterDeviceFor, signOutPlan, tapToFollow } from "./core";
 
 const household: HouseholdView = {
   id: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
@@ -26,6 +26,13 @@ describe("sessionToRegisterDeviceFor", () => {
     { status: "needs-setup", sessionToken: "session-1" },
   ] as const)("waits while the session is $status", (state) => {
     expect(sessionToRegisterDeviceFor(state, undefined)).toBeUndefined();
+  });
+});
+
+describe("registeringIsRetried", () => {
+  it("retries one that failed, but never asks again for a permission refused", () => {
+    expect([err("unreachable"), err("unavailable")].map(registeringIsRetried)).toEqual([true, true]);
+    expect([err("not-allowed"), ok(undefined)].map(registeringIsRetried)).toEqual([false, false]);
   });
 });
 

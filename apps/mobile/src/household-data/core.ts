@@ -50,6 +50,14 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
 
 export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
 
+const losesARecording = (leftBehind: LeftBehind | undefined) => leftBehind === "upload" || leftBehind === "stop";
+
+export const recordingStartedSince = (now: {
+  readonly startedSincePressed: boolean;
+  readonly recorderHoldsSomething: boolean;
+  readonly leftBehind: LeftBehind | undefined;
+}): boolean => now.startedSincePressed && (now.recorderHoldsSomething || losesARecording(now.leftBehind));
+
 export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
 
 const ENDING_TITLES = {
@@ -81,8 +89,6 @@ export type EndingQuestion = {
   readonly text: "yourData.confirmBody" | Loss;
   readonly more?: "yourData.recordingDeletedToo";
 };
-
-const losesARecording = (leftBehind: LeftBehind | undefined) => leftBehind === "upload" || leftBehind === "stop";
 
 export const questionBefore = (ending: SessionEnding, leftBehind: LeftBehind | undefined): EndingQuestion | undefined => {
   const title = ENDING_TITLES[ending];

@@ -6,7 +6,9 @@ import { showsBack, wayBackFrom } from "./navigation/core";
 import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
 import { RecordingNotesProvider } from "./recording/RecordingNotesProvider";
 import { SessionProvider, useSession } from "./session/SessionProvider";
+import { StillSignedIn } from "./session/StillSignedIn";
 import { Screen } from "./ui/Surfaces";
+import { StandingNoticeProvider } from "./ui/StandingNotice";
 import { ThemeProvider } from "./ui/ThemeProvider";
 import { UnreachableNotice } from "./ui/UnreachableNotice";
 import { WayBackProvider } from "./ui/WayBack";
@@ -31,7 +33,11 @@ const withWayBack = (screen: {
         return router.replace("/");
     }
   };
-  return <WayBackProvider goBack={showsBack(screen.route.name) ? goBack : undefined}>{screen.children}</WayBackProvider>;
+  return (
+    <StandingNoticeProvider value={<StillSignedIn />}>
+      <WayBackProvider goBack={showsBack(screen.route.name) ? goBack : undefined}>{screen.children}</WayBackProvider>
+    </StandingNoticeProvider>
+  );
 };
 
 const Screens = () => {

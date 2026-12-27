@@ -1,12 +1,16 @@
-import { ok } from "@lovekeep/shared";
+import { err, ok } from "@lovekeep/shared";
 import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import type { LovekeepApi } from "../api/ports";
+import type { FakeDepsOverrides } from "../fake-deps";
 import { initI18n } from "../i18n";
+import { FAKE_DEVICE_TOKEN, makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeRecordersOnOnePhone } from "../recording/fake-audio-recorder";
 import { makeFakeRecordingUploader } from "../recording/fake-recording-uploader";
+import { makeFakeSessionStore } from "../session/fake-session-store";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
-import { alexsPhone, bothJoined, signedIn } from "../test-support/couple";
-import { answersIn, aSecondPassesOn, press } from "../test-support/on-screen";
+import { alexsPhone, bothJoined, signedIn, type Couple } from "../test-support/couple";
+import { answersIn, aSecondPassesOn, press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, oneRecorderPerScreen, startRecording, STOP } from "../test-support/recording";
 
 beforeAll(async () => {
@@ -23,7 +27,9 @@ const CANT_BE_SENT =
   "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.";
 const DELETED_TOO = "The recording your phone is still working on is deleted too.";
 
-const alexsPhoneThatRecords = async () => {
+type Unregistered = Awaited<ReturnType<LovekeepApi["unregisterDeviceToken"]>>;
+
+const alexsPhoneThatRecords = async (overridesFor: (couple: Couple) => FakeDepsOverrides = () => ({})) => {
   const couple = await bothJoined();
   const { older: recorder, newer } = makeFakeRecordersOnOnePhone();
   const recordingUploader = makeFakeRecordingUploader(couple.api.receiveUpload);
@@ -32,6 +38,7 @@ const alexsPhoneThatRecords = async () => {
     recordingUploader,
     audioRecorder: recorder,
     useAudioRecorder: oneRecorderPerScreen(recorder, newer),
+    ...overridesFor(couple),
   });
   await agreeToRecordingFromHome();
   const uploadGoesOn = recordingUploader.holdPuts();
@@ -43,8 +50,8 @@ const leaveForYourData = async () => {
   await press("Your data");
 };
 
-const leftWhileStopping = async () => {
-  const phone = await alexsPhoneThatRecords();
+const leftWhileStopping = async (overridesFor?: (couple: Couple) => FakeDepsOverrides) => {
+  const phone = await alexsPhoneThatRecords(overridesFor);
   await startRecording();
   const stops = phone.recorder.holdStop();
   await press(STOP);
@@ -240,5 +247,293 @@ describe("deleting everything while the recorder is still stopping", () => {
     await uploadGoesOn();
     expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
     expect(question.queryByText(DELETED_TOO)).not.toBeOnTheScreen();
+  });
+});
+
+describe("going back while a sign-out waits for Lovekeep", () => {
+  const STILL_SIGNED_IN =
+    "You're still signed in. Lovekeep didn't sign you out, because you'd started to record. Sign out again from Your data when you're ready.";
+  const COULDNT_SIGN_OUT =
+    "You're still signed in. Lovekeep couldn't sign you out just now. Wait a minute, then sign out again from Your data.";
+
+  const whenTold = async <Phone,>(
+    open: (overridesFor: (couple: Couple) => FakeDepsOverrides) => Promise<Phone>,
+    first: (couple: Couple) => FakeDepsOverrides = () => ({}),
+  ) => {
+    const answers: ((instead?: Unregistered) => void)[] = [];
+    const phone = await open((couple) => ({
+      api: {
+        ...couple.api,
+        unregisterDeviceToken: async (...asked) => {
+          const unregistered = await couple.api.unregisterDeviceToken(...asked);
+          return (await new Promise<Unregistered | undefined>((answer) => answers.push(answer))) ?? unregistered;
+        },
+      },
+      ...first(couple),
+    }));
+    const lovekeepAnswers = (press = 1, instead?: Unregistered) => act(async () => answers[press - 1]?.(instead));
+    return { ...phone, lovekeepAnswers, asked: () => answers.length };
+  };
+
+  const confirm = async ({ clock }: Couple) => {
+    await press("Sign out");
+    await theQuestion("sign-out");
+    aSecondPassesOn(clock);
+    await press("Sign out");
+  };
+
+  it.each(["a stop", "an upload"])("still signs out when you confirmed it over %s", async (underWay) => {
+    const phone = await whenTold(leftWhileStopping);
+    if (underWay === "an upload") await phone.stops();
+    await confirm(phone);
+    await press("Back");
+
+    await phone.lovekeepAnswers();
+
+    expect(await signedOut()).toBeOnTheScreen();
+    expect(phone.recorder.recordingsOnDevice()).toEqual([]);
+    await phone.stops();
+    await phone.uploadGoesOn();
+  });
+
+  const signOutThenBack = async (first?: (couple: Couple) => FakeDepsOverrides) => {
+    const phone = await whenTold(alexsPhoneThatRecords, first);
+    await leaveForYourData();
+    await press("Sign out");
+    await press("Back");
+    return phone;
+  };
+
+  const recordFromHome = async () => {
+    await press("Record the meeting");
+    await startRecording();
+  };
+
+  const recordAndLeaveItUploading = async ({ clock }: Couple) => {
+    await recordFromHome();
+    await press(STOP);
+    await press("Back to home");
+    aSecondPassesOn(clock);
+    await press("Go home");
+  };
+
+  const keepsTheRecordingAndSaysSo = async ({ api, uploadGoesOn }: Awaited<ReturnType<typeof alexsPhoneThatRecords>>) => {
+    expect(await screen.findByText(STILL_SIGNED_IN)).toBeOnTheScreen();
+    expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]);
+    await press("OK");
+    expect(screen.queryByText(STILL_SIGNED_IN)).not.toBeOnTheScreen();
+    await press(STOP);
+    await uploadGoesOn();
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
+  };
+
+  it("keeps a recording you started meanwhile, your sign-in and your reminders, and says so", async () => {
+    const phone = await signOutThenBack();
+    await recordFromHome();
+
+    await phone.lovekeepAnswers();
+
+    await keepsTheRecordingAndSaysSo(phone);
+  });
+
+  it("does the same when the phone's push token was what it waited for", async () => {
+    let tokenComes = () => {};
+    const pushRegistration = makeFakePushRegistration({ issued: new Promise((issued) => (tokenComes = issued)) });
+    const phone = await signOutThenBack(() => ({ pushRegistration }));
+    await recordFromHome();
+
+    await act(async () => tokenComes());
+
+    await keepsTheRecordingAndSaysSo(phone);
+  });
+
+  it("says so on Home when the recording you started is already uploading", async () => {
+    const phone = await signOutThenBack();
+    await recordAndLeaveItUploading(phone);
+
+    await phone.lovekeepAnswers();
+
+    expect(await screen.findByText(STILL_SIGNED_IN)).toBeOnTheScreen();
+    await phone.uploadGoesOn();
+  });
+
+  it("still signs out when you recorded nothing", async () => {
+    const { lovekeepAnswers } = await signOutThenBack();
+
+    await lovekeepAnswers();
+
+    expect(await signedOut()).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["ended the session", "signed-out"],
+    ["deleted the Household", "household-not-set-up"],
+  ] as const)("signs out, never saying you're still signed in, when Lovekeep has %s", async (_, error) => {
+    const { lovekeepAnswers } = await signOutThenBack();
+    await recordFromHome();
+
+    await lovekeepAnswers(1, err(error));
+
+    expect(await signedOut()).toBeOnTheScreen();
+    expect(screen.queryByText(STILL_SIGNED_IN)).not.toBeOnTheScreen();
+  });
+
+  it.each([
+    ["can't be reached", "unreachable"],
+    ["is getting too much from this phone", "rate-limited"],
+  ] as const)("says you're still signed in, wherever you went, when Lovekeep %s", async (_, error) => {
+    const phone = await whenTold(leftWhileStopping);
+    await confirm(phone);
+    await press("Back");
+    await act(async () => router.push("/agenda"));
+
+    await phone.lovekeepAnswers(1, err(error));
+
+    expect(await screen.findByText(COULDNT_SIGN_OUT)).toBeOnTheScreen();
+    expect(phone.api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]);
+    await press("OK");
+    expect(screen.queryByText(COULDNT_SIGN_OUT)).not.toBeOnTheScreen();
+    await phone.stops();
+    await phone.uploadGoesOn();
+  });
+
+  const signedOutAgainOverTheUpload = async () => {
+    const phone = await signOutThenBack();
+    await recordAndLeaveItUploading(phone);
+    await press("Your data");
+    await confirm(phone);
+    await waitFor(() => expect(phone.asked()).toBe(2));
+    return phone;
+  };
+
+  const thePhoneIsSignedOutAndNotRegistered = async ({ api }: Couple) => {
+    expect(await signedOut()).toBeOnTheScreen();
+    expect(api.devicesOf("Alex")).toEqual([]);
+  };
+
+  it.each([
+    ["in order", [1, 2]],
+    ["the other way round", [2, 1]],
+    ["for the first alone", [1]],
+    ["for the second alone", [2]],
+  ])("signs out, with no phone left registered, when two sign-outs are answered %s", async (_, order) => {
+    const phone = await signedOutAgainOverTheUpload();
+
+    for (const press of order) await phone.lovekeepAnswers(press);
+
+    await thePhoneIsSignedOutAndNotRegistered(phone);
+    await phone.uploadGoesOn();
+  });
+
+  it("keeps your reminders when the second sign-out fails and the first is answered after it", async () => {
+    const { api, lovekeepAnswers, uploadGoesOn } = await signedOutAgainOverTheUpload();
+
+    await lovekeepAnswers(2, err("unreachable"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
+    await lovekeepAnswers(1);
+
+    expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]);
+    expect(screen.getByTestId("sign-out")).toBeOnTheScreen();
+    await uploadGoesOn();
+  });
+
+  it("registers for reminders again on Home when Lovekeep's answer and the first try were lost", async () => {
+    const { api, lovekeepAnswers } = await signOutThenBack();
+    await press("Your data");
+    api.setUnreachable(new Set(["registerDeviceToken"]));
+    await lovekeepAnswers(1, err("unreachable"));
+    expect(api.devicesOf("Alex")).toEqual([]);
+    api.setUnreachable(false);
+
+    await press("Back");
+
+    await waitFor(() => expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]));
+  });
+
+  const clearsInFiveSeconds = (sessionToken: string) => {
+    const clear = () => new Promise<void>((cleared) => setTimeout(cleared, 5000));
+    return { sessionStore: { ...makeFakeSessionStore(sessionToken), clear } };
+  };
+
+  it.each([
+    ["while the sign-out waits", [["reload"], ["sign-out"]]],
+    ["just before Lovekeep accepts the sign-out", [["reload", "sign-out"]]],
+    ["while the phone clears its storage", [["sign-out", "reload"]]],
+  ] as const)("doesn't retry a failed registration when a Household reload is answered %s", async (_, redraws) => {
+    const phone = await signOutThenBack(({ api, alex }) => {
+      api.setUnreachable(new Set(["registerDeviceToken"]));
+      return clearsInFiveSeconds(alex);
+    });
+    phone.api.setUnreachable(false);
+    const answers = { reload: phone.api.holdReplies("getHousehold"), "sign-out": phone.lovekeepAnswers };
+    await press("Your data");
+    await press("Back");
+
+    for (const beforeTheRedraw of redraws) {
+      await act(async () => {
+        for (const answered of beforeTheRedraw) {
+          await answers[answered]();
+          await jest.advanceTimersByTimeAsync(0);
+        }
+      });
+    }
+    await secondsPass(5);
+
+    await thePhoneIsSignedOutAndNotRegistered(phone);
+  });
+
+  it("ignores a Sign out pressed while the phone clears its storage, and registers the next sign-in", async () => {
+    const phone = await signOutThenBack(({ alex }) => clearsInFiveSeconds(alex));
+    await phone.lovekeepAnswers();
+    await press("Your data");
+    await press("Sign out");
+    await phone.lovekeepAnswers(2, err("unreachable"));
+
+    await secondsPass(5);
+
+    await thePhoneIsSignedOutAndNotRegistered(phone);
+    await press("Get started");
+    await press("Sign in with Apple");
+    await waitFor(() => expect(phone.api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]));
+  });
+
+  describe("and no answer comes", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const signOutHeldAt = async (call: "registerDeviceToken" | "unregisterDeviceToken") => {
+      let goesOn = () => {};
+      const phone = await signOutThenBack(({ api }) => {
+        goesOn = api.holdReplies(call);
+        return {};
+      });
+      phone.api.holdReplies(call)();
+      await secondsPass(9);
+      expect(screen.queryByText(COULDNT_SIGN_OUT)).not.toBeOnTheScreen();
+      await secondsPass(1);
+      expect(await screen.findByText(COULDNT_SIGN_OUT)).toBeOnTheScreen();
+      return { ...phone, goesOn: () => act(async () => goesOn()) };
+    };
+
+    it("gives up after 10 seconds and says so, and a late answer leaves the phone registered", async () => {
+      const { api, goesOn, lovekeepAnswers } = await signOutHeldAt("unregisterDeviceToken");
+      await goesOn();
+      expect(api.devicesOf("Alex")).toEqual([]);
+
+      await lovekeepAnswers();
+
+      expect(api.devicesOf("Alex")).toEqual([FAKE_DEVICE_TOKEN]);
+    });
+
+    it("gives up on a registration after 10 seconds, and the next sign-out still waits for it", async () => {
+      const phone = await signOutHeldAt("registerDeviceToken");
+      await press("Your data");
+      await press("Sign out");
+
+      await phone.goesOn();
+      await phone.lovekeepAnswers();
+
+      await thePhoneIsSignedOutAndNotRegistered(phone);
+    });
   });
 });

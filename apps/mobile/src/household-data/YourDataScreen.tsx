@@ -1,19 +1,22 @@
 import type { Result } from "@lovekeep/shared";
+import { useNavigation } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { leftBehindNow, nothingLeftBehind } from "../recording/left-behind";
+import { recorderNow } from "../recording/recorder-now";
 import type { LeftBehind } from "../recording/stages";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore } from "./core";
+import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
+  const navigation = useNavigation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [asking, setAsking] = useState<SessionEnding>();
   const [leftBehind, setLeftBehind] = useState<LeftBehind>();
@@ -54,9 +57,22 @@ export const YourDataScreen = () => {
     setFailed(undefined);
   };
 
+  const signOutNow = () => {
+    const startsWhenPressed = recorderNow.startsSoFar();
+    return signOut({
+      recordingStartedSince: () =>
+        recordingStartedSince({
+          startedSincePressed: recorderNow.startsSoFar() !== startsWhenPressed,
+          recorderHoldsSomething: recorderNow.holdsSomething(),
+          leftBehind: leftBehindNow(),
+        }),
+      screen: () => (navigation.isFocused() ? "on-your-data" : "left"),
+    });
+  };
+
   const endings = {
     delete: () => run("delete", deleteHousehold),
-    "sign-out": () => run("sign-out", signOut),
+    "sign-out": () => run("sign-out", signOutNow),
     "sign-in-again": signInAgain,
   } as const satisfies Record<SessionEnding, () => Promise<void>>;
 

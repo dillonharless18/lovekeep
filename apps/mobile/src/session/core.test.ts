@@ -2,7 +2,6 @@ import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@lovekeep/sh
 import {
   afterExportFailed,
   afterSignedInCallFailed,
-  afterDeviceTokenUnregistered,
   afterHouseholdDeleted,
   afterHouseholdLoaded,
   afterHouseholdSaved,
@@ -72,7 +71,7 @@ describe("afterHouseholdLoaded", () => {
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdLoaded(launching, "session-1", err("signed-out"))).toEqual({ kind: "sign-out", by: "lovekeep" });
   });
 
   it("offers a retry when Lovekeep can't be reached and there's no Household to show", () => {
@@ -128,7 +127,7 @@ describe("afterHouseholdSaved", () => {
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterHouseholdSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdSaved("session-1", err("signed-out"))).toEqual({ kind: "sign-out", by: "lovekeep" });
   });
 
   it.each([
@@ -147,23 +146,9 @@ describe("afterHouseholdSaved", () => {
   );
 });
 
-describe("afterDeviceTokenUnregistered", () => {
-  it.each([
-    ["Lovekeep took the phone off its reminders", ok(undefined)],
-    ["the Household is already gone", err("household-not-set-up" as const)],
-    ["Lovekeep had already ended the session", err("signed-out" as const)],
-  ])("signs out when %s", (_, unregistered) => {
-    expect(afterDeviceTokenUnregistered(unregistered)).toEqual({ kind: "sign-out" });
-  });
-
-  it.each(["unreachable", "rate-limited"] as const)("stays signed in when Lovekeep is %s, so the phone can try again", (error) => {
-    expect(afterDeviceTokenUnregistered(err(error))).toEqual({ kind: "stay", problem: error });
-  });
-});
-
 describe("afterHouseholdDeleted", () => {
   it("signs out, since the API ended this session along with the Household", () => {
-    expect(afterHouseholdDeleted(ok(undefined))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdDeleted(ok(undefined))).toEqual({ kind: "sign-out", by: "person" });
   });
 
   it.each(["unreachable", "signed-out"] as const)(
@@ -174,7 +159,7 @@ describe("afterHouseholdDeleted", () => {
   );
 
   it("signs out when there was no Household left to delete", () => {
-    expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out" });
+    expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
   });
 });
 
@@ -184,7 +169,7 @@ describe("afterExportFailed", () => {
   });
 
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterExportFailed("session-1", "signed-out")).toEqual({ kind: "sign-out" });
+    expect(afterExportFailed("session-1", "signed-out")).toEqual({ kind: "sign-out", by: "lovekeep" });
   });
 
   it("re-checks where the session stands when there's no Household to export", () => {
@@ -197,7 +182,7 @@ describe("afterExportFailed", () => {
 
 describe("afterSignedInCallFailed", () => {
   it("signs out when the API no longer accepts the session", () => {
-    expect(afterSignedInCallFailed("session-1", "signed-out")).toEqual({ kind: "sign-out" });
+    expect(afterSignedInCallFailed("session-1", "signed-out")).toEqual({ kind: "sign-out", by: "lovekeep" });
   });
 
   it("checks again when the Household is gone, since the screen is out of date", () => {

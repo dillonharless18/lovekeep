@@ -29,7 +29,7 @@ export type StayProblem = "unreachable" | "rate-limited";
 export type SessionDecision<Problem extends string = "unreachable"> =
   | { readonly kind: "show"; readonly state: SessionState }
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
-  | { readonly kind: "sign-out" }
+  | { readonly kind: "sign-out"; readonly by: "person" | "lovekeep" }
   | { readonly kind: "stay"; readonly problem: Problem };
 
 export const sessionTokenOf = (state: SessionState): string | undefined =>
@@ -70,7 +70,7 @@ export const afterHouseholdLoaded = (
         state: { status: "needs-setup", sessionToken, ...withName(suggestedName) },
       };
     case "signed-out":
-      return { kind: "sign-out" };
+      return { kind: "sign-out", by: "lovekeep" };
     case "unreachable":
       return sessionTokenOf(held) !== undefined
         ? { kind: "stay", problem: "unreachable" }
@@ -95,7 +95,7 @@ export const afterHouseholdSaved = (
     case "unreachable":
       return { kind: "stay", problem: "unreachable" };
     case "signed-out":
-      return { kind: "sign-out" };
+      return { kind: "sign-out", by: "lovekeep" };
     case "household-already-set-up":
     case "household-not-set-up":
     case "member-not-in-household":
@@ -113,7 +113,7 @@ export const afterExportFailed = (
     case "rate-limited":
       return { kind: "stay", problem: error };
     case "signed-out":
-      return { kind: "sign-out" };
+      return { kind: "sign-out", by: "lovekeep" };
     case "household-not-set-up":
       return { kind: "check", sessionToken };
   }
@@ -125,7 +125,7 @@ export const afterSignedInCallFailed = <E extends string>(
 ): SessionDecision<E> => {
   switch (error) {
     case "signed-out":
-      return { kind: "sign-out" };
+      return { kind: "sign-out", by: "lovekeep" };
     case "household-not-set-up":
       return { kind: "check", sessionToken };
     default:
@@ -145,27 +145,13 @@ export const errorOnceSettled = <E extends string>(
 export const afterHouseholdDeleted = (
   deleted: Result<void, DeleteHouseholdError>,
 ): SessionDecision<"unreachable" | "signed-out"> => {
-  if (deleted.ok) return { kind: "sign-out" };
+  if (deleted.ok) return { kind: "sign-out", by: "person" };
   switch (deleted.error) {
     case "unreachable":
     case "signed-out":
       return { kind: "stay", problem: deleted.error };
     case "household-not-set-up":
-      return { kind: "sign-out" };
-  }
-};
-
-export const afterDeviceTokenUnregistered = (
-  unregistered: Result<void, UnregisterDeviceTokenError>,
-): SessionDecision<StayProblem> => {
-  if (unregistered.ok) return { kind: "sign-out" };
-  switch (unregistered.error) {
-    case "household-not-set-up":
-    case "signed-out":
-      return { kind: "sign-out" };
-    case "unreachable":
-    case "rate-limited":
-      return { kind: "stay", problem: unregistered.error };
+      return { kind: "sign-out", by: "person" };
   }
 };
 

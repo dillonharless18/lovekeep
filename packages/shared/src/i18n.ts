@@ -9,6 +9,7 @@ export const translations = {
       retry: "Try again",
       back: "Back",
       done: "Done",
+      ok: "OK",
       clear: "Clear",
       noDate: "No date",
       labelWithContext: "{{label}} {{context}}",
@@ -494,6 +495,10 @@ export const translations = {
         "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.",
       recordingDeletedToo: "The recording your phone is still working on is deleted too.",
       notYet: "Not yet",
+      stillSignedInToRecord:
+        "You're still signed in. Lovekeep didn't sign you out, because you'd started to record. Sign out again from Your data when you're ready.",
+      stillSignedInAfterFailure:
+        "You're still signed in. Lovekeep couldn't sign you out just now. Wait a minute, then sign out again from Your data.",
       staySignedIn: "Stay signed in",
     },
     notifications: {
