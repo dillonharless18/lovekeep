@@ -247,6 +247,11 @@ const recordingPhoneRefusal = (meeting: Meeting, phone: MeetingPhone): Recording
   }
 };
 
+type UploadRefusal = RecordingMemberError | "recording-discarded";
+
+const uploadRefusal = (meeting: Meeting, phone: MeetingPhone): UploadRefusal | undefined =>
+  recordingPhoneRefusal(meeting, phone) ?? (meeting.recordingDiscarded ? "recording-discarded" : undefined);
+
 export type RecordingDiscarding =
   | { readonly kind: "discard" }
   | { readonly kind: "already-discarded" }
@@ -281,9 +286,8 @@ export const decideUploadSlot = (input: {
   readonly now: Date;
 }): UploadSlotDecision => {
   const { meeting, phone, meetingsCountedInADayWithThisOne, householdMeetings, subscription, now } = input;
-  const refusal = recordingPhoneRefusal(meeting, phone);
+  const refusal = uploadRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.recordingDiscarded) return { kind: "refused", reason: "recording-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "refused", reason: "meeting-not-in-progress" };
   if (beyondTheDailyLimit(meetingsCountedInADayWithThisOne)) return { kind: "refused", reason: "too-many-meetings-today" };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "refused", reason: "no-entitlement" };
@@ -414,23 +418,28 @@ export type UploadConfirmation =
   | { readonly kind: "already-uploaded"; readonly jobsToEnqueue: readonly Job[] }
   | { readonly kind: "discard-too-large" }
   | { readonly kind: "discard-unentitled" }
-  | { readonly kind: "refused"; readonly reason: RecordingMemberError | "audio-not-uploaded" | "recording-discarded" };
+  | { readonly kind: "refused"; readonly reason: UploadRefusal | "audio-not-uploaded" };
+
+type StoredUpload = { readonly sizeBytes: number };
+
+const uploadIn = ({ uploadSlotUntil }: Meeting, stored: StoredUpload | undefined) =>
+  uploadSlotUntil && stored && stored.sizeBytes !== 0 ? stored : undefined;
 
 export const decideUploadConfirmation = (input: {
   readonly meeting: Meeting;
   readonly phone: MeetingPhone;
-  readonly stored: { readonly sizeBytes: number } | undefined;
+  readonly stored: StoredUpload | undefined;
   readonly householdMeetings: readonly Meeting[];
   readonly subscription: SubscriptionStatus;
 }): UploadConfirmation => {
   const { meeting, phone, stored, householdMeetings, subscription } = input;
-  const refusal = recordingPhoneRefusal(meeting, phone);
+  const refusal = uploadRefusal(meeting, phone);
   if (refusal) return { kind: "refused", reason: refusal };
-  if (meeting.recordingDiscarded) return { kind: "refused", reason: "recording-discarded" };
   if (!awaitsRecording(meeting)) return { kind: "already-uploaded", jobsToEnqueue: jobsAfterUpload(meeting) };
   if (!mayProcessNewMeeting({ meeting, householdMeetings, subscription })) return { kind: "discard-unentitled" };
-  if (!meeting.uploadSlotUntil || !stored || stored.sizeBytes === 0) return { kind: "refused", reason: "audio-not-uploaded" };
-  if (stored.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
+  const upload = uploadIn(meeting, stored);
+  if (!upload) return { kind: "refused", reason: "audio-not-uploaded" };
+  if (upload.sizeBytes > MAX_AUDIO_BYTES) return { kind: "discard-too-large" };
   return {
     kind: "mark-uploaded",
     uploaded: uploaded(meeting),
