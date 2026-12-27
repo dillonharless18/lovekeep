@@ -42,11 +42,11 @@ export type TopicViewer = {
   readonly revealedUpTo: Date | undefined;
 };
 
-const revealedUpToBy = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
+const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
 
 export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedMeeting | undefined): TopicViewer => ({
   member,
-  revealedUpTo: revealedUpToBy(latestConsentedMeeting),
+  revealedUpTo: latestConsentGivenAt(latestConsentedMeeting),
 });
 
 const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
@@ -85,7 +85,7 @@ export const topicsRevealedToAll = (
   latestConsentedMeeting: ConsentedMeeting | undefined,
 ): readonly TopicView[] =>
   inOrder(topics)
-    .filter((topic) => isRevealed(topic, revealedUpToBy(latestConsentedMeeting)))
+    .filter((topic) => isRevealed(topic, latestConsentGivenAt(latestConsentedMeeting)))
     .map(toTopicView);
 
 export type TopicAddition = {
@@ -127,7 +127,7 @@ export type TopicEdit = {
 
 const privateSinceAfter = (topic: Topic, written: TopicWrite["privateSince"]) => {
   if (written === undefined) return topic.privateSince;
-  return written && (topic.privateSince ?? written);
+  return written === null ? null : (topic.privateSince ?? written);
 };
 
 export const withWrite = (topic: Topic, { text = topic.text, privateSince }: TopicWrite): Topic => ({

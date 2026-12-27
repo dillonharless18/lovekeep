@@ -5,6 +5,7 @@ import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks"
 import type { Topic, TopicViewer, TopicWrite, TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
+// An API from before private_since, still running during a deploy, leaves it empty on a Topic it makes private.
 const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   id: TopicId.parse(row.id),
   author: MemberId.parse(row.author_member_id),
@@ -14,7 +15,6 @@ const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   addedAt: row.added_at,
 });
 
-// An API from before private_since, still running during a deploy, leaves it empty on a Topic it makes private.
 const storedPrivateSince = sql<Date>`coalesce(private_since, added_at)`;
 
 const writtenColumns = ({ text, privateSince }: TopicWrite) => ({
