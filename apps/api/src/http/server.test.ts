@@ -2647,8 +2647,8 @@ describe("POST /meetings/:id/end", () => {
     const endSaying = (unusedSlotNumber: unknown) =>
       server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: onPhone, payload: { unusedSlotNumber } });
 
-    for (const invalid of ["1", -1, 0.5, 1e300]) expect((await endSaying(invalid)).statusCode).toBe(400);
-    expect((await endSaying(0)).statusCode).toBe(409);
+    for (const invalid of ["1", -1, 0.5, 2 ** 31]) expect((await endSaying(invalid)).statusCode).toBe(400);
+    for (const wrong of [0, 2 ** 31 - 1]) expect((await endSaying(wrong)).statusCode).toBe(409);
     expect((await endSaying(1)).statusCode).toBe(200);
   });
 

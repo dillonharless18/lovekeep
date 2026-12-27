@@ -288,6 +288,13 @@ describe("decideEnding", () => {
     expect(decideEnding(heldWithSlotTwoOpen, now, slotLeftUnused(heldWithSlotTwoOpen, from, slot))).toEqual(refused);
   });
 
+  it("drops a wrong number even with no slot open, when the Meeting may end anyway, so one too large for the database never reaches it", () => {
+    const withNoSlotOpen = { ...consented, startedOn: alexsPhone, uploadSlotNumber: 2 };
+    expect(decideEnding(withNoSlotOpen, now)).toEqual({ kind: "end" });
+
+    expect(slotLeftUnused(withNoSlotOpen, alexsPhone, Number.MAX_SAFE_INTEGER)).toBeUndefined();
+  });
+
   it("takes no phone's word for a Meeting stored without a phone id", () => {
     const withoutAnId = { ...heldWithSlotTwoOpen, startedOn: { memberId: alex.id } };
 
@@ -346,7 +353,7 @@ describe("decideUploadSlot", () => {
     { which: "an older slot", after: 1 },
     { which: "no slot, though some have been opened", after: 0 },
     { which: "a slot nobody has opened yet", after: 3 },
-    { which: "the largest number a phone can send", after: Number.MAX_SAFE_INTEGER },
+    { which: "the largest number a phone can send", after: 2 ** 31 - 1 },
   ])("refuses a request that follows $which", ({ after }) => {
     expect(slotDecisionFor({ meeting: holdingSlotTwo, after })).toEqual({ kind: "refused", reason: "upload-slot-changed" });
   });

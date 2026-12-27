@@ -44,7 +44,7 @@ export const MeetingHeldOn = z.discriminatedUnion("kind", [
 ]);
 export type MeetingHeldOn = z.infer<typeof MeetingHeldOn>;
 
-const UploadSlotNumber = z.int().nonnegative();
+const UploadSlotNumber = z.int32().nonnegative();
 
 export const MeetingView = z.object({
   id: MeetingId,

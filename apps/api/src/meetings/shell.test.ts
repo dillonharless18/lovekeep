@@ -911,9 +911,7 @@ describe("endMeetingFor", () => {
     if (!started.ok) throw new Error(started.error);
     const { id } = started.value.meeting;
     await meetings.recordConsentFor(alex, id, phone);
-    const slot = await meetings.requestUploadSlotFor(alex, id, phone, { after: 0 });
-    if (!slot.ok) throw new Error(slot.error);
-    return { id, slot: slot.value };
+    return { id, slot: await slotFollowing(meetings, id, { after: 0 }) };
   };
 
   it("ends at once a Meeting whose phone says nobody records into its open slot, and takes neither the partner's nor another phone's word", async () => {
@@ -936,12 +934,11 @@ describe("endMeetingFor", () => {
       const test = setUp([alexAndLinkedSam]);
       const { meetings, audioStore } = test;
       const { id, slot } = await recordingOnAlexsPhone(test);
-      const upload = await meetings.requestUploadSlotFor(alex, id, phone, { recording: slot.slotNumber, after: slot.slotNumber });
-      if (!upload.ok) throw new Error(upload.error);
-      const end = () => meetings.endMeetingFor(alex, id, phone, { unusedSlotNumber: upload.value.slotNumber });
+      const upload = await slotFollowing(meetings, id, { recording: slot.slotNumber, after: slot.slotNumber });
+      const end = () => meetings.endMeetingFor(alex, id, phone, { unusedSlotNumber: upload.slotNumber });
 
       if (when === "before its audio arrives") expect((await end()).ok).toBe(true);
-      audioStore.receive(upload.value, recording);
+      audioStore.receive(upload, recording);
       if (when === "after its audio has arrived") expect((await end()).ok).toBe(true);
 
       expect(await meetings.confirmUploadFor(alex, id, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
