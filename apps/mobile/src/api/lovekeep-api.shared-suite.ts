@@ -25,6 +25,7 @@ import {
   type IdentityProvider,
   type ProcessingFailureReason,
   type TopicView,
+  type UploadSlotRequest,
   type UploadSlotView,
 } from "@lovekeep/shared";
 import type { LovekeepApi } from "./ports";
@@ -861,8 +862,8 @@ export const describeLovekeepApi = (
         return started;
       };
 
-      const slotFor = async (sessionToken: string, meetingId: MeetingId) => {
-        const slot = await subject.api.requestUploadSlot(sessionToken, meetingId);
+      const slotFor = async (sessionToken: string, meetingId: MeetingId, request?: UploadSlotRequest) => {
+        const slot = await subject.api.requestUploadSlot(sessionToken, meetingId, request);
         if (!slot.ok) throw new Error(slot.error);
         return slot.value;
       };
@@ -934,6 +935,22 @@ export const describeLovekeepApi = (
         await subject.uploadThrough(slot, someAudio);
         expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "audio-not-uploaded" });
         expect((await slotFor(alex, id)).url).not.toBe(slot.url);
+      });
+
+      it("opens no slot for a request that follows the one whose audio was refused as over the cap", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        const refused = await slotFor(alex, id, { after: 0 });
+        await subject.uploadThrough(refused, new Uint8Array(MAX_AUDIO_BYTES + 1));
+        await api.confirmUpload(alex, id);
+
+        expect(await api.requestUploadSlot(alex, id, { after: refused.slotNumber })).toEqual(err("upload-slot-changed"));
+        const meeting = await api.getMeeting(alex, id);
+        if (!meeting.ok) throw new Error(meeting.error);
+        await subject.uploadThrough(await slotFor(alex, id, { after: meeting.value.uploadSlotNumber }), someAudio);
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
       });
 
       it("lets a Meeting be ended straight after its audio is refused as over the cap", async () => {
@@ -1104,11 +1121,29 @@ export const describeLovekeepApi = (
         const { id } = await consentedMeeting(alex);
         const older = await slotFor(alex, id);
         const newer = await slotFor(alex, id);
-        await api.requestUploadSlot(alex, id, newer.slotNumber);
-        await api.requestUploadSlot(alex, id, older.slotNumber);
+        await api.requestUploadSlot(alex, id, { recording: newer.slotNumber });
+        await api.requestUploadSlot(alex, id, { recording: older.slotNumber });
 
         expect(await api.discardRecording(alex, id, older.slotNumber)).toEqual(err("upload-slot-changed"));
         expect(await api.discardRecording(alex, id, newer.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });
+      });
+
+      it("opens a slot only for a request that follows the newest one, so a late request changes nothing", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { uploadSlotNumber: 0 } });
+        const { slotNumber } = await slotFor(alex, id, { after: 0 });
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { uploadSlotNumber: slotNumber } });
+        const inUse = await slotFor(alex, id, { recording: slotNumber, after: slotNumber });
+        await subject.uploadThrough(inUse, someAudio);
+
+        for (const after of [0, slotNumber, inUse.slotNumber + 1]) {
+          expect(await api.requestUploadSlot(alex, id, { after })).toEqual(err("upload-slot-changed"));
+        }
+
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
       });
 
       it("discards a recording Lovekeep refused as over the cap, and one no slot was asked for", async () => {
@@ -1610,6 +1645,8 @@ export const describeLovekeepApi = (
         const slot = await api.requestUploadSlot(sessionToken, started.id);
         if (!slot.ok) throw new Error(slot.error);
         expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id)).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id, { after: 0 })).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.getMeeting(sessionToken, started.id)).not.toHaveProperty("value.uploadSlotNumber");
         expect(await onAnotherPhone.confirmUpload(sessionToken, started.id)).toEqual(err("not-recording-phone"));
         expect(await onAnotherPhone.discardRecording(sessionToken, started.id, slot.value.slotNumber)).toEqual(err("not-recording-phone"));
 

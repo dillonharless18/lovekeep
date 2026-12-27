@@ -60,6 +60,7 @@ describe("afterSlot", () => {
     ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
+    ["upload-slot-changed", "unreachable"],
   ] as const)("ends a refused slot's %s as %s", (error, kind) => {
     expect(afterSlot(err(error), 1)).toEqual({ kind: "done", end: { kind } });
   });
@@ -133,6 +134,7 @@ describe("recordingStartAfterSlot", () => {
     ["no-entitlement", "no-entitlement"],
     ["meeting-not-found", "meeting-not-found"],
     ["unreachable", "unreachable"],
+    ["upload-slot-changed", "unreachable"],
   ] as const)("refuses to start on %s, ending as %s", (error, kind) => {
     expect(recordingStartAfterSlot(err(error))).toEqual({ kind: "refused", end: { kind } });
   });

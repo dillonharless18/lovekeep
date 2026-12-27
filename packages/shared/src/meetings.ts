@@ -44,6 +44,8 @@ export const MeetingHeldOn = z.discriminatedUnion("kind", [
 ]);
 export type MeetingHeldOn = z.infer<typeof MeetingHeldOn>;
 
+const UploadSlotNumber = z.int().nonnegative();
+
 export const MeetingView = z.object({
   id: MeetingId,
   status: MeetingStatus,
@@ -51,6 +53,7 @@ export const MeetingView = z.object({
   consent: ConsentView.nullable(),
   failureReason: ProcessingFailureReason.nullable(),
   heldOn: MeetingHeldOn.optional(),
+  uploadSlotNumber: UploadSlotNumber.optional(),
 });
 export type MeetingView = z.infer<typeof MeetingView>;
 
@@ -65,8 +68,6 @@ export const PastMeetings = z.object({
 });
 export type PastMeetings = z.infer<typeof PastMeetings>;
 
-const UploadSlotNumber = z.int().nonnegative();
-
 export const UploadSlotView = z.object({
   slotNumber: UploadSlotNumber,
   url: z.url(),
@@ -76,7 +77,7 @@ export const UploadSlotView = z.object({
 });
 export type UploadSlotView = z.infer<typeof UploadSlotView>;
 
-export const UploadSlotRequest = z.object({ recording: UploadSlotNumber });
+export const UploadSlotRequest = z.object({ recording: UploadSlotNumber.optional(), after: UploadSlotNumber.optional() });
 export type UploadSlotRequest = z.infer<typeof UploadSlotRequest>;
 
 export const RecordingDiscard = z.object({ slotNumber: UploadSlotNumber });
@@ -111,6 +112,7 @@ export type MeetingErrors = {
     | RecordingMemberError
     | "meeting-not-in-progress"
     | "recording-discarded"
+    | "upload-slot-changed"
     | "too-many-meetings-today"
     | "no-entitlement";
   readonly confirmUpload:

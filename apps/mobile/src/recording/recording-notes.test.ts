@@ -59,7 +59,7 @@ describe("the phone's recording notes", () => {
   it("tell Lovekeep after a restart about a recording that has had a newer slot since, whose answer never came", async () => {
     const { api, store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
-    await call((lovekeepApi, token) => lovekeepApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
+    await call((lovekeepApi, token) => lovekeepApi.requestUploadSlot(token, note.meetingId, { recording: note.slotNumber }));
 
     await makeRecordingNotes(store).tellLovekeep(call);
 
