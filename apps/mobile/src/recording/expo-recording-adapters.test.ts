@@ -28,6 +28,7 @@ beforeEach(() => {
 
 describeAudioRecorder("expo-audio over in-memory stand-ins", async () => ({
   recorder: await recorder(),
+  otherRecorder: await recorder(),
   recordingsOnDevice: standIn.filesOnDevice,
   nextRecordingHolds: standIn.recordBytes,
   meterAt: standIn.meterAt,
@@ -110,6 +111,22 @@ describe("useExpoAudioRecorder", () => {
     expect(stopped).toEqual({ ok: true, value: { uri: standIn.filesOnDevice()[0], sizeBytes: 48_000 } });
     expect(standIn.isRecording()).toBe(false);
     expect(standIn.inRecordingMode()).toBe(false);
+  });
+
+  it("hands back the recording when its screen goes while it stops", async () => {
+    const { result, unmount } = await renderHook(() => useExpoAudioRecorder());
+    const audio = result.current;
+    standIn.recordBytes(48_000);
+    await audio.start();
+    const stops = standIn.holdStops();
+
+    const stopping = audio.stop();
+    await unmount();
+    stops();
+
+    expect(await stopping).toEqual({ ok: true, value: { uri: standIn.filesOnDevice()[0], sizeBytes: 48_000 } });
+    expect(audio.capturing()).toBeUndefined();
+    expect(await audio.stop()).toEqual({ ok: false, error: "unavailable" });
   });
 
   it("leaves the recording audio mode even with nothing to stop", async () => {

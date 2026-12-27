@@ -2,6 +2,7 @@ import type { AudioRecorder } from "./ports";
 
 export type AudioRecorderSubject = {
   readonly recorder: AudioRecorder;
+  readonly otherRecorder: AudioRecorder;
   readonly recordingsOnDevice: () => readonly string[];
   readonly nextRecordingHolds: (sizeBytes: number) => void;
   readonly meterAt: (decibels: number) => void;
@@ -123,6 +124,47 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       const subject = await makeSubject();
 
       expect(await subject.recorder.stop()).toEqual({ ok: false, error: "unavailable" });
+    });
+
+    it.each([
+      { which: "that recorded", before: (recorder: AudioRecorder) => recorder.start() },
+      { which: "that never started", before: async () => {} },
+    ])("ends the recording of an iPhone's other recorder for good when one $which stops, and keeps its file", async ({ before }) => {
+      const { recorder, otherRecorder, nextRecordingHolds, systemGivesMicrophoneBack } = await makeSubject();
+      nextRecordingHolds(48_000);
+      await before(recorder);
+      await otherRecorder.start();
+      expect(otherRecorder.capturing()).toBe(true);
+
+      await recorder.stop();
+
+      expect(otherRecorder.capturing()).toBe(false);
+      systemGivesMicrophoneBack();
+      await otherRecorder.resume();
+      expect(otherRecorder.capturing()).toBe(false);
+      expect(await otherRecorder.stop()).toMatchObject({ ok: true, value: { sizeBytes: 48_000 } });
+    });
+
+    it("lets a paused recording go on after the phone's other recorder stops", async () => {
+      const { recorder, otherRecorder } = await makeSubject();
+      await otherRecorder.start();
+      await otherRecorder.pause();
+      await recorder.stop();
+
+      await otherRecorder.resume();
+
+      expect(otherRecorder.capturing()).toBe(true);
+    });
+
+    it("empties the recording the phone's other recorder is making when one clears what's left", async () => {
+      const { recorder, otherRecorder, nextRecordingHolds, recordingsOnDevice } = await makeSubject();
+      nextRecordingHolds(48_000);
+      await otherRecorder.start();
+
+      await recorder.clearLeftovers();
+
+      expect(await otherRecorder.stop()).toMatchObject({ ok: true, value: { sizeBytes: 0 } });
+      expect(recordingsOnDevice()).toEqual([]);
     });
 
     it("removes a discarded recording, and is quiet about one already gone", async () => {

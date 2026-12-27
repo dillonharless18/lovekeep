@@ -84,8 +84,10 @@ export const useExpoAudioRecorder = (): AudioRecorder => {
         try {
           if (!started.current) return err("unavailable");
           started.current = false;
+          // expo-audio releases the recorder once its screen unmounts, and reading any of its properties then throws.
+          const { uri } = recorder;
           await recorder.stop();
-          return recorder.uri ? ok({ uri: recorder.uri, sizeBytes: new File(recorder.uri).size }) : err("unavailable");
+          return uri ? ok({ uri, sizeBytes: new File(uri).size }) : err("unavailable");
         } catch {
           return err("unavailable");
         } finally {

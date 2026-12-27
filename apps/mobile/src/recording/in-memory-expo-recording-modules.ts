@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 type Upload = {
   readonly url: string;
   readonly method: string;
@@ -16,12 +18,11 @@ let recordingsMade = 0;
 let permissionFailure: Error | undefined;
 let stopFailure: Error | undefined;
 let prepareFailure: Error | undefined;
-let pausedBySystem = false;
-let pausedByApp = false;
 let metering: number | undefined;
 let meteringEnabled = false;
 let statusFailure: Error | undefined;
 let audioModeHeld: Promise<void> | undefined;
+let stopsHeld: Promise<void> | undefined;
 
 const CACHE = "file:///cache/";
 const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
@@ -84,38 +85,75 @@ class UploadTask {
   release() {}
 }
 
-const recorder = {
-  uri: URI_BEFORE_RECORDING,
-  isRecording: false,
-  prepareToRecordAsync: async () => {
-    if (prepareFailure) throw prepareFailure;
-    if (!recordingMode) throw new Error("iOS refuses to record outside a recording audio mode");
-  },
-  getStatus: () => {
-    if (statusFailure) throw statusFailure;
-    return { isRecording: recorder.isRecording, metering: meteringEnabled ? metering : undefined };
-  },
-  record: () => {
-    recorder.isRecording = true;
-    pausedBySystem = false;
-    pausedByApp = false;
-  },
-  pause: () => {
-    pausedByApp = recorder.isRecording || pausedBySystem;
-    pausedBySystem = false;
+const makeRecorder = () => {
+  let recording: "not-begun" | "begun" | "finished" = "not-begun";
+  let released = false;
+  let pausedBySystem = false;
+  const recorder = {
+    uri: URI_BEFORE_RECORDING,
+    isRecording: false,
+    prepareToRecordAsync: async () => {
+      if (prepareFailure) throw prepareFailure;
+      if (!recordingMode) throw new Error("iOS refuses to record outside a recording audio mode");
+      recording = "not-begun";
+    },
+    getStatus: () => {
+      if (statusFailure) throw statusFailure;
+      return { isRecording: recorder.isRecording, metering: meteringEnabled ? metering : undefined };
+    },
+    record: () => {
+      if (recording === "finished") return;
+      if (recording === "not-begun") {
+        recording = "begun";
+        recordingsMade += 1;
+        recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
+        sizesByUri.set(recorder.uri, 0);
+      }
+      recorder.isRecording = true;
+      pausedBySystem = false;
+    },
+    pause: () => {
+      pausedBySystem = false;
+      recorder.isRecording = false;
+    },
+    stop: async () => {
+      if (stopFailure) throw stopFailure;
+      await stopsHeld;
+      finish();
+    },
+    finishIfRecording: () => {
+      if (recorder.isRecording) finish();
+    },
+    release: () => {
+      recorder.finishIfRecording();
+      released = true;
+    },
+    pauseForSystem: () => {
+      pausedBySystem ||= recorder.isRecording;
+      recorder.isRecording = false;
+    },
+    resumeAfterSystem: () => {
+      recorder.isRecording ||= pausedBySystem;
+      pausedBySystem = false;
+    },
+  };
+  const finish = () => {
+    if (recording !== "begun") return;
+    recording = "finished";
     recorder.isRecording = false;
-  },
-  stop: async () => {
-    if (stopFailure) throw stopFailure;
-    if (!recorder.isRecording && !pausedBySystem && !pausedByApp) return;
-    recorder.isRecording = false;
     pausedBySystem = false;
-    pausedByApp = false;
-    recordingsMade += 1;
-    recorder.uri = `${CACHE}ExpoAudio/recording-${recordingsMade}.m4a`;
-    sizesByUri.set(recorder.uri, nextRecordingBytes);
-  },
+    if (sizesByUri.has(recorder.uri)) sizesByUri.set(recorder.uri, nextRecordingBytes);
+  };
+  const untilReleased = new Proxy(recorder, {
+    get: (target, property) => {
+      if (released) throw new Error("The recorder has already been released");
+      return Reflect.get(target, property);
+    },
+  });
+  return { ...recorder, untilReleased, isRecording: () => recorder.isRecording };
 };
+
+let recorders: readonly ReturnType<typeof makeRecorder>[] = [];
 
 export const fileSystem = { Directory, File, Paths: { cache: { uri: CACHE } }, UploadTask, UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 } };
 
@@ -132,11 +170,23 @@ export const audio = {
   }) => {
     await audioModeHeld;
     recordingMode = mode.allowsRecording ?? recordingMode;
+    if (!recordingMode) recorders.forEach((recorder) => recorder.finishIfRecording());
     backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;
   },
   useAudioRecorder: (options: { readonly isMeteringEnabled?: boolean }) => {
     meteringEnabled = options.isMeteringEnabled ?? false;
-    return recorder;
+    const [recorder] = useState(() => {
+      const made = makeRecorder();
+      recorders = [...recorders, made];
+      return made;
+    });
+    useEffect(
+      () => () => {
+        void Promise.resolve().then(recorder.release);
+      },
+      [recorder],
+    );
+    return recorder.untilReleased;
   },
 };
 
@@ -149,10 +199,7 @@ export const standIn = {
     recordingMode = false;
     backgroundRecordingMode = false;
     nextRecordingBytes = 0;
-    recorder.uri = URI_BEFORE_RECORDING;
-    recorder.isRecording = false;
-    pausedBySystem = false;
-    pausedByApp = false;
+    recorders = [];
     permissionFailure = undefined;
     stopFailure = undefined;
     prepareFailure = undefined;
@@ -160,6 +207,15 @@ export const standIn = {
     meteringEnabled = false;
     statusFailure = undefined;
     audioModeHeld = undefined;
+    stopsHeld = undefined;
+  },
+  holdStops: () => {
+    let release = () => {};
+    stopsHeld = new Promise<void>((released) => (release = released));
+    return () => {
+      stopsHeld = undefined;
+      release();
+    };
   },
   holdAudioModeChanges: () => {
     let release = () => {};
@@ -170,12 +226,10 @@ export const standIn = {
     };
   },
   pauseForSystem: () => {
-    pausedBySystem = recorder.isRecording;
-    recorder.isRecording = false;
+    recorders.forEach((recorder) => recorder.pauseForSystem());
   },
   resumeAfterSystem: () => {
-    recorder.isRecording = pausedBySystem;
-    pausedBySystem = false;
+    recorders.forEach((recorder) => recorder.resumeAfterSystem());
   },
   goToBackground: () => {
     if (!backgroundRecordingMode) standIn.pauseForSystem();
@@ -207,7 +261,7 @@ export const standIn = {
   answerUploadsWith: (answer: number | Error) => {
     uploadAnswer = answer;
   },
-  isRecording: () => recorder.isRecording,
+  isRecording: () => recorders.some((recorder) => recorder.isRecording()),
   inRecordingMode: () => recordingMode,
   uploads: () => [...uploads],
 };
