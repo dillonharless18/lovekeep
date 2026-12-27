@@ -10,7 +10,6 @@ import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { heldElsewhereText } from "../meetings/held-elsewhere";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { useHousehold, useSession } from "../session/SessionProvider";
-import { StillSignedIn } from "../session/StillSignedIn";
 import { Button } from "../ui/Button";
 import { memberColourOf, type MeterBars } from "../ui/core";
 import { LevelMeter } from "../ui/LevelMeter";
@@ -91,7 +90,6 @@ const Layout = ({ children, footer }: { readonly children: ReactNode; readonly f
       <StatusBar style="light" />
       <Screen footer={footer}>
         <Heading>{t("record.title")}</Heading>
-        <StillSignedIn />
         {children}
       </Screen>
     </ThemeProvider>
@@ -546,7 +544,7 @@ export const RecordScreen = () => {
     const leaving = left;
     return () => {
       leaving.current = true;
-      recorderNow.hasGone();
+      recorderNow.screenLeft();
       releaseOnLeaving(recorder, stageNow.current, throwAway.current);
     };
   }, [recorder]);
@@ -643,7 +641,7 @@ export const RecordScreen = () => {
 
   const start = async () => {
     if (!mayStart(stageNow.current)) return;
-    recorderNow.startBegins();
+    recorderNow.countStart();
     setStartedFor(meeting);
     moveTo(stageOnStartPressed(leftBehindNow()));
     const whatWasLeftBehind = nothingLeftBehind((leftBehind) =>

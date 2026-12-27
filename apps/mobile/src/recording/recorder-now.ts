@@ -5,14 +5,14 @@ let starts = 0;
 
 export const recorderNow = {
   holdsSomething: () => holds,
-  startsBegun: () => starts,
-  startBegins: () => {
+  startsSoFar: () => starts,
+  countStart: () => {
     starts += 1;
   },
   shows: (stage: RecorderStage) => {
     holds = recorderHoldsSomething(stage);
   },
-  hasGone: () => {
+  screenLeft: () => {
     holds = false;
   },
 };

@@ -6,6 +6,7 @@ import { chipColoursOf, noticeColoursOf, noticeIsAlert, type ChipTone, type Noti
 import { useTheme } from "./ThemeProvider";
 import { radii, spacing, typeScale } from "./tokens";
 import { FieldFocusContext, useKeyboardClearance } from "./useKeyboardClearance";
+import { StandingNotice } from "./StandingNotice";
 import { WayBack } from "./WayBack";
 
 export const Screen = ({
@@ -35,6 +36,7 @@ export const Screen = ({
         {...scrollProps}
       >
         <ClosesKeyboardOnTap style={{ flexGrow: 1, padding: spacing.xxl, gap: spacing.lg }}>
+          <StandingNotice />
           <FieldFocusContext value={onFieldFocusChange}>{children}</FieldFocusContext>
         </ClosesKeyboardOnTap>
       </ScrollView>

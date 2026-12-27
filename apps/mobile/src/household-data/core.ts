@@ -52,7 +52,7 @@ export const backWaitsFor = (running: YourDataAction | undefined): boolean => ru
 
 const losesARecording = (leftBehind: LeftBehind | undefined) => leftBehind === "upload" || leftBehind === "stop";
 
-export const signOutIsDropped = (now: {
+export const recordingStartedSince = (now: {
   readonly startedSincePressed: boolean;
   readonly recorderHoldsSomething: boolean;
   readonly leftBehind: LeftBehind | undefined;
