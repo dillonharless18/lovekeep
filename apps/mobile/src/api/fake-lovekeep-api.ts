@@ -1075,13 +1075,21 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     return { household, meeting };
   };
 
-  const held = new Map<keyof LovekeepApi, Promise<void>>();
+  type Hold = { readonly released: Promise<void>; readonly onlyNext: boolean };
+  const held = new Map<keyof LovekeepApi, Hold>();
+  const holdCalls = (call: keyof LovekeepApi, onlyNext: boolean) => {
+    let release = () => {};
+    held.set(call, { onlyNext, released: new Promise<void>((released) => (release = released)) });
+    return () => release();
+  };
   const onPhone = (phoneId: PhoneId) =>
     Object.fromEntries(
       Object.entries(apiOn(phoneId)).map(([name, call]) => [
         name,
         async (...args: unknown[]) => {
-          await held.get(name as keyof LovekeepApi);
+          const hold = held.get(name as keyof LovekeepApi);
+          if (hold?.onlyNext) held.delete(name as keyof LovekeepApi);
+          await hold?.released;
           return (call as (...callArgs: unknown[]) => unknown)(...args);
         },
       ]),
@@ -1091,13 +1099,13 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     ...onPhone(A_PHONE),
     onPhone,
     holdReplies: (call: keyof LovekeepApi) => {
-      let release = () => {};
-      held.set(call, new Promise<void>((released) => (release = released)));
+      const release = holdCalls(call, false);
       return () => {
         held.delete(call);
         release();
       };
     },
+    holdNextRequest: (call: keyof LovekeepApi) => holdCalls(call, true),
     devicesOf,
     endSession: (sessionToken: SessionToken) => {
       sessions.delete(sessionToken);
