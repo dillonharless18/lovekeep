@@ -2,7 +2,6 @@ import { err, MAX_AUDIO_BYTES, MeetingId, MemberId, ok, type MeetingView, type U
 import {
   afterConfirm,
   afterPut,
-  afterSlot,
   afterSlotAnswer,
   asksForASlotAgain,
   beforeUpload,
@@ -17,6 +16,7 @@ import {
   uploadEndMessage,
   withStep,
   type RequestUploadSlotError,
+  type SlotAnswer,
 } from "./core";
 
 const slot: UploadSlotView = {
@@ -51,9 +51,12 @@ describe("beforeUpload", () => {
   });
 });
 
-describe("afterSlot", () => {
+const afterFirstSlotAnswer = (result: SlotAnswer["result"], attempt: number) =>
+  afterSlotAnswer({ result, isFollowUp: false }, { attempt });
+
+describe("afterSlotAnswer, to a first request", () => {
   it("puts the audio through the slot", () => {
-    expect(afterSlot(ok(slot), 2)).toEqual({ kind: "put", slot, attempt: 2 });
+    expect(afterFirstSlotAnswer(ok(slot), 2)).toEqual({ kind: "put", slot, attempt: 2 });
   });
 
   it.each([
@@ -66,15 +69,15 @@ describe("afterSlot", () => {
     ["unreachable", "unreachable"],
     ["upload-slot-changed", "unreachable"],
   ] as const)("ends a refused slot's %s as %s", (error, kind) => {
-    expect(afterSlot(err(error), 1)).toEqual({ kind: "done", end: { kind } });
+    expect(afterFirstSlotAnswer(err(error), 1)).toEqual({ kind: "done", end: { kind } });
   });
 
   it("confirms a Meeting that is no longer in progress, since an earlier try may have stored its audio", () => {
-    expect(afterSlot(err("meeting-not-in-progress"), 1)).toEqual({ kind: "confirm", attempt: 1 });
+    expect(afterFirstSlotAnswer(err("meeting-not-in-progress"), 1)).toEqual({ kind: "confirm", attempt: 1 });
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
-    expect(afterSlot(err(error), 1)).toEqual({ kind: "session-ended" });
+    expect(afterFirstSlotAnswer(err(error), 1)).toEqual({ kind: "session-ended" });
   });
 });
 
@@ -113,13 +116,9 @@ describe("afterConfirm", () => {
   });
 });
 
-describe("afterSlotAnswer", () => {
+describe("afterSlotAnswer, to a request made after a refusal", () => {
   const refused = (error: RequestUploadSlotError, isFollowUp = false) => ({ result: err(error), isFollowUp });
   const refusals = ["consent-missing", "too-many-meetings-today", "meeting-not-found", "recording-discarded"] as const;
-
-  it("ends a first request's refusal as it stands", () => {
-    refusals.forEach((error) => expect(afterSlotAnswer(refused(error), { attempt: 1 })).toEqual(afterSlot(err(error), 1)));
-  });
 
   it("keeps the recording for another try when a request made after a refusal is refused", () => {
     const heldForAnotherTry = { kind: "done", end: { kind: "unreachable" } };
@@ -139,10 +138,10 @@ describe("afterSlotAnswer", () => {
 
 describe("withStep", () => {
   it("follows the newest slot the recording was given, through every later step", () => {
-    const given = withStep({ step: { kind: "request-slot", attempt: 1 }, follows: 0 }, { kind: "put", slot, attempt: 1 });
+    const given = withStep({ step: { kind: "request-slot", attempt: 1 }, slotToFollow: 0 }, { kind: "put", slot, attempt: 1 });
     const failed = withStep(given, { kind: "done", end: { kind: "unreachable" } });
 
-    expect([given.follows, failed.follows]).toEqual([slot.slotNumber, slot.slotNumber]);
+    expect([given.slotToFollow, failed.slotToFollow]).toEqual([slot.slotNumber, slot.slotNumber]);
   });
 });
 
@@ -200,7 +199,7 @@ describe("a Meeting whose recording was discarded", () => {
 
   it("is over for a recording that starts or uploads after that", () => {
     const over = { kind: "done", end: { kind: "meeting-over" } };
-    expect([afterSlot(discarded, 1), afterConfirm(discarded, 1)]).toEqual([over, over]);
+    expect([afterFirstSlotAnswer(discarded, 1), afterConfirm(discarded, 1)]).toEqual([over, over]);
     expect(recordingStartAfterSlot(discarded)).toEqual({ kind: "refused", end: { kind: "meeting-over" } });
     expect(uploadEndMessage({ kind: "meeting-over" })).toBe("consent.meetingNotInProgress");
   });
