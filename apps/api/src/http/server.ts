@@ -98,6 +98,7 @@ export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
 
+const IDENTITIES_REMEMBERED_PER_LIMIT = 5_000;
 const IDENTITIES_WITH_COUNTED_REDEEMS = 100_000;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
@@ -358,14 +359,14 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow, identitiesRemembered }: {
+      { max, timeWindow, identitiesRemembered = IDENTITIES_REMEMBERED_PER_LIMIT }: {
         readonly max: number;
         readonly timeWindow: "1 minute" | "1 hour";
         readonly identitiesRemembered?: number;
       },
     ) => {
       const limitOptions: RateLimitOptions = {
-        ...(identitiesRemembered === undefined ? {} : { cache: identitiesRemembered }),
+        cache: identitiesRemembered,
         max,
         timeWindow,
         keyGenerator: (request) => {
