@@ -524,6 +524,7 @@ export const RecordScreen = () => {
   const stageNow = useRef(stage);
   const left = useRef(false);
   const attemptNow = useRef<RecordingAttempt | undefined>(undefined);
+  const newestSlot = useRef(0);
   const throwAway = useRef(async (): Promise<DiscardAnswer | undefined> => undefined);
   const you = household.members.find((member) => member.you)?.id;
 
@@ -598,7 +599,9 @@ export const RecordScreen = () => {
   }
   const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
     moveTo({ kind: "uploading", recording });
-    const outcome = await uploadRecording({ call, uploader: recordingUploader, recorder, notes }, attempt, recording);
+    const deps = { call, uploader: recordingUploader, recorder, notes };
+    const { outcome, slotToFollow } = await uploadRecording(deps, attempt, recording, newestSlot.current);
+    newestSlot.current = slotToFollow;
     if (left.current) {
       const toRemove = recordingToRemoveOnceLeft(outcome, recording);
       if (!toRemove) return;
@@ -617,6 +620,7 @@ export const RecordScreen = () => {
   const startRecorder = async (slotNumber: number) => {
     const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
+    newestSlot.current = slotNumber;
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
@@ -633,7 +637,7 @@ export const RecordScreen = () => {
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
+    const { result: slot } = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);

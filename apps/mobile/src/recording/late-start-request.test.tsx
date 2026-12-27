@@ -13,6 +13,7 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 const START = "Start recording";
+const TRY_AGAIN = "Try the upload again";
 const UPLOADING = "Uploading your recording…";
 const UPLOADED = "Meeting status: uploaded. Lovekeep has your recording.";
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
@@ -51,7 +52,7 @@ const aFirstStartGaveUp = async () => {
 };
 type Test = Awaited<ReturnType<typeof aFirstStartGaveUp>>;
 
-const leaveDuringTheUpload = async ({ clock, audioRecorder }: Test) => {
+const leaveDuringTheUpload = async ({ clock, audioRecorder }: Pick<Test, "clock" | "audioRecorder">) => {
   await press("Back to home");
   clock.advance(1000);
   await press("Go home");
@@ -129,5 +130,46 @@ describe("a first Start's request that Lovekeep handles late, with a second Star
     await press(STOP);
 
     expect(await screen.findByText(UPLOADED)).toBeOnTheScreen();
+  });
+});
+
+describe("a second try at an upload whose first try got a slot, when the Meeting can't be looked at", () => {
+  const aFirstTryFailed = async () => {
+    const couple = await bothJoined();
+    const { api, alex } = couple;
+    const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
+    const audioRecorder = makeFakeAudioRecorder();
+    await alexsPhone(couple, { recordingUploader, audioRecorder });
+    await agreeToRecordingFromHome();
+    const meeting = api.meetingInProgress("Alex");
+    if (!meeting) throw new Error("Alex started a Meeting");
+    await startRecording();
+    recordingUploader.setReachable(false);
+    await press(STOP);
+    await screen.findByRole("button", { name: TRY_AGAIN });
+    recordingUploader.setReachable(true);
+    api.setUnreachable(new Set(["getMeeting"]));
+    return { ...couple, api, alex, meeting, recordingUploader, audioRecorder };
+  };
+
+  it("uploads with the screen open", async () => {
+    await aFirstTryFailed();
+
+    await press(TRY_AGAIN);
+
+    expect(await screen.findByText(UPLOADED)).toBeOnTheScreen();
+  });
+
+  it("uploads once you have left the screen", async () => {
+    const { api, alex, clock, meeting, audioRecorder } = await aFirstTryFailed();
+    const slotAnswered = api.holdNextRequest("requestUploadSlot");
+    await press(TRY_AGAIN);
+    await leaveDuringTheUpload({ clock, audioRecorder });
+
+    await act(async () => slotAnswered());
+
+    await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
+    api.setUnreachable(false);
+    expect(await api.getMeeting(alex, meeting.id)).toMatchObject({ value: { status: "uploaded" } });
   });
 });

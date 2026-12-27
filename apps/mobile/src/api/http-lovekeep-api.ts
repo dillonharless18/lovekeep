@@ -23,6 +23,7 @@ import {
   SignInResponse,
   TopicInbox,
   TopicView,
+  type UploadSlotRequest,
   UploadSlotView,
   WaitingToJoin,
   type Result,
@@ -120,6 +121,8 @@ const withJsonBody = (method: string, body: unknown, sessionToken?: string): Req
 const withSession = (sessionToken: string): RequestInit => ({
   headers: { authorization: `Bearer ${sessionToken}` },
 });
+
+const namesASlot = ({ recording, after }: UploadSlotRequest) => recording !== undefined || after !== undefined;
 
 const withoutBody = (method: string, sessionToken: string): RequestInit => ({
   ...withSession(sessionToken),
@@ -420,7 +423,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
       sentFrom(
         phoneIdOf,
-        slotRequest ? withJsonBody("POST", slotRequest, sessionToken) : withoutBody("POST", sessionToken),
+        slotRequest && namesASlot(slotRequest) ? withJsonBody("POST", slotRequest, sessionToken) : withoutBody("POST", sessionToken),
       ),
       UploadSlotView,
       {

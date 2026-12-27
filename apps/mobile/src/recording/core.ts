@@ -37,7 +37,7 @@ export type UploadEnd =
   | { readonly kind: "unreachable" };
 
 export type UploadStep =
-  | { readonly kind: "request-slot"; readonly attempt: number }
+  | { readonly kind: "request-slot"; readonly attempt: number; readonly isFollowUp?: boolean }
   | { readonly kind: "put"; readonly slot: UploadSlotView; readonly attempt: number }
   | { readonly kind: "confirm"; readonly attempt: number }
   | { readonly kind: "done"; readonly end: UploadEnd }
@@ -47,6 +47,18 @@ export type FinishedStep = Extract<UploadStep, { kind: "done" | "session-ended" 
 
 export const isFinished = (step: UploadStep): step is FinishedStep =>
   step.kind === "done" || step.kind === "session-ended";
+
+export type UploadProgress = { readonly step: UploadStep; readonly follows: number };
+
+export const withStep = ({ follows }: UploadProgress, step: UploadStep): UploadProgress => ({
+  step,
+  follows: step.kind === "put" ? step.slot.slotNumber : follows,
+});
+
+export type SlotAnswer = {
+  readonly result: Result<UploadSlotView, RequestUploadSlotError>;
+  readonly isFollowUp: boolean;
+};
 
 const SLOT_ATTEMPTS = 2;
 const MOST_SLOT_REQUESTS = 5;
@@ -101,15 +113,27 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   }
 };
 
-const sendAgain = (attempt: number): UploadStep =>
-  attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1 } : doneAs("unreachable");
+const losesTheRecording = (step: UploadStep) => step.kind === "done" && recordingFateAfter(step.end) === "thrown-away";
+
+const afterFollowUpSlot = (result: SlotAnswer["result"], attempt: number): UploadStep => {
+  const step = afterSlot(result, attempt);
+  return losesTheRecording(step) ? doneAs("unreachable") : step;
+};
+
+export const afterSlotAnswer = (
+  { result, isFollowUp }: SlotAnswer,
+  asked: Omit<Extract<UploadStep, { kind: "request-slot" }>, "kind">,
+): UploadStep => (isFollowUp || asked.isFollowUp ? afterFollowUpSlot : afterSlot)(result, asked.attempt);
+
+const sendAgain = (attempt: number, isFollowUp: boolean): UploadStep =>
+  attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1, isFollowUp } : doneAs("unreachable");
 
 export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   switch (outcome) {
     case "stored":
       return { kind: "confirm", attempt };
     case "slot-refused":
-      return sendAgain(attempt);
+      return sendAgain(attempt, false);
     case "unreachable":
       return doneAs("unreachable");
   }
@@ -121,7 +145,7 @@ export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>, at
     case "audio-too-large":
       return doneAs("too-large");
     case "audio-not-uploaded":
-      return sendAgain(attempt);
+      return sendAgain(attempt, true);
     case "no-entitlement":
       return doneAs(result.error);
     default:

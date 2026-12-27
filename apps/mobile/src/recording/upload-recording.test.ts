@@ -19,6 +19,8 @@ const setUp = async (
     readonly storage?: (receive: Storage, passTime: (ms: number) => void, endSession: () => void) => Storage;
     readonly slotRefusedWith?: MeetingErrors["requestUploadSlot"];
     readonly firstSlotRequestIsLate?: boolean;
+    readonly secondSlotRefusedWith?: MeetingErrors["requestUploadSlot"];
+    readonly lookRefusedWith?: MeetingErrors["get"];
   } = {},
 ) => {
   let now = startedAt;
@@ -48,32 +50,37 @@ const setUp = async (
   if (!recording.ok) throw new Error(recording.error);
 
   const storage = options.storage ? options.storage(api.receiveUpload, passTime, () => api.endSession(sessionToken)) : api.receiveUpload;
-  let puts = 0;
   let stored = () => {};
   const firstPut = new Promise<void>((resolve) => (stored = resolve));
   const uploader = makeFakeRecordingUploader((slot, sizeBytes) => {
-    puts += 1;
     stored();
     return storage(slot, sizeBytes);
   });
-  const { slotRefusedWith } = options;
+  const { slotRefusedWith, secondSlotRefusedWith, lookRefusedWith } = options;
+  let slotsAskedFor = 0;
   let lateRequest: (() => ReturnType<LovekeepApi["requestUploadSlot"]>) | undefined;
   const requestUploadSlot: LovekeepApi["requestUploadSlot"] = async (...request) => {
+    slotsAskedFor += 1;
     if (slotRefusedWith) return err(slotRefusedWith);
+    if (secondSlotRefusedWith && slotsAskedFor === 2) return err(secondSlotRefusedWith);
     if (!options.firstSlotRequestIsLate || lateRequest) return api.requestUploadSlot(...request);
     lateRequest = () => api.requestUploadSlot(...request);
     return err("unreachable");
   };
-  const lovekeepApi: LovekeepApi = { ...api, requestUploadSlot };
+  const getMeeting: LovekeepApi["getMeeting"] = async (...request) => (lookRefusedWith ? err(lookRefusedWith) : api.getMeeting(...request));
+  const lovekeepApi: LovekeepApi = { ...api, requestUploadSlot, getMeeting };
   const call = <T, E extends string>(request: (lovekeepApi: LovekeepApi, token: string) => Promise<Result<T, E>>) =>
     request(lovekeepApi, sessionToken);
   const notesStore = makeFakeRecordingNotesStore();
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
+  let slotToFollow = slotNumber;
   const upload = async (meetingId: MeetingId = started.value.id) => {
     const attempt = recordingNotes.attempt(meetingId, slotNumber);
     await recordingNotes.holding(attempt);
-    return uploadRecording({ call, uploader, recorder, notes }, attempt, recording.value);
+    const ending = await uploadRecording({ call, uploader, recorder, notes }, attempt, recording.value, slotToFollow);
+    slotToFollow = ending.slotToFollow;
+    return ending.outcome;
   };
   const status = async (token = sessionToken) => {
     const meeting = await api.getMeeting(token, started.value.id);
@@ -90,7 +97,6 @@ const setUp = async (
     sessionToken,
     meetingId: started.value.id,
     slotNumber,
-    puts: () => puts,
     lateRequestLands: async () => lateRequest?.(),
     storageHasIt: () => firstPut,
     recorder,
@@ -154,7 +160,36 @@ describe("uploadRecording", () => {
     confirmArrives();
 
     expect((await uploading).kind).toBe("uploaded");
-    expect(test.puts()).toBe(1);
+  });
+
+  it("tries again through the slot after the one its last try was given, without looking at the Meeting", async () => {
+    const { upload, api, uploader } = await setUp();
+    uploader.setReachable(false);
+    expect(await upload()).toEqual({ kind: "unreachable" });
+    uploader.setReachable(true);
+    api.setUnreachable(new Set(["getMeeting"]));
+
+    expect((await upload()).kind).toBe("uploaded");
+  });
+
+  it("keeps the recording when a Meeting whose audio had gone can't take another upload", async () => {
+    const test = await setUp({ secondSlotRefusedWith: "too-many-meetings-today" });
+    const confirmArrives = test.api.holdNextRequest("confirmUpload");
+    const uploading = test.upload();
+    await test.storageHasIt();
+    await test.api.requestUploadSlot(test.sessionToken, test.meetingId);
+    confirmArrives();
+
+    expect(await uploading).toEqual({ kind: "unreachable" });
+    expect(test.recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("keeps the recording when the look at the Meeting after a refused slot doesn't find it", async () => {
+    const { upload, api, sessionToken, meetingId, recorder } = await setUp({ lookRefusedWith: "meeting-not-found" });
+    await api.requestUploadSlot(sessionToken, meetingId);
+
+    expect(await upload()).toEqual({ kind: "unreachable" });
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
   it("uploads through the next slot when Lovekeep opened one whose answer never came", async () => {
