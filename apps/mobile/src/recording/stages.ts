@@ -267,11 +267,11 @@ export type AfterStopped =
 
 export const afterStopped = (
   stopped: Result<Recording, Extract<RecorderFailure, "unavailable">>,
-  screen: "on-screen" | "left",
+  meanwhile: "carried-on" | "given-up",
 ): AfterStopped => {
   if (!stopped.ok) return { kind: "clean-up", failure: stopped.error };
-  const emptyOnceLeft = screen === "left" && stopped.value.sizeBytes === 0;
-  return emptyOnceLeft ? { kind: "clean-up", failure: "unavailable" } : { kind: "upload", recording: stopped.value };
+  const clearedMeanwhile = meanwhile === "given-up" && stopped.value.sizeBytes === 0;
+  return clearedMeanwhile ? { kind: "clean-up", failure: "unavailable" } : { kind: "upload", recording: stopped.value };
 };
 
 export type AfterStopFailed =

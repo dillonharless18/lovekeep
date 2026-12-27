@@ -537,14 +537,14 @@ describe("afterStartOnceLeft", () => {
 describe("afterStopped", () => {
   const empty = { ...recording, sizeBytes: 0 };
 
-  it.each(["on-screen", "left"] as const)("uploads what was recorded, and cleans up after a failed stop: %s", (screen) => {
-    expect(afterStopped(ok(recording), screen)).toEqual({ kind: "upload", recording });
-    expect(afterStopped(err("unavailable"), screen)).toEqual({ kind: "clean-up", failure: "unavailable" });
+  it.each(["carried-on", "given-up"] as const)("uploads what was recorded, and cleans up after a failed stop: %s", (meanwhile) => {
+    expect(afterStopped(ok(recording), meanwhile)).toEqual({ kind: "upload", recording });
+    expect(afterStopped(err("unavailable"), meanwhile)).toEqual({ kind: "clean-up", failure: "unavailable" });
   });
 
-  it("counts an empty recording as lost once its screen has gone, as when a sign-out cleared it", () => {
-    expect(afterStopped(ok(empty), "left")).toEqual({ kind: "clean-up", failure: "unavailable" });
-    expect(afterStopped(ok(empty), "on-screen")).toEqual({ kind: "upload", recording: empty });
+  it("counts an empty recording as lost only when the person gave it up by ending the session meanwhile", () => {
+    expect(afterStopped(ok(empty), "given-up")).toEqual({ kind: "clean-up", failure: "unavailable" });
+    expect(afterStopped(ok(empty), "carried-on")).toEqual({ kind: "upload", recording: empty });
   });
 });
 

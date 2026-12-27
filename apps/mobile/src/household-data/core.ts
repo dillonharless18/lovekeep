@@ -50,12 +50,6 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
 
 export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
 
-export const signOutStillLands = (now: {
-  readonly onYourData: boolean;
-  readonly leftBehind: LeftBehind | undefined;
-  readonly recorderHoldsSomething: boolean;
-}): boolean => now.onYourData || !(now.leftBehind || now.recorderHoldsSomething);
-
 export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
 
 const ENDING_TITLES = {
@@ -65,16 +59,26 @@ const ENDING_TITLES = {
 } as const satisfies Record<SessionEnding, string>;
 
 const LOSSES = {
-  upload: "yourData.stillUploading",
-  stop: "yourData.stillStopping",
-  discard: "yourData.stillClearing",
-  start: "yourData.stillStarting",
-} as const satisfies Record<LeftBehind, string>;
+  "sign-out": {
+    upload: "yourData.stillUploading",
+    stop: "yourData.stillStopping",
+    discard: "yourData.stillClearing",
+    start: "yourData.stillStarting",
+  },
+  "sign-in-again": {
+    upload: "yourData.uploadAfterSessionEnded",
+    stop: "yourData.stopAfterSessionEnded",
+    discard: "yourData.stillClearing",
+    start: "yourData.stillStarting",
+  },
+} as const satisfies Record<Exclude<SessionEnding, "delete">, Record<LeftBehind, string>>;
+
+type Loss = { readonly [Ending in keyof typeof LOSSES]: (typeof LOSSES)[Ending][LeftBehind] }[keyof typeof LOSSES];
 
 export type EndingQuestion = {
   readonly asks: Extract<QuestionAsked, "delete-household" | "sign-out" | "sign-in-again">;
   readonly title: (typeof ENDING_TITLES)[SessionEnding];
-  readonly text: "yourData.confirmBody" | (typeof LOSSES)[LeftBehind];
+  readonly text: "yourData.confirmBody" | Loss;
   readonly more?: "yourData.recordingDeletedToo";
 };
 
@@ -86,7 +90,7 @@ export const questionBefore = (ending: SessionEnding, leftBehind: LeftBehind | u
     const question = { asks: "delete-household", title, text: "yourData.confirmBody" } as const;
     return losesARecording(leftBehind) ? { ...question, more: "yourData.recordingDeletedToo" } : question;
   }
-  return leftBehind && { asks: ending, title, text: LOSSES[leftBehind] };
+  return leftBehind && { asks: ending, title, text: LOSSES[ending][leftBehind] };
 };
 
 type NextStep = "retry" | "sign-in-again";

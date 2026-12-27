@@ -1,22 +1,19 @@
 import type { Result } from "@lovekeep/shared";
-import { useNavigation } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { leftBehindNow, nothingLeftBehind } from "../recording/left-behind";
-import { outsideLinks } from "../recording/outside-links";
 import type { LeftBehind } from "../recording/stages";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, signOutStillLands } from "./core";
+import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
-  const navigation = useNavigation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [asking, setAsking] = useState<SessionEnding>();
   const [leftBehind, setLeftBehind] = useState<LeftBehind>();
@@ -57,16 +54,9 @@ export const YourDataScreen = () => {
     setFailed(undefined);
   };
 
-  const signOutLands = () =>
-    signOutStillLands({
-      onYourData: navigation.isFocused(),
-      leftBehind: leftBehindNow(),
-      recorderHoldsSomething: !outsideLinks.areFollowed(),
-    });
-
   const endings = {
     delete: () => run("delete", deleteHousehold),
-    "sign-out": () => run("sign-out", () => signOut(signOutLands)),
+    "sign-out": () => run("sign-out", signOut),
     "sign-in-again": signInAgain,
   } as const satisfies Record<SessionEnding, () => Promise<void>>;
 
@@ -87,7 +77,7 @@ export const YourDataScreen = () => {
     asking === ending &&
     question && (
       <DestructiveQuestion
-        key={ending === "delete" ? ending : question.text}
+        key={question.text}
         asks={question.asks}
         title={t(question.title)}
         text={t(question.text)}

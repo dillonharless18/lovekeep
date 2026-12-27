@@ -34,6 +34,7 @@ import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
+import { recordingsGivenUp } from "./recordings-given-up";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import { unreachableIfSlow } from "./unreachable-if-slow";
 import {
@@ -655,7 +656,9 @@ export const RecordScreen = () => {
   };
 
   const stopThenHandOver = async () => {
-    const after = afterStopped(await recorder.stop(), left.current ? "left" : "on-screen");
+    const givenUpBefore = recordingsGivenUp.times();
+    const stopped = await recorder.stop();
+    const after = afterStopped(stopped, recordingsGivenUp.times() === givenUpBefore ? "carried-on" : "given-up");
     if (after.kind === "upload") {
       void upload(after.recording);
       return;

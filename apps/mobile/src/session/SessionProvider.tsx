@@ -23,6 +23,7 @@ import type { LovekeepApi } from "../api/ports";
 import { useDeps } from "../deps";
 import { afterExported } from "../household-data/core";
 import { sessionToRegisterDeviceFor, signOutPlan } from "../push/core";
+import { recordingsGivenUp } from "../recording/recordings-given-up";
 import { uploadUnderWay } from "../recording/upload-under-way";
 import {
   afterDeviceTokenUnregistered,
@@ -56,7 +57,7 @@ export type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: (stillLands: () => boolean) => Promise<Result<void, StayProblem>>;
+  readonly signOut: () => Promise<Result<void, StayProblem>>;
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: LovekeepApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -181,6 +182,14 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [apply],
   );
 
+  const applyChosen = useCallback(
+    <Problem extends string>(token: string, decision: SessionDecision<Problem>) => {
+      if (decision.kind === "sign-out" && isSessionHeld(stateNow.current, token)) recordingsGivenUp.byEndingTheSession();
+      return applyIfHeld(token, decision);
+    },
+    [applyIfHeld],
+  );
+
   const saveHousehold = useCallback(
     async (save: Save): Promise<Result<void, "unreachable">> => {
       const token = sessionToken();
@@ -195,24 +204,24 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [applyIfHeld, sessionToken]);
 
   const signInAgain = useCallback(async () => {
-    await apply({ kind: "sign-out" });
-  }, [apply]);
+    await applyChosen(sessionToken(), { kind: "sign-out" });
+  }, [applyChosen, sessionToken]);
 
-  const signOut = useCallback(async (stillLands: () => boolean) => {
+  const signOut = useCallback(async () => {
     const token = sessionToken();
     await deviceRegistration.current;
     const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
     const decision: SessionDecision<StayProblem> =
       plan.kind === "sign-out" ? plan : afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token));
-    return stillLands() ? applyIfHeld(token, decision) : ok(undefined);
-  }, [api, applyIfHeld, pushRegistration, sessionToken]);
+    return applyChosen(token, decision);
+  }, [api, applyChosen, pushRegistration, sessionToken]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();
     const decision = afterHouseholdDeleted(await api.deleteHousehold(token));
     if (decision.kind === "sign-out") await thisPhone.forget();
-    return applyIfHeld(token, decision);
-  }, [api, applyIfHeld, sessionToken, thisPhone]);
+    return applyChosen(token, decision);
+  }, [api, applyChosen, sessionToken, thisPhone]);
 
   const exportHousehold = useCallback(async () => {
     const token = sessionToken();

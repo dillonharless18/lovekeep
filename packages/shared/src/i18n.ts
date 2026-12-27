@@ -483,11 +483,15 @@ export const translations = {
       signOutQuestion: "Sign out now?",
       signInAgainQuestion: "Sign in again now?",
       stillUploading:
-        "Your recording is still uploading. If you go ahead now and it doesn't get through, the recording is deleted and the meeting ends.",
+        "Your recording is still uploading. If you go ahead now, it may not get through, and then the recording is deleted and the meeting ends.",
       stillStopping:
         "Your phone is still finishing your recording. If you go ahead now, the recording is deleted and the meeting ends.",
       stillClearing: "Your phone is still clearing away a recording you didn't keep. Nothing else is lost.",
       stillStarting: "Your phone is still getting the microphone ready. The recording you were starting won't go ahead.",
+      uploadAfterSessionEnded:
+        "Lovekeep has signed this phone out, so your recording may not get through, even if you wait. If it doesn't, it's deleted, and the meeting ends once you're signed in again.",
+      stopAfterSessionEnded:
+        "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.",
       recordingDeletedToo: "The recording your phone is still working on is deleted too.",
       notYet: "Not yet",
       staySignedIn: "Stay signed in",
