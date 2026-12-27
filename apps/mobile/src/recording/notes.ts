@@ -67,10 +67,27 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
   }
 };
 
+const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {
+  if (answer.ok) return false;
+  switch (answer.error) {
+    case "upload-slot-changed":
+    case "consent-missing":
+    case "not-recording-member":
+    case "not-recording-phone":
+      return true;
+    case "unreachable":
+    case "signed-out":
+    case "meeting-not-in-progress":
+    case "meeting-not-found":
+    case "household-not-set-up":
+      return false;
+  }
+};
+
 export const meetingsThrownAwayAfter = (
   current: readonly MeetingId[],
   { meetingId, answer }: RecordingThrownAway,
 ): readonly MeetingId[] => {
   const others = current.filter((id) => id !== meetingId);
-  return answer && discardNewsAfter(answer) === "record.discardedButOpen" ? others : [...others, meetingId];
+  return answer && lovekeepKeptMeetingOpenAfter(answer) ? others : [...others, meetingId];
 };

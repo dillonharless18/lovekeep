@@ -226,14 +226,37 @@ describe("startAfterTelling", () => {
 describe("meetingsThrownAwayAfter", () => {
   const { meetingId } = noteOnAMeeting;
   const refused = (error: DiscardRecordingError) => ({ meetingId, answer: { ok: false, error } as const });
+  const discarded = {
+    meetingId,
+    answer: {
+      ok: true,
+      value: { id: meetingId, status: "ended", startedAt: "2026-11-21T15:00:00.000Z", consent: null, failureReason: null },
+    },
+  } as const;
 
-  it("holds a Meeting once from the moment its recording is thrown away, whatever Lovekeep answers but that it's still open", () => {
+  it("holds a Meeting once from the moment its recording is thrown away, before Lovekeep answers", () => {
     const waiting = meetingsThrownAwayAfter([], { meetingId });
 
     expect(waiting).toEqual([meetingId]);
-    expect(meetingsThrownAwayAfter(waiting, refused("unreachable"))).toEqual([meetingId]);
-    expect(meetingsThrownAwayAfter(waiting, refused("meeting-not-in-progress"))).toEqual([meetingId]);
-    expect(meetingsThrownAwayAfter(waiting, refused("upload-slot-changed"))).toEqual([]);
+    expect(meetingsThrownAwayAfter(waiting, { meetingId })).toEqual([meetingId]);
+  });
+
+  it.each<DiscardRecordingError>(["upload-slot-changed", "consent-missing", "not-recording-member", "not-recording-phone"])(
+    "lets the Meeting go when Lovekeep refuses the discard because the Meeting may still be open: %s",
+    (error) => {
+      expect(meetingsThrownAwayAfter([meetingId], refused(error))).toEqual([]);
+    },
+  );
+
+  it.each<DiscardRecordingError>(["unreachable", "signed-out", "meeting-not-in-progress", "meeting-not-found", "household-not-set-up"])(
+    "keeps holding the Meeting after any other refusal: %s",
+    (error) => {
+      expect(meetingsThrownAwayAfter([meetingId], refused(error))).toEqual([meetingId]);
+    },
+  );
+
+  it("keeps holding the Meeting once Lovekeep has discarded it", () => {
+    expect(meetingsThrownAwayAfter([meetingId], discarded)).toEqual([meetingId]);
   });
 });
 
