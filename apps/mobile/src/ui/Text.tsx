@@ -29,10 +29,16 @@ export const Text = (props: {
   );
 };
 
+const ONE_LINE_SHRUNK_TO_FIT = { numberOfLines: 1, adjustsFontSizeToFit: true } as const;
+
 export const Heading = (props: { readonly children: ReactNode; readonly level?: "display" | "title" | "heading" }) => {
   const { colours } = useTheme();
   return (
-    <NativeText accessibilityRole="header" style={[typeScale[props.level ?? "title"], { color: colours.ink }]}>
+    <NativeText
+      accessibilityRole="header"
+      style={[typeScale[props.level ?? "title"], { color: colours.ink }]}
+      {...(props.level === "display" && ONE_LINE_SHRUNK_TO_FIT)}
+    >
       {props.children}
     </NativeText>
   );
