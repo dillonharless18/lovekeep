@@ -827,7 +827,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       return meeting ? ok(seenBy(found.value, meeting, phoneId)) : err("meeting-not-found");
     },
 
-    endMeeting: async (sessionToken, meetingId) => {
+    endMeeting: async (sessionToken, meetingId, end) => {
       const found = householdOf("endMeeting", sessionToken);
       if (!found.ok) return found;
       const { household } = found.value;
@@ -835,7 +835,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (!meeting) return err("meeting-not-found");
       if (meeting.status === "ended") return ok(meeting);
       if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
-      if (uploadSlotIsOpen(meeting)) return err("recording-under-way");
+      const heldHere = holderOf(found.value, meeting, phoneId).kind === "this-phone";
+      const slotIsUnused = heldHere && end?.uploadSlotNumber === slotNumberOf(meetingId);
+      if (uploadSlotIsOpen(meeting) && !slotIsUnused) return err("recording-under-way");
       const ended: MeetingView = { ...meeting, status: "ended" };
       replaceMeeting(household, ended);
       return ok(ended);

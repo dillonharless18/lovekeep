@@ -1,4 +1,4 @@
-import { LONGEST_MEETING_SECONDS, type Result } from "@lovekeep/shared";
+import { LONGEST_MEETING_SECONDS, type MeetingView, type Result } from "@lovekeep/shared";
 import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
 import {
   canRecordAgainAfter,
@@ -60,6 +60,13 @@ export const leftBehindIn = (underWay: {
   if (underWay.stopping) return "stop";
   return underWay.starting ? "start" : undefined;
 };
+
+export type RecordingOnThisPhone = { readonly held: boolean; readonly leftBehind: LeftBehind | undefined };
+
+export const slotNobodyRecordsInto = (
+  { uploadSlotNumber }: Pick<MeetingView, "uploadSlotNumber">,
+  { held, leftBehind }: RecordingOnThisPhone,
+): number | undefined => (held || leftBehind ? undefined : uploadSlotNumber);
 
 const WAIT_MESSAGES = {
   upload: "record.uploading",

@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
@@ -58,6 +59,12 @@ const leaveDuringTheUpload = async ({ clock, audioRecorder }: Pick<Test, "clock"
   await press("Go home");
   expect(screen.queryByText(UPLOADING)).not.toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+};
+
+const endFromHome = async ({ clock }: Test) => {
+  await press("End this meeting");
+  clock.advance(1000);
+  await press("End it");
 };
 
 const moments = [
@@ -120,6 +127,45 @@ describe("a first Start's request that Lovekeep handles late, with a second Star
     expect(await test.statusAtLovekeep()).toBe("ended");
   });
 
+  it("still counts as recording from home while the upload you left is under way, so the Meeting isn't ended", async () => {
+    const test = await aFirstStartGaveUp();
+    await startRecording();
+    const uploadGoesOn = test.recordingUploader.holdPuts();
+    await press(STOP);
+    await screen.findByText(UPLOADING);
+    await leaveDuringTheUpload(test);
+    await test.lateRequestLands();
+
+    await endFromHome(test);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^A recording of this meeting may be under way/);
+    await act(async () => uploadGoesOn());
+    await waitFor(async () => expect(await test.statusAtLovekeep()).toBe("uploaded"));
+  });
+
+  it.each([
+    { which: "still running", thenItIs: async () => {} },
+    {
+      which: "kept after an upload that failed",
+      thenItIs: async ({ recordingUploader }: Test) => {
+        recordingUploader.setReachable(false);
+        await press(STOP);
+        await screen.findByRole("button", { name: "Try the upload again" });
+      },
+    },
+  ])("doesn't end the Meeting from a home opened over the Record screen while its recording is $which", async ({ thenItIs }) => {
+    const test = await aFirstStartGaveUp();
+    await startRecording();
+    await test.lateRequestLands();
+    await thenItIs(test);
+    await act(async () => router.push("/"));
+
+    await endFromHome(test);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^A recording of this meeting may be under way/);
+    expect(await test.statusAtLovekeep()).toBe("in-progress");
+  });
+
   it("records and uploads when it lands just before the second Start's own request", async () => {
     const test = await aFirstStartGaveUp();
     const secondRequestLands = test.api.holdNextRequest("requestUploadSlot");
@@ -172,4 +218,15 @@ describe("a second try at an upload whose first try got a slot, when the Meeting
     api.setUnreachable(false);
     expect(await api.getMeeting(alex, meeting.id)).toMatchObject({ value: { status: "uploaded" } });
   });
+});
+
+it("ends the Meeting straight away from home when the late request landed and nobody pressed Start again", async () => {
+  const test = await aFirstStartGaveUp();
+  await test.lateRequestLands();
+  await press("Back to home");
+
+  await endFromHome(test);
+
+  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+  expect(await test.statusAtLovekeep()).toBe("ended");
 });

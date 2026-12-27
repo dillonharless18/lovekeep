@@ -50,9 +50,9 @@ export const makeFakeMeetingsRepository = () => {
       replace(meeting, withRecordingDiscarded(meeting));
       return ok(undefined);
     },
-    end: async (householdId, meetingId, now) => {
+    end: async (householdId, meetingId, now, unusedSlot) => {
       const meeting = storedMeeting(householdId, meetingId);
-      if (!meeting || !mayEnd(meeting, now)) return err("not-endable");
+      if (!meeting || !mayEnd(meeting, now, unusedSlot)) return err("not-endable");
       replace(meeting, ended(meeting));
       return ok(undefined);
     },

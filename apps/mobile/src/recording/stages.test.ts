@@ -25,6 +25,7 @@ import {
   stageWhileOpeningWaits,
   stageWhileStartWaits,
   leftBehindIn,
+  slotNobodyRecordsInto,
   stageAfterUpload,
   swipeMayLeave,
   type RecorderStage,
@@ -49,6 +50,27 @@ describe("leftBehindIn", () => {
     { uploading: false, stopping: false, starting: false, leftBehind: undefined },
   ])("names what holds a recording before a start that may itself be waiting for it: $leftBehind", ({ leftBehind, ...underWay }) => {
     expect(leftBehindIn(underWay)).toBe(leftBehind);
+  });
+});
+
+describe("slotNobodyRecordsInto", () => {
+  const onHoldingPhone = { uploadSlotNumber: 2 };
+
+  it("names the Meeting's slot when this phone holds no recording and nothing is under way", () => {
+    expect(slotNobodyRecordsInto(onHoldingPhone, { held: false, leftBehind: undefined })).toBe(2);
+  });
+
+  it.each([
+    { which: "a recording running, or kept until it can be sent", held: true, leftBehind: undefined },
+    { which: "an upload under way", held: false, leftBehind: "upload" },
+    { which: "a recorder stopping", held: false, leftBehind: "stop" },
+    { which: "a Start under way", held: false, leftBehind: "start" },
+  ] as const)("names none with $which", ({ held, leftBehind }) => {
+    expect(slotNobodyRecordsInto(onHoldingPhone, { held, leftBehind })).toBeUndefined();
+  });
+
+  it("names none on a phone Lovekeep tells no slot number", () => {
+    expect(slotNobodyRecordsInto({}, { held: false, leftBehind: undefined })).toBeUndefined();
   });
 });
 

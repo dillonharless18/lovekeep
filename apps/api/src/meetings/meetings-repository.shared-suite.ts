@@ -251,6 +251,17 @@ export const describeMeetingsRepository = (
       expect((await repository.end(alexAndSamsId, alexAndSamsMeeting.id, slotUntil)).ok).toBe(true);
     });
 
+    it("ends a Meeting whose open upload slot is the one said to be unused, and still takes that slot's upload", async () => {
+      const repository = await consentedAlone();
+      await openSlot(repository, new Date(threeHoursIn.getTime() + 1));
+      const endWithUnused = (slot: number) => repository.end(alexAndSamsId, alexAndSamsMeeting.id, threeHoursIn, slot);
+
+      for (const otherSlot of [0, 2]) expect(await endWithUnused(otherSlot)).toEqual({ ok: false, error: "not-endable" });
+      expect((await endWithUnused(1)).ok).toBe(true);
+      expect((await repository.markUploaded(alexAndSamsId, alexAndSamsMeeting.id, 1, [])).ok).toBe(true);
+      expect(await endWithUnused(1)).toEqual({ ok: false, error: "not-endable" });
+    });
+
     it("ends a Meeting six hours after it started, though its upload slot is open, and still takes that slot's upload", async () => {
       const repository = await consentedAlone();
       const sixHoursIn = new Date("2026-11-20T23:00:00.000Z");

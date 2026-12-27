@@ -1,6 +1,7 @@
 import {
   err,
   ok,
+  type MeetingEnd,
   type MeetingErrors,
   type MeetingId,
   type MeetingLookupError,
@@ -34,6 +35,7 @@ import {
   pastMeetingsPage,
   pastMeetingsQuery,
   recordConsent,
+  slotLeftUnused,
   startUnscheduledMeeting,
   toMeetingsExport,
   toMeetingView,
@@ -276,16 +278,22 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       return consentAnswer(reloaded, afterConflict, phone, household);
     },
 
-    endMeetingFor: async (identity: Identity, meetingId: MeetingId): Promise<Result<MeetingView, MeetingErrors["end"]>> =>
+    endMeetingFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+      phoneId?: PhoneId,
+      { uploadSlotNumber }: MeetingEnd = {},
+    ): Promise<Result<MeetingView, MeetingErrors["end"]>> =>
       settling(async () => {
-        const loaded = await loadMeeting(identity, meetingId);
+        const loaded = await loadMeeting(identity, meetingId, phoneId);
         if (!loaded.ok) return loaded;
-        const { meeting } = loaded.value;
+        const { meeting, phone } = loaded.value;
         const now = clock.now();
-        const ending = decideEnding(meeting, now);
+        const unusedSlot = slotLeftUnused(meeting, phone, uploadSlotNumber);
+        const ending = decideEnding(meeting, now, unusedSlot);
         if (ending.kind === "refused") return err(ending.reason);
         if (ending.kind === "answer-as-is") return ok(toMeetingView(meeting));
-        const stored = await meetingsRepository.end(meeting.householdId, meeting.id, now);
+        const stored = await meetingsRepository.end(meeting.householdId, meeting.id, now, unusedSlot);
         return stored.ok ? ok(toMeetingView(await reloadMeeting(meeting.householdId, meeting.id))) : "changed-meanwhile";
       }, "The Meeting kept changing while it was being ended"),
 

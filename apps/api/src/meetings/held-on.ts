@@ -19,6 +19,11 @@ const areTwoPhones = (one: PhoneId | undefined, other: PhoneId | undefined) =>
 export const leavesOutTheHoldersId = (meeting: Pick<Meeting, "consent" | "startedOn">, phone: MeetingPhone) =>
   phone.phoneId === undefined && holderOf(meeting)?.phoneId !== undefined;
 
+export const isTheHoldersOwnPhone = (meeting: Pick<Meeting, "consent" | "startedOn">, phone: MeetingPhone) => {
+  const holder = holderOf(meeting);
+  return phone.phoneId !== undefined && holder?.memberId === phone.memberId && holder.phoneId === phone.phoneId;
+};
+
 export const heldOn = (
   meeting: Pick<Meeting, "consent" | "startedOn">,
   phone: MeetingPhone,

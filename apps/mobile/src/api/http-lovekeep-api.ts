@@ -349,10 +349,10 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
-  endMeeting: (sessionToken, meetingId) =>
+  endMeeting: (sessionToken, meetingId, end) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/end`,
-      withoutBody("POST", sessionToken),
+      sentFrom(phoneIdOf, end ? withJsonBody("POST", end, sessionToken) : withoutBody("POST", sessionToken)),
       MeetingView,
       {
         401: "signed-out",
