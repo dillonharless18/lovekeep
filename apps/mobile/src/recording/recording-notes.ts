@@ -1,4 +1,4 @@
-import { err, type MeetingId, type Result } from "@lovekeep/shared";
+import type { MeetingId } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
 import type { RecordingFate } from "./core";
 import {
@@ -13,20 +13,9 @@ import {
   type StartAfterTelling,
 } from "./notes";
 import type { RecordingNotesStore } from "./ports";
+import { unreachableIfSlow } from "./unreachable-if-slow";
 
 export type RecordingAttempt = RecordingNote;
-
-const LOVEKEEP_ANSWERS_WITHIN_MS = 10_000;
-
-const unreachableIfSlow = async <T, E extends string>(
-  answer: Promise<Result<T, E | "unreachable">>,
-): Promise<Result<T, E | "unreachable">> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeUp = new Promise<Result<T, E | "unreachable">>((resolve) => {
-    timer = setTimeout(() => resolve(err("unreachable")), LOVEKEEP_ANSWERS_WITHIN_MS);
-  });
-  return Promise.race([answer, timeUp]).finally(() => clearTimeout(timer));
-};
 
 export const makeRecordingNotes = (store: RecordingNotesStore) => {
   let stored: Promise<readonly RecordingNote[]> | undefined;
