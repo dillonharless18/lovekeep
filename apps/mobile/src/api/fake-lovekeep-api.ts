@@ -866,7 +866,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       return found.ok ? ok(found.value.transcript) : found;
     },
 
-    requestUploadSlot: async (sessionToken, meetingId, recording) => {
+    requestUploadSlot: async (sessionToken, meetingId, request) => {
       const found = recordingMeetingOf("requestUploadSlot", sessionToken, meetingId, phoneId);
       if (!found.ok) return found;
       const { household, meeting } = found.value;
@@ -875,7 +875,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (meetingsCountedInADay(household, meeting.startedAt) > MAX_MEETINGS_PER_DAY) return err("too-many-meetings-today");
       if (lacksEntitlement(household, meetingId)) return err("no-entitlement");
       discardUpload(meetingId);
-      return ok(issueUploadSlot(meetingId, recording));
+      return ok(issueUploadSlot(meetingId, request?.recording));
     },
 
     confirmUpload: async (sessionToken, meetingId) => {

@@ -1104,8 +1104,8 @@ export const describeLovekeepApi = (
         const { id } = await consentedMeeting(alex);
         const older = await slotFor(alex, id);
         const newer = await slotFor(alex, id);
-        await api.requestUploadSlot(alex, id, newer.slotNumber);
-        await api.requestUploadSlot(alex, id, older.slotNumber);
+        await api.requestUploadSlot(alex, id, { recording: newer.slotNumber });
+        await api.requestUploadSlot(alex, id, { recording: older.slotNumber });
 
         expect(await api.discardRecording(alex, id, older.slotNumber)).toEqual(err("upload-slot-changed"));
         expect(await api.discardRecording(alex, id, newer.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });

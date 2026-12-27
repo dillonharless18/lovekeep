@@ -641,7 +641,7 @@ export const buildServer = (
       const body = UploadSlotRequest.nullish().safeParse(request.body);
       if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
 
-      const result = await deps.meetings.requestUploadSlotFor(identityOf(request), params.data.id, phoneIdOf(request), body.data?.recording);
+      const result = await deps.meetings.requestUploadSlotFor(identityOf(request), params.data.id, phoneIdOf(request), body.data ?? undefined);
       if (!result.ok) return reply.code(requestUploadSlotStatus[result.error]).send({ error: result.error });
       return reply.code(201).send(UploadSlotView.parse(result.value));
     });

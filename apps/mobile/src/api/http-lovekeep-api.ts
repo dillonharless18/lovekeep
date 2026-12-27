@@ -23,7 +23,6 @@ import {
   SignInResponse,
   TopicInbox,
   TopicView,
-  type UploadSlotRequest,
   UploadSlotView,
   WaitingToJoin,
   type Result,
@@ -416,14 +415,12 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       409: "not-summarized",
     }),
 
-  requestUploadSlot: (sessionToken, meetingId, recording) =>
+  requestUploadSlot: (sessionToken, meetingId, slotRequest) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}/upload-slot`,
       sentFrom(
         phoneIdOf,
-        recording === undefined
-          ? withoutBody("POST", sessionToken)
-          : withJsonBody("POST", { recording } satisfies UploadSlotRequest, sessionToken),
+        slotRequest ? withJsonBody("POST", slotRequest, sessionToken) : withoutBody("POST", sessionToken),
       ),
       UploadSlotView,
       {

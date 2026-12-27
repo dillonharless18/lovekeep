@@ -674,7 +674,7 @@ describe("one Member signed in on two phones", () => {
     if (!begun.ok) throw new Error(begun.error);
     expect((await meetings.requestUploadSlotFor(alex, id, tablet)).ok).toBe(true);
 
-    const slot = await meetings.requestUploadSlotFor(alex, id, phone, begun.value.slotNumber);
+    const slot = await meetings.requestUploadSlotFor(alex, id, phone, { recording: begun.value.slotNumber });
 
     if (!slot.ok) throw new Error(slot.error);
     audioStore.receive(slot.value, recording);
@@ -957,7 +957,7 @@ describe("discardRecordingFor", () => {
     const test = setUp();
     const { meetings, audioStore } = test;
     const { meetingId, slot } = await recordedMeeting(test);
-    const uploadSlot = await meetings.requestUploadSlotFor(alex, meetingId, undefined, slot.slotNumber);
+    const uploadSlot = await meetings.requestUploadSlotFor(alex, meetingId, undefined, { recording: slot.slotNumber });
     if (!uploadSlot.ok) throw new Error(uploadSlot.error);
     audioStore.receiveOfSize(uploadSlot.value, MAX_AUDIO_BYTES + 1);
     await meetings.confirmUploadFor(alex, meetingId);
