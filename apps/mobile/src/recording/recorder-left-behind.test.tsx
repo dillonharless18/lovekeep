@@ -230,6 +230,7 @@ describe("a button pressed twice before the screen redraws", () => {
 
     await pressTwice(START);
     await screen.findByRole("button", { name: STOP });
+    await act(async () => {});
     expect(firstScreen.capturing()).toBe(true);
     await pressTwice(STOP);
 

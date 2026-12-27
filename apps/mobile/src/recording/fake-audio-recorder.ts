@@ -53,8 +53,8 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       starting = false;
       if (options.refuse === "unavailable") phone.turnRecordingOff();
       if (options.refuse) return err(options.refuse);
+      fileLost = recording;
       recording = true;
-      fileLost = false;
       return ok(undefined);
     },
     pause: async () => {
