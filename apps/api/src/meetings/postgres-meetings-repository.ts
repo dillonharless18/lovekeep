@@ -198,7 +198,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return updated.numUpdatedRows > 0n ? ok(undefined) : err("upload-slot-changed");
   },
 
-  end: async (householdId, meetingId, now) => {
+  end: async (householdId, meetingId, now, unusedSlot) => {
     const updated = await db
       .updateTable("meetings")
       .set({ status: "ended" })
@@ -210,6 +210,7 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
           eb("upload_slot_until", "is", null),
           eb("upload_slot_until", "<=", now),
           eb("started_at", "<=", uploadsStopDelayingCutoff(now)),
+          ...(unusedSlot === undefined ? [] : [eb("upload_slot_number", "=", unusedSlot)]),
         ]),
       )
       .executeTakeFirst();
