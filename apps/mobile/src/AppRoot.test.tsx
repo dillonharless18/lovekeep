@@ -1300,7 +1300,7 @@ describe("Home's next step", () => {
 
     phoneClock.advance(A_DAY_MS);
     device.api.setUnreachable(true);
-    await act(async () => appForeground.returnToKin());
+    await act(async () => appForeground.returnToLovekeep());
 
     expect(screen.getByText("Next meeting · today")).toBeOnTheScreen();
     expectOnlyPrimary(START, [ADD]);
@@ -1313,7 +1313,7 @@ describe("Home's next step", () => {
     await screen.findByText("Next meeting · today");
 
     phoneClock.advance(A_DAY_MS);
-    await act(async () => appForeground.returnToKin());
+    await act(async () => appForeground.returnToLovekeep());
 
     expect(await screen.findByText("Next meeting · in 6 days")).toBeOnTheScreen();
     expectOnlyPrimary(ADD, [START]);
@@ -1327,7 +1327,7 @@ describe("Home's next step", () => {
 
     phoneClock.advance(3 * A_DAY_MS);
     device.api.setUnreachable(true);
-    await act(async () => appForeground.returnToKin());
+    await act(async () => appForeground.returnToLovekeep());
 
     expect(screen.queryByText(/^Next meeting/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", START)).toBeEnabled();
@@ -4381,13 +4381,13 @@ describe("Home after a Meeting", () => {
     await act(() => router.back());
   };
 
-  const answeringLateAboutTheMeetings = (kin: LovekeepApi) => {
+  const answeringLateAboutTheMeetings = (lovekeep: LovekeepApi) => {
     let holdsBackTheNext = false;
     let release = () => {};
     const api: LovekeepApi = {
-      ...kin,
+      ...lovekeep,
       listPastMeetings: async (token, before) => {
-        const answer = await kin.listPastMeetings(token, before);
+        const answer = await lovekeep.listPastMeetings(token, before);
         if (holdsBackTheNext) {
           holdsBackTheNext = false;
           await new Promise<void>((released) => (release = released));

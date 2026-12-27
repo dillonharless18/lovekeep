@@ -65,7 +65,7 @@ describe("startDispatchingReminders", () => {
         {
           name: "lostConnection",
           run: async () => {
-            throw new TypeError("connection to Postgres lost: kin-db.internal");
+            throw new TypeError("connection to Postgres lost: lovekeep-db.internal");
           },
         },
         {
@@ -110,7 +110,7 @@ describe("startDispatchingReminders", () => {
 
   it("carries on after a dispatch fails, logging only the error's name", async () => {
     const { reminders, pushNotifier, remindersRepository } = await setUp(dueAt);
-    const failure = Promise.reject(new TypeError("connection to Postgres lost: kin-db.internal"));
+    const failure = Promise.reject(new TypeError("connection to Postgres lost: lovekeep-db.internal"));
     failure.catch(() => {});
     remindersRepository.nextPendingWaitsFor(failure);
     const stop = startDispatchingReminders(reminders);

@@ -1,7 +1,7 @@
 import type { AppForeground } from "./ports";
 
 export type FakeAppForeground = AppForeground & {
-  readonly returnToKin: () => void;
+  readonly returnToLovekeep: () => void;
   readonly isListenedTo: () => boolean;
 };
 
@@ -14,7 +14,7 @@ export const makeFakeAppForeground = (): FakeAppForeground => {
         listeners = listeners.filter((each) => each !== listener);
       };
     },
-    returnToKin: () => listeners.forEach((listener) => listener()),
+    returnToLovekeep: () => listeners.forEach((listener) => listener()),
     isListenedTo: () => listeners.length > 0,
   };
 };

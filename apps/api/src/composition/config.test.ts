@@ -8,19 +8,19 @@ import {
   readRemindersFunctionConfig,
 } from "./config";
 
-const connectionString = "endpoint=https://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
-const kinSender = "meetings@kin.app";
+const connectionString = "endpoint=https://lovekeep-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
+const lovekeepSender = "meetings@lovekeep.app";
 const ledgerKey = "0123456789abcdef0123456789abcdef";
 const storageConnectionString =
-  "DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net";
+  "DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net";
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
 const postgres = {
   LOVEKEEP_ADAPTERS: "postgres",
-  DATABASE_URL: "postgres://localhost/kin",
-  APPLE_AUDIENCES: "app.kin",
+  DATABASE_URL: "postgres://localhost/lovekeep",
+  APPLE_AUDIENCES: "app.lovekeep",
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
-  LOVEKEEP_INVITE_SENDER_ADDRESS: kinSender,
+  LOVEKEEP_INVITE_SENDER_ADDRESS: lovekeepSender,
   LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
   AZURE_STORAGE_CONNECTION_STRING: storageConnectionString,
 };
@@ -56,11 +56,11 @@ describe("readConfig", () => {
 
   it("takes the all-fakes API's audio uploads at the origin it's told", () => {
     expect(
-      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN: "http://kin-dev.local:3000" }),
-    ).toMatchObject({ audioUploadOrigin: "http://kin-dev.local:3000" });
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN: "http://lovekeep-dev.local:3000" }),
+    ).toMatchObject({ audioUploadOrigin: "http://lovekeep-dev.local:3000" });
   });
 
-  it.each(["kin-dev.local", "ftp://kin-dev.local", "http://kin-dev.local:3000/uploads"])(
+  it.each(["lovekeep-dev.local", "ftp://lovekeep-dev.local", "http://lovekeep-dev.local:3000/uploads"])(
     "refuses an audio upload origin of %s",
     (origin) => {
       expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN: origin })).toThrow(
@@ -88,7 +88,7 @@ describe("readConfig", () => {
     const { audioUploadOrigin } = fakesConfig({ PORT: "0" });
 
     expect(originOnPort(audioUploadOrigin, 51234)).toBe("http://127.0.0.1:51234");
-    expect(originOnPort("http://kin-dev.local:3000", 51234)).toBe("http://kin-dev.local:3000");
+    expect(originOnPort("http://lovekeep-dev.local:3000", 51234)).toBe("http://lovekeep-dev.local:3000");
   });
 
   it("trusts the proxies it's given by address", () => {
@@ -121,10 +121,10 @@ describe("readConfig", () => {
       adapters: "postgres",
       host: "0.0.0.0",
       port: 8080,
-      databaseUrl: "postgres://localhost/kin",
-      appleAudiences: ["app.kin"],
+      databaseUrl: "postgres://localhost/lovekeep",
+      appleAudiences: ["app.lovekeep"],
       googleAudiences: [],
-      calendarInvites: { connectionString, senderAddress: kinSender, ledgerKey },
+      calendarInvites: { connectionString, senderAddress: lovekeepSender, ledgerKey },
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
       workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
@@ -159,7 +159,7 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["app.kin", "host.exp.Exponent", "*", "kin.apps.googleusercontent.com", ","])(
+  it.each(["app.lovekeep", "host.exp.Exponent", "*", "lovekeep.apps.googleusercontent.com", ","])(
     "refuses a Google audience of %s, which isn't a Google OAuth client ID",
     (value) => {
       expect(() => readConfig({ ...postgres, GOOGLE_AUDIENCES: value })).toThrow(
@@ -180,7 +180,7 @@ describe("readConfig", () => {
       "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=c3RvcmFnZS1rZXk=;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;";
 
     it.each([
-      ["no account key", "DefaultEndpointsProtocol=https;AccountName=kindev;EndpointSuffix=core.windows.net"],
+      ["no account key", "DefaultEndpointsProtocol=https;AccountName=lovekeepdev;EndpointSuffix=core.windows.net"],
       ["no account name", "DefaultEndpointsProtocol=https;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net"],
     ])("refuses a connection string with %s, without repeating the secret", (_, value) => {
       const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: value });
@@ -192,16 +192,16 @@ describe("readConfig", () => {
     it.each([
       [
         "a repeated protocol, http first",
-        "DefaultEndpointsProtocol=http;DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net",
+        "DefaultEndpointsProtocol=http;DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net",
       ],
       [
         "a doubled blob endpoint, http first",
-        "DefaultEndpointsProtocol=https;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=;BlobEndpoint=http://kindev.blob.core.windows.net;BlobEndpoint=https://kindev.blob.core.windows.net",
+        "DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=;BlobEndpoint=http://lovekeepdev.blob.core.windows.net;BlobEndpoint=https://lovekeepdev.blob.core.windows.net",
       ],
-      ["the development storage shortcut", "UseDevelopmentStorage=true;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk="],
+      ["the development storage shortcut", "UseDevelopmentStorage=true;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk="],
       [
         "a blob endpoint but no protocol",
-        "BlobEndpoint=https://kindev.blob.core.windows.net;AccountName=kindev;AccountKey=c3RvcmFnZS1rZXk=",
+        "BlobEndpoint=https://lovekeepdev.blob.core.windows.net;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=",
       ],
     ])("refuses %s unless told it's the emulator, without repeating the secret", (_, value) => {
       const read = () => readConfig({ ...postgres, AZURE_STORAGE_CONNECTION_STRING: value });
@@ -243,10 +243,10 @@ describe("readConfig", () => {
 
   describe("calendar invites", () => {
     it.each([
-      ["no access key", "endpoint=https://kin-dev.communication.azure.com/"],
+      ["no access key", "endpoint=https://lovekeep-dev.communication.azure.com/"],
       ["no endpoint", "accesskey=c2VjcmV0LWtleQ=="],
-      ["an endpoint without TLS", "endpoint=http://kin-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ=="],
-      ["an endpoint that isn't a URL", "endpoint=kin-dev;accesskey=c2VjcmV0LWtleQ=="],
+      ["an endpoint without TLS", "endpoint=http://lovekeep-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ=="],
+      ["an endpoint that isn't a URL", "endpoint=lovekeep-dev;accesskey=c2VjcmV0LWtleQ=="],
     ])("refuses a connection string with %s, without repeating the secret", (_, value) => {
       const read = () => readConfig({ ...postgres, AZURE_COMMUNICATION_CONNECTION_STRING: value });
 
@@ -255,7 +255,7 @@ describe("readConfig", () => {
     });
 
     it("accepts the key names in any case, as the portal and docs spell them differently", () => {
-      const portal = "endpoint=https://kin-dev.communication.azure.com/;accessKey=c2VjcmV0LWtleQ==";
+      const portal = "endpoint=https://lovekeep-dev.communication.azure.com/;accessKey=c2VjcmV0LWtleQ==";
 
       expect(readConfig({ ...postgres, AZURE_COMMUNICATION_CONNECTION_STRING: portal })).toMatchObject({
         calendarInvites: { connectionString: portal },
@@ -286,19 +286,19 @@ describe("readConfig", () => {
         readConfig({
           ...postgres,
           NODE_ENV: "production",
-          LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@kin.app",
+          LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@lovekeep.app",
           EXPO_ACCESS_TOKEN: "expo-access-token",
         }),
-      ).toMatchObject({ calendarInvites: { senderAddress: "meetings@kin.app" } });
+      ).toMatchObject({ calendarInvites: { senderAddress: "meetings@lovekeep.app" } });
     });
   });
 
   it("refuses Expo Go's shared audience unless the dev flag allows it", () => {
-    const withExpoGo = { ...postgres, APPLE_AUDIENCES: "app.kin,host.exp.Exponent" };
+    const withExpoGo = { ...postgres, APPLE_AUDIENCES: "app.lovekeep,host.exp.Exponent" };
 
     expect(() => readConfig(withExpoGo)).toThrow(/host\.exp\.Exponent/);
     expect(readConfig({ ...withExpoGo, LOVEKEEP_ALLOW_EXPO_GO: "1" })).toMatchObject({
-      appleAudiences: ["app.kin", "host.exp.Exponent"],
+      appleAudiences: ["app.lovekeep", "host.exp.Exponent"],
     });
   });
 
@@ -316,38 +316,38 @@ describe("readConfig", () => {
 
 describe("the Functions' configuration", () => {
   const reminders = {
-    DATABASE_URL: "postgres://localhost/kin",
+    DATABASE_URL: "postgres://localhost/lovekeep",
     AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
-    LOVEKEEP_INVITE_SENDER_ADDRESS: kinSender,
+    LOVEKEEP_INVITE_SENDER_ADDRESS: lovekeepSender,
     LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
   };
 
   it("refuses to start in Azure unless NODE_ENV says production", () => {
-    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "kin-functions" })).toThrow("NODE_ENV=production");
-    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" })).not.toThrow();
+    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "lovekeep-functions" })).toThrow("NODE_ENV=production");
+    expect(() => assertFunctionsEnvironment({ WEBSITE_SITE_NAME: "lovekeep-functions", NODE_ENV: "production" })).not.toThrow();
     expect(() => assertFunctionsEnvironment({})).not.toThrow();
   });
 
   it("reads only what the reminders Function needs, with no audiences, storage account or invite settings", () => {
-    expect(readRemindersFunctionConfig(reminders)).toEqual({ databaseUrl: "postgres://localhost/kin" });
+    expect(readRemindersFunctionConfig(reminders)).toEqual({ databaseUrl: "postgres://localhost/lovekeep" });
   });
 
   it("reads the reminders Function's configuration without any invite setting, since it sends no invites", () => {
     const inAzure = {
-      DATABASE_URL: "postgres://localhost/kin",
-      WEBSITE_SITE_NAME: "kin-functions",
+      DATABASE_URL: "postgres://localhost/lovekeep",
+      WEBSITE_SITE_NAME: "lovekeep-functions",
       NODE_ENV: "production",
       EXPO_ACCESS_TOKEN: "expo-access-token",
     };
 
     expect(readRemindersFunctionConfig(inAzure)).toEqual({
-      databaseUrl: "postgres://localhost/kin",
+      databaseUrl: "postgres://localhost/lovekeep",
       expoAccessToken: "expo-access-token",
     });
   });
 
   it("requires an Expo access token for the reminders Function in production", () => {
-    const inAzure = { ...reminders, WEBSITE_SITE_NAME: "kin-functions", NODE_ENV: "production" };
+    const inAzure = { ...reminders, WEBSITE_SITE_NAME: "lovekeep-functions", NODE_ENV: "production" };
 
     expect(() => readRemindersFunctionConfig(inAzure)).toThrow("EXPO_ACCESS_TOKEN");
     expect(readRemindersFunctionConfig({ ...inAzure, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
@@ -358,10 +358,10 @@ describe("the Functions' configuration", () => {
 
 describe("the audio-sweep and work Functions' configuration", () => {
   it("reads the database and the storage account, refusing the emulator in production", () => {
-    const env = { DATABASE_URL: "postgres://localhost/kin", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
+    const env = { DATABASE_URL: "postgres://localhost/lovekeep", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
 
     expect(readStoredAudioFunctionConfig(env)).toEqual({
-      databaseUrl: "postgres://localhost/kin",
+      databaseUrl: "postgres://localhost/lovekeep",
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
     });
     expect(() => readStoredAudioFunctionConfig({ ...env, NODE_ENV: "production", LOVEKEEP_STORAGE_EMULATOR: "1" })).toThrow("LOVEKEEP_STORAGE_EMULATOR");
@@ -370,10 +370,10 @@ describe("the audio-sweep and work Functions' configuration", () => {
 
 describe("the processing-reclaim Function's configuration", () => {
   it("reads the database and the work queue's account, refusing the emulator in production", () => {
-    const env = { DATABASE_URL: "postgres://localhost/kin", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
+    const env = { DATABASE_URL: "postgres://localhost/lovekeep", AZURE_STORAGE_CONNECTION_STRING: storageConnectionString };
 
     expect(readProcessingReclaimFunctionConfig(env)).toEqual({
-      databaseUrl: "postgres://localhost/kin",
+      databaseUrl: "postgres://localhost/lovekeep",
       workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
     expect(() => readProcessingReclaimFunctionConfig({ ...env, NODE_ENV: "production", LOVEKEEP_STORAGE_EMULATOR: "1" })).toThrow("LOVEKEEP_STORAGE_EMULATOR");

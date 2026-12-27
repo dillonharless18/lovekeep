@@ -201,11 +201,11 @@ describe("Expo push notifier", () => {
   });
 
   it.each<[string, DeviceTokensRepository["devicesOf"]]>([
-    ["fails", async () => Promise.reject(new Error("devices store down: kin-db.internal"))],
+    ["fails", async () => Promise.reject(new Error("devices store down: lovekeep-db.internal"))],
     [
       "throws before it starts",
       () => {
-        throw new Error("devices store down: kin-db.internal");
+        throw new Error("devices store down: lovekeep-db.internal");
       },
     ],
     ["never answers", () => new Promise(() => {})],

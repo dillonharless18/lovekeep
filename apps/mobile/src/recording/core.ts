@@ -144,13 +144,13 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
 
 const keepsRecordingAfter = (end: UploadEnd): boolean => canTryAgainAfter(end) || end.kind === "no-entitlement";
 
-export type RecordingFate = "held" | "with-kin" | "nothing-recorded" | "thrown-away";
+export type RecordingFate = "held" | "with-lovekeep" | "nothing-recorded" | "thrown-away";
 
 export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
   switch (outcome.kind) {
     case "uploaded":
     case "already-uploaded":
-      return "with-kin";
+      return "with-lovekeep";
     case "nothing-recorded":
       return "nothing-recorded";
     case "session-ended":

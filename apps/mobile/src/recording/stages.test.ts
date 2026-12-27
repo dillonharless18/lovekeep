@@ -301,7 +301,7 @@ describe("stageAfterDiscardTold", () => {
     ["upload-slot-changed", "record.discardedButOpen"],
     ["not-recording-member", "record.discardedButOpen"],
     ["not-recording-phone", "record.discardedButOpen"],
-    ["meeting-not-in-progress", "record.kinHadIt"],
+    ["meeting-not-in-progress", "record.lovekeepHadIt"],
     ["meeting-not-found", "record.discarded"],
   ] as const)("after %s, shows %s", (error, news) => {
     expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error })).toEqual({ kind: "discarded", news });

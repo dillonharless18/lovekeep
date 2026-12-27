@@ -10,7 +10,7 @@ import { makeExpoPushNotifier } from "./expo-push-notifier";
 const registeredDevice = process.env.LOVEKEEP_EXPO_TEST_DEVICE_TOKEN;
 const accessToken = process.env.EXPO_ACCESS_TOKEN;
 
-const fromKinsTests = { title: "Lovekeep", body: "A test notification from Lovekeep's push notifier tests." };
+const fromLovekeepsTests = { title: "Lovekeep", body: "A test notification from Lovekeep's push notifier tests." };
 
 const samHolds = async (token: DeviceToken, registeredAt = systemClock.now()) => {
   const deviceTokens = makeFakeDeviceTokensRepository();
@@ -27,20 +27,20 @@ describe("Expo push notifier against Expo's push service", () => {
   it.skipIf(!registeredDevice)("sends a notification to a registered device, and keeps it", async () => {
     const { deviceTokens, notifier } = await samHolds(DeviceToken.parse(registeredDevice));
 
-    expect(await notifier.send(samId, fromKinsTests)).toBe("sent");
+    expect(await notifier.send(samId, fromLovekeepsTests)).toBe("sent");
     expect((await tokensOf(deviceTokens, samId)).length).toBe(1);
     expect((await deviceTokens.awaitingReceipts(new Date(Date.now() + 60_000), 10)).length).toBe(1);
   });
 
   it("forgets a token Expo never issued", async () => {
-    const { deviceTokens, notifier } = await samHolds(DeviceToken.parse("ExponentPushToken[kin-test-never-issued]"));
+    const { deviceTokens, notifier } = await samHolds(DeviceToken.parse("ExponentPushToken[lovekeep-test-never-issued]"));
 
-    expect(await notifier.send(samId, fromKinsTests)).toBe("not-sent");
+    expect(await notifier.send(samId, fromLovekeepsTests)).toBe("not-sent");
     expect((await tokensOf(deviceTokens, samId)).length).toBe(0);
   });
 
   it("asks Expo for a receipt it never issued, and keeps awaiting it", async () => {
-    const neverIssued = DeviceToken.parse("ExponentPushToken[kin-test-never-issued]");
+    const neverIssued = DeviceToken.parse("ExponentPushToken[lovekeep-test-never-issued]");
     const sentAt = new Date(Date.now() - 16 * 60_000);
     const registeredAt = new Date(sentAt.getTime() - 60_000);
     const { deviceTokens, notifier } = await samHolds(neverIssued, registeredAt);

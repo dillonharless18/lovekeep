@@ -55,7 +55,7 @@ it("lands them on Home as soon as they come back to Lovekeep", async () => {
   const couple = await samWaiting({ appForeground });
 
   await alexSaysItWasSam(couple);
-  await act(async () => appForeground.returnToKin());
+  await act(async () => appForeground.returnToLovekeep());
 
   expect(await screen.findByText("Welcome, Sam & Alex")).toBeOnTheScreen();
 });

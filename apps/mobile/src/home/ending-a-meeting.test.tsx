@@ -140,7 +140,7 @@ it("keeps the question open when Lovekeep can't be reached, and ends the Meeting
 it("offers a new Meeting on the phone that started one, on coming back after the partner ended it", async () => {
   const couple = await bothJoined();
   const { api, sam } = couple;
-  const { backToKin } = await alexsPhone(couple);
+  const { backToLovekeep } = await alexsPhone(couple);
   await press(START);
   await press("Back");
   await screen.findByRole("button", { name: "Agree to recording" });
@@ -148,7 +148,7 @@ it("offers a new Meeting on the phone that started one, on coming back after the
   if (!started) throw new Error("Alex started a Meeting");
 
   await api.endMeeting(sam, started.id);
-  await backToKin();
+  await backToLovekeep();
 
   expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: END })).not.toBeOnTheScreen();

@@ -14,7 +14,7 @@ const { audio: expoAudio, standIn } = jest.requireActual<typeof InMemoryExpoReco
 
 const slot: UploadSlotView = {
   slotNumber: 1,
-  url: "https://kinaudio.blob.core.windows.net/meeting-audio-h/m?sig=s",
+  url: "https://lovekeepaudio.blob.core.windows.net/meeting-audio-h/m?sig=s",
   method: "PUT",
   headers: { "x-ms-blob-type": "BlockBlob" },
   expiresAt: "2026-11-21T15:15:00.000Z",

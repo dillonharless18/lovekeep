@@ -371,7 +371,7 @@ export const translations = {
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
       discardedOffline: "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.",
       discardedButOpen: "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.",
-      kinHadIt: "Lovekeep already had this recording, so it wasn't discarded.",
+      lovekeepHadIt: "Lovekeep already had this recording, so it wasn't discarded.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:
         "Go home while this uploads? It keeps uploading. If it fails, the recording is deleted and the meeting ends.",
@@ -459,7 +459,7 @@ export const translations = {
       title: "Your data",
       exportTitle: "Export",
       exportBody:
-        "Get everything Lovekeep has saved for the two of you as one file, to save or send wherever you like.",
+        "Get everything Lovekeep has for the two of you as one file, to save or send wherever you like.",
       export: "Export our data",
       shareFailed: "This phone couldn't share the file.",
       exportRateLimited: "You've exported a few times just now. Please wait a minute and try again.",
@@ -496,7 +496,7 @@ export const translations = {
     },
     calendarInvite: {
       title: "Lovekeep meeting",
-      description: "Your Lovekeep meeting. Open Lovekeep to see what's on the agenda.",
+      description: "Your Lovekeep meeting. Open the app to see what's on the agenda.",
       requestSubject: "Your Lovekeep meetings",
       requestBody:
         "Hello,\n\nYour Lovekeep meetings are in the attached calendar invite. The next one is {{next}}.\n\nOpen the invite to add them to your calendar. When the schedule changes, a new invite updates it.",

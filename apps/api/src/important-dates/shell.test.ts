@@ -699,7 +699,7 @@ describe("topUpReminders", () => {
 
       expect(
         await sweepingAroundAnEdit(async () => {
-          throw new TypeError("connection to Postgres lost: kin-db.internal");
+          throw new TypeError("connection to Postgres lost: lovekeep-db.internal");
         }),
       ).toEqual(fromWhatWasStored);
       expect(logged.mock.calls).toEqual([

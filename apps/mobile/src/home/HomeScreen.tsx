@@ -156,7 +156,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda, thrownAway } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellKinBeforeStart } = useRecordingNotes();
+  const { tellLovekeepBeforeStart } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -181,7 +181,7 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      if ((await tellKinBeforeStart()) === "kin-unreachable") return setStart({ kind: "unreachable" });
+      if ((await tellLovekeepBeforeStart()) === "lovekeep-unreachable") return setStart({ kind: "unreachable" });
       const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
       setStart(shown);
       if (shown?.kind === "needs-consent") open(consentFor(shown.meetingId));

@@ -40,7 +40,7 @@ describe("the phone's recording notes", () => {
     const notes = makeRecordingNotes(store);
     await holding(notes, note);
 
-    await notes.tellKin(call);
+    await notes.tellLovekeep(call);
 
     expect(await status()).toBe("in-progress");
     expect(store.stored()).toEqual([note]);
@@ -50,7 +50,7 @@ describe("the phone's recording notes", () => {
     const { store, call, status, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
 
-    await makeRecordingNotes(store).tellKin(call);
+    await makeRecordingNotes(store).tellLovekeep(call);
 
     expect(await status()).toBe("ended");
     expect(store.stored()).toEqual([]);
@@ -61,7 +61,7 @@ describe("the phone's recording notes", () => {
     await holding(makeRecordingNotes(store), note);
     await call((lovekeepApi, token) => lovekeepApi.requestUploadSlot(token, note.meetingId, note.slotNumber));
 
-    await makeRecordingNotes(store).tellKin(call);
+    await makeRecordingNotes(store).tellLovekeep(call);
 
     expect(await status()).toBe("ended");
     expect(api.meetingInProgress("Alex")).toBeUndefined();
@@ -76,7 +76,7 @@ describe("the phone's recording notes", () => {
     expect(store.stored()).toEqual([note]);
 
     api.setUnreachable(false);
-    await makeRecordingNotes(store).tellKin(call);
+    await makeRecordingNotes(store).tellLovekeep(call);
 
     expect(await status()).toBe("ended");
     expect(store.stored()).toEqual([]);
@@ -117,7 +117,7 @@ describe("the phone's recording notes", () => {
     const notes = makeRecordingNotes(store);
     const { slowCall, hear, asked } = slowToHear(call);
 
-    const telling = [notes.tellKin(slowCall), notes.tellKin(slowCall), notes.tellKin(slowCall)] as const;
+    const telling = [notes.tellLovekeep(slowCall), notes.tellLovekeep(slowCall), notes.tellLovekeep(slowCall)] as const;
     hear();
 
     for (const told of await Promise.all(telling)) expect(told).toMatchObject([{ answer: { ok: true } }]);
@@ -129,7 +129,7 @@ describe("the phone's recording notes", () => {
     await holding(makeRecordingNotes(store), note);
     const notes = makeRecordingNotes(store);
     const { slowCall, hear, reached } = slowToHear(call);
-    const telling = notes.tellKin(slowCall);
+    const telling = notes.tellLovekeep(slowCall);
     await reached;
     const newer = { ...note, slotNumber: note.slotNumber + 1 };
 
@@ -168,7 +168,7 @@ describe("the phone's recording notes", () => {
     expect(await telling).toEqual({ ok: false, error: "unreachable" });
     expect(store.stored()).toEqual([note]);
 
-    await notes.tellKin(call);
+    await notes.tellLovekeep(call);
 
     expect(await status()).toBe("ended");
   });
@@ -177,12 +177,12 @@ describe("the phone's recording notes", () => {
     const { store, call, note } = await setUp();
     await holding(makeRecordingNotes(store), note);
     jest.useFakeTimers();
-    const asking = makeRecordingNotes(store).tellKinBeforeStart(() => new Promise(() => {}));
+    const asking = makeRecordingNotes(store).tellLovekeepBeforeStart(() => new Promise(() => {}));
     await jest.advanceTimersByTimeAsync(20_000);
     jest.useRealTimers();
 
-    expect(await asking).toBe("kin-unreachable");
-    expect(await makeRecordingNotes(store).tellKinBeforeStart(call)).toBe("may-start");
+    expect(await asking).toBe("lovekeep-unreachable");
+    expect(await makeRecordingNotes(store).tellLovekeepBeforeStart(call)).toBe("may-start");
   });
 
   it("go once Lovekeep has the recording", async () => {
@@ -218,7 +218,7 @@ describe("startAfterTelling", () => {
   it.each([loadedAs("in-progress"), failedWith("unreachable"), failedWith("signed-out")])(
     "holds it back while one of those Meetings may still be open: %j",
     (loaded) => {
-      expect(startAfterTelling([loadedAs("ended"), loaded])).toBe("kin-unreachable");
+      expect(startAfterTelling([loadedAs("ended"), loaded])).toBe("lovekeep-unreachable");
     },
   );
 });

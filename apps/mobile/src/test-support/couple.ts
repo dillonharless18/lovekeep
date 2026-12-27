@@ -77,7 +77,7 @@ const phoneOnHome = async (couple: Couple, sessionToken: string, welcome: string
   await renderAppWith(couple.phoneOf(sessionToken, { appForeground, ...overrides }));
   await screen.findByText(welcome);
   return {
-    backToKin: () => act(async () => appForeground.returnToKin()),
+    backToLovekeep: () => act(async () => appForeground.returnToLovekeep()),
     listensForReturns: appForeground.isListenedTo,
   };
 };

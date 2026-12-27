@@ -34,14 +34,14 @@ import type { LovekeepApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
 
-const KIN_NAMES_ITS_404 = [404];
-const KIN_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
-const KIN_NAMES_ITS_404_AND_429 = [404, 429];
-const KIN_NAMES_ITS_401_AND_404 = [401, 404];
-const KIN_NAMES_ITS_401_AND_422 = [401, 422];
-const KIN_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
+const LOVEKEEP_NAMES_ITS_404 = [404];
+const LOVEKEEP_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
+const LOVEKEEP_NAMES_ITS_404_AND_429 = [404, 429];
+const LOVEKEEP_NAMES_ITS_401_AND_404 = [401, 404];
+const LOVEKEEP_NAMES_ITS_401_AND_422 = [401, 422];
+const LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS = [401, 402, 403, 404, 422, 429];
 
-const kinNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
+const lovekeepNameFor = (error: string) => (error === "signed-out" ? "not-signed-in" : error);
 
 const errorNamedIn = async (response: Response): Promise<unknown> => {
   try {
@@ -55,26 +55,26 @@ const errorNamedIn = async (response: Response): Promise<unknown> => {
 const knownErrorIn = async <E extends string>(
   response: Response,
   errors: E | readonly E[] | undefined,
-  statusesKinMustName: readonly number[],
+  statusesLovekeepMustName: readonly number[],
 ): Promise<E | undefined> => {
   if (errors === undefined) return undefined;
   const candidates: readonly E[] = typeof errors === "string" ? [errors] : errors;
   const [onlyCandidate] = candidates;
-  if (candidates.length === 1 && !statusesKinMustName.includes(response.status)) return onlyCandidate;
+  if (candidates.length === 1 && !statusesLovekeepMustName.includes(response.status)) return onlyCandidate;
   const named = await errorNamedIn(response);
-  return candidates.find((error) => kinNameFor(error) === named);
+  return candidates.find((error) => lovekeepNameFor(error) === named);
 };
 
 const send = async <E extends string>(
   url: string,
   init: RequestInit | Promise<RequestInit>,
   errorsByStatus: ErrorsByStatus<E>,
-  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
+  statusesLovekeepMustName: readonly number[] = LOVEKEEP_NAMES_ITS_404,
 ): Promise<Result<Response, E | "unreachable">> => {
   try {
     const response = await fetch(url, await init);
     if (response.ok) return ok(response);
-    const knownError = await knownErrorIn(response, errorsByStatus[response.status], statusesKinMustName);
+    const knownError = await knownErrorIn(response, errorsByStatus[response.status], statusesLovekeepMustName);
     return err(knownError ?? "unreachable");
   } catch {
     return err("unreachable");
@@ -86,9 +86,9 @@ const request = async <T, E extends string>(
   init: RequestInit | Promise<RequestInit>,
   schema: z.ZodType<T>,
   errorsByStatus: ErrorsByStatus<E>,
-  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
+  statusesLovekeepMustName: readonly number[] = LOVEKEEP_NAMES_ITS_404,
 ): Promise<Result<T, E | "unreachable">> => {
-  const sent = await send(url, init, errorsByStatus, statusesKinMustName);
+  const sent = await send(url, init, errorsByStatus, statusesLovekeepMustName);
   if (!sent.ok) return sent;
   try {
     const body = schema.safeParse(await sent.value.json());
@@ -102,9 +102,9 @@ const sendExpectingNoContent = async <E extends string>(
   url: string,
   init: RequestInit | Promise<RequestInit>,
   errorsByStatus: ErrorsByStatus<E>,
-  statusesKinMustName: readonly number[] = KIN_NAMES_ITS_404,
+  statusesLovekeepMustName: readonly number[] = LOVEKEEP_NAMES_ITS_404,
 ): Promise<Result<void, E | "unreachable">> => {
-  const sent = await send(url, init, errorsByStatus, statusesKinMustName);
+  const sent = await send(url, init, errorsByStatus, statusesLovekeepMustName);
   if (!sent.ok) return sent;
   return sent.value.status === 204 ? ok(undefined) : err("unreachable");
 };
@@ -144,7 +144,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       HouseholdView,
       { 401: "signed-out", 404: "household-not-set-up" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   setUpHousehold: (sessionToken, setup) =>
@@ -187,7 +187,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       HouseholdInviteView,
       { 401: "signed-out", 404: ["household-not-set-up", "no-household-invite"] },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   cancelHouseholdInvite: (sessionToken) =>
@@ -221,7 +221,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         422: "join-code-not-valid",
         429: "rate-limited",
       },
-      KIN_NAMES_ITS_401_AND_422,
+      LOVEKEEP_NAMES_ITS_401_AND_422,
     ),
 
   getJoinProgress: (sessionToken) =>
@@ -230,7 +230,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       JoinProgress,
       { 401: "signed-out" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   withdrawWaitingJoin: (sessionToken) =>
@@ -246,7 +246,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       TopicInbox,
       { 401: "signed-out", 404: "household-not-set-up" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   addTopic: (sessionToken, topic) =>
@@ -261,7 +261,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         409: "topic-inbox-full",
         422: "member-not-in-household",
       },
-      KIN_NAMES_ITS_TOPIC_REFUSALS,
+      LOVEKEEP_NAMES_ITS_TOPIC_REFUSALS,
     ),
 
   updateTopic: (sessionToken, id, changes) =>
@@ -274,7 +274,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         403: "not-topic-author",
         404: ["household-not-set-up", "topic-not-found"],
       },
-      KIN_NAMES_ITS_TOPIC_REFUSALS,
+      LOVEKEEP_NAMES_ITS_TOPIC_REFUSALS,
     ),
 
   removeTopic: (sessionToken, id) =>
@@ -323,7 +323,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       sentFrom(phoneIdOf, withoutBody("POST", sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: "household-not-set-up", 409: ["on-partners-phone", "on-your-other-phone"], 429: "too-many-meetings-today" },
-      KIN_NAMES_ITS_404_AND_429,
+      LOVEKEEP_NAMES_ITS_404_AND_429,
     ),
 
   recordConsent: (sessionToken, meetingId) =>
@@ -344,7 +344,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       sentFrom(phoneIdOf, withSession(sessionToken)),
       MeetingView,
       { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"] },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   endMeeting: (sessionToken, meetingId) =>
@@ -357,7 +357,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["meeting-not-in-progress", "recording-under-way"],
       },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   discardRecording: (sessionToken, meetingId, slotNumber) =>
@@ -371,7 +371,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["consent-missing", "meeting-not-in-progress", "upload-slot-changed"],
       },
-      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+      LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,
     ),
 
   retryProcessing: (sessionToken, meetingId) =>
@@ -385,7 +385,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         404: ["household-not-set-up", "meeting-not-found"],
         409: ["meeting-not-failed", "audio-gone", "too-many-attempts"],
       },
-      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+      LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,
     ),
 
   listPastMeetings: (sessionToken, before) =>
@@ -397,7 +397,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         401: "signed-out",
         404: "household-not-set-up",
       },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   getSummary: (sessionToken, meetingId) =>
@@ -406,7 +406,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       SummaryView,
       { 401: "signed-out", 404: ["household-not-set-up", "meeting-not-found"], 409: "not-summarized" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   getTranscript: (sessionToken, meetingId) =>
@@ -434,7 +434,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         409: ["consent-missing", "meeting-not-in-progress", "recording-discarded"],
         429: "too-many-meetings-today",
       },
-      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+      LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,
     ),
 
   confirmUpload: (sessionToken, meetingId) =>
@@ -450,7 +450,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         409: ["audio-not-uploaded", "consent-missing", "recording-discarded"],
         422: "audio-too-large",
       },
-      KIN_NAMES_ITS_UPLOAD_REFUSALS,
+      LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,
     ),
 
   getAgenda: (sessionToken) =>
@@ -459,7 +459,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       sentFrom(phoneIdOf, withSession(sessionToken)),
       AgendaViewWithLaterSections,
       { 401: "signed-out", 404: "household-not-set-up" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   listActionItems: (sessionToken) =>
@@ -468,7 +468,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       withSession(sessionToken),
       ActionItemList,
       { 401: "signed-out", 404: "household-not-set-up" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   addActionItem: (sessionToken, actionItem) =>
@@ -513,7 +513,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         409: "action-item-added-by-hand",
         422: "member-not-in-household",
       },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   markActionItemDone: (sessionToken, id) =>
@@ -570,6 +570,6 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       `${baseUrl}/device-tokens/unregister`,
       withJsonBody("POST", { token }, sessionToken),
       { 401: "signed-out", 404: "household-not-set-up", 429: "rate-limited" },
-      KIN_NAMES_ITS_401_AND_404,
+      LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 });

@@ -18,7 +18,7 @@ const robin = { provider: "apple", subject: "apple-robin" } as const;
 
 const now = new Date("2026-11-01T09:30:00.000Z");
 
-const makeTestKin = (seed: readonly Household[] = []) => {
+const makeTestLovekeep = (seed: readonly Household[] = []) => {
   const identityVerifier = makeFakeIdentityVerifier();
   for (const identity of [alex, jordan, robin]) {
     identityVerifier.register(`${identity.subject}-token`, identity);
@@ -65,7 +65,7 @@ const partnerMemberId = MemberId.parse("00000000-0000-4000-8000-000000000003");
 const thirdMemberId = MemberId.parse("00000000-0000-4000-8000-000000000004");
 const secondHouseholdId = HouseholdId.parse("00000000-0000-4000-8000-000000000004");
 
-const makeTestHouseholds = () => makeTestKin().households;
+const makeTestHouseholds = () => makeTestLovekeep().households;
 
 describe("setUpHousehold", () => {
   it("creates the Household, which the signed-in user can then load", async () => {
@@ -163,7 +163,7 @@ describe("updateHouseholdFor", () => {
   });
 
   it("changes the Household's time zone, and has every module that follows it follow", async () => {
-    const { households, calendar } = makeTestKin();
+    const { households, calendar } = makeTestLovekeep();
     await households.setUpHousehold(alex, setup);
 
     const updated = await households.updateHouseholdFor(alex, { members: [], timeZone: "Europe/London" });
@@ -175,7 +175,7 @@ describe("updateHouseholdFor", () => {
   });
 
   it("has the modules follow again when the same zone is set after following failed", async () => {
-    const { households, calendar } = makeTestKin();
+    const { households, calendar } = makeTestLovekeep();
     await households.setUpHousehold(alex, setup);
     calendar.simulateOutage(new Error("calendar down"));
     await expect(households.updateHouseholdFor(alex, { members: [], timeZone: "Europe/London" })).rejects.toThrow();
@@ -187,7 +187,7 @@ describe("updateHouseholdFor", () => {
   });
 
   it("leaves the modules alone when an edit doesn't set the zone", async () => {
-    const { households, calendar } = makeTestKin();
+    const { households, calendar } = makeTestLovekeep();
     await households.setUpHousehold(alex, setup);
 
     await households.updateHouseholdFor(alex, { members: [{ id: partnerMemberId, name: "Samuel" }] });
@@ -205,7 +205,7 @@ const jordanAndRiley = {
 
 describe("deleteHouseholdFor", () => {
   it("deletes the Household, its Members and every module's data, leaving other Households alone", async () => {
-    const { households, notes } = makeTestKin();
+    const { households, notes } = makeTestLovekeep();
     await households.setUpHousehold(alex, setup);
     const jordansHousehold = await households.setUpHousehold(jordan, jordanAndRiley);
     notes.store(householdId, "Plan a weekend away");
@@ -232,7 +232,7 @@ describe("deleteHouseholdFor", () => {
         { id: partnerMemberId, name: "Jordan", identity: jordan },
       ],
     };
-    const { households, sessions, signIn } = makeTestKin([alexAndJordan]);
+    const { households, sessions, signIn } = makeTestLovekeep([alexAndJordan]);
     const alexsPhone = await signIn(alex);
     const alexsTablet = await signIn(alex);
     const jordansPhone = await signIn(jordan);
@@ -247,7 +247,7 @@ describe("deleteHouseholdFor", () => {
   });
 
   it("leaves the Household in place when a module fails part-way, so deleting again finishes", async () => {
-    const { households, notes } = makeTestKin();
+    const { households, notes } = makeTestLovekeep();
     const created = await households.setUpHousehold(alex, setup);
     notes.store(householdId, "Plan a weekend away");
     notes.simulateOutage(new Error("notes store unreachable"));
@@ -265,7 +265,7 @@ describe("deleteHouseholdFor", () => {
   });
 
   it("keeps the session when the Household itself can't be deleted, so it can retry and finish", async () => {
-    const { households, householdsRepository, sessions, notes, signIn } = makeTestKin();
+    const { households, householdsRepository, sessions, notes, signIn } = makeTestLovekeep();
     const sessionToken = await signIn(alex);
     await households.setUpHousehold(alex, setup);
     notes.store(householdId, "Plan a weekend away");
@@ -293,7 +293,7 @@ describe("deleteHouseholdFor", () => {
   });
 
   it("ends every one of the caller's sessions on a retry after ending them failed", async () => {
-    const { households, sessions, sessionsRepository, signIn } = makeTestKin();
+    const { households, sessions, sessionsRepository, signIn } = makeTestLovekeep();
     const alexsPhone = await signIn(alex);
     const alexsTablet = await signIn(alex);
     await households.setUpHousehold(alex, setup);
@@ -314,7 +314,7 @@ describe("deleteHouseholdFor", () => {
   });
 
   it("reports household-not-set-up before setup, and signs the caller out", async () => {
-    const { households, sessions, signIn } = makeTestKin();
+    const { households, sessions, signIn } = makeTestLovekeep();
     const sessionToken = await signIn(alex);
 
     expect(await households.deleteHouseholdFor(alex)).toEqual({
@@ -330,7 +330,7 @@ describe("deleteHouseholdFor", () => {
 
 describe("exportHouseholdFor", () => {
   it("returns the Household, its Members and each module's section, stamped with the time", async () => {
-    const { households, notes } = makeTestKin();
+    const { households, notes } = makeTestLovekeep();
     await households.setUpHousehold(alex, setup);
     await households.setUpHousehold(jordan, jordanAndRiley);
     notes.store(householdId, "Plan a weekend away");
@@ -364,7 +364,7 @@ describe("exportHouseholdFor", () => {
         { id: partnerMemberId, name: "Jordan", identity: jordan },
       ],
     };
-    const { households, notes } = makeTestKin([alexAndJordan]);
+    const { households, notes } = makeTestLovekeep([alexAndJordan]);
     notes.store(householdId, "Plan a weekend away");
     notes.store(householdId, "Anniversary surprise", { privateTo: jordan });
 

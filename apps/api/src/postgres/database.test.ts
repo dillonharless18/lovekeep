@@ -13,7 +13,7 @@ const startSilentDatabase = async () => {
   await new Promise<void>((resolve) => silentDatabase?.listen(0, "127.0.0.1", resolve));
   const address = silentDatabase.address();
   if (address === null || typeof address === "string") throw new Error("The silent database has no port");
-  return `postgres://kin:kin@127.0.0.1:${address.port}/kin`;
+  return `postgres://lovekeep:lovekeep@127.0.0.1:${address.port}/lovekeep`;
 };
 
 afterEach(async () => {

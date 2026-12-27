@@ -34,18 +34,18 @@ export type DiscardAnswer = Result<MeetingView, DiscardRecordingError>;
 export const tellsAgainAfter = (answer: DiscardAnswer): boolean =>
   !answer.ok && (answer.error === "unreachable" || answer.error === "signed-out");
 
-export type StartAfterTelling = "may-start" | "kin-unreachable";
+export type StartAfterTelling = "may-start" | "lovekeep-unreachable";
 
 const mayStillBeOpen = (loaded: Result<MeetingView, GetMeetingError>): boolean =>
   loaded.ok ? loaded.value.status === "in-progress" : tellsAgainAfter(loaded);
 
 export const startAfterTelling = (
   untoldMeetings: readonly Result<MeetingView, GetMeetingError>[],
-): StartAfterTelling => (untoldMeetings.some(mayStillBeOpen) ? "kin-unreachable" : "may-start");
+): StartAfterTelling => (untoldMeetings.some(mayStillBeOpen) ? "lovekeep-unreachable" : "may-start");
 
 export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answer?: DiscardAnswer };
 
-export type DiscardNews = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.kinHadIt";
+export type DiscardNews = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.lovekeepHadIt";
 
 export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews => {
   if (!answer) return "record.discardedButOpen";
@@ -60,7 +60,7 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
     case "not-recording-phone":
       return "record.discardedButOpen";
     case "meeting-not-in-progress":
-      return "record.kinHadIt";
+      return "record.lovekeepHadIt";
     case "meeting-not-found":
     case "household-not-set-up":
       return "record.discarded";

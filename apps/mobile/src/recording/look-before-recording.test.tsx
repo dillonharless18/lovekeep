@@ -20,10 +20,10 @@ const alexIsReadyToRecord = async () => {
 
 it("leaves the Meeting free to end at once when you go home while Lovekeep is asked about it", async () => {
   const { api, clock } = await alexIsReadyToRecord();
-  const kinAnswers = api.holdReplies("getMeeting");
+  const lovekeepAnswers = api.holdReplies("getMeeting");
   await press(START_RECORDING);
   await press("Back to home");
-  await act(async () => kinAnswers());
+  await act(async () => lovekeepAnswers());
 
   await press("End this meeting");
   clock.advance(1000);

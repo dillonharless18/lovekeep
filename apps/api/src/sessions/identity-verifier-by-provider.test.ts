@@ -10,8 +10,8 @@ let appleKey: KeyPair;
 let googleKey: KeyPair;
 let verifier: IdentityVerifier;
 
-const APPLE_AUDIENCE = "app.kin";
-const GOOGLE_AUDIENCE = "123456789012-kinios.apps.googleusercontent.com";
+const APPLE_AUDIENCE = "app.lovekeep";
+const GOOGLE_AUDIENCE = "123456789012-lovekeepios.apps.googleusercontent.com";
 
 const keySet = async (key: KeyPair, kid: string) =>
   createLocalJWKSet({ keys: [{ ...(await exportJWK(key.publicKey)), kid, alg: "RS256" }] });

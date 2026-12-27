@@ -178,10 +178,10 @@ describe("discardsRecording", () => {
 
 describe("slotUrlIsSafe", () => {
   it("sends a recording only over https, or over http to a development build's own backend", () => {
-    expect(slotUrlIsSafe("https://kinaudio.blob.core.windows.net/a?sig=s", { development: false })).toBe(true);
+    expect(slotUrlIsSafe("https://lovekeepaudio.blob.core.windows.net/a?sig=s", { development: false })).toBe(true);
     expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: false })).toBe(false);
     expect(slotUrlIsSafe("http://192.168.1.20:3000/fake-audio-uploads/a?slot=1", { development: true })).toBe(true);
-    expect(slotUrlIsSafe("ftp://kinaudio.example/a", { development: true })).toBe(false);
+    expect(slotUrlIsSafe("ftp://lovekeepaudio.example/a", { development: true })).toBe(false);
   });
 });
 

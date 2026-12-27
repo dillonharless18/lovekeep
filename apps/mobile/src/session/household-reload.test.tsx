@@ -26,10 +26,10 @@ const samGivesTheirNameAndEmail = async ({ api, sam }: Couple, name: string) => 
 describe("what the other phone changed", () => {
   it("shows a new name and email on coming back to Lovekeep", async () => {
     const couple = await bothJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
 
     await samGivesTheirNameAndEmail(couple, "Sammy");
-    await backToKin();
+    await backToLovekeep();
 
     expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
     await press("Edit names");
@@ -50,13 +50,13 @@ describe("what the other phone changed", () => {
 
   it("shows who will get the Calendar invite when the schedule opens and on coming back to it", async () => {
     const couple = await bothJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
 
     await samGivesTheirNameAndEmail(couple, "Sammy");
     await press("Schedule");
     expect(await screen.findByText(/^Pick when you'll meet\. Sammy will get a calendar invite/)).toBeOnTheScreen();
     await samGivesTheirNameAndEmail(couple, "Sam");
-    await backToKin();
+    await backToLovekeep();
 
     expect(await screen.findByText(/^Pick when you'll meet\. Sam will get a calendar invite/)).toBeOnTheScreen();
   });
@@ -80,23 +80,23 @@ describe("what the other phone changed", () => {
 
   it("stops offering the invite on Home once the partner was let in from the inviter's other phone", async () => {
     const couple = await alexWithSamNotYetJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     expect(await screen.findByRole("button", { name: "Invite your partner" })).toBeOnTheScreen();
 
     await samJoins(couple, await alexMakesACode(couple));
-    await backToKin();
+    await backToLovekeep();
 
     expect(screen.queryByRole("button", { name: "Invite your partner" })).not.toBeOnTheScreen();
   });
 
   it("says the partner has joined on an invite screen that had no code, once let in from the other phone", async () => {
     const couple = await alexWithSamNotYetJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     await press("Invite your partner");
     await screen.findByRole("button", { name: "Get a code" });
 
     await samJoins(couple, await alexMakesACode(couple));
-    await backToKin();
+    await backToLovekeep();
 
     expect(await screen.findByText(/^Sam has joined/)).toBeOnTheScreen();
   });
@@ -111,21 +111,21 @@ describe("a Household reload nobody asked for", () => {
       return answer;
     };
 
-    const { backToKin } = await alexsPhone(couple, { api: { ...couple.api, getHousehold } });
+    const { backToLovekeep } = await alexsPhone(couple, { api: { ...couple.api, getHousehold } });
     await secondsPass(1);
     expect(screen.getByText("Welcome, Alex & Sam")).toBeOnTheScreen();
 
-    await backToKin();
+    await backToLovekeep();
     expect(await screen.findByText("Welcome, Alex & Sammy")).toBeOnTheScreen();
   });
 
   it("shows the newer name when an earlier reload is still under way", async () => {
     const couple = await bothJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     const earlierAnswers = couple.api.holdReplies("getHousehold");
-    await backToKin();
+    await backToLovekeep();
     const laterAnswers = couple.api.holdReplies("getHousehold");
-    await backToKin();
+    await backToLovekeep();
     await act(async () => earlierAnswers());
 
     await samGivesTheirNameAndEmail(couple, "Sammy");
@@ -136,10 +136,10 @@ describe("a Household reload nobody asked for", () => {
 
   it("leaves Home as it was when Lovekeep can't be reached", async () => {
     const couple = await alexWithSamNotYetJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
 
     couple.api.setUnreachable(true);
-    await backToKin();
+    await backToLovekeep();
 
     expect(screen.getByText("Welcome, Alex & Sam")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Start a meeting now" })).toBeEnabled();
@@ -148,10 +148,10 @@ describe("a Household reload nobody asked for", () => {
   it("opens setup when there's no Household any more", async () => {
     const couple = await alexWithSamNotYetJoined();
     const { api, householdGoes } = householdThatCanGo(couple);
-    const { backToKin } = await alexsPhone(couple, { api });
+    const { backToLovekeep } = await alexsPhone(couple, { api });
 
     householdGoes();
-    await backToKin();
+    await backToLovekeep();
 
     expect(await screen.findByRole("header", { name: "Set up Lovekeep" })).toBeOnTheScreen();
   });
@@ -161,12 +161,12 @@ describe("a Household reload nobody asked for", () => {
     ["nothing loads", true],
   ])("leaves a schedule being filled in as it was when %s", async (_, outOfReach) => {
     const couple = await alexWithSamNotYetJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     await press("Schedule");
     await fireEvent.press(await screen.findByRole("radio", { name: "Every 2 weeks" }));
 
     couple.api.setUnreachable(outOfReach);
-    await backToKin();
+    await backToLovekeep();
 
     expect(screen.getByRole("radio", { name: "Every 2 weeks" })).toBeSelected();
     expect(screen.queryByText(UNREACHABLE)).not.toBeOnTheScreen();
@@ -182,9 +182,9 @@ describe("a Household reload nobody asked for", () => {
       if (slow) await new Promise<void>((released) => (answerWithTheOldName = released));
       return answer;
     };
-    const { backToKin } = await alexsPhone(couple, { api: { ...api, getHousehold } });
+    const { backToLovekeep } = await alexsPhone(couple, { api: { ...api, getHousehold } });
     slow = true;
-    await backToKin();
+    await backToLovekeep();
     slow = false;
     await press("Edit names");
     await fireEvent.changeText(await screen.findByLabelText("Your partner's name"), "Samuel");
@@ -198,9 +198,9 @@ describe("a Household reload nobody asked for", () => {
 
   it("doesn't open Lovekeep again after signing out", async () => {
     const couple = await alexWithSamNotYetJoined();
-    const { backToKin } = await alexsPhone(couple);
+    const { backToLovekeep } = await alexsPhone(couple);
     const reloadAnswers = couple.api.holdReplies("getHousehold");
-    await backToKin();
+    await backToLovekeep();
     await press("Your data");
     await press("Sign out");
     await screen.findByRole("button", { name: "Get started" });
@@ -238,9 +238,9 @@ describe("after signing out", () => {
   };
 
   it("stays signed out on coming back to Lovekeep", async () => {
-    const { backToKin } = await signedOut();
+    const { backToLovekeep } = await signedOut();
 
-    await backToKin();
+    await backToLovekeep();
 
     expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
   });
@@ -393,18 +393,18 @@ describe("a late answer", () => {
       refuse: "not-allowed",
       unavailableAtSignOut: true,
     });
-    const { api, alex, backToKin } = await alexsPhoneWithKimNext(undefined, { pushRegistration });
+    const { api, alex, backToLovekeep } = await alexsPhoneWithKimNext(undefined, { pushRegistration });
     await press("Your data");
     await press("Sign out");
     await press("Back");
     api.endSession(alex);
-    await backToKin();
+    await backToLovekeep();
     return answers;
   };
 
   const everythingDeleted = async () => {
     let answers = () => {};
-    const { api, clock, backToKin } = await alexsPhoneWithKimNext((couple) => ({
+    const { api, clock, backToLovekeep } = await alexsPhoneWithKimNext((couple) => ({
       ...couple.api,
       deleteHousehold: async (token) => {
         const deleted = await couple.api.deleteHousehold(token);
@@ -413,7 +413,7 @@ describe("a late answer", () => {
       },
     }));
     const reloadAnswers = api.holdReplies("getHousehold");
-    await backToKin();
+    await backToLovekeep();
     await press("Your data");
     await press("Delete account");
     clock.advance(1000);

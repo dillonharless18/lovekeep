@@ -14,7 +14,7 @@ beforeAll(async () => {
   impostorKey = await generateKeyPair("RS256");
   const publicJwk = { ...(await exportJWK(appleKey.publicKey)), kid: "apple-key", alg: "RS256" };
   verifier = makeAppleIdentityVerifier({
-    audiences: ["app.kin"],
+    audiences: ["app.lovekeep"],
     keys: createLocalJWKSet({ keys: [publicJwk] }),
   });
 });
@@ -30,7 +30,7 @@ const appleToken = (
   const token = new SignJWT({})
     .setProtectedHeader({ alg: "RS256", kid: "apple-key" })
     .setIssuer(overrides.issuer ?? "https://appleid.apple.com")
-    .setAudience(overrides.audience ?? "app.kin")
+    .setAudience(overrides.audience ?? "app.lovekeep")
     .setSubject("001234.alex")
     .setIssuedAt();
   const expiresAt = overrides.expiresAt === undefined ? "10m" : overrides.expiresAt;
@@ -61,7 +61,7 @@ describe("Apple identity verifier", () => {
   it("refuses a token signed with an algorithm Apple doesn't use", async () => {
     const ecKey = await generateKeyPair("ES256");
     const ecVerifier = makeAppleIdentityVerifier({
-      audiences: ["app.kin"],
+      audiences: ["app.lovekeep"],
       keys: createLocalJWKSet({
         keys: [{ ...(await exportJWK(ecKey.publicKey)), kid: "ec-key", alg: "ES256" }],
       }),
@@ -69,7 +69,7 @@ describe("Apple identity verifier", () => {
     const token = await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: "ec-key" })
       .setIssuer("https://appleid.apple.com")
-      .setAudience("app.kin")
+      .setAudience("app.lovekeep")
       .setSubject("001234.alex")
       .setExpirationTime("10m")
       .sign(ecKey.privateKey);
@@ -82,7 +82,7 @@ describe("Apple identity verifier", () => {
     await new Promise<void>((resolve) => appleDown.listen(0, resolve));
     const { port } = appleDown.address() as AddressInfo;
     const outageVerifier = makeAppleIdentityVerifier({
-      audiences: ["app.kin"],
+      audiences: ["app.lovekeep"],
       keys: createRemoteJWKSet(new URL(`http://localhost:${port}/auth/keys`)),
     });
 
@@ -95,7 +95,7 @@ describe("Apple identity verifier", () => {
 
   it("refuses a token whose header demands an extension Lovekeep doesn't support", async () => {
     const header = Buffer.from(
-      JSON.stringify({ alg: "RS256", kid: "apple-key", crit: ["x-kin-extension"], "x-kin-extension": 1 }),
+      JSON.stringify({ alg: "RS256", kid: "apple-key", crit: ["x-lovekeep-extension"], "x-lovekeep-extension": 1 }),
     ).toString("base64url");
 
     expect(await verifier.verify("apple", `${header}.e30.AA`)).toEqual(refused);
