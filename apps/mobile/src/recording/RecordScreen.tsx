@@ -33,6 +33,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import { unreachableIfSlow } from "./unreachable-if-slow";
@@ -625,12 +626,14 @@ export const RecordScreen = () => {
     if (started.ok) await notes.holding(attempt);
   };
 
+  const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
+
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
     if ((await whatWasLeftBehind) === "released" || left.current) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await unreachableIfSlow(call((api, token) => api.requestUploadSlot(token, meeting)));
+    const slot = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);

@@ -39,7 +39,7 @@ export type UploadEnd =
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
   | { readonly kind: "put"; readonly slot: UploadSlotView; readonly attempt: number }
-  | { readonly kind: "confirm" }
+  | { readonly kind: "confirm"; readonly attempt: number }
   | { readonly kind: "done"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
@@ -49,6 +49,10 @@ export const isFinished = (step: UploadStep): step is FinishedStep =>
   step.kind === "done" || step.kind === "session-ended";
 
 const SLOT_ATTEMPTS = 2;
+const MOST_SLOT_REQUESTS = 5;
+
+export const asksForASlotAgain = (answer: Result<UploadSlotView, RequestUploadSlotError>, asked: number): boolean =>
+  !answer.ok && answer.error === "upload-slot-changed" && asked < MOST_SLOT_REQUESTS;
 
 const done = (end: UploadEnd): UploadStep => ({ kind: "done", end });
 const doneAs = (kind: Exclude<UploadEnd["kind"], "uploaded">): UploadStep => done({ kind });
@@ -88,7 +92,7 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":
-      return { kind: "confirm" };
+      return { kind: "confirm", attempt };
     case "too-many-meetings-today":
     case "no-entitlement":
       return doneAs(result.error);
@@ -97,24 +101,27 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   }
 };
 
+const sendAgain = (attempt: number): UploadStep =>
+  attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1 } : doneAs("unreachable");
+
 export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   switch (outcome) {
     case "stored":
-      return { kind: "confirm" };
+      return { kind: "confirm", attempt };
     case "slot-refused":
-      return attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1 } : doneAs("unreachable");
+      return sendAgain(attempt);
     case "unreachable":
       return doneAs("unreachable");
   }
 };
 
-export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>): UploadStep => {
+export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>, attempt: number): UploadStep => {
   if (result.ok) return done({ kind: "uploaded", meeting: result.value });
   switch (result.error) {
     case "audio-too-large":
       return doneAs("too-large");
     case "audio-not-uploaded":
-      return doneAs("unreachable");
+      return sendAgain(attempt);
     case "no-entitlement":
       return doneAs(result.error);
     default:
@@ -169,7 +176,7 @@ export const slotUrlIsSafe = (url: string, build: { readonly development: boolea
 };
 
 export type RecorderOpening =
-  | { readonly kind: "ready"; readonly recordingMember: string }
+  | { readonly kind: "ready"; readonly recordingMember: string; readonly uploadSlotNumber?: number }
   | { readonly kind: "needs-consent" }
   | { readonly kind: "held-elsewhere"; readonly held: HeldElsewhere }
   | { readonly kind: "ended" }
@@ -198,7 +205,9 @@ const openingOf = (meeting: MeetingView, you: MemberId): RecorderOpening => {
   const held = heldElsewhereIn(meeting);
   if (held) return { kind: "held-elsewhere", held };
   const recordingMember = youRecordingIn(meeting, you);
-  return recordingMember ? { kind: "ready", recordingMember: recordingMember.name } : { kind: "needs-consent" };
+  if (!recordingMember) return { kind: "needs-consent" };
+  const { uploadSlotNumber } = meeting;
+  return { kind: "ready", recordingMember: recordingMember.name, ...(uploadSlotNumber === undefined ? {} : { uploadSlotNumber }) };
 };
 
 export const recorderOpening = (
