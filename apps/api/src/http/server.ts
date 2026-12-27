@@ -212,6 +212,7 @@ const requestUploadSlotStatus: Readonly<Record<MeetingErrors["requestUploadSlot"
   "not-recording-phone": 403,
   "meeting-not-in-progress": 409,
   "recording-discarded": 409,
+  "upload-slot-changed": 409,
   "too-many-meetings-today": 429,
   "no-entitlement": 402,
 };

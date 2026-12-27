@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type ProcessingFailureReason } from "@lovekeep/shared";
+import { MAX_AUDIO_BYTES, MAX_MEETINGS_PER_DAY, MeetingId, PAST_MEETINGS_PAGE_SIZE, type PhoneId, type ProcessingFailureReason } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore, type FakeAudioStore } from "../audio/fake-audio-store";
@@ -78,6 +78,7 @@ describe("startUnscheduledMeetingFor", () => {
           consent: null,
           failureReason: null,
           heldOn: { kind: "this-phone" },
+          uploadSlotNumber: 0,
         },
         joined: false,
       },
@@ -437,6 +438,50 @@ describe("requestUploadSlotFor", () => {
     expect(await racing.requestUploadSlotFor(alex, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
   });
 
+  it("leaves the slot in use, its audio and its recording's name alone when an earlier request is handled late", async () => {
+    const { meetings, audioStore } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const begun = await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
+    if (!begun.ok) throw new Error(begun.error);
+    const { slotNumber } = begun.value;
+    const inUse = await meetings.requestUploadSlotFor(alex, meetingId, phone, { recording: slotNumber, after: slotNumber });
+    if (!inUse.ok) throw new Error(inUse.error);
+    audioStore.receive(inUse.value, recording);
+
+    expect(await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 })).toEqual({ ok: false, error: "upload-slot-changed" });
+    expect(await meetings.requestUploadSlotFor(alex, meetingId, phone, { recording: slotNumber, after: slotNumber })).toEqual({
+      ok: false,
+      error: "upload-slot-changed",
+    });
+
+    expect(await meetings.confirmUploadFor(alex, meetingId, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+    expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId })).toEqual(recording);
+  });
+
+  it("still discards the recording in use after an earlier request is handled late", async () => {
+    const { meetings } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+    const begun = await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
+    if (!begun.ok) throw new Error(begun.error);
+
+    await meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 });
+
+    expect(await meetings.discardRecordingFor(alex, meetingId, begun.value.slotNumber, phone)).toMatchObject({
+      ok: true,
+      value: { status: "ended" },
+    });
+  });
+
+  it("opens one slot when two requests that follow the same one arrive at once", async () => {
+    const { meetings } = setUp();
+    const meetingId = await consentedMeetingId(meetings, alex);
+
+    const answers = await Promise.all([1, 2].map(() => meetings.requestUploadSlotFor(alex, meetingId, phone, { after: 0 })));
+
+    expect(answers.filter(({ ok }) => ok)).toMatchObject([{ value: { slotNumber: 1 } }]);
+    expect(answers.filter(({ ok }) => !ok)).toEqual([{ ok: false, error: "upload-slot-changed" }]);
+  });
+
   it("refuses a slot once the Meeting is uploaded", async () => {
     const { meetings, audioStore } = setUp();
     const meetingId = await uploadedMeetingId(meetings, audioStore);
@@ -632,6 +677,23 @@ describe("one Member signed in on two phones", () => {
     expect(await meetings.discardRecordingFor(alex, meetingId, slot.slotNumber, tablet)).toEqual(refused);
 
     expect(await meetings.confirmUploadFor(alex, meetingId, phone)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+  });
+
+  it("tells only the phone holding the Meeting its slot's number, also after the Meeting has ended", async () => {
+    const test = setUp([alexAndLinkedSam]);
+    const { meetings, clock } = test;
+    const { meetingId, slot } = await recordingOnThePhone(test);
+    const numberSeenBy = async (identity: Identity, phoneId?: PhoneId) => {
+      const seen = await meetings.meetingFor(identity, meetingId, phoneId);
+      return seen.ok ? seen.value.uploadSlotNumber : seen;
+    };
+
+    expect(await numberSeenBy(alex, phone)).toBe(slot.slotNumber);
+    expect(await numberSeenBy(alex, tablet)).toBeUndefined();
+    expect(await numberSeenBy(sam)).toBeUndefined();
+    clock.set(new Date(now.getTime() + 20 * 60_000));
+    await meetings.endMeetingFor(sam, meetingId);
+    expect(await numberSeenBy(alex, phone)).toBe(slot.slotNumber);
   });
 
   it("belongs to the phone that gave Consent when it was started without an id", async () => {

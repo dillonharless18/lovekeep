@@ -2047,6 +2047,7 @@ describe("POST /meetings", () => {
       consent: null,
       failureReason: null,
       heldOn: { kind: "this-phone" },
+      uploadSlotNumber: 0,
     });
     expect(again.statusCode).toBe(200);
     expect(again.json()).toEqual(started.json());
@@ -2419,13 +2420,28 @@ describe("POST /meetings/:id/upload-slot", () => {
     expect(audioStore.uploadOf({ householdId, meetingId: meeting.id })?.sizeBytes).toBe(recording.byteLength);
   });
 
-  it("returns 400 when the recording it's for isn't named by a slot number", async () => {
+  it.each([{ recording: "first" }, { after: "first" }, { after: -1 }, { after: 0.5 }, { after: 1e300 }, { after: null }])(
+    "returns 400 when the recording it's for, or the slot it follows, isn't a slot number: %j",
+    async (payload) => {
+      const { server, headers } = await alexAndSamSignedIn();
+      const meeting = await consentedMeeting(server, headers);
+
+      const response = await server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers, payload });
+
+      expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+    },
+  );
+
+  it("returns 409 upload-slot-changed for a request that follows an older slot", async () => {
     const { server, headers } = await alexAndSamSignedIn();
     const meeting = await consentedMeeting(server, headers);
+    const follow = (after: number) =>
+      server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers, payload: { after } });
 
-    const response = await server.inject({ method: "POST", url: `/meetings/${meeting.id}/upload-slot`, headers, payload: { recording: "first" } });
+    expect((await follow(0)).statusCode).toBe(201);
+    const late = await follow(0);
 
-    expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+    expect([late.statusCode, late.json()]).toEqual([409, { error: "upload-slot-changed" }]);
   });
 
   it("returns 409 consent-missing for a Meeting without Consent", async () => {

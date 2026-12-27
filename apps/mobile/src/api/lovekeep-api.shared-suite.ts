@@ -1111,6 +1111,27 @@ export const describeLovekeepApi = (
         expect(await api.discardRecording(alex, id, newer.slotNumber)).toMatchObject({ ok: true, value: { status: "ended" } });
       });
 
+      it("opens a slot only for a request that follows the newest one, so a late request changes nothing", async () => {
+        const { api } = subject;
+        const alex = await signIn();
+        await setUpAlexAndSam(alex);
+        const { id } = await consentedMeeting(alex);
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { uploadSlotNumber: 0 } });
+        const begun = await api.requestUploadSlot(alex, id, { after: 0 });
+        if (!begun.ok) throw new Error(begun.error);
+        const { slotNumber } = begun.value;
+        expect(await api.getMeeting(alex, id)).toMatchObject({ value: { uploadSlotNumber: slotNumber } });
+        const inUse = await api.requestUploadSlot(alex, id, { recording: slotNumber, after: slotNumber });
+        if (!inUse.ok) throw new Error(inUse.error);
+        await subject.uploadThrough(inUse.value, someAudio);
+
+        for (const after of [0, slotNumber, inUse.value.slotNumber + 1]) {
+          expect(await api.requestUploadSlot(alex, id, { after })).toEqual(err("upload-slot-changed"));
+        }
+
+        expect(await api.confirmUpload(alex, id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+      });
+
       it("discards a recording Lovekeep refused as over the cap, and one no slot was asked for", async () => {
         const { api } = subject;
         const alex = await signIn();
@@ -1610,6 +1631,8 @@ export const describeLovekeepApi = (
         const slot = await api.requestUploadSlot(sessionToken, started.id);
         if (!slot.ok) throw new Error(slot.error);
         expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id)).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id, { after: 0 })).toEqual(err("not-recording-phone"));
+        expect(await onAnotherPhone.getMeeting(sessionToken, started.id)).not.toHaveProperty("value.uploadSlotNumber");
         expect(await onAnotherPhone.confirmUpload(sessionToken, started.id)).toEqual(err("not-recording-phone"));
         expect(await onAnotherPhone.discardRecording(sessionToken, started.id, slot.value.slotNumber)).toEqual(err("not-recording-phone"));
 

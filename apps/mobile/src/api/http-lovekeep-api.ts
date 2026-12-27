@@ -428,7 +428,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
         403: ["not-recording-member", "not-recording-phone"],
         404: ["household-not-set-up", "meeting-not-found"],
         402: "no-entitlement",
-        409: ["consent-missing", "meeting-not-in-progress", "recording-discarded"],
+        409: ["consent-missing", "meeting-not-in-progress", "recording-discarded", "upload-slot-changed"],
         429: "too-many-meetings-today",
       },
       LOVEKEEP_NAMES_ITS_UPLOAD_REFUSALS,
