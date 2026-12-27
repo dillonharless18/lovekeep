@@ -1553,7 +1553,7 @@ describe("/topics", () => {
       id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
       author: you.id,
       text: "Daycare \u202Estsoc",
-      private: false,
+      privateSince: null,
       position: 0,
       addedAt: now,
     };

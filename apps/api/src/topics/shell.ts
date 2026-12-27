@@ -94,7 +94,7 @@ export const makeTopics = (deps: TopicsDeps) => {
       const loaded = await load(identity);
       if (!loaded) return err("household-not-set-up");
 
-      const edited = editTopic(loaded.topics, loaded.viewer, id, changes);
+      const edited = editTopic(loaded.topics, loaded.viewer, id, changes, deps.clock.now());
       if (!edited.ok) return edited;
       const outcome = await deps.topicsRepository.update(
         loaded.household.id,

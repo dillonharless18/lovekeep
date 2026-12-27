@@ -1,6 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
@@ -40,13 +40,35 @@ it("refuses a Topic whose author is a Member of another Household", async () => 
         id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
         author: jordan.id,
         text: "Not my Household",
-        private: false,
+        privateSince: null,
         position: 0,
         addedAt: new Date("2026-11-20T09:30:00.000Z"),
       },
       inboxHoldsAtMost: MAX_OPEN_TOPICS,
     }),
   ).rejects.toThrow(/topics_author_fkey/);
+});
+
+it("reads a Topic an older API made private, saying nothing of since when, as private since it was added", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const repository = makePostgresTopicsRepository(db);
+  const [alex, sam] = alexAndSam.members;
+  const addedAt = new Date("2026-11-20T09:30:00.000Z");
+  const daycare = {
+    id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
+    author: alex.id,
+    text: "Daycare costs",
+    privateSince: null,
+    position: 0,
+    addedAt,
+  };
+  await repository.add(alexAndSam.id, { topic: daycare, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+  await sql`update topics set private = true where id = ${daycare.id}`.execute(db);
+  const samOnce = (revealedUpTo: Date) => ({ member: sam.id, revealedUpTo });
+
+  expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...daycare, privateSince: addedAt }]);
+  expect(await repository.remove(alexAndSam.id, samOnce(new Date(addedAt.getTime() - 1)), daycare.id)).toBe("missed");
+  expect(await repository.remove(alexAndSam.id, samOnce(addedAt), daycare.id)).toBe("matched");
 });
 
 describeHouseholdDataOwner(

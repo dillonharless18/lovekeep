@@ -7,6 +7,8 @@ import { makePostgresHouseholdInvitesRepository } from "../households/postgres-h
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
+import { toTopicInbox } from "../topics/core";
+import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
@@ -607,6 +609,43 @@ describe("migration 202612262200-meeting-upload-recording-number", () => {
 
     await migrateTo(db, "202612262100-meeting-started-on");
     expect((await sql`select status from meetings`.execute(db)).rows).toEqual([{ status: "in-progress" }]);
+  });
+});
+
+describe("migration 202612271615-topic-private-since", () => {
+  it("keeps who sees each Topic already stored, and going down keeps the private ones private", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+    await migrateTo(db, "202612262200-meeting-upload-recording-number");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into members (id, household_id, position, name) values
+      (${alex}, ${alexAndSams}, 0, 'Alex'), (${sam}, ${alexAndSams}, 1, 'Sam')`.execute(db);
+    await sql`insert into topics (id, household_id, author_member_id, text, private, position, added_at) values
+      (gen_random_uuid(), ${alexAndSams}, ${sam}, 'Daycare costs', false, 0, '2026-11-18T19:00:00Z'),
+      (gen_random_uuid(), ${alexAndSams}, ${sam}, 'Added before Consent', true, 1, '2026-11-18T19:00:00Z'),
+      (gen_random_uuid(), ${alexAndSams}, ${sam}, 'Added after Consent', true, 2, '2026-11-20T10:15:00Z')`.execute(db);
+
+    await migrateTo(db, "202612271615-topic-private-since");
+    const topics = await makePostgresTopicsRepository(db).topicsOf(alexAndSams);
+    const alexSees = (revealedUpTo: Date | undefined) =>
+      toTopicInbox(topics, { member: alex, revealedUpTo }).topics.map(({ text }) => text);
+    expect(alexSees(undefined)).toEqual(["Daycare costs"]);
+    expect(alexSees(new Date("2026-11-20T09:30:00.000Z"))).toEqual(["Daycare costs", "Added before Consent"]);
+    const stored = sql`select text, private_since from topics order by position`;
+    expect((await stored.execute(db)).rows).toEqual([
+      { text: "Daycare costs", private_since: null },
+      { text: "Added before Consent", private_since: new Date("2026-11-18T19:00:00.000Z") },
+      { text: "Added after Consent", private_since: new Date("2026-11-20T10:15:00.000Z") },
+    ]);
+
+    await migrateTo(db, "202612262200-meeting-upload-recording-number");
+    expect((await sql`select private from topics order by position`.execute(db)).rows).toEqual([
+      { private: false },
+      { private: true },
+      { private: true },
+    ]);
   });
 });
 

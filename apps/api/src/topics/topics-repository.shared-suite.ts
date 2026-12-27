@@ -14,11 +14,14 @@ const alexAfterConsent = { ...alex, revealedUpTo: new Date("2026-11-20T09:30:00.
 const alexAfterEarlierConsent = { ...alex, revealedUpTo: new Date("2026-11-18T18:00:00.000Z") };
 const alexAsConsentIsGiven = { ...alex, revealedUpTo: addedAt };
 
+const madePrivateAt = new Date("2026-11-20T10:15:00.000Z");
+const alexAfterNextConsent = { ...alex, revealedUpTo: new Date("2026-11-27T09:30:00.000Z") };
+
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
   author: alexId,
   text: "Plan a weekend away",
-  private: false,
+  privateSince: null,
   position: 0,
   addedAt,
 };
@@ -27,7 +30,7 @@ const samsSurprise: Topic = {
   id: TopicId.parse("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"),
   author: samId,
   text: "Alex's birthday surprise",
-  private: true,
+  privateSince: addedAt,
   position: 1,
   addedAt,
 };
@@ -36,7 +39,7 @@ const jordansTopic: Topic = {
   id: TopicId.parse("3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"),
   author: jordanId,
   text: "Holiday plans",
-  private: false,
+  privateSince: null,
   position: 0,
   addedAt,
 };
@@ -45,7 +48,7 @@ const topicNumbered = (n: number, author = alexId): Topic => ({
   id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
   author,
   text: `Topic ${n}`,
-  private: false,
+  privateSince: null,
   position: n,
   addedAt,
 });
@@ -91,8 +94,8 @@ export const describeTopicsRepository = (
       const spoofed = { ...weekendAway, text: "Daycare \u202Estsoc" };
       const repository = await withTopics([alexAndSam, spoofed]);
 
-      expect(await repository.update(alexAndSam.id, alex, { id: spoofed.id, private: true })).toBe("matched");
-      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...spoofed, private: true }]);
+      expect(await repository.update(alexAndSam.id, alex, { id: spoofed.id, privateSince: madePrivateAt })).toBe("matched");
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...spoofed, privateSince: madePrivateAt }]);
       expect(await repository.remove(alexAndSam.id, alex, spoofed.id)).toBe("matched");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
     });
@@ -104,12 +107,12 @@ export const describeTopicsRepository = (
         await repository.update(alexAndSam.id, alex, { id: weekendAway.id, text: "Weekend in Asheville" }),
       ).toBe("matched");
       expect(
-        await repository.update(alexAndSam.id, sam, { id: samsSurprise.id, private: false }),
+        await repository.update(alexAndSam.id, sam, { id: samsSurprise.id, privateSince: null }),
       ).toBe("matched");
 
       expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([
         { ...weekendAway, text: "Weekend in Asheville" },
-        { ...samsSurprise, private: false },
+        { ...samsSurprise, privateSince: null },
       ]);
     });
 
@@ -190,6 +193,31 @@ export const describeTopicsRepository = (
       expect(await repository.remove(alexAndSam.id, alexAfterEarlierConsent, samsSurprise.id)).toBe("missed");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
+    });
+
+    it("never writes to or removes a Topic its author made private after Consent, until the next Consent", async () => {
+      const samsDaycare = { ...weekendAway, author: samId };
+      const repository = await withTopics([alexAndSam, samsDaycare]);
+      await repository.update(alexAndSam.id, sam, { id: samsDaycare.id, privateSince: madePrivateAt });
+
+      expect(await repository.update(alexAndSam.id, alexAfterConsent, { id: samsDaycare.id, text: "Found it" })).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexAfterConsent, samsDaycare.id)).toBe("missed");
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...samsDaycare, privateSince: madePrivateAt }]);
+
+      expect(await repository.update(alexAndSam.id, alexAfterNextConsent, { id: samsDaycare.id, text: "Daycare" })).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAfterNextConsent, samsDaycare.id)).toBe("matched");
+    });
+
+    it("keeps since when a Private Topic is private when a late write makes it private again, until it's shared", async () => {
+      const repository = await withTopics([alexAndSam, samsSurprise]);
+      const makePrivate = () => repository.update(alexAndSam.id, sam, { id: samsSurprise.id, privateSince: madePrivateAt });
+
+      expect(await makePrivate()).toBe("matched");
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
+
+      await repository.update(alexAndSam.id, sam, { id: samsSurprise.id, privateSince: null });
+      await makePrivate();
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...samsSurprise, privateSince: madePrivateAt }]);
     });
 
     it("stores a Topic only while the inbox holds fewer than the addition allows", async () => {

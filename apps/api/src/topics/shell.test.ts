@@ -34,6 +34,7 @@ const alexAndSam: Household = {
 const now = new Date("2026-11-20T09:30:00.000Z");
 const atConsent = new Date("2026-11-20T09:40:00.000Z");
 const afterConsent = new Date("2026-11-20T10:15:00.000Z");
+const atNextConsent = new Date("2026-11-27T09:40:00.000Z");
 
 const makeTestTopics = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
@@ -211,6 +212,42 @@ describe("Topics", () => {
     expect(edited).toEqual({ ok: true, value: { ...surprise, text: "Party on Saturday" } });
     expect(removed).toEqual({ ok: true, value: undefined });
     expect(await textsFor(sam)).toEqual(["Party on Saturday"]);
+  });
+
+  it("hides a Topic from the other Member once its author makes it private after Consent, until the next Consent", async () => {
+    const { topics, meetingsRepository, clock, add, textsFor, startWithConsent } = makeTestTopics();
+    const weekend = await add(alex, "Plan a weekend away");
+    const daycare = await add(sam, "Daycare costs");
+    const meetingId = await startWithConsent(alex);
+    clock.set(afterConsent);
+
+    await topics.editTopicFor(sam, daycare.id, { private: true });
+
+    const notFound = { ok: false, error: "topic-not-found" };
+    expect(await textsFor(alex)).toEqual(["Plan a weekend away"]);
+    expect(await topics.editTopicFor(alex, daycare.id, { text: "Found it" })).toEqual(notFound);
+    expect(await topics.removeTopicFor(alex, daycare.id)).toEqual(notFound);
+    expect(await topics.reorderTopicsFor(alex, [daycare.id, weekend.id])).toEqual({ ok: false, error: "order-out-of-date" });
+    expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Daycare costs"]);
+
+    await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: meetingId });
+    clock.set(atNextConsent);
+    await startWithConsent(alex);
+    expect(await textsFor(alex)).toEqual(["Plan a weekend away", "Daycare costs"]);
+  });
+
+  it("keeps a revealed Private Topic visible when its author rewords it with the switch as it was, and hides it on a new switch", async () => {
+    const { topics, clock, add, textsFor, startWithConsent } = makeTestTopics();
+    const surprise = await add(sam, "Alex's birthday surprise", true);
+    await startWithConsent(alex);
+    clock.set(afterConsent);
+
+    await topics.editTopicFor(sam, surprise.id, { text: "Party on Saturday", private: true });
+    expect(await textsFor(alex)).toEqual(["Party on Saturday"]);
+
+    await topics.editTopicFor(sam, surprise.id, { private: false });
+    await topics.editTopicFor(sam, surprise.id, { private: true });
+    expect(await textsFor(alex)).toEqual([]);
   });
 
   it("edits a Topic, and lets only its author mark it private", async () => {

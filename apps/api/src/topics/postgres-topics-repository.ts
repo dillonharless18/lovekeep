@@ -1,5 +1,5 @@
 import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
-import type { ExpressionBuilder, Kysely, Selectable } from "kysely";
+import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
 import type { Database } from "../postgres/database";
 import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { Topic, TopicViewer, TopicWrite, TopicWriteOutcome } from "./core";
@@ -9,14 +9,22 @@ const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   id: TopicId.parse(row.id),
   author: MemberId.parse(row.author_member_id),
   text: row.text,
-  private: row.private,
+  privateSince: row.private ? (row.private_since ?? row.added_at) : null,
   position: row.position,
   addedAt: row.added_at,
 });
 
-const writtenColumns = ({ text, private: isPrivate }: TopicWrite) => ({
+// An API from before private_since, still running during a deploy, leaves it empty on a Topic it makes private.
+const storedPrivateSince = sql<Date>`coalesce(private_since, added_at)`;
+
+const writtenColumns = ({ text, privateSince }: TopicWrite) => ({
   ...(text === undefined ? {} : { text }),
-  ...(isPrivate === undefined ? {} : { private: isPrivate }),
+  ...(privateSince === undefined
+    ? {}
+    : {
+        private: privateSince !== null,
+        private_since: privateSince && sql<Date>`case when private then ${storedPrivateSince} else ${privateSince} end`,
+      }),
 });
 
 const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n ? "matched" : "missed");
@@ -28,7 +36,7 @@ const visibleTo =
     eb.or([
       eb("private", "=", false),
       eb("author_member_id", "=", member),
-      ...(revealedUpTo === undefined ? [] : [eb("added_at", "<=", revealedUpTo)]),
+      ...(revealedUpTo === undefined ? [] : [eb(storedPrivateSince, "<=", revealedUpTo)]),
     ]);
 
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
@@ -58,7 +66,8 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
           household_id: householdId,
           author_member_id: topic.author,
           text: topic.text,
-          private: topic.private,
+          private: topic.privateSince !== null,
+          private_since: topic.privateSince,
           position: topic.position,
           added_at: topic.addedAt,
         })
