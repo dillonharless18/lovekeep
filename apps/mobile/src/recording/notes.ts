@@ -67,7 +67,7 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
   }
 };
 
-const meetingMayStillBeOpenAfter = (answer: DiscardAnswer): boolean => {
+const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {
   if (answer.ok) return false;
   switch (answer.error) {
     case "upload-slot-changed":
@@ -89,5 +89,5 @@ export const meetingsThrownAwayAfter = (
   { meetingId, answer }: RecordingThrownAway,
 ): readonly MeetingId[] => {
   const others = current.filter((id) => id !== meetingId);
-  return answer && meetingMayStillBeOpenAfter(answer) ? others : [...others, meetingId];
+  return answer && lovekeepKeptMeetingOpenAfter(answer) ? others : [...others, meetingId];
 };
