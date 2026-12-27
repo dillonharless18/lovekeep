@@ -56,7 +56,7 @@ export type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly signOut: () => Promise<Result<void, StayProblem>>;
+  readonly signOut: (stillLands: () => boolean) => Promise<Result<void, StayProblem>>;
   readonly signInAgain: () => Promise<void>;
   readonly call: <T, E extends string>(
     request: (api: LovekeepApi, sessionToken: string) => Promise<Result<T, E>>,
@@ -198,12 +198,13 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await apply({ kind: "sign-out" });
   }, [apply]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (stillLands: () => boolean) => {
     const token = sessionToken();
     await deviceRegistration.current;
     const plan = signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking());
-    if (plan.kind === "sign-out") return applyIfHeld<StayProblem>(token, plan);
-    return applyIfHeld(token, afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token)));
+    const decision: SessionDecision<StayProblem> =
+      plan.kind === "sign-out" ? plan : afterDeviceTokenUnregistered(await api.unregisterDeviceToken(token, plan.token));
+    return stillLands() ? applyIfHeld(token, decision) : ok(undefined);
   }, [api, applyIfHeld, pushRegistration, sessionToken]);
 
   const deleteHousehold = useCallback(async () => {

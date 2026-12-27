@@ -480,8 +480,16 @@ export const translations = {
       signOutBody: "Sign this phone out of Lovekeep. Your reminders stop coming to it.",
       signOutRateLimited: "Lovekeep is getting a lot from this phone just now. Please wait a minute and try again.",
       signOut: "Sign out",
-      signOutDuringUploadQuestion:
-        "Sign out while your recording uploads? If it doesn't get through, the recording is deleted and the meeting ends.",
+      signOutQuestion: "Sign out now?",
+      signInAgainQuestion: "Sign in again now?",
+      stillUploading:
+        "Your recording is still uploading. If you go ahead now and it doesn't get through, the recording is deleted and the meeting ends.",
+      stillStopping:
+        "Your phone is still finishing your recording. If you go ahead now, the recording is deleted and the meeting ends.",
+      stillClearing: "Your phone is still clearing away a recording you didn't keep. Nothing else is lost.",
+      stillStarting: "Your phone is still getting the microphone ready. The recording you were starting won't go ahead.",
+      recordingDeletedToo: "The recording your phone is still working on is deleted too.",
+      notYet: "Not yet",
       staySignedIn: "Stay signed in",
     },
     notifications: {

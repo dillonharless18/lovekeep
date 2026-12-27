@@ -44,6 +44,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
   let starting = false;
   let everStarted = false;
   let recording = false;
+  let stopping = false;
   let pausedBySystem = false;
   let pausedByMember = false;
   let endedByPhone = false;
@@ -60,7 +61,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       endedByPhone ||= capturing();
     },
     losesItsFile: () => {
-      fileLost = recording;
+      fileLost = recording || stopping;
     },
   });
 
@@ -94,7 +95,9 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
         return err("unavailable");
       }
       recording = false;
+      stopping = true;
       await stops.held();
+      stopping = false;
       pausedBySystem = false;
       pausedByMember = false;
       phone.turnRecordingOff();

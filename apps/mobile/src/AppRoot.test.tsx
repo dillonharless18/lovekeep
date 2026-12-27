@@ -2346,19 +2346,19 @@ describe("recording a Meeting", () => {
     const upload = await leaveDuringTheUpload("reachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Your data" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
-    const question = within(await screen.findByTestId("sign-out-during-upload"));
+    const question = within(await screen.findByTestId("sign-out"));
     return { ...upload, question };
   };
 
   it("offers staying signed in before signing out during an upload, which then finishes", async () => {
     const { api, audioRecorder, uploadEnds, question } = await signOutDuringTheUpload();
     expect(
-      question.getByText("Sign out while your recording uploads? If it doesn't get through, the recording is deleted and the meeting ends."),
+      question.getByText("Your recording is still uploading. If you go ahead now and it doesn't get through, the recording is deleted and the meeting ends."),
     ).toBeOnTheScreen();
     expectAnswersInOrder(question, ["Stay signed in", "Sign out"]);
 
     await fireEvent.press(question.getByRole("button", { name: "Stay signed in" }));
-    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.queryByTestId("sign-out")).toBeNull();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     await uploadEnds();
 
@@ -2385,7 +2385,7 @@ describe("recording a Meeting", () => {
 
     await uploadEnds();
 
-    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.queryByTestId("sign-out")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
   });
 
@@ -2397,7 +2397,7 @@ describe("recording a Meeting", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(screen.getByTestId("sign-out-during-upload")).toBeOnTheScreen();
+    expect(screen.getByTestId("sign-out")).toBeOnTheScreen();
     expect(screen.queryByTestId("delete-household")).toBeNull();
     await uploadEnds();
   });
@@ -2411,7 +2411,7 @@ describe("recording a Meeting", () => {
     expect(await question.findByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
     await uploadEnds();
-    expect(screen.queryByTestId("sign-out-during-upload")).toBeNull();
+    expect(screen.queryByTestId("sign-out")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't reach Lovekeep. Please try again.");
   });
 

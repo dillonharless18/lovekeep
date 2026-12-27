@@ -10,7 +10,8 @@ const LABELS = {
   "decline-join": { safe: "invite.goBack", destructive: "invite.declineConfirm" },
   "replace-join-code": { safe: "invite.keepCode", destructive: "invite.newCodeConfirm" },
   "end-meeting": { safe: "home.keepMeeting", destructive: "home.endMeetingConfirm" },
-  "sign-out-during-upload": { safe: "yourData.staySignedIn", destructive: "yourData.signOut" },
+  "sign-in-again": { safe: "yourData.notYet", destructive: "yourData.signInAgain" },
+  "sign-out": { safe: "yourData.staySignedIn", destructive: "yourData.signOut" },
 } as const satisfies Record<string, { readonly safe: string; readonly destructive: string }>;
 
 export type QuestionAsked = keyof typeof LABELS;

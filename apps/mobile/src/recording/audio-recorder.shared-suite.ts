@@ -6,6 +6,7 @@ export type AudioRecorderSubject = {
   readonly recordingsOnDevice: () => readonly string[];
   readonly nextRecordingHolds: (sizeBytes: number) => void;
   readonly meterAt: (decibels: number) => void;
+  readonly holdStop: () => () => void;
   readonly systemTakesMicrophone: () => void;
   readonly systemGivesMicrophoneBack: () => void;
 };
@@ -164,6 +165,20 @@ export const describeAudioRecorder = (name: string, makeSubject: () => Promise<A
       await recorder.clearLeftovers();
 
       expect(await otherRecorder.stop()).toMatchObject({ ok: true, value: { sizeBytes: 0 } });
+      expect(recordingsOnDevice()).toEqual([]);
+    });
+
+    it("hands back an empty recording, and keeps no file, when what's left is cleared while it stops", async () => {
+      const { recorder, otherRecorder, holdStop, nextRecordingHolds, recordingsOnDevice } = await makeSubject();
+      nextRecordingHolds(48_000);
+      await recorder.start();
+      const stops = holdStop();
+      const stopping = recorder.stop();
+
+      await otherRecorder.clearLeftovers();
+      stops();
+
+      expect(await stopping).toMatchObject({ ok: true, value: { sizeBytes: 0 } });
       expect(recordingsOnDevice()).toEqual([]);
     });
 

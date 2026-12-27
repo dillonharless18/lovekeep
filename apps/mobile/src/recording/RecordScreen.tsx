@@ -28,7 +28,7 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
-import { leftBehindNow, nothingLeftBehind, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
+import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
@@ -48,6 +48,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   afterStopFailed,
+  afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -199,7 +200,7 @@ const AgendaWhileRecording = () => {
 };
 
 const stopAndDiscard = (recorder: AudioRecorder) =>
-  recorderStopUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
+  recorderDiscardUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
   const leaving = leavingTheRecorder(stage);
@@ -654,13 +655,13 @@ export const RecordScreen = () => {
   };
 
   const stopThenHandOver = async () => {
-    const stopped = await recorder.stop();
-    if (stopped.ok) {
-      void upload(stopped.value);
+    const after = afterStopped(await recorder.stop(), left.current ? "left" : "on-screen");
+    if (after.kind === "upload") {
+      void upload(after.recording);
       return;
     }
     await recorder.clearLeftovers();
-    void settleFailedStop(stopped.error);
+    void settleFailedStop(after.failure);
   };
 
   const stop = async (capture: Capture) => {

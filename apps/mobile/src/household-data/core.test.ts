@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { type YourDataFailure, afterExported, afterSignOutPressed, backWaitsFor, exportFileFor, failureOffer, isExportFileName } from "./core";
+import { type YourDataFailure, afterExported, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, signOutStillLands } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -68,10 +68,50 @@ describe("backWaitsFor", () => {
   });
 });
 
-describe("afterSignOutPressed", () => {
-  it("asks first only while a recording uploads", () => {
-    expect(afterSignOutPressed(true)).toBe("ask");
-    expect(afterSignOutPressed(false)).toBe("sign-out");
+describe("signOutStillLands", () => {
+  const nothing = { leftBehind: undefined, recorderHoldsSomething: false };
+
+  it("lands while Your data is on screen, since its question was answered there", () => {
+    expect(signOutStillLands({ onYourData: true, leftBehind: "stop", recorderHoldsSomething: false })).toBe(true);
+  });
+
+  it("lands after you went back, unless the recorder has something to lose by then", () => {
+    expect(signOutStillLands({ onYourData: false, ...nothing })).toBe(true);
+    expect(signOutStillLands({ onYourData: false, ...nothing, recorderHoldsSomething: true })).toBe(false);
+    expect(signOutStillLands({ onYourData: false, ...nothing, leftBehind: "upload" })).toBe(false);
+  });
+});
+
+describe("questionBefore", () => {
+  it.each([
+    ["upload", "yourData.stillUploading"],
+    ["stop", "yourData.stillStopping"],
+    ["discard", "yourData.stillClearing"],
+    ["start", "yourData.stillStarting"],
+  ] as const)("asks before signing out, or signing in again, over a recorder's %s, and says what is lost", (leftBehind, text) => {
+    expect(questionBefore("sign-out", leftBehind)).toEqual({ asks: "sign-out", title: "yourData.signOutQuestion", text });
+    expect(questionBefore("sign-in-again", leftBehind)).toEqual({ asks: "sign-in-again", title: "yourData.signInAgainQuestion", text });
+  });
+
+  it.each(["sign-out", "sign-in-again"] as const)("asks nothing with nothing under way: %s", (ending) => {
+    expect(questionBefore(ending, undefined)).toBeUndefined();
+  });
+
+  it.each([undefined, "discard", "start"] as const)("always asks before deleting everything, over %s", (leftBehind) => {
+    expect(questionBefore("delete", leftBehind)).toEqual({
+      asks: "delete-household",
+      title: "yourData.confirmTitle",
+      text: "yourData.confirmBody",
+    });
+  });
+
+  it.each(["upload", "stop"] as const)("adds that the recording is deleted too, over a recorder's %s", (leftBehind) => {
+    expect(questionBefore("delete", leftBehind)).toEqual({
+      asks: "delete-household",
+      title: "yourData.confirmTitle",
+      text: "yourData.confirmBody",
+      more: "yourData.recordingDeletedToo",
+    });
   });
 });
 
