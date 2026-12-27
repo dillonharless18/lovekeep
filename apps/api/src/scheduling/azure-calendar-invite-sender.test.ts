@@ -16,7 +16,7 @@ const now = new Date("2026-11-20T17:00:00Z");
 
 const invite: CalendarInvite = {
   method: "request",
-  uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
+  uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@lovekeep",
   sequence: 0,
   recurrence: recurrenceOf(
     {
@@ -123,7 +123,7 @@ describe("Azure calendar invite sender", () => {
     expect(message.content.subject).toBe("Your Lovekeep meetings");
     expect(message.userEngagementTrackingDisabled).toBe(true);
     const [attachment] = message.attachments;
-    expect(attachment?.name).toBe("kin-meetings.ics");
+    expect(attachment?.name).toBe("lovekeep-meetings.ics");
     expect(attachment?.contentType).toBe("text/calendar");
     const ics = icsOf(message);
     expect(ics).toContain("METHOD:REQUEST\r\n");

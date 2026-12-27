@@ -2,7 +2,7 @@ import { err, ok, PhoneId } from "@kin/shared";
 import * as SecureStore from "expo-secure-store";
 import type { PhoneIdStore } from "./ports";
 
-const KEY = "kin.phone-id";
+const KEY = "lovekeep.phone-id";
 
 // Kept out of iCloud and device backups, so a restored phone never shares this one's id.
 const ON_THIS_PHONE_ONLY = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };

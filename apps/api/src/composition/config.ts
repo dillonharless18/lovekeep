@@ -50,7 +50,7 @@ const parse = <T>(env: Env, name: string, schema: z.ZodType<T>): T => {
 const trustedProxiesFrom = (list: string) => {
   const addresses = list.split(",").map((address) => address.trim());
   if (!addresses.every((address) => ProxyAddress.safeParse(address).success)) {
-    throw new Error(`KIN_TRUSTED_PROXIES must list IP addresses or CIDR ranges: ${list}`);
+    throw new Error(`LOVEKEEP_TRUSTED_PROXIES must list IP addresses or CIDR ranges: ${list}`);
   }
   return addresses;
 };
@@ -120,12 +120,12 @@ export const STORAGE_CONNECTION_SETTING = "AZURE_STORAGE_CONNECTION_STRING";
 
 const storageAccountFrom = (env: Env, production: boolean): StorageAccountConfig => {
   const connectionString = required(env, STORAGE_CONNECTION_SETTING);
-  const emulator = env.KIN_STORAGE_EMULATOR === "1";
-  if (emulator && production) throw new Error("KIN_STORAGE_EMULATOR can't be set in production");
+  const emulator = env.LOVEKEEP_STORAGE_EMULATOR === "1";
+  if (emulator && production) throw new Error("LOVEKEEP_STORAGE_EMULATOR can't be set in production");
   const parts = connectionStringParts(connectionString);
   if (!namesProtocolAccountAndKeyOnce(connectionString, parts) || (servesOverHttp(parts) && !emulator)) {
     throw new Error(
-      `${STORAGE_CONNECTION_SETTING} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless KIN_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
+      `${STORAGE_CONNECTION_SETTING} must name DefaultEndpointsProtocol, the account and its key, each once, over https unless LOVEKEEP_STORAGE_EMULATOR=1 (the value isn't shown: it holds a secret)`,
     );
   }
   return { connectionString, ...(emulator ? { emulator: true } : {}) };
@@ -144,7 +144,7 @@ const workQueueFrom = (env: Env, production: boolean): StorageQueueWorkQueueConf
 const MIN_LEDGER_KEY_BYTES = 32;
 
 const ledgerKeyFrom = (env: Env) => {
-  const name = "KIN_INVITE_LEDGER_KEY";
+  const name = "LOVEKEEP_INVITE_LEDGER_KEY";
   const key = required(env, name);
   if (Buffer.byteLength(key, "utf8") < MIN_LEDGER_KEY_BYTES) {
     throw new Error(`${name} must be at least ${MIN_LEDGER_KEY_BYTES} bytes (the value isn't shown: it's a secret)`);
@@ -154,10 +154,10 @@ const ledgerKeyFrom = (env: Env) => {
 
 const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConfig => {
   const connectionString = connectionStringFrom(env);
-  const senderAddress = parse(env, "KIN_INVITE_SENDER_ADDRESS", SenderAddress);
+  const senderAddress = parse(env, "LOVEKEEP_INVITE_SENDER_ADDRESS", SenderAddress);
   if (production && AZURE_MANAGED_TEST_DOMAIN.test(senderAddress)) {
     throw new Error(
-      "KIN_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Lovekeep domain",
+      "LOVEKEEP_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Lovekeep domain",
     );
   }
   return { connectionString, senderAddress, ledgerKey: ledgerKeyFrom(env) };
@@ -171,10 +171,10 @@ const fakeAudioUploadOriginFrom = (
   port: number,
   networkAddress: () => string | undefined,
 ): string => {
-  if (env.KIN_FAKE_AUDIO_UPLOAD_ORIGIN !== undefined) return parse(env, "KIN_FAKE_AUDIO_UPLOAD_ORIGIN", UploadOrigin);
+  if (env.LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN !== undefined) return parse(env, "LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN", UploadOrigin);
   const address = host === "0.0.0.0" ? networkAddress() : host;
   if (!address) {
-    throw new Error("KIN_FAKE_AUDIO_UPLOAD_ORIGIN is required: this computer has no network address for a phone to upload to");
+    throw new Error("LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN is required: this computer has no network address for a phone to upload to");
   }
   return `http://${address}:${port}`;
 };
@@ -188,10 +188,10 @@ export const originOnPort = (origin: string, listeningPort: number): string => {
 const appleAudiencesFrom = (env: Env, production: boolean) => {
   const appleAudiences = required(env, "APPLE_AUDIENCES").split(",").filter(Boolean);
   if (appleAudiences.length === 0) throw new Error("APPLE_AUDIENCES is required");
-  const expoGoAllowed = env.KIN_ALLOW_EXPO_GO === "1" && !production;
+  const expoGoAllowed = env.LOVEKEEP_ALLOW_EXPO_GO === "1" && !production;
   if (appleAudiences.includes(EXPO_GO_AUDIENCE) && !expoGoAllowed) {
     throw new Error(
-      `${EXPO_GO_AUDIENCE} is shared by every Expo Go project; set KIN_ALLOW_EXPO_GO=1 to accept it in development`,
+      `${EXPO_GO_AUDIENCE} is shared by every Expo Go project; set LOVEKEEP_ALLOW_EXPO_GO=1 to accept it in development`,
     );
   }
   return appleAudiences;
@@ -211,7 +211,7 @@ const fakesConfigFrom = (
   machine: Machine,
 ): Config => {
   if (production) throw new Error("The all-fakes API can't run in production");
-  const host = env.KIN_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
+  const host = env.LOVEKEEP_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
   return { adapters: "fakes", host, port, audioUploadOrigin, ...trustedProxySetting };
 };
@@ -243,13 +243,13 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
   const shared: SettingsEveryAdapterSetReads = {
     env,
     production: env.NODE_ENV === "production",
-    port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.KIN_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
+    port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.LOVEKEEP_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
     trustedProxySetting:
-      env.KIN_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.KIN_TRUSTED_PROXIES) },
+      env.LOVEKEEP_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.LOVEKEEP_TRUSTED_PROXIES) },
   };
-  if (env.KIN_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
-  if (env.KIN_ADAPTERS === "postgres") return postgresConfigFrom(shared);
-  throw new Error("KIN_ADAPTERS is required: fakes or postgres");
+  if (env.LOVEKEEP_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
+  if (env.LOVEKEEP_ADAPTERS === "postgres") return postgresConfigFrom(shared);
+  throw new Error("LOVEKEEP_ADAPTERS is required: fakes or postgres");
 };
 
 export type RemindersFunctionConfig = RemindersOnPostgresConfig & { readonly databaseUrl: string };

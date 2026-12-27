@@ -4,13 +4,13 @@
   "type": "module",
   "main": "src/functions/main.ts",
   "scripts": {
-    "dev": "KIN_ADAPTERS=fakes tsx watch src/main.ts",
+    "dev": "LOVEKEEP_ADAPTERS=fakes tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:services": "vitest run --project services",
     "typecheck": "tsc -p .",
-    "dev:phone": "KIN_ADAPTERS=fakes KIN_LISTEN_ON_NETWORK=1 tsx watch src/main.ts",
+    "dev:phone": "LOVEKEEP_ADAPTERS=fakes LOVEKEEP_LISTEN_ON_NETWORK=1 tsx watch src/main.ts",
     "functions": "languageWorkers__node__arguments='--import tsx' func start"
   },
   "devDependencies": {

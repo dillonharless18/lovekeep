@@ -30,7 +30,7 @@ const change = (
 
 const inviteFor = (recurrence: MeetingRecurrence, overrides: Partial<CalendarInvite> = {}): CalendarInvite => ({
   method: "request",
-  uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
+  uid: "meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@lovekeep",
   sequence: 3,
   recurrence,
   timeZone: everyOtherTuesday.timeZone,
@@ -65,12 +65,12 @@ describe("toICalendar", () => {
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(linesOf(ics)).toEqual(
-      expect.arrayContaining(["VERSION:2.0", "METHOD:REQUEST", "PRODID:-//Kin//Meeting Schedule//EN"]),
+      expect.arrayContaining(["VERSION:2.0", "METHOD:REQUEST", "PRODID:-//Lovekeep//Meeting Schedule//EN"]),
     );
     const [event, ...others] = components(ics, "VEVENT");
     expect(others).toEqual([]);
     expect(event).toEqual([
-      "UID:meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
+      "UID:meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@lovekeep",
       "SEQUENCE:3",
       "DTSTAMP:20261120T170000Z",
       "DTSTART;TZID=America/New_York:20261124T190000",
@@ -146,7 +146,7 @@ describe("toICalendar", () => {
     expect(others).toEqual([]);
     expect(moved).toEqual(
       expect.arrayContaining([
-        "UID:meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@kin",
+        "UID:meeting-schedule-3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f@lovekeep",
         "SEQUENCE:3",
         "RECURRENCE-ID;TZID=America/New_York:20261222T190000",
         "DTSTART;TZID=America/New_York:20261223T183000",

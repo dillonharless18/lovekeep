@@ -75,7 +75,7 @@ export const startApi = async () => {
   const { port, stop } = await startListening({
     nodeArguments: ["--import", "tsx", "src/main.ts"],
     cwd: resolve(__dirname, "../../../api"),
-    env: { KIN_ADAPTERS: "fakes", PORT: "0" },
+    env: { LOVEKEEP_ADAPTERS: "fakes", PORT: "0" },
   });
   return { url: `http://127.0.0.1:${port}`, stop };
 };

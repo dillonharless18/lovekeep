@@ -454,7 +454,7 @@ describe("a partner's data", () => {
 
     await waitFor(() => expect(exportSharer.shared()).toHaveLength(1));
     const [file] = exportSharer.shared();
-    expect(file?.name).toBe("kin-export-2026-11-01.json");
+    expect(file?.name).toBe("lovekeep-export-2026-11-01.json");
     const exported = HouseholdExport.parse(JSON.parse(file?.contents ?? ""));
     expect(exported.household.members.map(({ name }) => name)).toEqual(["Alex", "Sam"]);
   });
@@ -506,7 +506,7 @@ describe("a partner's data", () => {
   ])("clears an export an earlier run left on the phone when the app starts %s", async (_, device, onScreen) => {
     const exportSharer = makeFakeExportSharer();
     exportSharer.cutOffShares();
-    await exportSharer.share({ name: "kin-export-2026-10-31.json", contents: "{}" }, () => true);
+    await exportSharer.share({ name: "lovekeep-export-2026-10-31.json", contents: "{}" }, () => true);
     expect(exportSharer.leftovers()).toHaveLength(1);
     const { api, sessionStore } = await device();
 
@@ -2480,7 +2480,7 @@ describe("recording a Meeting", () => {
     expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
 
-  it.each(["kin://x", "kin://consent", "kin://"])(
+  it.each(["lovekeep://x", "lovekeep://consent", "lovekeep://"])(
     "stays on the recorder when %s is opened mid-recording, and uploads on Stop",
     async (link) => {
       const { app, api, sessionToken, audioRecorder, meeting } = await recordingFromHome();
@@ -2501,7 +2501,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
     await screen.findByRole("button", { name: "Try the upload again" });
 
-    await openLink("kin://x");
+    await openLink("lovekeep://x");
 
     expect(app.getPathname()).toBe("/record");
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
@@ -2515,7 +2515,7 @@ describe("recording a Meeting", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Stop and upload" }));
     await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.");
 
-    await openLink("kin://household");
+    await openLink("lovekeep://household");
 
     expect(app.getPathname()).toBe("/household");
   });
@@ -2525,7 +2525,7 @@ describe("recording a Meeting", () => {
     await act(() => router.back());
     await waitFor(() => expect(audioRecorder.isRecording()).toBe(false));
 
-    await openLink("kin://household");
+    await openLink("lovekeep://household");
 
     expect(app.getPathname()).toBe("/household");
   });

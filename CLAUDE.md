@@ -74,7 +74,7 @@ Test behaviour through each module's public functions: its core functions and it
 - **Adding Expo packages:** run `EXPO_OFFLINE=1 npx expo install <pkg>` from `apps/mobile`.
   - The developer's npm config only installs releases at least 7 days old.
   - Offline mode takes versions from the installed SDK's list, which that window allows.
-- **Real-service tests run on demand.** `npm run test:services` runs `*.service.test.ts` against Expo's live push service, apart from `npm test` and CI. It sends `EXPO_ACCESS_TOKEN` when set; the registered-device case runs only with `KIN_EXPO_TEST_DEVICE_TOKEN`, a real device's token kept in the environment, never in the repo or a log.
+- **Real-service tests run on demand.** `npm run test:services` runs `*.service.test.ts` against Expo's live push service, apart from `npm test` and CI. It sends `EXPO_ACCESS_TOKEN` when set; the registered-device case runs only with `LOVEKEEP_EXPO_TEST_DEVICE_TOKEN`, a real device's token kept in the environment, never in the repo or a log.
 - **Integration tests need Docker.** The suite prefers the current macOS user's own Docker Desktop socket, because `/var/run/docker.sock` may belong to another user.
 
 ## Agent skills

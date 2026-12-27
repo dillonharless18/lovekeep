@@ -185,7 +185,7 @@ export const toICalendar = (invite: CalendarInvite, options: { readonly organize
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Kin//Meeting Schedule//EN",
+    "PRODID:-//Lovekeep//Meeting Schedule//EN",
     "CALSCALE:GREGORIAN",
     `METHOD:${cancelled ? "CANCEL" : "REQUEST"}`,
     ...timeZoneComponent(rule, timeZone),
