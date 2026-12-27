@@ -32,6 +32,7 @@ describeAudioRecorder("expo-audio over in-memory stand-ins", async () => ({
   recordingsOnDevice: standIn.filesOnDevice,
   nextRecordingHolds: standIn.recordBytes,
   meterAt: standIn.meterAt,
+  holdStop: standIn.holdStops,
   systemTakesMicrophone: standIn.pauseForSystem,
   systemGivesMicrophoneBack: standIn.resumeAfterSystem,
 }));

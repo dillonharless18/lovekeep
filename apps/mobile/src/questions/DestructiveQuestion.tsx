@@ -10,6 +10,7 @@ export const DestructiveQuestion = (props: {
   readonly asks: QuestionAsked;
   readonly title?: string;
   readonly text: string;
+  readonly more?: string | undefined;
   readonly problem?: ReactNode;
   readonly busy?: boolean;
   readonly shape?: "card" | "tile";
@@ -28,6 +29,7 @@ export const DestructiveQuestion = (props: {
     <Card tone="dangerTint" shape={props.shape ?? "card"} testID={props.asks}>
       {props.title && <Heading level="heading">{props.title}</Heading>}
       <Text>{props.text}</Text>
+      {props.more && <Text>{props.more}</Text>}
       {props.problem}
       {answersTo(props.asks).map(({ kind, label }) => (
         <Button

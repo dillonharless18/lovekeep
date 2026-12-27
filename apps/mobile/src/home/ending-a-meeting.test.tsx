@@ -2,7 +2,7 @@ import { UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/shared";
 import { act, screen, within } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined, samsPhone } from "../test-support/couple";
-import { press } from "../test-support/on-screen";
+import { answersIn, press } from "../test-support/on-screen";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -45,7 +45,7 @@ it("lets the partner end a Meeting the other started, after asking, and start a 
   await press(END);
   const question = within(screen.getByTestId("end-meeting"));
   expect(question.getByText("End this meeting? This won't stop a recording on Alex's phone, so check with Alex first.")).toBeOnTheScreen();
-  expect(question.getAllByRole("button").map((button) => button.props.accessibilityLabel)).toEqual([
+  expect(answersIn(question)).toEqual([
     "Keep it going",
     "End it",
   ]);

@@ -49,15 +49,17 @@ export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
 export type FinishedStage = Extract<RecorderStage, { kind: "finished" }>;
 export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-discard" }>;
 
-export type LeftBehind = "upload" | "stop" | "start";
+export type LeftBehind = "upload" | "stop" | "discard" | "start";
 
 export const leftBehindIn = (underWay: {
   readonly uploading: boolean;
   readonly stopping: boolean;
+  readonly discarding: boolean;
   readonly starting: boolean;
 }): LeftBehind | undefined => {
   if (underWay.uploading) return "upload";
   if (underWay.stopping) return "stop";
+  if (underWay.discarding) return "discard";
   return underWay.starting ? "start" : undefined;
 };
 
@@ -71,6 +73,7 @@ export const slotNobodyRecordsInto = (
 const WAIT_MESSAGES = {
   upload: "record.uploading",
   stop: "record.stillStopping",
+  discard: "record.stillStopping",
   start: "record.stillStarting",
 } as const satisfies Record<LeftBehind, string>;
 
@@ -264,6 +267,19 @@ export const afterStartOnceLeft = (
   started: Result<void, RecorderFailure>,
 ): Extract<LeavingTheRecorder, { kind: "stop-and-discard" | "nothing-held" }> =>
   started.ok ? { kind: "stop-and-discard" } : { kind: "nothing-held" };
+
+export type AfterStopped =
+  | { readonly kind: "upload"; readonly recording: Recording }
+  | { readonly kind: "clean-up"; readonly failure: Extract<RecorderFailure, "unavailable"> };
+
+export const afterStopped = (
+  stopped: Result<Recording, Extract<RecorderFailure, "unavailable">>,
+  meanwhile: "carried-on" | "given-up",
+): AfterStopped => {
+  if (!stopped.ok) return { kind: "clean-up", failure: stopped.error };
+  const clearedMeanwhile = meanwhile === "given-up" && stopped.value.sizeBytes === 0;
+  return clearedMeanwhile ? { kind: "clean-up", failure: "unavailable" } : { kind: "upload", recording: stopped.value };
+};
 
 export type AfterStopFailed =
   | { readonly fate: "nothing-recorded"; readonly stage: RecorderStage }

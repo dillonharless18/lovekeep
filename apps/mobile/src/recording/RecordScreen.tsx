@@ -28,13 +28,14 @@ import {
   type RecorderOpening,
   type Recording,
 } from "./core";
-import { leftBehindNow, nothingLeftBehind, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
+import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
 import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { outsideLinks } from "./outside-links";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
 import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt } from "./recording-notes";
+import { recordingsGivenUp } from "./recordings-given-up";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import { unreachableIfSlow } from "./unreachable-if-slow";
 import {
@@ -49,6 +50,7 @@ import {
   recordedMsAt,
   afterCaptureChecked,
   afterStopFailed,
+  afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
@@ -200,7 +202,7 @@ const AgendaWhileRecording = () => {
 };
 
 const stopAndDiscard = (recorder: AudioRecorder) =>
-  recorderStopUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
+  recorderDiscardUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
   const leaving = leavingTheRecorder(stage);
@@ -663,13 +665,15 @@ export const RecordScreen = () => {
   };
 
   const stopThenHandOver = async () => {
+    const givenUpBefore = recordingsGivenUp.times();
     const stopped = await recorder.stop();
-    if (stopped.ok) {
-      void upload(stopped.value);
+    const after = afterStopped(stopped, recordingsGivenUp.times() === givenUpBefore ? "carried-on" : "given-up");
+    if (after.kind === "upload") {
+      void upload(after.recording);
       return;
     }
     await recorder.clearLeftovers();
-    void settleFailedStop(stopped.error);
+    void settleFailedStop(after.failure);
   };
 
   const stop = async (capture: Capture) => {

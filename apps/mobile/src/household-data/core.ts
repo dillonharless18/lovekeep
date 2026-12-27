@@ -1,4 +1,6 @@
 import type { HouseholdExport } from "@lovekeep/shared";
+import type { QuestionAsked } from "../questions/core";
+import type { LeftBehind } from "../recording/stages";
 import { isSessionHeld, type RequestFailure, type SessionState, type StayProblem } from "../session/core";
 
 export type ExportFile = {
@@ -48,10 +50,48 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
 
 export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
 
-export type AfterSignOutPressed = "ask" | "sign-out";
+export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
 
-export const afterSignOutPressed = (uploadIsUnderWay: boolean): AfterSignOutPressed =>
-  uploadIsUnderWay ? "ask" : "sign-out";
+const ENDING_TITLES = {
+  delete: "yourData.confirmTitle",
+  "sign-out": "yourData.signOutQuestion",
+  "sign-in-again": "yourData.signInAgainQuestion",
+} as const satisfies Record<SessionEnding, string>;
+
+const LOSSES = {
+  "sign-out": {
+    upload: "yourData.stillUploading",
+    stop: "yourData.stillStopping",
+    discard: "yourData.stillClearing",
+    start: "yourData.stillStarting",
+  },
+  "sign-in-again": {
+    upload: "yourData.uploadAfterSessionEnded",
+    stop: "yourData.stopAfterSessionEnded",
+    discard: "yourData.stillClearing",
+    start: "yourData.stillStarting",
+  },
+} as const satisfies Record<Exclude<SessionEnding, "delete">, Record<LeftBehind, string>>;
+
+type Loss = { readonly [Ending in keyof typeof LOSSES]: (typeof LOSSES)[Ending][LeftBehind] }[keyof typeof LOSSES];
+
+export type EndingQuestion = {
+  readonly asks: Extract<QuestionAsked, "delete-household" | "sign-out" | "sign-in-again">;
+  readonly title: (typeof ENDING_TITLES)[SessionEnding];
+  readonly text: "yourData.confirmBody" | Loss;
+  readonly more?: "yourData.recordingDeletedToo";
+};
+
+const losesARecording = (leftBehind: LeftBehind | undefined) => leftBehind === "upload" || leftBehind === "stop";
+
+export const questionBefore = (ending: SessionEnding, leftBehind: LeftBehind | undefined): EndingQuestion | undefined => {
+  const title = ENDING_TITLES[ending];
+  if (ending === "delete") {
+    const question = { asks: "delete-household", title, text: "yourData.confirmBody" } as const;
+    return losesARecording(leftBehind) ? { ...question, more: "yourData.recordingDeletedToo" } : question;
+  }
+  return leftBehind && { asks: ending, title, text: LOSSES[ending][leftBehind] };
+};
 
 type NextStep = "retry" | "sign-in-again";
 
