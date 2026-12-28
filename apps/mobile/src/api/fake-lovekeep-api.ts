@@ -123,7 +123,7 @@ const withoutWaitingJoin = (household: InvitingHousehold): HeldHousehold => {
 
 const linkedIdentitiesOf = ({ members }: HeldHousehold) => members.flatMap(({ identity }) => identity ?? []);
 
-const changesMemberOutside = ({ members }: HeldHousehold, changes: HouseholdChanges) => {
+const changesMemberOutsideHousehold = ({ members }: HeldHousehold, changes: HouseholdChanges) => {
   const memberIds = new Set(members.map(({ id }) => id));
   return changes.members.some(({ id }) => !memberIds.has(id));
 };
@@ -543,7 +543,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (!found.ok) return found;
       const { identity, household } = found.value;
 
-      if (changesMemberOutside(household, changes)) return err("member-not-in-household");
+      if (changesMemberOutsideHousehold(household, changes)) return err("member-not-in-household");
       const updated: HeldHousehold = {
         ...household,
         timeZone: changes.timeZone ?? household.timeZone,

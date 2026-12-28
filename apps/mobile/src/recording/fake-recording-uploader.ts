@@ -9,7 +9,7 @@ export const makeFakeRecordingUploader = (
   const puts = makeHold();
   const uploader: RecordingUploader = {
     put: async (recording, slot) => {
-      await puts.held();
+      await puts.released();
       if (!reachable) return "unreachable";
       return storage(slot, recording.sizeBytes) === "stored" ? "stored" : "slot-refused";
     },

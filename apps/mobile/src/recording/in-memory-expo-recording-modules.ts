@@ -119,7 +119,7 @@ const makeRecorder = () => {
     },
     stop: async () => {
       if (stopFailure) throw stopFailure;
-      await stops.held();
+      await stops.released();
       finish();
     },
     finishIfRecording: () => {
@@ -169,7 +169,7 @@ export const audio = {
     readonly allowsRecording?: boolean;
     readonly allowsBackgroundRecording?: boolean;
   }) => {
-    await audioModeChanges.held();
+    await audioModeChanges.released();
     recordingMode = mode.allowsRecording ?? recordingMode;
     if (!recordingMode) recorders.forEach((recorder) => recorder.finishIfRecording());
     backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;

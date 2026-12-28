@@ -13,7 +13,7 @@ export const makeFakeExportSharer = () => {
   const sharer: ExportSharer = {
     share: async (file, isStillWanted) => {
       if (!available) return err("share-failed");
-      await shares.held();
+      await shares.released();
       if (!isStillWanted()) return ok(undefined);
       shared.push(file);
       if (cutOff) onDevice = [...onDevice, file];

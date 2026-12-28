@@ -1,7 +1,7 @@
 export const makeHold = () => {
   let held: Promise<void> | undefined;
   return {
-    held: () => held,
+    released: () => held,
     hold: () => {
       let release = () => {};
       const holding = new Promise<void>((released) => (release = released));

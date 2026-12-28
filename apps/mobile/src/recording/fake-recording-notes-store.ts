@@ -8,7 +8,7 @@ export const makeFakeRecordingNotesStore = () => {
   const store: RecordingNotesStore = {
     load: async () => notes,
     save: async (changed) => {
-      await saves.held();
+      await saves.released();
       notes = changed;
     },
   };
