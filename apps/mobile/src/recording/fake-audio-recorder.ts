@@ -1,25 +1,11 @@
 import { err, ok } from "@lovekeep/shared";
 import type { RecorderFailure } from "./core";
+import { makeHold } from "../test-support/hold";
 import type { AudioRecorder } from "./ports";
 
 export type FakeRecorderOptions = { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean };
 
 type LiveRecorder = { readonly losesTheMicrophone: () => void; readonly losesItsFile: () => void };
-
-const makeHold = () => {
-  let held: Promise<void> | undefined;
-  return {
-    held: () => held,
-    hold: () => {
-      let release = () => {};
-      held = new Promise<void>((released) => (release = released));
-      return () => {
-        held = undefined;
-        release();
-      };
-    },
-  };
-};
 
 const makeFakePhone = () => {
   const onDevice = new Map<string, number>();
@@ -69,7 +55,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
     start: async () => {
       starting = true;
       everStarted = true;
-      await starts.held();
+      await starts.released();
       starting = false;
       if (options.refuse === "unavailable") phone.turnRecordingOff();
       if (options.refuse) return err(options.refuse);
@@ -96,7 +82,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       }
       recording = false;
       stopping = true;
-      await stops.held();
+      await stops.released();
       stopping = false;
       pausedBySystem = false;
       pausedByMember = false;
@@ -110,7 +96,7 @@ export const makeFakeAudioRecorder = (options: FakeRecorderOptions = {}, phone =
       onDevice.delete(uri);
     },
     clearLeftovers: async () => {
-      await clears.held();
+      await clears.released();
       phone.clearRecordings();
     },
     decibels: () => (capturing() ? decibels : undefined),

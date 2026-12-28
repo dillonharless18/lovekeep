@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { makeHold } from "../test-support/hold";
 
 type Upload = {
   readonly url: string;
@@ -21,8 +22,8 @@ let prepareFailure: Error | undefined;
 let metering: number | undefined;
 let meteringEnabled = false;
 let statusFailure: Error | undefined;
-let audioModeHeld: Promise<void> | undefined;
-let stopsHeld: Promise<void> | undefined;
+let audioModeChanges = makeHold();
+let stops = makeHold();
 
 const CACHE = "file:///cache/";
 const URI_BEFORE_RECORDING = `${CACHE}ExpoAudio/not-yet-recorded.m4a`;
@@ -118,7 +119,7 @@ const makeRecorder = () => {
     },
     stop: async () => {
       if (stopFailure) throw stopFailure;
-      await stopsHeld;
+      await stops.released();
       finish();
     },
     finishIfRecording: () => {
@@ -168,7 +169,7 @@ export const audio = {
     readonly allowsRecording?: boolean;
     readonly allowsBackgroundRecording?: boolean;
   }) => {
-    await audioModeHeld;
+    await audioModeChanges.released();
     recordingMode = mode.allowsRecording ?? recordingMode;
     if (!recordingMode) recorders.forEach((recorder) => recorder.finishIfRecording());
     backgroundRecordingMode = mode.allowsBackgroundRecording ?? backgroundRecordingMode;
@@ -206,25 +207,11 @@ export const standIn = {
     metering = undefined;
     meteringEnabled = false;
     statusFailure = undefined;
-    audioModeHeld = undefined;
-    stopsHeld = undefined;
+    audioModeChanges = makeHold();
+    stops = makeHold();
   },
-  holdStops: () => {
-    let release = () => {};
-    stopsHeld = new Promise<void>((released) => (release = released));
-    return () => {
-      stopsHeld = undefined;
-      release();
-    };
-  },
-  holdAudioModeChanges: () => {
-    let release = () => {};
-    audioModeHeld = new Promise<void>((released) => (release = released));
-    return () => {
-      audioModeHeld = undefined;
-      release();
-    };
-  },
+  holdStops: () => stops.hold(),
+  holdAudioModeChanges: () => audioModeChanges.hold(),
   pauseForSystem: () => {
     recorders.forEach((recorder) => recorder.pauseForSystem());
   },

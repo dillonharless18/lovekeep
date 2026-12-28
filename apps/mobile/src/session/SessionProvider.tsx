@@ -235,19 +235,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     await applyIfHeld(sessionToken(), { kind: "sign-out", by: "person" });
   }, [applyIfHeld, sessionToken]);
 
-  const signOut = useCallback(async (pressed: SignOutPress) => {
-    const token = sessionToken();
-    if (!isSessionHeld(stateNow.current, token)) return ok(undefined);
-    const press = signOutPresses.current.newest + 1;
-    signOutPresses.current = { ...signOutPresses.current, newest: press };
-    newestSignOut.current = pressed;
-    setStillSignedIn(undefined);
-    const factsNow = () => ({
-      sessionHeld: isSessionHeld(stateNow.current, token),
-      standing: signOutStanding(press, signOutPresses.current),
-      recordingStartedSince: newestSignOut.current.recordingStartedSince(),
-    });
-    const settle = async (step: AfterUnregistering): Promise<Result<void, StayProblem>> => {
+  const settleSignOut = useCallback(
+    async (token: string, step: AfterUnregistering): Promise<Result<void, StayProblem>> => {
       const reason = stillSignedInAfter(step, newestSignOut.current.screen());
       if (reason) setStillSignedIn(reason);
       switch (step.kind) {
@@ -262,7 +251,23 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           startRegistering(token);
           return step.kind === "stay" ? err(step.problem) : ok(undefined);
       }
-    };
+    },
+    [applyIfHeld, signOutsSettled, startRegistering],
+  );
+
+  const signOut = useCallback(async (pressed: SignOutPress) => {
+    const token = sessionToken();
+    if (!isSessionHeld(stateNow.current, token)) return ok(undefined);
+    const press = signOutPresses.current.newest + 1;
+    signOutPresses.current = { ...signOutPresses.current, newest: press };
+    newestSignOut.current = pressed;
+    setStillSignedIn(undefined);
+    const factsNow = () => ({
+      sessionHeld: isSessionHeld(stateNow.current, token),
+      standing: signOutStanding(press, signOutPresses.current),
+      recordingStartedSince: newestSignOut.current.recordingStartedSince(),
+    });
+    const settle = (step: AfterUnregistering) => settleSignOut(token, step);
 
     const planned = deviceRegistrations.current.then(async () =>
       ok(signOutPlan(keptDeviceToken.current, await pushRegistration.tokenWithoutAsking())),
@@ -274,7 +279,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const unregistered = await unreachableIfSlow(asked);
     void asked.then((answer) => (answer === unregistered ? undefined : settle(afterUnregistering(factsNow(), answer))));
     return settle(afterUnregistering(factsNow(), unregistered));
-  }, [api, applyIfHeld, pushRegistration, sessionToken, signOutsSettled, startRegistering]);
+  }, [api, pushRegistration, sessionToken, settleSignOut]);
 
   const deleteHousehold = useCallback(async () => {
     const token = sessionToken();

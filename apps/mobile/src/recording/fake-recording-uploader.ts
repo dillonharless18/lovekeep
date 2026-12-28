@@ -1,14 +1,15 @@
 import type { UploadSlotView } from "@lovekeep/shared";
+import { makeHold } from "../test-support/hold";
 import type { RecordingUploader } from "./ports";
 
 export const makeFakeRecordingUploader = (
   storage: (slot: UploadSlotView, sizeBytes: number) => "stored" | "refused",
 ) => {
   let reachable = true;
-  let putsHeld: Promise<void> | undefined;
+  const puts = makeHold();
   const uploader: RecordingUploader = {
     put: async (recording, slot) => {
-      await putsHeld;
+      await puts.released();
       if (!reachable) return "unreachable";
       return storage(slot, recording.sizeBytes) === "stored" ? "stored" : "slot-refused";
     },
@@ -18,13 +19,6 @@ export const makeFakeRecordingUploader = (
     setReachable: (value: boolean) => {
       reachable = value;
     },
-    holdPuts: () => {
-      let release = () => {};
-      putsHeld = new Promise<void>((released) => (release = released));
-      return () => {
-        putsHeld = undefined;
-        release();
-      };
-    },
+    holdPuts: puts.hold,
   };
 };
