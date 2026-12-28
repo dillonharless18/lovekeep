@@ -45,6 +45,7 @@ import {
   type ListedActionItemView,
   type AgendaMeeting,
   type DeviceToken,
+  type HouseholdChanges,
   type HouseholdInviteErrors,
   type HouseholdView,
   type ImportantDateView,
@@ -121,6 +122,23 @@ const withoutWaitingJoin = (household: InvitingHousehold): HeldHousehold => {
 };
 
 const linkedIdentitiesOf = ({ members }: HeldHousehold) => members.flatMap(({ identity }) => identity ?? []);
+
+const changesMemberOutside = ({ members }: HeldHousehold, changes: HouseholdChanges) => {
+  const memberIds = new Set(members.map(({ id }) => id));
+  return changes.members.some(({ id }) => !memberIds.has(id));
+};
+
+const withMemberChanges = (member: HeldMember, changes: HouseholdChanges): HeldMember => {
+  const change = changes.members.find(({ id }) => id === member.id);
+  if (!change) return member;
+  const { email: previous, ...withoutEmail } = member;
+  const email = change.email === undefined ? previous : change.email;
+  return {
+    ...withoutEmail,
+    name: change.name ?? member.name,
+    ...(email ? { email } : {}),
+  };
+};
 
 const toHouseholdView = ({ id, language, timeZone, members }: HeldHousehold, viewer: IdentityToken): HouseholdView => ({
   id,
@@ -525,25 +543,11 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (!found.ok) return found;
       const { identity, household } = found.value;
 
-      const memberIds = new Set(household.members.map(({ id }) => id));
-      if (changes.members.some(({ id }) => !memberIds.has(id))) {
-        return err("member-not-in-household");
-      }
-      const edit = (member: HeldMember): HeldMember => {
-        const change = changes.members.find(({ id }) => id === member.id);
-        if (!change) return member;
-        const { email: previous, ...withoutEmail } = member;
-        const email = change.email === undefined ? previous : change.email;
-        return {
-          ...withoutEmail,
-          name: change.name ?? member.name,
-          ...(email ? { email } : {}),
-        };
-      };
+      if (changesMemberOutside(household, changes)) return err("member-not-in-household");
       const updated: HeldHousehold = {
         ...household,
         timeZone: changes.timeZone ?? household.timeZone,
-        members: household.members.map(edit),
+        members: household.members.map((member) => withMemberChanges(member, changes)),
       };
       hold(updated);
       if (changes.timeZone !== undefined && updated.recurrence) keepSchedule(updated, updated.recurrence);
