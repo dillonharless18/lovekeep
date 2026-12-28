@@ -1,25 +1,11 @@
 import { err, ok } from "@lovekeep/shared";
 import type { RecorderFailure } from "./core";
+import { makeHold } from "../test-support/hold";
 import type { AudioRecorder } from "./ports";
 
 export type FakeRecorderOptions = { readonly sizeBytes?: number; readonly refuse?: RecorderFailure; readonly failToStop?: boolean };
 
 type LiveRecorder = { readonly losesTheMicrophone: () => void; readonly losesItsFile: () => void };
-
-const makeHold = () => {
-  let held: Promise<void> | undefined;
-  return {
-    held: () => held,
-    hold: () => {
-      let release = () => {};
-      held = new Promise<void>((released) => (release = released));
-      return () => {
-        held = undefined;
-        release();
-      };
-    },
-  };
-};
 
 const makeFakePhone = () => {
   const onDevice = new Map<string, number>();

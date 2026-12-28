@@ -1,5 +1,6 @@
 import { err, ok } from "@lovekeep/shared";
 import type { ExportFile } from "./core";
+import { makeHold } from "../test-support/hold";
 import type { ExportSharer } from "./ports";
 
 export const makeFakeExportSharer = () => {
@@ -7,12 +8,12 @@ export const makeFakeExportSharer = () => {
   let onDevice: readonly ExportFile[] = [];
   let available = true;
   let cutOff = false;
-  let held = Promise.resolve();
+  const shares = makeHold();
 
   const sharer: ExportSharer = {
     share: async (file, isStillWanted) => {
       if (!available) return err("share-failed");
-      await held;
+      await shares.held();
       if (!isStillWanted()) return ok(undefined);
       shared.push(file);
       if (cutOff) onDevice = [...onDevice, file];
@@ -33,10 +34,6 @@ export const makeFakeExportSharer = () => {
     cutOffShares: () => {
       cutOff = true;
     },
-    holdShares: () => {
-      let release = () => {};
-      held = new Promise<void>((released) => (release = released));
-      return () => release();
-    },
+    holdShares: shares.hold,
   };
 };
