@@ -161,6 +161,21 @@ it("finds out that the tablet holds the Meeting before discarding a recording wh
   await expectNotDiscardedYet(phone);
 });
 
+it("takes no other press on the recording while Discard looks at the Meeting", async () => {
+  const { api } = await refusedForTheTablet();
+  const lookAnswered = api.holdReplies("getMeeting");
+
+  await press(DISCARD);
+  expect(await screen.findByRole("button", { name: DISCARD })).toBeDisabled();
+  expect(screen.getByRole("button", { name: TRY_AGAIN })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Back to home" })).toBeEnabled();
+
+  await act(async () => lookAnswered());
+  expect(await screen.findByText(STILL_GOING)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: DISCARD })).toBeEnabled();
+  expect(screen.getByRole("button", { name: TRY_AGAIN })).toBeEnabled();
+});
+
 it("finds out that the tablet holds the Meeting before discarding a recording too large to send", async () => {
   const phone = await alexRecording({ sizeBytes: MAX_AUDIO_BYTES + 1 });
   phone.tabletHoldsTheMeeting();

@@ -3,10 +3,13 @@ import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes"
 import {
   canRecordAgainAfter,
   mayStartAgainAfter,
+  discardOnceAsked,
+  discardOnceLooked,
   discardsRecording,
   uploadEndMessage,
   type BeforeDiscarding,
   type DiscardProblem,
+  type GetMeetingError,
   type HeldDiscard,
   type RecorderFailure,
   type RecorderOpening,
@@ -37,7 +40,7 @@ export type RecorderStage =
   | { readonly kind: "stopping"; readonly capture: Capture }
   | { readonly kind: "uploading"; readonly recording: Recording }
   | { readonly kind: "confirming-leave-during-upload"; readonly recording: Recording }
-  | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording; readonly discardProblem?: DiscardProblem }
+  | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording; readonly looking?: true; readonly discardProblem?: DiscardProblem }
   | { readonly kind: "confirming-held-discard"; readonly end: UploadEnd; readonly held: Recording; readonly discard: HeldDiscard }
   | { readonly kind: "discarded"; readonly news?: DiscardNews };
 
@@ -180,11 +183,24 @@ export const stageWithKept = ({ end, recording }: { readonly end: UploadEnd; rea
 export const stageAfterDiscardAsked = (stage: RecorderStage): RecorderStage =>
   stage.kind === "recording" ? { kind: "confirming-discard", capture: stage.capture } : stage;
 
-export const stageAfterDiscardChecked = (stage: RecorderStage, checked: BeforeDiscarding): RecorderStage => {
+const stageAfterDiscardDecided = (end: UploadEnd, held: Recording, decided: BeforeDiscarding): RecorderStage =>
+  decided.kind === "refuse"
+    ? { kind: "finished", end, held, discardProblem: decided.problem }
+    : { kind: "confirming-held-discard", end, held, discard: decided.discard };
+
+export const stageAfterHeldDiscardAsked = (stage: RecorderStage): RecorderStage => {
   if (stage.kind !== "finished" || !stage.held) return stage;
-  if (checked.kind === "refuse") return { ...stage, discardProblem: checked.problem };
-  return { kind: "confirming-held-discard", end: stage.end, held: stage.held, discard: checked.discard };
+  const { end, held } = stage;
+  const asked = discardOnceAsked(end);
+  return asked.kind === "look-at-the-meeting" ? { kind: "finished", end, held, looking: true } : stageAfterDiscardDecided(end, held, asked);
 };
+
+export const looksAtTheMeeting = (stage: RecorderStage): boolean => stage.kind === "finished" && stage.looking === true;
+
+export const stageAfterMeetingLookedAt = (stage: RecorderStage, looked: Result<MeetingView, GetMeetingError>): RecorderStage =>
+  stage.kind === "finished" && stage.held
+    ? stageAfterDiscardDecided(stage.end, stage.held, discardOnceLooked(stage.end, looked))
+    : stage;
 
 export const stageAfterDiscardTold = (stage: RecorderStage, answer: DiscardAnswer | undefined): RecorderStage =>
   stage.kind === "discarded" ? { kind: "discarded", news: discardNewsAfter(answer) } : stage;

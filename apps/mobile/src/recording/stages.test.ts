@@ -6,13 +6,15 @@ import {
   recorderHoldsSomething,
   leavingTheRecorder,
   loadsAgainOnReturn,
+  looksAtTheMeeting,
   recordedMsAt,
   afterCaptureChecked,
   afterStopFailed,
   afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
-  stageAfterDiscardChecked,
+  stageAfterHeldDiscardAsked,
+  stageAfterMeetingLookedAt,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterSafeAnswer,
@@ -460,25 +462,47 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   const end = { kind: "unreachable" } as const;
   const held = { kind: "finished", end, held: recording } as const;
 
-  it("asks before it's discarded, and is held again once kept", () => {
-    const asked = stageAfterDiscardChecked(held, { kind: "ask", discard: "ends-the-meeting" });
+  const looking = { ...held, looking: true } as const;
+  const timedOut = err("unreachable");
+  const heldElsewhere = ok({ ...uploaded, status: "in-progress" as const, heldOn: { kind: "your-other-phone" as const } });
+
+  it("looks at the Meeting before it's discarded, then asks, and is held again once kept", () => {
+    expect(stageAfterHeldDiscardAsked(held)).toEqual(looking);
+    expect(looksAtTheMeeting(looking)).toBe(true);
+
+    const asked = stageAfterMeetingLookedAt(looking, timedOut);
 
     expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, discard: "ends-the-meeting" });
     expect(stageAfterSafeAnswer(asked)).toEqual(held);
   });
 
-  it("has nothing to ask about once nothing is held", () => {
-    const nothingHeld = { kind: "finished", end: { kind: "too-large" } } as const;
+  it("asks at once when the last upload already said the Meeting is gone", () => {
+    const gone = { ...held, end: { kind: "meeting-over" } } as const;
+    const asked = stageAfterHeldDiscardAsked(gone);
 
-    expect(stageAfterDiscardChecked(nothingHeld, { kind: "ask", discard: "ends-the-meeting" })).toBe(nothingHeld);
+    expect(asked).toEqual({ ...gone, kind: "confirming-held-discard", discard: "from-this-phone-only" });
+    expect(looksAtTheMeeting(asked)).toBe(false);
   });
 
-  it("stays held, saying why, when it may not be discarded yet, and changes nothing once its upload is tried again meanwhile", () => {
-    const refused = { kind: "refuse", problem: "meeting-still-going" } as const;
+  it("has nothing to look at or ask about once nothing is held", () => {
+    const nothingHeld = { kind: "finished", end: { kind: "too-large" } } as const;
+
+    expect(stageAfterHeldDiscardAsked(nothingHeld)).toBe(nothingHeld);
+    expect(stageAfterMeetingLookedAt(nothingHeld, timedOut)).toBe(nothingHeld);
+  });
+
+  it("stays held, saying why, when it may not be discarded yet, and changes nothing while its upload runs again", () => {
     const uploading = { kind: "uploading", recording } as const;
 
-    expect(stageAfterDiscardChecked(held, refused)).toEqual({ ...held, discardProblem: "meeting-still-going" });
-    expect(stageAfterDiscardChecked(uploading, refused)).toBe(uploading);
+    expect(stageAfterMeetingLookedAt(looking, heldElsewhere)).toEqual({ ...held, discardProblem: "meeting-still-going" });
+    expect(stageAfterMeetingLookedAt(uploading, heldElsewhere)).toBe(uploading);
+    expect(stageAfterHeldDiscardAsked(uploading)).toBe(uploading);
+  });
+
+  it("judges a look that timed out by a refusal that came while it ran", () => {
+    const refusedMeanwhile = { ...held, end: { kind: "on-your-other-phone" } } as const;
+
+    expect(stageAfterMeetingLookedAt(refusedMeanwhile, timedOut)).toEqual({ ...refusedMeanwhile, discardProblem: "cannot-tell" });
   });
 
   it("lets Back to home go at once, held or not, since a held recording is kept", () => {
