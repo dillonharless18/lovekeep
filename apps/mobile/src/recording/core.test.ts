@@ -121,6 +121,15 @@ describe("afterConfirm", () => {
     expect(afterConfirm(ok(uploaded), { attempt: 1, sent: false })).toEqual({ kind: "done", end: { kind: "had-already" } });
   });
 
+  it("tells a recording Lovekeep could use from one it couldn't, when this one wasn't sent", () => {
+    const endAfter = (failureReason: MeetingView["failureReason"]) =>
+      afterConfirm(ok({ ...uploaded, status: "failed", failureReason }), { attempt: 1, sent: false });
+
+    expect(endAfter("analysis-failed")).toEqual({ kind: "done", end: { kind: "had-already" } });
+    expect(endAfter("audio-missing")).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
+    expect(endAfter("audio-empty")).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
+  });
+
   it("ends with the uploaded Meeting", () => {
     expect(afterConfirm(ok(uploaded), { attempt: 1, sent: true })).toEqual({ kind: "done", end: { kind: "uploaded", meeting: uploaded } });
   });
@@ -220,6 +229,7 @@ describe("discardsRecording", () => {
     "on-your-other-phone",
     "meeting-not-found",
     "meeting-over",
+    "recording-unusable",
     "too-large",
   ] as const)("keeps on the phone a recording Lovekeep doesn't have, after %s", (kind) => {
     expect(discardsRecording({ kind })).toBe(false);
@@ -250,7 +260,7 @@ describe("discarding a recording this phone keeps", () => {
     expect(discardOnceAsked(end)).toEqual({ kind: "look-at-the-meeting" });
   });
 
-  it.each(["meeting-not-found", "meeting-over"] as const)("asks at once after %s, with no Meeting left to end", (kind) => {
+  it.each(["meeting-not-found", "meeting-over", "recording-unusable"] as const)("asks at once after %s, with no Meeting left to end", (kind) => {
     expect(discardOnceAsked({ kind })).toEqual(asks("from-this-phone-only"));
   });
 
@@ -299,7 +309,8 @@ describe("finishedMessage", () => {
 
 describe("mayBeSentAgain", () => {
   it("offers another try except for a recording Lovekeep could never take", () => {
-    expect((["too-large", "meeting-over", "meeting-not-found", "on-your-other-phone", "too-many-meetings-today"] as const).map((kind) => mayBeSentAgain({ kind }))).toEqual([
+    expect((["too-large", "meeting-over", "recording-unusable", "meeting-not-found", "on-your-other-phone", "too-many-meetings-today"] as const).map((kind) => mayBeSentAgain({ kind }))).toEqual([
+      false,
       false,
       false,
       false,
@@ -368,6 +379,7 @@ describe("what follows an upload", () => {
 
   it.each([
     ["had-already", "record.hadAlready"],
+    ["recording-unusable", "record.recordingUnusable"],
     ["nothing-recorded", "record.nothingRecorded"],
     ["too-large", "record.tooLarge"],
     ["consent-needed", "record.consentNeeded"],
@@ -392,6 +404,7 @@ describe("what follows an upload", () => {
     ["uploaded", "info"],
     ["already-uploaded", "error"],
     ["had-already", "info"],
+    ["recording-unusable", "error"],
     ["unreachable", "error"],
     ["consent-needed", "error"],
   ] as const)("tells a %s upload as %s", (kind, tone) => {

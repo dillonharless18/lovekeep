@@ -1,5 +1,6 @@
 import {
   isRecordedStatus,
+  keepsAudioAfter,
   MAX_AUDIO_BYTES,
   type MeetingErrors,
   type MeetingView,
@@ -37,6 +38,7 @@ export type UploadEnd =
   | { readonly kind: "no-entitlement" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "meeting-over" }
+  | { readonly kind: "recording-unusable" }
   | { readonly kind: "not-taken" }
   | { readonly kind: "unreachable"; readonly refusedBefore?: true };
 
@@ -129,11 +131,16 @@ export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   }
 };
 
+const hasUsableRecording = ({ failureReason }: MeetingView): boolean => failureReason === null || keepsAudioAfter(failureReason);
+
 export const afterConfirm = (
   result: Result<MeetingView, ConfirmUploadError>,
   { attempt, sent }: Pick<Extract<UploadStep, { kind: "confirm" }>, "attempt" | "sent">,
 ): UploadStep => {
-  if (result.ok) return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
+  if (result.ok) {
+    if (sent) return done({ kind: "uploaded", meeting: result.value });
+    return doneAs(hasUsableRecording(result.value) ? "had-already" : "recording-unusable");
+  }
   switch (result.error) {
     case "audio-too-large":
       return doneAs("too-large");
@@ -188,6 +195,7 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
     case "on-your-other-phone":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
     case "too-large":
       return "held";
   }
@@ -210,6 +218,7 @@ export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
     case "too-large":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
       return false;
   }
 };
@@ -235,6 +244,7 @@ const meetingAfter = (end: UploadEnd): MeetingAfter => {
     case "nothing-recorded":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
       return "over";
   }
 };
@@ -341,6 +351,7 @@ export const recorderOpening = (
 export type UploadEndMessage =
   | "record.uploaded"
   | "record.hadAlready"
+  | "record.recordingUnusable"
   | "record.nothingRecorded"
   | "record.tooLarge"
   | "record.consentNeeded"
@@ -357,6 +368,7 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
   uploaded: "record.uploaded",
   "already-uploaded": "record.uploaded",
   "had-already": "record.hadAlready",
+  "recording-unusable": "record.recordingUnusable",
   "nothing-recorded": "record.nothingRecorded",
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",

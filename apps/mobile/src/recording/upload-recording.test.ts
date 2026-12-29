@@ -1,4 +1,4 @@
-import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@lovekeep/shared";
+import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type ProcessingFailureReason, type Result } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
@@ -107,6 +107,7 @@ const setUp = async (
     notesStored: notesStore.stored,
     statusAfterSigningInAgain,
     endSession: () => api.endSession(sessionToken),
+    failMeetingFor: (reason: ProcessingFailureReason) => api.failMeeting(identityToken, started.value.id, reason),
     markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
     setConfirmReachable: (reachable: boolean) => api.setUnreachable(new Set(reachable ? [] : ["confirmUpload"])),
   };
@@ -235,6 +236,15 @@ describe("uploadRecording", () => {
 
     expect(end).toEqual({ kind: "had-already" });
     expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it("keeps the recording when Lovekeep's own copy turned out unusable", async () => {
+    const { upload, kept, recorder, failMeetingFor } = await setUp();
+    failMeetingFor("audio-empty");
+
+    expect(await upload()).toEqual({ kind: "recording-unusable" });
+    expect(kept()?.end).toEqual({ kind: "recording-unusable" });
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
   it("keeps the recording for another try when the confirm of an already uploaded Meeting can't be reached", async () => {

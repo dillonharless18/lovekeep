@@ -363,6 +363,7 @@ export const translations = {
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Lovekeep has your recording.",
       hadAlready: "Lovekeep already has this meeting's recording, so the one on this phone has been removed.",
+      recordingUnusable: "Lovekeep couldn't use this meeting's recording, and can't take another for it.",
       nothingRecorded: "Nothing was recorded. Start recording again when you're ready.",
       tooLarge: "This recording is too long for Lovekeep to take.",
       consentNeeded: "Lovekeep records only once you've both agreed.",
