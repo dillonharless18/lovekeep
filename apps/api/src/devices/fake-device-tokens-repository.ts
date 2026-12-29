@@ -44,6 +44,9 @@ export const makeFakeDeviceTokensRepository = () => {
     unregister: async (memberId, token) => {
       without((held) => held.memberId === memberId && held.token === token);
     },
+    unregisterAll: async (memberId) => {
+      without((held) => held.memberId === memberId);
+    },
     devicesOf: async (memberId) => devicesOf(memberId),
     devicesIn: async (householdId) =>
       newestFirst(devices.filter((held) => held.householdId === householdId).map(registrationOf)),

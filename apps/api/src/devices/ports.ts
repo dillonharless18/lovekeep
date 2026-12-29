@@ -6,6 +6,7 @@ export type DeviceTokensRepository = {
   readonly register: (household: Household, device: RegisteredDevice) => Promise<Result<void, "household-gone">>;
   readonly keepNewest: (memberId: MemberId, count: number) => Promise<void>;
   readonly unregister: (memberId: MemberId, token: DeviceToken) => Promise<void>;
+  readonly unregisterAll: (memberId: MemberId) => Promise<void>;
   readonly devicesOf: (memberId: MemberId) => Promise<readonly RegisteredDevice[]>;
   readonly devicesIn: (householdId: HouseholdId) => Promise<readonly RegisteredDevice[]>;
   readonly deleteFor: (householdId: HouseholdId) => Promise<void>;

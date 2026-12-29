@@ -300,6 +300,30 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
     });
 
+    it("removes a Member's Private Topics no Consent has revealed, keeping every Topic the others can see", async () => {
+      const alexsSurprise = { ...topicNumbered(1), privateSince: addedAt };
+      const samsRevealed = { ...topicNumbered(2, samId), privateSince: addedAt };
+      const samsNewer = { ...topicNumbered(3, samId), privateSince: madePrivateAt };
+      const samsShared = topicNumbered(4, samId);
+      const jordansSurprise = { ...jordansTopic, privateSince: madePrivateAt };
+      const topics = [
+        [alexAndSam, alexsSurprise],
+        [alexAndSam, samsRevealed],
+        [alexAndSam, samsNewer],
+        [alexAndSam, samsShared],
+        [jordanAndRiley, jordansSurprise],
+      ] as const;
+
+      const sinceAConsent = await withTopics(...topics);
+      await sinceAConsent.removeUnrevealedOf(alexAndSam.id, { ...sam, revealedUpTo: addedAt });
+      expect(byPosition(await sinceAConsent.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsRevealed, samsShared]);
+
+      const beforeAnyConsent = await withTopics(...topics);
+      await beforeAnyConsent.removeUnrevealedOf(alexAndSam.id, sam);
+      expect(byPosition(await beforeAnyConsent.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsShared]);
+      expect(await beforeAnyConsent.topicsOf(jordanAndRiley.id)).toEqual([jordansSurprise]);
+    });
+
     it("deletes every Topic of a Household, leaving other Households' alone, and again without complaint", async () => {
       const repository = await withTopics(
         [alexAndSam, weekendAway],

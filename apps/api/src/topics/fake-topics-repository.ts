@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId, type TopicId } from "@lovekeep/shared";
-import { isVisibleTo, seesEach, withWrite, type Topic } from "./core";
+import { isRevealed, isVisibleTo, seesEach, withWrite, type Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export const makeFakeTopicsRepository = (): TopicsRepository => {
@@ -40,6 +40,12 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
       inbox.delete(id);
       inboxes.set(householdId, inbox);
       return "matched";
+    },
+    removeUnrevealedOf: async (householdId, { member, revealedUpTo }) => {
+      const kept = [...inboxOf(householdId).values()].filter(
+        (topic) => topic.author !== member || isRevealed(topic, revealedUpTo),
+      );
+      inboxes.set(householdId, new Map(kept.map((topic) => [topic.id, topic])));
     },
     deleteHouseholdTopics: async (householdId) => {
       inboxes.delete(householdId);

@@ -1,8 +1,29 @@
-import { sql, type Kysely } from "kysely";
+import type { Result } from "@lovekeep/shared";
+import { sql, type Kysely, type Transaction } from "kysely";
+import { expect } from "vitest";
 import type { Database } from "../postgres/database";
 
 export const statementsWaitingForALock = async (db: Kysely<Database>) => {
   const { rows } = await sql<{ waiting: number }>`
     select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock'`.execute(db);
   return rows[0]?.waiting;
+};
+
+type Outcome = Promise<Result<void, string> | void>;
+
+export const queuedBehind = async (
+  db: Kysely<Database>,
+  lock: (trx: Transaction<Database>) => Promise<unknown>,
+  operations: readonly (() => Outcome)[],
+) => {
+  const { underWay } = await db.transaction().execute(async (trx) => {
+    await lock(trx);
+    const started: Outcome[] = [];
+    for (const operation of operations) {
+      started.push(operation());
+      await expect.poll(() => statementsWaitingForALock(db), { timeout: 5_000 }).toBe(started.length);
+    }
+    return { underWay: started };
+  });
+  return Promise.all(underWay);
 };

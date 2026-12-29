@@ -66,10 +66,18 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     return ok(undefined);
   };
 
+  const unlinkAndForgetEmail = (householdId: HouseholdId, memberId: MemberId) => {
+    const stored = households.get(householdId);
+    if (!stored) return;
+    const unlink = (member: Member): Member => (member.id === memberId ? { id: member.id, name: member.name } : member);
+    households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(unlink)) });
+  };
+
   return {
     ...repository,
     storedHousehold: (householdId: HouseholdId) => households.get(householdId),
     linkIdentity,
+    unlinkAndForgetEmail,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },

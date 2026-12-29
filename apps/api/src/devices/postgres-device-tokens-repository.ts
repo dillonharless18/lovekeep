@@ -61,6 +61,10 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
     await db.deleteFrom("device_tokens").where("member_id", "=", memberId).where("token", "=", token).execute();
   },
 
+  unregisterAll: async (memberId) => {
+    await db.deleteFrom("device_tokens").where("member_id", "=", memberId).execute();
+  },
+
   devicesOf: async (memberId) =>
     (
       await db
