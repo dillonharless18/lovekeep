@@ -1,6 +1,5 @@
 import { LONGEST_MEETING_SECONDS, type MeetingView, type Result } from "@lovekeep/shared";
 import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
-import type { KeptRecording } from "./recording-notes";
 import {
   canRecordAgainAfter,
   mayStartAgainAfter,
@@ -17,6 +16,7 @@ import {
   type RecorderFailure,
   type RecorderOpening,
   type Recording,
+  type RecordingAndEnd,
   type RecordingStart,
   type UploadEnd,
   type UploadEndMessage,
@@ -177,7 +177,7 @@ export const stageAfterUpload = (outcome: UploadOutcome, recording: Recording): 
   return discardsRecording(outcome) ? { kind: "finished", end: outcome } : { kind: "finished", end: outcome, held: recording };
 };
 
-export const stageWithKept = ({ end, recording }: { readonly end: UploadEnd; readonly recording: Recording }): RecorderStage => ({
+export const stageWithKept = ({ end, recording }: RecordingAndEnd): RecorderStage => ({
   kind: "finished",
   end,
   held: recording,
@@ -205,7 +205,7 @@ export const stageAfterMeetingLookedAt = (stage: RecorderStage, looked: Result<M
     ? stageAfterDiscardDecided(endAfterLook(stage.end, looked), stage.held, discardOnceLooked(stage.end, looked))
     : stage;
 
-export const stageOnceKeptChanges = (stage: RecorderStage, { end, recording }: Pick<KeptRecording, "end" | "recording">): RecorderStage => {
+export const stageOnceKeptChanges = (stage: RecorderStage, { end, recording }: RecordingAndEnd): RecorderStage => {
   if (stage.kind !== "finished" && stage.kind !== "confirming-held-discard") return stage;
   if (stage.held !== recording || isNotToEnd(stage.end) || !isNotToEnd(end)) return stage;
   return stage.kind === "finished" ? { ...stage, end } : { kind: "finished", end, held: recording };

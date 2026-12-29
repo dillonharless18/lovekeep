@@ -1,6 +1,6 @@
 import type { MeetingId } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
-import { endOnceNotToEnd, isNotToEnd, type Recording, type RecordingFate, type UploadEnd } from "./core";
+import { endOnceNotToEnd, isNotToEnd, type Recording, type RecordingAndEnd, type RecordingFate } from "./core";
 import {
   startAfterTelling,
   tellsAgainAfter,
@@ -23,7 +23,7 @@ export type UnsentRecording = {
   readonly slotToFollow: number;
 };
 
-export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
+export type KeptRecording = UnsentRecording & RecordingAndEnd;
 
 export const makeRecordingNotes = (store: RecordingNotesStore) => {
   let stored: Promise<readonly RecordingNote[]> | undefined;

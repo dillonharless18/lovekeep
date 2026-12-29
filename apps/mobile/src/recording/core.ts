@@ -45,6 +45,7 @@ type HowUploadEnded =
   | { readonly kind: "unreachable" };
 
 export type UploadEnd = HowUploadEnded & { readonly refusedBefore?: true };
+export type RecordingAndEnd = { readonly recording: Recording; readonly end: UploadEnd };
 
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
