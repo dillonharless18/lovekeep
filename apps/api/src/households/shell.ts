@@ -68,7 +68,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     const updated = updateHousehold(household, identity, changes);
     if (!updated.ok) return updated;
     const { writes, timeZoneWrite, timeZoneSet } = updated.value;
-    await deps.householdsRepository.updateMembers(household.id, writes);
+    await deps.householdsRepository.updateMembers(household, writes);
     if (timeZoneWrite) await deps.householdsRepository.setTimeZone(household.id, timeZoneWrite);
     if (timeZoneSet) {
       for (const follower of deps.timeZoneFollowers) {

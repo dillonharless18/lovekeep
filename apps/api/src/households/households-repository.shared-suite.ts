@@ -179,7 +179,7 @@ export const describeHouseholdsRepository = (
       };
       await repository.create(threeOfUs);
 
-      await repository.updateMembers(jordanAndRileyId, [{ id: morganId, name: "Morgana" }]);
+      await repository.updateMembers(threeOfUs, [{ id: morganId, name: "Morgana" }]);
 
       expect(await repository.findByIdentity(jordan)).toEqual({
         ...threeOfUs,
@@ -191,8 +191,8 @@ export const describeHouseholdsRepository = (
       const repository = await makeRepository();
       await repository.create(alexAndSam);
 
-      await repository.updateMembers(alexAndSamId, [{ id: alexId, name: "Alexandra" }]);
-      await repository.updateMembers(alexAndSamId, [{ id: samId, email: null }]);
+      await repository.updateMembers(alexAndSam, [{ id: alexId, name: "Alexandra" }]);
+      await repository.updateMembers(alexAndSam, [{ id: samId, email: null }]);
 
       expect(await repository.findByIdentity(alex)).toEqual({
         ...alexAndSam,
@@ -207,11 +207,27 @@ export const describeHouseholdsRepository = (
       const repository = await makeRepository();
       await repository.create(alexAndSam);
 
-      await repository.updateMembers(alexAndSamId, [{ id: samId, email: "samuel@example.com" }]);
-      await repository.updateMembers(alexAndSamId, [{ id: samId, name: "Samuel" }]);
+      await repository.updateMembers(alexAndSam, [{ id: samId, email: "samuel@example.com" }]);
+      await repository.updateMembers(alexAndSam, [{ id: samId, name: "Samuel" }]);
 
       const loaded = await repository.findByIdentity(alex);
       expect(loaded?.members[1]).toEqual({ id: samId, name: "Samuel", email: "samuel@example.com" });
+    });
+
+    it("keeps the stored email of a Member linked, or unlinked, since the caller loaded the Household", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      const [linkedAlex, unlinkedSam] = alexAndSam.members;
+      const beforeAlexLinked: Household = { ...alexAndSam, members: [{ id: alexId, name: "Alex" }, unlinkedSam] };
+      const beforeSamLeft: Household = { ...alexAndSam, members: [linkedAlex, { ...unlinkedSam, identity: mallory }] };
+
+      await repository.updateMembers(beforeAlexLinked, [{ id: alexId, name: "Alexandra", email: "typo@example.com" }]);
+      await repository.updateMembers(beforeSamLeft, [{ id: samId, name: "Samuel", email: "leaver@example.com" }]);
+
+      expect((await repository.findByIdentity(alex))?.members).toEqual([
+        { ...linkedAlex, name: "Alexandra" },
+        { ...unlinkedSam, name: "Samuel" },
+      ]);
     });
 
     it("deletes a Household and its Members, leaving other Households alone", async () => {
@@ -249,7 +265,7 @@ export const describeHouseholdsRepository = (
       await repository.create(alexAndSam);
       await repository.create(jordanAndRiley);
 
-      await repository.updateMembers(jordanAndRileyId, [
+      await repository.updateMembers(jordanAndRiley, [
         { id: samId, name: "Samuel", email: "mallory@example.com" },
       ]);
 

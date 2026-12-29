@@ -158,7 +158,7 @@ export const makeScheduling = (deps: SchedulingDeps) => {
       },
       exportHouseholdData: async (household) => {
         const schedule = await meetingSchedulesRepository.find(household.id);
-        return schedule ? toScheduleExport(schedule) : null;
+        return schedule ? toScheduleExport(schedule, household) : null;
       },
     } satisfies HouseholdDataOwner,
   };

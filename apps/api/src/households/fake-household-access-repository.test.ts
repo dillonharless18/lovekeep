@@ -11,8 +11,8 @@ describeHouseholdAccessRepository("in-memory fake", async (households) => {
   const repositories = {
     householdsRepository,
     householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
-    topicsRepository: makeFakeTopicsRepository(),
-    deviceTokensRepository: makeFakeDeviceTokensRepository(),
+    topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
+    deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }),
     sessionsRepository: makeFakeSessionsRepository(),
   };
   return { ...repositories, householdAccessRepository: makeFakeHouseholdAccessRepository(repositories) };

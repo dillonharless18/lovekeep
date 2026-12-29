@@ -2,7 +2,7 @@ import { DeviceToken, type MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
 import { tokensOf } from "../testing/device-tokens";
-import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
+import { alexAndSamLinked as alexAndSam, alexId, jordanAndRiley, jordanId, jordanIdentity, samId } from "../testing/households";
 import type { RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
@@ -79,6 +79,18 @@ export const describeDeviceTokensRepository = (
 
       await expect(repository.register(alexAndSam, { token: jordansPhone, memberId: jordanId, registeredAt: registeredAt(1) })).rejects.toThrow();
       expect(await tokensOf(repository, jordanId)).toEqual([]);
+    });
+
+    it("refuses a device for a Member no longer linked as the caller loaded them", async () => {
+      const repository = await registered(await makeRepository(), alexsPhoneAt(1));
+      const [alex, sam] = alexAndSam.members;
+      const samLinkedAsBefore = { ...alexAndSam, members: [alex, { ...sam, identity: jordanIdentity }] as const };
+      const { household: _asStored, ...device } = samsPhoneAt(2);
+
+      expect(await repository.register(samLinkedAsBefore, device)).toEqual({ ok: false, error: "member-not-linked" });
+      expect(await repository.register(samLinkedAsBefore, { ...device, token: alexsPhone })).toEqual({ ok: false, error: "member-not-linked" });
+      expect(await tokensOf(repository, samId)).toEqual([]);
+      expect(await tokensOf(repository, alexId)).toEqual([alexsPhone]);
     });
 
     it("holds no tokens for a Member who registered none", async () => {

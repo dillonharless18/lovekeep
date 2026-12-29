@@ -124,9 +124,12 @@ export const addTopic = (input: {
 };
 
 export const afterTopicStored = (
-  stored: Result<void, "topic-inbox-full">,
+  stored: Result<void, "topic-inbox-full" | "author-not-linked">,
   topic: Topic,
-): Result<TopicView, "topic-inbox-full"> => (stored.ok ? ok(toTopicView(topic)) : stored);
+): Result<TopicView, "topic-inbox-full" | "household-not-set-up"> => {
+  if (stored.ok) return ok(toTopicView(topic));
+  return stored.error === "author-not-linked" ? err("household-not-set-up") : err(stored.error);
+};
 
 export type TopicEdit = {
   readonly topic: Topic;

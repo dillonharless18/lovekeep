@@ -1,7 +1,7 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type Result } from "@lovekeep/shared";
+import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
 import type { Kysely, Transaction } from "kysely";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
@@ -67,6 +67,8 @@ const samLeaving = { householdId: threeOfUs.id, memberId: samId, identity: samId
 const alexLeaving = { ...samLeaving, memberId: alexId, identity: alexIdentity };
 
 type Lock = (trx: Transaction<Database>) => Promise<unknown>;
+const samsPhone = { memberId: samId, token: DeviceToken.parse("ExponentPushToken[sams-phone]"), registeredAt: redeemedAt };
+
 const lockMembers = (trx: Transaction<Database>) => trx.selectFrom("members").select("id").orderBy("id").forUpdate().execute();
 const lockRobin = (trx: Transaction<Database>) =>
   trx.selectFrom("members").select("id").where("id", "=", robinId).forUpdate().execute();
@@ -179,15 +181,74 @@ it("never links a leaver elsewhere when a confirm of their wait there is under w
   expect(await leftFirst.whereSamIs()).toBeUndefined();
 });
 
+describe("a write of the leaver's under way as they leave", () => {
+  const surprise = {
+    id: TopicId.parse("00000000-0000-4000-8000-000000000001"),
+    author: samId,
+    text: "Surprise",
+    privateSince: null,
+    position: 0,
+    addedAt: redeemedAt,
+  };
+  const hidden = { ...surprise, privateSince: redeemedAt };
+  const lockHousehold = (trx: Transaction<Database>) => trx.selectFrom("households").select("id").forUpdate().execute();
+  const lockSam = (trx: Transaction<Database>) => trx.selectFrom("members").select("id").where("id", "=", samId).forUpdate().execute();
+  type Stored = Awaited<ReturnType<typeof storedWith>>;
+
+  it.each<[string, Lock, Result<void, string> | string | undefined, (stored: Stored) => Promise<Result<void, string> | string | void>]>([
+    [
+      "a new Private Topic",
+      lockHousehold,
+      err("author-not-linked"),
+      ({ topicsRepository }) => topicsRepository.add(alexAndSam.id, { topic: hidden, inboxHoldsAtMost: 9 }),
+    ],
+    [
+      "making a Topic private",
+      lockSam,
+      "missed",
+      ({ topicsRepository }) =>
+        topicsRepository.update(alexAndSam.id, { member: samId, revealedUpTo: undefined }, { id: surprise.id, privateSince: redeemedAt }),
+    ],
+    [
+      "registering their phone",
+      lockHousehold,
+      err("member-not-linked"),
+      ({ deviceTokensRepository }) => deviceTokensRepository.register(alexAndSamLinked, samsPhone),
+    ],
+    [
+      "saving their email",
+      lockSam,
+      undefined,
+      ({ householdsRepository }) => householdsRepository.updateMembers(alexAndSamLinked, [{ id: samId, email: "new@example.com" }]),
+    ],
+  ])("leaves nothing of theirs behind: %s", async (operation, lock, tooLate, write) => {
+    for (const leaveFirst of [true, false]) {
+      const stored = await storedWith([alexAndSamLinked]);
+      if (operation === "making a Topic private") {
+        await stored.topicsRepository.add(alexAndSam.id, { topic: surprise, inboxHoldsAtMost: 9 });
+      }
+      const leave = () => stored.householdAccessRepository.leave(samLeaving);
+      const late = () => write(stored);
+
+      const outcomes = await queuedBehind(db, lock, leaveFirst ? [leave, late] : [late, leave]);
+
+      expect(outcomes[leaveFirst ? 0 : 1]).toEqual(done);
+      if (leaveFirst) expect(outcomes[1]).toEqual(tooLate);
+      expect((await stored.householdsRepository.findById(alexAndSam.id))?.members[1]).toEqual({ id: samId, name: "Sam" });
+      expect((await stored.topicsRepository.topicsOf(alexAndSam.id)).filter(({ privateSince }) => privateSince)).toEqual([]);
+      expect(await stored.deviceTokensRepository.devicesIn(alexAndSam.id)).toEqual([]);
+    }
+  });
+});
+
 it("changes nothing when a leave fails part-way", async () => {
   const stored = await storedWith([alexAndSamLinked]);
-  const phone = { memberId: samId, token: DeviceToken.parse("ExponentPushToken[sams-phone]"), registeredAt: redeemedAt };
-  await stored.deviceTokensRepository.register(alexAndSamLinked, phone);
+  await stored.deviceTokensRepository.register(alexAndSamLinked, samsPhone);
   await db.schema.alterTable("sessions").renameTo("sessions_away").execute();
 
   await expect(stored.householdAccessRepository.leave(samLeaving)).rejects.toThrow();
   await db.schema.alterTable("sessions_away").renameTo("sessions").execute();
 
   expect(await stored.householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSamLinked);
-  expect(await stored.deviceTokensRepository.devicesOf(samId)).toEqual([phone]);
+  expect(await stored.deviceTokensRepository.devicesOf(samId)).toEqual([samsPhone]);
 });

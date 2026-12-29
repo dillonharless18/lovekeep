@@ -1,5 +1,6 @@
 import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
 import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
+import { storedMember } from "../households/postgres-households-repository";
 import type { Database } from "../postgres/database";
 import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { seesEach, type Topic, type TopicViewer, type TopicWrite, type TopicWriteOutcome } from "./core";
@@ -41,6 +42,18 @@ const visibleTo =
   (eb: ExpressionBuilder<Database, "topics">) =>
     eb.or([eb("author_member_id", "=", member), revealedBy(revealedUpTo)(eb)]);
 
+const isUnlinked = async (db: Kysely<Database>, memberId: MemberId) => {
+  const member = await storedMember(db, memberId);
+  return member !== undefined && member.identity === undefined;
+};
+
+// Waits for a leave that is under way, which holds the Member's lock: a Topic made private after
+// the leave deleted the leaver's Private Topics would be shown to whoever is linked to the Member next.
+const isStillLinked = (memberId: MemberId) => (eb: ExpressionBuilder<Database, "topics">) =>
+  eb.exists(
+    eb.selectFrom("members").select("members.id").where("members.id", "=", memberId).where("identity_provider", "is not", null).forShare(),
+  );
+
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
   topicsOf: async (householdId) => {
     const rows = await db
@@ -60,6 +73,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
         .where("household_id", "=", householdId)
         .executeTakeFirstOrThrow();
       if (Number(count) >= inboxHoldsAtMost) return err("topic-inbox-full");
+      if (topic.privateSince && (await isUnlinked(trx, topic.author))) return err("author-not-linked");
 
       await trx
         .insertInto("topics")
@@ -86,6 +100,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
       .where("id", "=", write.id)
       .where("household_id", "=", householdId)
       .where(visibleTo(viewer))
+      .$if(write.privateSince instanceof Date, (update) => update.where(isStillLinked(viewer.member)))
       .executeTakeFirst();
     return outcomeOf(updated.numUpdatedRows);
   },

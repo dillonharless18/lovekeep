@@ -1,6 +1,7 @@
 import { err, ok, type HouseholdId } from "@lovekeep/shared";
-import { isMemberOf } from "../households/core";
+import { isLinkedAs, isMemberOf, memberWithId } from "../households/core";
 import { newestFirst, registrationOf, type AwaitedReceipt, type PushedDevice, type RegisteredDevice } from "./core";
+import type { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import type { DeviceTokensRepository } from "./ports";
 
 type HeldDevice = RegisteredDevice & { readonly householdId: HouseholdId };
@@ -12,7 +13,9 @@ const receiptOf = (held: HeldReceipt): AwaitedReceipt => ({
   sentAt: held.sentAt,
 });
 
-export const makeFakeDeviceTokensRepository = () => {
+export const makeFakeDeviceTokensRepository = (
+  deps: { readonly householdsRepository?: Pick<ReturnType<typeof makeFakeHouseholdsRepository>, "storedHousehold"> } = {},
+) => {
   let devices: readonly HeldDevice[] = [];
   let receipts: readonly HeldReceipt[] = [];
   let householdsGone: ReadonlySet<HouseholdId> = new Set();
@@ -33,6 +36,10 @@ export const makeFakeDeviceTokensRepository = () => {
         throw new Error("A device registers only for a Member of its Household");
       }
       if (householdsGone.has(household.id)) return err("household-gone");
+      const stored = deps.householdsRepository?.storedHousehold(household.id) ?? household;
+      if (!isLinkedAs(memberWithId(stored, device.memberId), memberWithId(household, device.memberId)?.identity)) {
+        return err("member-not-linked");
+      }
       devices = devices.filter((held) => held.token !== device.token);
       devices = [...devices, { ...device, householdId: household.id }];
       return ok(undefined);

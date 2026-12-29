@@ -233,7 +233,7 @@ export const describeHouseholdInvitesRepository = (
 
     it("confirms by linking the joiner to the invited Member, keeping the rest of the Household, and spends the code", async () => {
       const { householdsRepository, householdInvitesRepository } = await withInvitesForSamAndRiley();
-      await householdsRepository.updateMembers(alexAndSam.id, [{ id: samId, email: "sam@example.com" }]);
+      await householdsRepository.updateMembers(alexAndSam, [{ id: samId, email: "sam@example.com" }]);
       await householdInvitesRepository.redeem(samsCode, samWaiting);
 
       expect(await householdInvitesRepository.confirm(alexAndSam.id, samWaiting.id, confirmedAt)).toEqual(ok(undefined));

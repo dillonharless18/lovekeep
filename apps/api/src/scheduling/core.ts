@@ -243,7 +243,14 @@ export const cancellationAfterHouseholdGone = (
     ? { ...request, method: "cancel", sequence: sequence + 1, sentAt: now }
     : undefined;
 
-export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: MeetingSchedule): JsonValue => ({
+// A holder can be someone who has left; their address stays only so the next change takes the Meetings off their calendar.
+const holdersStillInHousehold = (holders: MeetingSchedule["invite"]["holders"], household: Household) =>
+  holders.filter((holder) => includes(recipientsOf(household), holder));
+
+export const toScheduleExport = (
+  { recurrence: { rule, changes }, invite }: MeetingSchedule,
+  household: Household,
+): JsonValue => ({
   cadence: rule.cadence,
   time: rule.time,
   firstOn: rule.firstOn,
@@ -251,7 +258,7 @@ export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: Meet
   changes: changes.map((change) => ({ ...change })),
   invite: {
     sequence: invite.sequence,
-    sentTo: invite.holders.map(({ address, name }) => ({ address, name })),
+    sentTo: holdersStillInHousehold(invite.holders, household).map(({ address, name }) => ({ address, name })),
     upToDate: invite.upToDate,
     timeZone: invite.timeZone,
   },

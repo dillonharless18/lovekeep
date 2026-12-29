@@ -339,17 +339,24 @@ describe("toScheduleExport", () => {
       recurrence: { ...recurrence, rule: { ...recurrence.rule, lastStartedOn: "2026-11-10" } },
     };
 
-    expect(toScheduleExport(carrying)).toMatchObject({ firstOn: "2026-11-24", lastStartedOn: "2026-11-10" });
-    expect(toScheduleExport(schedule)).not.toHaveProperty("lastStartedOn");
+    expect(toScheduleExport(carrying, alexAndSam)).toMatchObject({ firstOn: "2026-11-24", lastStartedOn: "2026-11-10" });
+    expect(toScheduleExport(schedule, alexAndSam)).not.toHaveProperty("lastStartedOn");
   });
 
   it("says whether the calendars are known to hold the schedule", () => {
     const sent = change({});
     const notSent = change({ outcome: () => ({ kind: "sent", request: err("not-sent") }) });
 
-    expect(toScheduleExport(sent.schedule)).toMatchObject({
+    expect(toScheduleExport(sent.schedule, alexAndSam)).toMatchObject({
       invite: { sequence: 0, upToDate: true, timeZone: "America/New_York" },
     });
-    expect(toScheduleExport(notSent.schedule)).toMatchObject({ invite: { sequence: 0, upToDate: false } });
+    expect(toScheduleExport(notSent.schedule, alexAndSam)).toMatchObject({ invite: { sequence: 0, upToDate: false } });
+  });
+
+  it("never names the address of someone who has left, though it's kept until their calendar is told", () => {
+    const { schedule } = change({});
+
+    expect(schedule.invite.holders.map(({ address }) => address)).toContain("sam@example.com");
+    expect(toScheduleExport(schedule, withoutSamsEmail)).toMatchObject({ invite: { sentTo: [{ address: "alex@example.com" }] } });
   });
 });

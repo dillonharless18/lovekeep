@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { isLinkedTo, linkedIdentities, membersOrThrow, type Household, type Member } from "./core";
+import { isLinkedAs, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -37,11 +37,15 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       households.set(household.id, household);
       return ok(undefined);
     },
-    updateMembers: async (householdId, writes) => {
-      const stored = households.get(householdId);
+    updateMembers: async (loaded, writes) => {
+      const stored = households.get(loaded.id);
       if (!stored) return;
-      const write = (member: Member) => withWrite(member, writes.find(({ id }) => id === member.id));
-      households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(write)) });
+      const write = (member: Member) => {
+        const named = writes.find(({ id }) => id === member.id);
+        const stillLinkedAsLoaded = isLinkedAs(member, memberWithId(loaded, member.id)?.identity);
+        return withWrite(member, named && !stillLinkedAsLoaded ? { ...named, email: undefined } : named);
+      };
+      households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(write)) });
     },
     setTimeZone: async (householdId, timeZone) => {
       const stored = households.get(householdId);

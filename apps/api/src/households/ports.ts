@@ -17,7 +17,7 @@ export type HouseholdsRepository = {
   readonly existingHouseholdIds: (householdIds: readonly HouseholdId[]) => Promise<readonly HouseholdId[]>;
   readonly create: (household: Household) => Promise<Result<void, "identity-already-linked">>;
   readonly updateMembers: (
-    householdId: HouseholdId,
+    household: Household,
     writes: readonly MemberChanges[],
   ) => Promise<void>;
   readonly setTimeZone: (householdId: HouseholdId, timeZone: TimeZone) => Promise<void>;

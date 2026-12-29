@@ -1,7 +1,7 @@
 import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "../households/core";
-import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
+import { alexAndSamLinked as alexAndSam, alexId, jordanAndRiley, jordanId, rileyId, samId } from "../testing/households";
 import type { Topic, TopicViewer } from "./core";
 import type { TopicsRepository } from "./ports";
 
@@ -298,6 +298,22 @@ export const describeTopicsRepository = (
 
       expect(await repository.update(alexAndSam.id, alex, { id: weekendAway.id })).toBe("matched");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
+    });
+
+    it("stores nothing private to a Member who isn't linked, but keeps a shared Topic of theirs", async () => {
+      const rileys = topicNumbered(1, rileyId);
+      const repository = await withTopics([jordanAndRiley, rileys]);
+      const riley = { member: rileyId, revealedUpTo: undefined };
+
+      expect(
+        await repository.add(jordanAndRiley.id, {
+          topic: { ...topicNumbered(2, rileyId), privateSince: addedAt },
+          inboxHoldsAtMost: MAX_OPEN_TOPICS,
+        }),
+      ).toEqual({ ok: false, error: "author-not-linked" });
+      expect(await repository.update(jordanAndRiley.id, riley, { id: rileys.id, privateSince: madePrivateAt })).toBe("missed");
+
+      expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([rileys]);
     });
 
     it("removes a Member's Private Topics no Consent has revealed, keeping every Topic the others can see", async () => {
