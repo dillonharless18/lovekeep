@@ -281,8 +281,9 @@ describe("discarding a recording this phone keeps", () => {
     expect(discardOnceLooked(refusedBefore, err("unreachable"))).toEqual({ kind: "refuse", problem: "cannot-tell" });
   });
 
-  it("remembers a refusal through tries that couldn't reach Lovekeep, and no other ending", () => {
+  it("remembers through tries that couldn't reach Lovekeep that the Meeting isn't this phone's to end", () => {
     expect(withEarlierRefusal(unreachable, onOtherPhone)).toEqual(refusedBefore);
+    expect(withEarlierRefusal(unreachable, { kind: "consent-needed" })).toEqual(refusedBefore);
     expect(withEarlierRefusal(unreachable, refusedBefore)).toEqual(refusedBefore);
     expect(withEarlierRefusal(unreachable, tooLarge)).toEqual(unreachable);
     expect(withEarlierRefusal(tooLarge, onOtherPhone)).toEqual(tooLarge);

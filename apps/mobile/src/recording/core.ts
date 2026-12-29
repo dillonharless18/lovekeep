@@ -9,7 +9,7 @@ import {
   type Result,
   type UploadSlotView,
 } from "@lovekeep/shared";
-import { heldElsewhereIn, isOnAnotherPhone, type HeldElsewhere } from "../meetings/held-elsewhere";
+import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
@@ -249,11 +249,8 @@ const meetingAfter = (end: UploadEnd): MeetingAfter => {
   }
 };
 
-const refusedForAnotherPhone = (end: UploadEnd): boolean =>
-  end.kind === "unreachable" ? end.refusedBefore === true : isOnAnotherPhone(end.kind);
-
 export const withEarlierRefusal = (outcome: UploadOutcome, earlier: UploadEnd | undefined): UploadOutcome =>
-  outcome.kind === "unreachable" && earlier && refusedForAnotherPhone(earlier) ? { ...outcome, refusedBefore: true } : outcome;
+  outcome.kind === "unreachable" && earlier && meetingAfter(earlier) === "not-this-phones-to-end" ? { ...outcome, refusedBefore: true } : outcome;
 
 export type HeldDiscard = "ends-the-meeting" | "after-the-meeting" | "from-this-phone-only";
 export type DiscardProblem = "meeting-still-going" | "cannot-tell";
