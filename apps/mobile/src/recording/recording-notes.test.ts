@@ -1,4 +1,4 @@
-import { MeetingId, PhoneId, type MeetingView, type Result } from "@lovekeep/shared";
+import { MeetingId, ok, PhoneId, type MeetingView, type Result } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";
@@ -232,6 +232,23 @@ describe("the phone's recording notes", () => {
 
     expect(looked).toMatchObject({ value: { heldOn: { kind: "your-other-phone" } } });
     expect(notes.kept()).toBeUndefined();
+  });
+
+  it("learn nothing about a kept recording from a look at another Meeting", async () => {
+    const { api, call, store, note } = await setUp();
+    const notes = makeRecordingNotes(store);
+    const attempt = await holding(notes, note);
+    notes.keep({ attempt, recording: { uri: "file:///recording.m4a", sizeBytes: 48_000 }, slotToFollow: note.slotNumber, end: { kind: "too-large" } });
+    const looked = await call((_, token) => api.getMeeting(token, note.meetingId));
+    if (!looked.ok) throw new Error(looked.error);
+    const other = MeetingId.parse("8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    const heldOn = { kind: "your-other-phone" } as const;
+
+    notes.meetingLookedAt(attempt, ok({ ...looked.value, id: other, heldOn }));
+    expect(notes.kept()?.end).toEqual({ kind: "too-large" });
+
+    notes.meetingLookedAt(attempt, ok({ ...looked.value, heldOn }));
+    expect(notes.kept()?.end).toEqual({ kind: "too-large", refusedBefore: true });
   });
 
   it("go once Lovekeep has the recording", async () => {

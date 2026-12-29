@@ -105,6 +105,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
     },
     lastEndOf: (attempt: RecordingAttempt) => lastEnds.get(attempt),
     meetingLookedAt: (attempt: RecordingAttempt, looked: Result<MeetingView, GetMeetingError>) => {
+      if (looked.ok && looked.value.id !== attempt.meetingId) return;
       const before = lastEnds.get(attempt);
       const end = before && endAfterLook(before, looked);
       if (!end || end === before) return;

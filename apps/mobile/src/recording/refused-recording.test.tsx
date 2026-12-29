@@ -330,6 +330,15 @@ describe("once a look has found the tablet holding the Meeting", () => {
     await expectNothingAskedOffline(phone);
   });
 
+  it("remembers it when Home was the one to find out", async () => {
+    const phone = await firstUploadFailedOffline();
+    await press("Back to home");
+    await screen.findByText(/another of your devices|your other device/);
+    await press(OPEN_IT);
+
+    await expectNothingAskedOffline(phone);
+  });
+
   it("doesn't bring a recording back when the answer comes after it was removed", async () => {
     const phone = await firstUploadFailedOffline();
     const lookAnswered = phone.holdLookAnswers();

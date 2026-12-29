@@ -182,7 +182,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda, thrownAway } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellLovekeepBeforeStart } = useRecordingNotes();
+  const { tellLovekeepBeforeStart, kept, meetingLookedAt } = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -198,9 +198,12 @@ export const HomeScreen = () => {
 
   const loadFollowedMeeting = useCallback(async () => {
     if (!followedMeetingId) return;
-    const shown = afterMeetingLoaded(await call((api, token) => api.getMeeting(token, followedMeetingId)));
+    const attempt = kept()?.attempt;
+    const loaded = await call((api, token) => api.getMeeting(token, followedMeetingId));
+    if (attempt) meetingLookedAt(attempt, loaded);
+    const shown = afterMeetingLoaded(loaded);
     if (shown) setStart(shown);
-  }, [call, followedMeetingId]);
+  }, [call, followedMeetingId, kept, meetingLookedAt]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
   const forgetRefusal = useCallback(() => setStart(startOnReturn), []);
   useRefreshOnReturn(forgetRefusal, "already-loaded");
