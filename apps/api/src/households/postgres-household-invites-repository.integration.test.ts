@@ -56,6 +56,7 @@ const inviteForSam = {
   memberId: samId,
   expiresAt: new Date("2026-12-30T18:00:00.000Z"),
 };
+const inviteForRiley = { ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId };
 
 type Outcome = Promise<Result<void, string> | void>;
 
@@ -139,7 +140,7 @@ it("refuses a redeem that waits behind a new invite or the Household's deletion"
 it("answers a code nobody holds without waiting for any invite, its joiner's own expired one included", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const invites = makePostgresHouseholdInvitesRepository(db);
-  await invites.replace({ ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId }, rileysCode);
+  await invites.replace(inviteForRiley, rileysCode);
   await invites.redeem(rileysCode, firstJoin);
   const onceExpired = { ...secondJoin, joiner: firstJoin.joiner, redeemedAt: inviteForSam.expiresAt };
 
@@ -154,7 +155,7 @@ it("answers two people who redeem each other's expired invites without either ho
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const invites = makePostgresHouseholdInvitesRepository(db);
   await invites.replace(inviteForSam, joinCode);
-  await invites.replace({ ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId }, rileysCode);
+  await invites.replace(inviteForRiley, rileysCode);
   await invites.redeem(joinCode, firstJoin);
   await invites.redeem(rileysCode, secondJoin);
   const redeemedAt = inviteForSam.expiresAt;
@@ -201,7 +202,12 @@ it("leaves the next person waiting when a confirm fails for a joiner linked else
   const letSecondJoinerWaitInstead = async () => {
     await db
       .updateTable("household_invites")
-      .set({ waiting_join_id: secondJoin.id, joiner_subject: secondJoin.joiner.subject })
+      .set({
+        waiting_join_id: secondJoin.id,
+        joiner_provider: secondJoin.joiner.provider,
+        joiner_subject: secondJoin.joiner.subject,
+        redeemed_at: secondJoin.redeemedAt,
+      })
       .where("household_id", "=", alexAndSam.id)
       .execute();
   };
