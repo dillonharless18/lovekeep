@@ -197,12 +197,12 @@ export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
     case "consent-needed":
     case "on-partners-phone":
     case "on-your-other-phone":
-    case "meeting-not-found":
       return true;
     case "uploaded":
     case "already-uploaded":
     case "nothing-recorded":
     case "too-large":
+    case "meeting-not-found":
     case "meeting-over":
       return false;
   }

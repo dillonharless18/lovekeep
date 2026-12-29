@@ -294,7 +294,8 @@ describe("finishedMessage", () => {
 
 describe("mayBeSentAgain", () => {
   it("offers another try except for a recording Lovekeep could never take", () => {
-    expect((["too-large", "meeting-over", "on-your-other-phone", "too-many-meetings-today"] as const).map((kind) => mayBeSentAgain({ kind }))).toEqual([
+    expect((["too-large", "meeting-over", "meeting-not-found", "on-your-other-phone", "too-many-meetings-today"] as const).map((kind) => mayBeSentAgain({ kind }))).toEqual([
+      false,
       false,
       false,
       true,
