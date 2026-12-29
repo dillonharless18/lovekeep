@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "LOVEKEEP_ADAPTERS=fakes tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "migrate": "tsx src/migrate.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:services": "vitest run --project services",

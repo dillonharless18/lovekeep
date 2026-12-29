@@ -252,6 +252,8 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
   throw new Error("LOVEKEEP_ADAPTERS is required: fakes or postgres");
 };
 
+export const readMigrateConfig = (env: Env): { readonly databaseUrl: string } => ({ databaseUrl: required(env, "DATABASE_URL") });
+
 export type RemindersFunctionConfig = RemindersOnPostgresConfig & { readonly databaseUrl: string };
 
 const isHostedInAzure = (env: Env) => env.WEBSITE_SITE_NAME !== undefined;

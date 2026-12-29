@@ -7,6 +7,7 @@ import { makePostgresHouseholdInvitesRepository } from "../households/postgres-h
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, samId } from "../testing/households";
 import { toTopicInbox } from "../topics/core";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
@@ -15,6 +16,7 @@ import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-m
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
 
 let container: StartedPostgreSqlContainer;
+const freshDatabases = makeFreshDatabases(() => container.getConnectionUri());
 const opened: Kysely<Database>[] = [];
 
 beforeAll(async () => {
@@ -22,23 +24,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all(opened.map((db) => db.destroy()));
+  await Promise.all([freshDatabases.closeAll(), ...opened.map((db) => db.destroy())]);
   await container?.stop();
 });
 
-let databases = 0;
-const freshDatabase = async () => {
-  const name = `migrations_${++databases}`;
-  const admin = connectDatabase(container.getConnectionUri());
-  await sql`create database ${sql.id(name)}`.execute(admin);
-  await admin.destroy();
-
-  const url = new URL(container.getConnectionUri());
-  url.pathname = `/${name}`;
-  const db = connectDatabase(url.toString());
-  opened.push(db);
-  return db;
-};
+const freshDatabase = async () => (await freshDatabases.create()).db;
 
 const migrateTo = async (db: Kysely<Database>, name: string) => {
   const { error } = await makeMigrator(db).migrateTo(name);
