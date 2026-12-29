@@ -12,6 +12,8 @@ export const rileyId = MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b");
 export const alexIdentity: Identity = { provider: "apple", subject: "apple-alex" };
 export const jordanIdentity: Identity = { provider: "apple", subject: "apple-jordan" };
 
+export const samIdentity: Identity = { provider: "google", subject: "google-sam" };
+
 export const jordanMember: LinkedMember = { id: jordanId, name: "Jordan", identity: jordanIdentity };
 
 export const alexAndSam: Household = {
@@ -21,6 +23,14 @@ export const alexAndSam: Household = {
   members: [
     { id: alexId, name: "Alex", identity: alexIdentity },
     { id: samId, name: "Sam" },
+  ],
+};
+
+export const alexAndSamLinked: Household = {
+  ...alexAndSam,
+  members: [
+    { id: alexId, name: "Alex", email: "alex@example.com", identity: alexIdentity },
+    { id: samId, name: "Sam", email: "sam@example.com", identity: samIdentity },
   ],
 };
 

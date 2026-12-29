@@ -1,6 +1,7 @@
 import type { HouseholdId, JoinCode, JsonValue, MemberChanges, Result, TimeZone, WaitingJoinId } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
+import type { LeaveConflict, Leaving } from "./leaving-core";
 import type {
   ConfirmConflict,
   HouseholdInvite,
@@ -40,6 +41,10 @@ export type HouseholdInvitesRepository = {
     waitingJoinId: WaitingJoinId,
   ) => Promise<Result<void, "no-waiting-join">>;
   readonly withdraw: (joiner: Identity) => Promise<Result<void, "no-waiting-join">>;
+};
+
+export type HouseholdAccessRepository = {
+  readonly leave: (leaving: Leaving) => Promise<Result<void, LeaveConflict>>;
 };
 
 export type JoinCodeGenerator = {

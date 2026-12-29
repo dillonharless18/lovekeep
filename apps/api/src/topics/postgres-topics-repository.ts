@@ -1,7 +1,7 @@
 import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
 import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { seesEach, type Topic, type TopicViewer, type TopicWrite, type TopicWriteOutcome } from "./core";
 import type { TopicsRepository } from "./ports";
 
@@ -29,15 +29,17 @@ const writtenColumns = ({ text, privateSince }: TopicWrite) => ({
 
 const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n ? "matched" : "missed");
 
+const revealedBy = (revealedUpTo: Date | undefined) => (eb: ExpressionBuilder<Database, "topics">) =>
+  eb.or([
+    eb("private", "=", false),
+    ...(revealedUpTo === undefined ? [] : [eb(storedPrivateSince, "<=", revealedUpTo)]),
+  ]);
+
 // Re-checked on write: the author may make the Topic private after the edit loaded it.
 const visibleTo =
   ({ member, revealedUpTo }: TopicViewer) =>
   (eb: ExpressionBuilder<Database, "topics">) =>
-    eb.or([
-      eb("private", "=", false),
-      eb("author_member_id", "=", member),
-      ...(revealedUpTo === undefined ? [] : [eb(storedPrivateSince, "<=", revealedUpTo)]),
-    ]);
+    eb.or([eb("author_member_id", "=", member), revealedBy(revealedUpTo)(eb)]);
 
 export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsRepository => ({
   topicsOf: async (householdId) => {
@@ -51,7 +53,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
 
   add: (householdId, { topic, inboxHoldsAtMost }) =>
     db.transaction().execute(async (trx) => {
-      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
+      await lockHouseholdWithoutBlockingForeignKeyChecks(trx, householdId);
       const { count } = await trx
         .selectFrom("topics")
         .select((eb) => eb.fn.countAll<string>().as("count"))
@@ -117,6 +119,15 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
       .where(visibleTo(viewer))
       .executeTakeFirst();
     return outcomeOf(deleted.numDeletedRows);
+  },
+
+  removeUnrevealedOf: async (householdId, { member, revealedUpTo }) => {
+    await db
+      .deleteFrom("topics")
+      .where("household_id", "=", householdId)
+      .where("author_member_id", "=", member)
+      .where((eb) => eb.not(revealedBy(revealedUpTo)(eb)))
+      .execute();
   },
 
   deleteHouseholdTopics: async (householdId) => {

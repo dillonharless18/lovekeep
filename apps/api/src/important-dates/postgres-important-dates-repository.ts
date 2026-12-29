@@ -1,7 +1,7 @@
 import { err, HouseholdId, ImportantDateView, ok } from "@lovekeep/shared";
 import type { Kysely, Selectable } from "kysely";
 import type { Database } from "../postgres/database";
-import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { ImportantDate, ImportantDateWriteOutcome } from "./core";
 import type { ImportantDatesRepository } from "./ports";
 
@@ -44,7 +44,7 @@ export const makePostgresImportantDatesRepository = (
 
   add: (householdId, { importantDate, householdHoldsAtMost }) =>
     db.transaction().execute(async (trx) => {
-      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
+      await lockHouseholdWithoutBlockingForeignKeyChecks(trx, householdId);
       const { count } = await trx
         .selectFrom("important_dates")
         .select((eb) => eb.fn.countAll<string>().as("count"))

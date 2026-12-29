@@ -130,6 +130,17 @@ export const describeDeviceTokensRepository = (
       expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
     });
 
+    it("unregisters all of a Member's devices, again without complaint, and leaves other Members' alone", async () => {
+      const repository = await registered(await makeRepository(), alexsPhoneAt(1), alexsTabletAt(2), samsPhoneAt(3), jordansPhoneAt(4));
+
+      await repository.unregisterAll(alexId);
+      await repository.unregisterAll(alexId);
+
+      expect(await tokensOf(repository, alexId)).toEqual([]);
+      expect(await tokensOf(repository, samId)).toEqual([samsPhone]);
+      expect(await tokensOf(repository, jordanId)).toEqual([jordansPhone]);
+    });
+
     it("deletes a Household's devices, again without complaint, and leaves other Households' alone", async () => {
       const repository = await registered(await makeRepository(), alexsPhoneAt(1), samsPhoneAt(2), jordansPhoneAt(3));
 

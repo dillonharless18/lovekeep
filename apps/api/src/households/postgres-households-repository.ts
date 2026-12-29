@@ -6,7 +6,7 @@ import { identityFromColumns } from "../postgres/identity";
 import { membersIfAtLeastTwo, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
-const toMember = (row: Selectable<Database["members"]>): Member => ({
+export const toMember = (row: Selectable<Database["members"]>): Member => ({
   id: MemberId.parse(row.id),
   name: row.name,
   ...(row.email === null ? {} : { email: row.email }),
@@ -109,7 +109,7 @@ export const makePostgresHouseholdsRepository = (
 
   updateMembers: async (householdId, writes) => {
     await db.transaction().execute(async (trx) => {
-      for (const write of writes) {
+      for (const write of writes.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const columns = writtenColumns(write);
         if (Object.keys(columns).length === 0) continue;
         await trx

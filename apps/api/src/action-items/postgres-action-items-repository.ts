@@ -2,7 +2,7 @@ import { ActionItemId, err, LocalDate, MemberId, ok, type HouseholdId } from "@l
 import type { Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
-import { serialiseAddsWithoutBlockingForeignKeyChecks } from "../postgres/locks";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { HandAddedActionItem } from "./core";
 import type { ActionItemsRepository } from "./ports";
 
@@ -32,7 +32,7 @@ export const makePostgresActionItemsRepository = (db: Kysely<Database>): ActionI
 
   add: (householdId, { actionItem, openAddedByHandAtMost, addedByHandAtMost }) =>
     db.transaction().execute(async (trx) => {
-      await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
+      await lockHouseholdWithoutBlockingForeignKeyChecks(trx, householdId);
       const { stored, done } = await trx
         .selectFrom("action_items")
         .leftJoin("action_item_completions", (join) =>

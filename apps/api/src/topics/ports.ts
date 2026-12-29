@@ -29,5 +29,6 @@ export type TopicsRepository = {
     viewer: TopicViewer,
     id: TopicId,
   ) => Promise<TopicWriteOutcome>;
+  readonly removeUnrevealedOf: (householdId: HouseholdId, author: TopicViewer) => Promise<void>;
   readonly deleteHouseholdTopics: (householdId: HouseholdId) => Promise<void>;
 };

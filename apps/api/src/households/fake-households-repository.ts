@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { isLinkedTo, membersOrThrow, type Household, type Member } from "./core";
+import { isLinkedTo, linkedIdentities, membersOrThrow, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -21,15 +21,12 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       household.members.some((member) => isLinkedTo(member, identity)),
     );
 
-  const identities = (household: Household) =>
-    household.members.flatMap(({ identity }) => (identity ? [identity] : []));
-
   const repository: HouseholdsRepository = {
     findByIdentity: async (identity) => householdOf(identity),
     findById: async (householdId) => households.get(householdId),
     existingHouseholdIds: async (householdIds) => householdIds.filter((householdId) => households.has(householdId)),
     create: async (household) => {
-      const created = identities(household);
+      const created = linkedIdentities(household);
       const sharedWithin = created.some((identity, index) =>
         created.slice(index + 1).some((other) => sameIdentity(identity, other)),
       );
@@ -69,10 +66,18 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     return ok(undefined);
   };
 
+  const unlinkAndForgetEmail = (householdId: HouseholdId, memberId: MemberId) => {
+    const stored = households.get(householdId);
+    if (!stored) return;
+    const unlink = (member: Member): Member => (member.id === memberId ? { id: member.id, name: member.name } : member);
+    households.set(householdId, { ...stored, members: membersOrThrow(stored.members.map(unlink)) });
+  };
+
   return {
     ...repository,
     storedHousehold: (householdId: HouseholdId) => households.get(householdId),
     linkIdentity,
+    unlinkAndForgetEmail,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },

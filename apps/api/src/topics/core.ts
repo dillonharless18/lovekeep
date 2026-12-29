@@ -54,7 +54,7 @@ export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedM
   revealedUpTo: latestConsentGivenAt(latestConsentedMeeting),
 });
 
-const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
+export const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
   topic.privateSince === null || (revealedUpTo !== undefined && topic.privateSince <= revealedUpTo);
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>

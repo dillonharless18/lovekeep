@@ -1,10 +1,10 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type Result } from "@lovekeep/shared";
+import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
-import { statementsWaitingForALock } from "../testing/postgres-locks";
+import { queuedBehind } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 import type { WaitingJoin } from "./household-invites-core";
@@ -58,31 +58,13 @@ const inviteForSam = {
 };
 const inviteForRiley = { ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId };
 
-type Outcome = Promise<Result<void, string> | void>;
-
 const lockSam = (trx: Transaction<Database>) =>
   trx.selectFrom("members").select("id").where("id", "=", samId).forUpdate().execute();
 
 const lockSamsInvite = (trx: Transaction<Database>) =>
   trx.selectFrom("household_invites").select("member_id").where("member_id", "=", samId).forUpdate().execute();
 
-const queuedBehind = async (
-  lock: (trx: Transaction<Database>) => Promise<unknown>,
-  operations: readonly (() => Outcome)[],
-) => {
-  const { underWay } = await db.transaction().execute(async (trx) => {
-    await lock(trx);
-    const started: Outcome[] = [];
-    for (const operation of operations) {
-      started.push(operation());
-      await expect.poll(() => statementsWaitingForALock(db), { timeout: 5_000 }).toBe(started.length);
-    }
-    return { underWay: started };
-  });
-  return Promise.all(underWay);
-};
-
-const queuedBehindSamsLock = (...operations: readonly (() => Outcome)[]) => queuedBehind(lockSam, operations);
+const queuedBehindSamsLock = (...operations: Parameters<typeof queuedBehind>[2]) => queuedBehind(db, lockSam, operations);
 
 const whileInvitesAreLocked = <Outcome>(operation: () => Promise<Outcome>) =>
   db.transaction().execute(async (trx) => {
@@ -174,14 +156,14 @@ it("answers two people who redeem each other's expired invites without either ho
 
 it("ends the invite whether a cancel or a redeem comes first when both are under way", async () => {
   const cancelledLast = await invitedSam();
-  expect(await queuedBehind(lockSamsInvite, [cancelledLast.redeem, cancelledLast.cancel])).toEqual([
+  expect(await queuedBehind(db, lockSamsInvite, [cancelledLast.redeem, cancelledLast.cancel])).toEqual([
     ok(undefined),
     ok(undefined),
   ]);
   expect(await cancelledLast.findInvite()).toBeUndefined();
 
   const cancelledFirst = await invitedSam();
-  expect(await queuedBehind(lockSamsInvite, [cancelledFirst.cancel, cancelledFirst.redeem])).toEqual([
+  expect(await queuedBehind(db, lockSamsInvite, [cancelledFirst.cancel, cancelledFirst.redeem])).toEqual([
     ok(undefined),
     err("join-code-not-valid"),
   ]);
@@ -212,7 +194,7 @@ it("leaves the next person waiting when a confirm fails for a joiner linked else
       .execute();
   };
 
-  const [confirmed] = await queuedBehind(linkFirstJoinerToRiley, [
+  const [confirmed] = await queuedBehind(db, linkFirstJoinerToRiley, [
     () => invites.confirm(alexAndSam.id, firstJoin.id, firstJoin.redeemedAt),
     letSecondJoinerWaitInstead,
   ]);
@@ -240,13 +222,13 @@ it("lets the first of a confirm and a new invite win when both are under way", a
 
 it("lets the first of a confirm and a decline win when both are under way", async () => {
   const first = await samWaiting();
-  expect(await queuedBehind(lockSamsInvite, [first.confirm, first.decline])).toEqual([
+  expect(await queuedBehind(db, lockSamsInvite, [first.confirm, first.decline])).toEqual([
     ok(undefined),
     err("no-waiting-join"),
   ]);
 
   const second = await samWaiting();
-  expect(await queuedBehind(lockSamsInvite, [second.decline, second.confirm])).toEqual([
+  expect(await queuedBehind(db, lockSamsInvite, [second.decline, second.confirm])).toEqual([
     ok(undefined),
     err("no-waiting-join"),
   ]);
