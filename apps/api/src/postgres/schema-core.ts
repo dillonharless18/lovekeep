@@ -58,3 +58,18 @@ export const decideMigration = (command: MigrateCommand, { applied, unknown }: S
   if (command.kind === "up") return { kind: "apply-pending" };
   return command.keep === undefined ? decideDownByOne(applied) : decideDownTo(command.keep, command.confirmed, applied);
 };
+
+export type StartDecision =
+  | { readonly start: true; readonly unknown: readonly string[] }
+  | { readonly start: false; readonly missing: readonly string[] };
+
+export const decideStart = ({ pending, unknown }: Schema): StartDecision =>
+  pending.length > 0 ? { start: false, missing: pending } : { start: true, unknown };
+
+const UNKNOWN_NAMES_SHOWN = 3;
+
+export const unknownMigrationsLine = (unknown: readonly string[]) => {
+  const names = unknown.slice(0, UNKNOWN_NAMES_SHOWN).map((name) => JSON.stringify(name)).join(", ");
+  const more = unknown.length > UNKNOWN_NAMES_SHOWN ? ` and ${unknown.length - UNKNOWN_NAMES_SHOWN} more` : "";
+  return `The database holds ${unknown.length} ${unknown.length === 1 ? "migration" : "migrations"} this server doesn't know: ${names}${more}`;
+};
