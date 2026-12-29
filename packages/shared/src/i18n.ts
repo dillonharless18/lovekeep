@@ -155,8 +155,8 @@ export const translations = {
       record: "Record the meeting",
       endMeeting: "End this meeting",
       recordingKept:
-        "A recording on this phone hasn't reached Lovekeep yet. Send it or discard it before you record another. Don't close Lovekeep until then, or the recording is lost.",
-      openKeptRecording: "Send or discard the recording",
+        "A recording on this phone hasn't reached Lovekeep yet. Open it to see what you can do with it before you record another. If you close Lovekeep first, the recording is lost.",
+      openKeptRecording: "Open the recording",
       endMeetingQuestion:
         "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
       endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",

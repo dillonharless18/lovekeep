@@ -144,7 +144,7 @@ it.each([
   await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
   await press("Continue");
   await screen.findByText("Welcome, Alex & Sam");
-  expect(screen.queryByRole("button", { name: "Send or discard the recording" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Open the recording" })).not.toBeOnTheScreen();
 });
 
 it("keeps Stop on screen when a second Try again is answered while recording", async () => {

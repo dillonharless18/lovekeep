@@ -88,7 +88,7 @@ it("keeps a recording refused because your tablet holds the Meeting, and discard
   await press("End this meeting");
   await confirm("End it");
   await waitFor(async () => expect(await statusNow()).toBe("ended"));
-  await press("Send or discard the recording");
+  await press("Open the recording");
   await press(DISCARD);
   const question = within(await screen.findByTestId("discard-held-recording"));
   expect(question.getByText("Discard this recording? You can't get it back.")).toBeOnTheScreen();
@@ -114,7 +114,7 @@ it("keeps a recording refused for the tablet after you've gone home, and says wh
 
   expect(await screen.findByText(KEPT)).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
-  await press("Send or discard the recording");
+  await press("Open the recording");
   expect(await screen.findByText(ON_YOUR_OTHER_PHONE)).toBeOnTheScreen();
 });
 
@@ -197,6 +197,6 @@ it.each([
 
   expect(await screen.findByText(KEPT)).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
-  await press("Send or discard the recording");
+  await press("Open the recording");
   expect(await screen.findByText(words)).toBeOnTheScreen();
 });

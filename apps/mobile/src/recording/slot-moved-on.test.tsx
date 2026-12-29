@@ -129,7 +129,7 @@ it.each(orders)("keeps the recording when $way, you leave during the next try an
   api.setUnreachable(false);
   recordingUploader.setReachable(true);
   answerSlotRequestsWith(api.requestUploadSlot);
-  await press("Send or discard the recording");
+  await press("Open the recording");
   await press(TRY_AGAIN);
   expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);

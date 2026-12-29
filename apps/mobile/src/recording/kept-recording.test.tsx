@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 
 const KEPT = /^A recording on this phone hasn't reached Lovekeep yet\./;
-const OPEN_IT = "Send or discard the recording";
+const OPEN_IT = "Open the recording";
 const TRY_AGAIN = "Try the upload again";
 const UPLOADED = "Meeting status: uploaded. Lovekeep has your recording.";
 const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
