@@ -1,6 +1,7 @@
-import { err, ok, type HouseholdId, type MemberId, type Result } from "@lovekeep/shared";
+import { err, ok, type HouseholdErrors, type HouseholdId, type MemberId, type Result } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
-import { isLinkedTo, type Member } from "./core";
+import { latestConsentGivenAt, type ConsentedMeeting } from "../meetings/core";
+import { isLinkedTo, linkedMemberOf, type Household, type Member } from "./core";
 
 export type Leaving = {
   readonly householdId: HouseholdId;
@@ -18,4 +19,20 @@ export const checkMayLeave = (
   if (!members.some((member) => member.id === memberId && isLinkedTo(member, identity))) return err("not-linked");
   const someoneStays = members.some((member) => member.id !== memberId && member.identity !== undefined);
   return someoneStays ? ok(undefined) : err("last-linked-member");
+};
+
+export const leaving = (input: {
+  readonly household: Household;
+  readonly identity: Identity;
+  readonly latestConsentedMeeting: ConsentedMeeting | undefined;
+}): Leaving => ({
+  householdId: input.household.id,
+  memberId: linkedMemberOf(input.household, input.identity),
+  identity: input.identity,
+  revealedUpTo: latestConsentGivenAt(input.latestConsentedMeeting),
+});
+
+export const afterLeftOrRefused = (left: Result<void, LeaveConflict>): Result<void, HouseholdErrors["leave"]> => {
+  if (left.ok) return left;
+  return err(left.error === "not-linked" ? "household-not-set-up" : left.error);
 };

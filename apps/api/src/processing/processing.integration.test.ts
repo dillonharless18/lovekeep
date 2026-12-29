@@ -6,6 +6,7 @@ import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
+import { makePostgresHouseholdAccessRepository } from "../households/postgres-household-access-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { uploadSlotOf } from "../meetings/core";
@@ -139,6 +140,8 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     const { processing, meetingAnalyzer, remindersRepository, idGenerator } = processingOnPostgres(test);
     const households = makeHouseholds({
       householdsRepository: test.householdsRepository,
+      householdAccessRepository: makePostgresHouseholdAccessRepository(db),
+      meetingsRepository: test.meetingsRepository,
       idGenerator,
       clock: systemClock,
       dataOwners: {

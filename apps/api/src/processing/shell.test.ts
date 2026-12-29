@@ -15,6 +15,7 @@ import { makeFakeRemindersRepository } from "../reminders/fake-reminders-reposit
 import { makeReminders } from "../reminders/shell";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import { makeSummariesHouseholdData } from "../summaries/shell";
+import { householdAccessOnFakes } from "../testing/household-access";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { recording } from "../testing/recording";
@@ -65,6 +66,8 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
   });
   const households = makeHouseholds({
     householdsRepository,
+    householdAccessRepository: householdAccessOnFakes(householdsRepository),
+    meetingsRepository,
     idGenerator,
     clock,
     dataOwners: {

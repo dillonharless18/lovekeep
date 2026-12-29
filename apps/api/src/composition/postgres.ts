@@ -6,6 +6,7 @@ import { systemClock } from "../clock/system-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
 import { noSubscriptionsEntitlementProvider } from "../entitlements/no-subscriptions-entitlement-provider";
+import { makePostgresHouseholdAccessRepository } from "../households/postgres-household-access-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -105,6 +106,8 @@ export const composeWithPostgres = async (config: {
     sessions,
     households: makeHouseholds({
       householdsRepository,
+      householdAccessRepository: makePostgresHouseholdAccessRepository(db),
+      meetingsRepository,
       idGenerator,
       clock,
       dataOwners: householdDataOwners({

@@ -23,6 +23,8 @@ const pathOf = (url: string) => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
+type Headers = { readonly authorization: string };
+
 const fakesServer = () => {
   const composition = composeWithFakes({ audioSlotOrigin: () => origin });
   const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
@@ -42,6 +44,17 @@ const setUpOnFakes = async () => {
   const headers = await signIn("apple");
   await server.inject({ method: "POST", url: "/household", headers, payload: alexAndSam });
   return { server, signIn, headers };
+};
+
+const joinOnFakes = async (server: ReturnType<typeof buildServer>, inviter: Headers, joiner: Headers) => {
+  const { joinCode } = NewHouseholdInvite.parse(
+    (await server.inject({ method: "POST", url: "/household/invite", headers: inviter })).json(),
+  );
+  await server.inject({ method: "POST", url: "/waiting-join", headers: joiner, payload: { joinCode } });
+  const { waitingJoin } = HouseholdInviteView.parse(
+    (await server.inject({ method: "GET", url: "/household/invite", headers: inviter })).json(),
+  );
+  await server.inject({ method: "POST", url: `/household/invite/waiting-join/${waitingJoin?.id}/confirm`, headers: inviter });
 };
 
 const uploadedMeetingOnFakes = async () => {
@@ -111,14 +124,7 @@ describe("Household invites on the all-fakes server", () => {
   it("lets a second phone into the first one's Household once the inviter confirms", async () => {
     const { server, signIn, headers: alex } = await setUpOnFakes();
     const sam = await signIn("google");
-    const { joinCode } = NewHouseholdInvite.parse(
-      (await server.inject({ method: "POST", url: "/household/invite", headers: alex })).json(),
-    );
-    await server.inject({ method: "POST", url: "/waiting-join", headers: sam, payload: { joinCode } });
-    const { waitingJoin } = HouseholdInviteView.parse(
-      (await server.inject({ method: "GET", url: "/household/invite", headers: alex })).json(),
-    );
-    await server.inject({ method: "POST", url: `/household/invite/waiting-join/${waitingJoin?.id}/confirm`, headers: alex });
+    await joinOnFakes(server, alex, sam);
 
     const progress = JoinProgress.parse((await server.inject({ method: "GET", url: "/waiting-join", headers: sam })).json());
     expect(progress).toMatchObject({
@@ -128,5 +134,19 @@ describe("Household invites on the all-fakes server", () => {
     await server.inject({ method: "POST", url: "/topics", headers: alex, payload: { text: "Plan a weekend away", private: false } });
     const samsInbox = TopicInbox.parse((await server.inject({ method: "GET", url: "/topics", headers: sam })).json());
     expect(samsInbox.topics).toMatchObject([{ text: "Plan a weekend away" }]);
+  });
+
+  it("lets the second person leave, which signs them out and leaves the first one's Household in place", async () => {
+    const { server, signIn, headers: alex } = await setUpOnFakes();
+    const sam = await signIn("google");
+    await joinOnFakes(server, alex, sam);
+    await server.inject({ method: "POST", url: "/topics", headers: sam, payload: { text: "Feeling stretched", private: true } });
+
+    expect((await server.inject({ method: "POST", url: "/household/leave", headers: sam })).statusCode).toBe(204);
+
+    expect((await server.inject({ method: "GET", url: "/household", headers: sam })).statusCode).toBe(401);
+    const samAgain = await signIn("google");
+    await joinOnFakes(server, alex, samAgain);
+    expect((await server.inject({ method: "GET", url: "/topics", headers: samAgain })).json()).toEqual({ topics: [] });
   });
 });

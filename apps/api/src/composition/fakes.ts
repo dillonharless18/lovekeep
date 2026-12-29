@@ -9,6 +9,7 @@ import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
 import { makeCryptoJoinCodeGenerator } from "../households/crypto-join-code-generator";
+import { makeFakeHouseholdAccessRepository } from "../households/fake-household-access-repository";
 import { makeFakeHouseholdInvitesRepository } from "../households/fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeHouseholdInvites } from "../households/household-invites-shell";
@@ -54,10 +55,11 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
   });
 
   const tokensUnguessableOnTheLocalNetwork = makeCryptoTokenGenerator();
+  const sessionsRepository = makeFakeSessionsRepository();
   const sessions = makeSessions({
     identityVerifier,
     tokenGenerator: tokensUnguessableOnTheLocalNetwork,
-    sessionsRepository: makeFakeSessionsRepository(),
+    sessionsRepository,
   });
   const householdsRepository = makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
@@ -130,9 +132,10 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
     clock,
   });
 
+  const deviceTokensRepository = makeFakeDeviceTokensRepository({ householdsRepository });
   const devices = makeDevices({
     households: householdsRepository,
-    deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }),
+    deviceTokensRepository,
     clock,
   });
 
@@ -146,9 +149,10 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
     clock,
   });
 
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
   const householdInvites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    householdInvitesRepository,
     joinCodeGenerator: makeCryptoJoinCodeGenerator(),
     idGenerator,
     clock,
@@ -160,6 +164,14 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
     householdInvites,
     households: makeHouseholds({
       householdsRepository,
+      householdAccessRepository: makeFakeHouseholdAccessRepository({
+        householdsRepository,
+        householdInvitesRepository,
+        topicsRepository,
+        deviceTokensRepository,
+        sessionsRepository,
+      }),
+      meetingsRepository,
       idGenerator,
       clock,
       dataOwners: householdDataOwners({

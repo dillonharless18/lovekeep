@@ -1,5 +1,5 @@
 import { isMemberOf, memberIdOf, type Household } from "../households/core";
-import type { ConsentedMeeting } from "../meetings/core";
+import { latestConsentGivenAt, type ConsentedMeeting } from "../meetings/core";
 import type { Identity } from "../sessions/core";
 import {
   err,
@@ -48,8 +48,6 @@ export type TopicViewer = {
   readonly identity: Identity;
   readonly revealedUpTo: Date | undefined;
 };
-
-const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
 
 export const topicViewer = (
   member: MemberId,

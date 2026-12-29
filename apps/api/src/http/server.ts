@@ -104,6 +104,11 @@ export const BODY_LIMIT_BYTES = 64 * 1024;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
+const leaveHouseholdStatus: Readonly<Record<HouseholdErrors["leave"], number>> = {
+  "household-not-set-up": 404,
+  "last-linked-member": 409,
+};
+
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,
   "member-not-in-household": 422,
@@ -421,6 +426,12 @@ export const buildServer = (
         }
         return HouseholdView.parse(result.value);
       });
+    });
+
+    signedIn.post("/household/leave", async (request, reply) => {
+      const result = await deps.households.leaveHouseholdFor(identityOf(request));
+      if (!result.ok) return reply.code(leaveHouseholdStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
     });
 
     signedIn.delete("/household", async (request, reply) => {
