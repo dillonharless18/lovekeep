@@ -1576,7 +1576,7 @@ describe("/topics", () => {
       position: 0,
       addedAt: now,
     };
-    await topicsRepository.add(household.id, { topic: spoofed, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+    await topicsRepository.add(household.id, { member: you.id, revealedUpTo: undefined }, { topic: spoofed, inboxHoldsAtMost: MAX_OPEN_TOPICS });
     const view = { id: spoofed.id, text: spoofed.text, private: true, author: you.id };
 
     const edited = await server.inject({

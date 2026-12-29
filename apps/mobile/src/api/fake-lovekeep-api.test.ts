@@ -236,7 +236,7 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 
-  it("once confirmed, hides a Private Topic added after Consent, but counts it towards a full inbox", async () => {
+  it("once confirmed, hides a Private Topic added after Consent, and never counts it towards the other person's full inbox", async () => {
     const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
     await api.confirmWaitingJoin(alex, waitingJoinId);
     const started = await api.startMeeting(alex);
@@ -246,7 +246,8 @@ describe("a Household invite, as the API answers it", () => {
     for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) await api.addTopic(alex, { text: "A surprise", private: true });
 
     expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
-    expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toEqual(refused("topic-inbox-full"));
+    expect(await api.addTopic(alex, { text: "One more", private: false })).toEqual(refused("topic-inbox-full"));
+    expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toMatchObject({ ok: true });
   });
 
   it("once confirmed, shares a Meeting's Summary with both people, and none of it with another Household", async () => {

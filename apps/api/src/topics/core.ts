@@ -102,7 +102,10 @@ export type TopicAddition = {
   readonly inboxHoldsAtMost: number;
 };
 
-// Counting hidden Topics lets a second linked Member near the cap infer how many are hidden from them.
+// Counting Topics hidden from the viewer would let them work out how many another Member keeps private.
+export const inboxIsFullFor = (topics: readonly Topic[], viewer: TopicViewer, inboxHoldsAtMost: number) =>
+  topics.filter((topic) => isVisibleTo(topic, viewer)).length >= inboxHoldsAtMost;
+
 export const addTopic = (input: {
   readonly topics: readonly Topic[];
   readonly household: Household;
@@ -115,7 +118,7 @@ export const addTopic = (input: {
   const author = topic.author ?? viewer.member;
   if (!isMemberOf(household, author)) return err("member-not-in-household");
   if (topic.private && author !== viewer.member) return err("not-topic-author");
-  if (topics.length >= MAX_OPEN_TOPICS) return err("topic-inbox-full");
+  if (inboxIsFullFor(topics, viewer, MAX_OPEN_TOPICS)) return err("topic-inbox-full");
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
   return ok({

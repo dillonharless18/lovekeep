@@ -83,7 +83,7 @@ export const makeTopics = (deps: TopicsDeps) => {
         topic,
       });
       if (!added.ok) return added;
-      const stored = await deps.topicsRepository.add(loaded.household.id, added.value);
+      const stored = await deps.topicsRepository.add(loaded.household.id, loaded.viewer, added.value);
       return afterTopicStored(stored, added.value.topic);
     },
 

@@ -3,13 +3,14 @@ import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
+import type { Member } from "../households/core";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
-import type { Topic } from "./core";
+import type { Topic, TopicViewer } from "./core";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
 
@@ -44,12 +45,14 @@ const sharedTopic = (fields: Pick<Topic, "author"> & Partial<Topic>): Topic => (
   ...fields,
 });
 
+const addedBy = ({ id }: Member): TopicViewer => ({ member: id, revealedUpTo: undefined });
+
 it("refuses a Topic whose author is a Member of another Household", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const [jordan] = jordanAndRiley.members;
 
   await expect(
-    makePostgresTopicsRepository(db).add(alexAndSam.id, {
+    makePostgresTopicsRepository(db).add(alexAndSam.id, addedBy(jordan), {
       topic: sharedTopic({ author: jordan.id, text: "Not my Household" }),
       inboxHoldsAtMost: MAX_OPEN_TOPICS,
     }),
@@ -62,7 +65,7 @@ it("refuses a Topic whose typist is a Member of another Household", async () => 
   const [jordan] = jordanAndRiley.members;
 
   await expect(
-    makePostgresTopicsRepository(db).add(alexAndSam.id, {
+    makePostgresTopicsRepository(db).add(alexAndSam.id, addedBy(alex), {
       topic: sharedTopic({ author: alex.id, typist: jordan.id }),
       inboxHoldsAtMost: MAX_OPEN_TOPICS,
     }),
@@ -74,7 +77,7 @@ it("keeps a Topic whose typist is no longer a Member, with no typist known", asy
   const repository = makePostgresTopicsRepository(db);
   const [alex, sam] = alexAndSam.members;
   const typedBySam = sharedTopic({ author: alex.id, typist: sam.id });
-  await repository.add(alexAndSam.id, { topic: typedBySam, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+  await repository.add(alexAndSam.id, addedBy(sam), { topic: typedBySam, inboxHoldsAtMost: MAX_OPEN_TOPICS });
 
   await db.deleteFrom("members").where("id", "=", sam.id).execute();
 
@@ -86,7 +89,7 @@ it("reads a Topic an older API made private, saying nothing of since when, as pr
   const repository = makePostgresTopicsRepository(db);
   const [alex, sam] = alexAndSam.members;
   const daycare = sharedTopic({ author: alex.id });
-  await repository.add(alexAndSam.id, { topic: daycare, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+  await repository.add(alexAndSam.id, addedBy(alex), { topic: daycare, inboxHoldsAtMost: MAX_OPEN_TOPICS });
   await sql`update topics set private = true where id = ${daycare.id}`.execute(db);
   const samOnce = (revealedUpTo: Date) => ({ member: sam.id, revealedUpTo });
 
@@ -102,7 +105,7 @@ it("moves nothing in a reorder that waited for a Topic in it to be made private"
   const first = sharedTopic({ author: alex.id });
   const second = sharedTopic({ author: alex.id, id: TopicId.parse("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"), position: 1 });
   for (const each of [first, second]) {
-    await repository.add(alexAndSam.id, { topic: each, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+    await repository.add(alexAndSam.id, addedBy(alex), { topic: each, inboxHoldsAtMost: MAX_OPEN_TOPICS });
   }
 
   const { reorder } = await db.transaction().execute(async (trx) => {

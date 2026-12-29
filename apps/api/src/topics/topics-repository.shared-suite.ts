@@ -68,7 +68,7 @@ export const describeTopicsRepository = (
     const withTopics = async (...topics: readonly (readonly [Household, Topic])[]) => {
       const repository = await makeRepository([alexAndSam, jordanAndRiley]);
       for (const [household, topic] of topics) {
-        const added = await repository.add(household.id, { topic, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+        const added = await repository.add(household.id, { member: topic.author, revealedUpTo: undefined }, { topic, inboxHoldsAtMost: MAX_OPEN_TOPICS });
         if (!added.ok) throw new Error(added.error);
       }
       return repository;
@@ -268,9 +268,9 @@ export const describeTopicsRepository = (
     });
 
     it("stores a Topic only while the inbox holds fewer than the addition allows", async () => {
-      const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
+      const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, topicNumbered(1, samId)]);
 
-      const added = await repository.add(alexAndSam.id, {
+      const added = await repository.add(alexAndSam.id, alex, {
         topic: topicNumbered(7),
         inboxHoldsAtMost: 2,
       });
@@ -279,11 +279,21 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toHaveLength(2);
     });
 
+    it("counts another Member's Private Topic toward the limit only once it's revealed to whoever is adding", async () => {
+      const repository = await withTopics([alexAndSam, weekendAway], [alexAndSam, samsSurprise]);
+      const addOneMore = (viewer: TopicViewer) =>
+        repository.add(alexAndSam.id, viewer, { topic: topicNumbered(7), inboxHoldsAtMost: 2 });
+
+      expect(await addOneMore(alexAfterConsent)).toEqual({ ok: false, error: "topic-inbox-full" });
+      expect(await addOneMore(sam)).toEqual({ ok: false, error: "topic-inbox-full" });
+      expect(await addOneMore(alexAfterEarlierConsent)).toEqual({ ok: true, value: undefined });
+    });
+
     it("counts only the Household's own Topics toward its limit", async () => {
       const repository = await withTopics([jordanAndRiley, jordansTopic]);
 
       expect(
-        await repository.add(alexAndSam.id, { topic: weekendAway, inboxHoldsAtMost: 1 }),
+        await repository.add(alexAndSam.id, alex, { topic: weekendAway, inboxHoldsAtMost: 1 }),
       ).toEqual({ ok: true, value: undefined });
     });
 
@@ -292,7 +302,7 @@ export const describeTopicsRepository = (
 
       const racing = await Promise.all(
         [7, 8, 9, 10].map((n) =>
-          repository.add(alexAndSam.id, { topic: topicNumbered(n), inboxHoldsAtMost: 2 }),
+          repository.add(alexAndSam.id, alex, { topic: topicNumbered(n), inboxHoldsAtMost: 2 }),
         ),
       );
 

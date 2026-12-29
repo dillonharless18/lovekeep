@@ -1,5 +1,5 @@
 import { err, ok, type HouseholdId, type TopicId } from "@lovekeep/shared";
-import { isVisibleTo, seesEach, withWrite, type Topic } from "./core";
+import { inboxIsFullFor, isVisibleTo, seesEach, withWrite, type Topic } from "./core";
 import type { TopicsRepository } from "./ports";
 
 export const makeFakeTopicsRepository = (): TopicsRepository => {
@@ -13,8 +13,8 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
 
   return {
     topicsOf: async (householdId) => [...inboxOf(householdId).values()],
-    add: async (householdId, { topic, inboxHoldsAtMost }) => {
-      if (inboxOf(householdId).size >= inboxHoldsAtMost) return err("topic-inbox-full");
+    add: async (householdId, viewer, { topic, inboxHoldsAtMost }) => {
+      if (inboxIsFullFor([...inboxOf(householdId).values()], viewer, inboxHoldsAtMost)) return err("topic-inbox-full");
       store(householdId, topic);
       return ok(undefined);
     },

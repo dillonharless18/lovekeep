@@ -9,6 +9,8 @@ export const MAX_TOPIC_LENGTH = 280;
 export const TopicText = visibleText(MAX_TOPIC_LENGTH);
 
 export const MAX_OPEN_TOPICS = 100;
+// A Consent can reveal more Topics than MAX_OPEN_TOPICS at once, and they must still fit in one order.
+export const MAX_TOPICS_IN_ORDER = 1000;
 
 export const NewTopic = z.object({
   text: TopicText,
@@ -30,7 +32,7 @@ export type TopicChanges = z.infer<typeof TopicChanges>;
 export const TopicOrder = z.object({
   order: z
     .array(TopicId)
-    .max(MAX_OPEN_TOPICS)
+    .max(MAX_TOPICS_IN_ORDER)
     .readonly()
     .refine((order) => new Set(order).size === order.length, {
       message: "Each Topic appears once",

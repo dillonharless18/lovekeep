@@ -184,7 +184,7 @@ const addTopicRefusalOf = (
 ): AddTopicRefusal | undefined => {
   if (!isMemberOf(household, author)) return "member-not-in-household";
   if (newTopic.private && author !== you) return "not-topic-author";
-  if (household.topics.length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
+  if (topicsVisibleTo({ household, you }).length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
   return undefined;
 };
 

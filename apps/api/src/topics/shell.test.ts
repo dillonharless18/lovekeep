@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId, TopicId, type TopicView } from "@lovekeep/shared";
+import { HouseholdId, MAX_OPEN_TOPICS, MemberId, TopicId, TopicOrder, type TopicView } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
@@ -162,6 +162,24 @@ describe("Topics", () => {
 
     expect(await textsFor(sam)).toEqual(["Plan a weekend away", "Alex's birthday surprise"]);
     expect(await textsFor(alex)).toEqual(["Plan a weekend away"]);
+  });
+
+  it("takes a Topic from a Member whose partner's Private Topics alone would fill the inbox, and lets them reorder it all once revealed", async () => {
+    const { topics, add, startWithConsent } = makeTestTopics();
+    for (let n = 0; n < MAX_OPEN_TOPICS; n += 1) await add(sam, `Surprise ${n}`, true);
+
+    const daycare = await add(alex, "Daycare costs");
+    await startWithConsent(alex);
+
+    const revealed = await topics.listTopicsFor(alex);
+    if (!revealed.ok) throw new Error(revealed.error);
+    const ids = revealed.value.topics.map(({ id }) => id);
+    expect(ids).toHaveLength(MAX_OPEN_TOPICS + 1);
+    expect(await topics.addTopicFor(alex, { text: "One more", private: false })).toEqual({ ok: false, error: "topic-inbox-full" });
+
+    const { order } = TopicOrder.parse({ order: [daycare.id, ...ids.filter((id) => id !== daycare.id)] });
+    const reordered = await topics.reorderTopicsFor(alex, order);
+    expect(reordered.ok && reordered.value.topics[0]).toEqual(daycare);
   });
 
   it("reveals no Private Topic to a Member who starts a Meeting alone", async () => {
