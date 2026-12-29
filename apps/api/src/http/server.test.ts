@@ -32,7 +32,6 @@ import {
   TopicInbox,
   TopicView,
   UploadSlotView,
-  WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type IdentityProvider,
 } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
@@ -71,7 +70,10 @@ import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger"
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
+import { makeFakeRequestCounter } from "../request-limits/fake-request-counter";
+import { makeRequestLimits } from "../request-limits/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
+import type { Identity } from "../sessions/core";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
@@ -112,7 +114,6 @@ const makeTestServer = (
     readonly trustedProxies?: readonly string[];
     readonly requestTimeoutMs?: number;
     readonly servesHouseholdInvites?: boolean;
-    readonly identitiesRemembered?: number;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -189,8 +190,10 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
+  const requestCounter = makeFakeRequestCounter();
   const server = buildServer({
     sessions,
+    requestLimits: makeRequestLimits({ requestCounter, clock }),
     ...(options.servesHouseholdInvites === false ? {} : { householdInvites }),
     households: makeHouseholds({
       householdsRepository,
@@ -228,7 +231,6 @@ const makeTestServer = (
   }, {
     ...(options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies }),
     ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
-    ...(options.identitiesRemembered === undefined ? {} : { identitiesRemembered: options.identitiesRemembered }),
   });
 
   const signIn = async (identityToken: string, provider: IdentityProvider = "apple") => {
@@ -243,6 +245,8 @@ const makeTestServer = (
   return {
     server,
     signIn,
+    clock,
+    requestCounter,
     calendars,
     meetingSchedulesRepository,
     meetingsRepository,
@@ -481,6 +485,146 @@ describe("signed-in routes", () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual({ error: "not-signed-in" });
+  });
+});
+
+describe("request limits", () => {
+  type Limit = {
+    readonly name: string;
+    readonly allowed: number;
+    readonly windowSeconds: number;
+    readonly request: InjectOptions;
+  };
+  const signInTries: Limit = {
+    name: "sign-in tries",
+    allowed: 10,
+    windowSeconds: 60,
+    request: { method: "POST", url: "/sessions", payload: { provider: "apple", identityToken: "forged" } },
+  };
+  const signedInRequests: Limit = {
+    name: "requests to signed-in routes",
+    allowed: 120,
+    windowSeconds: 60,
+    request: { method: "POST", url: "/topics", payload: {} },
+  };
+  const householdEdits: Limit = {
+    name: "Household edits",
+    allowed: 5,
+    windowSeconds: 60,
+    request: { method: "PATCH", url: "/household", payload: {} },
+  };
+  const redeems: Limit = {
+    name: "join codes redeemed",
+    allowed: 10,
+    windowSeconds: 3600,
+    request: { method: "POST", url: "/waiting-join", payload: { joinCode: A_CODE_NOBODY_MADE } },
+  };
+  const perIdentityWithoutABody: readonly Limit[] = [
+    { name: "exports", allowed: 5, windowSeconds: 60, request: { method: "GET", url: "/household/export" } },
+    { name: "Household invites made", allowed: 10, windowSeconds: 3600, request: { method: "POST", url: "/household/invite" } },
+    { name: "waiting joins withdrawn", allowed: 10, windowSeconds: 3600, request: { method: "DELETE", url: "/waiting-join" } },
+  ];
+  const perIdentity = [householdEdits, redeems, ...perIdentityWithoutABody];
+  const every = [signInTries, signedInRequests, ...perIdentity];
+
+  const somebody: Identity = { provider: "apple", subject: "somebody" };
+  const somebodyFromGoogle: Identity = { provider: "google", subject: "somebody" };
+
+  const limitedServer = async () => {
+    const sessionsRepository = makeFakeSessionsRepository();
+    const { server, clock, requestCounter } = makeTestServer({ sessionsRepository });
+    const requesting = async (identity: Identity, remoteAddress = "198.51.100.1") => {
+      const token = `${identity.provider}-${identity.subject}`;
+      await sessionsRepository.save(token, identity);
+      return (request: InjectOptions) =>
+        server.inject({ ...request, remoteAddress, headers: { authorization: `Bearer ${token}`, ...request.headers } });
+    };
+    const statusesOf = async (send: (request: InjectOptions) => Promise<LightMyRequestResponse>, { allowed, request }: Limit) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < allowed; i++) statuses.push((await send(request)).statusCode);
+      return statuses;
+    };
+    return { clock, requestCounter, requesting, statusesOf };
+  };
+
+  it.each(every)("allow $allowed $name, then none until $windowSeconds seconds after the first", async (limit) => {
+    const { clock, requesting, statusesOf } = await limitedServer();
+    const send = await requesting(somebody);
+    const windowMs = limit.windowSeconds * 1000;
+
+    expect(await statusesOf(send, limit)).not.toContain(429);
+    const refused = await send(limit.request);
+    clock.set(new Date(now.getTime() + windowMs - 1));
+    const refusedToTheLast = await send(limit.request);
+    clock.set(new Date(now.getTime() + windowMs));
+    const afterwards = await send(limit.request);
+
+    expectRateLimited(refused);
+    expect(refused.headers["retry-after"]).toBe(String(limit.windowSeconds));
+    expectRateLimited(refusedToTheLast);
+    expect(refusedToTheLast.headers["retry-after"]).toBe("1");
+    expect(afterwards.statusCode).not.toBe(429);
+  });
+
+  it("are each counted apart", async () => {
+    const { requesting, statusesOf } = await limitedServer();
+    const send = await requesting(somebody);
+
+    for (const limit of [...perIdentity, signInTries]) expect(await statusesOf(send, limit), limit.name).not.toContain(429);
+  });
+
+  it.each([signInTries, signedInRequests, householdEdits, redeems])(
+    "count $name, and refuse them, before reading the body",
+    async (limit) => {
+      const { requesting, statusesOf } = await limitedServer();
+      const send = await requesting(somebody);
+      const unreadable = { ...limit.request, headers: { "content-type": "application/json" }, payload: "{not json" };
+
+      expect(new Set(await statusesOf(send, { ...limit, request: unreadable }))).toEqual(new Set([400]));
+      expectRateLimited(await send(unreadable));
+    },
+  );
+
+  it.each(perIdentity)("give $name of the same subject from two providers a count each", async (limit) => {
+    const { requesting, statusesOf } = await limitedServer();
+    const send = await requesting(somebody);
+    await statusesOf(send, limit);
+    expectRateLimited(await send(limit.request));
+
+    expect((await (await requesting(somebodyFromGoogle))(limit.request)).statusCode).not.toBe(429);
+  });
+
+  it("share one address's requests to signed-in routes between everyone behind it", async () => {
+    const { requesting, statusesOf } = await limitedServer();
+    await statusesOf(await requesting(somebody), signedInRequests);
+
+    expectRateLimited(await (await requesting(somebodyFromGoogle))(signedInRequests.request));
+    expect((await (await requesting(somebodyFromGoogle, "198.51.100.2"))(signedInRequests.request)).statusCode).toBe(400);
+  });
+
+  it("count the addresses of one IPv6 network as one", async () => {
+    const { requesting, statusesOf } = await limitedServer();
+    await statusesOf(await requesting(somebody, "2001:db8:0:1::1"), signInTries);
+
+    expectRateLimited(await (await requesting(somebody, "2001:db8:0:1::2"))(signInTries.request));
+    expect((await (await requesting(somebody, "2001:db8:0:2::1"))(signInTries.request)).statusCode).toBe(401);
+  });
+
+  it.each([signInTries, signedInRequests])("refuse $name while they can't be counted, logging only the error's name", async (limit) => {
+    // A spy, because the log line is the only report of the failure and no state holds it.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { requestCounter, requesting } = await limitedServer();
+    const send = await requesting(somebody);
+    requestCounter.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432, counting apple:somebody"));
+
+    const refused = await send(limit.request);
+    requestCounter.simulateOutage(undefined);
+    const afterwards = await send(limit.request);
+
+    expect([refused.statusCode, refused.json()]).toEqual([500, { error: "internal" }]);
+    expect(logged.mock.calls).toEqual([["Request refused, its limit can't be counted: Error"]]);
+    expect([400, 401]).toContain(afterwards.statusCode);
+    logged.mockRestore();
   });
 });
 
@@ -1202,34 +1346,6 @@ describe("a waiting join", () => {
     expect((await withdraw(server, sam)).statusCode).toBe(204);
   });
 
-  it("still limits a person's redeems after enough others have redeemed to make an ordinary limit forget them", async () => {
-    const identitiesRemembered = 10;
-    const sessionsRepository = makeFakeSessionsRepository();
-    const { server } = makeTestServer({ sessionsRepository, identitiesRemembered });
-    const requestAs = async (person: number, request: InjectOptions) => {
-      await sessionsRepository.save(`token-${person}`, { provider: "google", subject: `person-${person}` });
-      return server.inject({
-        ...request,
-        remoteAddress: `10.0.0.${person}`,
-        headers: { authorization: `Bearer token-${person}` },
-      });
-    };
-    const redeemAs = (person: number) =>
-      requestAs(person, { method: "POST", url: "/waiting-join", payload: { joinCode: A_CODE_NOBODY_MADE } });
-    const editAs = (person: number) => requestAs(person, { method: "PATCH", url: "/household", payload: {} });
-    for (let i = 0; i < REDEEMS_PER_HOUR; i++) await redeemAs(0);
-    for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE; i++) await editAs(0);
-    expect((await editAs(0)).statusCode).toBe(429);
-
-    for (let person = 1; person <= identitiesRemembered + 1; person++) {
-      await redeemAs(person);
-      await editAs(person);
-    }
-
-    expect((await editAs(0)).statusCode).not.toBe(429);
-    expect((await redeemAs(0)).statusCode).toBe(429);
-  });
-
   const samIsWaiting = async (options: Parameters<typeof makeTestServer>[0] = {}) => {
     const test = await alexInvitesSam(options);
     await redeem(test.server, test.sam, test.joinCode);
@@ -1424,13 +1540,6 @@ describe("a waiting join", () => {
       await expectNobodyToConfirm(test);
       expect((await test.server.inject({ method: "GET", url: "/household", headers: test.sam })).statusCode).toBe(401);
     });
-  });
-
-  it("limits one person's withdrawals in an hour", async () => {
-    const { server, sam } = await alexInvitesSam();
-    for (let i = 0; i < WAITING_JOIN_WITHDRAWALS_PER_HOUR; i++) expect((await withdraw(server, sam)).statusCode).toBe(404);
-
-    expect((await withdraw(server, sam)).statusCode).toBe(429);
   });
 });
 

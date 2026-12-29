@@ -24,6 +24,8 @@ import { makeMeetings } from "../meetings/shell";
 import { makeFakePushNotifier } from "../reminders/fake-push-notifier";
 import { makeFakeRemindersRepository } from "../reminders/fake-reminders-repository";
 import { makeReminders } from "../reminders/shell";
+import { makeFakeRequestCounter } from "../request-limits/fake-request-counter";
+import { makeRequestLimits } from "../request-limits/shell";
 import { makeFakeCalendarInviteSender } from "../scheduling/fake-calendar-invite-sender";
 import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger";
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
@@ -191,6 +193,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
     }),
     importantDates,
     devices,
+    requestLimits: makeRequestLimits({ requestCounter: makeFakeRequestCounter(), clock }),
     extraRoutes: fakeAudioUploadRoutes(audioStore),
     requestTimeoutMs: UPLOAD_SLOT_LIFETIME_MS,
   };
