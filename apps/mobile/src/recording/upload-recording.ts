@@ -22,12 +22,12 @@ export type UploadRecordingDeps = {
   readonly householdHeld: Session["householdHeld"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
-  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "sessionsEnded" | "stopKeeping" | "thrownAway">;
+  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "lastEndOf" | "nothingToTell" | "sessionsEnded" | "stopKeeping" | "thrownAway">;
 };
 
 export const uploadRecording = async (
   deps: UploadRecordingDeps,
-  { attempt, recording, slotToFollow, end: earlier }: UnsentRecording,
+  { attempt, recording, slotToFollow }: UnsentRecording,
 ): Promise<UploadOutcome> => {
   const { call, householdHeld, uploader, recorder, notes } = deps;
   const { meetingId, slotNumber } = attempt;
@@ -50,7 +50,7 @@ export const uploadRecording = async (
   while (!isFinished(progress.step)) {
     progress = withStep(progress, notes.isLatest(attempt) ? await next(progress.step, progress.slotToFollow) : { kind: "session-ended" });
   }
-  const outcome = withEarlierRefusal(progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" }, earlier);
+  const outcome = withEarlierRefusal(progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" }, notes.lastEndOf(attempt));
   const after = afterUploadEnded(outcome, { householdHeld: householdHeld(), endedMeanwhile: notes.sessionsEnded() !== sessionsEndedBefore });
   if (after.kind === "keep") {
     notes.keep({ attempt, recording, slotToFollow: progress.slotToFollow, end: after.end });

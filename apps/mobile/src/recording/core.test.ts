@@ -15,6 +15,7 @@ import {
   discardProblemMessage,
   discardsRecording,
   elapsedClock,
+  endAfterLook,
   finishedMessage,
   heldDiscardQuestion,
   recorderOpening,
@@ -278,6 +279,25 @@ describe("discarding a recording this phone keeps", () => {
 
   it.each([unreachable, tooLarge])("still tells Lovekeep after %j once a Meeting this phone may end is over", (end) => {
     expect(discardOnceLooked(end, ok({ ...uploaded, consent, status: "ended" }))).toEqual(asks("after-the-meeting"));
+  });
+
+  describe.each(["unreachable", "too-large", "not-taken", "no-entitlement", "too-many-meetings-today"] as const)("after %s", (kind) => {
+    it.each([
+      ["another phone holding the Meeting", going({ kind: "your-other-phone" })],
+      ["a missing Consent", ok({ ...uploaded, status: "in-progress" as const, consent: null })],
+      ["a missing Consent once the Meeting is over", ok({ ...uploaded, status: "ended" as const, consent: null })],
+    ])("remembers a look that found %s, so a failed one afterwards discards nothing", (_, looked) => {
+      const end = endAfterLook({ kind }, looked);
+
+      expect(end).toEqual({ kind, refusedBefore: true });
+      expect(discardOnceLooked(end, err("unreachable"))).toEqual({ kind: "refuse", problem: "cannot-tell" });
+      expect(finishedMessage({ end, held: recordingOf(1) })).toBe(finishedMessage({ end: { kind }, held: recordingOf(1) }));
+    });
+
+    it("learns nothing from a look that failed, or found the Meeting on this phone", () => {
+      expect(endAfterLook({ kind }, err("unreachable"))).toEqual({ kind });
+      expect(endAfterLook({ kind }, going({ kind: "this-phone" }))).toEqual({ kind });
+    });
   });
 
   it("leaves a Meeting without Consent alone, and lets the recording go once it's over", () => {

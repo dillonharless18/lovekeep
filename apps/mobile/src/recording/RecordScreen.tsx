@@ -68,6 +68,7 @@ import {
   stageAfterSafeAnswer,
   stageAfterUpload,
   stageOnArrival,
+  stageOnceKeptChanges,
   stageOnStartPressed,
   stageWithKept,
   stageWhileOpeningWaits,
@@ -507,7 +508,7 @@ export const RecordScreen = () => {
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const notes = useRecordingNotes();
-  const { tellLovekeepBeforeStart, kept: keptRecording } = notes;
+  const { tellLovekeepBeforeStart, kept: keptRecording, onKeptChange } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() => stageOnArrival(leftBehindNow()));
@@ -527,6 +528,15 @@ export const RecordScreen = () => {
   useEffect(() => {
     recorderNow.shows(stage);
   }, [stage]);
+
+  useEffect(
+    () =>
+      onKeptChange(() => {
+        const kept = keptRecording();
+        if (kept) setStage((current) => stageOnceKeptChanges(current, kept));
+      }),
+    [keptRecording, onKeptChange],
+  );
 
   useEffect(() => {
     throwAway.current = async () => attemptNow.current && notes.thrownAway(attemptNow.current);
@@ -725,7 +735,9 @@ export const RecordScreen = () => {
     const asked = stageAfterHeldDiscardAsked(stageNow.current);
     moveTo(asked);
     if (!looksAtTheMeeting(asked)) return;
+    const attempt = attemptNow.current;
     const looked = await answeredSoon((api, token) => api.getMeeting(token, meeting));
+    if (attempt) notes.meetingLookedAt(attempt, looked);
     setStage((current) => stageAfterMeetingLookedAt(current, looked));
   };
 

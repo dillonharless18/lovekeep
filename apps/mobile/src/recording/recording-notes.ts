@@ -1,6 +1,6 @@
-import type { MeetingId } from "@lovekeep/shared";
+import type { MeetingId, MeetingView, Result } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
-import type { Recording, RecordingFate, UploadEnd } from "./core";
+import { endAfterLook, type GetMeetingError, type Recording, type RecordingFate, type UploadEnd } from "./core";
 import {
   startAfterTelling,
   tellsAgainAfter,
@@ -21,7 +21,6 @@ export type UnsentRecording = {
   readonly attempt: RecordingAttempt;
   readonly recording: Recording;
   readonly slotToFollow: number;
-  readonly end?: UploadEnd;
 };
 
 export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
@@ -35,6 +34,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
   const announce = (thrownAway: RecordingThrownAway) => listeners.forEach((listener) => listener(thrownAway));
 
   let sessionsEnded = 0;
+  const lastEnds = new WeakMap<RecordingAttempt, UploadEnd>();
   let kept: KeptRecording | undefined;
   const keptListeners = new Set<() => void>();
   const nowKept = (next: KeptRecording | undefined) => {
@@ -99,7 +99,17 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       await change((notes) => withNote(notes, attempt));
     },
     keep: (unsent: KeptRecording) => {
-      if (isLatest(unsent.attempt)) nowKept(unsent);
+      if (!isLatest(unsent.attempt)) return;
+      lastEnds.set(unsent.attempt, unsent.end);
+      nowKept(unsent);
+    },
+    lastEndOf: (attempt: RecordingAttempt) => lastEnds.get(attempt),
+    meetingLookedAt: (attempt: RecordingAttempt, looked: Result<MeetingView, GetMeetingError>) => {
+      const before = lastEnds.get(attempt);
+      const end = before && endAfterLook(before, looked);
+      if (!end || end === before) return;
+      lastEnds.set(attempt, end);
+      if (kept?.attempt === attempt) nowKept({ ...kept, end });
     },
     kept: () => kept,
     stopKeeping,

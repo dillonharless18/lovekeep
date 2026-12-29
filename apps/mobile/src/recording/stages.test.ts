@@ -23,6 +23,7 @@ import {
   stageAfterRecorderStarted,
   stageAfterReturn,
   stageOnArrival,
+  stageOnceKeptChanges,
   stageOnStartPressed,
   stageWhileOpeningWaits,
   stageWhileStartWaits,
@@ -470,6 +471,7 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   const held = { kind: "finished", end, held: recording } as const;
 
   const looking = { ...held, looking: true } as const;
+  const heldForAnother = { ...held, end: { kind: "unreachable", refusedBefore: true } } as const;
   const timedOut = err("unreachable");
   const heldElsewhere = ok({ ...uploaded, status: "in-progress" as const, heldOn: { kind: "your-other-phone" as const } });
 
@@ -501,7 +503,7 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   it("stays held, saying why, when it may not be discarded yet, and changes nothing while its upload runs again", () => {
     const uploading = { kind: "uploading", recording } as const;
 
-    expect(stageAfterMeetingLookedAt(looking, heldElsewhere)).toEqual({ ...held, discardProblem: "meeting-still-going" });
+    expect(stageAfterMeetingLookedAt(looking, heldElsewhere)).toEqual({ ...heldForAnother, discardProblem: "meeting-still-going" });
     expect(stageAfterMeetingLookedAt(uploading, heldElsewhere)).toBe(uploading);
     expect(stageAfterHeldDiscardAsked(uploading)).toBe(uploading);
   });
@@ -510,6 +512,25 @@ describe("a recording held after an upload that couldn't reach storage", () => {
     const refusedMeanwhile = { ...held, end: { kind: "on-your-other-phone" } } as const;
 
     expect(stageAfterMeetingLookedAt(refusedMeanwhile, timedOut)).toEqual({ ...refusedMeanwhile, discardProblem: "cannot-tell" });
+  });
+
+  it("remembers that the Meeting isn't this phone's to end after Keep it, too", () => {
+    const over = ok({ ...uploaded, status: "ended" as const, consent: null });
+    const asked = stageAfterMeetingLookedAt(looking, over);
+
+    expect(asked).toEqual({ ...heldForAnother, kind: "confirming-held-discard", discard: "from-this-phone-only" });
+    expect(stageAfterSafeAnswer(asked)).toEqual(heldForAnother);
+  });
+
+  it("takes back its question once the kept recording turns out to be of a Meeting this phone may not end", () => {
+    const kept = { end: heldForAnother.end, recording };
+    const asked = stageAfterMeetingLookedAt(looking, timedOut);
+
+    expect(stageOnceKeptChanges(asked, kept)).toEqual(heldForAnother);
+    expect(stageOnceKeptChanges(looking, kept)).toEqual({ ...looking, end: kept.end });
+    expect(stageOnceKeptChanges(heldForAnother, kept)).toBe(heldForAnother);
+    expect(stageOnceKeptChanges(held, { ...kept, recording: { ...recording } })).toBe(held);
+    expect(stageOnceKeptChanges({ kind: "ready" }, kept)).toEqual({ kind: "ready" });
   });
 
   it("lets Back to home go at once, held or not, since a held recording is kept", () => {

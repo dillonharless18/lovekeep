@@ -1,11 +1,14 @@
 import { LONGEST_MEETING_SECONDS, type MeetingView, type Result } from "@lovekeep/shared";
 import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
+import type { KeptRecording } from "./recording-notes";
 import {
   canRecordAgainAfter,
   mayStartAgainAfter,
   discardOnceAsked,
   discardOnceLooked,
   discardsRecording,
+  endAfterLook,
+  learnsItIsNotToEnd,
   uploadEndMessage,
   type BeforeDiscarding,
   type DiscardProblem,
@@ -199,8 +202,14 @@ export const looksAtTheMeeting = (stage: RecorderStage): boolean => stage.kind =
 
 export const stageAfterMeetingLookedAt = (stage: RecorderStage, looked: Result<MeetingView, GetMeetingError>): RecorderStage =>
   stage.kind === "finished" && stage.held
-    ? stageAfterDiscardDecided(stage.end, stage.held, discardOnceLooked(stage.end, looked))
+    ? stageAfterDiscardDecided(endAfterLook(stage.end, looked), stage.held, discardOnceLooked(stage.end, looked))
     : stage;
+
+export const stageOnceKeptChanges = (stage: RecorderStage, { end, recording }: Pick<KeptRecording, "end" | "recording">): RecorderStage => {
+  if (stage.kind !== "finished" && stage.kind !== "confirming-held-discard") return stage;
+  if (stage.held !== recording || !learnsItIsNotToEnd(stage.end, end)) return stage;
+  return stage.kind === "finished" ? { ...stage, end } : { kind: "finished", end, held: recording };
+};
 
 export const stageAfterDiscardTold = (
   stage: RecorderStage,

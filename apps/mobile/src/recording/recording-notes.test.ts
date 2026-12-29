@@ -1,4 +1,4 @@
-import { MeetingId, type MeetingView, type Result } from "@lovekeep/shared";
+import { MeetingId, PhoneId, type MeetingView, type Result } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";
@@ -215,6 +215,23 @@ describe("the phone's recording notes", () => {
 
     expect(notes.kept()).toBeUndefined();
     expect(await status()).toBe("ended");
+  });
+
+  it.each(["discarded or sent", "the session ended"])("never bring back a kept recording by a look answered after it went: %s", async (how) => {
+    const { api, call, store, note } = await setUp();
+    const notes = makeRecordingNotes(store);
+    const attempt = await holding(notes, note);
+    const recording = { uri: "file:///recording.m4a", sizeBytes: 48_000 };
+    const onTablet = api.onPhone(PhoneId.parse("11111111-2222-4333-8444-555555555555"));
+    const looked = await call((_, token) => onTablet.getMeeting(token, note.meetingId));
+    notes.keep({ attempt, recording, slotToFollow: note.slotNumber, end: { kind: "too-large" } });
+
+    if (how === "the session ended") notes.sessionEnded();
+    else await notes.nothingToTell(attempt);
+    notes.meetingLookedAt(attempt, looked);
+
+    expect(looked).toMatchObject({ value: { heldOn: { kind: "your-other-phone" } } });
+    expect(notes.kept()).toBeUndefined();
   });
 
   it("go once Lovekeep has the recording", async () => {

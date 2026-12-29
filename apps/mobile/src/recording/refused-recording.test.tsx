@@ -28,10 +28,15 @@ const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
   const phone = api.onPhone(PhoneId.parse("11111111-2222-4333-8444-555555555555"));
   let answersFrom: LovekeepApi = api;
+  let lookAnswers = Promise.resolve();
   let slotRefusedWith: MeetingErrors["requestUploadSlot"] | undefined;
   const now: LovekeepApi = {
     ...api,
-    getMeeting: (...asked) => answersFrom.getMeeting(...asked),
+    getMeeting: async (...asked) => {
+      const answer = await answersFrom.getMeeting(...asked);
+      await lookAnswers;
+      return answer;
+    },
     getAgenda: (...asked) => answersFrom.getAgenda(...asked),
     endMeeting: (...asked) => answersFrom.endMeeting(...asked),
     confirmUpload: (...asked) => answersFrom.confirmUpload(...asked),
@@ -47,6 +52,11 @@ const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
     api,
     audioRecorder,
     notesStored: recordingNotesStore.stored,
+    holdLookAnswers: () => {
+      let release = () => {};
+      lookAnswers = new Promise((answered) => (release = answered));
+      return release;
+    },
     tabletHoldsTheMeeting: () => {
       answersFrom = phone;
     },
@@ -252,4 +262,89 @@ it("says Lovekeep has the tablet's recording when one too large to send is disca
 
   expect(await screen.findByText("Lovekeep already has this meeting's recording. The one on this phone is gone.")).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+});
+
+describe("once a look has found the tablet holding the Meeting", () => {
+  const OPEN_IT = "Open the recording";
+
+  const firstUploadFailedOffline = async () => {
+    const phone = await alexRecording();
+    phone.tabletHoldsTheMeeting();
+    phone.api.setUnreachable(true);
+    await press(STOP);
+    await screen.findByText(UNREACHABLE);
+    phone.api.setUnreachable(false);
+    return phone;
+  };
+
+  const expectNothingAskedOffline = async ({ api, audioRecorder }: Awaited<ReturnType<typeof alexRecording>>) => {
+    api.setUnreachable(true);
+    await press(DISCARD);
+    await waitFor(() => expect(screen.getAllByText(UNREACHABLE)).toHaveLength(2));
+    expect(screen.queryByTestId("discard-held-recording")).not.toBeOnTheScreen();
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  };
+
+  it("discards nothing when Discard is pressed again offline", async () => {
+    const phone = await firstUploadFailedOffline();
+    await expectNotDiscardedYet(phone);
+
+    await expectNothingAskedOffline(phone);
+  });
+
+  it("still discards nothing offline after going home and opening the recording again", async () => {
+    const phone = await firstUploadFailedOffline();
+    await expectNotDiscardedYet(phone);
+    await press("Back to home");
+    await press(OPEN_IT);
+
+    await expectNothingAskedOffline(phone);
+  });
+
+  it.each(["before the recording is opened again", "after it is opened again"])("remembers an answer that comes %s", async (when) => {
+    const phone = await firstUploadFailedOffline();
+    const lookAnswered = phone.holdLookAnswers();
+    await press(DISCARD);
+    await press("Back to home");
+    if (when === "before the recording is opened again") await act(async () => lookAnswered());
+    await press(OPEN_IT);
+    await screen.findByRole("button", { name: DISCARD });
+    if (when === "after it is opened again") await act(async () => lookAnswered());
+
+    await expectNothingAskedOffline(phone);
+  });
+
+  it("remembers an answer that comes while the upload is tried again", async () => {
+    const phone = await firstUploadFailedOffline();
+    const lookAnswered = phone.holdLookAnswers();
+    await press(DISCARD);
+    await press("Back to home");
+    await press(OPEN_IT);
+    phone.api.setUnreachable(true);
+    const uploadAnswered = phone.api.holdReplies("requestUploadSlot");
+    await press(TRY_AGAIN);
+    await act(async () => lookAnswered());
+    await act(async () => uploadAnswered());
+    await screen.findByText(UNREACHABLE);
+
+    await expectNothingAskedOffline(phone);
+  });
+
+  it("doesn't bring a recording back when the answer comes after it was removed", async () => {
+    const phone = await firstUploadFailedOffline();
+    const lookAnswered = phone.holdLookAnswers();
+    await press(DISCARD);
+    await press("Back to home");
+    phone.tabletUploads();
+    await press(OPEN_IT);
+    await press(TRY_AGAIN);
+    await screen.findByText("Lovekeep already has this meeting's recording, so the one on this phone has been removed.");
+
+    await act(async () => lookAnswered());
+    await press("Back to home");
+
+    expect(await screen.findByRole("header", { name: /^Welcome/ })).toBeOnTheScreen();
+    expect(screen.queryByText(KEPT)).not.toBeOnTheScreen();
+    expect(phone.audioRecorder.recordingsOnDevice()).toEqual([]);
+  });
 });
