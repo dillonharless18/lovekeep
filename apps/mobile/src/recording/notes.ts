@@ -1,6 +1,6 @@
 import { MeetingId, RecordingDiscard, type MeetingView, type Result } from "@lovekeep/shared";
 import { z } from "zod";
-import type { DiscardRecordingError, GetMeetingError } from "./core";
+import type { DiscardRecordingError, GetMeetingError, HeldDiscard } from "./core";
 
 const StoredNote = RecordingDiscard.extend({ meetingId: MeetingId });
 export type RecordingNote = z.infer<typeof StoredNote>;
@@ -45,9 +45,9 @@ export const startAfterTelling = (
 
 export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answer?: DiscardAnswer };
 
-export type DiscardNews = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.lovekeepHadIt";
+type NewsOfTheMeeting = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.lovekeepHadIt";
 
-export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews => {
+const newsOfTheMeetingAfter = (answer: DiscardAnswer | undefined): NewsOfTheMeeting => {
   if (!answer) return "record.discardedButOpen";
   if (answer.ok) return "record.discarded";
   switch (answer.error) {
@@ -65,6 +65,14 @@ export const discardNewsAfter = (answer: DiscardAnswer | undefined): DiscardNews
     case "household-not-set-up":
       return "record.discarded";
   }
+};
+
+export type DiscardNews = NewsOfTheMeeting | "record.goneFromPhone";
+
+export const discardNewsAfter = (answer: DiscardAnswer | undefined, discard: HeldDiscard): DiscardNews => {
+  const news = newsOfTheMeetingAfter(answer);
+  const saysTheMeetingIsOpen = news === "record.discardedButOpen" || news === "record.discardedOffline";
+  return discard === "after-the-meeting" && saysTheMeetingIsOpen ? "record.goneFromPhone" : news;
 };
 
 const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {

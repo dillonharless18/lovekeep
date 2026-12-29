@@ -28,6 +28,7 @@ import {
   recorderOpening,
   recordingStartAfterSlot,
   tellsLovekeepOf,
+  type HeldDiscard,
   type HeldMessage,
   type RecorderFailure,
   type RecorderOpening,
@@ -707,9 +708,9 @@ export const RecordScreen = () => {
     setStage((current) => stageAfterResumed(current, resumed, clock.now()));
   };
 
-  const tellOfDiscard = async () => {
+  const tellOfDiscard = async (discard: HeldDiscard) => {
     const answer = await throwAway.current();
-    setStage((current) => stageAfterDiscardTold(current, answer));
+    setStage((current) => stageAfterDiscardTold(current, { answer, discard }));
   };
 
   const discardConfirmed = async (capture: Capture) => {
@@ -717,7 +718,7 @@ export const RecordScreen = () => {
     moveTo({ kind: "stopping", capture });
     await stopAndDiscard(recorder);
     moveTo({ kind: "discarded" });
-    await tellOfDiscard();
+    await tellOfDiscard("ends-the-meeting");
   };
 
   const heldDiscardAsked = async () => {
@@ -732,7 +733,7 @@ export const RecordScreen = () => {
     if (!mayDiscardHeld(stageNow.current)) return;
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
-    if (tellsLovekeepOf(discard)) return tellOfDiscard();
+    if (tellsLovekeepOf(discard)) return tellOfDiscard(discard);
     if (attemptNow.current) await notes.nothingToTell(attemptNow.current);
   };
 

@@ -202,8 +202,10 @@ export const stageAfterMeetingLookedAt = (stage: RecorderStage, looked: Result<M
     ? stageAfterDiscardDecided(stage.end, stage.held, discardOnceLooked(stage.end, looked))
     : stage;
 
-export const stageAfterDiscardTold = (stage: RecorderStage, answer: DiscardAnswer | undefined): RecorderStage =>
-  stage.kind === "discarded" ? { kind: "discarded", news: discardNewsAfter(answer) } : stage;
+export const stageAfterDiscardTold = (
+  stage: RecorderStage,
+  { answer, discard }: { readonly answer: DiscardAnswer | undefined; readonly discard: HeldDiscard },
+): RecorderStage => (stage.kind === "discarded" ? { kind: "discarded", news: discardNewsAfter(answer, discard) } : stage);
 
 export type AfterBackHomePressed =
   | { readonly kind: "go-home" }

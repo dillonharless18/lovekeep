@@ -359,21 +359,28 @@ describe("stageAfterResumed", () => {
 });
 
 describe("stageAfterDiscardTold", () => {
+  const discarded = { kind: "discarded" } as const;
+
   it.each([
-    ["unreachable", "record.discardedOffline"],
-    ["signed-out", "record.discardedOffline"],
-    ["upload-slot-changed", "record.discardedButOpen"],
-    ["not-recording-member", "record.discardedButOpen"],
-    ["not-recording-phone", "record.discardedButOpen"],
-    ["meeting-not-in-progress", "record.lovekeepHadIt"],
-    ["meeting-not-found", "record.discarded"],
-  ] as const)("after %s, shows %s", (error, news) => {
-    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: false, error })).toEqual({ kind: "discarded", news });
+    ["unreachable", "record.discardedOffline", "record.goneFromPhone"],
+    ["signed-out", "record.discardedOffline", "record.goneFromPhone"],
+    ["upload-slot-changed", "record.discardedButOpen", "record.goneFromPhone"],
+    ["not-recording-member", "record.discardedButOpen", "record.goneFromPhone"],
+    ["not-recording-phone", "record.discardedButOpen", "record.goneFromPhone"],
+    ["meeting-not-in-progress", "record.lovekeepHadIt", "record.lovekeepHadIt"],
+    ["meeting-not-found", "record.discarded", "record.discarded"],
+  ] as const)("after %s, shows %s, or %s when the Meeting was already over", (error, news, newsOnceOver) => {
+    const answer = err(error);
+
+    expect(stageAfterDiscardTold(discarded, { answer, discard: "ends-the-meeting" })).toEqual({ kind: "discarded", news });
+    expect(stageAfterDiscardTold(discarded, { answer, discard: "after-the-meeting" })).toEqual({ kind: "discarded", news: newsOnceOver });
   });
 
   it("says the Meeting is over once Lovekeep ended it, and changes no other stage", () => {
-    expect(stageAfterDiscardTold({ kind: "discarded" }, { ok: true, value: uploaded })).toEqual({ kind: "discarded", news: "record.discarded" });
-    expect(stageAfterDiscardTold({ kind: "ready" }, { ok: true, value: uploaded })).toEqual({ kind: "ready" });
+    const told = { answer: ok(uploaded), discard: "ends-the-meeting" } as const;
+
+    expect(stageAfterDiscardTold(discarded, told)).toEqual({ kind: "discarded", news: "record.discarded" });
+    expect(stageAfterDiscardTold({ kind: "ready" }, told)).toEqual({ kind: "ready" });
   });
 });
 

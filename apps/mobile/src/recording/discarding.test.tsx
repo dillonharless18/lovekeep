@@ -258,7 +258,7 @@ it("takes the recording off the phone with Lovekeep out of reach, and ends the M
   expect(await screen.findByRole("button", { name: "Pick when you'll meet" })).toBeOnTheScreen();
 });
 
-it("says the recording wasn't discarded when Lovekeep had taken it but its answer never came", async () => {
+it("says Lovekeep has the recording when it had taken it but its answer never came", async () => {
   const { api, meeting, statusNow, confirm } = await alexRecording();
   api.setUnreachable(new Set(["confirmUpload"]));
   await press(STOP);
@@ -267,7 +267,7 @@ it("says the recording wasn't discarded when Lovekeep had taken it but its answe
   await press("Discard the recording");
   await confirm("Discard it");
 
-  expect(await screen.findByText("Lovekeep already had this recording, so it wasn't discarded.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep already has this meeting's recording. The one on this phone is gone.")).toBeOnTheScreen();
   expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   expect(await statusNow()).toBe("uploaded");
 });

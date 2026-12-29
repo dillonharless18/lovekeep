@@ -50,6 +50,10 @@ const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
     tabletHoldsTheMeeting: () => {
       answersFrom = phone;
     },
+    tabletEndsTheMeeting: () => {
+      clock.advance(UPLOAD_SLOT_LIFETIME_MS);
+      return api.endMeeting(alex, meeting.id);
+    },
     tabletUploads: () => api.uploadMeeting("Alex", meeting.id),
     refuseSlotsWith: (error: MeetingErrors["requestUploadSlot"]) => {
       slotRefusedWith = error;
@@ -214,4 +218,38 @@ it.each([
   expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
   await press("Open the recording");
   expect(await screen.findByText(words)).toBeOnTheScreen();
+});
+
+it("says only that the recording is gone when it's discarded once the tablet's Meeting has ended", async () => {
+  const { api, audioRecorder, statusNow, tabletHoldsTheMeeting, tabletEndsTheMeeting, confirm } = await alexRecording();
+  tabletHoldsTheMeeting();
+  api.setUnreachable(true);
+  await press(STOP);
+  await screen.findByText(UNREACHABLE);
+  api.setUnreachable(false);
+  await tabletEndsTheMeeting();
+  expect(await statusNow()).toBe("ended");
+
+  await press(DISCARD);
+  await screen.findByTestId("discard-held-recording");
+  await confirm("Discard it");
+
+  await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
+  await act(async () => {});
+  expect(screen.getByText("The recording is gone from this phone.")).toBeOnTheScreen();
+});
+
+it("says Lovekeep has the tablet's recording when one too large to send is discarded", async () => {
+  const { audioRecorder, tabletHoldsTheMeeting, tabletUploads, confirm } = await alexRecording({ sizeBytes: MAX_AUDIO_BYTES + 1 });
+  tabletHoldsTheMeeting();
+  await press(STOP);
+  await screen.findByText("This recording is too long for Lovekeep to take.");
+  tabletUploads();
+
+  await press(DISCARD);
+  await screen.findByTestId("discard-held-recording");
+  await confirm("Discard it");
+
+  expect(await screen.findByText("Lovekeep already has this meeting's recording. The one on this phone is gone.")).toBeOnTheScreen();
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 });
