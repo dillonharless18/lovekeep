@@ -25,14 +25,13 @@ export type Recording = {
 export type RecorderFailure = "microphone-denied" | "unavailable";
 export type PutOutcome = "stored" | "slot-refused" | "unreachable";
 
-type EndOfAMeetingPerhapsThisPhones = {
-  readonly kind: "unreachable" | "too-large" | "not-taken" | "no-entitlement" | "too-many-meetings-today";
-  readonly refusedBefore?: true;
-};
-
-export type UploadEnd =
-  | EndOfAMeetingPerhapsThisPhones
+type HowUploadEnded =
   | { readonly kind: "uploaded"; readonly meeting: MeetingView }
+  | { readonly kind: "unreachable" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "not-taken" }
+  | { readonly kind: "no-entitlement" }
+  | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "already-uploaded" }
   | { readonly kind: "had-already" }
   | { readonly kind: "nothing-recorded" }
@@ -42,6 +41,8 @@ export type UploadEnd =
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "meeting-over" }
   | { readonly kind: "recording-unusable" };
+
+export type UploadEnd = HowUploadEnded & { readonly refusedBefore?: true };
 
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
@@ -226,14 +227,14 @@ export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
 
 type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
 
-const meetingAfter = (end: UploadEnd): MeetingAfter => {
-  switch (end.kind) {
+const meetingAfterKind = (kind: UploadEnd["kind"]): MeetingAfter => {
+  switch (kind) {
     case "unreachable":
     case "too-large":
     case "not-taken":
     case "no-entitlement":
     case "too-many-meetings-today":
-      return end.refusedBefore ? "not-this-phones-to-end" : "may-be-this-phones-to-end";
+      return "may-be-this-phones-to-end";
     case "consent-needed":
     case "on-partners-phone":
     case "on-your-other-phone":
@@ -249,10 +250,15 @@ const meetingAfter = (end: UploadEnd): MeetingAfter => {
   }
 };
 
+const meetingAfter = ({ kind, refusedBefore }: UploadEnd): MeetingAfter => {
+  const after = meetingAfterKind(kind);
+  return refusedBefore && after === "may-be-this-phones-to-end" ? "not-this-phones-to-end" : after;
+};
+
 export const withEarlierRefusal = (outcome: UploadOutcome, earlier: UploadEnd | undefined): UploadOutcome =>
   outcome.kind === "unreachable" && earlier && meetingAfter(earlier) === "not-this-phones-to-end" ? { ...outcome, refusedBefore: true } : outcome;
 
-const mayBeThisPhonesToEnd = (end: UploadEnd): end is EndOfAMeetingPerhapsThisPhones =>
+const mayBeThisPhonesToEnd = (end: UploadEnd): boolean =>
   meetingAfter(end) === "may-be-this-phones-to-end";
 
 export const endAfterLook = (end: UploadEnd, looked: Result<MeetingView, GetMeetingError>): UploadEnd => {
