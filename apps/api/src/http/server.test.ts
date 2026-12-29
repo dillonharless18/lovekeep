@@ -1340,6 +1340,22 @@ describe("a waiting join", () => {
     expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
   });
 
+  it("logs one line for each code that doesn't work, whoever sent it, naming neither the code nor the person", async () => {
+    // A spy, because the log lines are what an alarm counts and no state holds them.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { server, signIn, sam, joinCode } = await alexInvitesSam();
+    const stranger = await signIn("lookalike-google-token", "google");
+
+    await redeem(server, sam, A_CODE_NOBODY_MADE);
+    await redeem(server, stranger, "not a code");
+    await redeem(server, sam, joinCode);
+    await redeem(server, sam, A_CODE_NOBODY_MADE);
+
+    const aRefusal = ["Join code refused: join-code-not-valid"];
+    expect(logged.mock.calls).toEqual([aRefusal, aRefusal]);
+    logged.mockRestore();
+  });
+
   it.each([
     ["no code", {}],
     ["a code that isn't text", { joinCode: 1111111111 }],
