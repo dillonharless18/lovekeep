@@ -602,7 +602,7 @@ export const RecordScreen = () => {
   const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
     moveTo({ kind: "uploading", recording });
     const deps = { call, uploader: recordingUploader, recorder, notes };
-    const ending = await uploadRecording(deps, attempt, recording, slotToFollow.current);
+    const ending = await uploadRecording(deps, { attempt, recording, slotToFollow: slotToFollow.current });
     const { outcome } = ending;
     slotToFollow.current = ending.slotToFollow;
     if (left.current) {

@@ -78,7 +78,7 @@ const setUp = async (
   const upload = async (meetingId: MeetingId = started.value.id) => {
     const attempt = recordingNotes.attempt(meetingId, slotNumber);
     await recordingNotes.holding(attempt);
-    const ending = await uploadRecording({ call, uploader, recorder, notes }, attempt, recording.value, slotToFollow);
+    const ending = await uploadRecording({ call, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
     slotToFollow = ending.slotToFollow;
     return ending.outcome;
   };

@@ -1,6 +1,6 @@
 import type { MeetingId } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
-import type { RecordingFate } from "./core";
+import type { Recording, RecordingFate } from "./core";
 import {
   startAfterTelling,
   tellsAgainAfter,
@@ -16,6 +16,12 @@ import type { RecordingNotesStore } from "./ports";
 import { unreachableIfSlow } from "./unreachable-if-slow";
 
 export type RecordingAttempt = RecordingNote;
+
+export type UnsentRecording = {
+  readonly attempt: RecordingAttempt;
+  readonly recording: Recording;
+  readonly slotToFollow: number;
+};
 
 export const makeRecordingNotes = (store: RecordingNotesStore) => {
   let stored: Promise<readonly RecordingNote[]> | undefined;

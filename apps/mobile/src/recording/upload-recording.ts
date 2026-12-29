@@ -7,7 +7,6 @@ import {
   recordingFateAfter,
   isFinished,
   withStep,
-  type Recording,
   type FinishedStep,
   type UploadOutcome,
   type UploadProgress,
@@ -15,7 +14,7 @@ import {
 } from "./core";
 import { openUploadSlot } from "./open-upload-slot";
 import type { AudioRecorder, RecordingUploader } from "./ports";
-import { settleNote, type NotesOnThisPhone, type RecordingAttempt } from "./recording-notes";
+import { settleNote, type NotesOnThisPhone, type UnsentRecording } from "./recording-notes";
 
 export type UploadRecordingDeps = {
   readonly call: Session["call"];
@@ -28,9 +27,7 @@ export type UploadEnding = { readonly outcome: UploadOutcome; readonly slotToFol
 
 export const uploadRecording = async (
   deps: UploadRecordingDeps,
-  attempt: RecordingAttempt,
-  recording: Recording,
-  slotToFollow: number,
+  { attempt, recording, slotToFollow }: UnsentRecording,
 ): Promise<UploadEnding> => {
   const { call, uploader, recorder, notes } = deps;
   const { meetingId, slotNumber } = attempt;
