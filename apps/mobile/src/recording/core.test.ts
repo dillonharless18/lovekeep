@@ -276,6 +276,15 @@ describe("discarding a recording this phone keeps", () => {
     expect(discardOnceLooked(end, err("meeting-not-found"))).toEqual(asks("from-this-phone-only"));
   });
 
+  it.each([unreachable, tooLarge])("still tells Lovekeep after %j once a Meeting this phone may end is over", (end) => {
+    expect(discardOnceLooked(end, ok({ ...uploaded, consent, status: "ended" }))).toEqual(asks("after-the-meeting"));
+  });
+
+  it("leaves a Meeting without Consent alone, and lets the recording go once it's over", () => {
+    expect(discardOnceLooked(tooLarge, ok({ ...uploaded, consent: null, status: "in-progress" }))).toEqual(stillGoing);
+    expect(discardOnceLooked(tooLarge, ok({ ...uploaded, consent: null, status: "ended" }))).toEqual(asks("from-this-phone-only"));
+  });
+
   it("goes ahead with Lovekeep out of reach unless another phone was known to hold the Meeting", () => {
     expect(discardOnceLooked(unreachable, err("unreachable"))).toEqual(asks("ends-the-meeting"));
     expect(discardOnceLooked(refusedBefore, err("unreachable"))).toEqual({ kind: "refuse", problem: "cannot-tell" });
