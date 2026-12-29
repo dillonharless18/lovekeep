@@ -5,19 +5,26 @@ import {
   afterSlot,
   afterUploadEnded,
   asksForASlotAgain,
-  beforeDiscarding,
   beforeUpload,
   canRecordAgainAfter,
   canTryAgainAfter,
   mayBeSentAgain,
   noticeToneOf,
+  discardOnceAsked,
+  discardOnceLooked,
+  discardProblemMessage,
   discardsRecording,
   elapsedClock,
+  finishedMessage,
+  heldDiscardQuestion,
   recorderOpening,
   recordingStartAfterSlot,
   slotUrlIsSafe,
+  tellsLovekeepOf,
   uploadEndMessage,
+  withEarlierRefusal,
   withStep,
+  type HeldDiscard,
 } from "./core";
 
 const slot: UploadSlotView = {
@@ -35,6 +42,21 @@ const uploaded: MeetingView = {
   consent: null,
   failureReason: null,
 };
+
+const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+const consentedFor = (recordingMemberId: MemberId): MeetingView => ({
+  ...uploaded,
+  status: "in-progress",
+  consent: {
+    givenAt: "2026-11-21T15:01:00.000Z",
+    recordingMemberId,
+    members: [
+      { id: alex, name: "Alex" },
+      { id: sam, name: "Sam" },
+    ],
+  },
+});
 
 const recordingOf = (sizeBytes: number) => ({ uri: "file:///recording.m4a", sizeBytes });
 
@@ -209,12 +231,64 @@ describe("discardsRecording", () => {
   });
 });
 
-describe("beforeDiscarding", () => {
-  it("lets a recording go only once its Meeting is known to be over", () => {
-    expect(beforeDiscarding(ok({ ...uploaded, status: "in-progress" }))).toBe("record.discardOnceOver");
-    expect(beforeDiscarding(ok({ ...uploaded, status: "ended" }))).toBe("ask");
-    expect(beforeDiscarding(err("meeting-not-found"))).toBe("ask");
-    expect(beforeDiscarding(err("unreachable"))).toBe("common.unreachable");
+describe("discarding a recording this phone keeps", () => {
+  const { consent } = consentedFor(alex);
+  const going = (heldOn?: MeetingView["heldOn"]) => ok({ ...uploaded, status: "in-progress" as const, consent, heldOn });
+  const unreachable = { kind: "unreachable" } as const;
+  const refusedBefore = { kind: "unreachable", refusedBefore: true } as const;
+  const tooLarge = { kind: "too-large" } as const;
+  const onOtherPhone = { kind: "on-your-other-phone" } as const;
+  const stillGoing = { kind: "refuse", problem: "meeting-still-going" };
+  const asks = (discard: HeldDiscard) => ({ kind: "ask", discard });
+
+  it.each([unreachable, refusedBefore, tooLarge, onOtherPhone, { kind: "no-entitlement" }] as const)("looks at the Meeting first after %j", (end) => {
+    expect(discardOnceAsked(end)).toEqual({ kind: "look-at-the-meeting" });
+  });
+
+  it.each(["meeting-not-found", "meeting-over"] as const)("asks at once after %s, with no Meeting left to end", (kind) => {
+    expect(discardOnceAsked({ kind })).toEqual(asks("from-this-phone-only"));
+  });
+
+  it.each([unreachable, tooLarge])("ends the Meeting after %j only when no other phone holds it", (end) => {
+    expect(discardOnceLooked(end, going({ kind: "this-phone" }))).toEqual(asks("ends-the-meeting"));
+    expect(discardOnceLooked(end, going({ kind: "your-other-phone" }))).toEqual(stillGoing);
+    expect(discardOnceLooked(end, going({ kind: "partners-phone", name: "Sam" }))).toEqual(stillGoing);
+  });
+
+  it.each([refusedBefore, onOtherPhone])("waits after %j until the Meeting is over", (end) => {
+    expect(discardOnceLooked(end, going({ kind: "this-phone" }))).toEqual(stillGoing);
+    expect(discardOnceLooked(end, ok({ ...uploaded, consent, status: "ended" }))).toEqual(asks("from-this-phone-only"));
+    expect(discardOnceLooked(end, err("meeting-not-found"))).toEqual(asks("from-this-phone-only"));
+  });
+
+  it("goes ahead with Lovekeep out of reach unless another phone was known to hold the Meeting", () => {
+    expect(discardOnceLooked(unreachable, err("unreachable"))).toEqual(asks("ends-the-meeting"));
+    expect(discardOnceLooked(refusedBefore, err("unreachable"))).toEqual({ kind: "refuse", problem: "cannot-tell" });
+  });
+
+  it("remembers a refusal through tries that couldn't reach Lovekeep, and no other ending", () => {
+    expect(withEarlierRefusal(unreachable, onOtherPhone)).toEqual(refusedBefore);
+    expect(withEarlierRefusal(unreachable, refusedBefore)).toEqual(refusedBefore);
+    expect(withEarlierRefusal(unreachable, tooLarge)).toEqual(unreachable);
+    expect(withEarlierRefusal(tooLarge, onOtherPhone)).toEqual(tooLarge);
+  });
+
+  it("tells Lovekeep, and says the Meeting ends, only when this phone may end it", () => {
+    const discards = ["ends-the-meeting", "after-the-meeting", "from-this-phone-only"] as const;
+
+    expect(discards.map(tellsLovekeepOf)).toEqual([true, true, false]);
+    expect(discards.map(heldDiscardQuestion)).toEqual(["record.discardQuestion", "record.discardOverQuestion", "record.discardOverQuestion"]);
+    expect((["meeting-still-going", "cannot-tell"] as const).map(discardProblemMessage)).toEqual(["record.discardOnceOver", "common.unreachable"]);
+  });
+});
+
+describe("finishedMessage", () => {
+  it("speaks of the recording while this phone holds one, and of the Meeting otherwise", () => {
+    const held = recordingOf(1);
+    const kinds = ["meeting-not-found", "meeting-over", "too-large"] as const;
+
+    expect(kinds.map((kind) => finishedMessage({ end: { kind }, held }))).toEqual(["record.meetingNotFound", "record.anotherWasDiscarded", "record.tooLarge"]);
+    expect(kinds.map((kind) => finishedMessage({ end: { kind } }))).toEqual(["consent.meetingNotFound", "consent.meetingNotInProgress", "record.tooLarge"]);
   });
 });
 
@@ -251,37 +325,22 @@ describe("slotUrlIsSafe", () => {
 });
 
 describe("recorderOpening", () => {
-  const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-  const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
-  const consented = (recordingMemberId: MemberId): MeetingView => ({
-    ...uploaded,
-    status: "in-progress",
-    consent: {
-      givenAt: "2026-11-21T15:01:00.000Z",
-      recordingMemberId,
-      members: [
-        { id: alex, name: "Alex" },
-        { id: sam, name: "Sam" },
-      ],
-    },
-  });
-
   it("offers recording on the Recording Member's phone once Consent is given", () => {
-    expect(recorderOpening(ok(consented(alex)), alex)).toEqual({ kind: "ready", recordingMember: "Alex" });
+    expect(recorderOpening(ok(consentedFor(alex)), alex)).toEqual({ kind: "ready", recordingMember: "Alex" });
   });
 
   it("asks for Consent first, on a Meeting without it or one whose Consent names another phone", () => {
     expect(recorderOpening(ok({ ...uploaded, status: "in-progress" }), alex)).toEqual({ kind: "needs-consent" });
-    expect(recorderOpening(ok(consented(sam)), alex)).toEqual({ kind: "needs-consent" });
+    expect(recorderOpening(ok(consentedFor(sam)), alex)).toEqual({ kind: "needs-consent" });
   });
 
   it("offers neither recording nor Consent on a Meeting that has ended", () => {
-    expect(recorderOpening(ok({ ...consented(alex), status: "ended" }), alex)).toEqual({ kind: "ended" });
+    expect(recorderOpening(ok({ ...consentedFor(alex), status: "ended" }), alex)).toEqual({ kind: "ended" });
     expect(recorderOpening(ok({ ...uploaded, status: "ended" }), alex)).toEqual({ kind: "ended" });
   });
 
   it.each(["uploaded", "processing", "summarized", "failed"] as const)("says a Meeting %s is uploaded", (status) => {
-    expect(recorderOpening(ok({ ...consented(alex), status }), alex)).toEqual({ kind: "uploaded" });
+    expect(recorderOpening(ok({ ...consentedFor(alex), status }), alex)).toEqual({ kind: "uploaded" });
   });
 
   it("tells a Meeting that can't be found or reached, and leaves a lost session to the session", () => {

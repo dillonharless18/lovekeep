@@ -6,6 +6,7 @@ import {
   beforeUpload,
   afterUploadEnded,
   isFinished,
+  withEarlierRefusal,
   withStep,
   type FinishedStep,
   type UploadOutcome,
@@ -26,7 +27,7 @@ export type UploadRecordingDeps = {
 
 export const uploadRecording = async (
   deps: UploadRecordingDeps,
-  { attempt, recording, slotToFollow }: UnsentRecording,
+  { attempt, recording, slotToFollow, end: earlier }: UnsentRecording,
 ): Promise<UploadOutcome> => {
   const { call, sessionHeld, uploader, recorder, notes } = deps;
   const { meetingId, slotNumber } = attempt;
@@ -48,7 +49,7 @@ export const uploadRecording = async (
   while (!isFinished(progress.step)) {
     progress = withStep(progress, notes.isLatest(attempt) ? await next(progress.step, progress.slotToFollow) : { kind: "session-ended" });
   }
-  const outcome: UploadOutcome = progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" };
+  const outcome = withEarlierRefusal(progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" }, earlier);
   const after = afterUploadEnded(outcome, sessionHeld());
   if (after.kind === "keep") {
     notes.keep({ attempt, recording, slotToFollow: progress.slotToFollow, end: after.end });

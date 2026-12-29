@@ -6,6 +6,8 @@ import {
   discardsRecording,
   uploadEndMessage,
   type BeforeDiscarding,
+  type DiscardProblem,
+  type HeldDiscard,
   type RecorderFailure,
   type RecorderOpening,
   type Recording,
@@ -24,8 +26,6 @@ export type Capture =
 export const recordedMsAt = (capture: Capture, now: Date): number =>
   capture.kind === "running" ? capture.recordedMs + now.getTime() - capture.since.getTime() : capture.recordedMs;
 
-export type DiscardNotYet = Exclude<BeforeDiscarding, "ask">;
-
 export type RecorderStage =
   | { readonly kind: "waiting"; readonly waitsFor: LeftBehind }
   | { readonly kind: "opening" }
@@ -37,8 +37,8 @@ export type RecorderStage =
   | { readonly kind: "stopping"; readonly capture: Capture }
   | { readonly kind: "uploading"; readonly recording: Recording }
   | { readonly kind: "confirming-leave-during-upload"; readonly recording: Recording }
-  | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording; readonly notYet?: DiscardNotYet }
-  | { readonly kind: "confirming-held-discard"; readonly end: UploadEnd; readonly held: Recording }
+  | { readonly kind: "finished"; readonly end: UploadEnd; readonly held?: Recording; readonly discardProblem?: DiscardProblem }
+  | { readonly kind: "confirming-held-discard"; readonly end: UploadEnd; readonly held: Recording; readonly discard: HeldDiscard }
   | { readonly kind: "discarded"; readonly news?: DiscardNews };
 
 export type OpenedStage = Extract<RecorderStage, { kind: "opened" }>;
@@ -180,12 +180,10 @@ export const stageWithKept = ({ end, recording }: { readonly end: UploadEnd; rea
 export const stageAfterDiscardAsked = (stage: RecorderStage): RecorderStage =>
   stage.kind === "recording" ? { kind: "confirming-discard", capture: stage.capture } : stage;
 
-export const stageAfterHeldDiscardAsked = (stage: RecorderStage): RecorderStage =>
-  stage.kind === "finished" && stage.held ? { kind: "confirming-held-discard", end: stage.end, held: stage.held } : stage;
-
 export const stageAfterDiscardChecked = (stage: RecorderStage, checked: BeforeDiscarding): RecorderStage => {
-  if (checked === "ask") return stageAfterHeldDiscardAsked(stage);
-  return stage.kind === "finished" ? { ...stage, notYet: checked } : stage;
+  if (stage.kind !== "finished" || !stage.held) return stage;
+  if (checked.kind === "refuse") return { ...stage, discardProblem: checked.problem };
+  return { kind: "confirming-held-discard", end: stage.end, held: stage.held, discard: checked.discard };
 };
 
 export const stageAfterDiscardTold = (stage: RecorderStage, answer: DiscardAnswer | undefined): RecorderStage =>

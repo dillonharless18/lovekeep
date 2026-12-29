@@ -1,11 +1,11 @@
-import { err, PhoneId, UPLOAD_SLOT_LIFETIME_MS, type MeetingErrors } from "@lovekeep/shared";
+import { err, MAX_AUDIO_BYTES, PhoneId, UPLOAD_SLOT_LIFETIME_MS, type MeetingErrors } from "@lovekeep/shared";
 import { act, screen, waitFor, within } from "@testing-library/react-native";
 import type { LovekeepApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
 import { answersIn, aSecondPassesOn, press } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, STOP } from "../test-support/recording";
-import { makeFakeAudioRecorder } from "./fake-audio-recorder";
+import { makeFakeAudioRecorder, type FakeRecorderOptions } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
 import { makeFakeRecordingUploader } from "./fake-recording-uploader";
 
@@ -16,12 +16,14 @@ beforeAll(async () => {
 const TRY_AGAIN = "Try the upload again";
 const DISCARD = "Discard the recording";
 const KEPT = /^A recording on this phone hasn't reached Lovekeep yet\./;
+const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
+const STILL_GOING = "This meeting is still going, so this recording can't be discarded yet. End the meeting from home first.";
 const ON_YOUR_OTHER_PHONE = "This meeting is being recorded on another of your devices, so Lovekeep can't take a recording from this one.";
 
-const alexRecording = async () => {
+const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
   const couple = await bothJoined();
   const { api, alex, clock } = couple;
-  const audioRecorder = makeFakeAudioRecorder();
+  const audioRecorder = makeFakeAudioRecorder(recorder);
   const recordingNotesStore = makeFakeRecordingNotesStore();
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
   const phone = api.onPhone(PhoneId.parse("11111111-2222-4333-8444-555555555555"));
@@ -77,9 +79,7 @@ it("keeps a recording refused because your tablet holds the Meeting, and discard
   expect(screen.getByRole("button", { name: TRY_AGAIN })).toBeOnTheScreen();
 
   await press(DISCARD);
-  expect(
-    await screen.findByText("This meeting is still going, so this recording can't be discarded yet. End the meeting from home first."),
-  ).toBeOnTheScreen();
+  expect(await screen.findByText(STILL_GOING)).toBeOnTheScreen();
   expect(screen.queryByTestId("discard-held-recording")).not.toBeOnTheScreen();
 
   await press("Back to home");
@@ -124,8 +124,50 @@ it("discards nothing while it can't tell whether the tablet's Meeting is over", 
 
   await press(DISCARD);
 
-  expect(await screen.findByText("We couldn't reach Lovekeep. Please try again.")).toBeOnTheScreen();
+  expect(await screen.findByText(UNREACHABLE)).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+});
+
+const expectNotDiscardedYet = async ({ audioRecorder, statusNow }: Awaited<ReturnType<typeof alexRecording>>) => {
+  await press(DISCARD);
+  expect(await screen.findByText(STILL_GOING)).toBeOnTheScreen();
+  expect(screen.queryByTestId("discard-held-recording")).not.toBeOnTheScreen();
+  expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  expect(await statusNow()).toBe("in-progress");
+};
+
+it("still knows the tablet holds the Meeting after another try couldn't reach Lovekeep", async () => {
+  const phone = await refusedForTheTablet();
+  phone.api.setUnreachable(true);
+  await press(TRY_AGAIN);
+  await screen.findByText(UNREACHABLE);
+
+  await press(DISCARD);
+  await waitFor(() => expect(screen.getAllByText(UNREACHABLE)).toHaveLength(2));
+  expect(phone.audioRecorder.recordingsOnDevice()).toHaveLength(1);
+
+  phone.api.setUnreachable(false);
+  await expectNotDiscardedYet(phone);
+});
+
+it("finds out that the tablet holds the Meeting before discarding a recording whose first upload was offline", async () => {
+  const phone = await alexRecording();
+  phone.tabletHoldsTheMeeting();
+  phone.api.setUnreachable(true);
+  await press(STOP);
+  await screen.findByText(UNREACHABLE);
+  phone.api.setUnreachable(false);
+
+  await expectNotDiscardedYet(phone);
+});
+
+it("finds out that the tablet holds the Meeting before discarding a recording too large to send", async () => {
+  const phone = await alexRecording({ sizeBytes: MAX_AUDIO_BYTES + 1 });
+  phone.tabletHoldsTheMeeting();
+  await press(STOP);
+  await screen.findByText("This recording is too long for Lovekeep to take.");
+
+  await expectNotDiscardedYet(phone);
 });
 
 it("removes the refused recording on the next try once the tablet's was accepted", async () => {

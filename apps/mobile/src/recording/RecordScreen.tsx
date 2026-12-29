@@ -19,15 +19,17 @@ import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import type { MemberColour } from "../ui/tokens";
 import {
-  beforeDiscarding,
-  discardingEndsTheMeeting,
+  discardOnceAsked,
+  discardOnceLooked,
+  discardProblemMessage,
   elapsedClock,
-  heldMessage,
+  finishedMessage,
+  heldDiscardQuestion,
   mayBeSentAgain,
   noticeToneOf,
   recorderOpening,
   recordingStartAfterSlot,
-  uploadEndMessage,
+  tellsLovekeepOf,
   type HeldMessage,
   type RecorderFailure,
   type RecorderOpening,
@@ -59,7 +61,6 @@ import {
   stageAfterDiscardAsked,
   stageAfterDiscardChecked,
   stageAfterDiscardTold,
-  stageAfterHeldDiscardAsked,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterReturn,
@@ -304,7 +305,7 @@ const OpenedView = ({
 };
 
 const FinishedView = ({
-  stage: { end, held, notYet },
+  stage: { end, held, discardProblem },
   message,
   onGiveConsent,
   onRetryUpload,
@@ -325,7 +326,7 @@ const FinishedView = ({
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
       {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} onPress={onRetryUpload} />}
       {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
-      {notYet && <Notice tone="error" message={t(notYet)} />}
+      {discardProblem && <Notice tone="error" message={t(discardProblemMessage(discardProblem))} />}
       {held && mayBeSentAgain(end) && <Text>{t("record.keptIfYouLeave")}</Text>}
       <BackHome onPress={onBackHome} />
     </>
@@ -469,7 +470,7 @@ const RecorderStageView = ({
         <Layout>
           <FinishedView
             stage={stage}
-            message={message((stage.held ? heldMessage : uploadEndMessage)(stage.end))}
+            message={message(finishedMessage(stage))}
             onGiveConsent={actions.onGiveConsent}
             onRetryUpload={actions.onRetryUpload}
             onHeldDiscardAsked={() => actions.onHeldDiscardAsked(stage.end)}
@@ -487,10 +488,10 @@ const RecorderStageView = ({
     case "confirming-held-discard":
       return (
         <Layout>
-          <Notice tone={noticeToneOf(stage.end)} message={message(heldMessage(stage.end))} />
+          <Notice tone={noticeToneOf(stage.end)} message={message(finishedMessage(stage))} />
           <DestructiveQuestion
             asks="discard-held-recording"
-            text={t(discardingEndsTheMeeting(stage.end) ? "record.discardQuestion" : "record.discardOverQuestion")}
+            text={t(heldDiscardQuestion(stage.discard))}
             onKeep={actions.onKeep}
             onConfirm={() => actions.onHeldDiscardConfirmed(stage)}
           />
@@ -721,16 +722,19 @@ export const RecordScreen = () => {
   };
 
   const heldDiscardAsked = async (end: UploadEnd) => {
-    if (discardingEndsTheMeeting(end)) return setStage(stageAfterHeldDiscardAsked);
-    const checked = beforeDiscarding(await answeredSoon((api, token) => api.getMeeting(token, meeting)));
+    const asked = discardOnceAsked(end);
+    const checked =
+      asked.kind === "look-at-the-meeting"
+        ? discardOnceLooked(end, await answeredSoon((api, token) => api.getMeeting(token, meeting)))
+        : asked;
     setStage((current) => stageAfterDiscardChecked(current, checked));
   };
 
-  const heldDiscardConfirmed = async ({ held, end }: HeldDiscardStage) => {
+  const heldDiscardConfirmed = async ({ held, discard }: HeldDiscardStage) => {
     if (!mayDiscardHeld(stageNow.current)) return;
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
-    if (discardingEndsTheMeeting(end)) return tellOfDiscard();
+    if (tellsLovekeepOf(discard)) return tellOfDiscard();
     if (attemptNow.current) await notes.nothingToTell(attemptNow.current);
   };
 

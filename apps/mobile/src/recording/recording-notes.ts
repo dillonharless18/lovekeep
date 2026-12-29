@@ -21,6 +21,7 @@ export type UnsentRecording = {
   readonly attempt: RecordingAttempt;
   readonly recording: Recording;
   readonly slotToFollow: number;
+  readonly end?: UploadEnd;
 };
 
 export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
