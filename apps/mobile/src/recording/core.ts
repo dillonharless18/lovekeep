@@ -181,80 +181,39 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
 
 export type RecordingFate = "held" | "with-lovekeep" | "nothing-recorded" | "thrown-away";
 
-export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
-  switch (outcome.kind) {
-    case "uploaded":
-    case "already-uploaded":
-    case "had-already":
-      return "with-lovekeep";
-    case "nothing-recorded":
-      return "nothing-recorded";
-    case "session-ended":
-      return "thrown-away";
-    case "unreachable":
-    case "not-taken":
-    case "no-entitlement":
-    case "too-many-meetings-today":
-    case "consent-needed":
-    case "on-partners-phone":
-    case "on-your-other-phone":
-    case "meeting-not-found":
-    case "meeting-over":
-    case "recording-unusable":
-    case "too-large":
-      return "held";
-  }
-};
-
-export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
-  switch (kind) {
-    case "unreachable":
-    case "not-taken":
-    case "no-entitlement":
-    case "too-many-meetings-today":
-    case "consent-needed":
-    case "on-partners-phone":
-    case "on-your-other-phone":
-      return true;
-    case "uploaded":
-    case "already-uploaded":
-    case "had-already":
-    case "nothing-recorded":
-    case "too-large":
-    case "meeting-not-found":
-    case "meeting-over":
-    case "recording-unusable":
-      return false;
-  }
-};
-
 type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
 
-const meetingAfterKind = (kind: UploadEnd["kind"]): MeetingAfter => {
-  switch (kind) {
-    case "unreachable":
-    case "too-large":
-    case "not-taken":
-    case "no-entitlement":
-    case "too-many-meetings-today":
-      return "may-be-this-phones-to-end";
-    case "consent-needed":
-    case "on-partners-phone":
-    case "on-your-other-phone":
-      return "not-this-phones-to-end";
-    case "uploaded":
-    case "already-uploaded":
-    case "had-already":
-    case "nothing-recorded":
-    case "meeting-not-found":
-    case "meeting-over":
-    case "recording-unusable":
-      return "over";
-  }
+type WhatAnEndMeans = {
+  readonly fate: Exclude<RecordingFate, "thrown-away">;
+  readonly mayBeSentAgain: boolean;
+  readonly meetingAfter: MeetingAfter;
 };
 
+const UPLOAD_ENDS = {
+  uploaded: { fate: "with-lovekeep", mayBeSentAgain: false, meetingAfter: "over" },
+  "already-uploaded": { fate: "with-lovekeep", mayBeSentAgain: false, meetingAfter: "over" },
+  "had-already": { fate: "with-lovekeep", mayBeSentAgain: false, meetingAfter: "over" },
+  "nothing-recorded": { fate: "nothing-recorded", mayBeSentAgain: false, meetingAfter: "over" },
+  "too-large": { fate: "held", mayBeSentAgain: false, meetingAfter: "may-be-this-phones-to-end" },
+  "consent-needed": { fate: "held", mayBeSentAgain: true, meetingAfter: "not-this-phones-to-end" },
+  "on-partners-phone": { fate: "held", mayBeSentAgain: true, meetingAfter: "not-this-phones-to-end" },
+  "on-your-other-phone": { fate: "held", mayBeSentAgain: true, meetingAfter: "not-this-phones-to-end" },
+  "too-many-meetings-today": { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
+  "no-entitlement": { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
+  "meeting-not-found": { fate: "held", mayBeSentAgain: false, meetingAfter: "over" },
+  "meeting-over": { fate: "held", mayBeSentAgain: false, meetingAfter: "over" },
+  "recording-unusable": { fate: "held", mayBeSentAgain: false, meetingAfter: "over" },
+  "not-taken": { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
+  unreachable: { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
+} as const satisfies Record<UploadEnd["kind"], WhatAnEndMeans>;
+
+export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate =>
+  outcome.kind === "session-ended" ? "thrown-away" : UPLOAD_ENDS[outcome.kind].fate;
+
+export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => UPLOAD_ENDS[kind].mayBeSentAgain;
+
 const meetingAfter = ({ kind, refusedBefore }: UploadEnd): MeetingAfter => {
-  const after = meetingAfterKind(kind);
+  const after = UPLOAD_ENDS[kind].meetingAfter;
   return refusedBefore && after === "may-be-this-phones-to-end" ? "not-this-phones-to-end" : after;
 };
 
