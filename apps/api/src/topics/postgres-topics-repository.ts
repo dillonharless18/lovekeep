@@ -9,6 +9,7 @@ import type { TopicsRepository } from "./ports";
 const toTopic = (row: Selectable<Database["topics"]>): Topic => ({
   id: TopicId.parse(row.id),
   author: MemberId.parse(row.author_member_id),
+  typist: row.typist_member_id === null ? null : MemberId.parse(row.typist_member_id),
   text: row.text,
   privateSince: row.private ? (row.private_since ?? row.added_at) : null,
   position: row.position,
@@ -65,6 +66,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
           id: topic.id,
           household_id: householdId,
           author_member_id: topic.author,
+          typist_member_id: topic.typist,
           text: topic.text,
           private: topic.privateSince !== null,
           private_since: topic.privateSince,

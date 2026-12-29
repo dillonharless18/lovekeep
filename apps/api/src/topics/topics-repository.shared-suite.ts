@@ -20,6 +20,7 @@ const alexAfterNextConsent = { ...alex, revealedUpTo: new Date("2026-11-27T09:30
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
   author: alexId,
+  typist: alexId,
   text: "Plan a weekend away",
   privateSince: null,
   position: 0,
@@ -29,6 +30,7 @@ const weekendAway: Topic = {
 const samsSurprise: Topic = {
   id: TopicId.parse("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"),
   author: samId,
+  typist: samId,
   text: "Alex's birthday surprise",
   privateSince: addedAt,
   position: 1,
@@ -38,6 +40,7 @@ const samsSurprise: Topic = {
 const jordansTopic: Topic = {
   id: TopicId.parse("3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"),
   author: jordanId,
+  typist: jordanId,
   text: "Holiday plans",
   privateSince: null,
   position: 0,
@@ -47,6 +50,7 @@ const jordansTopic: Topic = {
 const topicNumbered = (n: number, author = alexId): Topic => ({
   id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
   author,
+  typist: author,
   text: `Topic ${n}`,
   privateSince: null,
   position: n,
@@ -98,6 +102,19 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...spoofed, privateSince: madePrivateAt }]);
       expect(await repository.remove(alexAndSam.id, alex, spoofed.id)).toBe("matched");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
+    });
+
+    it("keeps who typed a Topic apart from its author, through another Member's edit, and says when that isn't known", async () => {
+      const typedByAlex = { ...topicNumbered(1, samId), typist: alexId };
+      const typistNotKnown = { ...topicNumbered(2), typist: null };
+      const repository = await withTopics([alexAndSam, typedByAlex], [alexAndSam, typistNotKnown]);
+
+      await repository.update(alexAndSam.id, sam, { id: typedByAlex.id, text: "Swim lessons" });
+
+      expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([
+        { ...typedByAlex, text: "Swim lessons" },
+        typistNotKnown,
+      ]);
     });
 
     it("writes only the values named, reporting each write as matched", async () => {

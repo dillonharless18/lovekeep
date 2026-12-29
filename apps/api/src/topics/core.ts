@@ -18,6 +18,7 @@ import {
 export type Topic = {
   readonly id: TopicId;
   readonly author: MemberId;
+  readonly typist: MemberId | null;
   readonly text: string;
   readonly privateSince: Date | null;
   readonly position: number;
@@ -118,7 +119,15 @@ export const addTopic = (input: {
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
   return ok({
-    topic: { id, author, text: topic.text, privateSince: topic.private ? now : null, position: last + 1, addedAt: now },
+    topic: {
+      id,
+      author,
+      typist: viewer.member,
+      text: topic.text,
+      privateSince: topic.private ? now : null,
+      position: last + 1,
+      addedAt: now,
+    },
     inboxHoldsAtMost: MAX_OPEN_TOPICS,
   });
 };

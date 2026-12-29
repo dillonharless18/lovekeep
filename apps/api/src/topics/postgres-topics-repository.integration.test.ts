@@ -36,6 +36,7 @@ const addedAt = new Date("2026-11-20T09:30:00.000Z");
 
 const sharedTopic = (fields: Pick<Topic, "author"> & Partial<Topic>): Topic => ({
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
+  typist: fields.author,
   text: "Daycare costs",
   privateSince: null,
   position: 0,
@@ -53,6 +54,31 @@ it("refuses a Topic whose author is a Member of another Household", async () => 
       inboxHoldsAtMost: MAX_OPEN_TOPICS,
     }),
   ).rejects.toThrow(/topics_author_fkey/);
+});
+
+it("refuses a Topic whose typist is a Member of another Household", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const [alex] = alexAndSam.members;
+  const [jordan] = jordanAndRiley.members;
+
+  await expect(
+    makePostgresTopicsRepository(db).add(alexAndSam.id, {
+      topic: sharedTopic({ author: alex.id, typist: jordan.id }),
+      inboxHoldsAtMost: MAX_OPEN_TOPICS,
+    }),
+  ).rejects.toThrow(/topics_typist_fkey/);
+});
+
+it("keeps a Topic whose typist is no longer a Member, with no typist known", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const repository = makePostgresTopicsRepository(db);
+  const [alex, sam] = alexAndSam.members;
+  const typedBySam = sharedTopic({ author: alex.id, typist: sam.id });
+  await repository.add(alexAndSam.id, { topic: typedBySam, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+
+  await db.deleteFrom("members").where("id", "=", sam.id).execute();
+
+  expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...typedBySam, typist: null }]);
 });
 
 it("reads a Topic an older API made private, saying nothing of since when, as private since it was added", async () => {

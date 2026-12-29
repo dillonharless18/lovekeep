@@ -124,6 +124,22 @@ describe("Topics", () => {
     });
   });
 
+  it("stores the signed-in Member as a Topic's typist, whoever it comes from and whoever edits it, and tells nobody", async () => {
+    const { topics, topicsRepository, textsFor } = makeTestTopics();
+
+    const added = await topics.addTopicFor(alex, { text: "Daycare", private: false, author: samId });
+    if (!added.ok) throw new Error(added.error);
+    const edited = await topics.editTopicFor(sam, added.value.id, { text: "Daycare costs", private: true });
+
+    expect(edited).toEqual({
+      ok: true,
+      value: { id: added.value.id, text: "Daycare costs", private: true, author: samId },
+    });
+    expect(await topicsRepository.topicsOf(alexAndSam.id)).toMatchObject([{ author: samId, typist: alexId }]);
+    expect(await textsFor(alex)).toEqual([]);
+    expect(await topics.householdData.exportHouseholdData?.(alexAndSam, alex)).toEqual([]);
+  });
+
   it("stores nothing for a Topic from another Household's Member, or a private one from the other Member", async () => {
     const { topics, topicsRepository } = makeTestTopics();
 

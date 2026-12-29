@@ -29,6 +29,7 @@ const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n
 const topic = (n: number, fields: Partial<Topic> = {}): Topic => ({
   id: topicId(n),
   author: alexId,
+  typist: alexId,
   text: `Topic ${n}`,
   privateSince: null,
   position: n,
@@ -108,6 +109,7 @@ describe("addTopic", () => {
         topic: {
           id: topicId(9),
           author: alexId,
+          typist: alexId,
           text: "Kids' swim lessons",
           privateSince: now,
           position: 4,
@@ -139,6 +141,12 @@ describe("addTopic", () => {
         topic: { text: "One more", private: false },
       }),
     ).toEqual({ ok: false, error: "topic-inbox-full" });
+  });
+
+  it("keeps the Member adding a Topic as its typist when it comes from another Member", () => {
+    const added = addByAlex({ text: "Daycare costs", private: false, author: samId });
+
+    expect(added.ok && added.value.topic).toMatchObject({ author: samId, typist: alexId });
   });
 
   it("takes a Topic from a Member who hasn't signed in, as that Member's", () => {

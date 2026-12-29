@@ -1543,6 +1543,24 @@ describe("/topics", () => {
     expect(await inboxOf(server, headers)).toEqual([familyTrip]);
   });
 
+  it("goes by the session for who typed a Topic, whatever the request says", async () => {
+    const { server, signIn, householdsRepository, topicsRepository } = makeTestServer();
+    const headers = await signIn("alex-apple-token");
+    const [you, partner] = await setUp(server, headers);
+    const household = await householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    if (!household || !you || !partner) throw new Error("The Household was set up");
+
+    const added = await server.inject({
+      method: "POST",
+      url: "/topics",
+      headers,
+      payload: { text: "Daycare costs", private: false, author: partner.id, typist: partner.id },
+    });
+
+    expect(added.json()).toEqual({ id: expect.any(String), text: "Daycare costs", private: false, author: partner.id });
+    expect(await topicsRepository.topicsOf(household.id)).toMatchObject([{ author: partner.id, typist: you.id }]);
+  });
+
   it("lists, edits, exports and removes a stored Topic whose text the Topic text rule would refuse", async () => {
     const { server, signIn, householdsRepository, topicsRepository } = makeTestServer();
     const headers = await signIn("alex-apple-token");
@@ -1552,6 +1570,7 @@ describe("/topics", () => {
     const spoofed = {
       id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
       author: you.id,
+      typist: you.id,
       text: "Daycare \u202Estsoc",
       privateSince: null,
       position: 0,

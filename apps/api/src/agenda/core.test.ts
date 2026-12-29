@@ -17,6 +17,7 @@ const addedAt = new Date("2026-11-18T19:00:00.000Z");
 const topic = (n: number, fields: Partial<Topic>): Topic => ({
   id: TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),
   author: alex,
+  typist: alex,
   text: `Topic ${n}`,
   privateSince: null,
   position: n,

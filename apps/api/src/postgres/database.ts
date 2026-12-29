@@ -47,6 +47,7 @@ import * as meetingRecordingDiscarded from "./migrations/202612262000-meeting-re
 import * as meetingStartedOn from "./migrations/202612262100-meeting-started-on";
 import * as meetingUploadRecordingNumber from "./migrations/202612262200-meeting-upload-recording-number";
 import * as topicPrivateSince from "./migrations/202612271615-topic-private-since";
+import * as topicTypist from "./migrations/202612290753-topic-typist";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -79,6 +80,7 @@ export type Database = {
     id: string;
     household_id: string;
     author_member_id: string;
+    typist_member_id: string | null;
     text: string;
     private: boolean;
     private_since: Date | null;
@@ -265,6 +267,7 @@ export const migrations: Record<string, Migration> = {
   "202612262100-meeting-started-on": meetingStartedOn,
   "202612262200-meeting-upload-recording-number": meetingUploadRecordingNumber,
   "202612271615-topic-private-since": topicPrivateSince,
+  "202612290753-topic-typist": topicTypist,
 };
 
 export const makeMigrator = (

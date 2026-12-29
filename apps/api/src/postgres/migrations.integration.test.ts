@@ -627,7 +627,7 @@ describe("migration 202612271615-topic-private-since", () => {
       (gen_random_uuid(), ${alexAndSams}, ${sam}, 'Added before Consent', true, 1, '2026-11-18T19:00:00Z'),
       (gen_random_uuid(), ${alexAndSams}, ${sam}, 'Added after Consent', true, 2, '2026-11-20T10:15:00Z')`.execute(db);
 
-    await migrateTo(db, "202612271615-topic-private-since");
+    await migrateToLatest(db);
     const topics = await makePostgresTopicsRepository(db).topicsOf(alexAndSams);
     const alexSees = (revealedUpTo: Date | undefined) =>
       toTopicInbox(topics, { member: alex, revealedUpTo }).topics.map(({ text }) => text);
@@ -646,6 +646,50 @@ describe("migration 202612271615-topic-private-since", () => {
       { private: true },
       { private: true },
     ]);
+  });
+});
+
+describe("migration 202612290753-topic-typist", () => {
+  it("names the one linked Member as typist, and nobody where two or none are linked, losing no Topic either way", async () => {
+    const db = await freshDatabase();
+    const households = {
+      oneLinked: HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f"),
+      bothLinked: HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
+      noneLinked: HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"),
+    };
+    const addHousehold = async (id: HouseholdId, linked: readonly [boolean, boolean]) => {
+      await sql`insert into households (id, language, time_zone) values (${id}, 'en', 'UTC')`.execute(db);
+      const memberIds: string[] = [];
+      for (const [position, isLinked] of linked.entries()) {
+        const { rows } = await sql<{ id: string }>`insert into members (id, household_id, position, name, identity_provider, identity_subject)
+          values (gen_random_uuid(), ${id}, ${position}, 'Member', ${isLinked ? "apple" : null}, ${isLinked ? `${id}-${position}` : null})
+          returning id`.execute(db);
+        const memberId = rows[0]?.id;
+        if (!memberId) throw new Error("The Member was stored");
+        memberIds.push(memberId);
+        await sql`insert into topics (id, household_id, author_member_id, text, private, position, added_at)
+          values (gen_random_uuid(), ${id}, ${memberId}, 'Daycare costs', false, ${position}, now())`.execute(db);
+      }
+      return memberIds;
+    };
+    const typistsIn = async (id: HouseholdId) => {
+      const { rows } = await sql<{ typist: string | null }>`select typist_member_id as typist from topics where household_id = ${id}`.execute(db);
+      return rows.map(({ typist }) => typist);
+    };
+    await migrateTo(db, "202612271615-topic-private-since");
+    const [, linkedSecond] = await addHousehold(households.oneLinked, [false, true]);
+    await addHousehold(households.bothLinked, [true, true]);
+    await addHousehold(households.noneLinked, [false, false]);
+    const storedTopics = sql`select id, household_id, author_member_id, text, private, private_since, position, added_at from topics order by id`;
+    const before = (await storedTopics.execute(db)).rows;
+
+    await migrateTo(db, "202612290753-topic-typist");
+    expect(await typistsIn(households.oneLinked)).toEqual([linkedSecond, linkedSecond]);
+    expect(await typistsIn(households.bothLinked)).toEqual([null, null]);
+    expect(await typistsIn(households.noneLinked)).toEqual([null, null]);
+
+    await migrateTo(db, "202612271615-topic-private-since");
+    expect((await sql`select * from topics order by id`.execute(db)).rows).toEqual(before);
   });
 });
 
