@@ -345,7 +345,7 @@ export const buildServer = (
   });
 
   server.register(async (signedIn) => {
-    const identities = new WeakMap<FastifyRequest, Identity>();
+    const sessions = new WeakMap<FastifyRequest, { readonly identity: Identity; readonly token: string }>();
     const phoneIds = new WeakMap<FastifyRequest, PhoneId>();
 
     signedIn.addHook("onRequest", async (_request, reply) => {
@@ -357,20 +357,21 @@ export const buildServer = (
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("signed-in-routes") }),
     );
 
-    const sessionTokenOf = (request: FastifyRequest) => bearerToken(request.headers.authorization) ?? "";
-
     signedIn.addHook("onRequest", async (request, reply) => {
-      const token = sessionTokenOf(request);
-      const identity = token ? await deps.sessions.identityFor(token) : undefined;
-      if (!identity?.ok) return reply.code(401).send({ error: "not-signed-in" });
-      identities.set(request, identity.value);
+      const token = bearerToken(request.headers.authorization);
+      if (!token) return reply.code(401).send({ error: "not-signed-in" });
+      const identity = await deps.sessions.identityFor(token);
+      if (!identity.ok) return reply.code(401).send({ error: "not-signed-in" });
+      sessions.set(request, { identity: identity.value, token });
     });
 
-    const identityOf = (request: FastifyRequest) => {
-      const identity = identities.get(request);
-      if (!identity) throw new Error("Signed-in route reached without a session");
-      return identity;
+    const sessionOf = (request: FastifyRequest) => {
+      const session = sessions.get(request);
+      if (!session) throw new Error("Signed-in route reached without a session");
+      return session;
     };
+    const identityOf = (request: FastifyRequest) => sessionOf(request).identity;
+    const sessionTokenOf = (request: FastifyRequest) => sessionOf(request).token;
 
     signedIn.addHook("onRequest", async (request, reply) => {
       const phoneId = PhoneId.optional().safeParse(request.headers[PHONE_ID_HEADER]);
