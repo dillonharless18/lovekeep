@@ -588,6 +588,22 @@ export const describeLovekeepApi = (
         await bothAgendasShow([party, hidden]);
       });
 
+      it("once confirmed, hides a Private Topic added after Consent, and never counts it towards the other person's full inbox", async () => {
+        const { alex, sam } = await samHasJoined();
+        const { api } = subject;
+        const started = await api.startMeeting(alex);
+        if (!started.ok) throw new Error(started.error);
+        expect((await api.recordConsent(alex, started.value.id)).ok).toBe(true);
+        await untilTheClockMoves();
+        for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) {
+          expect((await api.addTopic(alex, { text: "A surprise", private: true })).ok).toBe(true);
+        }
+
+        expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
+        expect(await api.addTopic(alex, { text: "One more", private: false })).toEqual(refused("topic-inbox-full"));
+        expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toMatchObject({ ok: true });
+      });
+
       it("once confirmed, keeps each Private Topic and Device to its Member, until Consent in one Meeting reveals the Topics, and only one of them records", async () => {
         const { alex, sam } = await samHasJoined();
         const add = async (person: string, text: string, isPrivate: boolean) => {
