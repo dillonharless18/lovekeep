@@ -211,7 +211,7 @@ Reminders owns every time-based notification, and is the only module that sends 
 `apps/api/src/http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`
 
 - **Routes:**
-  - `GET /health` answers 200 `{ "ok": true }` to anyone, outside every request limit and without touching the database. `main.ts` listens only once the composition root is ready, which on Postgres means the schema check has passed, so an answer means both. It stays 200 if the database goes away later.
+  - `GET /health` answers 200 `{ "ok": true }` to anyone, outside every request limit and without touching the database. `main.ts` listens only once the composition root is ready, which on Postgres means the schema check has passed, so an answer means both. It says nothing about the database after that: a 200 doesn't prove the database can be reached, or that the server's account may write to it.
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422, and a sixth edit within a minute gets 429 `rate-limited`.
   - `DELETE /household` deletes it and everything in it (204), or answers 409: `other-member-linked` while anyone else is linked, or `household-changed` when the caller was linked again meanwhile (section 6). And `GET /household/export` returns the export, at most 5 times a minute per person. Both answer 404 before setup. See section 6.
@@ -374,7 +374,7 @@ If its tables reference `households`, still delete through the repository: the c
 
 - **Release:** run `migrate up` from the new code first, then start the new server. The old server keeps running against the new schema in between, and beside the new server while one replaces the other.
 - **Every migration must work with the server already running:** add first (a table, a nullable or defaulted column, an index), and remove or rename in a later release, once no running server uses the old shape.
-- **Rolling back:**
-  1. Take the newer migrations down first, with the newer code: `migrate down <name>`, naming the last migration the older code has. Only the newer code knows how to take them down, and a `down` can lose what was stored since, so read each one's `down` before running it.
-  2. Start the older server. Until it has replaced the newer one, the newer one's requests that use what was taken down fail.
-- **Leaving the migrations in place** also works when each one followed the rule above: the older server starts on the newer schema and logs one line naming the migrations it doesn't know.
+- **Rolling back:** there are two ways, and which one is usual isn't settled. Before starting, read what each newer migration did.
+  - **Older server first, migrations left in place.** Safe only when every newer migration works with the older code, as the rule above asks. No request fails for a missing table or column, and nothing stored is deleted. ECS's automatic rollback does this, since it never runs `migrate`. The older server logs one line about the migrations it doesn't know. It doesn't keep newer columns up to date, so correct their values before rolling forward again: after going back past `202612262200-meeting-upload-recording-number`, set `meetings.upload_recording_number` to null.
+  - **Migrations down first, then the older server.** For when a newer migration doesn't work with the older code. With the newer code, run `migrate down <name>`, naming the last migration in `status`'s order that the older code has. It lists what would come down; read each one's `down`, then repeat it with `--yes`. What was stored in what they added is lost, and the newer server's requests that use it fail until the older server has replaced it.
+  - Going back past `202612261800` or `202612261810` has its own steps, under Azure Functions in section 4.
