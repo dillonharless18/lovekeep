@@ -40,3 +40,8 @@ Thumbs.db
 
 # Azure Functions local settings hold connection strings
 local.settings.json
+
+# Terraform: state can hold secrets, and providers are downloaded
+.terraform/
+*.tfstate
+*.tfstate.*
