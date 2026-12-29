@@ -18,4 +18,6 @@ export const windowOpenedBy = ({ windowMs, now }: RequestToCount): RequestWindow
 
 export const isNew = ({ requests }: RequestWindow) => requests === 1;
 
+export const isOverLimit = ({ requests }: RequestWindow, limit: number) => requests > limit;
+
 export const msUntilReset = ({ resetsAt }: RequestWindow, now: Date) => resetsAt.getTime() - now.getTime();
