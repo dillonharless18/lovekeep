@@ -704,6 +704,26 @@ describe("migration 202612271615-topic-private-since", () => {
   });
 });
 
+describe("migration 202612291200-request-windows", () => {
+  const tableAndIndex = async (db: Kysely<Database>) => [
+    await tableExists(db, "request_windows"),
+    await tableExists(db, "request_windows_resets_at_idx"),
+  ];
+
+  it("adds the table with its index, and going down takes both away", async () => {
+    const db = await freshDatabase();
+
+    await migrateTo(db, "202612291200-request-windows");
+    expect(await tableAndIndex(db)).toEqual([true, true]);
+
+    await migrateTo(db, "202612271615-topic-private-since");
+    expect(await tableAndIndex(db)).toEqual([false, false]);
+
+    await migrateTo(db, "202612291200-request-windows");
+    expect(await tableAndIndex(db)).toEqual([true, true]);
+  });
+});
+
 describe("the migrator", () => {
   const creatingTable = (table: string): Migration => ({
     up: async (db) => {

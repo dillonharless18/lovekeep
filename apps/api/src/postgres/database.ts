@@ -47,6 +47,7 @@ import * as meetingRecordingDiscarded from "./migrations/202612262000-meeting-re
 import * as meetingStartedOn from "./migrations/202612262100-meeting-started-on";
 import * as meetingUploadRecordingNumber from "./migrations/202612262200-meeting-upload-recording-number";
 import * as topicPrivateSince from "./migrations/202612271615-topic-private-since";
+import * as requestWindows from "./migrations/202612291200-request-windows";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string };
@@ -177,6 +178,11 @@ export type Database = {
     registered_at: Date;
     sent_at: Date;
   };
+  request_windows: {
+    key_hash: string;
+    requests: number;
+    resets_at: Date;
+  };
 };
 
 export type DatabaseTimeLimits = {
@@ -265,6 +271,7 @@ export const migrations: Record<string, Migration> = {
   "202612262100-meeting-started-on": meetingStartedOn,
   "202612262200-meeting-upload-recording-number": meetingUploadRecordingNumber,
   "202612271615-topic-private-since": topicPrivateSince,
+  "202612291200-request-windows": requestWindows,
 };
 
 export const makeMigrator = (
