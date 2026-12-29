@@ -310,14 +310,18 @@ describe("mayBeSentAgain", () => {
 });
 
 describe("afterUploadEnded", () => {
+  const held = { sessionHeld: true, endedMeanwhile: false };
+  const thrownAway = { kind: "remove", fate: "thrown-away" };
+
   it("keeps a recording that can still go up while its session is held, and removes it once that has ended", () => {
-    expect(afterUploadEnded({ kind: "unreachable" }, true)).toEqual({ kind: "keep", end: { kind: "unreachable" } });
-    expect(afterUploadEnded({ kind: "unreachable" }, false)).toEqual({ kind: "remove", fate: "thrown-away" });
+    expect(afterUploadEnded({ kind: "unreachable" }, held)).toEqual({ kind: "keep", end: { kind: "unreachable" } });
+    expect(afterUploadEnded({ kind: "unreachable" }, { ...held, sessionHeld: false })).toEqual(thrownAway);
+    expect(afterUploadEnded({ kind: "unreachable" }, { ...held, endedMeanwhile: true })).toEqual(thrownAway);
   });
 
   it("removes one Lovekeep has, or whose session ended the upload", () => {
-    expect(afterUploadEnded({ kind: "uploaded", meeting: uploaded }, true)).toEqual({ kind: "remove", fate: "with-lovekeep" });
-    expect(afterUploadEnded({ kind: "session-ended" }, true)).toEqual({ kind: "remove", fate: "thrown-away" });
+    expect(afterUploadEnded({ kind: "uploaded", meeting: uploaded }, held)).toEqual({ kind: "remove", fate: "with-lovekeep" });
+    expect(afterUploadEnded({ kind: "session-ended" }, held)).toEqual(thrownAway);
   });
 });
 

@@ -22,7 +22,7 @@ export type UploadRecordingDeps = {
   readonly sessionHeld: Session["sessionHeld"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
-  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "stopKeeping" | "thrownAway">;
+  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "sessionsEnded" | "stopKeeping" | "thrownAway">;
 };
 
 export const uploadRecording = async (
@@ -44,13 +44,14 @@ export const uploadRecording = async (
     }
   };
 
+  const sessionsEndedBefore = notes.sessionsEnded();
   notes.stopKeeping(attempt);
   let progress: UploadProgress = { step: beforeUpload(recording), slotToFollow };
   while (!isFinished(progress.step)) {
     progress = withStep(progress, notes.isLatest(attempt) ? await next(progress.step, progress.slotToFollow) : { kind: "session-ended" });
   }
   const outcome = withEarlierRefusal(progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" }, earlier);
-  const after = afterUploadEnded(outcome, sessionHeld());
+  const after = afterUploadEnded(outcome, { sessionHeld: sessionHeld(), endedMeanwhile: notes.sessionsEnded() !== sessionsEndedBefore });
   if (after.kind === "keep") {
     notes.keep({ attempt, recording, slotToFollow: progress.slotToFollow, end: after.end });
     return outcome;

@@ -117,6 +117,7 @@ it("closes the recorder, leaving no audio, when a reload finds no Household whil
 it.each([
   { what: "kept", goes: "before" },
   { what: "whose upload then fails", goes: "during" },
+  { what: "whose upload fails only then", goes: "after" },
 ] as const)("removes a recording $what when a reload finds no Household, and never offers it once one loads", async ({ goes }) => {
   const couple = await alexWithSamNotYetJoined();
   const { api, householdGoes, householdComesBack } = householdThatCanGo(couple);
@@ -136,7 +137,7 @@ it.each([
   householdGoes();
   await backToLovekeep();
   await screen.findByRole("header", { name: "Set up Lovekeep" });
-  await uploadFails();
+  if (goes === "during") await uploadFails();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 
   householdComesBack();
@@ -144,6 +145,8 @@ it.each([
   await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
   await press("Continue");
   await screen.findByText("Welcome, Alex & Sam");
+  if (goes === "after") await uploadFails();
+  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Open the recording" })).not.toBeOnTheScreen();
 });
 

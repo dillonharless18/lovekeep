@@ -281,10 +281,14 @@ export type AfterUploadEnded =
   | { readonly kind: "keep"; readonly end: UploadEnd }
   | { readonly kind: "remove"; readonly fate: Exclude<RecordingFate, "held"> };
 
-export const afterUploadEnded = (outcome: UploadOutcome, sessionHeld: boolean): AfterUploadEnded => {
+export const afterUploadEnded = (
+  outcome: UploadOutcome,
+  { sessionHeld, endedMeanwhile }: { readonly sessionHeld: boolean; readonly endedMeanwhile: boolean },
+): AfterUploadEnded => {
   const fate = recordingFateAfter(outcome);
   if (fate !== "held") return { kind: "remove", fate };
-  return outcome.kind === "session-ended" || !sessionHeld ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
+  const mayKeep = sessionHeld && !endedMeanwhile;
+  return outcome.kind === "session-ended" || !mayKeep ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
 };
 
 export const discardsRecording = (outcome: UploadOutcome): boolean => recordingFateAfter(outcome) !== "held";
