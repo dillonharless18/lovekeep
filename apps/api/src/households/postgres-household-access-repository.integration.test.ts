@@ -20,6 +20,7 @@ import {
 } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { queuedBehind } from "../testing/postgres-locks";
+import { redeemingWhileSignedIn } from "../testing/redeeming";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import type { Household } from "./core";
 import { describeHouseholdAccessRepository } from "./household-access-repository.shared-suite";
@@ -79,7 +80,7 @@ const lockInvites = (trx: Transaction<Database>) =>
 
 const withRobinInvited = async () => {
   const stored = await storedWith([threeOfUs]);
-  const invites = stored.householdInvitesRepository;
+  const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
   await invites.replace(inviteForRobin, robinsCode);
   return {
     leave: () => stored.householdAccessRepository.leave(samLeaving),
@@ -161,7 +162,7 @@ it("keeps one linked Member when both leaves are under way before either finishe
 it("never links a leaver elsewhere when a confirm of their wait there is under way too", async () => {
   const samWaitsForJordan = async () => {
     const stored = await storedWith([alexAndSamLinked, jordanAndRiley]);
-    const invites = stored.householdInvitesRepository;
+    const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
     await invites.replace({ householdId: jordanAndRiley.id, memberId: rileyId, expiresAt }, robinsCode);
     await invites.redeem(robinsCode, { ...robinsWait, joiner: samIdentity });
     return {
@@ -208,7 +209,7 @@ it("takes the invites a leave ends in Household order, the leaver's own Househol
   const [jordan, riley] = jordanAndRiley.members;
   const jordansHousehold: Household = { ...jordanAndRiley, members: [jordan, casey, riley] };
   const stored = await storedWith([threeOfUs, jordansHousehold]);
-  const invites = stored.householdInvitesRepository;
+  const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
   await invites.replace({ householdId: jordansHousehold.id, memberId: rileyId, expiresAt }, newerCode);
   await invites.replace(inviteForRobin, robinsCode);
   await invites.redeem(robinsCode, { ...robinsWait, joiner: jordanIdentity });

@@ -1,6 +1,8 @@
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import type { Identity } from "../sessions/core";
+import type { SessionsRepository } from "../sessions/ports";
+import { keepSignedIn } from "../testing/redeeming";
 import { linkedIdentities } from "./core";
 import { makeCryptoJoinCodeGenerator } from "./crypto-join-code-generator";
 import type { ExportSectionContract, HouseholdDataOwnerSubject } from "./household-data-owner.shared-suite";
@@ -12,8 +14,10 @@ export const waitingJoinsExportSection: ExportSectionContract = "none";
 export const waitingJoinsOwnerSubject = (repositories: {
   readonly householdsRepository: HouseholdsRepository;
   readonly householdInvitesRepository: HouseholdInvitesRepository;
+  readonly sessionsRepository: SessionsRepository;
 }): HouseholdDataOwnerSubject => {
   const { householdsRepository, householdInvitesRepository } = repositories;
+  const signedIn = keepSignedIn(repositories.sessionsRepository);
   const idGenerator = makeCryptoIdGenerator();
   const invites = makeHouseholdInvites({
     householdsRepository,
@@ -36,7 +40,7 @@ export const waitingJoinsOwnerSubject = (repositories: {
     });
     const invite = await invites.createHouseholdInviteFor(inviter);
     if (!invite.ok) throw new Error(invite.error);
-    const redeemed = await invites.redeemJoinCodeFor(joiner, invite.value.joinCode);
+    const redeemed = await invites.redeemJoinCodeFor(joiner, invite.value.joinCode, await signedIn(joiner));
     if (!redeemed.ok) throw new Error(redeemed.error);
   };
 

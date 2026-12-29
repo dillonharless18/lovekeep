@@ -1,6 +1,7 @@
 import { err, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId, type HouseholdId, type MemberId, type Result } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Identity } from "../sessions/core";
+import type { SessionsRepository } from "../sessions/ports";
 import {
   alexAndSam,
   alexIdentity,
@@ -10,6 +11,7 @@ import {
   robinId,
   samId,
 } from "../testing/households";
+import { redeemingWhileSignedIn, type InvitesWhileSignedIn } from "../testing/redeeming";
 import { linkedIdentities, type Household } from "./core";
 import type { HouseholdInvite, WaitingJoin } from "./household-invites-core";
 import type { HouseholdInvitesRepository, HouseholdsRepository } from "./ports";
@@ -17,7 +19,12 @@ import type { HouseholdInvitesRepository, HouseholdsRepository } from "./ports";
 export type HouseholdInvitesSubject = {
   readonly householdsRepository: HouseholdsRepository;
   readonly householdInvitesRepository: HouseholdInvitesRepository;
+  readonly sessionsRepository: SessionsRepository;
   readonly linkMember: (householdId: HouseholdId, memberId: MemberId, identity: Identity) => Promise<void>;
+};
+
+type SignedInSubject = Omit<HouseholdInvitesSubject, "householdInvitesRepository"> & {
+  readonly householdInvitesRepository: InvitesWhileSignedIn;
 };
 
 const ROUNDS_OF_EACH_RACE = 10;
@@ -63,8 +70,16 @@ const errorsOf = (results: readonly Result<void, string>[]) =>
 
 export const describeHouseholdInvitesRepository = (
   name: string,
-  makeSubject: (households: readonly Household[]) => Promise<HouseholdInvitesSubject>,
+  makeStored: (households: readonly Household[]) => Promise<HouseholdInvitesSubject>,
 ) => {
+  const makeSubject = async (households: readonly Household[]): Promise<SignedInSubject> => {
+    const stored = await makeStored(households);
+    return {
+      ...stored,
+      householdInvitesRepository: redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository),
+    };
+  };
+
   const withInvitesForSamAndRiley = async () => {
     const subject = await makeSubject([alexAndSam, jordanAndRiley]);
     await subject.householdInvitesRepository.replace(inviteForSam, samsCode);
@@ -72,7 +87,7 @@ export const describeHouseholdInvitesRepository = (
     return subject;
   };
 
-  const inEachRound = async (race: (subject: HouseholdInvitesSubject) => Promise<void>) => {
+  const inEachRound = async (race: (subject: SignedInSubject) => Promise<void>) => {
     for (let round = 0; round < ROUNDS_OF_EACH_RACE; round += 1) {
       await race(await withInvitesForSamAndRiley());
     }
@@ -100,6 +115,22 @@ export const describeHouseholdInvitesRepository = (
       expect(await householdInvitesRepository.findByHousehold(jordanAndRiley.id)).toEqual(inviteForRiley);
       expect(await householdsRepository.findByIdentity(sam)).toBeUndefined();
       expect(await householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSam);
+    });
+
+    it("records a wait only with a Session the joiner still has", async () => {
+      const { householdInvitesRepository, sessionsRepository } = await makeStored([alexAndSam]);
+      await householdInvitesRepository.replace(inviteForSam, samsCode);
+      await sessionsRepository.save("sams-phone", sam);
+      for (const [index, lookalike] of lookalikesOfSam.entries()) {
+        await sessionsRepository.save(`lookalike-${index}`, lookalike);
+        expect(await householdInvitesRepository.redeem(samsCode, samWaiting, `lookalike-${index}`)).toEqual(err("not-signed-in"));
+      }
+      await sessionsRepository.endSessionsOf(sam);
+      expect(await householdInvitesRepository.redeem(samsCode, samWaiting, "sams-phone")).toEqual(err("not-signed-in"));
+      expect(await householdInvitesRepository.findByHousehold(alexAndSam.id)).toEqual(inviteForSam);
+
+      await sessionsRepository.save("sams-tablet", sam);
+      expect(await householdInvitesRepository.redeem(samsCode, samWaiting, "sams-tablet")).toEqual(ok(undefined));
     });
 
     it("keeps the first person waiting: the code is dead for a second, and still good for the first", async () => {
@@ -409,7 +440,7 @@ export const describeHouseholdInvitesRepository = (
     });
 
     it("either confirms or ends a waiting join when a confirm races a decline or a withdrawal, never both", async () => {
-      const endings: readonly ((invites: HouseholdInvitesRepository) => Promise<Result<void, string>>)[] = [
+      const endings: readonly ((invites: InvitesWhileSignedIn) => Promise<Result<void, string>>)[] = [
         (invites) => invites.decline(alexAndSam.id, samWaiting.id),
         (invites) => invites.withdraw(sam),
       ];
@@ -445,7 +476,7 @@ export const describeHouseholdInvitesRepository = (
     });
 
     it("leaves nobody waiting on an ended invite when a redeem races a cancel, a new invite or a deletion", async () => {
-      const endings: readonly ((subject: HouseholdInvitesSubject) => Promise<unknown>)[] = [
+      const endings: readonly ((subject: SignedInSubject) => Promise<unknown>)[] = [
         ({ householdInvitesRepository }) => householdInvitesRepository.cancel(alexAndSam.id),
         ({ householdInvitesRepository }) => householdInvitesRepository.replace(inviteForSam, newerCode),
         ({ householdsRepository }) => householdsRepository.deleteHousehold(alexAndSam.id),

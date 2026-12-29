@@ -1,9 +1,11 @@
-import { err, ok, type WaitingJoinId } from "@lovekeep/shared";
+import { err, ok } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import type { Identity } from "../sessions/core";
+import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { alexAndSam, alexIdentity, jordanAndRiley, jordanIdentity, rileyId, samId } from "../testing/households";
+import { keepSignedIn, sessionTokenOf } from "../testing/redeeming";
 import { makeFakeHouseholdInvitesRepository } from "./fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "./fake-join-code-generator";
@@ -26,9 +28,10 @@ const makeTestInvites = (
   overriddenInvites: (repositories: Repositories) => Partial<HouseholdInvitesRepository> = () => ({}),
 ) => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
-  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
+  const sessionsRepository = makeFakeSessionsRepository();
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository });
   const clock = makeFakeClock(createdAt);
-  const invites = makeHouseholdInvites({
+  const operations = makeHouseholdInvites({
     householdsRepository,
     householdInvitesRepository: {
       ...householdInvitesRepository,
@@ -38,6 +41,12 @@ const makeTestInvites = (
     idGenerator: makeFakeIdGenerator(),
     clock,
   });
+  const signedIn = keepSignedIn(sessionsRepository);
+  const invites = {
+    ...operations,
+    redeemJoinCodeFor: async (identity: Identity, joinCode: string) =>
+      operations.redeemJoinCodeFor(identity, joinCode, await signedIn(identity)),
+  };
   const createdCode = async () => {
     const created = await invites.createHouseholdInviteFor(alexIdentity);
     if (!created.ok) throw new Error(created.error);
@@ -48,7 +57,7 @@ const makeTestInvites = (
     if (!viewed.ok || !viewed.value.waitingJoin) throw new Error("nobody is waiting");
     return viewed.value.waitingJoin.id;
   };
-  return { invites, householdsRepository, householdInvitesRepository, clock, createdCode, waitingJoinId };
+  return { invites, redeemWith: operations.redeemJoinCodeFor, householdsRepository, householdInvitesRepository, sessionsRepository, clock, createdCode, waitingJoinId };
 };
 
 describe("createHouseholdInviteFor", () => {
@@ -82,7 +91,7 @@ describe("createHouseholdInviteFor", () => {
     const householdsRepository = makeFakeHouseholdsRepository([alexAndSam]);
     const invites = makeHouseholdInvites({
       householdsRepository,
-      householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+      householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository: makeFakeSessionsRepository() }),
       joinCodeGenerator: {
         newJoinCode: () => {
           householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
@@ -192,38 +201,19 @@ describe("redeemJoinCodeFor", () => {
   });
 });
 
-describe("redeemJoinCodeWhileSignedIn", () => {
-  const sessionLookupFailure = new Error("sessions unreachable");
-
-  it("leaves nobody to confirm when it can't tell whether the person is still signed in", async () => {
-    const { invites, createdCode, waitingJoinId } = makeTestInvites();
+describe("redeemJoinCodeFor someone whose Session has ended", () => {
+  it("records nobody, whoever's Session token it's asked with", async () => {
+    const { invites, sessionsRepository, redeemWith, createdCode } = makeTestInvites();
     const joinCode = await createdCode();
-    const recorded: WaitingJoinId[] = [];
+    await invites.redeemJoinCodeFor(stranger, "ZZZZZ-ZZZZZ");
+    await sessionsRepository.save("sams-ended", sam);
+    await sessionsRepository.endSessionsOf(sam);
 
-    const redeeming = invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => {
-      recorded.push(await waitingJoinId());
-      throw sessionLookupFailure;
-    });
-
-    await expect(redeeming).rejects.toBe(sessionLookupFailure);
-    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
-    expect(recorded).toHaveLength(1);
-    for (const id of recorded) {
-      expect(await invites.confirmWaitingJoinFor(alexIdentity, id)).toEqual(err("no-waiting-join"));
+    for (const token of ["sams-ended", sessionTokenOf(stranger)]) {
+      expect(await redeemWith(sam, joinCode, token)).toEqual(err("not-signed-in"));
     }
-    expect(await invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => true)).toEqual(ok(undefined));
-  });
 
-  it("still reports the failed lookup when the withdrawal fails too", async () => {
-    const { invites, householdInvitesRepository, createdCode } = makeTestInvites();
-    const joinCode = await createdCode();
-    householdInvitesRepository.simulateWithdrawOutage(new Error("invites unreachable"));
-
-    const redeeming = invites.redeemJoinCodeWhileSignedIn(sam, joinCode, async () => {
-      throw sessionLookupFailure;
-    });
-
-    await expect(redeeming).rejects.toBe(sessionLookupFailure);
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(ok({ expiresAt: sevenDaysLater.toISOString() }));
   });
 });
 

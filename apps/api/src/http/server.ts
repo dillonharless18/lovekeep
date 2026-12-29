@@ -345,7 +345,7 @@ export const buildServer = (
   });
 
   server.register(async (signedIn) => {
-    const identities = new WeakMap<FastifyRequest, Identity>();
+    const sessions = new WeakMap<FastifyRequest, { readonly identity: Identity; readonly token: string }>();
     const phoneIds = new WeakMap<FastifyRequest, PhoneId>();
 
     signedIn.addHook("onRequest", async (_request, reply) => {
@@ -357,22 +357,21 @@ export const buildServer = (
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("signed-in-routes") }),
     );
 
-    const signedInIdentity = async (request: FastifyRequest) => {
-      const token = bearerToken(request.headers.authorization);
-      return token ? deps.sessions.identityFor(token) : undefined;
-    };
-
     signedIn.addHook("onRequest", async (request, reply) => {
-      const identity = await signedInIdentity(request);
-      if (!identity?.ok) return reply.code(401).send({ error: "not-signed-in" });
-      identities.set(request, identity.value);
+      const token = bearerToken(request.headers.authorization);
+      if (!token) return reply.code(401).send({ error: "not-signed-in" });
+      const identity = await deps.sessions.identityFor(token);
+      if (!identity.ok) return reply.code(401).send({ error: "not-signed-in" });
+      sessions.set(request, { identity: identity.value, token });
     });
 
-    const identityOf = (request: FastifyRequest) => {
-      const identity = identities.get(request);
-      if (!identity) throw new Error("Signed-in route reached without a session");
-      return identity;
+    const sessionOf = (request: FastifyRequest) => {
+      const session = sessions.get(request);
+      if (!session) throw new Error("Signed-in route reached without a session");
+      return session;
     };
+    const identityOf = (request: FastifyRequest) => sessionOf(request).identity;
+    const sessionTokenOf = (request: FastifyRequest) => sessionOf(request).token;
 
     signedIn.addHook("onRequest", async (request, reply) => {
       const phoneId = PhoneId.optional().safeParse(request.headers[PHONE_ID_HEADER]);
@@ -494,10 +493,10 @@ export const buildServer = (
           const body = JoinCodeToRedeem.safeParse(request.body);
           if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-          const result = await householdInvites.redeemJoinCodeWhileSignedIn(
+          const result = await householdInvites.redeemJoinCodeFor(
             identityOf(request),
             body.data.joinCode,
-            async () => (await signedInIdentity(request))?.ok === true,
+            sessionTokenOf(request),
           );
           if (!result.ok) {
             if (result.error === "join-code-not-valid") console.error("Join code refused: join-code-not-valid");

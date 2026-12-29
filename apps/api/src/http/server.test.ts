@@ -184,7 +184,7 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
-  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository });
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository });
   const householdInvites = makeHouseholdInvites({
     householdsRepository,
     householdInvitesRepository,

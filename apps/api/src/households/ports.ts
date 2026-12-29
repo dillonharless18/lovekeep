@@ -30,7 +30,11 @@ export type HouseholdInvitesRepository = {
   readonly findByHousehold: (householdId: HouseholdId) => Promise<StoredHouseholdInvite | undefined>;
   readonly findByJoiner: (joiner: Identity) => Promise<StoredHouseholdInvite | undefined>;
   readonly cancel: (householdId: HouseholdId) => Promise<Result<void, "no-household-invite">>;
-  readonly redeem: (joinCode: JoinCode, waitingJoin: WaitingJoin) => Promise<Result<void, RedeemConflict>>;
+  readonly redeem: (
+    joinCode: JoinCode,
+    waitingJoin: WaitingJoin,
+    sessionToken: string,
+  ) => Promise<Result<void, RedeemConflict>>;
   readonly confirm: (
     householdId: HouseholdId,
     waitingJoinId: WaitingJoinId,

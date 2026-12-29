@@ -35,6 +35,11 @@ export const makeFakeSessionsRepository = () => {
 
   return {
     ...repository,
+    isHeldBy: (token: string, identity: Identity) => {
+      available();
+      const owner = sessions.get(token);
+      return owner !== undefined && sameIdentity(owner, identity);
+    },
     simulateOutage: (error: Error | undefined) => {
       outage = error;
     },

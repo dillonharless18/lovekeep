@@ -1,13 +1,27 @@
-import type { Kysely } from "kysely";
+import type { Kysely, Transaction } from "kysely";
 import { createHash } from "node:crypto";
 import type { Database } from "../postgres/database";
 import { identityFromColumns } from "../postgres/identity";
+import type { Identity } from "./core";
 import type { SessionsRepository } from "./ports";
 
 // Only a hash is stored, so a copy of the database holds no usable tokens.
 // Tokens are long and random, so a fast unsalted hash is enough.
 const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("base64url");
+
+// Until the transaction ends, no Session it finds can be ended: deleting its row waits for this lock.
+export const holdSession = async (trx: Transaction<Database>, token: string, { provider, subject }: Identity) => {
+  const held = await trx
+    .selectFrom("sessions")
+    .select("token_hash")
+    .where("token_hash", "=", hashToken(token))
+    .where("identity_provider", "=", provider)
+    .where("identity_subject", "=", subject)
+    .forKeyShare()
+    .executeTakeFirst();
+  return held !== undefined;
+};
 
 export const makePostgresSessionsRepository = (
   db: Kysely<Database>,

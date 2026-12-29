@@ -3,7 +3,9 @@ import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId 
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
+import { redeemingWhileSignedIn } from "../testing/redeeming";
 import { queuedBehind } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
@@ -26,9 +28,19 @@ afterAll(async () => {
   await container?.stop();
 });
 
+const storedOn = async (households: Parameters<typeof storeHouseholds>[1]) => {
+  await db.deleteFrom("sessions").execute();
+  return {
+    householdsRepository: await storeHouseholds(db, households),
+    householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+    sessionsRepository: makePostgresSessionsRepository(db),
+  };
+};
+const invitesWhileSignedIn = () =>
+  redeemingWhileSignedIn(makePostgresHouseholdInvitesRepository(db), makePostgresSessionsRepository(db));
+
 describeHouseholdInvitesRepository("Postgres", async (households) => ({
-  householdsRepository: await storeHouseholds(db, households),
-  householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+  ...(await storedOn(households)),
   linkMember: async (householdId, memberId, { provider, subject }) => {
     await db
       .updateTable("members")
@@ -41,11 +53,7 @@ describeHouseholdInvitesRepository("Postgres", async (households) => ({
 
 describeHouseholdDataOwner(
   "waiting joins over Postgres",
-  async () =>
-    waitingJoinsOwnerSubject({
-      householdsRepository: await storeHouseholds(db, []),
-      householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
-    }),
+  async () => waitingJoinsOwnerSubject(await storedOn([])),
   waitingJoinsExportSection,
 );
 
@@ -82,13 +90,14 @@ const secondJoin = waitingJoin("two", "00000000-0000-4000-8000-000000000002");
 
 const invitedSam = async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
-  const invites = makePostgresHouseholdInvitesRepository(db);
+  const invites = invitesWhileSignedIn();
   await invites.replace(inviteForSam, joinCode);
   return {
     redeem: () => invites.redeem(joinCode, firstJoin),
     redeemAsAnother: () => invites.redeem(joinCode, secondJoin),
     confirm: () => invites.confirm(alexAndSam.id, firstJoin.id, firstJoin.redeemedAt),
     decline: () => invites.decline(alexAndSam.id, firstJoin.id),
+    withdraw: () => invites.withdraw(firstJoin.joiner),
     cancel: () => invites.cancel(alexAndSam.id),
     findInvite: () => invites.findByHousehold(alexAndSam.id),
     replace: () => invites.replace(inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH))),
@@ -108,6 +117,26 @@ it("keeps one person waiting when two redeems are both under way before either f
   expect(await queuedBehindSamsLock(redeem, redeemAsAnother)).toEqual([ok(undefined), err("join-code-not-valid")]);
 });
 
+it("records a wait only if its redeem comes before the end of the joiner's Session, when both are under way", async () => {
+  const { endSessionsOf } = makePostgresSessionsRepository(db);
+  const lockSessions = (trx: Transaction<Database>) => trx.selectFrom("sessions").select("token_hash").forUpdate().execute();
+  const signedIn = async () => {
+    const invited = await invitedSam();
+    await invited.redeem();
+    await invited.withdraw();
+    return invited;
+  };
+  const endSessions = () => endSessionsOf(firstJoin.joiner);
+
+  const redeemedFirst = await signedIn();
+  expect(await queuedBehind(db, lockSam, [redeemedFirst.redeem, endSessions])).toEqual([ok(undefined), undefined]);
+  expect((await redeemedFirst.findInvite())?.waitingJoin).toEqual(firstJoin);
+
+  const endedFirst = await signedIn();
+  expect(await queuedBehind(db, lockSessions, [endSessions, endedFirst.redeem])).toEqual([undefined, err("not-signed-in")]);
+  expect(await endedFirst.findInvite()).toEqual(inviteForSam);
+});
+
 it("refuses a redeem that waits behind a new invite or the Household's deletion", async () => {
   const first = await invitedSam();
   expect(await queuedBehindSamsLock(first.replace, first.redeem)).toEqual([ok(undefined), err("join-code-not-valid")]);
@@ -121,7 +150,7 @@ it("refuses a redeem that waits behind a new invite or the Household's deletion"
 
 it("answers a code nobody holds without waiting for any invite, its joiner's own expired one included", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
-  const invites = makePostgresHouseholdInvitesRepository(db);
+  const invites = invitesWhileSignedIn();
   await invites.replace(inviteForRiley, rileysCode);
   await invites.redeem(rileysCode, firstJoin);
   const onceExpired = { ...secondJoin, joiner: firstJoin.joiner, redeemedAt: inviteForSam.expiresAt };
@@ -135,7 +164,7 @@ it("answers a code nobody holds without waiting for any invite, its joiner's own
 
 it("answers two people who redeem each other's expired invites without either holding an invite", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
-  const invites = makePostgresHouseholdInvitesRepository(db);
+  const invites = invitesWhileSignedIn();
   await invites.replace(inviteForSam, joinCode);
   await invites.replace(inviteForRiley, rileysCode);
   await invites.redeem(joinCode, firstJoin);
@@ -172,7 +201,7 @@ it("ends the invite whether a cancel or a redeem comes first when both are under
 
 it("leaves the next person waiting when a confirm fails for a joiner linked elsewhere", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
-  const invites = makePostgresHouseholdInvitesRepository(db);
+  const invites = invitesWhileSignedIn();
   await invites.replace(inviteForSam, joinCode);
   await invites.redeem(joinCode, firstJoin);
   const linkFirstJoinerToRiley = (trx: Transaction<Database>) =>

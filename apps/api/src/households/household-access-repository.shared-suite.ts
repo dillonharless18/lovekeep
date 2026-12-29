@@ -27,6 +27,7 @@ import {
   samId,
   samIdentity,
 } from "../testing/households";
+import { redeemingWhileSignedIn } from "../testing/redeeming";
 import type { TopicsRepository } from "../topics/ports";
 import type { Household } from "./core";
 import type { Leaving } from "./leaving-core";
@@ -144,7 +145,8 @@ export const describeHouseholdAccessRepository = (
     it("ends the Household's invite with its waiting join, and the leaver's own wait elsewhere", async () => {
       const [alex, sam] = alexAndSamLinked.members;
       const threeOfUs: Household = { ...alexSamAndRobin, members: [alex, sam, { id: robinId, name: "Robin" }] };
-      const { householdAccessRepository, householdInvitesRepository: invites } = await makeSubject([threeOfUs, jordanAndRiley]);
+      const { householdAccessRepository, householdInvitesRepository, sessionsRepository } = await makeSubject([threeOfUs, jordanAndRiley]);
+      const invites = redeemingWhileSignedIn(householdInvitesRepository, sessionsRepository);
       await invites.replace({ householdId: threeOfUs.id, memberId: robinId, expiresAt }, codeOf(1));
       await invites.redeem(codeOf(1), waitOf({ provider: "apple", subject: "apple-robin" }, 1));
       const inviteForRiley = { householdId: jordanAndRiley.id, memberId: rileyId, expiresAt };
@@ -160,7 +162,8 @@ export const describeHouseholdAccessRepository = (
 
     it("lets the leaver be invited back, or join or set up another Household", async () => {
       const subject = await withBothUsingLovekeep();
-      const { householdInvitesRepository: invites, householdsRepository } = subject;
+      const { householdsRepository } = subject;
+      const invites = redeemingWhileSignedIn(subject.householdInvitesRepository, subject.sessionsRepository);
       await subject.householdAccessRepository.leave(samLeaving);
 
       expect(await invites.replace({ householdId: alexAndSam.id, memberId: samId, expiresAt }, codeOf(1))).toEqual(ok(undefined));
