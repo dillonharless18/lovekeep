@@ -30,14 +30,17 @@ export type UploadEnd =
   | { readonly kind: "nothing-recorded" }
   | { readonly kind: "too-large" }
   | { readonly kind: "consent-needed" }
+  | { readonly kind: "on-partners-phone" }
+  | { readonly kind: "on-your-other-phone" }
   | { readonly kind: "too-many-meetings-today" }
   | { readonly kind: "no-entitlement" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "meeting-over" }
+  | { readonly kind: "not-taken" }
   | { readonly kind: "unreachable" };
 
 export type UploadStep =
-  | { readonly kind: "request-slot"; readonly attempt: number; readonly isFollowUp?: boolean }
+  | { readonly kind: "request-slot"; readonly attempt: number }
   | { readonly kind: "put"; readonly slot: UploadSlotView; readonly attempt: number }
   | { readonly kind: "confirm"; readonly attempt: number }
   | { readonly kind: "done"; readonly end: UploadEnd }
@@ -54,11 +57,6 @@ export const withStep = ({ slotToFollow }: UploadProgress, step: UploadStep): Up
   step,
   slotToFollow: step.kind === "put" ? step.slot.slotNumber : slotToFollow,
 });
-
-export type SlotAnswer = {
-  readonly result: Result<UploadSlotView, RequestUploadSlotError>;
-  readonly isFollowUp: boolean;
-};
 
 const SLOT_ATTEMPTS = 2;
 const MOST_SLOT_REQUESTS = 5;
@@ -82,15 +80,18 @@ const outcomeAfterRecordingMemberError = (
 ): UploadOutcome => {
   switch (error) {
     case "consent-missing":
-    case "not-recording-member":
-    case "not-recording-phone":
       return { kind: "consent-needed" };
+    case "not-recording-member":
+      return { kind: "on-partners-phone" };
+    case "not-recording-phone":
+      return { kind: "on-your-other-phone" };
     case "meeting-not-found":
       return { kind: "meeting-not-found" };
     case "recording-discarded":
       return { kind: "meeting-over" };
-    case "unreachable":
     case "upload-slot-changed":
+      return { kind: "not-taken" };
+    case "unreachable":
       return { kind: "unreachable" };
     case "signed-out":
     case "household-not-set-up":
@@ -100,7 +101,7 @@ const outcomeAfterRecordingMemberError = (
 
 const stepAfter = (outcome: UploadOutcome): UploadStep => (outcome.kind === "session-ended" ? outcome : done(outcome));
 
-const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attempt: number): UploadStep => {
+export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attempt: number): UploadStep => {
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":
@@ -113,27 +114,15 @@ const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>, attem
   }
 };
 
-const losesTheRecording = (step: UploadStep) => step.kind === "done" && recordingFateAfter(step.end) === "thrown-away";
-
-const afterFollowUpSlot = (result: SlotAnswer["result"], attempt: number): UploadStep => {
-  const step = afterSlot(result, attempt);
-  return losesTheRecording(step) ? doneAs("unreachable") : step;
-};
-
-export const afterSlotAnswer = (
-  { result, isFollowUp }: SlotAnswer,
-  asked: Omit<Extract<UploadStep, { kind: "request-slot" }>, "kind">,
-): UploadStep => (isFollowUp || asked.isFollowUp ? afterFollowUpSlot : afterSlot)(result, asked.attempt);
-
-const sendAgain = (attempt: number, isFollowUp: boolean): UploadStep =>
-  attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1, isFollowUp } : doneAs("unreachable");
+const sendAgain = (attempt: number): UploadStep =>
+  attempt < SLOT_ATTEMPTS ? { kind: "request-slot", attempt: attempt + 1 } : doneAs("not-taken");
 
 export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   switch (outcome) {
     case "stored":
       return { kind: "confirm", attempt };
     case "slot-refused":
-      return sendAgain(attempt, false);
+      return sendAgain(attempt);
     case "unreachable":
       return doneAs("unreachable");
   }
@@ -145,7 +134,7 @@ export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>, at
     case "audio-too-large":
       return doneAs("too-large");
     case "audio-not-uploaded":
-      return sendAgain(attempt, true);
+      return sendAgain(attempt);
     case "no-entitlement":
       return doneAs(result.error);
     default:
@@ -174,8 +163,6 @@ export const recordingStartAfterSlot = (result: Result<UploadSlotView, RequestUp
   }
 };
 
-const keepsRecordingAfter = (end: UploadEnd): boolean => canTryAgainAfter(end) || end.kind === "no-entitlement";
-
 export type RecordingFate = "held" | "with-lovekeep" | "nothing-recorded" | "thrown-away";
 
 export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
@@ -187,9 +174,40 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
       return "nothing-recorded";
     case "session-ended":
       return "thrown-away";
-    default:
-      return keepsRecordingAfter(outcome) ? "held" : "thrown-away";
+    case "unreachable":
+    case "not-taken":
+    case "no-entitlement":
+    case "too-many-meetings-today":
+    case "consent-needed":
+    case "on-partners-phone":
+    case "on-your-other-phone":
+    case "meeting-not-found":
+    case "meeting-over":
+    case "too-large":
+      return "held";
   }
+};
+
+export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => kind !== "too-large" && kind !== "meeting-over";
+
+export const discardingEndsTheMeeting = ({ kind }: UploadEnd): boolean => {
+  switch (kind) {
+    case "consent-needed":
+    case "on-partners-phone":
+    case "on-your-other-phone":
+    case "meeting-not-found":
+    case "meeting-over":
+      return false;
+    default:
+      return true;
+  }
+};
+
+export type BeforeDiscarding = "ask" | "record.discardOnceOver" | "common.unreachable";
+
+export const beforeDiscarding = (meeting: Result<MeetingView, GetMeetingError>): BeforeDiscarding => {
+  if (meeting.ok) return meeting.value.status === "in-progress" ? "record.discardOnceOver" : "ask";
+  return meeting.error === "meeting-not-found" ? "ask" : "common.unreachable";
 };
 
 export type AfterUploadEnded =
@@ -254,6 +272,9 @@ export type UploadEndMessage =
   | "record.nothingRecorded"
   | "record.tooLarge"
   | "record.consentNeeded"
+  | "record.onPartnersPhone"
+  | "record.onYourOtherPhone"
+  | "record.notTaken"
   | "record.tooManyMeetingsToday"
   | "record.noEntitlement"
   | "consent.meetingNotFound"
@@ -266,6 +287,9 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
   "nothing-recorded": "record.nothingRecorded",
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",
+  "on-partners-phone": "record.onPartnersPhone",
+  "on-your-other-phone": "record.onYourOtherPhone",
+  "not-taken": "record.notTaken",
   "too-many-meetings-today": "record.tooManyMeetingsToday",
   "no-entitlement": "record.noEntitlement",
   "meeting-not-found": "consent.meetingNotFound",
@@ -275,8 +299,21 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
 
 export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => UPLOAD_END_MESSAGES[end.kind];
 
+export type HeldMessage = UploadEndMessage | "record.meetingNotFound" | "record.anotherWasDiscarded";
+
+export const heldMessage = (end: UploadEnd): HeldMessage => {
+  switch (end.kind) {
+    case "meeting-not-found":
+      return "record.meetingNotFound";
+    case "meeting-over":
+      return "record.anotherWasDiscarded";
+    default:
+      return uploadEndMessage(end);
+  }
+};
+
 export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
-export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable";
+export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
 
 export const noticeToneOf = (end: Pick<UploadEnd, "kind">): "info" | "error" =>
   end.kind === "uploaded" ? "info" : "error";

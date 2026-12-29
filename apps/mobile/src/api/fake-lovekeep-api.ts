@@ -229,7 +229,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     const started = startedOn.get(meeting.id);
     const partner = household.members.find(({ id }) => id !== you && id === started?.memberId);
     if (partner) return { kind: "partners-phone", name: partner.name };
-    return { kind: started && started.phoneId !== phoneId ? "your-other-phone" : "this-phone" };
+    return { kind: started && awaitsRecording(meeting) && started.phoneId !== phoneId ? "your-other-phone" : "this-phone" };
   };
   const recordingPhoneRefusal = (caller: Caller, meeting: MeetingView, phoneId: PhoneId) => {
     if (!meeting.consent) return "consent-missing" as const;

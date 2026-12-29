@@ -75,10 +75,10 @@ const setUp = async (
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
   let slotToFollow = slotNumber;
-  const upload = async (meetingId: MeetingId = started.value.id) => {
+  const upload = async (meetingId: MeetingId = started.value.id, sessionHeld = () => true) => {
     const attempt = recordingNotes.attempt(meetingId, slotNumber);
     await recordingNotes.holding(attempt);
-    const outcome = await uploadRecording({ call, sessionHeld: () => true, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
+    const outcome = await uploadRecording({ call, sessionHeld, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
     slotToFollow = recordingNotes.kept()?.slotToFollow ?? slotToFollow;
     return outcome;
   };
@@ -102,6 +102,7 @@ const setUp = async (
     recorder,
     uploader,
     upload,
+    kept: recordingNotes.kept,
     status,
     notesStored: notesStore.stored,
     statusAfterSigningInAgain,
@@ -180,7 +181,7 @@ describe("uploadRecording", () => {
     await test.api.requestUploadSlot(test.sessionToken, test.meetingId);
     confirmArrives();
 
-    expect(await uploading).toEqual({ kind: "unreachable" });
+    expect(await uploading).toEqual({ kind: "too-many-meetings-today" });
     expect(test.recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
@@ -188,7 +189,7 @@ describe("uploadRecording", () => {
     const { upload, api, sessionToken, meetingId, recorder } = await setUp({ lookRefusedWith: "meeting-not-found" });
     await api.requestUploadSlot(sessionToken, meetingId);
 
-    expect(await upload()).toEqual({ kind: "unreachable" });
+    expect(await upload()).toEqual({ kind: "meeting-not-found" });
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
@@ -206,6 +207,16 @@ describe("uploadRecording", () => {
     expect(await upload()).toEqual({ kind: "unreachable" });
     expect(await status()).toBe("in-progress");
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("keeps no recording whose upload fails once its session isn't held", async () => {
+    const { upload, meetingId, kept, recorder, uploader } = await setUp();
+    uploader.setReachable(false);
+
+    await upload(meetingId, () => false);
+
+    expect(kept()).toBeUndefined();
+    expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("keeps the recording on the phone when the slot is refused for want of an Entitlement", async () => {
@@ -269,19 +280,19 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("ends the Meeting when Lovekeep refuses the recording as too large, and removes it from the phone", async () => {
+  it("keeps a recording Lovekeep refuses as too large, leaving its Meeting to the person", async () => {
     const { upload, status, recorder } = await setUp({ storage: (receive) => (slot) => receive(slot, MAX_AUDIO_BYTES + 1) });
 
     expect(await upload()).toEqual({ kind: "too-large" });
-    expect(await status()).toBe("ended");
-    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
-  it("asks for Consent again when the Meeting has none, and removes the recording it can't upload", async () => {
+  it("asks for Consent again when the Meeting has none, and keeps the recording", async () => {
     const { upload, status, recorder } = await setUp({ consent: false });
 
     expect(await upload()).toEqual({ kind: "consent-needed" });
     expect(await status()).toBe("in-progress");
-    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 });

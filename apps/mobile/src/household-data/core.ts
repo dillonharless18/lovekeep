@@ -53,10 +53,14 @@ export const backWaitsFor = (running: YourDataAction | undefined): boolean => ru
 export const recordingStartedSince = (now: {
   readonly startedSincePressed: boolean;
   readonly recorderHoldsSomething: boolean;
+  readonly recordingKept: boolean;
   readonly leftBehind: LeftBehind | undefined;
-}): boolean => now.startedSincePressed && (now.recorderHoldsSomething || losesARecording(now.leftBehind));
+}): boolean => now.startedSincePressed && (now.recorderHoldsSomething || now.recordingKept || losesARecording(now.leftBehind));
 
 export type AtStake = LeftBehind | "kept";
+
+export const atStakeFrom = (leftBehind: LeftBehind | undefined, recordingKept: boolean): AtStake | undefined =>
+  leftBehind ?? (recordingKept ? "kept" : undefined);
 
 export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
 

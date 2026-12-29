@@ -55,7 +55,7 @@ const meetingShown = (meeting: MeetingView): MeetingStartShown => {
 type HomeMeetings = {
   readonly agendaMeeting: AgendaMeeting | undefined;
   readonly start: MeetingStartShown | undefined;
-  readonly recordingKept?: boolean;
+  readonly keptRecordingOf?: MeetingId | undefined;
 };
 
 type MeetingUnderWay = {
@@ -134,8 +134,8 @@ export type LeadingAction =
   | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
   | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
   | { readonly kind: "record"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
-  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere }
-  | { readonly kind: "recording-kept"; readonly underWay?: Pick<MeetingUnderWay, "meetingId" | "heldOn"> };
+  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere; readonly keptRecordingOf?: MeetingId | undefined }
+  | { readonly kind: "recording-kept"; readonly keptRecordingOf: MeetingId; readonly underWay?: Pick<MeetingUnderWay, "meetingId" | "heldOn"> };
 
 const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date): LeadsWithNoneUnderWay => {
   switch (nextMeeting?.kind) {
@@ -152,17 +152,18 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
 
 export const leadingAction = (home: HomeMeetings, now: Date): LeadingAction => {
   const underWay = meetingUnderWay(home);
-  if (!underWay && home.recordingKept) return { kind: "recording-kept" };
+  const { keptRecordingOf } = home;
+  if (!underWay && keptRecordingOf) return { kind: "recording-kept", keptRecordingOf };
   if (!underWay) return { kind: leadsWithNoneUnderWay(home.agendaMeeting, now), notice: noticeAfterStart(home.start) };
   const { meetingId, consented, heldOn } = underWay;
   const held = heldElsewhereIn(underWay);
-  if (held) return { kind: "held-elsewhere", meetingId, held };
-  if (home.recordingKept) return { kind: "recording-kept", underWay: { meetingId, heldOn } };
+  if (held) return { kind: "held-elsewhere", meetingId, held, keptRecordingOf };
+  if (keptRecordingOf) return { kind: "recording-kept", keptRecordingOf, underWay: { meetingId, heldOn } };
   return { kind: consented ? "record" : "agree-to-recording", meetingId, heldOn };
 };
 
-export const addTopicLeads = ({ kind }: LeadingAction, recordingKept: boolean): boolean =>
-  !recordingKept && (kind === "add-topic" || kind === "held-elsewhere");
+export const addTopicLeads = (action: LeadingAction): boolean =>
+  action.kind === "add-topic" || (action.kind === "held-elsewhere" && !action.keptRecordingOf);
 
 export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => meetingUnderWay(home)?.meetingId;
 
@@ -186,11 +187,18 @@ export const afterMeetingStarted = (
 };
 
 export type EndMeetingQuestion = {
-  readonly key: `home.endMeetingQuestion${"" | "ThisPhone" | "OtherPhone"}`;
+  readonly key: `home.endMeetingQuestion${"" | "ThisPhone" | "OtherPhone" | "RecordingKept"}`;
   readonly values?: { readonly partner: string };
+  readonly more?: "home.keptRecordingStays";
 };
 
-export const endMeetingQuestion = (heldOn: MeetingHeldOn | undefined, partnerName: string): EndMeetingQuestion => {
+export type MeetingToEnd = {
+  readonly meetingId: MeetingId;
+  readonly heldOn: MeetingHeldOn | undefined;
+  readonly keptRecordingOf?: MeetingId | undefined;
+};
+
+const questionWithNoneKept = (heldOn: MeetingHeldOn | undefined, partnerName: string): EndMeetingQuestion => {
   switch (heldOn?.kind) {
     case "this-phone":
       return { key: "home.endMeetingQuestionThisPhone" };
@@ -202,7 +210,14 @@ export const endMeetingQuestion = (heldOn: MeetingHeldOn | undefined, partnerNam
   }
 };
 
-export type EndMeetingProblem = "home.recordingUnderWay" | "common.unreachable";
+export const endMeetingQuestion = (meeting: MeetingToEnd, partnerName: string): EndMeetingQuestion => {
+  const { heldOn, keptRecordingOf } = meeting;
+  if (!keptRecordingOf) return questionWithNoneKept(heldOn, partnerName);
+  if (heldOn?.kind === "this-phone") return { key: "home.endMeetingQuestionRecordingKept" };
+  return { ...questionWithNoneKept(heldOn, partnerName), more: "home.keptRecordingStays" };
+};
+
+export type EndMeetingProblem = "home.recordingUnderWay" | "home.keptRecordingAwaited" | "common.unreachable";
 
 export type AfterEndAsked =
   | { readonly kind: "over"; readonly meetingId: MeetingId }
@@ -211,17 +226,21 @@ export type AfterEndAsked =
 export const mayBeAnUnusedSlot = (result: Result<MeetingView, EndMeetingError>): boolean =>
   !result.ok && result.error === "recording-under-way";
 
+const awaitsTheKeptRecording = ({ meetingId, heldOn, keptRecordingOf }: MeetingToEnd): boolean =>
+  meetingId === keptRecordingOf && !heldElsewhereIn({ heldOn });
+
 export const afterEndAsked = (
   result: Result<MeetingView, EndMeetingError>,
-  meetingId: MeetingId,
+  meeting: MeetingToEnd,
 ): AfterEndAsked | undefined => {
+  const { meetingId } = meeting;
   if (result.ok) return { kind: "over", meetingId };
   switch (result.error) {
     case "meeting-not-in-progress":
     case "meeting-not-found":
       return { kind: "over", meetingId };
     case "recording-under-way":
-      return { kind: "not-ended", problem: "home.recordingUnderWay" };
+      return { kind: "not-ended", problem: awaitsTheKeptRecording(meeting) ? "home.keptRecordingAwaited" : "home.recordingUnderWay" };
     case "unreachable":
       return { kind: "not-ended", problem: "common.unreachable" };
     case "signed-out":

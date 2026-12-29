@@ -75,6 +75,16 @@ const StartMeeting = (props: {
   );
 };
 
+const RecordingKept = ({ meetingId }: { readonly meetingId: MeetingId }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Notice message={t("home.recordingKept")} />
+      <Button label={t("home.openKeptRecording")} onPress={() => open(recorderFor(meetingId))} />
+    </>
+  );
+};
+
 const NextStep = (props: {
   readonly action: LeadingAction;
   readonly starting: boolean;
@@ -108,12 +118,26 @@ const NextStep = (props: {
     case "held-elsewhere":
       return (
         <>
+          {action.keptRecordingOf && <RecordingKept meetingId={action.keptRecordingOf} />}
           <Notice message={heldElsewhereText(t, action.held)} />
-          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} {...ending} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} keptRecordingOf={action.keptRecordingOf} {...ending} />
         </>
       );
     case "recording-kept":
-      return action.underWay ? <EndMeeting key={action.underWay.meetingId} {...action.underWay} heldOn={action.underWay.heldOn} {...ending} /> : null;
+      return (
+        <>
+          <RecordingKept meetingId={action.keptRecordingOf} />
+          {action.underWay && (
+            <EndMeeting
+              key={action.underWay.meetingId}
+              meetingId={action.underWay.meetingId}
+              heldOn={action.underWay.heldOn}
+              keptRecordingOf={action.keptRecordingOf}
+              {...ending}
+            />
+          )}
+        </>
+      );
     case "record":
       return (
         <>
@@ -123,16 +147,6 @@ const NextStep = (props: {
         </>
       );
   }
-};
-
-const RecordingKept = ({ meetingId }: { readonly meetingId: MeetingId }) => {
-  const { t } = useTranslation();
-  return (
-    <>
-      <Notice message={t("home.recordingKept")} />
-      <Button label={t("home.openKeptRecording")} onPress={() => open(recorderFor(meetingId))} />
-    </>
-  );
 };
 
 const NextMeetingDetails = ({ card }: { readonly card: NextMeetingCard }) => {
@@ -175,9 +189,8 @@ export const HomeScreen = () => {
   const [starting, setStarting] = useState(false);
   const [startAnswered, setStart] = useState<MeetingStartShown | undefined>();
   const start = startUntilThrownAway(startAnswered, thrownAway);
-  const kept = useKeptRecording();
-  const recordingKept = kept !== undefined;
-  const meetings = { agendaMeeting: agenda?.meeting, start, recordingKept };
+  const keptRecordingOf = useKeptRecording()?.attempt.meetingId;
+  const meetings = { agendaMeeting: agenda?.meeting, start, keptRecordingOf };
   const action = leadingAction(meetings, clock.now());
   const followedMeetingId = meetingToFollow(meetings);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -233,7 +246,6 @@ export const HomeScreen = () => {
       {inviteCard === "someone-waiting" && <SomeoneWaitingCard />}
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
-        {kept && <RecordingKept meetingId={kept.attempt.meetingId} />}
         <NextStep
           key={action.kind}
           action={action}
@@ -242,7 +254,7 @@ export const HomeScreen = () => {
           ending={{ partnerName: partner.name, onOver: meetingIsOver }}
         />
       </Card>
-      <AddTopic inbox={inbox} you={you.id} leads={addTopicLeads(action, recordingKept)} />
+      <AddTopic inbox={inbox} you={you.id} leads={addTopicLeads(action)} />
       {inviteCard === "offer" && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}

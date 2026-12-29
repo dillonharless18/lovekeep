@@ -1722,6 +1722,8 @@ export const describeLovekeepApi = (
 
         await subject.uploadThrough(slot.value, someAudio);
         expect(await api.confirmUpload(sessionToken, started.id)).toMatchObject({ ok: true, value: { status: "uploaded" } });
+        expect(await onAnotherPhone.requestUploadSlot(sessionToken, started.id)).toEqual(err("meeting-not-in-progress"));
+        expect(await onAnotherPhone.confirmUpload(sessionToken, started.id)).toMatchObject({ ok: true, value: { id: started.id } });
         expect(await onAnotherPhone.startMeeting(sessionToken)).toMatchObject({ ok: true, value: { heldOn: { kind: "this-phone" } } });
       });
 

@@ -161,6 +161,11 @@ export const translations = {
         "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
       endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",
       endMeetingQuestionOtherPhone: "End this meeting? This won't stop a recording on your other device.",
+      endMeetingQuestionRecordingKept:
+        "End this meeting for both of you? The recording stays on this phone. Send it or discard it before you start a new meeting.",
+      keptRecordingStays: "The recording on this phone stays here. Send it or discard it before you start a new meeting.",
+      keptRecordingAwaited:
+        "Lovekeep is still expecting the recording on this phone, so the meeting can't end yet. Send or discard the recording, or try again in about 15 minutes.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
       recordingUnderWay:
@@ -358,8 +363,15 @@ export const translations = {
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Lovekeep has your recording.",
       nothingRecorded: "Nothing was recorded. Start recording again when you're ready.",
-      tooLarge: "This recording is too long for Lovekeep to take, so it's been removed. That ends the meeting.",
+      tooLarge: "This recording is too long for Lovekeep to take.",
       consentNeeded: "Lovekeep records only once you've both agreed.",
+      onPartnersPhone: "This meeting is being recorded on your partner's phone, so Lovekeep can't take a recording from this one.",
+      onYourOtherPhone: "This meeting is being recorded on another of your devices, so Lovekeep can't take a recording from this one.",
+      notTaken: "Lovekeep couldn't take a recording just now. Please try again.",
+      meetingNotFound: "Lovekeep can't find the meeting this recording is of.",
+      anotherWasDiscarded: "This meeting ended when its recording was discarded, so Lovekeep can't take this one.",
+      discardOnceOver: "This meeting is still going, so this recording can't be discarded yet. End the meeting from home first.",
+      discardOverQuestion: "Discard this recording? You can't get it back.",
       giveConsent: "Agree to recording",
       tooManyMeetingsToday: "Lovekeep takes up to {{max}} meetings a day. Try again tomorrow.",
       noEntitlement: "Lovekeep has already used your free meeting. It can take this one once you subscribe.",
@@ -496,7 +508,7 @@ export const translations = {
       stopAfterSessionEnded:
         "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.",
       keptRecording:
-        "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted and the meeting ends.",
+        "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted, and its meeting ends if it's still going on this phone.",
       keptRecordingDeletedToo: "The recording this phone is keeping is deleted too.",
       recordingDeletedToo: "The recording your phone is still working on is deleted too.",
       notYet: "Not yet",

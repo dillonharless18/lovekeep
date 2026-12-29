@@ -34,6 +34,7 @@ import {
   endMeetingQuestion,
   startOnReturn,
   startUntilThrownAway,
+  type MeetingToEnd,
 } from "./core";
 
 const meeting: MeetingView = {
@@ -104,23 +105,34 @@ describe("mayBeAnUnusedSlot", () => {
 });
 
 describe("afterEndAsked", () => {
+  const toEnd = { meetingId: meeting.id, heldOn: { kind: "this-phone" } } as const;
+
   it("is over once Lovekeep ended it, or when it was already recorded or is gone", () => {
     const over = { kind: "over", meetingId: meeting.id };
 
-    expect(afterEndAsked(ok({ ...meeting, status: "ended" }), meeting.id)).toEqual(over);
-    expect(afterEndAsked(err("meeting-not-in-progress"), meeting.id)).toEqual(over);
-    expect(afterEndAsked(err("meeting-not-found"), meeting.id)).toEqual(over);
+    expect(afterEndAsked(ok({ ...meeting, status: "ended" }), toEnd)).toEqual(over);
+    expect(afterEndAsked(err("meeting-not-in-progress"), toEnd)).toEqual(over);
+    expect(afterEndAsked(err("meeting-not-found"), toEnd)).toEqual(over);
   });
 
   it.each([
     ["recording-under-way", "home.recordingUnderWay"],
     ["unreachable", "common.unreachable"],
   ] as const)("isn't over on %s, and says why", (error, problem) => {
-    expect(afterEndAsked(err(error), meeting.id)).toEqual({ kind: "not-ended", problem });
+    expect(afterEndAsked(err(error), toEnd)).toEqual({ kind: "not-ended", problem });
+  });
+
+  it("says Lovekeep awaits the recording this phone keeps, unless that's another Meeting's or another phone holds this one", () => {
+    const problemOf = (ending: MeetingToEnd) => afterEndAsked(err("recording-under-way"), ending);
+    const underWayElsewhere = { kind: "not-ended", problem: "home.recordingUnderWay" };
+
+    expect(problemOf({ ...toEnd, keptRecordingOf: meeting.id })).toEqual({ kind: "not-ended", problem: "home.keptRecordingAwaited" });
+    expect(problemOf({ ...toEnd, keptRecordingOf: anotherMeetingId })).toEqual(underWayElsewhere);
+    expect(problemOf({ ...toEnd, heldOn: { kind: "your-other-phone" }, keptRecordingOf: meeting.id })).toEqual(underWayElsewhere);
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
-    expect(afterEndAsked(err(error), meeting.id)).toBeUndefined();
+    expect(afterEndAsked(err(error), toEnd)).toBeUndefined();
   });
 });
 
@@ -204,22 +216,24 @@ describe("leadingAction", () => {
 });
 
 describe("leadingAction while the phone keeps a recording", () => {
-  const recordingKept = true;
+  const started = { kind: "started", meetingId: meeting.id } as const;
+  const keeping = { agendaMeeting: undefined, start: undefined, keptRecordingOf: meeting.id };
 
   it("offers nothing that would record another, only the end of the Meeting under way", () => {
-    expect(leadingAction({ agendaMeeting: undefined, start: undefined, recordingKept }, new Date())).toEqual({ kind: "recording-kept" });
-    expect(leadingAction({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id }, recordingKept }, new Date())).toEqual({
+    expect(leadingAction(keeping, new Date())).toEqual({ kind: "recording-kept", keptRecordingOf: meeting.id });
+    expect(leadingAction({ ...keeping, start: started }, new Date())).toEqual({
       kind: "recording-kept",
+      keptRecordingOf: meeting.id,
       underWay: { meetingId: meeting.id },
     });
   });
 
   it("still tells of a Meeting on another phone, with adding a Topic no longer leading", () => {
     const heldOn = { kind: "partners-phone", name: "Sam" } as const;
-    const action = leadingAction({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id, heldOn }, recordingKept }, new Date());
+    const action = leadingAction({ ...keeping, start: { ...started, heldOn } }, new Date());
 
-    expect(action).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: heldOn });
-    expect(addTopicLeads(action, recordingKept)).toBe(false);
+    expect(action).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: heldOn, keptRecordingOf: meeting.id });
+    expect(addTopicLeads(action)).toBe(false);
   });
 });
 
@@ -228,9 +242,9 @@ describe("addTopicLeads", () => {
     const elsewhere = leadingAction({ agendaMeeting: { ...underWay, heldOn: { kind: "your-other-phone" } }, start: undefined }, new Date(meeting.startedAt));
 
     expect(elsewhere).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: { kind: "your-other-phone" } });
-    expect(addTopicLeads(elsewhere, false)).toBe(true);
-    expect(addTopicLeads({ kind: "add-topic" }, false)).toBe(true);
-    expect(addTopicLeads({ kind: "record", meetingId: meeting.id }, false)).toBe(false);
+    expect(addTopicLeads(elsewhere)).toBe(true);
+    expect(addTopicLeads({ kind: "add-topic" })).toBe(true);
+    expect(addTopicLeads({ kind: "record", meetingId: meeting.id })).toBe(false);
   });
 });
 
@@ -246,13 +260,26 @@ describe("startOnReturn", () => {
 });
 
 describe("endMeetingQuestion", () => {
-  it("warns of a recording on another phone, unless Lovekeep says the Meeting is on this one", () => {
-    const aboutThePartner = { key: "home.endMeetingQuestion", values: { partner: "Alex" } };
+  const { id: meetingId } = meeting;
+  const aboutThePartner = { key: "home.endMeetingQuestion", values: { partner: "Alex" } };
 
-    expect(endMeetingQuestion({ kind: "this-phone" }, "Alex")).toEqual({ key: "home.endMeetingQuestionThisPhone" });
-    expect(endMeetingQuestion({ kind: "your-other-phone" }, "Alex")).toEqual({ key: "home.endMeetingQuestionOtherPhone" });
-    expect(endMeetingQuestion({ kind: "partners-phone", name: "Alex" }, "Alex")).toEqual(aboutThePartner);
-    expect(endMeetingQuestion(undefined, "Alex")).toEqual(aboutThePartner);
+  it("warns of a recording on another phone, unless Lovekeep says the Meeting is on this one", () => {
+    expect(endMeetingQuestion({ meetingId, heldOn: { kind: "this-phone" } }, "Alex")).toEqual({ key: "home.endMeetingQuestionThisPhone" });
+    expect(endMeetingQuestion({ meetingId, heldOn: { kind: "your-other-phone" } }, "Alex")).toEqual({ key: "home.endMeetingQuestionOtherPhone" });
+    expect(endMeetingQuestion({ meetingId, heldOn: { kind: "partners-phone", name: "Alex" } }, "Alex")).toEqual(aboutThePartner);
+    expect(endMeetingQuestion({ meetingId, heldOn: undefined }, "Alex")).toEqual(aboutThePartner);
+  });
+
+  it("says a recording this phone keeps stays, still warning of one on another phone", () => {
+    const keptRecordingOf = meetingId;
+
+    expect(endMeetingQuestion({ meetingId, heldOn: { kind: "this-phone" }, keptRecordingOf }, "Alex")).toEqual({
+      key: "home.endMeetingQuestionRecordingKept",
+    });
+    expect(endMeetingQuestion({ meetingId, heldOn: { kind: "partners-phone", name: "Alex" }, keptRecordingOf }, "Alex")).toEqual({
+      ...aboutThePartner,
+      more: "home.keptRecordingStays",
+    });
   });
 });
 

@@ -202,6 +202,21 @@ describe("the phone's recording notes", () => {
     expect(await makeRecordingNotes(store).tellLovekeepBeforeStart(call)).toBe("may-start");
   });
 
+  it("keep a recording only until the session ends, then tell Lovekeep it's gone", async () => {
+    const { store, call, status, note } = await setUp();
+    const notes = makeRecordingNotes(store);
+    const attempt = await holding(notes, note);
+    const recording = { uri: "file:///recording.m4a", sizeBytes: 48_000 };
+    notes.keep({ attempt, recording, slotToFollow: note.slotNumber, end: { kind: "unreachable" } });
+    expect(notes.kept()?.recording).toEqual(recording);
+
+    notes.sessionEnded();
+    await notes.tellLovekeep(call);
+
+    expect(notes.kept()).toBeUndefined();
+    expect(await status()).toBe("ended");
+  });
+
   it("go once Lovekeep has the recording", async () => {
     const { store, note } = await setUp();
     const notes = makeRecordingNotes(store);

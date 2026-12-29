@@ -165,15 +165,16 @@ it("ends the Meeting when the recorder fails to stop after the screen has gone",
   expect(await statusNow()).toBe("ended");
 });
 
-it("ends the Meeting, and says so, when the recording is too large to send", async () => {
-  const { statusNow } = await alexRecording({ sizeBytes: MAX_AUDIO_BYTES + 1 });
+it("keeps a recording too large to send until you discard it, with no other try to send it", async () => {
+  const { statusNow, audioRecorder } = await alexRecording({ sizeBytes: MAX_AUDIO_BYTES + 1 });
 
   await press(STOP);
 
-  expect(
-    await screen.findByText("This recording is too long for Lovekeep to take, so it's been removed. That ends the meeting."),
-  ).toBeOnTheScreen();
-  expect(await statusNow()).toBe("ended");
+  expect(await screen.findByText("This recording is too long for Lovekeep to take.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Discard the recording" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try the upload again" })).not.toBeOnTheScreen();
+  expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  expect(await statusNow()).toBe("in-progress");
 });
 
 it.each([
