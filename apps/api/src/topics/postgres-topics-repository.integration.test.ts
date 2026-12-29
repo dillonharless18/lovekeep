@@ -9,6 +9,7 @@ import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
+import type { Topic } from "./core";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
 
@@ -31,20 +32,24 @@ describeTopicsRepository("Postgres", async (households) => {
   return makePostgresTopicsRepository(db);
 });
 
+const addedAt = new Date("2026-11-20T09:30:00.000Z");
+
+const sharedTopic = (fields: Pick<Topic, "author"> & Partial<Topic>): Topic => ({
+  id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
+  text: "Daycare costs",
+  privateSince: null,
+  position: 0,
+  addedAt,
+  ...fields,
+});
+
 it("refuses a Topic whose author is a Member of another Household", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const [jordan] = jordanAndRiley.members;
 
   await expect(
     makePostgresTopicsRepository(db).add(alexAndSam.id, {
-      topic: {
-        id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
-        author: jordan.id,
-        text: "Not my Household",
-        privateSince: null,
-        position: 0,
-        addedAt: new Date("2026-11-20T09:30:00.000Z"),
-      },
+      topic: sharedTopic({ author: jordan.id, text: "Not my Household" }),
       inboxHoldsAtMost: MAX_OPEN_TOPICS,
     }),
   ).rejects.toThrow(/topics_author_fkey/);
@@ -54,15 +59,7 @@ it("reads a Topic an older API made private, saying nothing of since when, as pr
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const repository = makePostgresTopicsRepository(db);
   const [alex, sam] = alexAndSam.members;
-  const addedAt = new Date("2026-11-20T09:30:00.000Z");
-  const daycare = {
-    id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
-    author: alex.id,
-    text: "Daycare costs",
-    privateSince: null,
-    position: 0,
-    addedAt,
-  };
+  const daycare = sharedTopic({ author: alex.id });
   await repository.add(alexAndSam.id, { topic: daycare, inboxHoldsAtMost: MAX_OPEN_TOPICS });
   await sql`update topics set private = true where id = ${daycare.id}`.execute(db);
   const samOnce = (revealedUpTo: Date) => ({ member: sam.id, revealedUpTo });
@@ -76,17 +73,8 @@ it("moves nothing in a reorder that waited for a Topic in it to be made private"
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const repository = makePostgresTopicsRepository(db);
   const [alex, sam] = alexAndSam.members;
-  const addedAt = new Date("2026-11-20T09:30:00.000Z");
-  const topic = (id: string, position: number) => ({
-    id: TopicId.parse(id),
-    author: alex.id,
-    text: "Daycare costs",
-    privateSince: null,
-    position,
-    addedAt,
-  });
-  const first = topic("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", 0);
-  const second = topic("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d", 1);
+  const first = sharedTopic({ author: alex.id });
+  const second = sharedTopic({ author: alex.id, id: TopicId.parse("2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d"), position: 1 });
   for (const each of [first, second]) {
     await repository.add(alexAndSam.id, { topic: each, inboxHoldsAtMost: MAX_OPEN_TOPICS });
   }
