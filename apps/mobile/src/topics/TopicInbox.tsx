@@ -1,4 +1,4 @@
-import { MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@lovekeep/shared";
+import { MAX_OPEN_TOPICS, MAX_TOPIC_LENGTH, type MemberId, type TopicView } from "@lovekeep/shared";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemberChoice } from "../household/MemberChoice";
@@ -26,7 +26,7 @@ import type { TopicInboxState } from "./useTopicInbox";
 
 const ProblemNotice = ({ problem }: { readonly problem: TopicProblem }) => {
   const { t } = useTranslation();
-  return <Notice tone="error" message={t(problem, { max: MAX_TOPIC_LENGTH })} />;
+  return <Notice tone="error" message={t(problem, { max: MAX_TOPIC_LENGTH, limit: MAX_OPEN_TOPICS })} />;
 };
 
 const AddedNotice = ({ added }: { readonly added: TopicAdded }) => {
