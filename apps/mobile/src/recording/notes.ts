@@ -67,14 +67,6 @@ const newsOfTheMeetingAfter = (answer: DiscardAnswer | undefined): NewsOfTheMeet
   }
 };
 
-export type DiscardNews = NewsOfTheMeeting | "record.goneFromPhone";
-
-export const discardNewsAfter = (answer: DiscardAnswer | undefined, discard: HeldDiscard): DiscardNews => {
-  const news = newsOfTheMeetingAfter(answer);
-  const saysTheMeetingIsOpen = news === "record.discardedButOpen" || news === "record.discardedOffline";
-  return discard === "after-the-meeting" && saysTheMeetingIsOpen ? "record.goneFromPhone" : news;
-};
-
 const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {
   if (answer.ok) return false;
   switch (answer.error) {
@@ -91,6 +83,14 @@ const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {
       return false;
   }
 };
+
+export type DiscardNews = NewsOfTheMeeting | "record.goneFromPhone";
+
+const mayLeaveTheMeetingOpen = (answer: DiscardAnswer | undefined): boolean =>
+  !answer || tellsAgainAfter(answer) || lovekeepKeptMeetingOpenAfter(answer);
+
+export const discardNewsAfter = (answer: DiscardAnswer | undefined, discard: HeldDiscard): DiscardNews =>
+  discard === "after-the-meeting" && mayLeaveTheMeetingOpen(answer) ? "record.goneFromPhone" : newsOfTheMeetingAfter(answer);
 
 export const meetingsThrownAwayAfter = (
   current: readonly MeetingId[],
