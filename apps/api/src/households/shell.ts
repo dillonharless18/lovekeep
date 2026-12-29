@@ -21,8 +21,8 @@ import {
   updateHousehold,
   type ExportSection,
 } from "./core";
-import { afterLeftOrRefused, leaving } from "./leaving-core";
-import type { HouseholdAccessRepository, HouseholdDataOwners, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
+import { afterLeftOrRefused, afterLinkedWhileDeleting, leaving } from "./leaving-core";
+import type { HouseholdAccessRepository, HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
 
 export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
@@ -30,8 +30,19 @@ export type HouseholdsDeps = {
   readonly meetingsRepository: Pick<MeetingsRepository, "latestConsentedFor">;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
-  readonly dataOwners: HouseholdDataOwners;
+  readonly dataOwners: readonly HouseholdDataOwner[];
   readonly timeZoneFollowers: readonly HouseholdTimeZoneFollower[];
+};
+
+const leaveHousehold = (deps: HouseholdsDeps) => async (
+  identity: Identity,
+): Promise<Result<void, HouseholdErrors["leave"]>> => {
+  const household = await deps.householdsRepository.findByIdentity(identity);
+  if (!household) return err("household-not-set-up");
+
+  const latestConsentedMeeting = await deps.meetingsRepository.latestConsentedFor(household.id);
+  const left = await deps.householdAccessRepository.leave(leaving({ household, identity, latestConsentedMeeting }));
+  return afterLeftOrRefused(left);
 };
 
 export const makeHouseholds = (deps: HouseholdsDeps) => ({
@@ -82,28 +93,23 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     return ok(toHouseholdView(updated.value.household, identity));
   },
 
-  leaveHouseholdFor: async (identity: Identity): Promise<Result<void, HouseholdErrors["leave"]>> => {
-    const household = await deps.householdsRepository.findByIdentity(identity);
-    if (!household) return err("household-not-set-up");
-
-    const latestConsentedMeeting = await deps.meetingsRepository.latestConsentedFor(household.id);
-    const left = await deps.householdAccessRepository.leave(leaving({ household, identity, latestConsentedMeeting }));
-    return afterLeftOrRefused(left);
-  },
+  leaveHouseholdFor: leaveHousehold(deps),
 
   deleteHouseholdFor: async (
     identity: Identity,
   ): Promise<Result<void, HouseholdErrors["delete"]>> => {
     const deletion = householdDeletionFor(await deps.householdsRepository.findByIdentity(identity), identity);
     if (!deletion.ok) return deletion;
-    const { household, endAccessOf, outcome } = deletion.value;
+    const { household, outcome } = deletion.value;
 
     if (household) {
-      for (const owner of deps.dataOwners.beforeHousehold) await owner.deleteHouseholdData(household);
+      const closed = await deps.householdAccessRepository.closeToJoiners(household.id, identity);
+      if (!closed.ok) return closed;
+      for (const owner of deps.dataOwners) await owner.deleteHouseholdData(household);
       await deps.householdsRepository.deleteHousehold(household.id);
     }
-    for (const owner of deps.dataOwners.afterHousehold) await owner.endAccessOf(endAccessOf);
-    return outcome;
+    const ended = await deps.householdAccessRepository.endAccess(identity);
+    return ended.ok ? outcome : afterLinkedWhileDeleting(await leaveHousehold(deps)(identity), outcome);
   },
 
   exportHouseholdFor: async (
@@ -113,8 +119,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     if (!household) return err("household-not-set-up");
 
     const sections: ExportSection[] = [];
-    const { beforeHousehold, afterHousehold } = deps.dataOwners;
-    for (const { module, exportHouseholdData } of [...beforeHousehold, ...afterHousehold]) {
+    for (const { module, exportHouseholdData } of deps.dataOwners) {
       if (exportHouseholdData) {
         sections.push({ module, data: await exportHouseholdData(household, identity) });
       }

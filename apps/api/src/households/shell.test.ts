@@ -40,7 +40,7 @@ const makeTestLovekeep = (seed: readonly Household[] = []) => {
     meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
-    dataOwners: { beforeHousehold: [notes], afterHousehold: [sessions.householdData] },
+    dataOwners: [notes],
     timeZoneFollowers: [calendar],
   });
 

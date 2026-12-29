@@ -46,14 +46,19 @@ const setUpOnFakes = async () => {
   return { server, signIn, headers };
 };
 
-const joinOnFakes = async (server: ReturnType<typeof buildServer>, inviter: Headers, joiner: Headers) => {
+const waitOnFakes = async (server: ReturnType<typeof buildServer>, inviter: Headers, joiner: Headers) => {
   const { joinCode } = NewHouseholdInvite.parse(
     (await server.inject({ method: "POST", url: "/household/invite", headers: inviter })).json(),
   );
   await server.inject({ method: "POST", url: "/waiting-join", headers: joiner, payload: { joinCode } });
-  const { waitingJoin } = HouseholdInviteView.parse(
-    (await server.inject({ method: "GET", url: "/household/invite", headers: inviter })).json(),
-  );
+};
+
+const waitingJoinOnFakes = async (server: ReturnType<typeof buildServer>, inviter: Headers) =>
+  HouseholdInviteView.parse((await server.inject({ method: "GET", url: "/household/invite", headers: inviter })).json()).waitingJoin;
+
+const joinOnFakes = async (server: ReturnType<typeof buildServer>, inviter: Headers, joiner: Headers) => {
+  await waitOnFakes(server, inviter, joiner);
+  const waitingJoin = await waitingJoinOnFakes(server, inviter);
   await server.inject({ method: "POST", url: `/household/invite/waiting-join/${waitingJoin?.id}/confirm`, headers: inviter });
 };
 
@@ -152,5 +157,17 @@ describe("Household invites on the all-fakes server", () => {
     expect((await server.inject({ method: "GET", url: "/topics", headers: samAgain })).json()).toEqual({ topics: [] });
     const exported = (await server.inject({ method: "GET", url: "/household/export", headers: samAgain })).json();
     expect(exported).toMatchObject({ sections: { devices: [] } });
+  });
+
+  it("withdraws the second person's waiting join when they delete their account", async () => {
+    const { server, signIn, headers: alex } = await setUpOnFakes();
+    const sam = await signIn("google");
+    await waitOnFakes(server, alex, sam);
+    expect(await waitingJoinOnFakes(server, alex)).toBeDefined();
+
+    expect((await server.inject({ method: "DELETE", url: "/household", headers: sam })).json()).toEqual({ error: "household-not-set-up" });
+
+    expect(await waitingJoinOnFakes(server, alex)).toBeUndefined();
+    expect((await server.inject({ method: "GET", url: "/waiting-join", headers: sam })).statusCode).toBe(401);
   });
 });

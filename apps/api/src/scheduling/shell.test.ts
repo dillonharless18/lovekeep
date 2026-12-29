@@ -335,7 +335,7 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
       meetingsRepository: makeFakeMeetingsRepository(),
       idGenerator: makeFakeIdGenerator(),
       clock: test.clock,
-      dataOwners: { beforeHousehold: [], afterHousehold: [] },
+      dataOwners: [],
       timeZoneFollowers: [test.scheduling.timeZoneFollower],
     });
     const agenda = makeAgenda({

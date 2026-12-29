@@ -175,7 +175,6 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
       idGenerator,
       clock,
       dataOwners: householdDataOwners({
-        sessions,
         topics,
         scheduling,
         summaries,

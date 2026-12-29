@@ -80,6 +80,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
   return {
     ...repository,
     storedHousehold: (householdId: HouseholdId) => households.get(householdId),
+    isLinkedAnywhere: (identity: Identity) => householdOf(identity) !== undefined,
     linkIdentity,
     unlinkAndForgetEmail,
     simulateDeleteOutage: (error: Error | undefined) => {

@@ -20,7 +20,7 @@ import {
 } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { queuedBehind } from "../testing/postgres-locks";
-import { redeemingWhileSignedIn } from "../testing/redeeming";
+import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import type { Household } from "./core";
 import { describeHouseholdAccessRepository } from "./household-access-repository.shared-suite";
@@ -77,6 +77,8 @@ const lockRobin = (trx: Transaction<Database>) =>
   trx.selectFrom("members").select("id").where("id", "=", robinId).forUpdate().execute();
 const lockInvites = (trx: Transaction<Database>) =>
   trx.selectFrom("household_invites").select("member_id").orderBy("member_id").forUpdate().execute();
+
+const lockSessions = (trx: Transaction<Database>) => trx.selectFrom("sessions").select("token_hash").forUpdate().execute();
 
 const withRobinInvited = async () => {
   const stored = await storedWith([threeOfUs]);
@@ -229,6 +231,22 @@ it("takes the invites a leave ends in Household order, the leaver's own Househol
   expect(await invites.findByHousehold(threeOfUs.id)).toEqual(inviteForRobin);
 });
 
+it("leaves no wait elsewhere when a leaver's redeem is under way too", async () => {
+  for (const leaveFirst of [true, false]) {
+    const stored = await storedWith([alexAndSamLinked, jordanAndRiley]);
+    const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
+    await invites.replace({ householdId: jordanAndRiley.id, memberId: rileyId, expiresAt }, robinsCode);
+    await stored.sessionsRepository.save(sessionTokenOf(samIdentity), samIdentity);
+    const leave = () => stored.householdAccessRepository.leave(samLeaving);
+    const redeem = () => invites.redeem(robinsCode, { ...robinsWait, joiner: samIdentity });
+
+    const outcomes = await queuedBehind(db, lockSessions, leaveFirst ? [leave, redeem] : [redeem, leave]);
+
+    expect(outcomes).toEqual([done, leaveFirst ? err("not-signed-in") : done]);
+    expect(await invites.findByJoiner(samIdentity)).toBeUndefined();
+  }
+});
+
 describe("a write of the leaver's under way as they leave", () => {
   const surprise = {
     id: TopicId.parse("00000000-0000-4000-8000-000000000001"),
@@ -295,14 +313,90 @@ describe("a write of the leaver's under way as they leave", () => {
   });
 });
 
+describe("someone waiting to join who deletes their account", () => {
+  const robinWaiting = async () => {
+    const operations = await withRobinInvited();
+    await operations.redeem();
+    return {
+      ...operations,
+      endAccess: () => makePostgresHouseholdAccessRepository(db).endAccess(robin),
+      stillSignedIn: async () => {
+        const holder = await makePostgresSessionsRepository(db).findIdentity(sessionTokenOf(robin));
+        return holder !== undefined;
+      },
+    };
+  };
+  it("is told they're linked, and stays signed in, when the confirm comes first, and can't be confirmed when it comes second", async () => {
+    const confirmedFirst = await robinWaiting();
+    expect(await queuedBehind(db, lockInvites, [confirmedFirst.confirm, confirmedFirst.endAccess])).toEqual([
+      done,
+      err("linked-meanwhile"),
+    ]);
+    expect(await confirmedFirst.stillSignedIn()).toBe(true);
+
+    const endedFirst = await robinWaiting();
+    expect(await queuedBehind(db, lockInvites, [endedFirst.endAccess, endedFirst.confirm])).toEqual([done, err("no-waiting-join")]);
+    expect(await endedFirst.stillSignedIn()).toBe(false);
+    expect(await endedFirst.linkedMembers()).toEqual(["Alex", "Sam"]);
+  });
+
+  it("leaves no wait whether their redeem or their deletion comes first", async () => {
+    const redeemedFirst = await robinWaiting();
+    await redeemedFirst.withdraw();
+    expect(await queuedBehind(db, lockRobin, [redeemedFirst.redeem, redeemedFirst.endAccess])).toEqual([done, done]);
+    expect(await redeemedFirst.findInvite()).toEqual(inviteForRobin);
+
+    const endedFirst = await robinWaiting();
+    await endedFirst.withdraw();
+    expect(await queuedBehind(db, lockSessions, [endedFirst.endAccess, endedFirst.redeem])).toEqual([done, err("not-signed-in")]);
+    expect(await endedFirst.findInvite()).toEqual(inviteForRobin);
+  });
+
+  it("keeps their Sessions when their wait can't be withdrawn, so they can delete again", async () => {
+    const waiting = await robinWaiting();
+    await db.schema.alterTable("household_invites").renameTo("household_invites_away").execute();
+
+    await expect(waiting.endAccess()).rejects.toThrow();
+    await db.schema.alterTable("household_invites_away").renameTo("household_invites").execute();
+
+    expect(await waiting.stillSignedIn()).toBe(true);
+    expect(await waiting.endAccess()).toEqual(done);
+    expect(await waiting.findInvite()).toEqual(inviteForRobin);
+  });
+});
+
+it("tells a Household about to be deleted of anyone a confirm under way links, and refuses a confirm that comes second", async () => {
+  const samWaitsForAlex = async () => {
+    const stored = await storedWith([alexAndSam]);
+    const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
+    await invites.replace({ ...inviteForRobin, memberId: samId }, robinsCode);
+    await invites.redeem(robinsCode, { ...robinsWait, joiner: samIdentity });
+    return {
+      confirm: () => invites.confirm(alexAndSam.id, robinsWait.id, redeemedAt),
+      close: () => stored.householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity),
+    };
+  };
+
+  const confirmedFirst = await samWaitsForAlex();
+  expect(await queuedBehind(db, lockInvites, [confirmedFirst.confirm, confirmedFirst.close])).toEqual([
+    done,
+    err("other-member-linked"),
+  ]);
+
+  const closedFirst = await samWaitsForAlex();
+  expect(await queuedBehind(db, lockInvites, [closedFirst.close, closedFirst.confirm])).toEqual([done, err("no-waiting-join")]);
+});
+
 it("changes nothing when a leave fails part-way", async () => {
   const stored = await storedWith([alexAndSamLinked]);
   await stored.deviceTokensRepository.register(alexAndSamLinked, samsPhone);
-  await db.schema.alterTable("sessions").renameTo("sessions_away").execute();
+  await stored.sessionsRepository.save("sams-phone", samIdentity);
+  await db.schema.alterTable("topics").renameTo("topics_away").execute();
 
   await expect(stored.householdAccessRepository.leave(samLeaving)).rejects.toThrow();
-  await db.schema.alterTable("sessions_away").renameTo("sessions").execute();
+  await db.schema.alterTable("topics_away").renameTo("topics").execute();
 
   expect(await stored.householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSamLinked);
   expect(await stored.deviceTokensRepository.devicesOf(samId)).toEqual([samsPhone]);
+  expect(await stored.sessionsRepository.findIdentity("sams-phone")).toEqual(samIdentity);
 });

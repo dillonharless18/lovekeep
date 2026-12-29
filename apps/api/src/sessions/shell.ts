@@ -5,7 +5,6 @@ import {
   type SignInRequest,
   type SignInResponse,
 } from "@lovekeep/shared";
-import { makeAccessOwner } from "../households/access-owner";
 import { MAX_SESSIONS_PER_IDENTITY, type Identity } from "./core";
 import type { IdentityVerifier, SessionsRepository, TokenGenerator } from "./ports";
 
@@ -37,8 +36,6 @@ export const makeSessions = (deps: SessionsDeps) => ({
     const identity = await deps.sessionsRepository.findIdentity(sessionToken);
     return identity ? ok(identity) : err("unknown-session");
   },
-
-  householdData: makeAccessOwner("sessions", deps.sessionsRepository.endSessionsOf),
 });
 
 export type Sessions = ReturnType<typeof makeSessions>;

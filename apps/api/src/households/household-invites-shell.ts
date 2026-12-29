@@ -22,7 +22,7 @@ import {
   toHouseholdInviteView,
   waitingJoinFor,
 } from "./household-invites-core";
-import { makeAccessOwner } from "./access-owner";
+import { linkedIdentities, type Household } from "./core";
 import type { HouseholdInvitesRepository, HouseholdsRepository, JoinCodeGenerator } from "./ports";
 
 export type HouseholdInvitesDeps = {
@@ -124,7 +124,12 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     return afterWithdrawn(withdrawn, invite, deps.clock.now());
   },
 
-  householdData: makeAccessOwner("waitingJoins", deps.householdInvitesRepository.withdraw),
+  householdData: {
+    module: "waitingJoins",
+    deleteHouseholdData: async (household: Household) => {
+      for (const identity of linkedIdentities(household)) await deps.householdInvitesRepository.withdraw(identity);
+    },
+  },
 });
 
 export type HouseholdInvites = ReturnType<typeof makeHouseholdInvites>;

@@ -144,13 +144,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
       meetingsRepository: test.meetingsRepository,
       idGenerator,
       clock: systemClock,
-      dataOwners: {
-        beforeHousehold: [
-          makeSummariesHouseholdData(test),
-          test.meetings.householdData,
-        ],
-        afterHousehold: [],
-      },
+      dataOwners: [makeSummariesHouseholdData(test), test.meetings.householdData],
       timeZoneFollowers: [],
     });
     const releaseAnalysis = meetingAnalyzer.holdAnalyses();
