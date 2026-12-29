@@ -61,8 +61,12 @@ describe("losesARecording", () => {
     expect(losesARecording(leftBehind)).toBe(true);
   });
 
-  it.each(["discard", "start", undefined] as const)("counts nothing lost over %s", (leftBehind) => {
+  it.each(["discard", "start"] as const)("counts nothing lost over a %s under way", (leftBehind) => {
     expect(losesARecording(leftBehind)).toBe(false);
+  });
+
+  it("counts nothing lost when nothing is left behind", () => {
+    expect(losesARecording(undefined)).toBe(false);
   });
 });
 
