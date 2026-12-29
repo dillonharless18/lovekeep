@@ -1,10 +1,11 @@
 import { err, HouseholdId, MemberId, ok, WaitingJoinId, type JoinCode, type Result } from "@lovekeep/shared";
-import type { Kysely, Selectable, Transaction } from "kysely";
+import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import { scrypt } from "node:crypto";
 import { promisify } from "node:util";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
+import type { Identity } from "../sessions/core";
 import type {
   ConfirmConflict,
   HouseholdInvite,
@@ -31,6 +32,11 @@ const NOBODY_WAITING = {
   joiner_subject: null,
   redeemed_at: null,
 } as const;
+
+const isAwaitedBy =
+  ({ provider, subject }: Identity) =>
+  (invite: ExpressionBuilder<Database, "household_invites">) =>
+    invite.and({ joiner_provider: provider, joiner_subject: subject });
 
 const isJoinerWaitingElsewhere = (error: unknown) => isUniqueViolation(error, "household_invites_joiner_key");
 
@@ -83,8 +89,7 @@ const recordWaitingJoin = async (
   await trx
     .updateTable("household_invites")
     .set(NOBODY_WAITING)
-    .where("joiner_provider", "=", joiner.provider)
-    .where("joiner_subject", "=", joiner.subject)
+    .where(isAwaitedBy(joiner))
     .where("expires_at", "<=", redeemedAt)
     .execute();
 
@@ -105,8 +110,7 @@ const recordWaitingJoin = async (
     .selectFrom("household_invites")
     .select("household_id")
     .where("code_hash", "=", codeHash)
-    .where("joiner_provider", "=", joiner.provider)
-    .where("joiner_subject", "=", joiner.subject)
+    .where(isAwaitedBy(joiner))
     .executeTakeFirst();
   return alreadyTheirs ? ok(undefined) : err("join-code-not-valid");
 };
@@ -199,12 +203,11 @@ export const makePostgresHouseholdInvitesRepository = (
     return row && toStoredInvite(row);
   },
 
-  findByJoiner: async ({ provider, subject }) => {
+  findByJoiner: async (joiner) => {
     const row = await db
       .selectFrom("household_invites")
       .selectAll()
-      .where("joiner_provider", "=", provider)
-      .where("joiner_subject", "=", subject)
+      .where(isAwaitedBy(joiner))
       .executeTakeFirst();
     return row && toStoredInvite(row);
   },
@@ -251,12 +254,11 @@ export const makePostgresHouseholdInvitesRepository = (
     return declined.numDeletedRows > 0n ? ok(undefined) : err("no-waiting-join");
   },
 
-  withdraw: async ({ provider, subject }) => {
+  withdraw: async (joiner) => {
     const withdrawn = await db
       .updateTable("household_invites")
       .set(NOBODY_WAITING)
-      .where("joiner_provider", "=", provider)
-      .where("joiner_subject", "=", subject)
+      .where(isAwaitedBy(joiner))
       .executeTakeFirst();
     return withdrawn.numUpdatedRows > 0n ? ok(undefined) : err("no-waiting-join");
   },
