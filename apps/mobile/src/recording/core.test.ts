@@ -16,15 +16,19 @@ import {
   discardsRecording,
   elapsedClock,
   endAfterLook,
+  endOnceNotToEnd,
   finishedMessage,
   heldDiscardQuestion,
+  isNotToEnd,
   recorderOpening,
+  recordingFateAfter,
   recordingStartAfterSlot,
   slotUrlIsSafe,
   tellsLovekeepOf,
   uploadEndMessage,
   withStep,
   type HeldDiscard,
+  type UploadEnd,
 } from "./core";
 
 const slot: UploadSlotView = {
@@ -342,6 +346,43 @@ describe("mayBeSentAgain", () => {
       true,
       true,
     ]);
+  });
+});
+
+describe("every upload end", () => {
+  const meetingAfter = (end: UploadEnd) => {
+    if (isNotToEnd(end)) return "not-this-phones-to-end";
+    return endOnceNotToEnd(end) === end ? "over" : "may-be-this-phones-to-end";
+  };
+  const ends: readonly [UploadEnd, ReturnType<typeof recordingFateAfter>, boolean, ReturnType<typeof meetingAfter>][] = [
+    [{ kind: "uploaded", meeting: uploaded }, "with-lovekeep", false, "over"],
+    [{ kind: "already-uploaded" }, "with-lovekeep", false, "over"],
+    [{ kind: "had-already" }, "with-lovekeep", false, "over"],
+    [{ kind: "nothing-recorded" }, "nothing-recorded", false, "over"],
+    [{ kind: "too-large" }, "held", false, "may-be-this-phones-to-end"],
+    [{ kind: "consent-needed" }, "held", true, "not-this-phones-to-end"],
+    [{ kind: "on-partners-phone" }, "held", true, "not-this-phones-to-end"],
+    [{ kind: "on-your-other-phone" }, "held", true, "not-this-phones-to-end"],
+    [{ kind: "too-many-meetings-today" }, "held", true, "may-be-this-phones-to-end"],
+    [{ kind: "no-entitlement" }, "held", true, "may-be-this-phones-to-end"],
+    [{ kind: "meeting-not-found" }, "held", false, "over"],
+    [{ kind: "meeting-over" }, "held", false, "over"],
+    [{ kind: "recording-unusable" }, "held", false, "over"],
+    [{ kind: "not-taken" }, "held", true, "may-be-this-phones-to-end"],
+    [{ kind: "unreachable" }, "held", true, "may-be-this-phones-to-end"],
+  ];
+
+  it.each(ends)("%o leaves the recording %s, may be sent again: %s, and the Meeting %s", (end, fate, sentAgain, after) => {
+    expect([recordingFateAfter(end), mayBeSentAgain(end), meetingAfter(end)]).toEqual([fate, sentAgain, after]);
+  });
+
+  it("throws the recording away when the session ended", () => {
+    expect(recordingFateAfter({ kind: "session-ended" })).toBe("thrown-away");
+  });
+
+  it("leaves a Meeting refused before not this phone's to end", () => {
+    expect(meetingAfter({ kind: "unreachable", refusedBefore: true })).toBe("not-this-phones-to-end");
+    expect(meetingAfter({ kind: "meeting-over", refusedBefore: true })).toBe("over");
   });
 });
 
