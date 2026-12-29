@@ -10,7 +10,9 @@ import {
   afterSignInFailed,
   errorOnceSettled,
   isOvertaken,
+  holdsAHousehold,
   isSessionHeld,
+  keepsNoRecording,
   nameToSuggest,
   signInMessage,
   suggestedNameOf,
@@ -90,6 +92,20 @@ describe("afterHouseholdLoaded", () => {
       });
     },
   );
+});
+
+describe("holding a Household and keeping recordings", () => {
+  it.each<[SessionState, boolean, boolean]>([
+    [{ status: "loading" }, false, false],
+    [{ status: "unreachable" }, false, false],
+    [{ status: "signed-out" }, false, true],
+    [{ status: "needs-setup", sessionToken: "session-1" }, false, true],
+    [{ status: "ready", sessionToken: "session-1", household: alexAndSam }, true, false],
+    [{ status: "ready", sessionToken: "session-2", household: alexAndSam }, false, false],
+  ])("in %j, session-1 holds a Household: %s, and the phone keeps no recording: %s", (state, holds, keepsNone) => {
+    expect(holdsAHousehold(state, "session-1")).toBe(holds);
+    expect(keepsNoRecording(state)).toBe(keepsNone);
+  });
 });
 
 describe("isSessionHeld", () => {
