@@ -47,22 +47,22 @@ export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answ
 
 type NewsOfTheMeeting = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.lovekeepHadIt";
 
-type DiscardRefusal = { readonly news: NewsOfTheMeeting; readonly lovekeepKeptTheMeetingOpen: boolean };
+type DiscardRefusal = { readonly news: NewsOfTheMeeting; readonly lovekeepKeptMeetingOpen: boolean };
 
 const DISCARD_REFUSALS = {
-  unreachable: { news: "record.discardedOffline", lovekeepKeptTheMeetingOpen: false },
-  "signed-out": { news: "record.discardedOffline", lovekeepKeptTheMeetingOpen: false },
-  "upload-slot-changed": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
-  "consent-missing": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
-  "not-recording-member": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
-  "not-recording-phone": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
-  "meeting-not-in-progress": { news: "record.lovekeepHadIt", lovekeepKeptTheMeetingOpen: false },
-  "meeting-not-found": { news: "record.discarded", lovekeepKeptTheMeetingOpen: false },
-  "household-not-set-up": { news: "record.discarded", lovekeepKeptTheMeetingOpen: false },
+  unreachable: { news: "record.discardedOffline", lovekeepKeptMeetingOpen: false },
+  "signed-out": { news: "record.discardedOffline", lovekeepKeptMeetingOpen: false },
+  "upload-slot-changed": { news: "record.discardedButOpen", lovekeepKeptMeetingOpen: true },
+  "consent-missing": { news: "record.discardedButOpen", lovekeepKeptMeetingOpen: true },
+  "not-recording-member": { news: "record.discardedButOpen", lovekeepKeptMeetingOpen: true },
+  "not-recording-phone": { news: "record.discardedButOpen", lovekeepKeptMeetingOpen: true },
+  "meeting-not-in-progress": { news: "record.lovekeepHadIt", lovekeepKeptMeetingOpen: false },
+  "meeting-not-found": { news: "record.discarded", lovekeepKeptMeetingOpen: false },
+  "household-not-set-up": { news: "record.discarded", lovekeepKeptMeetingOpen: false },
 } as const satisfies Record<DiscardRecordingError, DiscardRefusal>;
 
 const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean =>
-  !answer.ok && DISCARD_REFUSALS[answer.error].lovekeepKeptTheMeetingOpen;
+  !answer.ok && DISCARD_REFUSALS[answer.error].lovekeepKeptMeetingOpen;
 
 const newsOfTheMeetingAfter = (answer: DiscardAnswer | undefined): NewsOfTheMeeting => {
   if (!answer) return "record.discardedButOpen";

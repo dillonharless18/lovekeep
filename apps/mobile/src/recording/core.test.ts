@@ -28,6 +28,7 @@ import {
   uploadEndMessage,
   withStep,
   type HeldDiscard,
+  type RecordingFate,
   type UploadEnd,
 } from "./core";
 
@@ -350,11 +351,8 @@ describe("mayBeSentAgain", () => {
 });
 
 describe("every upload end", () => {
-  const meetingAfter = (end: UploadEnd) => {
-    if (isNotToEnd(end)) return "not-this-phones-to-end";
-    return endOnceNotToEnd(end) === end ? "over" : "may-be-this-phones-to-end";
-  };
-  const ends: readonly [UploadEnd, ReturnType<typeof recordingFateAfter>, boolean, ReturnType<typeof meetingAfter>][] = [
+  type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
+  const ends: readonly [UploadEnd, RecordingFate, boolean, MeetingAfter][] = [
     [{ kind: "uploaded", meeting: uploaded }, "with-lovekeep", false, "over"],
     [{ kind: "already-uploaded" }, "with-lovekeep", false, "over"],
     [{ kind: "had-already" }, "with-lovekeep", false, "over"],
@@ -373,16 +371,22 @@ describe("every upload end", () => {
   ];
 
   it.each(ends)("%o leaves the recording %s, may be sent again: %s, and the Meeting %s", (end, fate, sentAgain, after) => {
-    expect([recordingFateAfter(end), mayBeSentAgain(end), meetingAfter(end)]).toEqual([fate, sentAgain, after]);
+    expect(recordingFateAfter(end)).toBe(fate);
+    expect(mayBeSentAgain(end)).toBe(sentAgain);
+    expect(isNotToEnd(end)).toBe(after === "not-this-phones-to-end");
+    expect(endOnceNotToEnd(end)).toEqual(after === "may-be-this-phones-to-end" ? { ...end, refusedBefore: true } : end);
   });
 
   it("throws the recording away when the session ended", () => {
     expect(recordingFateAfter({ kind: "session-ended" })).toBe("thrown-away");
   });
 
-  it("leaves a Meeting refused before not this phone's to end", () => {
-    expect(meetingAfter({ kind: "unreachable", refusedBefore: true })).toBe("not-this-phones-to-end");
-    expect(meetingAfter({ kind: "meeting-over", refusedBefore: true })).toBe("over");
+  it("leaves a Meeting refused before not this phone's to end, and an over Meeting over", () => {
+    const refusedBefore = { kind: "unreachable", refusedBefore: true } as const;
+    const overRefusedBefore = { kind: "meeting-over", refusedBefore: true } as const;
+
+    expect(isNotToEnd(refusedBefore)).toBe(true);
+    expect([isNotToEnd(overRefusedBefore), endOnceNotToEnd(overRefusedBefore)]).toEqual([false, overRefusedBefore]);
   });
 });
 

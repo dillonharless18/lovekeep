@@ -183,7 +183,7 @@ export type RecordingFate = "held" | "with-lovekeep" | "nothing-recorded" | "thr
 
 type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
 
-type WhatAnEndMeans = {
+type UploadEndMeaning = {
   readonly fate: Exclude<RecordingFate, "thrown-away">;
   readonly mayBeSentAgain: boolean;
   readonly meetingAfter: MeetingAfter;
@@ -205,7 +205,7 @@ const UPLOAD_ENDS = {
   "recording-unusable": { fate: "held", mayBeSentAgain: false, meetingAfter: "over" },
   "not-taken": { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
   unreachable: { fate: "held", mayBeSentAgain: true, meetingAfter: "may-be-this-phones-to-end" },
-} as const satisfies Record<UploadEnd["kind"], WhatAnEndMeans>;
+} as const satisfies Record<UploadEnd["kind"], UploadEndMeaning>;
 
 export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate =>
   outcome.kind === "session-ended" ? "thrown-away" : UPLOAD_ENDS[outcome.kind].fate;

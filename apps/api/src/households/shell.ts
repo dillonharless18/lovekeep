@@ -54,7 +54,7 @@ const leaveHousehold = (deps: HouseholdsDeps) => async (
   return afterLeftOrRefused(left);
 };
 
-const eraseClosedToJoiners = (deps: HouseholdsDeps) => async (
+const eraseWhileClosedToJoiners = (deps: HouseholdsDeps) => async (
   household: Household,
   identity: Identity,
 ): Promise<Result<void, "other-member-linked">> => {
@@ -128,7 +128,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     if (!deletion.ok) return deletion;
     const { household, outcome } = deletion.value;
 
-    const erased = household ? await eraseClosedToJoiners(deps)(household, identity) : ok(undefined);
+    const erased = household ? await eraseWhileClosedToJoiners(deps)(household, identity) : ok(undefined);
     if (!erased.ok) return erased;
     const ended = await deps.householdAccessRepository.endAccess(identity);
     return ended.ok ? outcome : afterLinkedWhileDeleting(await leaveHousehold(deps)(identity), outcome);
