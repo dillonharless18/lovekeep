@@ -306,7 +306,7 @@ const OpenedView = ({
 };
 
 const FinishedView = ({
-  stage: { end, held, looking, discardProblem },
+  stage,
   message,
   onGiveConsent,
   onRetryUpload,
@@ -321,12 +321,14 @@ const FinishedView = ({
   readonly onBackHome: () => void;
 }) => {
   const { t } = useTranslation();
+  const { end, held, discardProblem } = stage;
+  const looking = looksAtTheMeeting(stage);
   return (
     <>
       <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
-      {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} disabled={looking === true} onPress={onRetryUpload} />}
-      {held && <Button variant="destructive" label={t("record.discard")} disabled={looking === true} onPress={onHeldDiscardAsked} />}
+      {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} disabled={looking} onPress={onRetryUpload} />}
+      {held && <Button variant="destructive" label={t("record.discard")} disabled={looking} onPress={onHeldDiscardAsked} />}
       {discardProblem && <Notice tone="error" message={t(discardProblemMessage(discardProblem))} />}
       {held && mayBeSentAgain(end) && <Text>{t("record.keptIfYouLeave")}</Text>}
       <BackHome onPress={onBackHome} />
