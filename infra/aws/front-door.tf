@@ -1,3 +1,7 @@
+locals {
+  caller_address_header = "lovekeep-caller-address"
+}
+
 resource "aws_apigatewayv2_api" "front_door" {
   name          = "lovekeep"
   protocol_type = "HTTP"
@@ -16,6 +20,13 @@ resource "aws_apigatewayv2_integration" "server" {
   connection_type    = "VPC_LINK"
   connection_id      = aws_apigatewayv2_vpc_link.front_door.id
   integration_uri    = aws_service_discovery_service.server.arn
+
+  # A caller can send its own X-Forwarded-For, and that header is reserved here, so the address
+  # API Gateway saw goes in a header only it can set:
+  # https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-parameter-mapping.html#http-api-mapping-reserved-headers
+  request_parameters = {
+    "overwrite:header.${local.caller_address_header}" = "$context.identity.sourceIp"
+  }
 }
 
 resource "aws_apigatewayv2_route" "everything" {
@@ -42,6 +53,8 @@ resource "aws_apigatewayv2_stage" "live" {
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.front_door.arn
     format = jsonencode({
+      request  = "$context.requestId"
+      caller   = "$context.identity.sourceIp"
       time     = "$context.requestTime"
       method   = "$context.httpMethod"
       route    = "$context.path"

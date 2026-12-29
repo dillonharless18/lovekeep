@@ -1,6 +1,8 @@
 locals {
-  public_subnets  = { a = "10.0.0.0/24", b = "10.0.1.0/24" }
-  private_subnets = { a = "10.0.10.0/24", b = "10.0.11.0/24" }
+  # VPC links do not support the zone use1-az3, and zone names differ between accounts, so the subnets name zone ids:
+  # https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-vpc-links-v2.html
+  public_subnets  = { "1" = "10.0.0.0/24", "2" = "10.0.1.0/24" }
+  private_subnets = { "1" = "10.0.10.0/24", "2" = "10.0.11.0/24" }
   server_port     = 3000
 }
 
@@ -21,9 +23,9 @@ resource "aws_internet_gateway" "main" {
 resource "aws_subnet" "public" {
   for_each = local.public_subnets
 
-  vpc_id            = aws_vpc.main.id
-  availability_zone = "us-east-1${each.key}"
-  cidr_block        = each.value
+  vpc_id               = aws_vpc.main.id
+  availability_zone_id = "use1-az${each.key}"
+  cidr_block           = each.value
 
   tags = { Name = "lovekeep-public-${each.key}" }
 }
@@ -31,9 +33,9 @@ resource "aws_subnet" "public" {
 resource "aws_subnet" "private" {
   for_each = local.private_subnets
 
-  vpc_id            = aws_vpc.main.id
-  availability_zone = "us-east-1${each.key}"
-  cidr_block        = each.value
+  vpc_id               = aws_vpc.main.id
+  availability_zone_id = "use1-az${each.key}"
+  cidr_block           = each.value
 
   tags = { Name = "lovekeep-private-${each.key}" }
 }

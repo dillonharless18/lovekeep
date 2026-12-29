@@ -25,9 +25,40 @@ resource "aws_cloudwatch_log_group" "server" {
   retention_in_days = 30
 }
 
+locals {
+  database_app_user = "lovekeep_app"
+
+  generated_secrets = {
+    "database-app-password" = "Password of the database role the server signs in as. Made by AWS, never in Terraform's state."
+    "invite-ledger-key"     = "Key for the invite ledger. Made by AWS, never in Terraform's state."
+  }
+}
+
 resource "aws_secretsmanager_secret" "expo_access_token" {
   name        = "lovekeep/expo-access-token"
   description = "Expo access token for push notices. Its value is set by hand, never by Terraform."
+}
+
+ephemeral "aws_secretsmanager_random_password" "generated" {
+  for_each = local.generated_secrets
+
+  password_length     = 48
+  exclude_punctuation = true
+}
+
+resource "aws_secretsmanager_secret" "generated" {
+  for_each = local.generated_secrets
+
+  name        = "lovekeep/${each.key}"
+  description = each.value
+}
+
+resource "aws_secretsmanager_secret_version" "generated" {
+  for_each = local.generated_secrets
+
+  secret_id                = aws_secretsmanager_secret.generated[each.key].id
+  secret_string_wo         = ephemeral.aws_secretsmanager_random_password.generated[each.key].random_password
+  secret_string_wo_version = 1
 }
 
 data "aws_iam_policy_document" "ecs_tasks_trust" {
@@ -62,10 +93,10 @@ data "aws_iam_policy_document" "server_secrets" {
   statement {
     sid     = "ReadTheServersSecrets"
     actions = ["secretsmanager:GetSecretValue"]
-    resources = [
-      aws_db_instance.main.master_user_secret[0].secret_arn,
-      aws_secretsmanager_secret.expo_access_token.arn,
-    ]
+    resources = concat(
+      [aws_secretsmanager_secret.expo_access_token.arn],
+      [for secret in aws_secretsmanager_secret.generated : secret.arn],
+    )
   }
 }
 
@@ -132,24 +163,24 @@ resource "aws_ecs_task_definition" "server" {
     portMappings = [{ containerPort = local.server_port, protocol = "tcp" }]
     stopTimeout  = 60
 
-    environment = [
+    environment = concat([
       { name = "NODE_ENV", value = "production" },
       { name = "PORT", value = tostring(local.server_port) },
       { name = "LOVEKEEP_ADAPTERS", value = "postgres" },
-      { name = "LOVEKEEP_TRUSTED_PROXIES", value = join(",", values(local.private_subnets)) },
+      { name = "LOVEKEEP_CALLER_ADDRESS_HEADER", value = local.caller_address_header },
       { name = "APPLE_AUDIENCES", value = var.apple_audiences },
-      { name = "GOOGLE_AUDIENCES", value = var.google_audiences },
       { name = "LOVEKEEP_DATABASE_HOST", value = aws_db_instance.main.address },
       { name = "LOVEKEEP_DATABASE_PORT", value = tostring(aws_db_instance.main.port) },
       { name = "LOVEKEEP_DATABASE_NAME", value = aws_db_instance.main.db_name },
-      { name = "LOVEKEEP_DATABASE_USER", value = aws_db_instance.main.username },
+      { name = "LOVEKEEP_DATABASE_USER", value = local.database_app_user },
       { name = "LOVEKEEP_RECORDINGS_BUCKET", value = aws_s3_bucket.recordings.bucket },
       { name = "LOVEKEEP_WORK_QUEUE_URL", value = aws_sqs_queue.work.url },
       { name = "LOVEKEEP_SUMMARY_MODEL", value = local.summary_model },
-    ]
+    ], var.google_audiences == "" ? [] : [{ name = "GOOGLE_AUDIENCES", value = var.google_audiences }])
 
     secrets = [
-      { name = "LOVEKEEP_DATABASE_PASSWORD", valueFrom = "${aws_db_instance.main.master_user_secret[0].secret_arn}:password::" },
+      { name = "LOVEKEEP_DATABASE_PASSWORD", valueFrom = aws_secretsmanager_secret.generated["database-app-password"].arn },
+      { name = "LOVEKEEP_INVITE_LEDGER_KEY", valueFrom = aws_secretsmanager_secret.generated["invite-ledger-key"].arn },
       { name = "EXPO_ACCESS_TOKEN", valueFrom = aws_secretsmanager_secret.expo_access_token.arn },
     ]
 
