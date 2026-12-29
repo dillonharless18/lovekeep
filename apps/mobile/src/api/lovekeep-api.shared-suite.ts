@@ -290,7 +290,7 @@ export const describeLovekeepApi = (
       });
     });
 
-    it.each(["deleteHousehold", "exportHousehold"] as const)(
+    it.each(["leaveHousehold", "deleteHousehold", "exportHousehold"] as const)(
       "treats %s with a session token it never issued as signed out",
       async (call) => {
         expect(await subject.api[call]("made-up")).toEqual({ ok: false, error: "signed-out" });
@@ -464,17 +464,48 @@ export const describeLovekeepApi = (
         expect(await subject.api.redeemJoinCode(alex, notAJoinCode)).toEqual(refused("join-code-not-valid"));
       });
 
-      it("once confirmed, lets either person's Delete account end the Household for both and sign both out", async () => {
-        for (const whoDeletes of ["sam", "alex"] as const) {
+      it("once confirmed, lets either person leave, which signs out only them and keeps what the other can see", async () => {
+        for (const [whoLeaves, whoStays, provider] of [["sam", "alex", "google"], ["alex", "sam", "apple"]] as const) {
           const joined = await samHasJoined();
+          const [leaver, stayer] = [joined[whoLeaves], joined[whoStays]];
+          const before = await subject.api.getHousehold(leaver);
+          const leaversId = before.ok && before.value.members.find(({ you }) => you)?.id;
+          if (!leaversId) throw new Error("The leaver should be a Member");
+          await subject.api.updateHousehold(leaver, { members: [{ id: leaversId, email: "leaver@example.com" }] });
+          await subject.api.addTopic(leaver, { text: "Feeling stretched at work", private: true });
+          const shared = await subject.api.addTopic(leaver, { text: "Daycare costs", private: false });
 
-          expect(await subject.api.deleteHousehold(joined[whoDeletes])).toEqual(done);
+          expect(await subject.api.leaveHousehold(leaver)).toEqual(done);
 
-          expect(await subject.api.getHousehold(joined.alex)).toEqual(refused("signed-out"));
-          expect(await subject.api.getHousehold(joined.sam)).toEqual(refused("signed-out"));
-          expect(await subject.api.getHousehold(await signIn("apple"))).toEqual(refused("household-not-set-up"));
-          expect(await subject.api.getHousehold(await signIn("google"))).toEqual(refused("household-not-set-up"));
+          expect(await subject.api.getHousehold(leaver)).toEqual(refused("signed-out"));
+          expect(await subject.api.getHousehold(await signIn(provider))).toEqual(refused("household-not-set-up"));
+          const kept = await subject.api.getHousehold(stayer);
+          const left = kept.ok && kept.value.members.find(({ id }) => id === leaversId);
+          expect(left).toEqual({ id: leaversId, name: whoLeaves === "sam" ? "Sam" : "Alex", linked: false, you: false });
+          expect(await subject.api.listTopics(stayer)).toEqual({ ok: true, value: { topics: [shared.ok && shared.value] } });
+
+          const newCode = await subject.api.createHouseholdInvite(stayer);
+          const leaverAgain = await signIn(provider);
+          expect(newCode.ok && (await subject.api.redeemJoinCode(leaverAgain, newCode.value.joinCode))).toEqual(waiting);
+          const invite = await subject.api.getHouseholdInvite(stayer);
+          if (!invite.ok || !invite.value.waitingJoin) throw new Error("The leaver should be waiting to come back");
+          expect(await subject.api.confirmWaitingJoin(stayer, invite.value.waitingJoin.id)).toEqual(done);
+          expect(await subject.api.listTopics(leaverAgain)).toEqual({ ok: true, value: { topics: [shared.ok && shared.value] } });
+
+          expect(await subject.api.leaveHousehold(leaverAgain)).toEqual(done);
+          expect(await subject.api.deleteHousehold(stayer)).toEqual(done);
         }
+      });
+
+      it("refuses to let the last person leave, or to delete the Household while both are in it", async () => {
+        const { alex, sam } = await samHasJoined();
+
+        expect(await subject.api.deleteHousehold(alex)).toEqual(refused("other-member-linked"));
+        expect((await subject.api.getHousehold(sam)).ok).toBe(true);
+        await subject.api.leaveHousehold(sam);
+
+        expect(await subject.api.leaveHousehold(alex)).toEqual(refused("last-linked-member"));
+        expect(await subject.api.deleteHousehold(alex)).toEqual(done);
       });
 
       it("once confirmed, shares Topics, ActionItems, ImportantDates, the schedule and the Agenda, whoever changes them", async () => {

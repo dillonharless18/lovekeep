@@ -6,6 +6,7 @@ export type LoadHouseholdError = HouseholdErrors["get"] | RequestFailure;
 export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
 export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
+export type LeaveHouseholdError = HouseholdErrors["leave"] | RequestFailure;
 export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;
 export type ExportHouseholdError = HouseholdErrors["export"] | RequestFailure | "rate-limited";
 export type RegisterDeviceTokenError = DeviceErrors["register"] | RequestFailure;
@@ -144,17 +145,16 @@ export const errorOnceSettled = <E extends string>(
   error: E,
 ): E | "unreachable" => (error === "household-not-set-up" && holdsAHousehold(held, sessionToken) ? "unreachable" : error);
 
-export const afterHouseholdDeleted = (
-  deleted: Result<void, DeleteHouseholdError>,
-): SessionDecision<"unreachable" | "signed-out"> => {
-  if (deleted.ok) return { kind: "sign-out", by: "person" };
-  switch (deleted.error) {
-    case "unreachable":
-    case "signed-out":
-      return { kind: "stay", problem: deleted.error };
-    case "household-not-set-up":
-      return { kind: "sign-out", by: "person" };
-  }
+export type WhoIsLinkedChanged = "last-linked-member" | "other-member-linked";
+
+export const whoIsLinkedChanged = (problem: string): problem is WhoIsLinkedChanged =>
+  problem === "last-linked-member" || problem === "other-member-linked";
+
+export const afterAccountEnded = <Refusal extends WhoIsLinkedChanged>(
+  ended: Result<void, Refusal | "household-not-set-up" | RequestFailure>,
+): SessionDecision<Refusal | RequestFailure> => {
+  if (ended.ok || ended.error === "household-not-set-up") return { kind: "sign-out", by: "person" };
+  return { kind: "stay", problem: ended.error };
 };
 
 export const afterSignIn = (

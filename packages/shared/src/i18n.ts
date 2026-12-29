@@ -481,6 +481,16 @@ export const translations = {
       export: "Export our data",
       shareFailed: "This phone couldn't share the file.",
       exportRateLimited: "You've exported a few times just now. Please wait a minute and try again.",
+      leaveTitle: "Leave",
+      leaveCardBody: "Leave this household. {{partner}} keeps it, and you lose access to it on every phone.",
+      leave: "Leave",
+      leaveQuestion: "Leave this household?",
+      leaveBody:
+        "You're signed out on every phone and can't see anything here any more. {{partner}} keeps your name, your topics, your to-dos, and the meetings and dates. Private topics {{partner}} hasn't seen yet are deleted for good, and so is your email address. To come back, you'd need a new code from {{partner}}. If you'd like a copy of your data, export it first.",
+      stay: "Stay",
+      signInAgainToLeave: "This phone is no longer signed in. Sign in again to check whether you've left.",
+      partnerHasLeft: "You're now the only one here, so there's nobody to leave this household to. You can delete it instead.",
+      partnerHasJoined: "Your partner is in this household now, so you can't delete it for both of you. You can leave it instead.",
       deleteTitle: "Delete account",
       deleteBody:
         "Delete your account and everything Lovekeep has saved for the two of you, on every phone.",

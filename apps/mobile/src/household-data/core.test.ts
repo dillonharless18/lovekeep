@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { type YourDataFailure, afterExported, atStakeFrom, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
+import { accountEndingIn, type YourDataFailure, afterExported, atStakeFrom, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -59,8 +59,8 @@ describe("isExportFileName", () => {
 });
 
 describe("backWaitsFor", () => {
-  it("holds Back while the Household is being deleted", () => {
-    expect(backWaitsFor("delete")).toBe(true);
+  it.each(["leave", "delete"] as const)("holds Back while the account is ending: %s", (running) => {
+    expect(backWaitsFor(running)).toBe(true);
   });
 
   it.each(["export", "sign-out", undefined] as const)("leaves Back open when what runs is %s", (running) => {
@@ -93,6 +93,19 @@ describe("atStakeFrom", () => {
     expect(atStakeFrom("upload", true)).toBe("upload");
     expect(atStakeFrom(undefined, true)).toBe("kept");
     expect(atStakeFrom(undefined, false)).toBeUndefined();
+  });
+});
+
+describe("accountEndingIn", () => {
+  const household = (samLinked: boolean) => ({
+    ...exported.household,
+    members: exported.household.members.map((member, index) => ({ ...member, linked: index === 0 || samLinked, you: index === 0 })),
+  });
+
+  it("is leaving while the partner is linked, and deleting everything once they aren't", () => {
+    expect(accountEndingIn(household(true))).toEqual({ kind: "leave", partner: "Sam" });
+    expect(accountEndingIn(household(false))).toEqual({ kind: "delete" });
+    expect(accountEndingIn(undefined)).toEqual({ kind: "delete" });
   });
 });
 
@@ -139,8 +152,18 @@ describe("questionBefore", () => {
   });
 });
 
+describe("questionBefore leaving", () => {
+  const question = { asks: "leave-household", title: "yourData.leaveQuestion", text: "yourData.leaveBody" };
+
+  it("always asks, and adds when a recording goes too", () => {
+    expect(questionBefore("leave", undefined)).toEqual(question);
+    expect(questionBefore("leave", "upload")).toEqual({ ...question, more: "yourData.recordingDeletedToo" });
+    expect(questionBefore("leave", "kept")).toEqual({ ...question, more: "yourData.keptRecordingDeletedToo" });
+  });
+});
+
 describe("failureOffer", () => {
-  it.each(["export", "delete", "sign-out"] as const)("offers another try when Lovekeep can't be reached: %s", (action) => {
+  it.each(["export", "leave", "delete", "sign-out"] as const)("offers another try when Lovekeep can't be reached: %s", (action) => {
     expect(failureOffer({ action, problem: "unreachable" })).toEqual({ message: "common.unreachable", next: "retry" });
   });
 
@@ -168,6 +191,13 @@ describe("failureOffer", () => {
   it("offers signing in again when Lovekeep has ended the session", () => {
     expect(failureOffer({ action: "delete", problem: "signed-out" })).toEqual({
       message: "yourData.signInAgainToDelete",
+      next: "sign-in-again",
+    });
+  });
+
+  it("never says a phone signed out as it left couldn't leave", () => {
+    expect(failureOffer({ action: "leave", problem: "signed-out" })).toEqual({
+      message: "yourData.signInAgainToLeave",
       next: "sign-in-again",
     });
   });

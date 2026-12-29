@@ -6,6 +6,7 @@ describe("answersTo", () => {
     ["delete-important-date", "importantDates.keep", "importantDates.removeConfirm"],
     ["remove-topic", "topics.keep", "topics.removeConfirm"],
     ["delete-household", "yourData.cancel", "yourData.confirmDelete"],
+    ["leave-household", "yourData.stay", "yourData.leave"],
     ["discard-while-recording", "record.keepRecording", "record.discardConfirm"],
     ["discard-held-recording", "record.keepHeldRecording", "record.discardConfirm"],
     ["leave-during-upload", "record.stayHere", "record.leaveUploadConfirm"],

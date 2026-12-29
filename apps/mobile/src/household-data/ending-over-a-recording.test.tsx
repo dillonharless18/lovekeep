@@ -167,10 +167,11 @@ describe("signing out while something else of the recorder's is under way", () =
 describe("signing in again, once Lovekeep has ended the session, while the recorder is still stopping", () => {
   const offeredToSignInAgain = async () => {
     const phone = await leftWhileStopping();
-    await press("Delete account");
+    await press("Leave");
+    await theQuestion("leave-household");
     aSecondPassesOn(phone.clock);
     phone.api.endSession(phone.alex);
-    await press("Delete everything");
+    await press("Leave");
     await press("Sign in again");
     return phone;
   };
@@ -185,7 +186,7 @@ describe("signing in again, once Lovekeep has ended the session, while the recor
     await press("Not yet");
 
     expect(screen.queryByTestId("sign-in-again")).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled();
     await stops();
   });
 
@@ -234,18 +235,18 @@ describe("an empty recording from a recorder whose screen has gone", () => {
   });
 });
 
-describe("deleting everything while the recorder is still stopping", () => {
+describe("leaving while the recorder is still stopping", () => {
   it("says the recording goes too, until Lovekeep has it", async () => {
     const { stops, uploadGoesOn } = await leftWhileStopping();
 
-    await press("Delete account");
+    await press("Leave");
 
-    const question = await theQuestion("delete-household");
+    const question = await theQuestion("leave-household");
     expect(question.getByText(DELETED_TOO)).toBeOnTheScreen();
     await stops();
     expect(question.getByText(DELETED_TOO)).toBeOnTheScreen();
     await uploadGoesOn();
-    expect(screen.getByTestId("delete-household")).toBeOnTheScreen();
+    expect(screen.getByTestId("leave-household")).toBeOnTheScreen();
     expect(question.queryByText(DELETED_TOO)).not.toBeOnTheScreen();
   });
 });

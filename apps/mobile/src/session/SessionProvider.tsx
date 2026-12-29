@@ -28,7 +28,7 @@ import { unreachableIfSlow } from "../recording/unreachable-if-slow";
 import { uploadUnderWay } from "../recording/upload-under-way";
 import {
   afterExportFailed,
-  afterHouseholdDeleted,
+  afterAccountEnded,
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
@@ -43,10 +43,13 @@ import {
   nameToSuggest,
   sessionTokenOf,
   suggestedNameOf,
+  whoIsLinkedChanged,
+  type RequestFailure,
   type SaveHouseholdError,
   type SessionDecision,
   type SessionState,
   type StayProblem,
+  type WhoIsLinkedChanged,
   type SignInFailure,
 } from "./core";
 import {
@@ -72,7 +75,8 @@ export type Session = {
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
-  readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
+  readonly leaveHousehold: () => Promise<Result<void, "last-linked-member" | "unreachable" | "signed-out">>;
+  readonly deleteHousehold: () => Promise<Result<void, "other-member-linked" | "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
   readonly householdHeld: () => boolean;
   readonly signOut: (press: SignOutPress) => Promise<Result<void, StayProblem>>;
@@ -287,12 +291,20 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return settle(afterUnregistering(factsNow(), unregistered));
   }, [api, pushRegistration, sessionToken, settleSignOut]);
 
-  const deleteHousehold = useCallback(async () => {
-    const token = sessionToken();
-    const decision = afterHouseholdDeleted(await api.deleteHousehold(token));
-    if (decision.kind === "sign-out") await thisPhone.forget();
-    return applyIfHeld(token, decision);
-  }, [api, applyIfHeld, sessionToken, thisPhone]);
+  const endAccount = useCallback(
+    async <Refusal extends WhoIsLinkedChanged>(
+      request: (sessionToken: string) => Promise<Result<void, Refusal | "household-not-set-up" | RequestFailure>>,
+    ): Promise<Result<void, Refusal | RequestFailure>> => {
+      const token = sessionToken();
+      const decision = afterAccountEnded(await request(token));
+      if (decision.kind === "sign-out") await thisPhone.forget();
+      const settled = await applyIfHeld(token, decision);
+      if (settled.ok || !whoIsLinkedChanged(settled.error)) return settled;
+      const checked = await recheck();
+      return checked.ok ? settled : checked;
+    },
+    [applyIfHeld, recheck, sessionToken, thisPhone],
+  );
 
   const exportHousehold = useCallback(async () => {
     const token = sessionToken();
@@ -324,7 +336,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       signIn,
       setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
-      deleteHousehold,
+      leaveHousehold: () => endAccount(api.leaveHousehold),
+      deleteHousehold: () => endAccount(api.deleteHousehold),
       exportHousehold,
       householdHeld,
       signOut,
@@ -333,7 +346,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, householdHeld, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state, stillSignedIn],
+    [api, call, endAccount, exportHousehold, householdHeld, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state, stillSignedIn],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

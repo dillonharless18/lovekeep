@@ -94,21 +94,16 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
   deleteHouseholdFor: async (
     identity: Identity,
   ): Promise<Result<void, HouseholdErrors["delete"]>> => {
-    const deletion = householdDeletionFor(
-      await deps.householdsRepository.findByIdentity(identity),
-      identity,
-    );
+    const deletion = householdDeletionFor(await deps.householdsRepository.findByIdentity(identity), identity);
+    if (!deletion.ok) return deletion;
+    const { household, endAccessOf, outcome } = deletion.value;
 
-    if (deletion.household) {
-      for (const owner of deps.dataOwners.beforeHousehold) {
-        await owner.deleteHouseholdData(deletion.household);
-      }
-      await deps.householdsRepository.deleteHousehold(deletion.household.id);
+    if (household) {
+      for (const owner of deps.dataOwners.beforeHousehold) await owner.deleteHouseholdData(household);
+      await deps.householdsRepository.deleteHousehold(household.id);
     }
-    for (const owner of deps.dataOwners.afterHousehold) {
-      await owner.endAccessOf(deletion.endAccessOf);
-    }
-    return deletion.outcome;
+    for (const owner of deps.dataOwners.afterHousehold) await owner.endAccessOf(endAccessOf);
+    return outcome;
   },
 
   exportHouseholdFor: async (

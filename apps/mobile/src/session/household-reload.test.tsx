@@ -412,13 +412,13 @@ describe("a late answer", () => {
         return deleted;
       },
     }));
-    const reloadAnswers = api.holdReplies("getHousehold");
+    const agendaIsAnswered = api.holdNextRequest("getAgenda");
     await backToLovekeep();
     await press("Your data");
     await press("Delete account");
     clock.advance(1000);
     await press("Delete everything");
-    await act(async () => reloadAnswers());
+    await act(async () => agendaIsAnswered());
     return () => answers();
   };
 

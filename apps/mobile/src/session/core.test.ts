@@ -2,7 +2,7 @@ import { HouseholdId, err, MemberId, ok, type HouseholdView } from "@lovekeep/sh
 import {
   afterExportFailed,
   afterSignedInCallFailed,
-  afterHouseholdDeleted,
+  afterAccountEnded,
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
@@ -162,20 +162,24 @@ describe("afterHouseholdSaved", () => {
   );
 });
 
-describe("afterHouseholdDeleted", () => {
+describe("afterAccountEnded", () => {
   it("signs out, since the API ended this session along with the Household", () => {
-    expect(afterHouseholdDeleted(ok(undefined))).toEqual({ kind: "sign-out", by: "person" });
+    expect(afterAccountEnded(ok(undefined))).toEqual({ kind: "sign-out", by: "person" });
   });
 
   it.each(["unreachable", "signed-out"] as const)(
     "stays put and reports it when %s, since nothing was deleted",
     (error) => {
-      expect(afterHouseholdDeleted(err(error))).toEqual({ kind: "stay", problem: error });
+      expect(afterAccountEnded(err(error))).toEqual({ kind: "stay", problem: error });
     },
   );
 
   it("signs out when there was no Household left to delete", () => {
-    expect(afterHouseholdDeleted(err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
+    expect(afterAccountEnded(err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
+  });
+
+  it.each(["last-linked-member", "other-member-linked"] as const)("stays, to ask again, when who is linked has changed: %s", (problem) => {
+    expect(afterAccountEnded(err(problem))).toEqual({ kind: "stay", problem });
   });
 });
 

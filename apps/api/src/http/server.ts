@@ -109,6 +109,11 @@ const leaveHouseholdStatus: Readonly<Record<HouseholdErrors["leave"], number>> =
   "last-linked-member": 409,
 };
 
+const deleteHouseholdStatus: Readonly<Record<HouseholdErrors["delete"], number>> = {
+  "household-not-set-up": 404,
+  "other-member-linked": 409,
+};
+
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
   "household-not-set-up": 404,
   "member-not-in-household": 422,
@@ -436,7 +441,7 @@ export const buildServer = (
 
     signedIn.delete("/household", async (request, reply) => {
       const result = await deps.households.deleteHouseholdFor(identityOf(request));
-      if (!result.ok) return reply.code(404).send({ error: result.error });
+      if (!result.ok) return reply.code(deleteHouseholdStatus[result.error]).send({ error: result.error });
       return reply.code(204).send();
     });
 

@@ -336,6 +336,11 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     const awaited = householdAwaitedBy(joiner);
     if (awaited) hold(withoutWaitingJoin(awaited));
   };
+  const endAccessOf = (identity: IdentityToken) => {
+    endWaitOf(identity);
+    devicesByIdentityToken.delete(identity);
+    for (const [token, owner] of [...sessions]) if (owner === identity) sessions.delete(token);
+  };
   const householdToJoin = (
     joiner: IdentityToken,
     joinCode: JoinCode,
@@ -554,20 +559,28 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       return ok(toHouseholdView(updated, identity));
     },
 
+    leaveHousehold: async (sessionToken) => {
+      const found = householdOf("leaveHousehold", sessionToken);
+      if (!found.ok) return found;
+      const { identity, household, you } = found.value;
+      if (linkedIdentitiesOf(household).length === 1) return err("last-linked-member");
+      hold({
+        ...household,
+        members: household.members.map((member) => (member.id === you ? { id: member.id, name: member.name } : member)),
+        topics: household.topics.filter((topic) => topic.author !== you || isRevealed(topic, latestConsentGivenAt(household))),
+        householdInvite: undefined,
+      });
+      endAccessOf(identity);
+      return ok(undefined);
+    },
+
     deleteHousehold: async (sessionToken) => {
       const signedIn = signedInAs("deleteHousehold", sessionToken);
       if (!signedIn.ok) return signedIn;
-      const identity = signedIn.value;
-      const household = householdLinkedTo(identity);
+      const household = householdLinkedTo(signedIn.value);
+      if (household && linkedIdentitiesOf(household).length > 1) return err("other-member-linked");
       if (household) households.delete(household.id);
-      const identitiesLosingAccess = household ? linkedIdentitiesOf(household) : [identity];
-      for (const ended of identitiesLosingAccess) {
-        endWaitOf(ended);
-        devicesByIdentityToken.delete(ended);
-      }
-      for (const [token, owner] of [...sessions]) {
-        if (identitiesLosingAccess.includes(owner)) sessions.delete(token);
-      }
+      endAccessOf(signedIn.value);
       return household ? ok(undefined) : err("household-not-set-up");
     },
 
