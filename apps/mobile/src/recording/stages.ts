@@ -2,7 +2,7 @@ import { LONGEST_MEETING_SECONDS, type MeetingView, type Result } from "@lovekee
 import { discardNewsAfter, type DiscardAnswer, type DiscardNews } from "./notes";
 import {
   canRecordAgainAfter,
-  canTryAgainAfter,
+  mayStartAgainAfter,
   discardsRecording,
   uploadEndMessage,
   type BeforeDiscarding,
@@ -100,7 +100,7 @@ export const afterStartChecked = (start: RecordingStart): StartDecision => {
     case "refused":
       return {
         kind: "show",
-        stage: canTryAgainAfter(start.end)
+        stage: mayStartAgainAfter(start.end)
           ? { kind: "ready", notice: uploadEndMessage(start.end) }
           : { kind: "finished", end: start.end },
       };

@@ -7,7 +7,7 @@ import {
   asksForASlotAgain,
   beforeUpload,
   canRecordAgainAfter,
-  canTryAgainAfter,
+  mayStartAgainAfter,
   mayBeSentAgain,
   noticeToneOf,
   discardOnceAsked,
@@ -374,8 +374,8 @@ describe("what follows an upload", () => {
 
   it("offers recording again after an empty recording, and the upload again when storage can't be reached", () => {
     expect(canRecordAgainAfter({ kind: "nothing-recorded" })).toBe(true);
-    expect(canTryAgainAfter({ kind: "unreachable" })).toBe(true);
-    expect(canTryAgainAfter({ kind: "too-many-meetings-today" })).toBe(false);
+    expect(mayStartAgainAfter({ kind: "unreachable" })).toBe(true);
+    expect(mayStartAgainAfter({ kind: "too-many-meetings-today" })).toBe(false);
   });
 
   it.each([

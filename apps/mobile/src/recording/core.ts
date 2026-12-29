@@ -376,7 +376,7 @@ export const finishedMessage = ({ end, held }: { readonly end: UploadEnd; readon
   held ? heldMessage(end) : uploadEndMessage(end);
 
 export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
-export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
+export const mayStartAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
 
 export const noticeToneOf = (end: Pick<UploadEnd, "kind">): "info" | "error" =>
   end.kind === "uploaded" ? "info" : "error";
