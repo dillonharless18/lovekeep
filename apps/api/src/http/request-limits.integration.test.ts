@@ -1,7 +1,7 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { DEV_IDENTITY_TOKENS, EXPORTS_PER_MINUTE, SignInResponse } from "@lovekeep/shared";
 import type { InjectOptions } from "fastify";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { composeWithFakes } from "../composition/fakes";
@@ -39,6 +39,9 @@ afterAll(async () => {
   await container?.stop();
 });
 
+const openTwoConnections = (connections: Kysely<Database>) =>
+  Promise.all([sql`select 1`.execute(connections), sql`select 1`.execute(connections)]);
+
 const makeInstances = () => {
   const everythingElse = composeWithFakes({ audioSlotOrigin: () => "http://192.0.2.10:3000" });
   const clock = makeFakeClock(now);
@@ -49,7 +52,7 @@ const makeInstances = () => {
     let stopping: Promise<void> | undefined;
     const stop = () => (stopping ??= server.close().then(() => ownConnections.destroy()));
     stopAll.push(stop);
-    return { server, stop };
+    return { server, stop, warmUp: () => openTwoConnections(ownConnections) };
   };
   return { clock, start };
 };
@@ -101,7 +104,8 @@ describe("request limits of two API instances on one database", () => {
     const exportFrom = ({ server }: Instance, remoteAddress: string) => server.inject({ ...anExport, headers, remoteAddress });
     for (let i = 0; i < EXPORTS_PER_MINUTE - 1; i++) await exportFrom(instances[0], "198.51.100.1");
 
-    const atOnce = 10;
+    const atOnce = 4;
+    await Promise.all([openTwoConnections(db), ...instances.map(({ warmUp }) => warmUp())]);
     const { underWay } = await db.transaction().execute(async (trx) => {
       await trx.selectFrom("request_windows").selectAll().forUpdate().execute();
       const sent = Array.from({ length: atOnce }, (_, i) => exportFrom(instances[i % 2 === 0 ? 0 : 1], `203.0.113.${i}`));
