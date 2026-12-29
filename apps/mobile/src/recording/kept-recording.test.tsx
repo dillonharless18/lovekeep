@@ -149,7 +149,7 @@ it("asks to end the Meeting in words that fit the recording this phone keeps, an
   await press("End this meeting");
   const question = within(await screen.findByTestId("end-meeting"));
   expect(
-    question.getByText("End this meeting for both of you? The recording stays on this phone. Send it or discard it before you start a new meeting."),
+    question.getByText("End this meeting for both of you? The recording stays on this phone. Open it to see what you can do with it before you start a new meeting."),
   ).toBeOnTheScreen();
 
   await confirm("End it");

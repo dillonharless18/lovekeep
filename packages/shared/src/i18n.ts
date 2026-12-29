@@ -162,10 +162,10 @@ export const translations = {
       endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",
       endMeetingQuestionOtherPhone: "End this meeting? This won't stop a recording on your other device.",
       endMeetingQuestionRecordingKept:
-        "End this meeting for both of you? The recording stays on this phone. Send it or discard it before you start a new meeting.",
-      keptRecordingStays: "The recording on this phone stays here. Send it or discard it before you start a new meeting.",
+        "End this meeting for both of you? The recording stays on this phone. Open it to see what you can do with it before you start a new meeting.",
+      keptRecordingStays: "The recording on this phone stays here. Open it to see what you can do with it before you start a new meeting.",
       keptRecordingAwaited:
-        "Lovekeep is still expecting the recording on this phone, so the meeting can't end yet. Send or discard the recording, or try again in about 15 minutes.",
+        "Lovekeep is still expecting the recording on this phone, so the meeting can't end yet. Open the recording to see what you can do with it, or try again in about 15 minutes.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
       recordingUnderWay:
