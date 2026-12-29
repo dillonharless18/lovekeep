@@ -1,6 +1,6 @@
 import { DeviceToken, err, MemberId, ok } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
-import { isLinkedAs, isMemberOf, memberWithId } from "../households/core";
+import { hasSameLink, isMemberOf, memberWithId } from "../households/core";
 import { storedMember } from "../households/postgres-households-repository";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
@@ -28,7 +28,7 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
     return db.transaction().execute(async (trx) => {
       if ((await lockHouseholdWithoutBlockingForeignKeyChecks(trx, household.id)).length === 0) return err("household-gone");
       const stored = await storedMember(trx, device.memberId);
-      if (!isLinkedAs(stored, memberWithId(household, device.memberId)?.identity)) return err("member-not-linked");
+      if (!hasSameLink(stored, memberWithId(household, device.memberId)?.identity)) return err("member-link-changed");
       await trx
         .insertInto("device_tokens")
         .values(row)

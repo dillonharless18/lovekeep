@@ -71,7 +71,7 @@ const setUp = (
   });
   const topics = makeTopics({
     householdsRepository,
-    topicsRepository: makeFakeTopicsRepository(),
+    topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
     meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock,

@@ -3,6 +3,7 @@ import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
+import type { Identity } from "../sessions/core";
 import { membersIfAtLeastTwo, memberWithId, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
@@ -37,10 +38,11 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
+export const hasSameLinkInSql = (identity: Identity | undefined) => sql<boolean>`(identity_provider, identity_subject)
+  is not distinct from (${identity?.provider ?? null}::text, ${identity?.subject ?? null}::text)`;
+
 const writtenColumns = ({ id, name, email }: MemberChanges, loaded: Household) => {
-  const identity = memberWithId(loaded, id)?.identity;
-  const stillLinkedAsLoaded = sql`(identity_provider, identity_subject)
-    is not distinct from (${identity?.provider ?? null}::text, ${identity?.subject ?? null}::text)`;
+  const stillLinkedAsLoaded = hasSameLinkInSql(memberWithId(loaded, id)?.identity);
   return {
     ...(name === undefined ? {} : { name }),
     ...(email === undefined ? {} : { email: sql<string | null>`case when ${stillLinkedAsLoaded} then ${email} else email end` }),

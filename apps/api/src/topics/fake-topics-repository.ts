@@ -1,10 +1,12 @@
 import { err, ok, type HouseholdId, type MemberId, type TopicId } from "@lovekeep/shared";
+import { hasSameLink, memberWithId } from "../households/core";
+import type { Identity } from "../sessions/core";
 import { isRevealed, isVisibleTo, seesEach, withWrite, type Topic } from "./core";
 import type { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import type { TopicsRepository } from "./ports";
 
 export const makeFakeTopicsRepository = (
-  deps: { readonly householdsRepository?: Pick<ReturnType<typeof makeFakeHouseholdsRepository>, "storedHousehold"> } = {},
+  deps: { readonly householdsRepository: Pick<ReturnType<typeof makeFakeHouseholdsRepository>, "storedHousehold"> },
 ): TopicsRepository => {
   const inboxes = new Map<HouseholdId, ReadonlyMap<TopicId, Topic>>();
 
@@ -14,22 +16,22 @@ export const makeFakeTopicsRepository = (
     inboxes.set(householdId, new Map(inboxOf(householdId)).set(topic.id, topic));
   };
 
-  const isUnlinked = (householdId: HouseholdId, memberId: MemberId) => {
-    const member = deps.householdsRepository?.storedHousehold(householdId)?.members.find(({ id }) => id === memberId);
-    return member !== undefined && member.identity === undefined;
+  const isLinkedNow = (householdId: HouseholdId, memberId: MemberId, identity: Identity) => {
+    const household = deps.householdsRepository.storedHousehold(householdId);
+    return household !== undefined && hasSameLink(memberWithId(household, memberId), identity);
   };
 
   return {
     topicsOf: async (householdId) => [...inboxOf(householdId).values()],
-    add: async (householdId, { topic, inboxHoldsAtMost }) => {
+    add: async (householdId, { topic, addedBy, inboxHoldsAtMost }) => {
       if (inboxOf(householdId).size >= inboxHoldsAtMost) return err("topic-inbox-full");
-      if (topic.privateSince && isUnlinked(householdId, topic.author)) return err("author-not-linked");
+      if (topic.privateSince && !isLinkedNow(householdId, topic.author, addedBy)) return err("member-link-changed");
       store(householdId, topic);
       return ok(undefined);
     },
     update: async (householdId, viewer, write) => {
       if (write.text === undefined && write.privateSince === undefined) return "matched";
-      if (write.privateSince && isUnlinked(householdId, viewer.member)) return "missed";
+      if (write.privateSince && !isLinkedNow(householdId, viewer.member, viewer.identity)) return "missed";
       const topic = inboxOf(householdId).get(write.id);
       if (!topic || !isVisibleTo(topic, viewer)) return "missed";
       store(householdId, withWrite(topic, write));

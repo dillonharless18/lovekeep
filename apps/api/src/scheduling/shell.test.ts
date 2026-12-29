@@ -214,7 +214,7 @@ describe("setScheduleFor", () => {
     }));
     const topics = makeTopics({
       householdsRepository,
-      topicsRepository: makeFakeTopicsRepository(),
+      topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
       meetingsRepository: makeFakeMeetingsRepository(),
       idGenerator: makeFakeIdGenerator(),
       clock,
@@ -337,7 +337,7 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
     });
     const agenda = makeAgenda({
       householdsRepository: test.householdsRepository,
-      topicsRepository: makeFakeTopicsRepository(),
+      topicsRepository: makeFakeTopicsRepository({ householdsRepository: test.householdsRepository }),
       importantDatesRepository: makeFakeImportantDatesRepository(),
       meetingsRepository: makeFakeMeetingsRepository(),
       meetingSchedulesRepository: test.meetingSchedulesRepository,

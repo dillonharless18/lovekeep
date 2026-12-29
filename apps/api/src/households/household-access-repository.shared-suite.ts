@@ -89,7 +89,7 @@ export const describeHouseholdAccessRepository = (
   const withBothUsingLovekeep = async () => {
     const subject = await makeSubject([alexAndSamLinked, jordanAndRiley]);
     for (const topic of [samsHidden, samsRevealed, samsShared, alexsHidden]) {
-      await subject.topicsRepository.add(alexAndSam.id, { topic, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+      await subject.topicsRepository.add(alexAndSam.id, { topic, addedBy: topic.author === samId ? samIdentity : alexIdentity, inboxHoldsAtMost: MAX_OPEN_TOPICS });
     }
     for (const [memberId, token] of [[samId, samsPhone], [alexId, alexsPhone]] as const) {
       await subject.deviceTokensRepository.register(alexAndSamLinked, { memberId, token, registeredAt: redeemedAt });

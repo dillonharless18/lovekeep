@@ -87,8 +87,8 @@ export const describeDeviceTokensRepository = (
       const samLinkedAsBefore = { ...alexAndSam, members: [alex, { ...sam, identity: jordanIdentity }] as const };
       const { household: _asStored, ...device } = samsPhoneAt(2);
 
-      expect(await repository.register(samLinkedAsBefore, device)).toEqual({ ok: false, error: "member-not-linked" });
-      expect(await repository.register(samLinkedAsBefore, { ...device, token: alexsPhone })).toEqual({ ok: false, error: "member-not-linked" });
+      expect(await repository.register(samLinkedAsBefore, device)).toEqual({ ok: false, error: "member-link-changed" });
+      expect(await repository.register(samLinkedAsBefore, { ...device, token: alexsPhone })).toEqual({ ok: false, error: "member-link-changed" });
       expect(await tokensOf(repository, samId)).toEqual([]);
       expect(await tokensOf(repository, alexId)).toEqual([alexsPhone]);
     });

@@ -1,5 +1,6 @@
-import { isMemberOf, type Household } from "../households/core";
+import { isMemberOf, memberIdOf, type Household } from "../households/core";
 import type { ConsentedMeeting } from "../meetings/core";
+import type { Identity } from "../sessions/core";
 import {
   err,
   MAX_OPEN_TOPICS,
@@ -44,13 +45,19 @@ export type TopicWriteOutcome = "matched" | "missed";
 
 export type TopicViewer = {
   readonly member: MemberId;
+  readonly identity: Identity;
   readonly revealedUpTo: Date | undefined;
 };
 
 const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
 
-export const topicViewer = (member: MemberId, latestConsentedMeeting: ConsentedMeeting | undefined): TopicViewer => ({
+export const topicViewer = (
+  member: MemberId,
+  identity: Identity,
+  latestConsentedMeeting: ConsentedMeeting | undefined,
+): TopicViewer => ({
   member,
+  identity,
   revealedUpTo: latestConsentGivenAt(latestConsentedMeeting),
 });
 
@@ -98,6 +105,7 @@ export const topicsRevealedToAll = (
 
 export type TopicAddition = {
   readonly topic: Topic;
+  readonly addedBy: Identity;
   readonly inboxHoldsAtMost: number;
 };
 
@@ -119,16 +127,17 @@ export const addTopic = (input: {
   const last = Math.max(-1, ...topics.map(({ position }) => position));
   return ok({
     topic: { id, author, text: topic.text, privateSince: topic.private ? now : null, position: last + 1, addedAt: now },
+    addedBy: viewer.identity,
     inboxHoldsAtMost: MAX_OPEN_TOPICS,
   });
 };
 
 export const afterTopicStored = (
-  stored: Result<void, "topic-inbox-full" | "author-not-linked">,
+  stored: Result<void, "topic-inbox-full" | "member-link-changed">,
   topic: Topic,
 ): Result<TopicView, "topic-inbox-full" | "household-not-set-up"> => {
   if (stored.ok) return ok(toTopicView(topic));
-  return stored.error === "author-not-linked" ? err("household-not-set-up") : err(stored.error);
+  return stored.error === "member-link-changed" ? err("household-not-set-up") : err(stored.error);
 };
 
 export type TopicEdit = {
@@ -221,8 +230,10 @@ export const afterTopicsReordered = (
 ): Result<TopicInbox, "order-out-of-date"> =>
   outcome === "matched" ? ok(toTopicInbox(inbox, viewer)) : err("order-out-of-date");
 
-export const topicsExport = (topics: readonly Topic[], member: MemberId | undefined): ExportedTopic[] =>
-  (member ? visibleInOrder(topics, topicViewer(member, undefined)) : []).map((topic) => ({
+export const topicsExport = (topics: readonly Topic[], household: Household, identity: Identity): ExportedTopic[] => {
+  const member = memberIdOf(household, identity);
+  return (member ? visibleInOrder(topics, topicViewer(member, identity, undefined)) : []).map((topic) => ({
     ...toTopicView(topic),
     addedAt: topic.addedAt.toISOString(),
   }));
+};

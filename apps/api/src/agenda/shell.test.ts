@@ -46,7 +46,7 @@ const threeHoursLater = new Date("2026-11-20T12:30:00.000Z");
 
 const setUp = (household = alexAndSam) => {
   const householdsRepository = makeFakeHouseholdsRepository([household]);
-  const topicsRepository = makeFakeTopicsRepository();
+  const topicsRepository = makeFakeTopicsRepository({ householdsRepository });
   const meetingsRepository = makeFakeMeetingsRepository();
   const meetingSchedulesRepository = makeFakeMeetingSchedulesRepository();
   const importantDatesRepository = makeFakeImportantDatesRepository();

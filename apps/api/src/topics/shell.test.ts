@@ -39,7 +39,7 @@ const atNextConsent = new Date("2026-11-27T09:40:00.000Z");
 
 const makeTestTopics = () => {
   const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
-  const storedTopics = makeFakeTopicsRepository();
+  const storedTopics = makeFakeTopicsRepository({ householdsRepository });
   const landingAfterTheLoad: (() => Promise<unknown>)[] = [];
   const topicsRepository: TopicsRepository = {
     ...storedTopics,
@@ -100,23 +100,23 @@ describe("Topics", () => {
   });
 
   it("keeps a Topic added for a Member theirs once they sign in on their own phone", async () => {
-    const topicsRepository = makeFakeTopicsRepository();
-    const topicsOf = (household: Household) =>
-      makeTopics({
-        householdsRepository: makeFakeHouseholdsRepository([household]),
-        topicsRepository,
-        meetingsRepository: makeFakeMeetingsRepository(),
-        idGenerator: makeFakeIdGenerator(),
-        clock: makeFakeClock(now),
-      });
-    const added = await topicsOf(alexAndUnlinkedSam).addTopicFor(alex, {
+    const householdsRepository = makeFakeHouseholdsRepository([alexAndUnlinkedSam]);
+    const topics = makeTopics({
+      householdsRepository,
+      topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
+      meetingsRepository: makeFakeMeetingsRepository(),
+      idGenerator: makeFakeIdGenerator(),
+      clock: makeFakeClock(now),
+    });
+    const added = await topics.addTopicFor(alex, {
       text: "Daycare costs",
       private: false,
       author: samId,
     });
     if (!added.ok) throw new Error(added.error);
 
-    const markedBySam = await topicsOf(alexAndSam).editTopicFor(sam, added.value.id, { private: true });
+    householdsRepository.linkIdentity(alexAndSam.id, samId, sam);
+    const markedBySam = await topics.editTopicFor(sam, added.value.id, { private: true });
 
     expect(markedBySam).toEqual({
       ok: true,

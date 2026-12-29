@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
+import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, MemberId, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
 import type { Kysely, Transaction } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
@@ -11,6 +11,8 @@ import {
   alexId,
   alexIdentity,
   jordanAndRiley,
+  jordanId,
+  jordanIdentity,
   rileyId,
   robinId,
   samId,
@@ -181,6 +183,51 @@ it("never links a leaver elsewhere when a confirm of their wait there is under w
   expect(await leftFirst.whereSamIs()).toBeUndefined();
 });
 
+it("takes the leaver's Private Topics in id order, whichever was stored first", async () => {
+  const stored = await storedWith([alexAndSamLinked]);
+  const [lower, higher] = [1, 2].map((n) => TopicId.parse(`00000000-0000-4000-8000-00000000000${n}`)) as [TopicId, TopicId];
+  for (const id of [higher, lower]) {
+    const topic = { id, author: samId, text: "Surprise", privateSince: redeemedAt, position: 0, addedAt: redeemedAt };
+    await stored.topicsRepository.add(alexAndSam.id, { topic, addedBy: samIdentity, inboxHoldsAtMost: 9 });
+  }
+  const lockLower = (trx: Transaction<Database>) => trx.selectFrom("topics").select("id").where("id", "=", lower).forUpdate().execute();
+  const notYetTaken = () => db.selectFrom("topics").select("id").forUpdate().skipLocked().execute();
+
+  let free: unknown;
+  const left = await queuedBehind(db, lockLower, [() => stored.householdAccessRepository.leave(samLeaving)], async () => {
+    free = await notYetTaken();
+  });
+
+  expect(free).toEqual([{ id: higher }]);
+  expect(left).toEqual([done]);
+  expect(await stored.topicsRepository.topicsOf(alexAndSam.id)).toEqual([]);
+});
+
+it("takes the invites a leave ends in Household order, the leaver's own Household's included", async () => {
+  const casey = { id: MemberId.parse("ad6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c"), name: "Casey", identity: { provider: "apple", subject: "apple-casey" } } as const;
+  const [jordan, riley] = jordanAndRiley.members;
+  const jordansHousehold: Household = { ...jordanAndRiley, members: [jordan, casey, riley] };
+  const stored = await storedWith([threeOfUs, jordansHousehold]);
+  const invites = stored.householdInvitesRepository;
+  await invites.replace({ householdId: jordansHousehold.id, memberId: rileyId, expiresAt }, newerCode);
+  await invites.replace(inviteForRobin, robinsCode);
+  await invites.redeem(robinsCode, { ...robinsWait, joiner: jordanIdentity });
+  const lockRobinsInvite = (trx: Transaction<Database>) =>
+    trx.selectFrom("household_invites").select("household_id").where("household_id", "=", threeOfUs.id).forUpdate().execute();
+  const notYetTaken = () => db.selectFrom("household_invites").select("household_id").forUpdate().skipLocked().execute();
+  const jordanLeaving = { householdId: jordansHousehold.id, memberId: jordanId, identity: jordanIdentity, revealedUpTo: undefined };
+
+  let free: unknown;
+  const left = await queuedBehind(db, lockRobinsInvite, [() => stored.householdAccessRepository.leave(jordanLeaving)], async () => {
+    free = await notYetTaken();
+  });
+
+  expect(free).toEqual([{ household_id: jordansHousehold.id }]);
+  expect(left).toEqual([done]);
+  expect(await invites.findByHousehold(jordansHousehold.id)).toBeUndefined();
+  expect(await invites.findByHousehold(threeOfUs.id)).toEqual(inviteForRobin);
+});
+
 describe("a write of the leaver's under way as they leave", () => {
   const surprise = {
     id: TopicId.parse("00000000-0000-4000-8000-000000000001"),
@@ -195,38 +242,44 @@ describe("a write of the leaver's under way as they leave", () => {
   const lockSam = (trx: Transaction<Database>) => trx.selectFrom("members").select("id").where("id", "=", samId).forUpdate().execute();
   type Stored = Awaited<ReturnType<typeof storedWith>>;
 
-  it.each<[string, Lock, Result<void, string> | string | undefined, (stored: Stored) => Promise<Result<void, string> | string | void>]>([
+  const nothingStored = async () => undefined;
+  const sharedTopicStored = ({ topicsRepository }: Stored) =>
+    topicsRepository.add(alexAndSam.id, { topic: surprise, addedBy: samIdentity, inboxHoldsAtMost: 9 });
+
+  it.each<[string, (stored: Stored) => Promise<unknown>, Lock, Result<void, string> | string | undefined, (stored: Stored) => Promise<Result<void, string> | string | void>]>([
     [
       "a new Private Topic",
+      nothingStored,
       lockHousehold,
-      err("author-not-linked"),
-      ({ topicsRepository }) => topicsRepository.add(alexAndSam.id, { topic: hidden, inboxHoldsAtMost: 9 }),
+      err("member-link-changed"),
+      ({ topicsRepository }) => topicsRepository.add(alexAndSam.id, { topic: hidden, addedBy: samIdentity, inboxHoldsAtMost: 9 }),
     ],
     [
       "making a Topic private",
+      sharedTopicStored,
       lockSam,
       "missed",
       ({ topicsRepository }) =>
-        topicsRepository.update(alexAndSam.id, { member: samId, revealedUpTo: undefined }, { id: surprise.id, privateSince: redeemedAt }),
+        topicsRepository.update(alexAndSam.id, { member: samId, identity: samIdentity, revealedUpTo: undefined }, { id: surprise.id, privateSince: redeemedAt }),
     ],
     [
       "registering their phone",
+      nothingStored,
       lockHousehold,
-      err("member-not-linked"),
+      err("member-link-changed"),
       ({ deviceTokensRepository }) => deviceTokensRepository.register(alexAndSamLinked, samsPhone),
     ],
     [
       "saving their email",
+      nothingStored,
       lockSam,
       undefined,
       ({ householdsRepository }) => householdsRepository.updateMembers(alexAndSamLinked, [{ id: samId, email: "new@example.com" }]),
     ],
-  ])("leaves nothing of theirs behind: %s", async (operation, lock, tooLate, write) => {
+  ])("leaves nothing of theirs behind: %s", async (_operation, setUp, lock, tooLate, write) => {
     for (const leaveFirst of [true, false]) {
       const stored = await storedWith([alexAndSamLinked]);
-      if (operation === "making a Topic private") {
-        await stored.topicsRepository.add(alexAndSam.id, { topic: surprise, inboxHoldsAtMost: 9 });
-      }
+      await setUp(stored);
       const leave = () => stored.householdAccessRepository.leave(samLeaving);
       const late = () => write(stored);
 

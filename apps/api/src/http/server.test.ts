@@ -47,7 +47,7 @@ import { tokensOf } from "../testing/device-tokens";
 import { storeUploaded } from "../testing/meetings";
 import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
-import { alexAndSam as alexAndSamFixture, jordanMember } from "../testing/households";
+import { alexAndSam as alexAndSamFixture, alexIdentity, jordanMember } from "../testing/households";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
@@ -136,7 +136,7 @@ const makeTestServer = (
   const clock = makeFakeClock(now);
   const meetingsRepository = makeFakeMeetingsRepository();
   const audioStore = makeFakeAudioStore(clock);
-  const topicsRepository = makeFakeTopicsRepository();
+  const topicsRepository = makeFakeTopicsRepository({ householdsRepository });
   const topics = makeTopics({
     householdsRepository,
     topicsRepository,
@@ -171,7 +171,7 @@ const makeTestServer = (
     idGenerator,
     clock,
   });
-  const deviceTokensRepository = makeFakeDeviceTokensRepository();
+  const deviceTokensRepository = makeFakeDeviceTokensRepository({ householdsRepository });
   const devices = makeDevices({ households: householdsRepository, deviceTokensRepository, clock });
   const summariesRepository = makeFakeSummariesRepository({ meetingsRepository });
   const summaries = makeSummaries({ householdsRepository, meetingsRepository, summariesRepository, actionItemsRepository });
@@ -1699,7 +1699,7 @@ describe("/topics", () => {
     const { server, signIn, householdsRepository, topicsRepository } = makeTestServer();
     const headers = await signIn("alex-apple-token");
     const [you] = await setUp(server, headers);
-    const household = await householdsRepository.findByIdentity({ provider: "apple", subject: "apple-alex" });
+    const household = await householdsRepository.findByIdentity(alexIdentity);
     if (!household || !you) throw new Error("The Household was set up");
     const spoofed = {
       id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -1709,7 +1709,7 @@ describe("/topics", () => {
       position: 0,
       addedAt: now,
     };
-    await topicsRepository.add(household.id, { topic: spoofed, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+    await topicsRepository.add(household.id, { topic: spoofed, addedBy: alexIdentity, inboxHoldsAtMost: MAX_OPEN_TOPICS });
     const view = { id: spoofed.id, text: spoofed.text, private: true, author: you.id };
 
     const edited = await server.inject({

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { tokensOf } from "../testing/device-tokens";
+import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, samId } from "../testing/households";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
 
@@ -13,7 +14,7 @@ const accessToken = process.env.EXPO_ACCESS_TOKEN;
 const fromLovekeepsTests = { title: "Lovekeep", body: "A test notification from Lovekeep's push notifier tests." };
 
 const samHolds = async (token: DeviceToken, registeredAt = systemClock.now()) => {
-  const deviceTokens = makeFakeDeviceTokensRepository();
+  const deviceTokens = makeFakeDeviceTokensRepository({ householdsRepository: makeFakeHouseholdsRepository([alexAndSam]) });
   await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt });
   const notifier = makeExpoPushNotifier({
     deviceTokens,

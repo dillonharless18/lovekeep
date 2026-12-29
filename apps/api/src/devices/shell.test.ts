@@ -21,10 +21,11 @@ const alexsPhone = tokenFor("alexs-phone");
 const samsPhone = tokenFor("sams-phone");
 
 const makeTestDevices = () => {
-  const deviceTokensRepository = makeFakeDeviceTokensRepository();
+  const householdsRepository = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+  const deviceTokensRepository = makeFakeDeviceTokensRepository({ householdsRepository });
   const clock = makeFakeClock(new Date("2026-11-21T12:00:00.000Z"));
   const devices = makeDevices({
-    households: makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]),
+    households: householdsRepository,
     deviceTokensRepository,
     clock,
   });

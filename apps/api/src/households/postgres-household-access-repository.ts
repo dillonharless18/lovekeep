@@ -7,7 +7,7 @@ import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-re
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { checkMayLeave, type LeaveConflict, type Leaving } from "./leaving-core";
 import type { HouseholdAccessRepository } from "./ports";
-import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
+import { lockInvitesEndedByLeaving, makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { toMember } from "./postgres-households-repository";
 
 const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Result<void, LeaveConflict>> => {
@@ -23,10 +23,11 @@ const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Resu
   // unlinking below while it holds that invite.
   await makePostgresDeviceTokensRepository(trx).unregisterAll(memberId);
   await members.forUpdate().execute();
+  await lockInvitesEndedByLeaving(trx, householdId, identity);
   const invites = makePostgresHouseholdInvitesRepository(trx);
   await invites.cancel(householdId);
   await invites.withdraw(identity);
-  await makePostgresTopicsRepository(trx).removeUnrevealedOf(householdId, { member: memberId, revealedUpTo });
+  await makePostgresTopicsRepository(trx).removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo });
   await trx
     .updateTable("members")
     .set({ identity_provider: null, identity_subject: null, email: null })

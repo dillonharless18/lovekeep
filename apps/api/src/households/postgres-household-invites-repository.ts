@@ -84,6 +84,16 @@ const lockUnlinkedInvitedMember = (
     .forUpdate()
     .executeTakeFirst();
 
+// Two people leaving can each wait to join the other's Household, so both take the invites in one order.
+export const lockInvitesEndedByLeaving = (trx: Transaction<Database>, householdId: HouseholdId, leaver: Identity) =>
+  trx
+    .selectFrom("household_invites")
+    .select("household_id")
+    .where((invite) => invite.or([invite("household_id", "=", householdId), isAwaitedBy(leaver)(invite)]))
+    .orderBy("household_id")
+    .forUpdate()
+    .execute();
+
 const recordWaitingJoin = async (
   trx: Transaction<Database>,
   codeHash: string,

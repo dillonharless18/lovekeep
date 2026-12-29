@@ -30,7 +30,7 @@ export const makeFakeHouseholdAccessRepository = (deps: FakeHouseholdAccessDeps)
         deps.householdInvitesRepository.cancel(householdId),
         deps.householdInvitesRepository.withdraw(identity),
         deps.deviceTokensRepository.unregisterAll(memberId),
-        deps.topicsRepository.removeUnrevealedOf(householdId, { member: memberId, revealedUpTo }),
+        deps.topicsRepository.removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo }),
         deps.householdsRepository.unlinkAndForgetEmail(householdId, memberId),
         deps.sessionsRepository.endSessionsOf(identity),
       ];

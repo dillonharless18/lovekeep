@@ -5,10 +5,9 @@ import { topicsExportSection, topicsOwnerSubject } from "./household-data-subjec
 
 describeHouseholdDataOwner(
   "Topics over the in-memory fakes",
-  async () =>
-    topicsOwnerSubject({
-      householdsRepository: makeFakeHouseholdsRepository(),
-      topicsRepository: makeFakeTopicsRepository(),
-    }),
+  async () => {
+    const householdsRepository = makeFakeHouseholdsRepository();
+    return topicsOwnerSubject({ householdsRepository, topicsRepository: makeFakeTopicsRepository({ householdsRepository }) });
+  },
   topicsExportSection,
 );

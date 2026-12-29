@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { isLinkedAs, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, type Household, type Member } from "./core";
+import { hasSameLink, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -42,7 +42,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       if (!stored) return;
       const write = (member: Member) => {
         const named = writes.find(({ id }) => id === member.id);
-        const stillLinkedAsLoaded = isLinkedAs(member, memberWithId(loaded, member.id)?.identity);
+        const stillLinkedAsLoaded = hasSameLink(member, memberWithId(loaded, member.id)?.identity);
         return withWrite(member, named && !stillLinkedAsLoaded ? { ...named, email: undefined } : named);
       };
       households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(write)) });
