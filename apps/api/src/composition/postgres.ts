@@ -17,6 +17,8 @@ import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
 import { connectDatabase, migrateToLatest } from "../postgres/database";
+import { makePostgresRequestCounter } from "../request-limits/postgres-request-counter";
+import { makeRequestLimits } from "../request-limits/shell";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
 import { makeCryptoTokenGenerator } from "../sessions/crypto-token-generator";
 import { makeGoogleIdentityVerifier } from "../sessions/google-identity-verifier";
@@ -135,5 +137,9 @@ export const composeWithPostgres = async (config: {
     }),
     importantDates,
     devices,
+    requestLimits: makeRequestLimits({
+      requestCounter: makePostgresRequestCounter(db, config.calendarInvites.ledgerKey),
+      clock,
+    }),
   };
 };

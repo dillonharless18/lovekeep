@@ -4,11 +4,12 @@ import type { RequestCounter } from "./ports";
 export const makeFakeRequestCounter = () => {
   const windows = new Map<string, RequestWindow>();
   let outage: Error | undefined;
+  let outageReaches = (_key: string) => true;
   let removalOutage: Error | undefined;
 
   const counter: RequestCounter = {
     count: async (request) => {
-      if (outage) throw outage;
+      if (outage && outageReaches(request.key)) throw outage;
       const current = windows.get(request.key);
       const counted =
         current && !isExpired(current, request.now)
@@ -27,8 +28,9 @@ export const makeFakeRequestCounter = () => {
 
   return {
     ...counter,
-    simulateOutage: (error: Error | undefined) => {
+    simulateOutage: (error: Error | undefined, reaches: (key: string) => boolean = () => true) => {
       outage = error;
+      outageReaches = reaches;
     },
     simulateRemovalOutage: (error: Error | undefined) => {
       removalOutage = error;

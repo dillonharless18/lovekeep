@@ -59,7 +59,7 @@ import {
   type MeetingScheduleErrors,
   type SummaryLookupError,
 } from "@lovekeep/shared";
-import rateLimit, { type RateLimitOptions } from "@fastify/rate-limit";
+import rateLimit, { normalizeIP } from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { ActionItems } from "../action-items/shell";
@@ -70,11 +70,13 @@ import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import { errorNameOf } from "../logging/error-name";
 import type { Meetings } from "../meetings/shell";
+import type { RequestLimits } from "../request-limits/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
 import type { Sessions } from "../sessions/shell";
 import type { Summaries } from "../summaries/shell";
 import type { Topics } from "../topics/shell";
+import { RequestLimitsUnavailable, storeCountingWith } from "./request-limits-store";
 
 export type ServerDeps = {
   readonly sessions: Sessions;
@@ -88,6 +90,7 @@ export type ServerDeps = {
   readonly agenda: Agenda;
   readonly importantDates: ImportantDates;
   readonly devices: Devices;
+  readonly requestLimits: RequestLimits;
 };
 
 const bearerToken = (authorization: string | undefined) =>
@@ -98,9 +101,6 @@ export const REQUESTS_PER_MINUTE = 120;
 export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
-
-const IDENTITIES_REMEMBERED_PER_LIMIT = 5_000;
-const REDEEM_LIMIT_REMEMBERS_TIMES_MORE = 20;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
@@ -262,6 +262,8 @@ const ImportantDateParams = z.object({ id: ImportantDateId });
 
 class RateLimited extends Error {}
 
+const perAddress = (name: string) => ({ ip }: FastifyRequest) => `${name}:${normalizeIP(ip)}`;
+
 const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
   const { code, statusCode } = error as { readonly code?: unknown; readonly statusCode?: unknown };
   const isFastifys = typeof code === "string" && code.startsWith("FST_");
@@ -279,11 +281,9 @@ export const buildServer = (
     readonly trustedProxies?: readonly string[];
     readonly extraRoutes?: FastifyPluginAsync | undefined;
     readonly requestTimeoutMs?: number | undefined;
-    readonly identitiesRemembered?: number | undefined;
   } = {},
 ) => {
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
-  const identitiesRememberedPerLimit = options.identitiesRemembered ?? IDENTITIES_REMEMBERED_PER_LIMIT;
   const server = Fastify({
     ...(options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {}),
     bodyLimit: BODY_LIMIT_BYTES,
@@ -297,6 +297,10 @@ export const buildServer = (
 
   server.setErrorHandler((error, request, reply) => {
     if (error instanceof RateLimited) return reply.code(429).send({ error: "rate-limited" });
+    if (error instanceof RequestLimitsUnavailable) {
+      console.error(`Request refused, its limit can't be counted: ${errorNameOf(error.failure)}`);
+      return reply.code(500).send({ error: "internal" });
+    }
     const status = clientErrorStatusOf(error, request);
     if (status !== undefined) return reply.code(status).send({ error: "invalid-request" });
     console.error(`Request failed: ${errorNameOf(error)}`);
@@ -305,12 +309,20 @@ export const buildServer = (
 
   if (options.extraRoutes) server.register(options.extraRoutes);
 
-  server.register(rateLimit, { global: false, errorResponseBuilder: () => new RateLimited() });
+  server.register(rateLimit, {
+    global: false,
+    store: storeCountingWith(deps.requestLimits),
+    errorResponseBuilder: () => new RateLimited(),
+  });
 
   server.register(async (signIn) => {
     signIn.post(
       "/sessions",
-      { config: { rateLimit: { max: SIGN_IN_ATTEMPTS_PER_MINUTE, timeWindow: "1 minute" } } },
+      {
+        config: {
+          rateLimit: { max: SIGN_IN_ATTEMPTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("sign-in") },
+        },
+      },
       async (request, reply) => {
         const body = SignInRequest.safeParse(request.body);
         if (!body.success) return reply.code(400).send({ error: "invalid-request" });
@@ -332,7 +344,7 @@ export const buildServer = (
 
     signedIn.addHook(
       "onRequest",
-      signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute" }),
+      signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("signed-in-routes") }),
     );
 
     const signedInIdentity = async (request: FastifyRequest) => {
@@ -363,22 +375,16 @@ export const buildServer = (
     const limitPerIdentity = (
       scope: FastifyInstance,
       name: string,
-      { max, timeWindow, identitiesRemembered = identitiesRememberedPerLimit }: {
-        readonly max: number;
-        readonly timeWindow: "1 minute" | "1 hour";
-        readonly identitiesRemembered?: number;
-      },
+      { max, timeWindow }: { readonly max: number; readonly timeWindow: "1 minute" | "1 hour" },
     ) => {
-      const limitOptions: RateLimitOptions = {
-        cache: identitiesRemembered,
+      const limit = scope.createRateLimit({
         max,
         timeWindow,
         keyGenerator: (request) => {
           const { provider, subject } = identityOf(request);
           return `${name}:${provider}:${subject}`;
         },
-      };
-      const limit = scope.createRateLimit(limitOptions);
+      });
       scope.addHook("onRequest", async (request, reply) => {
         const answer = await limit(request);
         if (!answer.isAllowed && answer.isExceeded) {
@@ -466,11 +472,7 @@ export const buildServer = (
       });
 
       signedIn.register(async (redeeming) => {
-        limitPerIdentity(redeeming, "redeem", {
-          max: REDEEMS_PER_HOUR,
-          timeWindow: "1 hour",
-          identitiesRemembered: identitiesRememberedPerLimit * REDEEM_LIMIT_REMEMBERS_TIMES_MORE,
-        });
+        limitPerIdentity(redeeming, "redeem", { max: REDEEMS_PER_HOUR, timeWindow: "1 hour" });
 
         redeeming.post("/waiting-join", async (request, reply) => {
           const body = JoinCodeToRedeem.safeParse(request.body);
