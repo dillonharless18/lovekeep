@@ -37,7 +37,7 @@ import {
 } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
-import type { InjectOptions } from "fastify";
+import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { makeFakeActionItemsRepository } from "../action-items/fake-action-items-repository";
 import { makeActionItems } from "../action-items/shell";
@@ -262,6 +262,11 @@ const makeTestServer = (
 
 type TestServer = ReturnType<typeof makeTestServer>["server"];
 
+const expectRateLimited = (response: LightMyRequestResponse) => {
+  expect(response.statusCode).toBe(429);
+  expect(response.json()).toEqual({ error: "rate-limited" });
+};
+
 describe("POST /sessions", () => {
   it("issues a session token for a verified identity token", async () => {
     const { server } = makeTestServer();
@@ -303,8 +308,7 @@ describe("POST /sessions", () => {
     }
     const limited = await attempt();
 
-    expect(limited.statusCode).toBe(429);
-    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expectRateLimited(limited);
   });
 
   describe("behind a trusted proxy", () => {
@@ -945,8 +949,7 @@ describe("/household", () => {
       for (let i = 0; i < EXPORTS_PER_MINUTE; i++) expect((await exportAs(alex)).statusCode).toBe(200);
       const limited = await exportAs(alex);
 
-      expect(limited.statusCode).toBe(429);
-      expect(limited.json()).toEqual({ error: "rate-limited" });
+      expectRateLimited(limited);
       const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
       expect(loaded.statusCode).toBe(200);
       expect((await exportAs(jordan)).statusCode).toBe(200);
@@ -1048,8 +1051,7 @@ describe("/household/invite", () => {
     }
     const limited = await requestHouseholdInvite(server, "POST", alex);
 
-    expect(limited.statusCode).toBe(429);
-    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expectRateLimited(limited);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
     expect((await requestHouseholdInvite(server, "POST", jordan)).statusCode).toBe(201);
     expect((await requestHouseholdInvite(server, "GET", alex)).statusCode).toBe(200);
@@ -1194,8 +1196,7 @@ describe("a waiting join", () => {
 
     const limited = await redeem(server, onAnotherPhone, joinCode);
 
-    expect(limited.statusCode).toBe(429);
-    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expectRateLimited(limited);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(A_MINUTE_IN_SECONDS);
     expect((await redeem(server, stranger, A_CODE_NOBODY_MADE)).statusCode).toBe(422);
     expect((await withdraw(server, sam)).statusCode).toBe(204);
@@ -1813,8 +1814,7 @@ describe("changing the Household's time zone", () => {
     }
     const limited = await editAs(alex, "198.51.100.3");
 
-    expect(limited.statusCode).toBe(429);
-    expect(limited.json()).toEqual({ error: "rate-limited" });
+    expectRateLimited(limited);
     const loaded = await server.inject({ method: "GET", url: "/household", headers: alex });
     expect(loaded.statusCode).toBe(200);
     expect((await editAs(jordan, "198.51.100.3")).statusCode).toBe(200);
