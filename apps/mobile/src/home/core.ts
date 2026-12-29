@@ -55,7 +55,7 @@ const meetingShown = (meeting: MeetingView): MeetingStartShown => {
 type HomeMeetings = {
   readonly agendaMeeting: AgendaMeeting | undefined;
   readonly start: MeetingStartShown | undefined;
-  readonly recordingKept?: boolean;
+  readonly keptRecordingOf?: MeetingId | undefined;
 };
 
 type MeetingUnderWay = {
@@ -134,8 +134,8 @@ export type LeadingAction =
   | { readonly kind: LeadsWithNoneUnderWay; readonly notice?: MeetingStartNotice | undefined }
   | { readonly kind: "agree-to-recording"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
   | { readonly kind: "record"; readonly meetingId: MeetingId; readonly heldOn?: MeetingHeldOn | undefined }
-  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere }
-  | { readonly kind: "recording-kept"; readonly underWay?: Pick<MeetingUnderWay, "meetingId" | "heldOn"> };
+  | { readonly kind: "held-elsewhere"; readonly meetingId: MeetingId; readonly held: HeldElsewhere; readonly keptRecordingOf?: MeetingId | undefined }
+  | { readonly kind: "recording-kept"; readonly keptRecordingOf: MeetingId; readonly underWay?: Pick<MeetingUnderWay, "meetingId" | "heldOn"> };
 
 const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date): LeadsWithNoneUnderWay => {
   switch (nextMeeting?.kind) {
@@ -152,17 +152,18 @@ const leadsWithNoneUnderWay = (nextMeeting: AgendaMeeting | undefined, now: Date
 
 export const leadingAction = (home: HomeMeetings, now: Date): LeadingAction => {
   const underWay = meetingUnderWay(home);
-  if (!underWay && home.recordingKept) return { kind: "recording-kept" };
+  const { keptRecordingOf } = home;
+  if (!underWay && keptRecordingOf) return { kind: "recording-kept", keptRecordingOf };
   if (!underWay) return { kind: leadsWithNoneUnderWay(home.agendaMeeting, now), notice: noticeAfterStart(home.start) };
   const { meetingId, consented, heldOn } = underWay;
   const held = heldElsewhereIn(underWay);
-  if (held) return { kind: "held-elsewhere", meetingId, held };
-  if (home.recordingKept) return { kind: "recording-kept", underWay: { meetingId, heldOn } };
+  if (held) return { kind: "held-elsewhere", meetingId, held, keptRecordingOf };
+  if (keptRecordingOf) return { kind: "recording-kept", keptRecordingOf, underWay: { meetingId, heldOn } };
   return { kind: consented ? "record" : "agree-to-recording", meetingId, heldOn };
 };
 
-export const addTopicLeads = ({ kind }: LeadingAction, recordingKept: boolean): boolean =>
-  !recordingKept && (kind === "add-topic" || kind === "held-elsewhere");
+export const addTopicLeads = (action: LeadingAction): boolean =>
+  action.kind === "add-topic" || (action.kind === "held-elsewhere" && !action.keptRecordingOf);
 
 export const meetingToFollow = (home: HomeMeetings): MeetingId | undefined => meetingUnderWay(home)?.meetingId;
 

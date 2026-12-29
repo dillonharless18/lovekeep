@@ -204,22 +204,24 @@ describe("leadingAction", () => {
 });
 
 describe("leadingAction while the phone keeps a recording", () => {
-  const recordingKept = true;
+  const started = { kind: "started", meetingId: meeting.id } as const;
+  const keeping = { agendaMeeting: undefined, start: undefined, keptRecordingOf: meeting.id };
 
   it("offers nothing that would record another, only the end of the Meeting under way", () => {
-    expect(leadingAction({ agendaMeeting: undefined, start: undefined, recordingKept }, new Date())).toEqual({ kind: "recording-kept" });
-    expect(leadingAction({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id }, recordingKept }, new Date())).toEqual({
+    expect(leadingAction(keeping, new Date())).toEqual({ kind: "recording-kept", keptRecordingOf: meeting.id });
+    expect(leadingAction({ ...keeping, start: started }, new Date())).toEqual({
       kind: "recording-kept",
+      keptRecordingOf: meeting.id,
       underWay: { meetingId: meeting.id },
     });
   });
 
   it("still tells of a Meeting on another phone, with adding a Topic no longer leading", () => {
     const heldOn = { kind: "partners-phone", name: "Sam" } as const;
-    const action = leadingAction({ agendaMeeting: undefined, start: { kind: "started", meetingId: meeting.id, heldOn }, recordingKept }, new Date());
+    const action = leadingAction({ ...keeping, start: { ...started, heldOn } }, new Date());
 
-    expect(action).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: heldOn });
-    expect(addTopicLeads(action, recordingKept)).toBe(false);
+    expect(action).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: heldOn, keptRecordingOf: meeting.id });
+    expect(addTopicLeads(action)).toBe(false);
   });
 });
 
@@ -228,9 +230,9 @@ describe("addTopicLeads", () => {
     const elsewhere = leadingAction({ agendaMeeting: { ...underWay, heldOn: { kind: "your-other-phone" } }, start: undefined }, new Date(meeting.startedAt));
 
     expect(elsewhere).toEqual({ kind: "held-elsewhere", meetingId: meeting.id, held: { kind: "your-other-phone" } });
-    expect(addTopicLeads(elsewhere, false)).toBe(true);
-    expect(addTopicLeads({ kind: "add-topic" }, false)).toBe(true);
-    expect(addTopicLeads({ kind: "record", meetingId: meeting.id }, false)).toBe(false);
+    expect(addTopicLeads(elsewhere)).toBe(true);
+    expect(addTopicLeads({ kind: "add-topic" })).toBe(true);
+    expect(addTopicLeads({ kind: "record", meetingId: meeting.id })).toBe(false);
   });
 });
 
