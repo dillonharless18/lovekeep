@@ -56,7 +56,7 @@ export const describeRequestCounter = (
       await countAlex(counter, noon);
 
       await countOnceForOthers(MORE_KEYS_THAN_ANY_LIMIT_REMEMBERED_IN_MEMORY, noon, MINUTE_MS);
-      await counter.removeOver({ now: msAfterNoon(MINUTE_MS - 1), atMost: 10 });
+      await counter.removeExpired({ now: msAfterNoon(MINUTE_MS - 1), atMost: 10 });
 
       expect((await countAlex(counter, msAfterNoon(MINUTE_MS - 1))).requests).toBe(2);
     });
@@ -66,10 +66,10 @@ export const describeRequestCounter = (
       for (const key of ["alex", "sam", "jordan"]) await counter.count({ key, windowMs: MINUTE_MS, now: noon });
       await counter.count({ key: "riley", windowMs: 2 * MINUTE_MS, now: noon });
 
-      expect(await counter.removeOver({ now: msAfterNoon(MINUTE_MS - 1), atMost: 2 })).toBe(0);
-      expect(await counter.removeOver({ now: oneMinuteOn, atMost: 2 })).toBe(2);
-      expect(await counter.removeOver({ now: oneMinuteOn, atMost: 2 })).toBe(1);
-      expect(await counter.removeOver({ now: oneMinuteOn, atMost: 2 })).toBe(0);
+      expect(await counter.removeExpired({ now: msAfterNoon(MINUTE_MS - 1), atMost: 2 })).toBe(0);
+      expect(await counter.removeExpired({ now: oneMinuteOn, atMost: 2 })).toBe(2);
+      expect(await counter.removeExpired({ now: oneMinuteOn, atMost: 2 })).toBe(1);
+      expect(await counter.removeExpired({ now: oneMinuteOn, atMost: 2 })).toBe(0);
     });
   });
 };

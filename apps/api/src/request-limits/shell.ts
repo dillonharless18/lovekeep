@@ -2,7 +2,7 @@ import type { Clock } from "../clock/ports";
 import { isNew, msUntilReset } from "./core";
 import type { RequestCounter } from "./ports";
 
-export const WINDOWS_REMOVED_PER_NEW_ONE = 10;
+export const EXPIRED_REMOVED_PER_NEW_WINDOW = 10;
 
 export const makeRequestLimits = ({ requestCounter, clock }: {
   readonly requestCounter: RequestCounter;
@@ -11,7 +11,7 @@ export const makeRequestLimits = ({ requestCounter, clock }: {
   countRequest: async (key: string, windowMs: number) => {
     const now = clock.now();
     const window = await requestCounter.count({ key, windowMs, now });
-    if (isNew(window)) await requestCounter.removeOver({ now, atMost: WINDOWS_REMOVED_PER_NEW_ONE });
+    if (isNew(window)) await requestCounter.removeExpired({ now, atMost: EXPIRED_REMOVED_PER_NEW_WINDOW });
     return { requests: window.requests, msUntilReset: msUntilReset(window, now) };
   },
 });

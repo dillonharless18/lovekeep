@@ -51,7 +51,7 @@ it("removes what it can without waiting for a window being counted, which loses 
   });
   await counted.released;
 
-  const removing = counter.removeOver({ now: oneMinuteOn, atMost: 10 }).finally(removed.release);
+  const removing = counter.removeExpired({ now: oneMinuteOn, atMost: 10 }).finally(removed.release);
 
   expect(await removing).toBe(1);
   await counting;

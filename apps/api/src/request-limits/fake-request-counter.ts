@@ -1,4 +1,4 @@
-import { isOver, windowOpenedBy, type RequestWindow } from "./core";
+import { isExpired, windowOpenedBy, type RequestWindow } from "./core";
 import type { RequestCounter } from "./ports";
 
 export const makeFakeRequestCounter = () => {
@@ -13,17 +13,17 @@ export const makeFakeRequestCounter = () => {
       available();
       const current = windows.get(request.key);
       const counted =
-        current && !isOver(current, request.now)
+        current && !isExpired(current, request.now)
           ? { ...current, requests: current.requests + 1 }
           : windowOpenedBy(request);
       windows.set(request.key, counted);
       return counted;
     },
-    removeOver: async ({ now, atMost }) => {
+    removeExpired: async ({ now, atMost }) => {
       available();
-      const over = [...windows].filter(([, window]) => isOver(window, now)).slice(0, atMost);
-      for (const [key] of over) windows.delete(key);
-      return over.length;
+      const expired = [...windows].filter(([, window]) => isExpired(window, now)).slice(0, atMost);
+      for (const [key] of expired) windows.delete(key);
+      return expired.length;
     },
   };
 

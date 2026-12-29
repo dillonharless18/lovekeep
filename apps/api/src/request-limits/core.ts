@@ -9,7 +9,7 @@ export type RequestToCount = {
   readonly now: Date;
 };
 
-export const isOver = ({ resetsAt }: RequestWindow, now: Date) => resetsAt.getTime() <= now.getTime();
+export const isExpired = ({ resetsAt }: RequestWindow, now: Date) => resetsAt.getTime() <= now.getTime();
 
 export const windowOpenedBy = ({ windowMs, now }: RequestToCount): RequestWindow => ({
   requests: 1,

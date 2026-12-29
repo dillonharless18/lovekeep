@@ -25,11 +25,11 @@ export const makePostgresRequestCounter = (db: Kysely<Database>, secret: string)
     return { requests, resetsAt: resets_at };
   },
 
-  removeOver: async ({ now, atMost }) => {
+  removeExpired: async ({ now, atMost }) => {
     const removed = await db
       // Materialized, because Postgres may otherwise run the limited select again for each row and remove more than asked.
       .with(
-        (cte) => cte("over").materialized(),
+        (cte) => cte("expired").materialized(),
         (from) =>
           from
             .selectFrom("request_windows")
@@ -41,8 +41,8 @@ export const makePostgresRequestCounter = (db: Kysely<Database>, secret: string)
             .skipLocked(),
       )
       .deleteFrom("request_windows")
-      .using("over")
-      .whereRef("request_windows.key_hash", "=", "over.key_hash")
+      .using("expired")
+      .whereRef("request_windows.key_hash", "=", "expired.key_hash")
       .executeTakeFirst();
     return Number(removed.numDeletedRows);
   },
