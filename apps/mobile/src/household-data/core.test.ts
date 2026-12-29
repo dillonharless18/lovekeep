@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { type YourDataFailure, afterExported, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
+import { type YourDataFailure, afterExported, atStakeFrom, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -69,22 +69,30 @@ describe("backWaitsFor", () => {
 });
 
 describe("recordingStartedSince", () => {
-  const recording = { recorderHoldsSomething: true, leftBehind: undefined };
+  const nothing = { recorderHoldsSomething: false, recordingKept: false, leftBehind: undefined };
 
-  it("counts a recording started after Sign out was pressed", () => {
-    expect(recordingStartedSince({ startedSincePressed: true, ...recording })).toBe(true);
+  it.each([{ recorderHoldsSomething: true }, { recordingKept: true }])("counts a recording started after Sign out was pressed: %j", (now) => {
+    expect(recordingStartedSince({ startedSincePressed: true, ...nothing, ...now })).toBe(true);
   });
 
   it.each(["upload", "stop"] as const)("counts one started since whose %s is still under way", (leftBehind) => {
-    expect(recordingStartedSince({ startedSincePressed: true, recorderHoldsSomething: false, leftBehind })).toBe(true);
+    expect(recordingStartedSince({ startedSincePressed: true, ...nothing, leftBehind })).toBe(true);
   });
 
   it.each(["discard", "start", undefined] as const)("counts nothing once what was started since has nothing to lose: %s", (leftBehind) => {
-    expect(recordingStartedSince({ startedSincePressed: true, recorderHoldsSomething: false, leftBehind })).toBe(false);
+    expect(recordingStartedSince({ startedSincePressed: true, ...nothing, leftBehind })).toBe(false);
   });
 
   it.each(["upload", "stop", "discard", "start", undefined] as const)("never counts what was under way when it was pressed: %s", (leftBehind) => {
-    expect(recordingStartedSince({ startedSincePressed: false, recorderHoldsSomething: true, leftBehind })).toBe(false);
+    expect(recordingStartedSince({ startedSincePressed: false, recorderHoldsSomething: true, recordingKept: true, leftBehind })).toBe(false);
+  });
+});
+
+describe("atStakeFrom", () => {
+  it("is what the recorder still has under way, and only then the recording this phone keeps", () => {
+    expect(atStakeFrom("upload", true)).toBe("upload");
+    expect(atStakeFrom(undefined, true)).toBe("kept");
+    expect(atStakeFrom(undefined, false)).toBeUndefined();
   });
 });
 

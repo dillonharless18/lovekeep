@@ -10,7 +10,7 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
+import { type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, atStakeFrom, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -44,7 +44,7 @@ export const YourDataScreen = () => {
     let answered = false;
     void nothingLeftBehind((leftBehind) => {
       if (answered) return;
-      const now = leftBehind ?? (kept() && "kept");
+      const now = atStakeFrom(leftBehind, kept() !== undefined);
       setAtStake(now);
       if (!questionBefore(asking, now)) setAsking(undefined);
     });
@@ -53,7 +53,7 @@ export const YourDataScreen = () => {
     };
   }, [asking, kept]);
 
-  const atStakeNow = () => leftBehindNow() ?? (kept() && "kept");
+  const atStakeNow = () => atStakeFrom(leftBehindNow(), kept() !== undefined);
 
   const ask = (ending: SessionEnding | undefined) => {
     setAsking(ending);
@@ -67,7 +67,8 @@ export const YourDataScreen = () => {
       recordingStartedSince: () =>
         recordingStartedSince({
           startedSincePressed: recorderNow.startsSoFar() !== startsWhenPressed,
-          recorderHoldsSomething: recorderNow.holdsSomething() || kept() !== undefined,
+          recorderHoldsSomething: recorderNow.holdsSomething(),
+          recordingKept: kept() !== undefined,
           leftBehind: leftBehindNow(),
         }),
       screen: () => (navigation.isFocused() ? "on-your-data" : "left"),
