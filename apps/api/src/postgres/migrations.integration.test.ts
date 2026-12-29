@@ -7,6 +7,7 @@ import { makePostgresHouseholdInvitesRepository } from "../households/postgres-h
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
+import { alexAndSam, samId } from "../testing/households";
 import { toTopicInbox } from "../topics/core";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { invitesFor } from "../scheduling/core";
@@ -468,6 +469,60 @@ describe("migration 202612241330-waiting-joins", () => {
 
     await migrateTo(db, "202612232145-household-invites");
     expect(await codeHashes()).toEqual([{ code_hash: "hash" }]);
+  });
+
+  it("going down takes away every column and constraint it added", async () => {
+    const db = await freshDatabase();
+    const shapeOfInvites = async () => {
+      const { rows } = await sql<{ name: string }>`
+        select column_name::text as name from information_schema.columns where table_name = 'household_invites'
+        union all
+        select conname::text from pg_constraint where conrelid = 'household_invites'::regclass
+        order by name`.execute(db);
+      return rows.map(({ name }) => name);
+    };
+    await migrateTo(db, "202612232145-household-invites");
+    const before = await shapeOfInvites();
+    await migrateTo(db, "202612241330-waiting-joins");
+    expect(await shapeOfInvites()).toHaveLength(before.length + 6);
+
+    await migrateTo(db, "202612232145-household-invites");
+
+    expect(await shapeOfInvites()).toEqual(before);
+  });
+
+  it("refuses a waiting join with any part missing", async () => {
+    const db = await freshDatabase();
+    await migrateToLatest(db);
+    const householdsRepository = makePostgresHouseholdsRepository(db);
+    await householdsRepository.create(alexAndSam);
+    const waitingJoin = {
+      waiting_join_id: "00000000-0000-4000-8000-000000000001",
+      joiner_provider: "google",
+      joiner_subject: "google-sam",
+      redeemed_at: new Date("2026-12-24T18:00:00Z"),
+    };
+    const nobodyWaiting = { waiting_join_id: null, joiner_provider: null, joiner_subject: null, redeemed_at: null };
+    const parts = ["waiting_join_id", "joiner_provider", "joiner_subject", "redeemed_at"] as const;
+    const store = (columns: Partial<typeof waitingJoin | typeof nobodyWaiting>) =>
+      db.updateTable("household_invites").set(columns).execute();
+    await db
+      .insertInto("household_invites")
+      .values({
+        household_id: alexAndSam.id,
+        member_id: samId,
+        code_hash: "hash",
+        expires_at: new Date("2026-12-30T18:00:00Z"),
+        ...nobodyWaiting,
+      })
+      .execute();
+    const incomplete = { constraint: "household_invites_waiting_join_complete" };
+
+    for (const part of parts) {
+      await expect(store({ ...nobodyWaiting, [part]: waitingJoin[part] })).rejects.toMatchObject(incomplete);
+      await expect(store({ ...waitingJoin, [part]: null })).rejects.toMatchObject(incomplete);
+    }
+    await store(waitingJoin);
   });
 });
 

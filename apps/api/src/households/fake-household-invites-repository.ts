@@ -1,7 +1,7 @@
 import { err, ok, type HouseholdId, type JoinCode, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
-import type { HouseholdInvite, ReplaceConflict, StoredHouseholdInvite } from "./household-invites-core";
+import { isLive, type HouseholdInvite, type ReplaceConflict, type StoredHouseholdInvite } from "./household-invites-core";
 import type { HouseholdInvitesRepository } from "./ports";
 
 type HeldInvite = { readonly joinCode: JoinCode; readonly invite: StoredHouseholdInvite };
@@ -40,18 +40,21 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     return unlinked ? ok(undefined) : err("member-already-linked");
   };
 
-  const joinableWith = (joinCode: JoinCode) => {
-    const redeemed = heldWith(joinCode);
-    return redeemed && checkInvitedMemberUnlinked(redeemed.invite).ok ? redeemed : undefined;
-  };
+  const isJoinable = (invite: HouseholdInvite, now: Date) =>
+    isLive(invite, now) && checkInvitedMemberUnlinked(invite).ok;
 
   const releaseWaitingJoin = ({ joinCode, invite }: HeldInvite) => hold(joinCode, withoutWaitingJoin(invite));
 
   const repository: HouseholdInvitesRepository = {
     replace: async (invite, joinCode) => {
       const unlinked = checkInvitedMemberUnlinked(invite);
-      if (unlinked.ok) hold(joinCode, invite);
-      return unlinked;
+      if (!unlinked.ok) return unlinked;
+      const holder = heldWith(joinCode);
+      if (holder && holder.invite.householdId !== invite.householdId) {
+        throw new Error("another Household's invite has this join code");
+      }
+      hold(joinCode, invite);
+      return ok(undefined);
     },
     findByJoinCode: async (joinCode) => heldWith(joinCode)?.invite,
     findByHousehold: async (householdId) => heldFor(householdId)?.invite,
@@ -62,24 +65,24 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       return ok(undefined);
     },
     redeem: async (joinCode, waitingJoin) => {
-      const redeemed = joinableWith(joinCode);
-      if (!redeemed) return err("join-code-not-valid");
+      const redeemed = heldWith(joinCode);
+      if (!redeemed || !isJoinable(redeemed.invite, waitingJoin.redeemedAt)) return err("join-code-not-valid");
       const alreadyWaiting = redeemed.invite.waitingJoin;
       if (alreadyWaiting) {
         return sameIdentity(alreadyWaiting.joiner, waitingJoin.joiner) ? ok(undefined) : err("join-code-not-valid");
       }
 
       const elsewhere = heldBy(waitingJoin.joiner);
-      if (elsewhere && waitingJoin.redeemedAt < elsewhere.invite.expiresAt) return err("already-waiting-to-join");
+      if (elsewhere && isLive(elsewhere.invite, waitingJoin.redeemedAt)) return err("already-waiting-to-join");
       if (elsewhere) releaseWaitingJoin(elsewhere);
       hold(joinCode, { ...redeemed.invite, waitingJoin });
       return ok(undefined);
     },
-    confirm: async (householdId, waitingJoinId) => {
+    confirm: async (householdId, waitingJoinId, confirmedAt) => {
       const confirmed = heldFor(householdId);
       const waitingJoin = confirmed?.invite.waitingJoin;
       if (!confirmed || waitingJoin?.id !== waitingJoinId) return err("no-waiting-join");
-      if (!checkInvitedMemberUnlinked(confirmed.invite).ok) return err("no-waiting-join");
+      if (!isJoinable(confirmed.invite, confirmedAt)) return err("no-waiting-join");
 
       const linked = householdsRepository.linkIdentity(householdId, confirmed.invite.memberId, waitingJoin.joiner);
       if (linked.ok) held.delete(householdId);

@@ -112,10 +112,11 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     if (!household) return err("household-not-set-up");
 
     const invite = await deps.householdInvitesRepository.findByHousehold(household.id);
-    const confirmable = confirmableInvite(invite, waitingJoinId, deps.clock.now());
+    const now = deps.clock.now();
+    const confirmable = confirmableInvite(invite, waitingJoinId, now);
     if (!confirmable.ok) return confirmable;
 
-    return afterConfirmedOrRaced(await deps.householdInvitesRepository.confirm(household.id, waitingJoinId));
+    return afterConfirmedOrRaced(await deps.householdInvitesRepository.confirm(household.id, waitingJoinId, now));
   },
 
   declineWaitingJoinFor: async (

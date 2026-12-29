@@ -58,7 +58,7 @@ export const afterCreatedOrRaced = (
   return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
 };
 
-const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
+export const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;
 
 const waitsElsewhere = (
   alreadyAwaited: StoredHouseholdInvite | undefined,
