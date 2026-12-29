@@ -20,7 +20,8 @@ import { composeRemindersOnPostgres } from "./postgres-reminders";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { connectDatabase, migrateToLatest } from "../postgres/database";
+import { connectDatabase } from "../postgres/database";
+import { checkSchemaBeforeStarting } from "../postgres/schema";
 import { makePostgresRequestCounter } from "../request-limits/postgres-request-counter";
 import { makeRequestLimits } from "../request-limits/shell";
 import { makeAppleIdentityVerifier } from "../sessions/apple-identity-verifier";
@@ -48,7 +49,7 @@ export const composeWithPostgres = async (config: {
   readonly expoAccessToken?: string;
 }): Promise<Composition> => {
   const db = connectDatabase(config.databaseUrl);
-  await migrateToLatest(db);
+  await checkSchemaBeforeStarting(db);
 
   const sessions = makeSessions({
     identityVerifier: makeIdentityVerifierByProvider({

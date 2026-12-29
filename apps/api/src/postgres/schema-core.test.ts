@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareSchema, decideMigration, migrateCommandFrom } from "./schema-core";
+import { compareSchema, decideMigration, decideStart, migrateCommandFrom } from "./schema-core";
 
 describe("compareSchema", () => {
   it("tells applied, pending and unknown migrations apart, wherever a pending one falls", () => {
@@ -78,5 +78,19 @@ describe("decideMigration", () => {
       expect(decideMigration(command, newer)).toEqual(refusal);
     }
     expect(decideMigration({ kind: "status" }, newer)).toEqual({ kind: "show-status" });
+  });
+});
+
+describe("decideStart", () => {
+  it("starts on a database holding every migration the code knows", () => {
+    expect(decideStart(compareSchema(["1-a"], ["1-a"]))).toEqual({ start: true, unknown: [] });
+  });
+
+  it("starts on a newer database, telling what it doesn't know", () => {
+    expect(decideStart(compareSchema(["1-a"], ["1-a", "2-newer"]))).toEqual({ start: true, unknown: ["2-newer"] });
+  });
+
+  it("doesn't start while a known migration is pending, even on a database with newer ones", () => {
+    expect(decideStart(compareSchema(["1-a", "2-b"], ["1-a", "3-newer"]))).toEqual({ start: false, missing: ["2-b"] });
   });
 });

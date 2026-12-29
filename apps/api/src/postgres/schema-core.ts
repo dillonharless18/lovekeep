@@ -58,3 +58,10 @@ export const decideMigration = (command: MigrateCommand, { applied, unknown }: S
   if (command.kind === "up") return { kind: "apply-pending" };
   return command.keep === undefined ? decideDownByOne(applied) : decideDownTo(command.keep, command.confirmed, applied);
 };
+
+export type StartDecision =
+  | { readonly start: true; readonly unknown: readonly string[] }
+  | { readonly start: false; readonly missing: readonly string[] };
+
+export const decideStart = ({ pending, unknown }: Schema): StartDecision =>
+  pending.length > 0 ? { start: false, missing: pending } : { start: true, unknown };
