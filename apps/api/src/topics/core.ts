@@ -2,6 +2,7 @@ import { isMemberOf, type Household } from "../households/core";
 import type { ConsentedMeeting } from "../meetings/core";
 import {
   err,
+  MAX_HOUSEHOLD_TOPICS,
   MAX_OPEN_TOPICS,
   ok,
   type ExportedTopic,
@@ -97,14 +98,25 @@ export const topicsRevealedToAll = (
     .filter((topic) => isRevealed(topic, latestConsentGivenAt(latestConsentedMeeting)))
     .map(toTopicView);
 
-export type TopicAddition = {
-  readonly topic: Topic;
+export type TopicLimits = {
   readonly inboxHoldsAtMost: number;
+  readonly householdHoldsAtMost: number;
 };
 
-// Counting Topics hidden from the viewer would let them work out how many another Member keeps private.
-export const inboxIsFullFor = (topics: readonly Topic[], viewer: TopicViewer, inboxHoldsAtMost: number) =>
-  topics.filter((topic) => isVisibleTo(topic, viewer)).length >= inboxHoldsAtMost;
+export const TOPIC_LIMITS: TopicLimits = {
+  inboxHoldsAtMost: MAX_OPEN_TOPICS,
+  householdHoldsAtMost: MAX_HOUSEHOLD_TOPICS,
+};
+
+export type TopicAddition = {
+  readonly topic: Topic;
+  readonly limits: TopicLimits;
+};
+
+// The Household's total counts Topics hidden from the viewer, so it must stay far above the inbox limit: a refusal below that limit tells them how many are hidden.
+export const inboxIsFullFor = (topics: readonly Topic[], viewer: TopicViewer, limits: TopicLimits) =>
+  topics.length >= limits.householdHoldsAtMost ||
+  topics.filter((topic) => isVisibleTo(topic, viewer)).length >= limits.inboxHoldsAtMost;
 
 export const addTopic = (input: {
   readonly topics: readonly Topic[];
@@ -118,7 +130,7 @@ export const addTopic = (input: {
   const author = topic.author ?? viewer.member;
   if (!isMemberOf(household, author)) return err("member-not-in-household");
   if (topic.private && author !== viewer.member) return err("not-topic-author");
-  if (inboxIsFullFor(topics, viewer, MAX_OPEN_TOPICS)) return err("topic-inbox-full");
+  if (inboxIsFullFor(topics, viewer, TOPIC_LIMITS)) return err("topic-inbox-full");
 
   const last = Math.max(-1, ...topics.map(({ position }) => position));
   return ok({
@@ -131,7 +143,7 @@ export const addTopic = (input: {
       position: last + 1,
       addedAt: now,
     },
-    inboxHoldsAtMost: MAX_OPEN_TOPICS,
+    limits: TOPIC_LIMITS,
   });
 };
 

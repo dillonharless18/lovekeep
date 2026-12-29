@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TOPICS_IN_ORDER, MAX_TOPIC_LENGTH, NewTopic, TopicChanges, TopicOrder } from "./topics";
+import { MAX_HOUSEHOLD_TOPICS, MAX_TOPIC_LENGTH, NewTopic, TopicChanges, TopicOrder } from "./topics";
 
 const topicIds = [
   "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
@@ -68,10 +68,10 @@ describe("TopicOrder", () => {
     );
   });
 
-  it("takes an order as long as the longest a request may name, and refuses a longer one", () => {
+  it("takes an order of as many Topics as a Household can hold, and refuses a longer one", () => {
     const orderOf = (length: number) =>
       Array.from({ length }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
-    expect(TopicOrder.safeParse({ order: orderOf(MAX_TOPICS_IN_ORDER) }).success).toBe(true);
-    expect(TopicOrder.safeParse({ order: orderOf(MAX_TOPICS_IN_ORDER + 1) }).success).toBe(false);
+    expect(TopicOrder.safeParse({ order: orderOf(MAX_HOUSEHOLD_TOPICS) }).success).toBe(true);
+    expect(TopicOrder.safeParse({ order: orderOf(MAX_HOUSEHOLD_TOPICS + 1) }).success).toBe(false);
   });
 });

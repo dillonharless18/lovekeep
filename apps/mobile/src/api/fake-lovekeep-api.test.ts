@@ -3,10 +3,11 @@ import {
   DecisionId,
   DeviceToken,
   HOUSEHOLD_INVITES_PER_HOUR,
-  MAX_OPEN_TOPICS,
+  MAX_HOUSEHOLD_TOPICS,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   PhoneId,
   REDEEMS_PER_HOUR,
+  type TopicId,
 } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "./fake-lovekeep-api";
 import { aCodeNobodyMade, alexAndSam, describeLovekeepApi } from "./lovekeep-api.shared-suite";
@@ -236,18 +237,28 @@ describe("a Household invite, as the API answers it", () => {
     expect(await api.confirmWaitingJoin(alex, waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 
-  it("once confirmed, hides a Private Topic added after Consent, and never counts it towards the other person's full inbox", async () => {
-    const { api, alex, sam, waitingJoinId, timePasses } = await samIsWaiting();
+  it("once confirmed, refuses a Topic once the Household holds all it can, to someone who sees none of them, until one is removed", async () => {
+    const { api, alex, sam, waitingJoinId } = await samIsWaiting();
     await api.confirmWaitingJoin(alex, waitingJoinId);
-    const started = await api.startMeeting(alex);
-    if (!started.ok) throw new Error(started.error);
-    await api.recordConsent(alex, started.value.id);
-    timePasses(1);
-    for (let added = 0; added < MAX_OPEN_TOPICS; added += 1) await api.addTopic(alex, { text: "A surprise", private: true });
+    const household = await api.getHousehold(alex);
+    const alexsId = household.ok && household.value.members[0]?.id;
+    if (!alexsId) throw new Error("Alex should be a Member");
+    const samAddsOneFromAlex = () => api.addTopic(sam, { text: "Daycare costs", private: false, author: alexsId });
+    const hiddenIds: TopicId[] = [];
+    for (let held = 0; held < MAX_HOUSEHOLD_TOPICS; held += 1) {
+      const added = await samAddsOneFromAlex();
+      if (!added.ok) throw new Error(added.error);
+      await api.updateTopic(alex, added.value.id, { private: true });
+      hiddenIds.push(added.value.id);
+    }
+    const [removed] = hiddenIds;
+    if (!removed) throw new Error("The Household holds Topics");
 
     expect(await api.listTopics(sam)).toEqual({ ok: true, value: { topics: [] } });
-    expect(await api.addTopic(alex, { text: "One more", private: false })).toEqual(refused("topic-inbox-full"));
-    expect(await api.addTopic(sam, { text: "Daycare costs", private: false })).toMatchObject({ ok: true });
+    expect(await samAddsOneFromAlex()).toEqual(refused("topic-inbox-full"));
+
+    await api.removeTopic(alex, removed);
+    expect(await samAddsOneFromAlex()).toMatchObject({ ok: true });
   });
 
   it("once confirmed, shares a Meeting's Summary with both people, and none of it with another Household", async () => {

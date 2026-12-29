@@ -13,8 +13,8 @@ export const makeFakeTopicsRepository = (): TopicsRepository => {
 
   return {
     topicsOf: async (householdId) => [...inboxOf(householdId).values()],
-    add: async (householdId, viewer, { topic, inboxHoldsAtMost }) => {
-      if (inboxIsFullFor([...inboxOf(householdId).values()], viewer, inboxHoldsAtMost)) return err("topic-inbox-full");
+    add: async (householdId, viewer, { topic, limits }) => {
+      if (inboxIsFullFor([...inboxOf(householdId).values()], viewer, limits)) return err("topic-inbox-full");
       store(householdId, topic);
       return ok(undefined);
     },
