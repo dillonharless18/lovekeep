@@ -560,12 +560,12 @@ const needsAcceptedAudio = (meeting: Meeting) =>
 
 type SlotOfMeeting = ReturnType<typeof uploadSlotOf>;
 
-export type UnusedAudio =
+export type UnusedAudioDecision =
   | { readonly kind: "none" | "meeting-not-stored" }
   | { readonly kind: "delete-all" | "delete-earlier" | "delete-beside-accepted"; readonly slot: SlotOfMeeting }
   | { readonly kind: "close-slot"; readonly meeting: Meeting; readonly nextSlot: NextUploadSlot };
 
-export const decideUnusedAudio = (meeting: Meeting | undefined, held: readonly HeldAudio[], now: Date): UnusedAudio => {
+export const decideUnusedAudio = (meeting: Meeting | undefined, held: readonly HeldAudio[], now: Date): UnusedAudioDecision => {
   if (!meeting) return { kind: "meeting-not-stored" };
   const slot = uploadSlotOf(meeting);
   if (awaitsRecording(meeting)) {

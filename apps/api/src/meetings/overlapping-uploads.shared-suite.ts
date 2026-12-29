@@ -87,6 +87,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       };
       const mine = await uploaded();
       const free = await uploaded();
+      const takeTheFreePlace = async () => expect((await meetings.confirmUploadFor(alex, free)).ok).toBe(true);
 
       return {
         meetings,
@@ -102,7 +103,12 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         upload,
         agreed,
         mine,
-        takeTheFreePlace: async () => expect((await meetings.confirmUploadFor(alex, free)).ok).toBe(true),
+        takeTheFreePlace,
+        refusedWithItsAudioLeft: async () => {
+          await takeTheFreePlace();
+          const failing = meetingsWith({ audioStore: { ...audioStore, deleteEarlier: () => Promise.reject(new Error("The Audio store is unreachable")) } });
+          await expect(failing.confirmUploadFor(alex, mine)).rejects.toThrow("unreachable");
+        },
         openTheFreePlace: async () => {
           const lease = processingLease(clock.now());
           await meetingsRepository.startProcessing(alexAndSam.id, free, lease);
@@ -408,6 +414,27 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
     });
 
+    it("keeps a recording accepted just before the daily sweep deletes its Meeting's earlier audio", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, entitlementProvider, mine } = test;
+      await test.refusedWithItsAudioLeft();
+
+      const report = await test.sweepWith({
+        find: async (householdId, meetingId) => {
+          const asFirstRead = await meetingsRepository.find(householdId, meetingId);
+          if (meetingId === mine) {
+            entitlementProvider.subscribe(alexAndSam.id);
+            await test.upload(mine);
+            expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
+          }
+          return asFirstRead;
+        },
+      });
+
+      expect(report).toMatchObject({ meetingsCleared: 1, failed: 0 });
+      expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
     it("takes no recording whose audio the daily sweep deleted during its confirm, and takes it once uploaded again", async () => {
       const test = await setUp();
       const { meetings, meetingsRepository, audioStore, mine } = test;
@@ -433,9 +460,7 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       const test = await setUp();
       const { audioStore, mine } = test;
       const mineHeld = { householdId: alexAndSam.id, meetingId: mine };
-      await test.takeTheFreePlace();
-      const failing = test.meetingsWith({ audioStore: { ...audioStore, deleteEarlier: () => Promise.reject(new Error("The Audio store is unreachable")) } });
-      await expect(failing.confirmUploadFor(alex, mine)).rejects.toThrow("unreachable");
+      await test.refusedWithItsAudioLeft();
       expect(audioStore.uploadOf(mineHeld)).toBeDefined();
 
       expect(await test.sweepWith({})).toMatchObject({ meetingsCleared: 1, failed: 0 });
