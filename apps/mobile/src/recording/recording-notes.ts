@@ -21,6 +21,7 @@ export type UnsentRecording = {
   readonly attempt: RecordingAttempt;
   readonly recording: Recording;
   readonly slotToFollow: number;
+  readonly end?: UploadEnd;
 };
 
 export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
@@ -33,6 +34,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
   const listeners = new Set<(thrownAway: RecordingThrownAway) => void>();
   const announce = (thrownAway: RecordingThrownAway) => listeners.forEach((listener) => listener(thrownAway));
 
+  let sessionsEnded = 0;
   let kept: KeptRecording | undefined;
   const keptListeners = new Set<() => void>();
   const nowKept = (next: KeptRecording | undefined) => {
@@ -105,7 +107,9 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       keptListeners.add(listener);
       return () => void keptListeners.delete(listener);
     },
+    sessionsEnded: () => sessionsEnded,
     sessionEnded: () => {
+      sessionsEnded += 1;
       if (!kept) return;
       attemptNow.delete(kept.attempt.meetingId);
       nowKept(undefined);

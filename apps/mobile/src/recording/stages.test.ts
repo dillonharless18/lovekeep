@@ -12,7 +12,7 @@ import {
   afterStopped,
   stageAfterDiscardAsked,
   stageAfterDiscardTold,
-  stageAfterHeldDiscardAsked,
+  stageAfterDiscardChecked,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterSafeAnswer,
@@ -134,7 +134,7 @@ describe("stageAfterOpeningLoaded", () => {
     { kind: "uploading", recording },
     { kind: "confirming-leave-during-upload", recording },
     { kind: "finished", end: unreachableEnd, held: recording },
-    { kind: "confirming-held-discard", end: unreachableEnd, held: recording },
+    { kind: "confirming-held-discard", end: unreachableEnd, held: recording, discard: "ends-the-meeting" },
   ])("never takes the controls away while $kind, however late the Meeting loads", (stage) => {
     expect(stageAfterOpeningLoaded(stage, mayRecord)).toBe(stage);
     expect(stageAfterOpeningLoaded(stage, { kind: "unreachable" })).toBe(stage);
@@ -164,7 +164,7 @@ describe("stageAfterReturn", () => {
     { kind: "uploading", recording },
     { kind: "confirming-leave-during-upload", recording },
     { kind: "finished", end: { kind: "too-large" } },
-    { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording },
+    { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, discard: "ends-the-meeting" },
   ])("leaves $kind as it is, and doesn't load for it", (stage) => {
     expect(loadsAgainOnReturn(stage)).toBe(false);
     expect(stageAfterReturn(stage, uploadedMeanwhile)).toBe(stage);
@@ -461,16 +461,24 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   const held = { kind: "finished", end, held: recording } as const;
 
   it("asks before it's discarded, and is held again once kept", () => {
-    const asked = stageAfterHeldDiscardAsked(held);
+    const asked = stageAfterDiscardChecked(held, { kind: "ask", discard: "ends-the-meeting" });
 
-    expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording });
+    expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, discard: "ends-the-meeting" });
     expect(stageAfterSafeAnswer(asked)).toEqual(held);
   });
 
   it("has nothing to ask about once nothing is held", () => {
     const nothingHeld = { kind: "finished", end: { kind: "too-large" } } as const;
 
-    expect(stageAfterHeldDiscardAsked(nothingHeld)).toBe(nothingHeld);
+    expect(stageAfterDiscardChecked(nothingHeld, { kind: "ask", discard: "ends-the-meeting" })).toBe(nothingHeld);
+  });
+
+  it("stays held, saying why, when it may not be discarded yet, and changes nothing once its upload is tried again meanwhile", () => {
+    const refused = { kind: "refuse", problem: "meeting-still-going" } as const;
+    const uploading = { kind: "uploading", recording } as const;
+
+    expect(stageAfterDiscardChecked(held, refused)).toEqual({ ...held, discardProblem: "meeting-still-going" });
+    expect(stageAfterDiscardChecked(uploading, refused)).toBe(uploading);
   });
 
   it("lets Back to home go at once, held or not, since a held recording is kept", () => {
@@ -512,7 +520,7 @@ describe("swipeMayLeave", () => {
     [{ kind: "uploading", recording }, false],
     [{ kind: "confirming-leave-during-upload", recording }, false],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, true],
-    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording }, true],
+    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, discard: "ends-the-meeting" }, true],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
   ] as const)("on %j is %s, so a swipe never loses a recording unasked", (stage, may) => {
     expect(swipeMayLeave(stage)).toBe(may);
@@ -532,7 +540,7 @@ describe("leavingTheRecorder", () => {
     [{ kind: "confirming-leave-during-upload", recording }, { kind: "upload-goes-on" }],
     [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "recording-kept" }],
     [
-      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording },
+      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, discard: "ends-the-meeting" },
       { kind: "recording-kept" },
     ],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],

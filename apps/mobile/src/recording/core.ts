@@ -8,7 +8,7 @@ import {
   type Result,
   type UploadSlotView,
 } from "@lovekeep/shared";
-import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
+import { heldElsewhereIn, isOnAnotherPhone, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
@@ -27,6 +27,7 @@ export type PutOutcome = "stored" | "slot-refused" | "unreachable";
 export type UploadEnd =
   | { readonly kind: "uploaded"; readonly meeting: MeetingView }
   | { readonly kind: "already-uploaded" }
+  | { readonly kind: "had-already" }
   | { readonly kind: "nothing-recorded" }
   | { readonly kind: "too-large" }
   | { readonly kind: "consent-needed" }
@@ -37,12 +38,12 @@ export type UploadEnd =
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "meeting-over" }
   | { readonly kind: "not-taken" }
-  | { readonly kind: "unreachable" };
+  | { readonly kind: "unreachable"; readonly refusedBefore?: true };
 
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
   | { readonly kind: "put"; readonly slot: UploadSlotView; readonly attempt: number }
-  | { readonly kind: "confirm"; readonly attempt: number }
+  | { readonly kind: "confirm"; readonly attempt: number; readonly sent: boolean }
   | { readonly kind: "done"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
@@ -105,7 +106,7 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":
-      return { kind: "confirm", attempt };
+      return { kind: "confirm", attempt, sent: false };
     case "too-many-meetings-today":
     case "no-entitlement":
       return doneAs(result.error);
@@ -120,7 +121,7 @@ const sendAgain = (attempt: number): UploadStep =>
 export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   switch (outcome) {
     case "stored":
-      return { kind: "confirm", attempt };
+      return { kind: "confirm", attempt, sent: true };
     case "slot-refused":
       return sendAgain(attempt);
     case "unreachable":
@@ -128,8 +129,11 @@ export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   }
 };
 
-export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>, attempt: number): UploadStep => {
-  if (result.ok) return done({ kind: "uploaded", meeting: result.value });
+export const afterConfirm = (
+  result: Result<MeetingView, ConfirmUploadError>,
+  { attempt, sent }: Pick<Extract<UploadStep, { kind: "confirm" }>, "attempt" | "sent">,
+): UploadStep => {
+  if (result.ok) return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
   switch (result.error) {
     case "audio-too-large":
       return doneAs("too-large");
@@ -169,6 +173,7 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
   switch (outcome.kind) {
     case "uploaded":
     case "already-uploaded":
+    case "had-already":
       return "with-lovekeep";
     case "nothing-recorded":
       return "nothing-recorded";
@@ -188,36 +193,102 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
   }
 };
 
-export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => kind !== "too-large" && kind !== "meeting-over";
-
-export const discardingEndsTheMeeting = ({ kind }: UploadEnd): boolean => {
+export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
   switch (kind) {
+    case "unreachable":
+    case "not-taken":
+    case "no-entitlement":
+    case "too-many-meetings-today":
     case "consent-needed":
     case "on-partners-phone":
     case "on-your-other-phone":
+      return true;
+    case "uploaded":
+    case "already-uploaded":
+    case "had-already":
+    case "nothing-recorded":
+    case "too-large":
     case "meeting-not-found":
     case "meeting-over":
       return false;
-    default:
-      return true;
   }
 };
 
-export type BeforeDiscarding = "ask" | "record.discardOnceOver" | "common.unreachable";
+type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
 
-export const beforeDiscarding = (meeting: Result<MeetingView, GetMeetingError>): BeforeDiscarding => {
-  if (meeting.ok) return meeting.value.status === "in-progress" ? "record.discardOnceOver" : "ask";
-  return meeting.error === "meeting-not-found" ? "ask" : "common.unreachable";
+const meetingAfter = (end: UploadEnd): MeetingAfter => {
+  switch (end.kind) {
+    case "unreachable":
+      return end.refusedBefore ? "not-this-phones-to-end" : "may-be-this-phones-to-end";
+    case "too-large":
+    case "not-taken":
+    case "no-entitlement":
+    case "too-many-meetings-today":
+      return "may-be-this-phones-to-end";
+    case "consent-needed":
+    case "on-partners-phone":
+    case "on-your-other-phone":
+      return "not-this-phones-to-end";
+    case "uploaded":
+    case "already-uploaded":
+    case "had-already":
+    case "nothing-recorded":
+    case "meeting-not-found":
+    case "meeting-over":
+      return "over";
+  }
 };
+
+const refusedForAnotherPhone = (end: UploadEnd): boolean =>
+  end.kind === "unreachable" ? end.refusedBefore === true : isOnAnotherPhone(end.kind);
+
+export const withEarlierRefusal = (outcome: UploadOutcome, earlier: UploadEnd | undefined): UploadOutcome =>
+  outcome.kind === "unreachable" && earlier && refusedForAnotherPhone(earlier) ? { ...outcome, refusedBefore: true } : outcome;
+
+export type HeldDiscard = "ends-the-meeting" | "after-the-meeting" | "from-this-phone-only";
+export type DiscardProblem = "meeting-still-going" | "cannot-tell";
+
+export type BeforeDiscarding =
+  | { readonly kind: "ask"; readonly discard: HeldDiscard }
+  | { readonly kind: "refuse"; readonly problem: DiscardProblem };
+
+const ask = (discard: HeldDiscard): BeforeDiscarding => ({ kind: "ask", discard });
+const refuse = (problem: DiscardProblem): BeforeDiscarding => ({ kind: "refuse", problem });
+
+export const discardOnceAsked = (end: UploadEnd): BeforeDiscarding | { readonly kind: "look-at-the-meeting" } =>
+  meetingAfter(end) === "over" ? ask("from-this-phone-only") : { kind: "look-at-the-meeting" };
+
+export const discardOnceLooked = (end: UploadEnd, looked: Result<MeetingView, GetMeetingError>): BeforeDiscarding => {
+  const mayEndIt = meetingAfter(end) === "may-be-this-phones-to-end";
+  if (!looked.ok) {
+    if (looked.error === "meeting-not-found") return ask("from-this-phone-only");
+    return mayEndIt ? ask("ends-the-meeting") : refuse("cannot-tell");
+  }
+  const endsHere = mayEndIt && !heldElsewhereIn(looked.value) && looked.value.consent !== null;
+  if (looked.value.status === "in-progress") return endsHere ? ask("ends-the-meeting") : refuse("meeting-still-going");
+  return ask(endsHere ? "after-the-meeting" : "from-this-phone-only");
+};
+
+export const tellsLovekeepOf = (discard: HeldDiscard): boolean => discard !== "from-this-phone-only";
+
+export const heldDiscardQuestion = (discard: HeldDiscard) =>
+  discard === "ends-the-meeting" ? "record.discardQuestion" : "record.discardOverQuestion";
+
+export const discardProblemMessage = (problem: DiscardProblem) =>
+  problem === "meeting-still-going" ? "record.discardOnceOver" : "common.unreachable";
 
 export type AfterUploadEnded =
   | { readonly kind: "keep"; readonly end: UploadEnd }
   | { readonly kind: "remove"; readonly fate: Exclude<RecordingFate, "held"> };
 
-export const afterUploadEnded = (outcome: UploadOutcome, sessionHeld: boolean): AfterUploadEnded => {
+export const afterUploadEnded = (
+  outcome: UploadOutcome,
+  { householdHeld, endedMeanwhile }: { readonly householdHeld: boolean; readonly endedMeanwhile: boolean },
+): AfterUploadEnded => {
   const fate = recordingFateAfter(outcome);
   if (fate !== "held") return { kind: "remove", fate };
-  return outcome.kind === "session-ended" || !sessionHeld ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
+  const mayKeep = householdHeld && !endedMeanwhile;
+  return outcome.kind === "session-ended" || !mayKeep ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
 };
 
 export const discardsRecording = (outcome: UploadOutcome): boolean => recordingFateAfter(outcome) !== "held";
@@ -269,6 +340,7 @@ export const recorderOpening = (
 
 export type UploadEndMessage =
   | "record.uploaded"
+  | "record.hadAlready"
   | "record.nothingRecorded"
   | "record.tooLarge"
   | "record.consentNeeded"
@@ -284,6 +356,7 @@ export type UploadEndMessage =
 const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>> = {
   uploaded: "record.uploaded",
   "already-uploaded": "record.uploaded",
+  "had-already": "record.hadAlready",
   "nothing-recorded": "record.nothingRecorded",
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",
@@ -301,7 +374,7 @@ export const uploadEndMessage = (end: UploadEnd): UploadEndMessage => UPLOAD_END
 
 export type HeldMessage = UploadEndMessage | "record.meetingNotFound" | "record.anotherWasDiscarded";
 
-export const heldMessage = (end: UploadEnd): HeldMessage => {
+const heldMessage = (end: UploadEnd): HeldMessage => {
   switch (end.kind) {
     case "meeting-not-found":
       return "record.meetingNotFound";
@@ -312,11 +385,14 @@ export const heldMessage = (end: UploadEnd): HeldMessage => {
   }
 };
 
+export const finishedMessage = ({ end, held }: { readonly end: UploadEnd; readonly held?: Recording }): HeldMessage =>
+  held ? heldMessage(end) : uploadEndMessage(end);
+
 export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "nothing-recorded";
-export const canTryAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
+export const mayStartAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
 
 export const noticeToneOf = (end: Pick<UploadEnd, "kind">): "info" | "error" =>
-  end.kind === "uploaded" ? "info" : "error";
+  end.kind === "uploaded" || end.kind === "had-already" ? "info" : "error";
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 

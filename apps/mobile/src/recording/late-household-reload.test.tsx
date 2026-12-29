@@ -2,7 +2,7 @@ import { err } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
-import { press, secondsPass } from "../test-support/on-screen";
+import { aSecondPassesOn, press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, startRecordingFromHome, STOP } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
@@ -117,6 +117,7 @@ it("closes the recorder, leaving no audio, when a reload finds no Household whil
 it.each([
   { what: "kept", goes: "before" },
   { what: "whose upload then fails", goes: "during" },
+  { what: "whose upload fails only then", goes: "after" },
 ] as const)("removes a recording $what when a reload finds no Household, and never offers it once one loads", async ({ goes }) => {
   const couple = await alexWithSamNotYetJoined();
   const { api, householdGoes, householdComesBack } = householdThatCanGo(couple);
@@ -128,7 +129,7 @@ it.each([
   const uploadGoesOn = recordingUploader.holdPuts();
   await press(STOP);
   await press("Back to home");
-  couple.clock.advance(1000);
+  aSecondPassesOn(couple.clock);
   await press("Go home");
   const uploadFails = () => act(async () => uploadGoesOn());
   if (goes === "before") await uploadFails();
@@ -136,7 +137,7 @@ it.each([
   householdGoes();
   await backToLovekeep();
   await screen.findByRole("header", { name: "Set up Lovekeep" });
-  await uploadFails();
+  if (goes === "during") await uploadFails();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 
   householdComesBack();
@@ -144,7 +145,9 @@ it.each([
   await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
   await press("Continue");
   await screen.findByText("Welcome, Alex & Sam");
-  expect(screen.queryByRole("button", { name: "Send or discard the recording" })).not.toBeOnTheScreen();
+  if (goes === "after") await uploadFails();
+  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Open the recording" })).not.toBeOnTheScreen();
 });
 
 it("keeps Stop on screen when a second Try again is answered while recording", async () => {

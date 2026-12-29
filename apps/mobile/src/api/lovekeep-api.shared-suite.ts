@@ -1137,7 +1137,7 @@ export const describeLovekeepApi = (
       });
 
       it("ends a Meeting at once when its recording is discarded, and takes no recording for it afterwards", async () => {
-        const { api } = subject;
+        const { api, onAnotherPhone } = subject;
         const alex = await signIn();
         await setUpAlexAndSam(alex);
         const { id } = await consentedMeeting(alex);
@@ -1149,6 +1149,8 @@ export const describeLovekeepApi = (
         expect(await api.discardRecording(alex, id, slotNumber)).toEqual(discarded);
         expect(await api.requestUploadSlot(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
         expect(await api.confirmUpload(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
+        expect(await onAnotherPhone.requestUploadSlot(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
+        expect(await onAnotherPhone.confirmUpload(alex, id)).toEqual({ ok: false, error: "recording-discarded" });
         expect((await startedMeeting(alex)).id).not.toBe(id);
       });
 
