@@ -283,7 +283,7 @@ export const discardOnceLooked = (end: UploadEnd, looked: Result<MeetingView, Ge
     return endsHere ? ask("ends-the-meeting") : refuse("cannot-tell");
   }
   if (looked.value.status === "in-progress") return endsHere ? ask("ends-the-meeting") : refuse("meeting-still-going");
-  return ask(endsHere ? "after-the-meeting" : "from-this-phone-only");
+  return ask(endsHere && hasUsableRecording(looked.value) ? "after-the-meeting" : "from-this-phone-only");
 };
 
 export const tellsLovekeepOf = (discard: HeldDiscard): boolean => discard !== "from-this-phone-only";
