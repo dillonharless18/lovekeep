@@ -141,6 +141,8 @@ describe("Household invites on the all-fakes server", () => {
     const sam = await signIn("google");
     await joinOnFakes(server, alex, sam);
     await server.inject({ method: "POST", url: "/topics", headers: sam, payload: { text: "Feeling stretched", private: true } });
+    const phone = { token: "ExponentPushToken[sams-phone]" };
+    expect((await server.inject({ method: "POST", url: "/device-tokens", headers: sam, payload: phone })).statusCode).toBe(204);
 
     expect((await server.inject({ method: "POST", url: "/household/leave", headers: sam })).statusCode).toBe(204);
 
@@ -148,5 +150,7 @@ describe("Household invites on the all-fakes server", () => {
     const samAgain = await signIn("google");
     await joinOnFakes(server, alex, samAgain);
     expect((await server.inject({ method: "GET", url: "/topics", headers: samAgain })).json()).toEqual({ topics: [] });
+    const exported = (await server.inject({ method: "GET", url: "/household/export", headers: samAgain })).json();
+    expect(exported).toMatchObject({ sections: { devices: [] } });
   });
 });
