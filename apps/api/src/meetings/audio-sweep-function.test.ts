@@ -1,36 +1,11 @@
-import { MeetingId } from "@lovekeep/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeFakeAudioStore } from "../audio/fake-audio-store";
-import type { AudioStore, SlotAudio } from "../audio/ports";
-import { makeFakeClock } from "../clock/fake-clock";
-import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
-import { firstMeetingId } from "../testing/meetings";
-import { recording } from "../testing/recording";
-import { makeAudioSweep } from "./audio-sweep";
 import { makeAudioSweepFunction } from "./audio-sweep-function";
+import { aDayAndAMinuteLater, alexAndSamsMeeting, jordanAndRileysMeeting, setUpAudioSweep } from "./audio-sweep-subject";
 
-const writtenAt = new Date("2026-11-20T17:00:00Z");
-const aDayAndAMinuteLater = new Date(writtenAt.getTime() + 24 * 60 * 60_000 + 60_000);
-const alexAndSamsMeeting: SlotAudio = { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 1 };
-const jordanAndRileysMeeting: SlotAudio = {
-  householdId: jordanAndRiley.id,
-  meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
-  slotNumber: 1,
-};
-
-const setUp = (breakStore: (store: AudioStore) => Partial<AudioStore> = () => ({})) => {
-  const clock = makeFakeClock(writtenAt);
-  const fakeStore = makeFakeAudioStore(clock);
-  const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
-  const audioStore = { ...fakeStore, ...breakStore(fakeStore) };
-  const sweepFunction = makeAudioSweepFunction(makeAudioSweep({ audioStore, householdsRepository: households, clock }));
-  const stored = async (audio: SlotAudio, keeping: boolean) => {
-    const slot = await fakeStore.uploadSlotFor(audio, new Date(clock.now().getTime() + 15 * 60_000));
-    fakeStore.receive(slot, recording);
-    if (keeping) await fakeStore.keep(audio);
-  };
-  return { clock, households, sweepFunction, stored };
+const setUp = (...breaking: Parameters<typeof setUpAudioSweep>) => {
+  const subject = setUpAudioSweep(...breaking);
+  return { ...subject, sweepFunction: makeAudioSweepFunction(subject.sweep) };
 };
 
 // Spies: the log is the sweep's only report, and it stays out of the test output.
@@ -44,9 +19,9 @@ afterEach(() => {
 
 describe("makeAudioSweepFunction", () => {
   it("logs only how many Households' audio it swept and how many gone ones keep audio", async () => {
-    const { clock, households, sweepFunction, stored } = setUp();
-    await stored(alexAndSamsMeeting, false);
-    await stored(jordanAndRileysMeeting, false);
+    const { clock, households, sweepFunction, uploaded } = setUp();
+    await uploaded(alexAndSamsMeeting);
+    await uploaded(jordanAndRileysMeeting);
     await households.deleteHousehold(alexAndSam.id);
     clock.set(aDayAndAMinuteLater);
 
@@ -57,9 +32,9 @@ describe("makeAudioSweepFunction", () => {
   });
 
   it("logs an error line for gone Households that still keep audio", async () => {
-    const { clock, households, sweepFunction, stored } = setUp();
-    await stored(alexAndSamsMeeting, true);
-    await stored(jordanAndRileysMeeting, false);
+    const { clock, households, sweepFunction, kept, uploaded } = setUp();
+    await kept(alexAndSamsMeeting);
+    await uploaded(jordanAndRileysMeeting);
     await households.deleteHousehold(alexAndSam.id);
     clock.set(aDayAndAMinuteLater);
 
@@ -69,9 +44,9 @@ describe("makeAudioSweepFunction", () => {
   });
 
   it("logs a refusal when two Households hold audio and both are gone", async () => {
-    const { households, sweepFunction, stored } = setUp();
-    await stored(alexAndSamsMeeting, false);
-    await stored(jordanAndRileysMeeting, false);
+    const { households, sweepFunction, uploaded } = setUp();
+    await uploaded(alexAndSamsMeeting);
+    await uploaded(jordanAndRileysMeeting);
     await households.deleteHousehold(alexAndSam.id);
     await households.deleteHousehold(jordanAndRiley.id);
 
