@@ -41,14 +41,13 @@ import {
   toMeetingView,
   toMeetingViewFor,
   uploadSlotOf,
-  withNextUploadSlot,
   closedUploadSlot,
-  type NextUploadSlot,
   type ConsentRecording,
   type Meeting,
   type MeetingStart,
 } from "./core";
 import { phoneOf, type MeetingPhone } from "./held-on";
+import { moveToNextUploadSlot } from "./next-upload-slot";
 import type { MeetingsRepository } from "./ports";
 
 export type MeetingsDeps = {
@@ -152,15 +151,6 @@ export const makeMeetings = (deps: MeetingsDeps) => {
     return ok({ household, meeting, phone: phoneOf(household, identity, phoneId) });
   };
 
-  const moveToNextUploadSlot = async (meeting: Meeting, nextSlot: NextUploadSlot): Promise<Result<SlotAudio, "upload-slot-changed">> => {
-    const { householdId, meetingId, slotNumber } = uploadSlotOf(meeting);
-    const changed = await meetingsRepository.changeUploadSlot(householdId, meetingId, { heldNumber: slotNumber, ...nextSlot });
-    if (!changed.ok) return changed;
-    const next = uploadSlotOf(withNextUploadSlot(meeting, nextSlot));
-    await audioStore.deleteEarlier(next);
-    return ok(next);
-  };
-
   const answerUploaded = async (uploaded: Meeting, enqueue: readonly Job[]) => {
     for (const job of enqueue) await workQueue.enqueue(job);
     return ok(toMeetingView(uploaded));
@@ -187,7 +177,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
   };
 
   const discard = async (meeting: Meeting, phone: MeetingPhone, reason: "no-entitlement" | "audio-too-large", entitlement: HouseholdEntitlement) => {
-    const closed = await moveToNextUploadSlot(meeting, closedUploadSlot(meeting));
+    const closed = await moveToNextUploadSlot(deps, meeting, closedUploadSlot(meeting));
     return closed.ok ? err(reason) : answerAfterConflict(meeting, phone, entitlement);
   };
 
@@ -331,7 +321,7 @@ export const makeMeetings = (deps: MeetingsDeps) => {
         const decision = await decideSlot(meeting, phone, request);
         if (decision.kind === "refused") return err(decision.reason);
         const { expiresAt, recordingNumber, startersPhoneId } = decision;
-        const opened = await moveToNextUploadSlot(meeting, { until: expiresAt, recordingNumber, ...(startersPhoneId ? { startersPhoneId } : {}) });
+        const opened = await moveToNextUploadSlot(deps, meeting, { until: expiresAt, recordingNumber, ...(startersPhoneId ? { startersPhoneId } : {}) });
         if (!opened.ok) return "changed-meanwhile";
         await audioStore.clearUploads(meeting.householdId, decision.clearsUploadsUpTo);
         return ok(toUploadSlotView(opened.value, await audioStore.uploadSlotFor(opened.value, expiresAt)));
