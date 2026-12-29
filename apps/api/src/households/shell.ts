@@ -20,6 +20,7 @@ import {
   toHouseholdView,
   updateHousehold,
   type ExportSection,
+  type Household,
 } from "./core";
 import { closedToJoinersUntil } from "./household-invites-core";
 import { afterLeftOrRefused, afterLinkedWhileDeleting, leaving } from "./leaving-core";
@@ -51,6 +52,23 @@ const leaveHousehold = (deps: HouseholdsDeps) => async (
   const latestConsentedMeeting = await deps.meetingsRepository.latestConsentedFor(household.id);
   const left = await deps.householdAccessRepository.leave(leaving({ household, identity, latestConsentedMeeting }));
   return afterLeftOrRefused(left);
+};
+
+const eraseClosedToJoiners = (deps: HouseholdsDeps) => async (
+  household: Household,
+  identity: Identity,
+): Promise<Result<void, "other-member-linked">> => {
+  const erasures = [
+    ...deps.dataOwners.map((owner) => () => owner.deleteHouseholdData(household)),
+    () => deps.householdsRepository.deleteHousehold(household.id),
+  ];
+  for (const erase of erasures) {
+    const until = closedToJoinersUntil(deps.clock.now());
+    const closed = await deps.householdInvitesRepository.closeToJoiners(household.id, identity, until);
+    if (!closed.ok) return closed;
+    await erase();
+  }
+  return ok(undefined);
 };
 
 export const makeHouseholds = (deps: HouseholdsDeps) => ({
@@ -110,18 +128,8 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     if (!deletion.ok) return deletion;
     const { household, outcome } = deletion.value;
 
-    if (household) {
-      const erasures = [
-        ...deps.dataOwners.map((owner) => () => owner.deleteHouseholdData(household)),
-        () => deps.householdsRepository.deleteHousehold(household.id),
-      ];
-      for (const erase of erasures) {
-        const until = closedToJoinersUntil(deps.clock.now());
-        const closed = await deps.householdInvitesRepository.closeToJoiners(household.id, identity, until);
-        if (!closed.ok) return closed;
-        await erase();
-      }
-    }
+    const erased = household ? await eraseClosedToJoiners(deps)(household, identity) : ok(undefined);
+    if (!erased.ok) return erased;
     const ended = await deps.householdAccessRepository.endAccess(identity);
     return ended.ok ? outcome : afterLinkedWhileDeleting(await leaveHousehold(deps)(identity), outcome);
   },
