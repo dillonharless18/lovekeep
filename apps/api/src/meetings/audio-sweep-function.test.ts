@@ -69,6 +69,16 @@ describe("makeAudioSweepFunction", () => {
     expect(vi.mocked(console.error).mock.calls).toEqual([["Audio sweep failures left for the next run: 1"]]);
   });
 
+  it("logs only how much audio it can't match to a Meeting, without whose", async () => {
+    const { sweepFunction, uploaded } = setUp(undefined, () => ({ find: async () => undefined }));
+    await uploaded(alexAndSamsMeeting);
+    await uploaded(jordanAndRileysMeeting);
+
+    await sweepFunction.run();
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Audio sweep found audio it can't match to a Meeting: 2"]]);
+  });
+
   it("logs only the error's name when the Audio store fails", async () => {
     const { sweepFunction } = setUp(() => ({
       householdsHoldingAudio: () => Promise.reject(new TypeError("getaddrinfo ENOTFOUND lovekeepaudio.blob.core.windows.net")),

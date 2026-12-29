@@ -850,7 +850,7 @@ describe("decideGoneHouseholdsAudio", () => {
     { decision: "leave-for-later", which: "uploads written in the last 24 hours", holdsKeptAudio: false, lastWrittenAt: anHourAgo },
     { decision: "leave-kept", which: "kept audio, however old", holdsKeptAudio: true, lastWrittenAt: aDayAndAMinuteAgo },
   ])("decides $decision for $which", ({ decision, holdsKeptAudio, lastWrittenAt }) => {
-    expect(decideGoneHouseholdsAudio({ holdsKeptAudio, lastWrittenAt, audio: [] }, sweptAt)).toBe(decision);
+    expect(decideGoneHouseholdsAudio({ holdsKeptAudio, lastWrittenAt, audio: [], unreadable: 0 }, sweptAt)).toBe(decision);
   });
 });
 
@@ -865,6 +865,12 @@ describe("decideUnusedAudio", () => {
   const accepted = { meetingId: meeting.id, slotNumber: 2, isKept: true };
   const failed = (failureReason: ProcessingFailureReason): Partial<Meeting> => ({ status: "failed", failureReason });
 
+  const slot = { householdId: meeting.householdId, meetingId: meeting.id, slotNumber: 2 };
+
+  it("decides nothing to delete for a Meeting that isn't stored", () => {
+    expect(decideUnusedAudio(undefined, [accepted], sweptAt)).toEqual({ kind: "meeting-not-stored" });
+  });
+
   it.each<{ which: string; changes: Partial<Meeting> }>([
     { which: "ended and awaiting its recording", changes: {} },
     { which: "in progress", changes: { status: "in-progress" } },
@@ -876,8 +882,11 @@ describe("decideUnusedAudio", () => {
     { which: "ended and awaiting its recording", changes: {} },
     { which: "in progress", changes: { status: "in-progress" } },
   ])("closes the slot before deleting audio it holds, for a Meeting $which that had none open in the last day", ({ changes }) => {
-    expect(decideUnusedAudio({ ...atSlotTwo, ...changes, uploadSlotUntil: overADayAgo }, [upload], sweptAt)).toEqual({
+    const expired = { ...atSlotTwo, ...changes, uploadSlotUntil: overADayAgo };
+
+    expect(decideUnusedAudio(expired, [upload], sweptAt)).toEqual({
       kind: "close-slot",
+      meeting: expired,
       nextSlot: { until: undefined, recordingNumber: 1 },
     });
   });
@@ -887,6 +896,7 @@ describe("decideUnusedAudio", () => {
 
     expect(decideUnusedAudio(beforeNumbers, [{ ...accepted, slotNumber: 0 }], sweptAt)).toEqual({
       kind: "close-slot",
+      meeting: beforeNumbers,
       nextSlot: { until: undefined, recordingNumber: 0 },
     });
   });
@@ -894,18 +904,21 @@ describe("decideUnusedAudio", () => {
   it.each<{ which: string; uploadSlotUntil?: Date }>([
     { which: "was closed" },
     { which: "ran out over a day ago", uploadSlotUntil: overADayAgo },
-  ])("deletes only the earlier slots' audio when a Meeting's slot $which and holds none", (slot) => {
-    const { which: _which, ...changes } = slot;
+  ])("deletes only the earlier slots' audio when a Meeting's slot $which and holds none", (row) => {
+    const { which: _which, ...changes } = row;
 
-    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [earlierCopy], sweptAt)).toEqual({ kind: "delete-earlier" });
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [earlierCopy], sweptAt)).toEqual({ kind: "delete-earlier", slot });
   });
 
-  it.each<{ which: string; changes: Partial<Meeting> }>([
-    { which: "a discarded recording", changes: { recordingDiscarded: true } },
-    { which: "a summarized Meeting", changes: { status: "summarized" } },
-    { which: "a Meeting whose audio wasn't fit to keep", changes: failed("audio-too-large") },
-  ])("deletes all the audio of $which", ({ changes }) => {
-    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted], sweptAt)).toEqual({ kind: "delete-all" });
+  const { consent: _consent, ...withoutConsent } = atSlotTwo;
+
+  it.each<{ which: string; over: Meeting }>([
+    { which: "a discarded recording", over: { ...atSlotTwo, recordingDiscarded: true } },
+    { which: "a Meeting that ended without Consent", over: withoutConsent },
+    { which: "a summarized Meeting", over: { ...atSlotTwo, status: "summarized" } },
+    { which: "a Meeting whose audio wasn't fit to keep", over: { ...atSlotTwo, ...failed("audio-too-large") } },
+  ])("deletes all the audio of $which", ({ over }) => {
+    expect(decideUnusedAudio(over, [accepted], sweptAt)).toEqual({ kind: "delete-all", slot });
   });
 
   const needingItsAudio: readonly { which: string; changes: Partial<Meeting> }[] = [
@@ -921,7 +934,7 @@ describe("decideUnusedAudio", () => {
   });
 
   it.each(needingItsAudio)("deletes what's beside the accepted audio of a Meeting $which", ({ changes }) => {
-    const beside = { kind: "delete-beside-accepted" };
+    const beside = { kind: "delete-beside-accepted", slot };
 
     expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted, earlierCopy], sweptAt)).toEqual(beside);
     expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted, upload], sweptAt)).toEqual(beside);

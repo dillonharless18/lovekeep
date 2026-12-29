@@ -342,8 +342,9 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await uploaded(subject, secondMeeting);
       await kept(subject, otherHouseholdsMeeting);
 
-      const { audio = [] } = (await subject.store.audioHeldFor(alexAndSamsId)) ?? {};
+      const { audio = [], unreadable } = (await subject.store.audioHeldFor(alexAndSamsId)) ?? {};
 
+      expect(unreadable).toBe(0);
       expect(audio).toHaveLength(3);
       expect(audio).toEqual(
         expect.arrayContaining([

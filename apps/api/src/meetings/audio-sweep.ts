@@ -3,7 +3,7 @@ import type { HeldAudio } from "../audio/meeting-audio";
 import type { AudioStore } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { HouseholdsRepository } from "../households/ports";
-import { decideAudioSweep, decideGoneHouseholdsAudio, decideUnusedAudio, uploadSlotOf, type AudioSweep } from "./core";
+import { decideAudioSweep, decideGoneHouseholdsAudio, decideUnusedAudio, type AudioSweep } from "./core";
 import { moveToNextUploadSlot } from "./next-upload-slot";
 import type { MeetingsRepository } from "./ports";
 
@@ -21,6 +21,7 @@ export type AudioSweepReport =
       readonly swept: number;
       readonly goneWithKeptAudio: number;
       readonly meetingsCleared: number;
+      readonly unmatched: number;
       readonly failed: number;
     };
 
@@ -46,38 +47,41 @@ export const makeAudioSweep = (deps: AudioSweepDeps) => {
   };
 
   const sweepMeeting = async (householdId: HouseholdId, meetingId: MeetingId, held: readonly HeldAudio[]) => {
-    const meeting = await meetingsRepository.find(householdId, meetingId);
-    if (!meeting) throw new Error("Audio is held for a Meeting that isn't stored");
-    const slot = uploadSlotOf(meeting);
-    const unused = decideUnusedAudio(meeting, held, clock.now());
+    const unused = decideUnusedAudio(await meetingsRepository.find(householdId, meetingId), held, clock.now());
     switch (unused.kind) {
       case "none":
         return "nothing-unused";
+      case "meeting-not-stored":
+        return "unmatched";
       case "close-slot": {
-        const closed = await moveToNextUploadSlot(deps, meeting, unused.nextSlot);
+        const closed = await moveToNextUploadSlot(deps, unused.meeting, unused.nextSlot);
         return closed.ok ? "cleared" : "changed-meanwhile";
       }
       case "delete-earlier":
-        await audioStore.deleteEarlier(slot);
+        await audioStore.deleteEarlier(unused.slot);
         return "cleared";
       case "delete-beside-accepted":
-        await audioStore.clearUploads(householdId, [slot]);
-        await audioStore.deleteEarlier(slot);
+        await audioStore.clearUploads(householdId, [unused.slot]);
+        await audioStore.deleteEarlier(unused.slot);
         return "cleared";
       case "delete-all":
-        await audioStore.delete(slot);
+        await audioStore.delete(unused.slot);
         return "cleared";
     }
   };
 
   const sweepExistingHousehold = async (householdId: HouseholdId) => {
-    const { audio = [] } = (await audioStore.audioHeldFor(householdId)) ?? {};
+    const { audio = [], unreadable = 0 } = (await audioStore.audioHeldFor(householdId)) ?? {};
     const outcomes: Awaited<ReturnType<typeof sweepMeeting> | "failed">[] = [];
     for (const meetingId of new Set(audio.map((held) => held.meetingId))) {
       const held = audio.filter((one) => one.meetingId === meetingId);
       outcomes.push(await unlessItFails(() => sweepMeeting(householdId, meetingId, held)));
     }
-    return { meetingsCleared: count(outcomes, "cleared"), failed: count(outcomes, "failed") };
+    return {
+      meetingsCleared: count(outcomes, "cleared"),
+      unmatched: count(outcomes, "unmatched") + unreadable,
+      failed: count(outcomes, "failed"),
+    };
   };
 
   return {
@@ -90,13 +94,14 @@ export const makeAudioSweep = (deps: AudioSweepDeps) => {
       const existing: Awaited<ReturnType<typeof sweepExistingHousehold>>[] = [];
       for (const householdId of sweep.existing) {
         const swept = await unlessItFails(() => sweepExistingHousehold(householdId));
-        existing.push(swept === "failed" ? { meetingsCleared: 0, failed: 1 } : swept);
+        existing.push(swept === "failed" ? { meetingsCleared: 0, unmatched: 0, failed: 1 } : swept);
       }
       return {
         kind: "swept",
         swept: count(outcomes, "delete"),
         goneWithKeptAudio: count(outcomes, "leave-kept"),
         meetingsCleared: existing.reduce((total, { meetingsCleared }) => total + meetingsCleared, 0),
+        unmatched: existing.reduce((total, { unmatched }) => total + unmatched, 0),
         failed: existing.reduce((total, { failed }) => total + failed, count(outcomes, "failed")),
       };
     },

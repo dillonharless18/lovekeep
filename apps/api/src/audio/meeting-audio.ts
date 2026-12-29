@@ -11,6 +11,7 @@ export type HeldAudio = MeetingSlot & { readonly isKept: boolean };
 
 export type HouseholdAudio = {
   readonly audio: readonly HeldAudio[];
+  readonly unreadable: number;
   readonly holdsKeptAudio: boolean;
   readonly lastWrittenAt: Date;
 };

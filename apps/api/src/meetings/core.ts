@@ -558,18 +558,22 @@ const needsAcceptedAudio = (meeting: Meeting) =>
   processingUnfinished(meeting) ||
   (meeting.status === "failed" && (meeting.failureReason === undefined || keepsAudioAfter(meeting.failureReason)));
 
-export type UnusedAudio =
-  | { readonly kind: "none" | "delete-all" | "delete-earlier" | "delete-beside-accepted" }
-  | { readonly kind: "close-slot"; readonly nextSlot: NextUploadSlot };
+type SlotOfMeeting = ReturnType<typeof uploadSlotOf>;
 
-export const decideUnusedAudio = (meeting: Meeting, held: readonly HeldAudio[], now: Date): UnusedAudio => {
-  const { slotNumber } = uploadSlotOf(meeting);
+export type UnusedAudio =
+  | { readonly kind: "none" | "meeting-not-stored" }
+  | { readonly kind: "delete-all" | "delete-earlier" | "delete-beside-accepted"; readonly slot: SlotOfMeeting }
+  | { readonly kind: "close-slot"; readonly meeting: Meeting; readonly nextSlot: NextUploadSlot };
+
+export const decideUnusedAudio = (meeting: Meeting | undefined, held: readonly HeldAudio[], now: Date): UnusedAudio => {
+  if (!meeting) return { kind: "meeting-not-stored" };
+  const slot = uploadSlotOf(meeting);
   if (awaitsRecording(meeting)) {
     if (mayHoldAnUnconfirmedUpload(meeting, now)) return { kind: "none" };
-    const slotHoldsAudio = held.some((audio) => audio.slotNumber >= slotNumber);
-    return slotHoldsAudio ? { kind: "close-slot", nextSlot: closedUploadSlot(meeting) } : { kind: "delete-earlier" };
+    const slotHoldsAudio = held.some(({ slotNumber }) => slotNumber >= slot.slotNumber);
+    return slotHoldsAudio ? { kind: "close-slot", meeting, nextSlot: closedUploadSlot(meeting) } : { kind: "delete-earlier", slot };
   }
-  if (!needsAcceptedAudio(meeting)) return { kind: "delete-all" };
-  const holdsOnlyTheAccepted = held.every((audio) => audio.isKept && audio.slotNumber === slotNumber);
-  return { kind: holdsOnlyTheAccepted ? "none" : "delete-beside-accepted" };
+  if (!needsAcceptedAudio(meeting)) return { kind: "delete-all", slot };
+  const holdsOnlyTheAccepted = held.every(({ isKept, slotNumber }) => isKept && slotNumber === slot.slotNumber);
+  return holdsOnlyTheAccepted ? { kind: "none" } : { kind: "delete-beside-accepted", slot };
 };

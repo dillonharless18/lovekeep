@@ -123,6 +123,7 @@ export const makeFakeAudioStore = (
       const held = (blobs: Blobs, isKept: boolean) => blobs.map(({ meetingId, slotNumber }) => ({ meetingId, slotNumber, isKept }));
       return {
         audio: [...held(container.uploads, false), ...held(container.kept, true)],
+        unreadable: 0,
         holdsKeptAudio: container.kept.length > 0,
         lastWrittenAt: lastWrittenAtIn(container),
       };

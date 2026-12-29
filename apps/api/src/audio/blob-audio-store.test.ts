@@ -98,7 +98,7 @@ const makeStandInBlobService = (service: {
 });
 
 describe("Blob audio store telling what a Household holds", () => {
-  it("tells nothing of a Household whose container is deleted after it was listed, and tells of the rest without the blobs it can't read a Meeting from", async () => {
+  it("tells nothing of a Household whose container is deleted after it was listed, and tells of the rest, counting the blobs it can't read a Meeting from", async () => {
     const deleted = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
     const standing = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
     const meetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -114,6 +114,7 @@ describe("Blob audio store telling what a Household holds", () => {
       holdsKeptAudio: false,
       lastWrittenAt: new Date(lastModified),
       audio: [{ meetingId, slotNumber: 0, isKept: false }],
+      unreadable: 2,
     });
   });
 });

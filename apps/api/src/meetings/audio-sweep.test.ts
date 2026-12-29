@@ -1,6 +1,6 @@
 import type { HouseholdId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexId, jordanAndRiley } from "../testing/households";
 import { storeFailed } from "../testing/meetings";
 import { recording } from "../testing/recording";
 import { aDayAndAMinuteLater, alexAndSamsMeeting, jordanAndRileysMeeting, setUpAudioSweep as setUp, taylorAndMorgansMeeting } from "./audio-sweep-subject";
@@ -15,7 +15,7 @@ describe("sweepUnusedAudio, for Households that are gone", () => {
 
     const report = await sweep.sweepUnusedAudio();
 
-    expect(report).toEqual({ kind: "swept", swept: 1, meetingsCleared: 0, goneWithKeptAudio: 0, failed: 0 });
+    expect(report).toEqual({ kind: "swept", swept: 1, meetingsCleared: 0, goneWithKeptAudio: 0, unmatched: 0, failed: 0 });
     expect(await audioStore.householdsHoldingAudio()).toEqual([jordanAndRiley.id]);
   });
 
@@ -24,7 +24,7 @@ describe("sweepUnusedAudio, for Households that are gone", () => {
     await uploaded(alexAndSamsMeeting);
     await households.deleteHousehold(alexAndSam.id);
 
-    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 0, goneWithKeptAudio: 0, failed: 0 });
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 0, goneWithKeptAudio: 0, unmatched: 0, failed: 0 });
     expect(audioStore.uploadOf(alexAndSamsMeeting)).toBeDefined();
   });
 
@@ -36,7 +36,7 @@ describe("sweepUnusedAudio, for Households that are gone", () => {
     await uploaded(newer);
     await households.deleteHousehold(alexAndSam.id);
 
-    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, goneWithKeptAudio: 0, failed: 0 });
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 0, goneWithKeptAudio: 0, unmatched: 0, failed: 0 });
     expect(audioStore.uploadOf(newer)).toBeDefined();
   });
 
@@ -47,7 +47,7 @@ describe("sweepUnusedAudio, for Households that are gone", () => {
     await households.deleteHousehold(alexAndSam.id);
     clock.set(aDayAndAMinuteLater);
 
-    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 0, goneWithKeptAudio: 1, failed: 0 });
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 0, goneWithKeptAudio: 1, unmatched: 0, failed: 0 });
     expect(audioStore.keptAudioOf(alexAndSamsMeeting)).toEqual(recording);
   });
 
@@ -79,7 +79,7 @@ describe("sweepUnusedAudio, for Households that are gone", () => {
       await households.deleteHousehold(jordanAndRiley.id);
       clock.set(aDayAndAMinuteLater);
 
-      expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 1, meetingsCleared: 0, goneWithKeptAudio: 0, failed: 1 });
+      expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 1, meetingsCleared: 0, goneWithKeptAudio: 0, unmatched: 0, failed: 1 });
       expect(await audioStore.householdsHoldingAudio()).toEqual([alexAndSam.id, taylorAndMorgansMeeting.householdId]);
     },
   );
@@ -108,7 +108,7 @@ describe("sweepUnusedAudio, for Meetings of Households still here", () => {
     await meetings.startProcessing(householdId, meetingId, lease);
     await meetings.endProcessing(householdId, meetingId, lease, { status: "summarized" });
 
-    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 1, goneWithKeptAudio: 0, failed: 0 });
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 1, goneWithKeptAudio: 0, unmatched: 0, failed: 0 });
     expect(audioStore.uploadOf(alexAndSamsMeeting)).toBeUndefined();
   });
 
@@ -125,17 +125,28 @@ describe("sweepUnusedAudio, for Meetings of Households still here", () => {
     expect(await sweep.sweepUnusedAudio()).toMatchObject({ meetingsCleared: 0, failed: 0 });
   });
 
-  it.each<{ what: string; breaking: Parameters<typeof setUp> }>([
-    { what: "its audio can't be listed", breaking: [(store) => ({ audioHeldFor: failingForAlexAndSam(store.audioHeldFor) })] },
-    { what: "its Meeting can't be read", breaking: [undefined, (meetings) => ({ find: failingForAlexAndSam(meetings.find) })] },
-    { what: "its Meeting isn't stored", breaking: [undefined, ({ find }) => ({ find: async (householdId, meetingId) => (householdId === alexAndSam.id ? undefined : find(householdId, meetingId)) })] },
-  ])("clears the other Households' audio when $what, and counts it", async ({ breaking }) => {
+  it.each<{ what: string; breaking: Parameters<typeof setUp>; counted: { unmatched: number; failed: number } }>([
+    { what: "its audio can't be listed", breaking: [(store) => ({ audioHeldFor: failingForAlexAndSam(store.audioHeldFor) })], counted: { unmatched: 0, failed: 1 } },
+    { what: "its Meeting can't be read", breaking: [undefined, (meetings) => ({ find: failingForAlexAndSam(meetings.find) })], counted: { unmatched: 0, failed: 1 } },
+    { what: "its Meeting isn't stored", breaking: [undefined, ({ find }) => ({ find: async (householdId, meetingId) => (householdId === alexAndSam.id ? undefined : find(householdId, meetingId)) })], counted: { unmatched: 1, failed: 0 } },
+  ])("clears the other Households' audio when $what, and counts it", async ({ breaking, counted }) => {
     const { audioStore, sweep } = await holding(...breaking);
 
-    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 2, goneWithKeptAudio: 0, failed: 1 });
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, meetingsCleared: 2, goneWithKeptAudio: 0, ...counted });
     expect(audioStore.keptAudioOf(alexAndSamsMeeting)).toEqual(recording);
     expect(audioStore.keptAudioOf(jordanAndRileysMeeting)).toBeUndefined();
     expect(audioStore.keptAudioOf(taylorAndMorgansMeeting)).toBeUndefined();
+  });
+
+  it("counts audio whose name can't be read, and still clears its Household's Meetings", async () => {
+    const { sweep } = await holding((store) => ({
+      audioHeldFor: async (householdId) => {
+        const held = await store.audioHeldFor(householdId);
+        return held && householdId === alexAndSam.id ? { ...held, unreadable: 2 } : held;
+      },
+    }));
+
+    expect(await sweep.sweepUnusedAudio()).toMatchObject({ meetingsCleared: 3, unmatched: 2, failed: 0 });
   });
 
   it("clears a Household's other Meetings when deleting one's audio fails, and that one on the next run", async () => {
@@ -148,8 +159,9 @@ describe("sweepUnusedAudio, for Meetings of Households still here", () => {
     }));
     const another = { ...alexAndSamsMeeting, meetingId: taylorAndMorgansMeeting.meetingId };
     await uploaded(alexAndSamsMeeting);
+    await meetings.addConsent(alexAndSam.id, alexAndSamsMeeting.meetingId, { givenAt: clock.now(), recordingMemberId: alexId, members: [] });
     await meetings.end(alexAndSam.id, alexAndSamsMeeting.meetingId, twoDaysLater);
-    await meetings.discardRecording(alexAndSam.id, alexAndSamsMeeting.meetingId, 1);
+    expect((await meetings.discardRecording(alexAndSam.id, alexAndSamsMeeting.meetingId, 1)).ok).toBe(true);
     await uploaded(another);
     clock.set(twoDaysLater);
 
