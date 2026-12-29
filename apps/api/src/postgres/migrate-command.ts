@@ -2,7 +2,7 @@ import type { Kysely } from "kysely";
 import type { MigrationResult, MigrationResultSet } from "kysely/migration";
 import { makeMigrator, type Database } from "./database";
 import { describeWithoutMessage, isLockTimeout } from "./errors";
-import { TABLE_WAIT_SECONDS, underMigrationLock } from "./migration-lock";
+import { AnotherMigrateRunning, TABLE_WAIT_SECONDS, underMigrationLock } from "./migration-lock";
 import { readSchema, SchemaUnreadable } from "./schema";
 import {
   changesTheSchema,
@@ -92,7 +92,7 @@ export const runMigrateCommand = async (db: Kysely<Database>, args: readonly str
     ? underMigrationLock(db, (connection) => decideAndCarryOut(connection, command))
     : decideAndCarryOut(db, command);
   return running.catch((error: unknown) => {
-    if (error instanceof SchemaUnreadable) return didNot(error.message);
+    if (error instanceof SchemaUnreadable || error instanceof AnotherMigrateRunning) return didNot(error.message);
     throw error;
   });
 };

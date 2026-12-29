@@ -4,6 +4,7 @@ import { errorNameOf } from "../logging/error-name";
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 const LOCK_NOT_AVAILABLE = "55P03";
+const QUERY_CANCELED = "57014";
 
 const hasPostgresCode = (error: unknown, code: string): error is { readonly code: string } =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
@@ -11,6 +12,8 @@ const hasPostgresCode = (error: unknown, code: string): error is { readonly code
 export const isForeignKeyViolation = (error: unknown) => hasPostgresCode(error, FOREIGN_KEY_VIOLATION);
 
 export const isLockTimeout = (error: unknown) => hasPostgresCode(error, LOCK_NOT_AVAILABLE);
+
+export const isStatementTimeout = (error: unknown) => hasPostgresCode(error, QUERY_CANCELED);
 
 export const isUniqueViolation = (error: unknown, constraint: string) =>
   hasPostgresCode(error, UNIQUE_VIOLATION) && "constraint" in error && error.constraint === constraint;

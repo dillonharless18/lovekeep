@@ -143,6 +143,35 @@ describe("the migrate command", () => {
     expect((await statusOf(url)).filter((line) => line.startsWith("applied")).at(-1)).toBe(`applied  ${twoBeforeRequestWindows}`);
   });
 
+  it("says another migrate is running when it can't get the lock in time, and changes nothing", async () => {
+    const { db, url } = await databases.create();
+
+    const refused = await underMigrationLock(db, () => migrate(url, "up"));
+
+    expect(refused).toEqual({
+      exitCode: 1,
+      lines: ["Nothing was changed: another migrate is still running. Run it again when that one has ended."],
+    });
+    expect(await tables(db)).toEqual([]);
+  });
+
+  it("lets Postgres end a run that goes silent, inside or outside a transaction, and only while it holds the lock", async () => {
+    const { db } = await databases.create();
+    const silenceAllowed = async (connection: Kysely<Database>) =>
+      (await sql`select current_setting('idle_session_timeout') as outside,
+        current_setting('idle_in_transaction_session_timeout') as inside`.execute(connection)).rows[0];
+
+    expect(await underMigrationLock(db, silenceAllowed)).toEqual({ outside: "30s", inside: "30s" });
+    expect(await silenceAllowed(db)).toEqual({ outside: "0", inside: "0" });
+  });
+
+  it("passes on a bug in the locked work as it is", async () => {
+    const { db } = await databases.create();
+    const bug = new TypeError("a bug");
+
+    await expect(underMigrationLock(db, () => Promise.reject(bug))).rejects.toBe(bug);
+  });
+
   it("gives up on a table in use after 2 seconds, leaving everything as it was", async () => {
     const { db, url } = await appliedOnce();
 
