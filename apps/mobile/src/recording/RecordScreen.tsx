@@ -39,6 +39,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { recorderNow } from "./recorder-now";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { lookAtTheMeeting } from "./look-at-the-meeting";
 import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt, type UnsentRecording } from "./recording-notes";
 import { recordingsGivenUp } from "./recordings-given-up";
@@ -531,14 +532,12 @@ export const RecordScreen = () => {
     recorderNow.shows(stage);
   }, [stage]);
 
-  useEffect(
-    () =>
-      onKeptChange(() => {
-        const kept = keptRecording();
-        if (kept) setStage((current) => stageOnceKeptChanges(current, kept));
-      }),
-    [keptRecording, onKeptChange],
-  );
+  useEffect(() => {
+    return onKeptChange(() => {
+      const kept = keptRecording();
+      if (kept) setStage((current) => stageOnceKeptChanges(current, kept));
+    });
+  }, [keptRecording, onKeptChange]);
 
   useEffect(() => {
     throwAway.current = async () => attemptNow.current && notes.thrownAway(attemptNow.current);
@@ -657,13 +656,14 @@ export const RecordScreen = () => {
   };
 
   const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
+  const lookSoon = () => unreachableIfSlow(lookAtTheMeeting(call, notes, meeting));
 
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
     if ((await whatWasLeftBehind) === "released" || left.current || showKept()) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
+    const slot = await openUploadSlot({ call: answeredSoon, look: lookSoon }, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
@@ -737,9 +737,7 @@ export const RecordScreen = () => {
     const asked = stageAfterHeldDiscardAsked(stageNow.current);
     moveTo(asked);
     if (!looksAtTheMeeting(asked)) return;
-    const attempt = attemptNow.current;
-    const looked = await answeredSoon((api, token) => api.getMeeting(token, meeting));
-    if (attempt) notes.meetingLookedAt(attempt, looked);
+    const looked = await lookSoon();
     setStage((current) => stageAfterMeetingLookedAt(current, looked));
   };
 

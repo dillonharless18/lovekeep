@@ -1,9 +1,10 @@
 import { err, MAX_AUDIO_BYTES, PhoneId, UPLOAD_SLOT_LIFETIME_MS, type MeetingErrors } from "@lovekeep/shared";
 import { act, screen, waitFor, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { LovekeepApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
-import { answersIn, aSecondPassesOn, press } from "../test-support/on-screen";
+import { answersIn, aSecondPassesOn, press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, STOP } from "../test-support/recording";
 import { makeFakeAudioRecorder, type FakeRecorderOptions } from "./fake-audio-recorder";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
@@ -15,6 +16,7 @@ beforeAll(async () => {
 
 const TRY_AGAIN = "Try the upload again";
 const DISCARD = "Discard the recording";
+const ON_YOUR_OTHER_DEVICE = /^Your meeting is in progress on your other device\./;
 const KEPT = /^A recording on this phone hasn't reached Lovekeep yet\./;
 const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 const STILL_GOING = "This meeting is still going, so this recording can't be discarded yet. End the meeting from home first.";
@@ -50,6 +52,7 @@ const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
   if (!meeting) throw new Error("Alex started a Meeting");
   return {
     api,
+    meetingId: meeting.id,
     audioRecorder,
     notesStored: recordingNotesStore.stored,
     holdLookAnswers: () => {
@@ -230,13 +233,18 @@ it.each([
   expect(await screen.findByText(words)).toBeOnTheScreen();
 });
 
-it("says only that the recording is gone when it's discarded once the tablet's Meeting has ended", async () => {
-  const { api, audioRecorder, statusNow, tabletHoldsTheMeeting, tabletEndsTheMeeting, confirm } = await alexRecording();
-  tabletHoldsTheMeeting();
-  api.setUnreachable(true);
+const firstUploadFailedOffline = async () => {
+  const phone = await alexRecording();
+  phone.tabletHoldsTheMeeting();
+  phone.api.setUnreachable(true);
   await press(STOP);
   await screen.findByText(UNREACHABLE);
-  api.setUnreachable(false);
+  phone.api.setUnreachable(false);
+  return phone;
+};
+
+it("says only that the recording is gone when it's discarded once the tablet's Meeting has ended", async () => {
+  const { audioRecorder, statusNow, tabletEndsTheMeeting, confirm } = await firstUploadFailedOffline();
   await tabletEndsTheMeeting();
   expect(await statusNow()).toBe("ended");
 
@@ -267,16 +275,6 @@ it("says Lovekeep has the tablet's recording when one too large to send is disca
 describe("once a look has found the tablet holding the Meeting", () => {
   const OPEN_IT = "Open the recording";
 
-  const firstUploadFailedOffline = async () => {
-    const phone = await alexRecording();
-    phone.tabletHoldsTheMeeting();
-    phone.api.setUnreachable(true);
-    await press(STOP);
-    await screen.findByText(UNREACHABLE);
-    phone.api.setUnreachable(false);
-    return phone;
-  };
-
   const expectNothingAskedOffline = async ({ api, audioRecorder }: Awaited<ReturnType<typeof alexRecording>>) => {
     api.setUnreachable(true);
     await press(DISCARD);
@@ -285,75 +283,60 @@ describe("once a look has found the tablet holding the Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
   };
 
-  it("discards nothing when Discard is pressed again offline", async () => {
+  it.each(["at once", "after going home and back"])("discards nothing when Discard is pressed again offline %s", async (when) => {
     const phone = await firstUploadFailedOffline();
     await expectNotDiscardedYet(phone);
+    if (when === "after going home and back") {
+      await press("Back to home");
+      await press(OPEN_IT);
+    }
 
     await expectNothingAskedOffline(phone);
   });
 
-  it("still discards nothing offline after going home and opening the recording again", async () => {
-    const phone = await firstUploadFailedOffline();
-    await expectNotDiscardedYet(phone);
-    await press("Back to home");
-    await press(OPEN_IT);
-
-    await expectNothingAskedOffline(phone);
-  });
-
-  it.each(["before the recording is opened again", "after it is opened again"])("remembers an answer that comes %s", async (when) => {
-    const phone = await firstUploadFailedOffline();
-    const lookAnswered = phone.holdLookAnswers();
-    await press(DISCARD);
-    await press("Back to home");
-    if (when === "before the recording is opened again") await act(async () => lookAnswered());
-    await press(OPEN_IT);
-    await screen.findByRole("button", { name: DISCARD });
-    if (when === "after it is opened again") await act(async () => lookAnswered());
-
-    await expectNothingAskedOffline(phone);
-  });
-
-  it("remembers an answer that comes while the upload is tried again", async () => {
-    const phone = await firstUploadFailedOffline();
-    const lookAnswered = phone.holdLookAnswers();
-    await press(DISCARD);
-    await press("Back to home");
-    await press(OPEN_IT);
-    phone.api.setUnreachable(true);
+  it.each(["first upload", "next try"])("remembers what Home finds out during the %s", async (upload) => {
+    const phone = upload === "next try" ? await firstUploadFailedOffline() : await alexRecording();
+    phone.tabletHoldsTheMeeting();
+    phone.api.setUnreachable(new Set(["getAgenda"]));
     const uploadAnswered = phone.api.holdReplies("requestUploadSlot");
-    await press(TRY_AGAIN);
-    await act(async () => lookAnswered());
-    await act(async () => uploadAnswered());
-    await screen.findByText(UNREACHABLE);
-
-    await expectNothingAskedOffline(phone);
-  });
-
-  it("remembers it when Home was the one to find out", async () => {
-    const phone = await firstUploadFailedOffline();
+    await press(upload === "next try" ? TRY_AGAIN : STOP);
     await press("Back to home");
-    await screen.findByText(/another of your devices|your other device/);
+    await phone.confirm("Go home");
+    await screen.findByText(ON_YOUR_OTHER_DEVICE);
+    phone.api.setUnreachable(true);
+    await act(async () => uploadAnswered());
     await press(OPEN_IT);
 
     await expectNothingAskedOffline(phone);
   });
 
-  it("doesn't bring a recording back when the answer comes after it was removed", async () => {
+  it("takes back its question when an answer comes after 10 seconds", async () => {
     const phone = await firstUploadFailedOffline();
     const lookAnswered = phone.holdLookAnswers();
+    jest.useFakeTimers();
     await press(DISCARD);
-    await press("Back to home");
-    phone.tabletUploads();
-    await press(OPEN_IT);
-    await press(TRY_AGAIN);
-    await screen.findByText("Lovekeep already has this meeting's recording, so the one on this phone has been removed.");
+    await secondsPass(10);
+    jest.useRealTimers();
+    expect(await screen.findByTestId("discard-held-recording")).toBeOnTheScreen();
 
     await act(async () => lookAnswered());
-    await press("Back to home");
 
-    expect(await screen.findByRole("header", { name: /^Welcome/ })).toBeOnTheScreen();
-    expect(screen.queryByText(KEPT)).not.toBeOnTheScreen();
-    expect(phone.audioRecorder.recordingsOnDevice()).toEqual([]);
+    expect(screen.queryByTestId("discard-held-recording")).not.toBeOnTheScreen();
+    await expectNothingAskedOffline(phone);
+  });
+
+  it.each(["Home", "the Agenda screen"])("remembers it from the agenda on %s when no look at the Meeting is answered", async (where) => {
+    const phone = await firstUploadFailedOffline();
+    phone.api.setUnreachable(where === "Home" ? new Set(["getMeeting"]) : true);
+    await press("Back to home");
+    await screen.findByText(KEPT);
+    phone.api.setUnreachable(new Set(["getMeeting"]));
+    if (where === "the Agenda screen") {
+      await press("Agenda");
+      await screen.findByText("No topics to show yet.");
+    }
+    await act(() => router.push(`/record?meeting=${phone.meetingId}`));
+
+    await expectNothingAskedOffline(phone);
   });
 });

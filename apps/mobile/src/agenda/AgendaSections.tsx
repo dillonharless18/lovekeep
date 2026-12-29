@@ -2,7 +2,7 @@ import type { AgendaView } from "@lovekeep/shared";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoadedScreen } from "../loading/useLoadedScreen";
-import { useHousehold, useSession } from "../session/SessionProvider";
+import { useHousehold } from "../session/SessionProvider";
 import { TopicAuthorAvatar } from "../topics/TopicAuthorAvatar";
 import { ListRow } from "../ui/Rows";
 import { Chip, Notice } from "../ui/Surfaces";
@@ -14,10 +14,10 @@ import {
   screenAfterLoading,
   topicsToPreview,
 } from "./core";
+import { useFetchAgenda } from "./useFetchAgenda";
 
 export const useAgenda = () => {
-  const { call } = useSession();
-  const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
+  const fetchAgenda = useFetchAgenda();
   const { loaded, load, setLoaded } = useLoadedScreen(fetchAgenda, screenAfterLoading);
   const loadOnReturn = useCallback(async () => {
     const loadedAgain = screenAfterLoading(await fetchAgenda());

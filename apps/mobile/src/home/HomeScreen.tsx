@@ -11,6 +11,7 @@ import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/Part
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { heldElsewhereAfter, heldElsewhereText } from "../meetings/held-elsewhere";
+import { lookAtTheMeeting } from "../recording/look-at-the-meeting";
 import { useKeptRecording, useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
@@ -182,7 +183,7 @@ export const HomeScreen = () => {
   const { you, partner } = youAndPartner(household);
   const { agenda, loadAgenda, thrownAway } = useNextMeeting();
   const { lastMeeting, actionItems, actionItemControls, reload, showRetried } = useHomeSections();
-  const { tellLovekeepBeforeStart, kept, meetingLookedAt } = useRecordingNotes();
+  const notes = useRecordingNotes();
   const inbox = useTopicInbox();
   const someoneWaiting = useSomeoneWaiting({ canInvite: !partner.linked });
   const inviteCard = inviteCardOnHome({ partnerLinked: partner.linked, someoneWaiting });
@@ -198,12 +199,9 @@ export const HomeScreen = () => {
 
   const loadFollowedMeeting = useCallback(async () => {
     if (!followedMeetingId) return;
-    const attempt = kept()?.attempt;
-    const loaded = await call((api, token) => api.getMeeting(token, followedMeetingId));
-    if (attempt) meetingLookedAt(attempt, loaded);
-    const shown = afterMeetingLoaded(loaded);
+    const shown = afterMeetingLoaded(await lookAtTheMeeting(call, notes, followedMeetingId));
     if (shown) setStart(shown);
-  }, [call, followedMeetingId, kept, meetingLookedAt]);
+  }, [call, followedMeetingId, notes]);
   useRefreshOnReturn(loadFollowedMeeting, "loads");
   const forgetRefusal = useCallback(() => setStart(startOnReturn), []);
   useRefreshOnReturn(forgetRefusal, "already-loaded");
@@ -211,7 +209,7 @@ export const HomeScreen = () => {
   const startMeeting = async () => {
     setStarting(true);
     try {
-      if ((await tellLovekeepBeforeStart()) === "lovekeep-unreachable") return setStart({ kind: "unreachable" });
+      if ((await notes.tellLovekeepBeforeStart()) === "lovekeep-unreachable") return setStart({ kind: "unreachable" });
       const shown = afterMeetingStarted(await call((api, token) => api.startMeeting(token)));
       setStart(shown);
       if (shown?.kind === "needs-consent") open(consentFor(shown.meetingId));

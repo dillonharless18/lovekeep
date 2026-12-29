@@ -103,6 +103,7 @@ const setUp = async (
     uploader,
     upload,
     kept: recordingNotes.kept,
+    foundNotToEnd: () => recordingNotes.foundNotToEnd(started.value.id),
     status,
     notesStored: notesStore.stored,
     statusAfterSigningInAgain,
@@ -236,6 +237,20 @@ describe("uploadRecording", () => {
 
     expect(end).toEqual({ kind: "had-already" });
     expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it.each([
+    ["unreachable", { firstSlotRequestIsLate: true }],
+    ["too-large", { sizeBytes: MAX_AUDIO_BYTES + 1 }],
+    ["not-taken", { slotRefusedWith: "upload-slot-changed" }],
+    ["no-entitlement", { slotRefusedWith: "no-entitlement" }],
+    ["too-many-meetings-today", { slotRefusedWith: "too-many-meetings-today" }],
+  ] as const)("ends as %s without forgetting that the Meeting isn't this phone's to end", async (kind, options) => {
+    const { upload, kept, foundNotToEnd } = await setUp(options);
+    foundNotToEnd();
+
+    expect(await upload()).toEqual({ kind, refusedBefore: true });
+    expect(kept()?.end).toEqual({ kind, refusedBefore: true });
   });
 
   it("keeps the recording when Lovekeep's own copy turned out unusable", async () => {

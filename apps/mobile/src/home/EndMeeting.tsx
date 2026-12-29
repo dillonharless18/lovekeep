@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { leftBehindNow } from "../recording/left-behind";
+import { lookAtTheMeeting } from "../recording/look-at-the-meeting";
 import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -20,12 +21,13 @@ export const EndMeeting = ({
   const { meetingId } = meeting;
   const { t } = useTranslation();
   const { call } = useSession();
-  const { hasUnsettledRecordingOf } = useRecordingNotes();
+  const notes = useRecordingNotes();
+  const look = () => lookAtTheMeeting(call, notes, meetingId);
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false);
   const [problem, setProblem] = useState<EndMeetingProblem>();
 
-  const recordingOnThisPhone = () => ({ unsettledRecording: hasUnsettledRecordingOf(meetingId), leftBehind: leftBehindNow() });
+  const recordingOnThisPhone = () => ({ unsettledRecording: notes.hasUnsettledRecordingOf(meetingId), leftBehind: leftBehindNow() });
 
   const ask = () => {
     setProblem(undefined);
@@ -36,7 +38,7 @@ export const EndMeeting = ({
     setEnding(true);
     setProblem(undefined);
     try {
-      const after = afterEndAsked(await endMeeting(call, meetingId, recordingOnThisPhone), meeting);
+      const after = afterEndAsked(await endMeeting({ call, look }, meetingId, recordingOnThisPhone), meeting);
       if (after?.kind === "over") onOver(after.meetingId);
       if (after?.kind === "not-ended") setProblem(after.problem);
     } finally {

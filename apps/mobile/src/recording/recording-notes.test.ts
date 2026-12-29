@@ -1,9 +1,9 @@
-import { MeetingId, ok, PhoneId, type MeetingView, type Result } from "@lovekeep/shared";
+import { MeetingId, type MeetingView, type Result } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
 import { signedIn } from "../test-support/couple";
 import { makeFakeRecordingNotesStore } from "./fake-recording-notes-store";
-import type { DiscardRecordingError, GetMeetingError } from "./core";
+import type { DiscardRecordingError, GetMeetingError, UploadEnd } from "./core";
 import { meetingsThrownAwayAfter, notesStoredAs, startAfterTelling, type RecordingNote } from "./notes";
 import { makeRecordingNotes, type RecordingNotes } from "./recording-notes";
 
@@ -217,38 +217,40 @@ describe("the phone's recording notes", () => {
     expect(await status()).toBe("ended");
   });
 
-  it.each(["discarded or sent", "the session ended"])("never bring back a kept recording by a look answered after it went: %s", async (how) => {
-    const { api, call, store, note } = await setUp();
+  const keeping = async (kind: "on-your-other-phone" | "no-entitlement") => {
+    const { store, note } = await setUp();
     const notes = makeRecordingNotes(store);
     const attempt = await holding(notes, note);
-    const recording = { uri: "file:///recording.m4a", sizeBytes: 48_000 };
-    const onTablet = api.onPhone(PhoneId.parse("11111111-2222-4333-8444-555555555555"));
-    const looked = await call((_, token) => onTablet.getMeeting(token, note.meetingId));
-    notes.keep({ attempt, recording, slotToFollow: note.slotNumber, end: { kind: "too-large" } });
+    const keepAfter = (end: UploadEnd) => notes.keep({ attempt, recording: { uri: "file:///recording.m4a", sizeBytes: 48_000 }, slotToFollow: 1, end });
+    keepAfter({ kind });
+    return { notes, attempt, keepAfter, meetingId: note.meetingId };
+  };
 
+  it.each(["discarded or sent", "the session ended"])("never bring back a kept recording by an answer that comes after it went: %s", async (how) => {
+    const { notes, attempt, meetingId } = await keeping("no-entitlement");
     if (how === "the session ended") notes.sessionEnded();
     else await notes.nothingToTell(attempt);
-    notes.meetingLookedAt(attempt, looked);
 
-    expect(looked).toMatchObject({ value: { heldOn: { kind: "your-other-phone" } } });
+    notes.foundNotToEnd(meetingId);
+
     expect(notes.kept()).toBeUndefined();
   });
 
-  it("learn nothing about a kept recording from a look at another Meeting", async () => {
-    const { api, call, store, note } = await setUp();
-    const notes = makeRecordingNotes(store);
-    const attempt = await holding(notes, note);
-    notes.keep({ attempt, recording: { uri: "file:///recording.m4a", sizeBytes: 48_000 }, slotToFollow: note.slotNumber, end: { kind: "too-large" } });
-    const looked = await call((_, token) => api.getMeeting(token, note.meetingId));
-    if (!looked.ok) throw new Error(looked.error);
-    const other = MeetingId.parse("8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-    const heldOn = { kind: "your-other-phone" } as const;
+  it("learn from an answer about the kept recording's own Meeting only, until the session ends", async () => {
+    const { notes, meetingId } = await keeping("no-entitlement");
+    notes.foundNotToEnd(MeetingId.parse("8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"));
+    expect(notes.kept()?.end).toEqual({ kind: "no-entitlement" });
+    notes.foundNotToEnd(meetingId);
+    expect(notes.kept()?.end).toEqual({ kind: "no-entitlement", refusedBefore: true });
 
-    notes.meetingLookedAt(attempt, ok({ ...looked.value, id: other, heldOn }));
-    expect(notes.kept()?.end).toEqual({ kind: "too-large" });
+    notes.sessionEnded();
+    expect(notes.isNotToEnd(meetingId)).toBe(false);
+  });
 
-    notes.meetingLookedAt(attempt, ok({ ...looked.value, heldOn }));
-    expect(notes.kept()?.end).toEqual({ kind: "too-large", refusedBefore: true });
+  it("remember a refusal whatever a later try ends as", async () => {
+    const { notes, keepAfter, meetingId } = await keeping("on-your-other-phone");
+    keepAfter({ kind: "no-entitlement" });
+    expect(notes.isNotToEnd(meetingId)).toBe(true);
   });
 
   it("go once Lovekeep has the recording", async () => {

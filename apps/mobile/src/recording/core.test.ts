@@ -23,7 +23,6 @@ import {
   slotUrlIsSafe,
   tellsLovekeepOf,
   uploadEndMessage,
-  withEarlierRefusal,
   withStep,
   type HeldDiscard,
 } from "./core";
@@ -122,20 +121,13 @@ describe("afterConfirm", () => {
     expect(afterConfirm(ok(uploaded), { attempt: 1, sent: false })).toEqual({ kind: "done", end: { kind: "had-already" } });
   });
 
-  it("tells a recording Lovekeep could use from one it couldn't, when this one wasn't sent", () => {
-    const endAfter = (failureReason: MeetingView["failureReason"]) =>
-      afterConfirm(ok({ ...uploaded, status: "failed", failureReason }), { attempt: 1, sent: false });
+  it.each([true, false])("keeps the recording when Lovekeep's own is unusable, whether or not this one was sent: %s", (sent) => {
+    const endAfter = (failureReason: MeetingView["failureReason"]) => afterConfirm(ok({ ...uploaded, status: "failed", failureReason }), { attempt: 1, sent });
 
-    expect(endAfter("analysis-failed")).toEqual({ kind: "done", end: { kind: "had-already" } });
-    expect(endAfter("audio-missing")).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
-    expect(endAfter("audio-empty")).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
-  });
-
-  it.each(["audio-missing", "audio-empty", "audio-too-large"] as const)("keeps a recording it just sent when Lovekeep found it unusable: %s", (failureReason) => {
-    expect(afterConfirm(ok({ ...uploaded, status: "failed", failureReason }), { attempt: 1, sent: true })).toEqual({
-      kind: "done",
-      end: { kind: "recording-unusable" },
-    });
+    expect(endAfter("analysis-failed")).toMatchObject({ end: { kind: sent ? "uploaded" : "had-already" } });
+    for (const reason of ["audio-missing", "audio-empty", "audio-too-large"] as const) {
+      expect(endAfter(reason)).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
+    }
   });
 
   it("ends with the uploaded Meeting", () => {
@@ -285,9 +277,11 @@ describe("discarding a recording this phone keeps", () => {
     expect(discardOnceLooked(end, err("meeting-not-found"))).toEqual(asks("from-this-phone-only"));
   });
 
-  it.each([unreachable, tooLarge])("still tells Lovekeep after %j once a Meeting this phone may end is over", (end) => {
+  it.each([unreachable, tooLarge])("still tells Lovekeep after %j once a Meeting this phone may end is over, unless its recording was unusable", (end) => {
     expect(discardOnceLooked(end, ok({ ...uploaded, consent, status: "ended" }))).toEqual(asks("after-the-meeting"));
     expect(discardOnceLooked(end, failedAs("analysis-failed"))).toEqual(asks("after-the-meeting"));
+    expect(discardOnceLooked(end, failedAs("audio-missing"))).toEqual(asks("from-this-phone-only"));
+    expect(discardOnceLooked(end, failedAs("audio-empty"))).toEqual(asks("from-this-phone-only"));
   });
 
   describe.each(["unreachable", "too-large", "not-taken", "no-entitlement", "too-many-meetings-today"] as const)("after %s", (kind) => {
@@ -309,11 +303,6 @@ describe("discarding a recording this phone keeps", () => {
     });
   });
 
-  it.each([unreachable, tooLarge])("tells Lovekeep nothing after %j when it has no recording it could use", (end) => {
-    expect(discardOnceLooked(end, failedAs("audio-missing"))).toEqual(asks("from-this-phone-only"));
-    expect(discardOnceLooked(end, failedAs("audio-empty"))).toEqual(asks("from-this-phone-only"));
-  });
-
   it("leaves a Meeting without Consent alone, and lets the recording go once it's over", () => {
     expect(discardOnceLooked(tooLarge, ok({ ...uploaded, consent: null, status: "in-progress" }))).toEqual(stillGoing);
     expect(discardOnceLooked(tooLarge, ok({ ...uploaded, consent: null, status: "ended" }))).toEqual(asks("from-this-phone-only"));
@@ -322,14 +311,6 @@ describe("discarding a recording this phone keeps", () => {
   it("goes ahead with Lovekeep out of reach unless another phone was known to hold the Meeting", () => {
     expect(discardOnceLooked(unreachable, err("unreachable"))).toEqual(asks("ends-the-meeting"));
     expect(discardOnceLooked(refusedBefore, err("unreachable"))).toEqual({ kind: "refuse", problem: "cannot-tell" });
-  });
-
-  it("remembers through tries that couldn't reach Lovekeep that the Meeting isn't this phone's to end", () => {
-    expect(withEarlierRefusal(unreachable, onOtherPhone)).toEqual(refusedBefore);
-    expect(withEarlierRefusal(unreachable, { kind: "consent-needed" })).toEqual(refusedBefore);
-    expect(withEarlierRefusal(unreachable, refusedBefore)).toEqual(refusedBefore);
-    expect(withEarlierRefusal(unreachable, tooLarge)).toEqual(unreachable);
-    expect(withEarlierRefusal(tooLarge, onOtherPhone)).toEqual(tooLarge);
   });
 
   it("tells Lovekeep, and says the Meeting ends, only when this phone may end it", () => {

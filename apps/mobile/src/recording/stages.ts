@@ -8,7 +8,7 @@ import {
   discardOnceLooked,
   discardsRecording,
   endAfterLook,
-  learnsItIsNotToEnd,
+  isNotToEnd,
   uploadEndMessage,
   type BeforeDiscarding,
   type DiscardProblem,
@@ -207,7 +207,7 @@ export const stageAfterMeetingLookedAt = (stage: RecorderStage, looked: Result<M
 
 export const stageOnceKeptChanges = (stage: RecorderStage, { end, recording }: Pick<KeptRecording, "end" | "recording">): RecorderStage => {
   if (stage.kind !== "finished" && stage.kind !== "confirming-held-discard") return stage;
-  if (stage.held !== recording || !learnsItIsNotToEnd(stage.end, end)) return stage;
+  if (stage.held !== recording || isNotToEnd(stage.end) || !isNotToEnd(end)) return stage;
   return stage.kind === "finished" ? { ...stage, end } : { kind: "finished", end, held: recording };
 };
 
