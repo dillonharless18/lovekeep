@@ -526,7 +526,7 @@ describe("a recording held after an upload that couldn't reach storage", () => {
     const kept = { end: heldForAnother.end, recording };
     const asked = stageAfterMeetingLookedAt(looking, timedOut);
 
-    expect(stageOnceKeptChanges(asked, kept)).toEqual(heldForAnother);
+    expect(stageOnceKeptChanges(asked, kept)).toEqual({ ...heldForAnother, discardProblem: "meeting-still-going" });
     expect(stageOnceKeptChanges(looking, kept)).toEqual({ ...looking, end: kept.end });
     expect(stageOnceKeptChanges(heldForAnother, kept)).toBe(heldForAnother);
     expect(stageOnceKeptChanges(held, { ...kept, recording: { ...recording } })).toBe(held);

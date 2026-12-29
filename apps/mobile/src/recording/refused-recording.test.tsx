@@ -322,6 +322,7 @@ describe("once a look has found the tablet holding the Meeting", () => {
     await act(async () => lookAnswered());
 
     expect(screen.queryByTestId("discard-held-recording")).not.toBeOnTheScreen();
+    expect(screen.getByText(STILL_GOING)).toBeOnTheScreen();
     await expectNothingAskedOffline(phone);
   });
 
