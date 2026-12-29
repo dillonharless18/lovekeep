@@ -245,6 +245,18 @@ describe("householdInviteFor", () => {
     );
   });
 
+  it("shows no invite once it has expired, whether or not someone is waiting", async () => {
+    const { invites, clock, createdCode } = makeTestInvites();
+    const joinCode = await createdCode();
+    clock.set(sevenDaysLater);
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(err("no-household-invite"));
+
+    clock.set(createdAt);
+    await invites.redeemJoinCodeFor(sam, joinCode);
+    clock.set(sevenDaysLater);
+    expect(await invites.householdInviteFor(alexIdentity)).toEqual(err("no-household-invite"));
+  });
+
   it("shows nothing to the joiner or to another Household", async () => {
     const { invites, createdCode } = makeTestInvites();
     await invites.redeemJoinCodeFor(sam, await createdCode());
@@ -356,6 +368,14 @@ describe("joinProgressFor", () => {
 
     await invites.confirmWaitingJoinFor(alexIdentity, await waitingJoinId());
     expect(await invites.joinProgressFor(sam)).toMatchObject({ status: "has-household", household: { id: alexAndSam.id } });
+  });
+
+  it("says a joiner isn't waiting once the invite has expired", async () => {
+    const { invites, clock, createdCode } = makeTestInvites();
+    await invites.redeemJoinCodeFor(sam, await createdCode());
+    clock.set(sevenDaysLater);
+
+    expect(await invites.joinProgressFor(sam)).toEqual({ status: "not-waiting" });
   });
 
   it("never says a joiner isn't waiting when they're confirmed while it looks", async () => {

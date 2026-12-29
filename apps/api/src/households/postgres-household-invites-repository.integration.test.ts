@@ -3,7 +3,7 @@ import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId,
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
-import { alexAndSam, samId } from "../testing/households";
+import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
 import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
@@ -50,6 +50,7 @@ describeHouseholdDataOwner(
 );
 
 const joinCode = joinCodeFrom(Uint8Array.from([7, 19, 4, 23, 20, 0, 1, 29, 17, 24]));
+const rileysCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(2));
 const inviteForSam = {
   householdId: alexAndSam.id,
   memberId: samId,
@@ -73,7 +74,7 @@ const queuedBehind = async (
     const started: Outcome[] = [];
     for (const operation of operations) {
       started.push(operation());
-      await expect.poll(() => statementsWaitingForALock(db)).toBe(started.length);
+      await expect.poll(() => statementsWaitingForALock(db), { timeout: 5_000 }).toBe(started.length);
     }
     return { underWay: started };
   });
@@ -81,6 +82,12 @@ const queuedBehind = async (
 };
 
 const queuedBehindSamsLock = (...operations: readonly (() => Outcome)[]) => queuedBehind(lockSam, operations);
+
+const whileInvitesAreLocked = <Outcome>(operation: () => Promise<Outcome>) =>
+  db.transaction().execute(async (trx) => {
+    await trx.selectFrom("household_invites").select("member_id").forUpdate().execute();
+    return operation();
+  });
 
 const waitingJoin = (subject: string, id: string): WaitingJoin => ({
   id: WaitingJoinId.parse(id),
@@ -97,8 +104,10 @@ const invitedSam = async () => {
   return {
     redeem: () => invites.redeem(joinCode, firstJoin),
     redeemAsAnother: () => invites.redeem(joinCode, secondJoin),
-    confirm: () => invites.confirm(alexAndSam.id, firstJoin.id),
+    confirm: () => invites.confirm(alexAndSam.id, firstJoin.id, firstJoin.redeemedAt),
     decline: () => invites.decline(alexAndSam.id, firstJoin.id),
+    cancel: () => invites.cancel(alexAndSam.id),
+    findInvite: () => invites.findByHousehold(alexAndSam.id),
     replace: () => invites.replace(inviteForSam, joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH))),
     deleteHousehold: () => householdsRepository.deleteHousehold(alexAndSam.id),
   };
@@ -125,6 +134,85 @@ it("refuses a redeem that waits behind a new invite or the Household's deletion"
     undefined,
     err("join-code-not-valid"),
   ]);
+});
+
+it("answers a code nobody holds without waiting for any invite, its joiner's own expired one included", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const invites = makePostgresHouseholdInvitesRepository(db);
+  await invites.replace({ ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId }, rileysCode);
+  await invites.redeem(rileysCode, firstJoin);
+  const onceExpired = { ...secondJoin, joiner: firstJoin.joiner, redeemedAt: inviteForSam.expiresAt };
+
+  expect(await whileInvitesAreLocked(() => invites.redeem(joinCode, onceExpired))).toEqual(err("join-code-not-valid"));
+
+  await invites.replace(inviteForSam, joinCode);
+  expect(await invites.findByJoinCode(joinCode)).toEqual(inviteForSam);
+  expect((await invites.findByJoinCode(rileysCode))?.waitingJoin).toEqual(firstJoin);
+});
+
+it("answers two people who redeem each other's expired invites without either holding an invite", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const invites = makePostgresHouseholdInvitesRepository(db);
+  await invites.replace(inviteForSam, joinCode);
+  await invites.replace({ ...inviteForSam, householdId: jordanAndRiley.id, memberId: rileyId }, rileysCode);
+  await invites.redeem(joinCode, firstJoin);
+  await invites.redeem(rileysCode, secondJoin);
+  const redeemedAt = inviteForSam.expiresAt;
+
+  const redeemed = await whileInvitesAreLocked(() =>
+    Promise.all([
+      invites.redeem(rileysCode, { ...firstJoin, redeemedAt }),
+      invites.redeem(joinCode, { ...secondJoin, redeemedAt }),
+    ]),
+  );
+
+  expect(redeemed).toEqual([err("join-code-not-valid"), err("join-code-not-valid")]);
+  expect((await invites.findByJoinCode(joinCode))?.waitingJoin).toEqual(firstJoin);
+  expect((await invites.findByJoinCode(rileysCode))?.waitingJoin).toEqual(secondJoin);
+});
+
+it("ends the invite whether a cancel or a redeem comes first when both are under way", async () => {
+  const cancelledLast = await invitedSam();
+  expect(await queuedBehind(lockSamsInvite, [cancelledLast.redeem, cancelledLast.cancel])).toEqual([
+    ok(undefined),
+    ok(undefined),
+  ]);
+  expect(await cancelledLast.findInvite()).toBeUndefined();
+
+  const cancelledFirst = await invitedSam();
+  expect(await queuedBehind(lockSamsInvite, [cancelledFirst.cancel, cancelledFirst.redeem])).toEqual([
+    ok(undefined),
+    err("join-code-not-valid"),
+  ]);
+  expect(await cancelledFirst.findInvite()).toBeUndefined();
+});
+
+it("leaves the next person waiting when a confirm fails for a joiner linked elsewhere", async () => {
+  await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
+  const invites = makePostgresHouseholdInvitesRepository(db);
+  await invites.replace(inviteForSam, joinCode);
+  await invites.redeem(joinCode, firstJoin);
+  const linkFirstJoinerToRiley = (trx: Transaction<Database>) =>
+    trx
+      .updateTable("members")
+      .set({ identity_provider: firstJoin.joiner.provider, identity_subject: firstJoin.joiner.subject })
+      .where("id", "=", rileyId)
+      .execute();
+  const letSecondJoinerWaitInstead = async () => {
+    await db
+      .updateTable("household_invites")
+      .set({ waiting_join_id: secondJoin.id, joiner_subject: secondJoin.joiner.subject })
+      .where("household_id", "=", alexAndSam.id)
+      .execute();
+  };
+
+  const [confirmed] = await queuedBehind(linkFirstJoinerToRiley, [
+    () => invites.confirm(alexAndSam.id, firstJoin.id, firstJoin.redeemedAt),
+    letSecondJoinerWaitInstead,
+  ]);
+
+  expect(confirmed).toEqual(err("identity-already-linked"));
+  expect((await invites.findByJoinCode(joinCode))?.waitingJoin).toEqual(secondJoin);
 });
 
 it("links once when two confirms are both under way before either finishes", async () => {

@@ -68,12 +68,17 @@ const lockUnlinkedInvitedMember = (
   trx: Transaction<Database>,
   inviteColumn: "code_hash" | "waiting_join_id",
   value: string,
+  now: Date,
 ) =>
   trx
     .selectFrom("members")
     .select("id")
     .where("id", "in", (members) =>
-      members.selectFrom("household_invites").select("member_id").where(inviteColumn, "=", value),
+      members
+        .selectFrom("household_invites")
+        .select("member_id")
+        .where(inviteColumn, "=", value)
+        .where("expires_at", ">", now),
     )
     .where("identity_provider", "is", null)
     .forUpdate()
@@ -84,7 +89,7 @@ const recordWaitingJoin = async (
   codeHash: string,
   { id, joiner, redeemedAt }: WaitingJoin,
 ): Promise<Result<void, RedeemConflict>> => {
-  if (!(await lockUnlinkedInvitedMember(trx, "code_hash", codeHash))) return err("join-code-not-valid");
+  if (!(await lockUnlinkedInvitedMember(trx, "code_hash", codeHash, redeemedAt))) return err("join-code-not-valid");
 
   await trx
     .updateTable("household_invites")
@@ -119,8 +124,9 @@ const spendAndLink = async (
   trx: Transaction<Database>,
   householdId: HouseholdId,
   waitingJoinId: WaitingJoinId,
+  confirmedAt: Date,
 ): Promise<Result<void, ConfirmConflict>> => {
-  if (!(await lockUnlinkedInvitedMember(trx, "waiting_join_id", waitingJoinId))) return err("no-waiting-join");
+  if (!(await lockUnlinkedInvitedMember(trx, "waiting_join_id", waitingJoinId, confirmedAt))) return err("no-waiting-join");
 
   const spent = await trx
     .deleteFrom("household_invites")
@@ -230,9 +236,9 @@ export const makePostgresHouseholdInvitesRepository = (
     }
   },
 
-  confirm: async (householdId, waitingJoinId) => {
+  confirm: async (householdId, waitingJoinId, confirmedAt) => {
     try {
-      return await db.transaction().execute((trx) => spendAndLink(trx, householdId, waitingJoinId));
+      return await db.transaction().execute((trx) => spendAndLink(trx, householdId, waitingJoinId, confirmedAt));
     } catch (error) {
       if (!isIdentityTaken(error)) throw error;
       await db

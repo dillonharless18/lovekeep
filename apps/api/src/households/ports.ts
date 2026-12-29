@@ -33,6 +33,7 @@ export type HouseholdInvitesRepository = {
   readonly confirm: (
     householdId: HouseholdId,
     waitingJoinId: WaitingJoinId,
+    confirmedAt: Date,
   ) => Promise<Result<void, ConfirmConflict>>;
   readonly decline: (
     householdId: HouseholdId,
