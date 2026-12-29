@@ -19,7 +19,7 @@ import { settleNote, type NotesOnThisPhone, type UnsentRecording } from "./recor
 
 export type UploadRecordingDeps = {
   readonly call: Session["call"];
-  readonly sessionHeld: Session["sessionHeld"];
+  readonly householdHeld: Session["householdHeld"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
   readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "sessionsEnded" | "stopKeeping" | "thrownAway">;
@@ -29,7 +29,7 @@ export const uploadRecording = async (
   deps: UploadRecordingDeps,
   { attempt, recording, slotToFollow, end: earlier }: UnsentRecording,
 ): Promise<UploadOutcome> => {
-  const { call, sessionHeld, uploader, recorder, notes } = deps;
+  const { call, householdHeld, uploader, recorder, notes } = deps;
   const { meetingId, slotNumber } = attempt;
   const openSlotAfter = (after: number) =>
     openUploadSlot(call, meetingId, { recording: slotNumber, after }, () => notes.isLatest(attempt));
@@ -51,7 +51,7 @@ export const uploadRecording = async (
     progress = withStep(progress, notes.isLatest(attempt) ? await next(progress.step, progress.slotToFollow) : { kind: "session-ended" });
   }
   const outcome = withEarlierRefusal(progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" }, earlier);
-  const after = afterUploadEnded(outcome, { sessionHeld: sessionHeld(), endedMeanwhile: notes.sessionsEnded() !== sessionsEndedBefore });
+  const after = afterUploadEnded(outcome, { householdHeld: householdHeld(), endedMeanwhile: notes.sessionsEnded() !== sessionsEndedBefore });
   if (after.kind === "keep") {
     notes.keep({ attempt, recording, slotToFollow: progress.slotToFollow, end: after.end });
     return outcome;

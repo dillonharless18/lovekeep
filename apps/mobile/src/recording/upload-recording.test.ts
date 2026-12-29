@@ -75,10 +75,10 @@ const setUp = async (
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
   let slotToFollow = slotNumber;
-  const upload = async (meetingId: MeetingId = started.value.id, sessionHeld = () => true) => {
+  const upload = async (meetingId: MeetingId = started.value.id, householdHeld = () => true) => {
     const attempt = recordingNotes.attempt(meetingId, slotNumber);
     await recordingNotes.holding(attempt);
-    const outcome = await uploadRecording({ call, sessionHeld, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
+    const outcome = await uploadRecording({ call, householdHeld, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
     slotToFollow = recordingNotes.kept()?.slotToFollow ?? slotToFollow;
     return outcome;
   };
@@ -209,7 +209,7 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
-  it("keeps no recording whose upload fails once its session isn't held", async () => {
+  it("keeps no recording whose upload fails once its Household isn't held", async () => {
     const { upload, meetingId, kept, recorder, uploader } = await setUp();
     uploader.setReachable(false);
 

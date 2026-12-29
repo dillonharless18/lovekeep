@@ -74,7 +74,7 @@ export type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
-  readonly sessionHeld: () => boolean;
+  readonly householdHeld: () => boolean;
   readonly signOut: (press: SignOutPress) => Promise<Result<void, StayProblem>>;
   readonly stillSignedIn: StillSignedInReason | undefined;
   readonly stillSignedInSeen: () => void;
@@ -213,7 +213,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return heldToken;
   }, [heldToken]);
 
-  const sessionHeld = useCallback(() => heldToken !== undefined && holdsAHousehold(stateNow.current, heldToken), [heldToken]);
+  const householdHeld = useCallback(() => heldToken !== undefined && holdsAHousehold(stateNow.current, heldToken), [heldToken]);
 
   const applyIfHeld = useCallback(
     async <Problem extends string>(
@@ -326,14 +326,14 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
-      sessionHeld,
+      householdHeld,
       signOut,
       stillSignedIn,
       stillSignedInSeen: () => setStillSignedIn(undefined),
       signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, sessionHeld, signIn, signInAgain, signOut, state, stillSignedIn],
+    [api, call, deleteHousehold, exportHousehold, householdHeld, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state, stillSignedIn],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

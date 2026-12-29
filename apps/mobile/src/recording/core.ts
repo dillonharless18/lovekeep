@@ -283,11 +283,11 @@ export type AfterUploadEnded =
 
 export const afterUploadEnded = (
   outcome: UploadOutcome,
-  { sessionHeld, endedMeanwhile }: { readonly sessionHeld: boolean; readonly endedMeanwhile: boolean },
+  { householdHeld, endedMeanwhile }: { readonly householdHeld: boolean; readonly endedMeanwhile: boolean },
 ): AfterUploadEnded => {
   const fate = recordingFateAfter(outcome);
   if (fate !== "held") return { kind: "remove", fate };
-  const mayKeep = sessionHeld && !endedMeanwhile;
+  const mayKeep = householdHeld && !endedMeanwhile;
   return outcome.kind === "session-ended" || !mayKeep ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
 };
 
