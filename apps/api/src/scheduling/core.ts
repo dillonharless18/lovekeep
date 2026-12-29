@@ -156,12 +156,15 @@ export const invitesFor = (input: {
   }
   const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
   const sequence = existing ? existing.invite.sequence + 1 : 0;
-  const inviteTo = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
-    to.length > 0
-      ? inviteOf({ method, household, recurrence, timeZone: household.timeZone, sequence, to, now })
+  const event = { household, sequence, now };
+  const request =
+    recipients.length > 0
+      ? inviteOf({ ...event, method: "request", recurrence, timeZone: household.timeZone, to: recipients })
       : undefined;
-  const request = inviteTo("request", recipients);
-  const cancel = inviteTo("cancel", dropped);
+  const cancel =
+    existing && dropped.length > 0
+      ? inviteOf({ ...event, method: "cancel", recurrence: existing.recurrence, timeZone: existing.invite.timeZone, to: dropped })
+      : undefined;
   return { sequence, ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
 };
 
@@ -243,7 +246,14 @@ export const cancellationAfterHouseholdGone = (
     ? { ...request, method: "cancel", sequence: sequence + 1, sentAt: now }
     : undefined;
 
-export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: MeetingSchedule): JsonValue => ({
+// A holder can be someone who has left; their address stays only so the next change takes the Meetings off their calendar.
+const holdersStillInHousehold = (holders: MeetingSchedule["invite"]["holders"], household: Household) =>
+  holders.filter((holder) => includes(recipientsOf(household), holder));
+
+export const toScheduleExport = (
+  { recurrence: { rule, changes }, invite }: MeetingSchedule,
+  household: Household,
+): JsonValue => ({
   cadence: rule.cadence,
   time: rule.time,
   firstOn: rule.firstOn,
@@ -251,7 +261,7 @@ export const toScheduleExport = ({ recurrence: { rule, changes }, invite }: Meet
   changes: changes.map((change) => ({ ...change })),
   invite: {
     sequence: invite.sequence,
-    sentTo: invite.holders.map(({ address, name }) => ({ address, name })),
+    sentTo: holdersStillInHousehold(invite.holders, household).map(({ address, name }) => ({ address, name })),
     upToDate: invite.upToDate,
     timeZone: invite.timeZone,
   },

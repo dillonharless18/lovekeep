@@ -1,8 +1,10 @@
 import { DeviceToken, err, MemberId, ok } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable } from "kysely";
-import { isMemberOf } from "../households/core";
+import { hasSameLink, isMemberOf, memberWithId } from "../households/core";
+import { storedMember } from "../households/postgres-households-repository";
 import type { Database } from "../postgres/database";
 import { isForeignKeyViolation } from "../postgres/errors";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { AwaitedReceipt, RegisteredDevice } from "./core";
 import type { DeviceTokensRepository } from "./ports";
 
@@ -23,8 +25,11 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
       member_id: device.memberId,
       registered_at: device.registeredAt,
     };
-    try {
-      await db
+    return db.transaction().execute(async (trx) => {
+      if ((await lockHouseholdWithoutBlockingForeignKeyChecks(trx, household.id)).length === 0) return err("household-gone");
+      const stored = await storedMember(trx, device.memberId);
+      if (!hasSameLink(stored, memberWithId(household, device.memberId)?.identity)) return err("member-link-changed");
+      await trx
         .insertInto("device_tokens")
         .values(row)
         .onConflict((conflict) =>
@@ -36,10 +41,7 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
         )
         .execute();
       return ok(undefined);
-    } catch (error) {
-      if (isForeignKeyViolation(error)) return err("household-gone");
-      throw error;
-    }
+    });
   },
 
   keepNewest: async (memberId, count) => {

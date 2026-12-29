@@ -4,6 +4,7 @@ import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import type { DeviceTokensRepository } from "../devices/ports";
 import { awaiting, tokensOf } from "../testing/device-tokens";
+import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, samId } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
 import { makeExpoPushNotifier } from "./expo-push-notifier";
@@ -109,7 +110,7 @@ const failingFirstNonEmptyCall = <Item>(work: (items: readonly Item[]) => Promis
 };
 
 const samHolds = async (newestLast: readonly DeviceToken[]) => {
-  const deviceTokens = makeFakeDeviceTokensRepository();
+  const deviceTokens = makeFakeDeviceTokensRepository({ householdsRepository: makeFakeHouseholdsRepository([alexAndSam]) });
   const registrations = new Map(newestLast.map((token, minute) => [token, registeredAtMinute(minute)]));
   for (const [token, registeredAt] of registrations) {
     await deviceTokens.register(alexAndSam, { token, memberId: samId, registeredAt });

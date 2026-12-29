@@ -1,13 +1,13 @@
-import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
+import { MAX_OPEN_TOPICS, TopicId, type MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
-import type { Household } from "../households/core";
-import { alexAndSam, alexId, jordanAndRiley, jordanId, samId } from "../testing/households";
+import { memberWithId, type Household } from "../households/core";
+import { alexAndSamLinked as alexAndSam, alexId, alexIdentity, jordanAndRiley, jordanId, jordanIdentity, rileyId, samId, samIdentity } from "../testing/households";
 import type { Topic, TopicViewer } from "./core";
 import type { TopicsRepository } from "./ports";
 
-const alex = { member: alexId, revealedUpTo: undefined };
-const sam = { member: samId, revealedUpTo: undefined };
-const jordan = { member: jordanId, revealedUpTo: undefined };
+const alex = { member: alexId, identity: alexIdentity, revealedUpTo: undefined };
+const sam = { member: samId, identity: samIdentity, revealedUpTo: undefined };
+const jordan = { member: jordanId, identity: jordanIdentity, revealedUpTo: undefined };
 
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
 const alexAfterConsent = { ...alex, revealedUpTo: new Date("2026-11-20T09:30:00.000Z") };
@@ -53,6 +53,8 @@ const topicNumbered = (n: number, author = alexId): Topic => ({
   addedAt,
 });
 
+const linkOf = (household: Household, author: MemberId) => memberWithId(household, author)?.identity ?? alexIdentity;
+
 const byPosition = (topics: readonly Topic[]) =>
   [...topics].sort((a, b) => a.position - b.position);
 
@@ -64,7 +66,7 @@ export const describeTopicsRepository = (
     const withTopics = async (...topics: readonly (readonly [Household, Topic])[]) => {
       const repository = await makeRepository([alexAndSam, jordanAndRiley]);
       for (const [household, topic] of topics) {
-        const added = await repository.add(household.id, { topic, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+        const added = await repository.add(household.id, { topic, addedBy: linkOf(household, topic.author), inboxHoldsAtMost: MAX_OPEN_TOPICS });
         if (!added.ok) throw new Error(added.error);
       }
       return repository;
@@ -255,6 +257,7 @@ export const describeTopicsRepository = (
 
       const added = await repository.add(alexAndSam.id, {
         topic: topicNumbered(7),
+        addedBy: alexIdentity,
         inboxHoldsAtMost: 2,
       });
 
@@ -266,7 +269,7 @@ export const describeTopicsRepository = (
       const repository = await withTopics([jordanAndRiley, jordansTopic]);
 
       expect(
-        await repository.add(alexAndSam.id, { topic: weekendAway, inboxHoldsAtMost: 1 }),
+        await repository.add(alexAndSam.id, { topic: weekendAway, addedBy: alexIdentity, inboxHoldsAtMost: 1 }),
       ).toEqual({ ok: true, value: undefined });
     });
 
@@ -275,7 +278,7 @@ export const describeTopicsRepository = (
 
       const racing = await Promise.all(
         [7, 8, 9, 10].map((n) =>
-          repository.add(alexAndSam.id, { topic: topicNumbered(n), inboxHoldsAtMost: 2 }),
+          repository.add(alexAndSam.id, { topic: topicNumbered(n), addedBy: alexIdentity, inboxHoldsAtMost: 2 }),
         ),
       );
 
@@ -298,6 +301,36 @@ export const describeTopicsRepository = (
 
       expect(await repository.update(alexAndSam.id, alex, { id: weekendAway.id })).toBe("matched");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
+    });
+
+    it("stores nothing private to a Member who isn't linked, but keeps a shared Topic of theirs", async () => {
+      const rileys = topicNumbered(1, rileyId);
+      const repository = await withTopics([jordanAndRiley, rileys]);
+      const riley = { member: rileyId, identity: jordanIdentity, revealedUpTo: undefined };
+
+      expect(
+        await repository.add(jordanAndRiley.id, {
+          topic: { ...topicNumbered(2, rileyId), privateSince: addedAt },
+          addedBy: jordanIdentity,
+          inboxHoldsAtMost: MAX_OPEN_TOPICS,
+        }),
+      ).toEqual({ ok: false, error: "member-link-changed" });
+      expect(await repository.update(jordanAndRiley.id, riley, { id: rileys.id, privateSince: madePrivateAt })).toBe("missed");
+
+      expect(await repository.topicsOf(jordanAndRiley.id)).toEqual([rileys]);
+    });
+
+    it("stores nothing private for someone whose link to the author's Member has since passed to someone else", async () => {
+      const samsShared = topicNumbered(1, samId);
+      const repository = await withTopics([alexAndSam, samsShared]);
+      const samBefore = { ...sam, identity: jordanIdentity };
+
+      expect(
+        await repository.add(alexAndSam.id, { topic: samsSurprise, addedBy: samBefore.identity, inboxHoldsAtMost: MAX_OPEN_TOPICS }),
+      ).toEqual({ ok: false, error: "member-link-changed" });
+      expect(await repository.update(alexAndSam.id, samBefore, { id: samsShared.id, privateSince: madePrivateAt })).toBe("missed");
+
+      expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsShared]);
     });
 
     it("removes a Member's Private Topics no Consent has revealed, keeping every Topic the others can see", async () => {

@@ -1,9 +1,10 @@
 import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@lovekeep/shared";
-import type { Kysely, Selectable, Transaction } from "kysely";
+import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
-import { membersIfAtLeastTwo, type Household, type Member } from "./core";
+import type { Identity } from "../sessions/core";
+import { membersIfAtLeastTwo, memberWithId, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 export const toMember = (row: Selectable<Database["members"]>): Member => ({
@@ -37,10 +38,16 @@ const insert = async (trx: Transaction<Database>, household: Household) => {
     .execute();
 };
 
-const writtenColumns = ({ name, email }: MemberChanges) => ({
-  ...(name === undefined ? {} : { name }),
-  ...(email === undefined ? {} : { email }),
-});
+export const hasSameLinkInSql = (identity: Identity | undefined) => sql<boolean>`(identity_provider, identity_subject)
+  is not distinct from (${identity?.provider ?? null}::text, ${identity?.subject ?? null}::text)`;
+
+const writtenColumns = ({ id, name, email }: MemberChanges, loaded: Household) => {
+  const stillLinkedAsLoaded = hasSameLinkInSql(memberWithId(loaded, id)?.identity);
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(email === undefined ? {} : { email: sql<string | null>`case when ${stillLinkedAsLoaded} then ${email} else email end` }),
+  };
+};
 
 export const isIdentityTaken = (error: unknown) => isUniqueViolation(error, "members_identity_key");
 
@@ -64,6 +71,11 @@ const householdWithMembers = async (db: Kysely<Database>, household: HouseholdRo
     timeZone: TimeZone.parse(household.time_zone),
     members: householdMembers,
   };
+};
+
+export const storedMember = async (db: Kysely<Database>, memberId: MemberId): Promise<Member | undefined> => {
+  const row = await db.selectFrom("members").selectAll().where("id", "=", memberId).executeTakeFirst();
+  return row && toMember(row);
 };
 
 export const makePostgresHouseholdsRepository = (
@@ -107,16 +119,16 @@ export const makePostgresHouseholdsRepository = (
     }
   },
 
-  updateMembers: async (householdId, writes) => {
+  updateMembers: async (household, writes) => {
     await db.transaction().execute(async (trx) => {
       for (const write of writes.toSorted((a, b) => a.id.localeCompare(b.id))) {
-        const columns = writtenColumns(write);
+        const columns = writtenColumns(write, household);
         if (Object.keys(columns).length === 0) continue;
         await trx
           .updateTable("members")
           .set(columns)
           .where("id", "=", write.id)
-          .where("household_id", "=", householdId)
+          .where("household_id", "=", household.id)
           .execute();
       }
     });

@@ -13,7 +13,7 @@ export type TopicsRepository = {
   readonly add: (
     householdId: HouseholdId,
     addition: TopicAddition,
-  ) => Promise<Result<void, "topic-inbox-full">>;
+  ) => Promise<Result<void, "topic-inbox-full" | "member-link-changed">>;
   readonly update: (
     householdId: HouseholdId,
     viewer: TopicViewer,

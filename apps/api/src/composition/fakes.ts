@@ -112,7 +112,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
     clock,
   });
 
-  const topicsRepository = makeFakeTopicsRepository();
+  const topicsRepository = makeFakeTopicsRepository({ householdsRepository });
   const topics = makeTopics({
     householdsRepository,
     meetingsRepository,
@@ -132,7 +132,7 @@ export const composeWithFakes = (options: { readonly audioSlotOrigin: () => stri
 
   const devices = makeDevices({
     households: householdsRepository,
-    deviceTokensRepository: makeFakeDeviceTokensRepository(),
+    deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }),
     clock,
   });
 

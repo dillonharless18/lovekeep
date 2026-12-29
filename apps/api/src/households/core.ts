@@ -89,11 +89,17 @@ export const setUpHousehold = (input: {
 export const isLinkedTo = (member: Member, identity: Identity) =>
   member.identity !== undefined && sameIdentity(member.identity, identity);
 
+export const hasSameLink = (member: Member | undefined, identity: Identity | undefined) =>
+  member?.identity && identity ? sameIdentity(member.identity, identity) : member?.identity === identity;
+
 export const memberIdOf = (household: Household, identity: Identity): MemberId | undefined =>
   household.members.find((member) => isLinkedTo(member, identity))?.id;
 
+export const memberWithId = (household: Household, memberId: MemberId): Member | undefined =>
+  household.members.find((member) => member.id === memberId);
+
 export const isMemberOf = (household: Household, memberId: MemberId): boolean =>
-  household.members.some((member) => member.id === memberId);
+  memberWithId(household, memberId) !== undefined;
 
 export const linkedMemberOf = (household: Household, identity: Identity): MemberId => {
   const member = memberIdOf(household, identity);

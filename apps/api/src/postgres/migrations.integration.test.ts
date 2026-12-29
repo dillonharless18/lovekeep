@@ -7,7 +7,7 @@ import { makePostgresHouseholdInvitesRepository } from "../households/postgres-h
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
-import { alexAndSam, samId } from "../testing/households";
+import { alexAndSam, alexIdentity, samId } from "../testing/households";
 import { toTopicInbox } from "../topics/core";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { invitesFor } from "../scheduling/core";
@@ -685,7 +685,7 @@ describe("migration 202612271615-topic-private-since", () => {
     await migrateTo(db, "202612271615-topic-private-since");
     const topics = await makePostgresTopicsRepository(db).topicsOf(alexAndSams);
     const alexSees = (revealedUpTo: Date | undefined) =>
-      toTopicInbox(topics, { member: alex, revealedUpTo }).topics.map(({ text }) => text);
+      toTopicInbox(topics, { member: alex, identity: alexIdentity, revealedUpTo }).topics.map(({ text }) => text);
     expect(alexSees(undefined)).toEqual(["Daycare costs"]);
     expect(alexSees(new Date("2026-11-20T09:30:00.000Z"))).toEqual(["Daycare costs", "Added before Consent"]);
     const stored = sql`select text, private_since from topics order by position`;

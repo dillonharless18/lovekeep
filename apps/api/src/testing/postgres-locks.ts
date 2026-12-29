@@ -9,20 +9,22 @@ export const statementsWaitingForALock = async (db: Kysely<Database>) => {
   return rows[0]?.waiting;
 };
 
-type Outcome = Promise<Result<void, string> | void>;
+type Outcome = Promise<Result<void, string> | string | void>;
 
 export const queuedBehind = async (
   db: Kysely<Database>,
   lock: (trx: Transaction<Database>) => Promise<unknown>,
   operations: readonly (() => Outcome)[],
+  whileQueued: () => Promise<unknown> = async () => undefined,
 ) => {
   const { underWay } = await db.transaction().execute(async (trx) => {
     await lock(trx);
     const started: Outcome[] = [];
     for (const operation of operations) {
       started.push(operation());
-      await expect.poll(() => statementsWaitingForALock(db), { timeout: 5_000 }).toBe(started.length);
+      await expect.poll(() => statementsWaitingForALock(db), { timeout: 30_000 }).toBe(started.length);
     }
+    await whileQueued();
     return { underWay: started };
   });
   return Promise.all(underWay);

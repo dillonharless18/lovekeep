@@ -5,10 +5,9 @@ import { devicesExportSection, devicesOwnerSubject } from "./household-data-subj
 
 describeHouseholdDataOwner(
   "Devices over the in-memory fake",
-  async () =>
-    devicesOwnerSubject({
-      deviceTokensRepository: makeFakeDeviceTokensRepository(),
-      householdsRepository: makeFakeHouseholdsRepository(),
-    }),
+  async () => {
+    const householdsRepository = makeFakeHouseholdsRepository();
+    return devicesOwnerSubject({ householdsRepository, deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }) });
+  },
   devicesExportSection,
 );

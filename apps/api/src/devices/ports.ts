@@ -3,7 +3,7 @@ import type { Household } from "../households/core";
 import type { AwaitedReceipt, PushedDevice, RegisteredDevice } from "./core";
 
 export type DeviceTokensRepository = {
-  readonly register: (household: Household, device: RegisteredDevice) => Promise<Result<void, "household-gone">>;
+  readonly register: (household: Household, device: RegisteredDevice) => Promise<Result<void, "household-gone" | "member-link-changed">>;
   readonly keepNewest: (memberId: MemberId, count: number) => Promise<void>;
   readonly unregister: (memberId: MemberId, token: DeviceToken) => Promise<void>;
   readonly unregisterAll: (memberId: MemberId) => Promise<void>;

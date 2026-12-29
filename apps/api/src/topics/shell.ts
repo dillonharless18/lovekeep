@@ -10,7 +10,7 @@ import {
   type TopicView,
 } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
-import { linkedMemberOf, memberIdOf } from "../households/core";
+import { linkedMemberOf } from "../households/core";
 import type { HouseholdDataOwner, HouseholdsRepository } from "../households/ports";
 import type { IdGenerator } from "../ids/ports";
 import type { MeetingsRepository } from "../meetings/ports";
@@ -45,7 +45,7 @@ export const makeTopics = (deps: TopicsDeps) => {
     const member = linkedMemberOf(household, identity);
     return {
       household,
-      viewer: topicViewer(member, await deps.meetingsRepository.latestConsentedFor(household.id)),
+      viewer: topicViewer(member, identity, await deps.meetingsRepository.latestConsentedFor(household.id)),
       topics: await deps.topicsRepository.topicsOf(household.id),
     };
   };
@@ -55,7 +55,7 @@ export const makeTopics = (deps: TopicsDeps) => {
     deleteHouseholdData: (household) =>
       deps.topicsRepository.deleteHouseholdTopics(household.id),
     exportHouseholdData: async (household, viewer) =>
-      topicsExport(await deps.topicsRepository.topicsOf(household.id), memberIdOf(household, viewer)),
+      topicsExport(await deps.topicsRepository.topicsOf(household.id), household, viewer),
   };
 
   return {

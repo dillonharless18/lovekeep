@@ -1,6 +1,6 @@
 import { MAX_OPEN_TOPICS, TopicId, type NewTopic, type TopicChanges } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
-import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity, jordanId, jordanIdentity, samId, samIdentity } from "../testing/households";
 import {
   addTopic,
   afterTopicEdited,
@@ -20,8 +20,8 @@ const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
 const later = new Date("2026-11-20T10:15:00.000Z");
 
-const alex: TopicViewer = { member: alexId, revealedUpTo: undefined };
-const sam: TopicViewer = { member: samId, revealedUpTo: undefined };
+const alex: TopicViewer = { member: alexId, identity: alexIdentity, revealedUpTo: undefined };
+const sam: TopicViewer = { member: samId, identity: samIdentity, revealedUpTo: undefined };
 const alexAfterConsent: TopicViewer = { ...alex, revealedUpTo: now };
 
 const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
@@ -113,6 +113,7 @@ describe("addTopic", () => {
           position: 4,
           addedAt: now,
         },
+        addedBy: alexIdentity,
         inboxHoldsAtMost: MAX_OPEN_TOPICS,
       },
     });
@@ -393,7 +394,7 @@ describe("afterTopicsReordered", () => {
 
 describe("topicsExport", () => {
   it("exports the Topics the Member sees outside a Meeting, in order, with who added each and when", () => {
-    expect(topicsExport([samsSurprise, daycare, weekendAway], alexId)).toEqual([
+    expect(topicsExport([samsSurprise, daycare, weekendAway], alexAndSam, alexIdentity)).toEqual([
       {
         id: weekendAway.id,
         text: "Plan a weekend away",
@@ -412,6 +413,6 @@ describe("topicsExport", () => {
   });
 
   it("exports nothing to someone who isn't a Member of the Household", () => {
-    expect(topicsExport([daycare, weekendAway], undefined)).toEqual([]);
+    expect(topicsExport([daycare, weekendAway], alexAndSam, jordanIdentity)).toEqual([]);
   });
 });
