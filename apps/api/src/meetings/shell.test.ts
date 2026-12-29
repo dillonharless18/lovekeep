@@ -583,7 +583,7 @@ describe("confirmUploadFor", () => {
     );
 
     expect(await replacing.confirmUploadFor(alex, meetingId)).toEqual({ ok: false, error: "audio-too-large" });
-    expect(await audioStore.householdsHoldingAudio()).toMatchObject([{ holdsKeptAudio: false }]);
+    expect(await audioStore.audioHeldFor(alexAndSam.id)).toMatchObject({ holdsKeptAudio: false });
     expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId })).toBeUndefined();
   });
 

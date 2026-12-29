@@ -47,8 +47,8 @@ const lastModified = "Fri, 20 Nov 2026 16:00:00 GMT";
 
 const containerXml = (name: string) =>
   `<Container><Name>${name}</Name><Properties><Last-Modified>${lastModified}</Last-Modified><Etag>"0x1"</Etag></Properties></Container>`;
-const blobXml = (name: string) =>
-  `<Blob><Name>${name}</Name><Properties><Last-Modified>${lastModified}</Last-Modified><Etag>"0x2"</Etag><Content-Length>3</Content-Length><BlobType>BlockBlob</BlobType></Properties></Blob>`;
+const blobXml = (name: string, writtenAt = lastModified) =>
+  `<Blob><Name>${name}</Name><Properties><Last-Modified>${writtenAt}</Last-Modified><Etag>"0x2"</Etag><Content-Length>3</Content-Length><BlobType>BlockBlob</BlobType></Properties></Blob>`;
 const enumeration = (items: string) =>
   `<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://lovekeepdev.blob.core.windows.net/">${items}<NextMarker /></EnumerationResults>`;
 
@@ -76,6 +76,7 @@ const headersOf = (values: Record<string, string>): HttpHeaders => {
 const makeStandInBlobService = (service: {
   readonly listed: readonly string[];
   readonly standing: Readonly<Record<string, readonly string[]>>;
+  readonly blobsWrittenAt?: string;
 }): IHttpClient => ({
   sendRequest: async (request: WebResource): Promise<HttpOperationResponse> => {
     const container = new URL(request.url).pathname.slice(1);
@@ -92,12 +93,12 @@ const makeStandInBlobService = (service: {
         "x-ms-error-code": "ContainerNotFound",
       });
     }
-    return reply(200, enumeration(`<Blobs>${blobs.map(blobXml).join("")}</Blobs>`));
+    return reply(200, enumeration(`<Blobs>${blobs.map((name) => blobXml(name, service.blobsWrittenAt)).join("")}</Blobs>`), { "last-modified": lastModified });
   },
 });
 
-describe("Blob audio store naming the Households holding audio", () => {
-  it("leaves out a Household whose container is deleted while they're listed, still naming the rest", async () => {
+describe("Blob audio store telling what a Household holds", () => {
+  it("tells nothing of a Household whose container is deleted after it was listed, and still tells of the rest", async () => {
     const deleted = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
     const standing = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
     const httpClient = makeStandInBlobService({
@@ -106,9 +107,24 @@ describe("Blob audio store naming the Households holding audio", () => {
     });
     const store = makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
 
-    expect(await store.householdsHoldingAudio()).toEqual([
-      { householdId: standing, holdsKeptAudio: false, lastWrittenAt: new Date(lastModified) },
-    ]);
+    expect(await store.householdsHoldingAudio()).toEqual([deleted, standing]);
+    expect(await store.audioHeldFor(deleted)).toBeUndefined();
+    expect(await store.audioHeldFor(standing)).toEqual({ holdsKeptAudio: false, lastWrittenAt: new Date(lastModified) });
+  });
+});
+
+describe("Blob audio store telling when a Household's audio was last written", () => {
+  it("answers a blob's time when it was written after its container", async () => {
+    const householdId = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+    const container = `meeting-audio-${householdId}`;
+    const httpClient = makeStandInBlobService({
+      listed: [container],
+      standing: { [container]: ["uploads/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"] },
+      blobsWrittenAt: "Sat, 21 Nov 2026 18:00:00 GMT",
+    });
+    const store = makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
+
+    expect((await store.audioHeldFor(householdId))?.lastWrittenAt).toEqual(new Date("2026-11-21T18:00:00Z"));
   });
 });
 

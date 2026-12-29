@@ -23,7 +23,7 @@ import {
   type ProcessingFailureReason,
   type RecordingMemberError,
 } from "@lovekeep/shared";
-import type { HouseholdHoldingAudio, MeetingSlot } from "../audio/meeting-audio";
+import type { HouseholdAudio, MeetingSlot } from "../audio/meeting-audio";
 import { mayProcessNewMeeting, statusesBarringAnother, type SubscriptionStatus } from "../entitlements/core";
 import type { Job } from "../work-queue/job";
 import { heldOn, heldOnViewFor, isTheHoldersOwnPhone, leavesOutTheHoldersId, type MeetingPhone } from "./held-on";
@@ -536,25 +536,20 @@ export const toMeetingsExport = (meetings: readonly Meeting[], now: Date): JsonV
 
 export type AudioSweep =
   | { readonly kind: "refused"; readonly reason: "every-household-gone" }
-  | { readonly kind: "sweep"; readonly delete: readonly HouseholdId[]; readonly goneWithKeptAudio: number };
+  | { readonly kind: "sweep"; readonly gone: readonly HouseholdId[] };
+
+export const decideAudioSweep = (holdingAudio: readonly HouseholdId[], existing: readonly HouseholdId[]): AudioSweep => {
+  const gone = holdingAudio.filter((householdId) => !existing.includes(householdId));
+  return holdingAudio.length >= 2 && gone.length === holdingAudio.length
+    ? { kind: "refused", reason: "every-household-gone" }
+    : { kind: "sweep", gone };
+};
 
 export const AUDIO_ABANDONED_AFTER_MS = 24 * 60 * 60_000;
 
-export const decideAudioSweep = (
-  holdingAudio: readonly HouseholdHoldingAudio[],
-  existing: readonly HouseholdId[],
-  now: Date,
-): AudioSweep => {
-  const gone = holdingAudio.filter(({ householdId }) => !existing.includes(householdId));
-  if (holdingAudio.length >= 2 && gone.length === holdingAudio.length) {
-    return { kind: "refused", reason: "every-household-gone" };
-  }
-  const abandonedBefore = now.getTime() - AUDIO_ABANDONED_AFTER_MS;
-  return {
-    kind: "sweep",
-    delete: gone
-      .filter(({ holdsKeptAudio, lastWrittenAt }) => !holdsKeptAudio && lastWrittenAt.getTime() < abandonedBefore)
-      .map(({ householdId }) => householdId),
-    goneWithKeptAudio: gone.filter(({ holdsKeptAudio }) => holdsKeptAudio).length,
-  };
+export type GoneHouseholdsAudioDecision = "delete" | "leave-kept" | "leave-for-later";
+
+export const decideGoneHouseholdsAudio = ({ holdsKeptAudio, lastWrittenAt }: HouseholdAudio, now: Date): GoneHouseholdsAudioDecision => {
+  if (holdsKeptAudio) return "leave-kept";
+  return lastWrittenAt.getTime() < now.getTime() - AUDIO_ABANDONED_AFTER_MS ? "delete" : "leave-for-later";
 };
