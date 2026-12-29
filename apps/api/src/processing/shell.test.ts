@@ -66,7 +66,7 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
   });
   const households = makeHouseholds({
     householdsRepository,
-    householdAccessRepository: householdAccessOnFakes(householdsRepository),
+    ...householdAccessOnFakes(householdsRepository),
     meetingsRepository,
     idGenerator,
     clock,

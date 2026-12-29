@@ -289,7 +289,7 @@ it("ties an invite to its Household only through its Member, so a deletion reach
 // data, which the repository's own interface can't show.
 it("stores no join code, as typed or as shown", async () => {
   await storeHouseholds(db, [alexAndSam]);
-  await makePostgresHouseholdInvitesRepository(db).replace(inviteForSam, joinCode);
+  await makePostgresHouseholdInvitesRepository(db).replace(inviteForSam, joinCode, firstJoin.redeemedAt);
 
   const rows = JSON.stringify(await db.selectFrom("household_invites").selectAll().execute());
   expect(rows).not.toContain(joinCode);

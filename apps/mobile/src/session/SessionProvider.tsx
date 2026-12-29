@@ -48,7 +48,7 @@ import {
   type SessionDecision,
   type SessionState,
   type StayProblem,
-  type WhoIsLinkedChanged,
+  type EndAccountRefusal,
   type SignInFailure,
 } from "./core";
 import {
@@ -75,7 +75,7 @@ export type Session = {
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly leaveHousehold: () => Promise<Result<void, "last-linked-member" | "unreachable" | "signed-out">>;
-  readonly deleteHousehold: () => Promise<Result<void, "other-member-linked" | "unreachable" | "signed-out">>;
+  readonly deleteHousehold: () => Promise<Result<void, "other-member-linked" | "household-changed" | "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
   readonly householdHeld: () => boolean;
   readonly signOut: (press: SignOutPress) => Promise<Result<void, StayProblem>>;
@@ -295,7 +295,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [api, pushRegistration, sessionToken, settleSignOut]);
 
   const endAccount = useCallback(
-    async <Refusal extends WhoIsLinkedChanged>(
+    async <Refusal extends EndAccountRefusal>(
       request: (sessionToken: string) => Promise<Result<void, Refusal | "household-not-set-up" | RequestFailure>>,
     ): Promise<Result<void, Refusal | RequestFailure>> => {
       const token = sessionToken();

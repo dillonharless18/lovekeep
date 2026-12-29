@@ -48,9 +48,10 @@ import * as meetingStartedOn from "./migrations/202612262100-meeting-started-on"
 import * as meetingUploadRecordingNumber from "./migrations/202612262200-meeting-upload-recording-number";
 import * as topicPrivateSince from "./migrations/202612271615-topic-private-since";
 import * as requestWindows from "./migrations/202612291200-request-windows";
+import * as householdClosedToJoiners from "./migrations/202612291300-household-closed-to-joiners";
 
 export type Database = {
-  households: { id: string; language: string; time_zone: string };
+  households: { id: string; language: string; time_zone: string; closed_to_joiners_until: Date | null };
   members: {
     id: string;
     household_id: string;
@@ -272,6 +273,7 @@ export const migrations: Record<string, Migration> = {
   "202612262200-meeting-upload-recording-number": meetingUploadRecordingNumber,
   "202612271615-topic-private-since": topicPrivateSince,
   "202612291200-request-windows": requestWindows,
+  "202612291300-household-closed-to-joiners": householdClosedToJoiners,
 };
 
 export const makeMigrator = (

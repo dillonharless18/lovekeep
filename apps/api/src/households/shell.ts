@@ -21,12 +21,20 @@ import {
   updateHousehold,
   type ExportSection,
 } from "./core";
+import { closedToJoinersUntil } from "./household-invites-core";
 import { afterLeftOrRefused, afterLinkedWhileDeleting, leaving } from "./leaving-core";
-import type { HouseholdAccessRepository, HouseholdDataOwner, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
+import type {
+  HouseholdAccessRepository,
+  HouseholdDataOwner,
+  HouseholdInvitesRepository,
+  HouseholdsRepository,
+  HouseholdTimeZoneFollower,
+} from "./ports";
 
 export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
   readonly householdAccessRepository: HouseholdAccessRepository;
+  readonly householdInvitesRepository: Pick<HouseholdInvitesRepository, "closeToJoiners">;
   readonly meetingsRepository: Pick<MeetingsRepository, "latestConsentedFor">;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
@@ -103,10 +111,16 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
     const { household, outcome } = deletion.value;
 
     if (household) {
-      const closed = await deps.householdAccessRepository.closeToJoiners(household.id, identity);
-      if (!closed.ok) return closed;
-      for (const owner of deps.dataOwners) await owner.deleteHouseholdData(household);
-      await deps.householdsRepository.deleteHousehold(household.id);
+      const erasures = [
+        ...deps.dataOwners.map((owner) => () => owner.deleteHouseholdData(household)),
+        () => deps.householdsRepository.deleteHousehold(household.id),
+      ];
+      for (const erase of erasures) {
+        const until = closedToJoinersUntil(deps.clock.now());
+        const closed = await deps.householdInvitesRepository.closeToJoiners(household.id, identity, until);
+        if (!closed.ok) return closed;
+        await erase();
+      }
     }
     const ended = await deps.householdAccessRepository.endAccess(identity);
     return ended.ok ? outcome : afterLinkedWhileDeleting(await leaveHousehold(deps)(identity), outcome);

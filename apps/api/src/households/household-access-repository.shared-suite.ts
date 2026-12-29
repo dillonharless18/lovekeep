@@ -206,20 +206,6 @@ export const describeHouseholdAccessRepository = (
       expect(await everythingKept(subject)).toEqual(before);
     });
 
-    it("closes a Household to joiners by ending its invite, and says whether anyone else is linked already", async () => {
-      const { householdAccessRepository, householdInvitesRepository: invites } = await makeSubject([alexAndSam, jordanAndRiley]);
-      const inviteForRiley = { householdId: jordanAndRiley.id, memberId: rileyId, expiresAt };
-      await invites.replace({ householdId: alexAndSam.id, memberId: samId, expiresAt }, codeOf(1));
-      await invites.replace(inviteForRiley, codeOf(2));
-
-      expect(await householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity)).toEqual(ok(undefined));
-      expect(await invites.findByHousehold(alexAndSam.id)).toBeUndefined();
-      expect(await invites.findByHousehold(jordanAndRiley.id)).toEqual(inviteForRiley);
-
-      const both = await withBothUsingLovekeep();
-      expect(await both.householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity)).toEqual(err("other-member-linked"));
-    });
-
     it("always leaves one linked Member when the last two leave at once", async () => {
       for (let round = 0; round < ROUNDS_OF_EACH_RACE; round += 1) {
         const { householdAccessRepository, householdsRepository } = await withBothUsingLovekeep();

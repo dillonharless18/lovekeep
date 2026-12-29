@@ -2,8 +2,12 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, MemberId, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
 import type { Kysely, Transaction } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makeFakeClock } from "../clock/fake-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
+import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
+import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import {
   alexAndSam,
@@ -26,6 +30,7 @@ import type { Household } from "./core";
 import { describeHouseholdAccessRepository } from "./household-access-repository.shared-suite";
 import { makePostgresHouseholdAccessRepository } from "./postgres-household-access-repository";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
+import { makeHouseholds } from "./shell";
 
 let container: StartedPostgreSqlContainer;
 let db: Kysely<Database>;
@@ -62,6 +67,7 @@ const threeOfUs: Household = {
 const robin = { provider: "apple", subject: "apple-robin" } as const;
 const redeemedAt = new Date("2026-12-24T18:00:00.000Z");
 const expiresAt = new Date("2026-12-30T18:00:00.000Z");
+const closedUntil = new Date("2026-12-24T18:15:00.000Z");
 const robinsCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(1));
 const newerCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(2));
 const inviteForRobin = { householdId: threeOfUs.id, memberId: robinId, expiresAt };
@@ -380,7 +386,7 @@ it("tells a Household about to be deleted of anyone a confirm under way links, a
     await invites.redeem(robinsCode, { ...robinsWait, joiner: samIdentity });
     return {
       confirm: () => invites.confirm(alexAndSam.id, robinsWait.id, redeemedAt),
-      close: () => stored.householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity),
+      close: () => invites.closeToJoiners(alexAndSam.id, alexIdentity, closedUntil),
     };
   };
 
@@ -392,6 +398,69 @@ it("tells a Household about to be deleted of anyone a confirm under way links, a
 
   const closedFirst = await samWaitsForAlex();
   expect(await queuedBehind(db, lockInvites, [closedFirst.close, closedFirst.confirm])).toEqual([done, err("no-waiting-join")]);
+});
+
+it("keeps no invite made as a Household closes to joiners, whichever comes first", async () => {
+  const lockHousehold = (trx: Transaction<Database>) => lockHouseholdWithoutBlockingForeignKeyChecks(trx, alexAndSam.id);
+  const closingToJoiners = async () => {
+    const { householdInvitesRepository: invites } = await storedWith([alexAndSam]);
+    return {
+      invites,
+      close: () => invites.closeToJoiners(alexAndSam.id, alexIdentity, closedUntil),
+      invite: () => invites.replace({ ...inviteForRobin, memberId: samId }, robinsCode, redeemedAt),
+    };
+  };
+
+  const closedFirst = await closingToJoiners();
+  expect(await queuedBehind(db, lockHousehold, [closedFirst.close, closedFirst.invite])).toEqual([
+    done,
+    err("household-being-deleted"),
+  ]);
+  expect(await closedFirst.invites.findByHousehold(alexAndSam.id)).toBeUndefined();
+
+  const invitedFirst = await closingToJoiners();
+  expect(await queuedBehind(db, lockHousehold, [invitedFirst.invite, invitedFirst.close])).toEqual([done, done]);
+  expect(await invitedFirst.invites.findByHousehold(alexAndSam.id)).toBeUndefined();
+});
+
+it("lets nobody join from another phone's new invite while a module's data is being deleted", async () => {
+  const stored = await storedWith([alexAndSam]);
+  const { householdInvitesRepository, householdsRepository, sessionsRepository, topicsRepository } = stored;
+  const invites = redeemingWhileSignedIn(householdInvitesRepository, sessionsRepository);
+  const topic = {
+    id: TopicId.parse("00000000-0000-4000-8000-000000000003"),
+    author: alexId,
+    text: "Daycare costs",
+    privateSince: null,
+    position: 0,
+    addedAt: redeemedAt,
+  };
+  await topicsRepository.add(alexAndSam.id, { topic, addedBy: alexIdentity, inboxHoldsAtMost: 9 });
+  const households = makeHouseholds({
+    ...stored,
+    meetingsRepository: makePostgresMeetingsRepository(db),
+    idGenerator: makeCryptoIdGenerator(),
+    clock: makeFakeClock(redeemedAt),
+    dataOwners: [
+      {
+        module: "topics",
+        deleteHouseholdData: async ({ id }) => {
+          await db.deleteFrom("topics").where("household_id", "=", id).execute();
+        },
+      },
+    ],
+    timeZoneFollowers: [],
+  });
+  const lockTopics = (trx: Transaction<Database>) => trx.selectFrom("topics").select("id").forUpdate().execute();
+  const samTriesToJoin = async () => {
+    await invites.replace({ ...inviteForRobin, memberId: samId }, robinsCode, redeemedAt);
+    await invites.redeem(robinsCode, { ...robinsWait, joiner: samIdentity });
+    expect(await invites.confirm(alexAndSam.id, robinsWait.id, redeemedAt)).toEqual(err("no-waiting-join"));
+  };
+
+  expect(await queuedBehind(db, lockTopics, [() => households.deleteHouseholdFor(alexIdentity)], samTriesToJoin)).toEqual([done]);
+
+  expect(await householdsRepository.findById(alexAndSam.id)).toBeUndefined();
 });
 
 it("changes nothing when a leave fails part-way", async () => {

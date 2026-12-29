@@ -36,7 +36,7 @@ const makeTestLovekeep = (seed: readonly Household[] = []) => {
   const householdsRepository = makeFakeHouseholdsRepository(seed);
   const households = makeHouseholds({
     householdsRepository,
-    householdAccessRepository: householdAccessOnFakes(householdsRepository, { sessionsRepository }),
+    ...householdAccessOnFakes(householdsRepository, { sessionsRepository }),
     meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),

@@ -38,7 +38,7 @@ export const isExportFileName = (name: string): boolean =>
 export type ProblemsByAction = {
   readonly export: StayProblem | "share-failed";
   readonly leave: RequestFailure | "last-linked-member";
-  readonly delete: RequestFailure | "other-member-linked";
+  readonly delete: RequestFailure | "other-member-linked" | "household-changed";
   readonly "sign-out": StayProblem;
 };
 
@@ -143,6 +143,7 @@ const offers = {
   "share-failed": { message: "yourData.shareFailed", next: "retry" },
   "last-linked-member": { message: "yourData.partnerHasLeft", next: "retry" },
   "other-member-linked": { message: "yourData.partnerHasJoined", next: "retry" },
+  "household-changed": { message: "yourData.householdChanged", next: "retry" },
 } as const satisfies Readonly<Record<YourDataProblem, { message: string; next: NextStep }>>;
 
 const signOutRateLimited = { ...offers["rate-limited"], message: "yourData.signOutRateLimited" } as const;

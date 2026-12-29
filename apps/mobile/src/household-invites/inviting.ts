@@ -25,6 +25,7 @@ export type InviteNote =
   | "invite.declined"
   | "invite.codeStillWorks"
   | "invite.tooManyCodes"
+  | "invite.householdBeingDeleted"
   | "invite.shareFailed"
   | "common.unreachable";
 
@@ -114,6 +115,8 @@ export const afterInviteMade = (
   switch (made.error) {
     case "rate-limited":
       return keep(held, "invite.tooManyCodes");
+    case "household-being-deleted":
+      return keep(held, "invite.householdBeingDeleted");
     case "unreachable":
       return keep(held, "common.unreachable");
     case "every-member-linked":
@@ -225,6 +228,7 @@ export const noteIsAProblem = (note: InviteNote): boolean => {
     case "invite.codeStillWorks":
       return false;
     case "invite.tooManyCodes":
+    case "invite.householdBeingDeleted":
     case "invite.shareFailed":
     case "common.unreachable":
       return true;

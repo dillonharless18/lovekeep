@@ -331,7 +331,7 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
     const test = setUp();
     const households = makeHouseholds({
       householdsRepository: test.householdsRepository,
-      householdAccessRepository: householdAccessOnFakes(test.householdsRepository),
+      ...householdAccessOnFakes(test.householdsRepository),
       meetingsRepository: makeFakeMeetingsRepository(),
       idGenerator: makeFakeIdGenerator(),
       clock: test.clock,

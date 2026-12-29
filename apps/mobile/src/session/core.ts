@@ -146,9 +146,9 @@ export const errorOnceSettled = <E extends string>(
   error: E,
 ): E | "unreachable" => (error === "household-not-set-up" && holdsAHousehold(held, sessionToken) ? "unreachable" : error);
 
-export type WhoIsLinkedChanged = "last-linked-member" | "other-member-linked";
+export type EndAccountRefusal = "last-linked-member" | "other-member-linked" | "household-changed";
 
-export const afterAccountEnded = <Refusal extends WhoIsLinkedChanged>(
+export const afterAccountEnded = <Refusal extends EndAccountRefusal>(
   sessionToken: string,
   ended: Result<void, Refusal | "household-not-set-up" | RequestFailure>,
 ): SessionDecision<Refusal | RequestFailure> => {

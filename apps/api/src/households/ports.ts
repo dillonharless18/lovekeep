@@ -25,7 +25,16 @@ export type HouseholdsRepository = {
 };
 
 export type HouseholdInvitesRepository = {
-  readonly replace: (invite: HouseholdInvite, joinCode: JoinCode) => Promise<Result<void, ReplaceConflict>>;
+  readonly replace: (
+    invite: HouseholdInvite,
+    joinCode: JoinCode,
+    madeAt: Date,
+  ) => Promise<Result<void, ReplaceConflict>>;
+  readonly closeToJoiners: (
+    householdId: HouseholdId,
+    staying: Identity,
+    until: Date,
+  ) => Promise<Result<void, "other-member-linked">>;
   readonly findByJoinCode: (joinCode: JoinCode) => Promise<StoredHouseholdInvite | undefined>;
   readonly findByHousehold: (householdId: HouseholdId) => Promise<StoredHouseholdInvite | undefined>;
   readonly findByJoiner: (joiner: Identity) => Promise<StoredHouseholdInvite | undefined>;
@@ -49,7 +58,6 @@ export type HouseholdInvitesRepository = {
 
 export type HouseholdAccessRepository = {
   readonly leave: (leaving: Leaving) => Promise<Result<void, LeaveConflict>>;
-  readonly closeToJoiners: (householdId: HouseholdId, staying: Identity) => Promise<Result<void, "other-member-linked">>;
   readonly endAccess: (identity: Identity) => Promise<Result<void, "linked-meanwhile">>;
 };
 

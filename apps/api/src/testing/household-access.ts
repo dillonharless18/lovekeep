@@ -7,15 +7,17 @@ import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 
 export const householdAccessOnFakes = (
   householdsRepository: ReturnType<typeof makeFakeHouseholdsRepository>,
-  shared: Partial<FakeHouseholdAccessDeps> = {},
+  shared: Partial<Omit<FakeHouseholdAccessDeps, "householdInvitesRepository">> = {},
 ) => {
   const sessionsRepository = makeFakeSessionsRepository();
-  return makeFakeHouseholdAccessRepository({
+  const householdInvitesRepository = makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository });
+  const householdAccessRepository = makeFakeHouseholdAccessRepository({
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository }),
+    householdInvitesRepository,
     topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
     deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }),
     sessionsRepository,
     ...shared,
   });
+  return { householdAccessRepository, householdInvitesRepository };
 };

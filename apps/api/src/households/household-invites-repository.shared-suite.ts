@@ -51,6 +51,9 @@ const strangers: readonly Identity[] = ["one", "two", "three", "four"].map((subj
 
 const redeemedAt = new Date("2026-12-24T18:00:00.000Z");
 const confirmedAt = new Date("2026-12-25T18:00:00.000Z");
+const whileClosed = new Date("2026-12-24T18:14:59.999Z");
+const closedUntil = new Date("2026-12-24T18:15:00.000Z");
+const closedAgainUntil = new Date("2026-12-24T18:20:00.000Z");
 const waitingJoinOf = (joiner: Identity, suffix: number): WaitingJoin => ({
   id: WaitingJoinId.parse(`00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`),
   joiner,
@@ -119,7 +122,7 @@ export const describeHouseholdInvitesRepository = (
 
     it("records a wait only with a Session the joiner still has", async () => {
       const { householdInvitesRepository, sessionsRepository } = await makeStored([alexAndSam]);
-      await householdInvitesRepository.replace(inviteForSam, samsCode);
+      await householdInvitesRepository.replace(inviteForSam, samsCode, redeemedAt);
       await sessionsRepository.save("sams-phone", sam);
       for (const [index, lookalike] of lookalikesOfSam.entries()) {
         await sessionsRepository.save(`lookalike-${index}`, lookalike);
@@ -491,6 +494,42 @@ export const describeHouseholdInvitesRepository = (
           expect(await householdInvitesRepository.redeem(samsCode, samWaiting)).toEqual(err("join-code-not-valid"));
         });
       }
+    });
+
+    it("closes a Household to joiners until the time given: its invite ends, and no other is stored", async () => {
+      const { householdInvitesRepository: invites } = await withInvitesForSamAndRiley();
+
+      expect(await invites.closeToJoiners(alexAndSam.id, alexIdentity, closedUntil)).toEqual(ok(undefined));
+
+      expect(await invites.replace(inviteForSam, newerCode, whileClosed)).toEqual(err("household-being-deleted"));
+      expect(await invites.findByHousehold(alexAndSam.id)).toBeUndefined();
+      expect(await invites.findByHousehold(jordanAndRiley.id)).toEqual(inviteForRiley);
+      expect(await invites.replace(inviteForRiley, rileysCode, whileClosed)).toEqual(ok(undefined));
+      expect(await invites.replace(inviteForSam, newerCode, closedUntil)).toEqual(ok(undefined));
+    });
+
+    it("stays closed to joiners until the later time once closed again, or until the Household is gone", async () => {
+      const { householdsRepository, householdInvitesRepository: invites } = await withInvitesForSamAndRiley();
+      await invites.closeToJoiners(alexAndSam.id, alexIdentity, closedUntil);
+
+      expect(await invites.closeToJoiners(alexAndSam.id, alexIdentity, closedAgainUntil)).toEqual(ok(undefined));
+
+      expect(await invites.replace(inviteForSam, newerCode, closedUntil)).toEqual(err("household-being-deleted"));
+      expect(await invites.replace(inviteForSam, newerCode, closedAgainUntil)).toEqual(ok(undefined));
+      await householdsRepository.deleteHousehold(alexAndSam.id);
+      expect(await invites.replace(inviteForSam, newerCode, closedUntil)).toEqual(err("household-gone"));
+    });
+
+    it("won't close a Household to joiners while anyone else is linked, but ends its invite", async () => {
+      const { householdInvitesRepository: invites, linkMember } = await makeSubject([alexSamAndRobin]);
+      await linkMember(alexSamAndRobin.id, samId, sam);
+      const inviteForRobin = { ...inviteForSam, memberId: robinId };
+      await invites.replace(inviteForRobin, newerCode);
+
+      expect(await invites.closeToJoiners(alexSamAndRobin.id, alexIdentity, closedUntil)).toEqual(err("other-member-linked"));
+
+      expect(await invites.findByHousehold(alexSamAndRobin.id)).toBeUndefined();
+      expect(await invites.replace(inviteForRobin, newerCode, whileClosed)).toEqual(ok(undefined));
     });
 
     it("forgets the invite and waiting join of a deleted Household, and keeps no new one for it", async () => {

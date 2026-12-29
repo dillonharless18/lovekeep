@@ -47,7 +47,11 @@ export const JoinProgress = z.discriminatedUnion("status", [
 export type JoinProgress = z.infer<typeof JoinProgress>;
 
 export type HouseholdInviteErrors = {
-  readonly create: "household-not-set-up" | "every-member-linked" | "several-members-unlinked";
+  readonly create:
+    | "household-not-set-up"
+    | "every-member-linked"
+    | "several-members-unlinked"
+    | "household-being-deleted";
   readonly cancel: "household-not-set-up" | "no-household-invite";
   readonly view: "household-not-set-up" | "no-household-invite";
   readonly redeem:

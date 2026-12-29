@@ -38,11 +38,12 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
     identity: Identity,
   ): Promise<Result<NewHouseholdInvite, HouseholdInviteErrors["create"]>> => {
     const household = await deps.householdsRepository.findByIdentity(identity);
-    const created = createHouseholdInvite(household, deps.clock.now());
+    const now = deps.clock.now();
+    const created = createHouseholdInvite(household, now);
     if (!created.ok) return created;
 
     const joinCode = deps.joinCodeGenerator.newJoinCode();
-    const stored = await deps.householdInvitesRepository.replace(created.value, joinCode);
+    const stored = await deps.householdInvitesRepository.replace(created.value, joinCode, now);
     return afterCreatedOrRaced(stored, created.value, joinCode);
   },
 
