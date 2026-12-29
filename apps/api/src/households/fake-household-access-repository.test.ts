@@ -8,12 +8,13 @@ import { describeHouseholdAccessRepository } from "./household-access-repository
 
 describeHouseholdAccessRepository("in-memory fake", async (households) => {
   const householdsRepository = makeFakeHouseholdsRepository(households);
+  const sessionsRepository = makeFakeSessionsRepository();
   const repositories = {
     householdsRepository,
-    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository }),
+    householdInvitesRepository: makeFakeHouseholdInvitesRepository({ householdsRepository, sessionsRepository }),
     topicsRepository: makeFakeTopicsRepository({ householdsRepository }),
     deviceTokensRepository: makeFakeDeviceTokensRepository({ householdsRepository }),
-    sessionsRepository: makeFakeSessionsRepository(),
+    sessionsRepository,
   };
   return { ...repositories, householdAccessRepository: makeFakeHouseholdAccessRepository(repositories) };
 });

@@ -6,6 +6,7 @@ import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
 import type { Identity } from "../sessions/core";
+import { holdSession } from "../sessions/postgres-sessions-repository";
 import type {
   ConfirmConflict,
   HouseholdInvite,
@@ -236,10 +237,14 @@ export const makePostgresHouseholdInvitesRepository = (
     return cancelled.numDeletedRows > 0n ? ok(undefined) : err("no-household-invite");
   },
 
-  redeem: async (joinCode, waitingJoin) => {
+  redeem: async (joinCode, waitingJoin, sessionToken) => {
     const codeHash = await hashJoinCode(joinCode);
     try {
-      return await db.transaction().execute((trx) => recordWaitingJoin(trx, codeHash, waitingJoin));
+      return await db.transaction().execute(async (trx) =>
+        (await holdSession(trx, sessionToken, waitingJoin.joiner))
+          ? recordWaitingJoin(trx, codeHash, waitingJoin)
+          : err("not-signed-in"),
+      );
     } catch (error) {
       if (isJoinerWaitingElsewhere(error)) return err("already-waiting-to-join");
       throw error;

@@ -19,7 +19,6 @@ import {
   confirmableInvite,
   createHouseholdInvite,
   joinProgress,
-  redeemedWhileSignedIn,
   toHouseholdInviteView,
   waitingJoinFor,
 } from "./household-invites-core";
@@ -32,26 +31,6 @@ export type HouseholdInvitesDeps = {
   readonly joinCodeGenerator: JoinCodeGenerator;
   readonly idGenerator: Pick<IdGenerator, "newWaitingJoinId">;
   readonly clock: Clock;
-};
-
-const makeRedeem = (deps: HouseholdInvitesDeps) => async (
-  identity: Identity,
-  typedJoinCode: string,
-): Promise<Result<void, HouseholdInviteErrors["redeem"]>> => {
-  const read = readJoinCode(typedJoinCode);
-  if (!read.ok) return read;
-
-  const waiting = waitingJoinFor({
-    existing: await deps.householdsRepository.findByIdentity(identity),
-    invite: await deps.householdInvitesRepository.findByJoinCode(read.value),
-    alreadyAwaited: await deps.householdInvitesRepository.findByJoiner(identity),
-    joiner: identity,
-    id: deps.idGenerator.newWaitingJoinId(),
-    now: deps.clock.now(),
-  });
-  if (!waiting.ok) return waiting;
-
-  return afterRedeemedOrRaced(await deps.householdInvitesRepository.redeem(read.value, waiting.value));
 };
 
 export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
@@ -85,23 +64,27 @@ export const makeHouseholdInvites = (deps: HouseholdInvitesDeps) => ({
       : err("household-not-set-up");
   },
 
-  redeemJoinCodeFor: makeRedeem(deps),
-
-  redeemJoinCodeWhileSignedIn: async (
+  redeemJoinCodeFor: async (
     identity: Identity,
     typedJoinCode: string,
-    isStillSignedIn: () => Promise<boolean>,
+    sessionToken: string,
   ): Promise<Result<void, HouseholdInviteErrors["redeem"] | "not-signed-in">> => {
-    const redeemed = await makeRedeem(deps)(identity, typedJoinCode);
-    if (!redeemed.ok) return redeemed;
+    const read = readJoinCode(typedJoinCode);
+    if (!read.ok) return read;
 
-    const stillSignedIn = await isStillSignedIn().catch(async (lookupFailure: unknown) => {
-      await deps.householdInvitesRepository.withdraw(identity).catch(() => undefined);
-      throw lookupFailure;
+    const waiting = waitingJoinFor({
+      existing: await deps.householdsRepository.findByIdentity(identity),
+      invite: await deps.householdInvitesRepository.findByJoinCode(read.value),
+      alreadyAwaited: await deps.householdInvitesRepository.findByJoiner(identity),
+      joiner: identity,
+      id: deps.idGenerator.newWaitingJoinId(),
+      now: deps.clock.now(),
     });
-    const kept = redeemedWhileSignedIn(stillSignedIn);
-    if (!kept.ok) await deps.householdInvitesRepository.withdraw(identity);
-    return kept;
+    if (!waiting.ok) return waiting;
+
+    return afterRedeemedOrRaced(
+      await deps.householdInvitesRepository.redeem(read.value, waiting.value, sessionToken),
+    );
   },
 
   confirmWaitingJoinFor: async (

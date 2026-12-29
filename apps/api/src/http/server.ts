@@ -357,13 +357,11 @@ export const buildServer = (
       signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("signed-in-routes") }),
     );
 
-    const signedInIdentity = async (request: FastifyRequest) => {
-      const token = bearerToken(request.headers.authorization);
-      return token ? deps.sessions.identityFor(token) : undefined;
-    };
+    const sessionTokenOf = (request: FastifyRequest) => bearerToken(request.headers.authorization) ?? "";
 
     signedIn.addHook("onRequest", async (request, reply) => {
-      const identity = await signedInIdentity(request);
+      const token = sessionTokenOf(request);
+      const identity = token ? await deps.sessions.identityFor(token) : undefined;
       if (!identity?.ok) return reply.code(401).send({ error: "not-signed-in" });
       identities.set(request, identity.value);
     });
@@ -494,10 +492,10 @@ export const buildServer = (
           const body = JoinCodeToRedeem.safeParse(request.body);
           if (!body.success) return reply.code(400).send({ error: "invalid-request" });
 
-          const result = await householdInvites.redeemJoinCodeWhileSignedIn(
+          const result = await householdInvites.redeemJoinCodeFor(
             identityOf(request),
             body.data.joinCode,
-            async () => (await signedInIdentity(request))?.ok === true,
+            sessionTokenOf(request),
           );
           if (!result.ok) {
             if (result.error === "join-code-not-valid") console.error("Join code refused: join-code-not-valid");

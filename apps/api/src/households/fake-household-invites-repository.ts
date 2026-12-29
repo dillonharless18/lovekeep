@@ -1,5 +1,6 @@
 import { err, ok, type HouseholdId, type JoinCode, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
+import type { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { isLive, type HouseholdInvite, type ReplaceConflict, type StoredHouseholdInvite } from "./household-invites-core";
 import type { HouseholdInvitesRepository } from "./ports";
@@ -17,8 +18,9 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     ReturnType<typeof makeFakeHouseholdsRepository>,
     "storedHousehold" | "linkIdentity"
   >;
+  readonly sessionsRepository: Pick<ReturnType<typeof makeFakeSessionsRepository>, "isHeldBy">;
 }) => {
-  const { householdsRepository } = deps;
+  const { householdsRepository, sessionsRepository } = deps;
   const held = new Map<HouseholdId, HeldInvite>();
   let withdrawOutage: Error | undefined;
 
@@ -64,7 +66,8 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       held.delete(householdId);
       return ok(undefined);
     },
-    redeem: async (joinCode, waitingJoin) => {
+    redeem: async (joinCode, waitingJoin, sessionToken) => {
+      if (!sessionsRepository.isHeldBy(sessionToken, waitingJoin.joiner)) return err("not-signed-in");
       const redeemed = heldWith(joinCode);
       if (!redeemed || !isJoinable(redeemed.invite, waitingJoin.redeemedAt)) return err("join-code-not-valid");
       const alreadyWaiting = redeemed.invite.waitingJoin;

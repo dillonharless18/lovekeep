@@ -31,7 +31,7 @@ export type WaitingJoin = {
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
 
 export type ReplaceConflict = "household-gone" | "member-already-linked";
-export type RedeemConflict = "join-code-not-valid" | "already-waiting-to-join";
+export type RedeemConflict = "not-signed-in" | "join-code-not-valid" | "already-waiting-to-join";
 export type ConfirmConflict = "no-waiting-join" | "identity-already-linked";
 
 export const createHouseholdInvite = (
@@ -88,10 +88,10 @@ export const waitingJoinFor = (input: {
 
 export const afterRedeemedOrRaced = (
   recorded: Result<void, RedeemConflict>,
-): Result<void, "join-code-not-valid"> => (recorded.ok ? recorded : err("join-code-not-valid"));
-
-export const redeemedWhileSignedIn = (stillSignedIn: boolean): Result<void, "not-signed-in"> =>
-  stillSignedIn ? ok(undefined) : err("not-signed-in");
+): Result<void, "not-signed-in" | "join-code-not-valid"> => {
+  if (recorded.ok) return recorded;
+  return err(recorded.error === "not-signed-in" ? recorded.error : "join-code-not-valid");
+};
 
 export const toHouseholdInviteView = (
   invite: StoredHouseholdInvite | undefined,
