@@ -15,9 +15,10 @@ import {
   containerNameOf,
   containerNamesStartWith,
   householdIdIn,
-  type HouseholdHoldingAudio,
+  type HouseholdAudio,
   type MeetingSlot,
 } from "./meeting-audio";
+import type { HouseholdId } from "@lovekeep/shared";
 import type { AudioStore, MeetingAudio, SlotAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & {
@@ -48,27 +49,15 @@ const COPY_POLL_INTERVAL_MS = 500;
 
 const later = (one: Date, other: Date) => (other > one ? other : one);
 
-const audioHeldAmong = (blobs: readonly BlobItem[], createdAt: Date) => {
-  const writtenAt = blobs.map(({ properties }) => properties.lastModified);
-  return {
-    holdsKeptAudio: blobs.some(({ name }) => !name.startsWith(UPLOADS)),
-    lastWrittenAt: writtenAt.length === 0 ? createdAt : writtenAt.reduce(later),
-  };
-};
+const audioHeldAmong = (blobs: readonly BlobItem[], createdAt: Date): HouseholdAudio => ({
+  holdsKeptAudio: blobs.some(({ name }) => !name.startsWith(UPLOADS)),
+  lastWrittenAt: blobs.map(({ properties }) => properties.lastModified).reduce(later, createdAt),
+});
 
 const blobsIn = async (container: ContainerClient) => {
   const blobs: BlobItem[] = [];
   for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) blobs.push(blob);
   return blobs;
-};
-
-const audioHeldIn = async (container: ContainerClient, createdAt: Date) => {
-  try {
-    return audioHeldAmong(await blobsIn(container), createdAt);
-  } catch (error) {
-    if (isAnswered(error, NOT_FOUND)) return undefined;
-    throw error;
-  }
 };
 
 const serviceFrom = (config: BlobAudioStoreConfig) =>
@@ -193,14 +182,24 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     householdsHoldingAudio: async () => {
-      const holding: HouseholdHoldingAudio[] = [];
+      const holding: HouseholdId[] = [];
       for await (const container of service.listContainers({ prefix: containerNamesStartWith(config.containerPrefix) })) {
         const householdId = householdIdIn(config.containerPrefix, container.name);
-        if (!householdId) continue;
-        const held = await audioHeldIn(containerOf(householdId), container.properties.lastModified);
-        if (held) holding.push({ householdId, ...held });
+        if (householdId) holding.push(householdId);
       }
       return holding;
+    },
+
+    audioHeldFor: async (householdId) => {
+      const container = containerOf(householdId);
+      try {
+        const { lastModified } = await container.getProperties();
+        if (!lastModified) throw new Error("Blob Storage answered without when a container was written");
+        return audioHeldAmong(await blobsIn(container), lastModified);
+      } catch (error) {
+        if (isAnswered(error, NOT_FOUND)) return undefined;
+        throw error;
+      }
     },
   };
 };

@@ -316,22 +316,23 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.get(secondMeeting)).toEqual(recording);
     });
 
-    it("names each Household with audio stored, or only a slot handed out, and whether it keeps any audio", async () => {
+    it("names each Household with audio stored, or only a slot handed out", async () => {
+      const subject = await makeSubject();
+      await uploaded(subject, firstMeeting);
+      await subject.store.uploadSlotFor(otherHouseholdsMeeting, fifteenMinutesFrom(subject));
+
+      expect((await subject.store.householdsHoldingAudio()).toSorted()).toEqual([alexAndSamsId, jordanAndRileysId]);
+    });
+
+    it("tells whether a Household keeps any audio, and nothing of one it holds none for", async () => {
       const subject = await makeSubject();
       await kept(subject, firstMeeting);
       await uploaded(subject, secondMeeting);
-      await subject.store.uploadSlotFor(otherHouseholdsMeeting, fifteenMinutesFrom(subject));
+      await uploaded(subject, otherHouseholdsMeeting);
 
-      const holding = await subject.store.householdsHoldingAudio();
-
-      expect(
-        holding
-          .map(({ householdId, holdsKeptAudio }) => ({ householdId, holdsKeptAudio }))
-          .toSorted((one, other) => one.householdId.localeCompare(other.householdId)),
-      ).toEqual([
-        { householdId: alexAndSamsId, holdsKeptAudio: true },
-        { householdId: jordanAndRileysId, holdsKeptAudio: false },
-      ]);
+      expect(await subject.store.audioHeldFor(alexAndSamsId)).toMatchObject({ holdsKeptAudio: true });
+      expect(await subject.store.audioHeldFor(jordanAndRileysId)).toMatchObject({ holdsKeptAudio: false });
+      expect(await subject.store.audioHeldFor(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"))).toBeUndefined();
     });
 
     it("tells when each Household's audio, or only its slot, was last written", async () => {
@@ -339,11 +340,9 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       await uploaded(subject, firstMeeting);
       await subject.store.uploadSlotFor(otherHouseholdsMeeting, fifteenMinutesFrom(subject));
 
-      const holding = await subject.store.householdsHoldingAudio();
-
-      expect(holding).toHaveLength(2);
-      for (const { lastWrittenAt } of holding) {
-        expect(Math.abs(lastWrittenAt.getTime() - subject.now().getTime())).toBeLessThan(A_MINUTE_OF_CLOCK_DIFFERENCE);
+      for (const householdId of [alexAndSamsId, jordanAndRileysId]) {
+        const held = await subject.store.audioHeldFor(householdId);
+        expect(Math.abs((held?.lastWrittenAt.getTime() ?? 0) - subject.now().getTime())).toBeLessThan(A_MINUTE_OF_CLOCK_DIFFERENCE);
       }
     });
 
@@ -354,7 +353,7 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
 
       await subject.store.deleteFor(alexAndSamsId);
 
-      expect((await subject.store.householdsHoldingAudio()).map(({ householdId }) => householdId)).toEqual([jordanAndRileysId]);
+      expect(await subject.store.householdsHoldingAudio()).toEqual([jordanAndRileysId]);
     });
 
     it("deletes all of a Household's audio, again without complaint, and no other Household's", async () => {

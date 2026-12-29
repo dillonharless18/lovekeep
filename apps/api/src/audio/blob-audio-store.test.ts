@@ -92,12 +92,12 @@ const makeStandInBlobService = (service: {
         "x-ms-error-code": "ContainerNotFound",
       });
     }
-    return reply(200, enumeration(`<Blobs>${blobs.map(blobXml).join("")}</Blobs>`));
+    return reply(200, enumeration(`<Blobs>${blobs.map(blobXml).join("")}</Blobs>`), { "last-modified": lastModified });
   },
 });
 
-describe("Blob audio store naming the Households holding audio", () => {
-  it("leaves out a Household whose container is deleted while they're listed, still naming the rest", async () => {
+describe("Blob audio store telling what a Household holds", () => {
+  it("tells nothing of a Household whose container is deleted after it was listed, and still tells of the rest", async () => {
     const deleted = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
     const standing = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
     const httpClient = makeStandInBlobService({
@@ -106,9 +106,9 @@ describe("Blob audio store naming the Households holding audio", () => {
     });
     const store = makeBlobAudioStore({ connectionString: httpsAccount, containerPrefix: "meeting-audio", httpClient }, clock);
 
-    expect(await store.householdsHoldingAudio()).toEqual([
-      { householdId: standing, holdsKeptAudio: false, lastWrittenAt: new Date(lastModified) },
-    ]);
+    expect(await store.householdsHoldingAudio()).toEqual([deleted, standing]);
+    expect(await store.audioHeldFor(deleted)).toBeUndefined();
+    expect(await store.audioHeldFor(standing)).toEqual({ holdsKeptAudio: false, lastWrittenAt: new Date(lastModified) });
   });
 });
 

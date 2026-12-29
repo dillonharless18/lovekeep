@@ -116,12 +116,11 @@ export const makeFakeAudioStore = (
       containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
     },
     householdsHoldingAudio: async () =>
-      [...containers].flatMap(([name, container]) => {
-        const householdId = householdIdIn(CONTAINER_PREFIX, name);
-        return householdId
-          ? [{ householdId, holdsKeptAudio: container.kept.length > 0, lastWrittenAt: lastWrittenAtIn(container) }]
-          : [];
-      }),
+      [...containers.keys()].flatMap((name) => householdIdIn(CONTAINER_PREFIX, name) ?? []),
+    audioHeldFor: async (householdId) => {
+      const container = containers.get(containerOf(householdId));
+      return container && { holdsKeptAudio: container.kept.length > 0, lastWrittenAt: lastWrittenAtIn(container) };
+    },
   };
 
   const openSlotAt = (slot: Pick<UploadSlot, "url">) => {

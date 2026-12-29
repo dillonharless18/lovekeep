@@ -5,6 +5,7 @@ import { alexsPhone, alexsTablet, samsPhone } from "../testing/phones";
 import {
   afterProcessing,
   decideAudioSweep,
+  decideGoneHouseholdsAudio,
   endedIfOverdue,
   dailyMeetingsWindow,
   dailyMeetingsWindowUpTo,
@@ -818,49 +819,36 @@ describe("decideProcessingReclaim", () => {
 
 describe("decideAudioSweep", () => {
   const stillHere = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
-  const goneWithUploadsOnly = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
-  const goneWithKeptAudio = HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
-  const sweptAt = new Date("2026-11-22T03:30:00Z");
-  const aDayAndAMinuteAgo = new Date(sweptAt.getTime() - 24 * 60 * 60_000 - 60_000);
-  const anHourAgo = new Date(sweptAt.getTime() - 60 * 60_000);
-  const holding = (householdId: HouseholdId, holdsKeptAudio: boolean, lastWrittenAt = aDayAndAMinuteAgo) => ({
-    householdId,
-    holdsKeptAudio,
-    lastWrittenAt,
-  });
+  const gone = HouseholdId.parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a");
+  const alsoGone = HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
 
-  it("deletes the audio of Households that are gone and keep none, and only counts those that keep some", () => {
-    expect(
-      decideAudioSweep(
-        [holding(stillHere, true), holding(goneWithUploadsOnly, false), holding(goneWithKeptAudio, true)],
-        [stillHere],
-        sweptAt,
-      ),
-    ).toEqual({ kind: "sweep", delete: [goneWithUploadsOnly], goneWithKeptAudio: 1 });
+  it("tells the Households that are gone from those still here", () => {
+    expect(decideAudioSweep([stillHere, gone, alsoGone], [stillHere])).toEqual({ kind: "sweep", gone: [gone, alsoGone] });
   });
 
   it("sweeps a gone Household listed alone", () => {
-    expect(decideAudioSweep([holding(goneWithUploadsOnly, false)], [], sweptAt)).toEqual({
-      kind: "sweep",
-      delete: [goneWithUploadsOnly],
-      goneWithKeptAudio: 0,
-    });
-  });
-
-  it("leaves a gone Household's audio written in the last 24 hours for a later run", () => {
-    expect(
-      decideAudioSweep([holding(stillHere, true), holding(goneWithUploadsOnly, false, anHourAgo)], [stillHere], sweptAt),
-    ).toEqual({ kind: "sweep", delete: [], goneWithKeptAudio: 0 });
+    expect(decideAudioSweep([gone], [])).toEqual({ kind: "sweep", gone: [gone] });
   });
 
   it("refuses when two or more Households hold audio and every one is gone", () => {
-    expect(decideAudioSweep([holding(goneWithUploadsOnly, false), holding(goneWithKeptAudio, true)], [], sweptAt)).toEqual({
-      kind: "refused",
-      reason: "every-household-gone",
-    });
+    expect(decideAudioSweep([gone, alsoGone], [])).toEqual({ kind: "refused", reason: "every-household-gone" });
   });
 
   it("sweeps nothing when no Household holds audio", () => {
-    expect(decideAudioSweep([], [], sweptAt)).toEqual({ kind: "sweep", delete: [], goneWithKeptAudio: 0 });
+    expect(decideAudioSweep([], [])).toEqual({ kind: "sweep", gone: [] });
+  });
+});
+
+describe("decideGoneHouseholdsAudio", () => {
+  const sweptAt = new Date("2026-11-22T03:30:00Z");
+  const aDayAndAMinuteAgo = new Date("2026-11-21T03:29:00Z");
+  const anHourAgo = new Date("2026-11-22T02:30:00Z");
+
+  it.each([
+    { decision: "delete", which: "uploads abandoned for a day", holdsKeptAudio: false, lastWrittenAt: aDayAndAMinuteAgo },
+    { decision: "leave-for-later", which: "uploads written in the last 24 hours", holdsKeptAudio: false, lastWrittenAt: anHourAgo },
+    { decision: "leave-kept", which: "kept audio, however old", holdsKeptAudio: true, lastWrittenAt: aDayAndAMinuteAgo },
+  ])("decides $decision for $which", ({ decision, holdsKeptAudio, lastWrittenAt }) => {
+    expect(decideGoneHouseholdsAudio({ holdsKeptAudio, lastWrittenAt }, sweptAt)).toBe(decision);
   });
 });

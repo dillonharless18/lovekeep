@@ -1,7 +1,8 @@
-import { MeetingId } from "@lovekeep/shared";
+import { HouseholdId, MeetingId } from "@lovekeep/shared";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
 import type { AudioStore, SlotAudio } from "../audio/ports";
 import { makeFakeClock } from "../clock/fake-clock";
+import type { Household } from "../households/core";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
@@ -16,11 +17,17 @@ export const jordanAndRileysMeeting: SlotAudio = {
   meetingId: MeetingId.parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
   slotNumber: 1,
 };
+const taylorAndMorgan: Household = { ...jordanAndRiley, id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d") };
+export const taylorAndMorgansMeeting: SlotAudio = {
+  householdId: taylorAndMorgan.id,
+  meetingId: MeetingId.parse("7c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f"),
+  slotNumber: 1,
+};
 
 export const setUpAudioSweep = (breakStore: (store: AudioStore) => Partial<AudioStore> = () => ({})) => {
   const clock = makeFakeClock(writtenAt);
   const audioStore = makeFakeAudioStore(clock);
-  const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley]);
+  const households = makeFakeHouseholdsRepository([alexAndSam, jordanAndRiley, taylorAndMorgan]);
   const sweep = makeAudioSweep({
     audioStore: { ...audioStore, ...breakStore(audioStore) },
     householdsRepository: households,
