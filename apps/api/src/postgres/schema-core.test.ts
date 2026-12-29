@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareSchema, decideMigration, decideStart, migrateCommandFrom } from "./schema-core";
+import { compareSchema, decideMigration, decideStart, migrateCommandFrom, unknownMigrationsLine } from "./schema-core";
 
 describe("compareSchema", () => {
   it("tells applied, pending and unknown migrations apart, wherever a pending one falls", () => {
@@ -92,5 +92,19 @@ describe("decideStart", () => {
 
   it("doesn't start while a known migration is pending, even on a database with newer ones", () => {
     expect(decideStart(compareSchema(["1-a", "2-b"], ["1-a", "3-newer"]))).toEqual({ start: false, missing: ["2-b"] });
+  });
+});
+
+describe("unknownMigrationsLine", () => {
+  it("names one, keeping a name that holds a newline on the one line", () => {
+    expect(unknownMigrationsLine(["2-newer\nLovekeep API listening"])).toBe(
+      String.raw`The database holds 1 migration this server doesn't know: "2-newer\nLovekeep API listening"`,
+    );
+  });
+
+  it("names three of many, with the count", () => {
+    const many = ["a", "b", "c", ...Array.from({ length: 4_997 }, (_, i) => `later-${i}`)];
+
+    expect(unknownMigrationsLine(many)).toBe(`The database holds 5000 migrations this server doesn't know: "a", "b", "c" and 4997 more`);
   });
 });

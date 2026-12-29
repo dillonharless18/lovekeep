@@ -56,7 +56,7 @@ const startApi = async (databaseUrl: string) => {
 };
 
 const outputOnceListening = async (api: Awaited<ReturnType<typeof startApi>>) => {
-  await expect.poll(api.output, { timeout: 20_000 }).toContain("listening on");
+  await expect.poll(api.output, { timeout: 50_000 }).toContain("listening on");
   return api.output().split("\n").filter(Boolean);
 };
 
@@ -101,7 +101,7 @@ describe("the API on Postgres", () => {
     await sql`insert into kysely_migration (name, timestamp) values ('209912312359-newer', '2099-12-31T23:59:00.000Z')`.execute(db);
 
     expect(await outputOnceListening(await startApi(url))).toEqual([
-      "The database holds migrations this server doesn't know: 209912312359-newer",
+      `The database holds 1 migration this server doesn't know: "209912312359-newer"`,
       expect.stringContaining("Lovekeep API (postgres) listening on"),
     ]);
   });

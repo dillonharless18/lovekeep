@@ -2,7 +2,7 @@ import { sql, type Kysely } from "kysely";
 import { DEFAULT_MIGRATION_TABLE } from "kysely/migration";
 import { migrations, type Database } from "./database";
 import { describeWithoutMessage } from "./errors";
-import { compareSchema, decideStart, type Schema } from "./schema-core";
+import { compareSchema, decideStart, unknownMigrationsLine, type Schema } from "./schema-core";
 
 const appliedMigrations = (db: Kysely<Database>) =>
   db
@@ -36,7 +36,5 @@ export const checkSchemaBeforeStarting = async (db: Kysely<Database>) => {
       `The database is missing migrations this server needs (${decision.missing.join(", ")}). Run "npm run migrate -w apps/api -- up", then start the server.`,
     );
   }
-  if (decision.unknown.length > 0) {
-    console.warn(`The database holds migrations this server doesn't know: ${decision.unknown.join(", ")}`);
-  }
+  if (decision.unknown.length > 0) console.warn(unknownMigrationsLine(decision.unknown));
 };

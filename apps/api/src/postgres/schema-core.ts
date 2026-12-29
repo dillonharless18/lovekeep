@@ -65,3 +65,11 @@ export type StartDecision =
 
 export const decideStart = ({ pending, unknown }: Schema): StartDecision =>
   pending.length > 0 ? { start: false, missing: pending } : { start: true, unknown };
+
+const UNKNOWN_NAMES_SHOWN = 3;
+
+export const unknownMigrationsLine = (unknown: readonly string[]) => {
+  const names = unknown.slice(0, UNKNOWN_NAMES_SHOWN).map((name) => JSON.stringify(name)).join(", ");
+  const more = unknown.length > UNKNOWN_NAMES_SHOWN ? ` and ${unknown.length - UNKNOWN_NAMES_SHOWN} more` : "";
+  return `The database holds ${unknown.length} ${unknown.length === 1 ? "migration" : "migrations"} this server doesn't know: ${names}${more}`;
+};
