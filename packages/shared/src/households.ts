@@ -89,6 +89,7 @@ export type HouseholdErrors = {
   readonly get: "household-not-set-up";
   readonly setUp: "household-already-set-up";
   readonly update: "household-not-set-up" | MemberChangesError;
+  readonly leave: "household-not-set-up" | "last-linked-member";
   readonly delete: "household-not-set-up";
   readonly export: "household-not-set-up";
 };

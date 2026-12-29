@@ -2,10 +2,12 @@ import { HouseholdId, MemberId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
+import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
 import { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import { makeFakeTokenGenerator } from "../sessions/fake-token-generator";
 import { makeSessions } from "../sessions/shell";
+import { householdAccessOnFakes } from "../testing/household-access";
 import type { Household } from "./core";
 import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
@@ -34,6 +36,8 @@ const makeTestLovekeep = (seed: readonly Household[] = []) => {
   const householdsRepository = makeFakeHouseholdsRepository(seed);
   const households = makeHouseholds({
     householdsRepository,
+    householdAccessRepository: householdAccessOnFakes(householdsRepository, { sessionsRepository }),
+    meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock: makeFakeClock(now),
     dataOwners: { beforeHousehold: [notes], afterHousehold: [sessions.householdData] },

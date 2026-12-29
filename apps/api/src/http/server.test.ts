@@ -54,6 +54,7 @@ import { householdDataOwners } from "../composition/household-data-owners";
 import { householdTimeZoneFollowers } from "../composition/household-time-zone-followers";
 import { makeFakeDeviceTokensRepository } from "../devices/fake-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
+import { makeFakeHouseholdAccessRepository } from "../households/fake-household-access-repository";
 import { makeFakeHouseholdInvitesRepository } from "../households/fake-household-invites-repository";
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "../households/fake-join-code-generator";
@@ -126,10 +127,11 @@ const makeTestServer = (
   });
   identityVerifier.register("lookalike-google-token", { provider: "google", subject: "apple-alex" });
 
+  const sessionsRepository = options.sessionsRepository ?? makeFakeSessionsRepository();
   const sessions = makeSessions({
     identityVerifier,
     tokenGenerator: makeFakeTokenGenerator(),
-    sessionsRepository: options.sessionsRepository ?? makeFakeSessionsRepository(),
+    sessionsRepository,
   });
   const householdsRepository = options.householdsRepository ?? makeFakeHouseholdsRepository();
   const idGenerator = makeFakeIdGenerator();
@@ -197,6 +199,14 @@ const makeTestServer = (
     ...(options.servesHouseholdInvites === false ? {} : { householdInvites }),
     households: makeHouseholds({
       householdsRepository,
+      householdAccessRepository: makeFakeHouseholdAccessRepository({
+        householdsRepository,
+        householdInvitesRepository,
+        topicsRepository,
+        deviceTokensRepository,
+        sessionsRepository,
+      }),
+      meetingsRepository,
       idGenerator,
       clock,
       dataOwners: householdDataOwners({
@@ -510,6 +520,11 @@ describe("request limits", () => {
     windowSeconds: 60,
     request: { method: "POST", url: "/topics", payload: {} },
   };
+  const requestsToLeave: Limit = {
+    ...signedInRequests,
+    name: "requests to leave a Household",
+    request: { method: "POST", url: "/household/leave" },
+  };
   const householdEdits: Limit = {
     name: "Household edits",
     countedAs: "household-edit",
@@ -530,7 +545,7 @@ describe("request limits", () => {
     { name: "waiting joins withdrawn", countedAs: "waiting-join-withdraw", allowed: 10, windowSeconds: 3600, request: { method: "DELETE", url: "/waiting-join" } },
   ];
   const perIdentity = [householdEdits, redeems, ...perIdentityWithoutABody];
-  const every = [signInTries, signedInRequests, ...perIdentity];
+  const every = [signInTries, signedInRequests, requestsToLeave, ...perIdentity];
 
   const somebody: Identity = { provider: "apple", subject: "somebody" };
   const somebodyFromGoogle: Identity = { provider: "google", subject: "somebody" };
@@ -1581,6 +1596,122 @@ describe("a waiting join", () => {
 
       await expectNobodyToConfirm(test);
       expect((await test.server.inject({ method: "GET", url: "/household", headers: test.sam })).statusCode).toBe(401);
+    });
+  });
+
+  describe("once confirmed, when someone leaves", () => {
+    const leave = (server: TestServer, headers: Headers) => server.inject({ method: "POST", url: "/household/leave", headers });
+    const householdOf = async (server: TestServer, headers: Headers) =>
+      HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers })).json());
+    const inboxOf = async (server: TestServer, headers: Headers) =>
+      TopicInbox.parse((await server.inject({ method: "GET", url: "/topics", headers })).json()).topics.map(({ text }) => text);
+    const samHasJoined = async () => {
+      const test = await samIsWaiting();
+      await answer(test.server, test.alex, test.waitingJoinId, "confirm");
+      const [, sam] = (await householdOf(test.server, test.sam)).members;
+      await test.server.inject({
+        method: "PATCH",
+        url: "/household",
+        headers: test.sam,
+        payload: { members: [{ id: sam?.id, email: "sam@private.example" }] },
+      });
+      return test;
+    };
+    const joinWithANewCode = async (server: TestServer, alex: Headers, joiner: Headers) => {
+      await redeem(server, joiner, await madeCode(server, alex));
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      const { waitingJoin } = HouseholdInviteView.parse(shown.json());
+      expect((await answer(server, alex, waitingJoin?.id ?? "", "confirm")).statusCode).toBe(204);
+    };
+
+    it("ends only their access, on every phone, and keeps everything else for the other person", async () => {
+      const { server, signIn, alex, sam, deviceTokensRepository } = await samHasJoined();
+      const samsTablet = await signIn(samsIdentityToken, "google");
+      await addTopic(server, sam, { text: "Daycare costs", private: false });
+      await server.inject({ method: "POST", url: "/device-tokens", headers: sam, payload: { token: "ExponentPushToken[sams-phone]" } });
+      const { id: householdId } = await householdOf(server, alex);
+      expect(await deviceTokensRepository.devicesIn(householdId)).toHaveLength(1);
+
+      const left = await leave(server, sam);
+
+      expect([left.statusCode, left.body]).toEqual([204, ""]);
+      for (const headers of [sam, samsTablet]) {
+        expect((await server.inject({ method: "GET", url: "/household", headers })).statusCode).toBe(401);
+      }
+      const kept = await householdOf(server, alex);
+      expect(kept.members).toEqual([
+        expect.objectContaining({ name: "Alex", linked: true, you: true }),
+        { id: expect.any(String), name: "Sam", linked: false, you: false },
+      ]);
+      expect(await inboxOf(server, alex)).toEqual(["Daycare costs"]);
+      expect(await deviceTokensRepository.devicesIn(householdId)).toEqual([]);
+    });
+
+    it("shows whoever joins in their place nothing they kept to themselves", async () => {
+      const { server, signIn, alex, sam } = await samHasJoined();
+      await addTopic(server, sam, { text: "Feeling stretched at work", private: true });
+      await addTopic(server, sam, { text: "Daycare costs", private: false });
+      await leave(server, sam);
+      const jordan = await signIn("jordan-apple-token");
+
+      await joinWithANewCode(server, alex, jordan);
+
+      expect(await inboxOf(server, jordan)).toEqual(["Daycare costs"]);
+      const exported = await server.inject({ method: "GET", url: "/household/export", headers: jordan });
+      expect(exported.statusCode).toBe(200);
+      expect(exported.body).toContain("Daycare costs");
+      expect(exported.body).not.toContain("Feeling stretched");
+      expect(exported.body).not.toContain("sam@private.example");
+    });
+
+    it("keeps a Private Topic both have seen since the latest Consent", async () => {
+      const { server, alex, sam } = await samHasJoined();
+      await addTopic(server, sam, { text: "Feeling stretched at work", private: true });
+      const { id } = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers: alex })).json());
+      await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: alex });
+
+      await leave(server, sam);
+
+      expect(await inboxOf(server, alex)).toEqual(["Feeling stretched at work"]);
+    });
+
+    it("lets them be invited back, or set up a Household of their own", async () => {
+      const { server, signIn, alex, sam } = await samHasJoined();
+      await leave(server, sam);
+      const samAgain = await signIn(samsIdentityToken, "google");
+      expect(await progressOf(server, samAgain)).toEqual({ status: "not-waiting" });
+
+      await joinWithANewCode(server, alex, samAgain);
+      expect((await householdOf(server, samAgain)).members).toMatchObject([{ name: "Alex" }, { name: "Sam", you: true }]);
+
+      await leave(server, samAgain);
+      const samOnceMore = await signIn(samsIdentityToken, "google");
+      await setUp(server, samOnceMore, jordanAndRiley);
+      expect((await householdOf(server, samOnceMore)).members).toMatchObject([{ name: "Jordan", you: true }, { name: "Riley" }]);
+    });
+
+    it("refuses the last linked Member, and someone with no Household, who both stay signed in", async () => {
+      const { server, signIn, alex, sam } = await samHasJoined();
+      const jordan = await signIn("jordan-apple-token");
+      await leave(server, sam);
+
+      const refused = await leave(server, alex);
+      const nothingToLeave = await leave(server, jordan);
+
+      expect([refused.statusCode, refused.json()]).toEqual([409, { error: "last-linked-member" }]);
+      expect((await householdOf(server, alex)).members).toHaveLength(2);
+      expect([nothingToLeave.statusCode, nothingToLeave.json()]).toEqual([404, { error: "household-not-set-up" }]);
+      expect(await progressOf(server, jordan)).toEqual({ status: "not-waiting" });
+    });
+
+    it("lets the one who stays still delete the Household", async () => {
+      const { server, signIn, alex, sam } = await samHasJoined();
+      await leave(server, sam);
+
+      expect((await server.inject({ method: "DELETE", url: "/household", headers: alex })).statusCode).toBe(204);
+
+      const alexAgain = await signIn("alex-apple-token");
+      expect((await server.inject({ method: "GET", url: "/household", headers: alexAgain })).statusCode).toBe(404);
     });
   });
 });

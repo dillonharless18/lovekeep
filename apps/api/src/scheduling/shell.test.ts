@@ -8,6 +8,7 @@ import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeMeetingsRepository } from "../meetings/fake-meetings-repository";
 import type { Identity } from "../sessions/core";
+import { householdAccessOnFakes } from "../testing/household-access";
 import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
@@ -330,6 +331,8 @@ describe("a Household moved to Tokyo while its invite couldn't go out", () => {
     const test = setUp();
     const households = makeHouseholds({
       householdsRepository: test.householdsRepository,
+      householdAccessRepository: householdAccessOnFakes(test.householdsRepository),
+      meetingsRepository: makeFakeMeetingsRepository(),
       idGenerator: makeFakeIdGenerator(),
       clock: test.clock,
       dataOwners: { beforeHousehold: [], afterHousehold: [] },

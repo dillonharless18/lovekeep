@@ -10,6 +10,7 @@ import {
 } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
 import type { IdGenerator } from "../ids/ports";
+import type { MeetingsRepository } from "../meetings/ports";
 import type { Identity } from "../sessions/core";
 import {
   afterHouseholdStoredOrRaced,
@@ -20,10 +21,13 @@ import {
   updateHousehold,
   type ExportSection,
 } from "./core";
-import type { HouseholdDataOwners, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
+import { afterLeftOrRefused, leaving } from "./leaving-core";
+import type { HouseholdAccessRepository, HouseholdDataOwners, HouseholdsRepository, HouseholdTimeZoneFollower } from "./ports";
 
 export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
+  readonly householdAccessRepository: HouseholdAccessRepository;
+  readonly meetingsRepository: Pick<MeetingsRepository, "latestConsentedFor">;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
   readonly dataOwners: HouseholdDataOwners;
@@ -76,6 +80,15 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
       }
     }
     return ok(toHouseholdView(updated.value.household, identity));
+  },
+
+  leaveHouseholdFor: async (identity: Identity): Promise<Result<void, HouseholdErrors["leave"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+
+    const latestConsentedMeeting = await deps.meetingsRepository.latestConsentedFor(household.id);
+    const left = await deps.householdAccessRepository.leave(leaving({ household, identity, latestConsentedMeeting }));
+    return afterLeftOrRefused(left);
   },
 
   deleteHouseholdFor: async (

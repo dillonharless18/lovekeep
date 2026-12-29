@@ -57,6 +57,8 @@ export type Meeting = {
 
 export type ConsentedMeeting = Meeting & { readonly consent: Consent };
 
+export const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
+
 export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => meeting.consent !== undefined;
 
 const isInProgress = (meeting: Meeting) => meeting.status === "in-progress";
