@@ -11,14 +11,20 @@ const appliedMigrations = (db: Kysely<Database>) =>
     .execute(async (trx) => {
       const table = await sql<{ found: string | null }>`select to_regclass(${DEFAULT_MIGRATION_TABLE}) as found`.execute(trx);
       if (!table.rows[0]?.found) return [];
-      const { rows } = await sql<{ name: string }>`select name from ${sql.table(DEFAULT_MIGRATION_TABLE)} order by name`.execute(trx);
+      const { rows } = await sql<{ name: string }>`select name from ${sql.table(DEFAULT_MIGRATION_TABLE)} order by timestamp, name collate "C"`.execute(trx);
       return rows.map(({ name }) => name);
     });
 
+export class SchemaUnreadable extends Error {
+  // No cause: Node prints it whole when this ends the process, and a URL error holds the connection string.
+  constructor(failure: unknown) {
+    super(`Can't read which migrations the database holds (${describeWithoutMessage(failure)})`);
+  }
+}
+
 export const readSchema = async (db: Kysely<Database>): Promise<Schema> => {
   const applied = await appliedMigrations(db).catch((error: unknown) => {
-    // No cause: Node prints it whole when this ends the process, and a URL error holds the connection string.
-    throw new Error(`Can't read which migrations the database holds (${describeWithoutMessage(error)})`);
+    throw new SchemaUnreadable(error);
   });
   return compareSchema(Object.keys(migrations).sort(), applied);
 };

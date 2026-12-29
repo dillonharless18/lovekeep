@@ -8,6 +8,8 @@ export const startEntryPoint = (entryPoint: string, args: readonly string[], env
     cwd: apiFolder,
     env: { PATH: process.env.PATH, ...env },
     stdio: ["ignore", "pipe", "pipe"],
+    timeout: 55_000,
+    killSignal: "SIGKILL",
   });
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));

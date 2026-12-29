@@ -200,10 +200,11 @@ Reminders owns every time-based notification, and is the only module that sends 
   - `meeting_schedules.invite_time_zone` came with `202611211610-invite-time-zone`. It first gives every Household that has a schedule its schedule's stored zone, so where the two differed the schedule's wins and no Meeting moves, then fills the column from each stored rule's zone, so no existing invite counts as changed. `202611211620-rule-without-time-zone` then took the `timeZone` key out of every stored rule.
   - `postgres/database.ts` holds the connection and the migrations. Migrations after `0002` are named by UTC time (`YYYYMMDDHHMM-slug`), and the migrator accepts one that lands after a later-named one has run, so tickets built in parallel can merge in either order.
   - `migrate.ts` is the `migrate` command, an entry point of its own that needs only `DATABASE_URL`: `npm run migrate -w apps/api -- up`, or `tsx src/migrate.ts up` where the API starts with `tsx src/main.ts`.
-    - `up` applies every pending migration, `down` takes the last applied one down, `down <name>` takes down everything applied after `<name>` and keeps it, and `status` lists each migration as applied, pending or unknown to this code, writing nothing.
-    - A run is one transaction, so a migration that fails takes the whole run back. Each statement has the 10 seconds every connection allows.
+    - `up` applies every pending migration. `down <name>` lists what was applied after `<name>`, changes nothing and exits 1; with `--yes` it takes them down, newest first, and keeps `<name>`. A bare `down` shows the same for the last one applied, with the command to run. `status` lists each migration as applied (in the order applied), pending or unknown to this code, writing nothing.
+    - A run is one transaction, so a migration that fails takes the whole run back. Each statement has the 10 seconds every connection allows. It waits at most 2 seconds for a table in use, then gives up so requests aren't held up; run it again. It keeps the locks it has until the run ends, so keep a long backfill out of a run that changes busy tables.
+    - `up` and a confirmed `down` take Kysely's migration lock before reading what is applied, so two runs at once go one after the other (`postgres/migration-lock.ts`).
     - `up` and `down` refuse a database holding migrations this code doesn't know. The rules are in `postgres/schema-core.ts`.
-    - A failure exits 1 and shows the error's name and code, never its message, which can carry stored data or the connection string.
+    - A failure exits 1 and shows the error's name and code, or fixed words for the known errors that have no code, never its message, which can carry stored data or the connection string.
 
 ### 4. HTTP routes and composition roots
 

@@ -1,24 +1,33 @@
 import type { Kysely } from "kysely";
-import type { MigrationResultSet } from "kysely/migration";
+import type { MigrationResult, MigrationResultSet } from "kysely/migration";
 import { makeMigrator, type Database } from "./database";
-import { describeWithoutMessage } from "./errors";
-import { readSchema } from "./schema";
-import { migrateCommandFrom, refusalOf, type MigrateCommand, type MigrationRefusal, type Schema } from "./schema-core";
+import { describeWithoutMessage, isLockTimeout } from "./errors";
+import { TABLE_WAIT_SECONDS, underMigrationLock } from "./migration-lock";
+import { readSchema, SchemaUnreadable } from "./schema";
+import {
+  changesTheSchema,
+  decideMigration,
+  migrateCommandFrom,
+  type MigrateCommand,
+  type MigrateDecision,
+  type Schema,
+} from "./schema-core";
 
 export type MigrateOutcome = { readonly ok: boolean; readonly lines: readonly string[] };
 
+const did = (...lines: readonly string[]): MigrateOutcome => ({ ok: true, lines });
+const didNot = (...lines: readonly string[]): MigrateOutcome => ({ ok: false, lines });
+
 const USAGE = [
   "Usage: migrate <command>",
-  "  up           apply every pending migration",
-  "  down         take the last applied migration down",
-  "  down <name>  take down every migration applied after <name>, keeping <name>",
-  "  status       list the applied and pending migrations",
+  "  up                 apply every pending migration",
+  "  down <name>        show what was applied after <name> and would come down",
+  "  down <name> --yes  take it down, keeping <name>",
+  "  down               show the same for the last applied migration",
+  "  status             list the applied and pending migrations",
 ];
 
-const refusalLine = (refusal: MigrationRefusal) =>
-  refusal.reason === "database-is-newer"
-    ? `Nothing was changed: the database holds migrations this code doesn't know (${refusal.unknown.join(", ")}). Run migrate from the newer code.`
-    : `Nothing was changed: ${refusal.target} isn't an applied migration.`;
+const NOTHING_TO_TAKE_DOWN = "Nothing to take down.";
 
 const statusLines = ({ applied, pending, unknown }: Schema) => [
   ...applied.map((name) => `applied  ${name}`),
@@ -28,38 +37,62 @@ const statusLines = ({ applied, pending, unknown }: Schema) => [
 
 const failureLine = ({ error, results = [] }: MigrationResultSet) => {
   const failed = results.find(({ status }) => status === "Error");
-  const reason = describeWithoutMessage(error);
-  return failed
-    ? `Migration ${failed.migrationName} failed (${reason}). Everything this run did was rolled back.`
-    : `Migrating failed (${reason}).`;
+  if (!failed) return `Migrating failed (${describeWithoutMessage(error)}).`;
+  return isLockTimeout(error)
+    ? `Migration ${failed.migrationName} waited ${TABLE_WAIT_SECONDS} seconds for a table in use. Everything this run did was rolled back. Run it again.`
+    : `Migration ${failed.migrationName} failed (${describeWithoutMessage(error)}). Everything this run did was rolled back.`;
 };
 
-const outcomeOf = (ran: MigrationResultSet, did: string, nothingToDo: string): MigrateOutcome => {
-  if (ran.error) return { ok: false, lines: [failureLine(ran)] };
-  const names = (ran.results ?? []).filter(({ status }) => status === "Success").map(({ migrationName }) => migrationName);
-  return { ok: true, lines: names.length === 0 ? [nothingToDo] : names.map((name) => `${did} ${name}`) };
+const resultLine = ({ direction, migrationName }: MigrationResult) =>
+  `${direction === "Up" ? "Applied" : "Took down"} ${migrationName}`;
+
+const outcomeOf = (ran: MigrationResultSet, nothingToDo: string): MigrateOutcome => {
+  if (ran.error) return didNot(failureLine(ran));
+  const lines = (ran.results ?? []).filter(({ status }) => status === "Success").map(resultLine);
+  return lines.length === 0 ? did(nothingToDo) : did(...lines);
 };
 
-const run = async (db: Kysely<Database>, command: MigrateCommand, schema: Schema): Promise<MigrateOutcome> => {
-  const migrator = makeMigrator(db);
-  switch (command.kind) {
-    case "status":
-      return { ok: true, lines: statusLines(schema) };
-    case "up":
-      return outcomeOf(await migrator.migrateToLatest(), "Applied", "Nothing to apply.");
-    case "down":
-      return outcomeOf(
-        await (command.backTo === undefined ? migrator.migrateDown() : migrator.migrateTo(command.backTo)),
-        "Took down",
-        "Nothing to take down.",
+const carryOut = async (db: Kysely<Database>, decision: MigrateDecision, schema: Schema): Promise<MigrateOutcome> => {
+  switch (decision.kind) {
+    case "show-status":
+      return did(...statusLines(schema));
+    case "apply-pending":
+      return outcomeOf(await makeMigrator(db).migrateToLatest(), "Nothing to apply.");
+    case "take-down":
+      return outcomeOf(await makeMigrator(db).migrateTo(decision.keep), NOTHING_TO_TAKE_DOWN);
+    case "nothing-to-take-down":
+      return did(NOTHING_TO_TAKE_DOWN);
+    case "preview-down":
+      return didNot(
+        "Nothing was changed. This would take down, in this order:",
+        ...decision.takesDown.map((name) => `  ${name}`),
+        "What was stored in what they added can be lost. To go ahead:",
+        `  migrate down ${decision.keep} --yes`,
       );
+    case "refuse-newer-database":
+      return didNot(
+        `Nothing was changed: the database holds migrations this code doesn't know (${decision.unknown.join(", ")}). Run migrate from the newer code.`,
+      );
+    case "refuse-target-not-applied":
+      return didNot(`Nothing was changed: ${decision.target} isn't an applied migration.`);
+    case "refuse-only-applied":
+      return didNot(`Nothing was changed: ${decision.only} is the only applied migration, and migrate always keeps the first.`);
   }
+};
+
+const decideAndCarryOut = async (db: Kysely<Database>, command: MigrateCommand) => {
+  const schema = await readSchema(db);
+  return carryOut(db, decideMigration(command, schema), schema);
 };
 
 export const runMigrateCommand = async (db: Kysely<Database>, args: readonly string[]): Promise<MigrateOutcome> => {
   const command = migrateCommandFrom(args);
-  if (!command) return { ok: false, lines: USAGE };
-  const schema = await readSchema(db);
-  const refusal = refusalOf(command, schema);
-  return refusal ? { ok: false, lines: [refusalLine(refusal)] } : run(db, command, schema);
+  if (!command) return didNot(...USAGE);
+  const running = changesTheSchema(command)
+    ? underMigrationLock(db, (connection) => decideAndCarryOut(connection, command))
+    : decideAndCarryOut(db, command);
+  return running.catch((error: unknown) => {
+    if (error instanceof SchemaUnreadable) return didNot(error.message);
+    throw error;
+  });
 };
