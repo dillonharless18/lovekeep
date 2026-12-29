@@ -75,10 +75,10 @@ const setUp = async (
   const recordingNotes = makeRecordingNotes(notesStore);
   const notes = { ...recordingNotes, thrownAway: (attempt: RecordingAttempt) => recordingNotes.thrownAway(call, attempt) };
   let slotToFollow = slotNumber;
-  const upload = async (meetingId: MeetingId = started.value.id) => {
+  const upload = async (meetingId: MeetingId = started.value.id, sessionHeld = () => true) => {
     const attempt = recordingNotes.attempt(meetingId, slotNumber);
     await recordingNotes.holding(attempt);
-    const outcome = await uploadRecording({ call, sessionHeld: () => true, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
+    const outcome = await uploadRecording({ call, sessionHeld, uploader, recorder, notes }, { attempt, recording: recording.value, slotToFollow });
     slotToFollow = recordingNotes.kept()?.slotToFollow ?? slotToFollow;
     return outcome;
   };
@@ -102,6 +102,7 @@ const setUp = async (
     recorder,
     uploader,
     upload,
+    kept: recordingNotes.kept,
     status,
     notesStored: notesStore.stored,
     statusAfterSigningInAgain,
@@ -206,6 +207,16 @@ describe("uploadRecording", () => {
     expect(await upload()).toEqual({ kind: "unreachable" });
     expect(await status()).toBe("in-progress");
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
+  });
+
+  it("keeps no recording whose upload fails once its session isn't held", async () => {
+    const { upload, meetingId, kept, recorder, uploader } = await setUp();
+    uploader.setReachable(false);
+
+    await upload(meetingId, () => false);
+
+    expect(kept()).toBeUndefined();
+    expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("keeps the recording on the phone when the slot is refused for want of an Entitlement", async () => {
