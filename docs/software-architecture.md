@@ -211,6 +211,7 @@ Reminders owns every time-based notification, and is the only module that sends 
 `apps/api/src/http/server.ts`, `main.ts`, `composition/fakes.ts`, `composition/postgres.ts`
 
 - **Routes:**
+  - `GET /health` answers 200 `{ "ok": true }` to anyone, outside every request limit and without touching the database. `main.ts` listens only once the composition root is ready, which on Postgres means the schema check has passed, so an answer means both. It stays 200 if the database goes away later.
   - `POST /sessions` signs in.
   - `GET`, `POST` and `PATCH /household` read, set up and edit the caller's Household. An edit naming a Member outside it gets 422, and a sixth edit within a minute gets 429 `rate-limited`.
   - `DELETE /household` deletes it and everything in it (204), or answers 409: `other-member-linked` while anyone else is linked, or `household-changed` when the caller was linked again meanwhile (section 6). And `GET /household/export` returns the export, at most 5 times a minute per person. Both answer 404 before setup. See section 6.
@@ -367,3 +368,13 @@ Nothing in `households/` changes for a new module, neither its code nor its test
 
 If its tables reference `households`, still delete through the repository: the cascade must work whatever database sits underneath, and blobs and queued work have no foreign keys.
 
+### 7. Releasing and rolling back database changes
+
+`apps/api/src/migrate.ts`, `postgres/schema.ts`
+
+- **Release:** run `migrate up` from the new code first, then start the new server. The old server keeps running against the new schema in between, and beside the new server while one replaces the other.
+- **Every migration must work with the server already running:** add first (a table, a nullable or defaulted column, an index), and remove or rename in a later release, once no running server uses the old shape.
+- **Rolling back:**
+  1. Take the newer migrations down first, with the newer code: `migrate down <name>`, naming the last migration the older code has. Only the newer code knows how to take them down, and a `down` can lose what was stored since, so read each one's `down` before running it.
+  2. Start the older server. Until it has replaced the newer one, the newer one's requests that use what was taken down fail.
+- **Leaving the migrations in place** also works when each one followed the rule above: the older server starts on the newer schema and logs one line naming the migrations it doesn't know.

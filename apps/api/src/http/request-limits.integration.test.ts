@@ -119,6 +119,18 @@ describe("request limits of two API instances on one database", () => {
     expect(new Set(refused.map((answer) => answer.headers["retry-after"]))).toEqual(new Set(["60"]));
   });
 
+  it("leave health checks out: many from one address are all answered and none is counted", async () => {
+    const instance = makeInstances().start();
+
+    const statuses = new Set<number>();
+    for (let i = 0; i < REQUESTS_PER_MINUTE * 2; i++) {
+      statuses.add((await instance.server.inject({ method: "GET", url: "/health" })).statusCode);
+    }
+
+    expect([...statuses]).toEqual([200]);
+    expect(await db.selectFrom("request_windows").selectAll().execute()).toEqual([]);
+  });
+
   it("refuse a request while the database can't be reached, logging only the error's name", async () => {
     // A spy, because the log line is the only report of the failure and no state holds it.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

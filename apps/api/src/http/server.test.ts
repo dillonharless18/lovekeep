@@ -507,6 +507,22 @@ describe("signed-in routes", () => {
   });
 });
 
+describe("GET /health", () => {
+  it("answers anyone, telling nothing about the deployment", async () => {
+    const response = await makeTestServer().server.inject({ method: "GET", url: "/health" });
+
+    expect([response.statusCode, response.json()]).toEqual([200, { ok: true }]);
+    expect(response.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("answers while requests can't be counted, which would refuse any counted request", async () => {
+    const { server, requestCounter } = makeTestServer();
+    requestCounter.simulateOutage(new Error("no database"));
+
+    expect((await server.inject({ method: "GET", url: "/health" })).statusCode).toBe(200);
+  });
+});
+
 describe("request limits", () => {
   type Limit = {
     readonly name: string;
