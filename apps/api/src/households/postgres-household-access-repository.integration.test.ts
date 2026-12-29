@@ -103,6 +103,15 @@ type InviteOperation = "redeem" | "confirm" | "decline" | "withdraw" | "cancel";
 
 const done = ok(undefined);
 
+const whileAway = async (table: "household_invites" | "topics", step: () => Promise<void>) => {
+  await db.schema.alterTable(table).renameTo(`${table}_away`).execute();
+  try {
+    await step();
+  } finally {
+    await db.schema.alterTable(`${table}_away`).renameTo(table).execute();
+  }
+};
+
 it.each<[InviteOperation, Result<void, string>, boolean, readonly Lock[]]>([
   ["redeem", err("join-code-not-valid"), false, [lockRobin, lockInvites]],
   ["confirm", err("no-waiting-join"), true, [lockRobin, lockInvites]],
@@ -354,10 +363,8 @@ describe("someone waiting to join who deletes their account", () => {
 
   it("keeps their Sessions when their wait can't be withdrawn, so they can delete again", async () => {
     const waiting = await robinWaiting();
-    await db.schema.alterTable("household_invites").renameTo("household_invites_away").execute();
 
-    await expect(waiting.endAccess()).rejects.toThrow();
-    await db.schema.alterTable("household_invites_away").renameTo("household_invites").execute();
+    await whileAway("household_invites", () => expect(waiting.endAccess()).rejects.toThrow());
 
     expect(await waiting.stillSignedIn()).toBe(true);
     expect(await waiting.endAccess()).toEqual(done);
@@ -391,10 +398,8 @@ it("changes nothing when a leave fails part-way", async () => {
   const stored = await storedWith([alexAndSamLinked]);
   await stored.deviceTokensRepository.register(alexAndSamLinked, samsPhone);
   await stored.sessionsRepository.save("sams-phone", samIdentity);
-  await db.schema.alterTable("topics").renameTo("topics_away").execute();
 
-  await expect(stored.householdAccessRepository.leave(samLeaving)).rejects.toThrow();
-  await db.schema.alterTable("topics_away").renameTo("topics").execute();
+  await whileAway("topics", () => expect(stored.householdAccessRepository.leave(samLeaving)).rejects.toThrow());
 
   expect(await stored.householdsRepository.findById(alexAndSam.id)).toEqual(alexAndSamLinked);
   expect(await stored.deviceTokensRepository.devicesOf(samId)).toEqual([samsPhone]);

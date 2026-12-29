@@ -1610,19 +1610,10 @@ describe("a waiting join", () => {
     });
 
     it("can't be confirmed while their own Household is being deleted", async () => {
-      const householdsRepository = makeFakeHouseholdsRepository();
-      let afterHouseholdDeleted = async () => {};
-      const test = await samIsWaiting({
-        householdsRepository: {
-          ...householdsRepository,
-          deleteHousehold: async (householdId) => {
-            await householdsRepository.deleteHousehold(householdId);
-            await afterHouseholdDeleted();
-          },
-        },
-      });
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const test = await samIsWaiting({ householdsRepository });
       await setUp(test.server, test.sam, jordanAndRiley);
-      afterHouseholdDeleted = async () => {
+      hooks.afterDeletion = async () => {
         const confirmed = await answer(test.server, test.alex, test.waitingJoinId, "confirm");
         expect([confirmed.statusCode, confirmed.json()]).toEqual([404, { error: "no-waiting-join" }]);
       };

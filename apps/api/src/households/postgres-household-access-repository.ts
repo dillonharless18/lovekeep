@@ -20,9 +20,9 @@ const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Resu
   const mayLeave = checkMayLeave((await members.execute()).map(toMember), leaving);
   if (!mayLeave.ok) return mayLeave;
 
-  // The order avoids deadlocks. Redeeming holds the joiner's Session before the Member and the invite. Recording a push receipt locks the Device before the Member; redeeming and
-  // confirming lock the Member before the invite; and a confirm of this person's wait elsewhere waits for the
-  // unlinking below while it holds that invite.
+  // The order avoids deadlocks. Redeeming holds the joiner's Session before the Member and the invite. Recording
+  // a push receipt locks the Device before the Member; redeeming and confirming lock the Member before the invite;
+  // and a confirm of this person's wait elsewhere waits for the unlinking below while it holds that invite.
   await makePostgresSessionsRepository(trx).endSessionsOf(identity);
   await makePostgresDeviceTokensRepository(trx).unregisterAll(memberId);
   await members.forUpdate().execute();
