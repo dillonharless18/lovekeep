@@ -15,10 +15,11 @@ import {
   containerNameOf,
   containerNamesStartWith,
   householdIdIn,
+  type HeldAudio,
   type HouseholdAudio,
   type MeetingSlot,
 } from "./meeting-audio";
-import type { HouseholdId } from "@lovekeep/shared";
+import { MeetingId, type HouseholdId } from "@lovekeep/shared";
 import type { AudioStore, MeetingAudio, SlotAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & {
@@ -49,7 +50,17 @@ const COPY_POLL_INTERVAL_MS = 500;
 
 const later = (one: Date, other: Date) => (other > one ? other : one);
 
+const audioNamed = (blobName: string): HeldAudio | undefined => {
+  const { meetingId, slotNumber } = slotNamed(blobName);
+  const parsed = MeetingId.safeParse(meetingId);
+  return parsed.success && Number.isInteger(slotNumber)
+    ? { meetingId: parsed.data, slotNumber, isKept: !blobName.startsWith(UPLOADS) }
+    : undefined;
+};
+
 const audioHeldAmong = (blobs: readonly BlobItem[], createdAt: Date): HouseholdAudio => ({
+  audio: blobs.flatMap(({ name }) => audioNamed(name) ?? []),
+  unreadable: blobs.filter(({ name }) => !audioNamed(name)).length,
   holdsKeptAudio: blobs.some(({ name }) => !name.startsWith(UPLOADS)),
   lastWrittenAt: blobs.map(({ properties }) => properties.lastModified).reduce(later, createdAt),
 });

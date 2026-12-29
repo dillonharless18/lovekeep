@@ -27,7 +27,7 @@ describe("makeAudioSweepFunction", () => {
 
     await sweepFunction.run();
 
-    expect(vi.mocked(console.log).mock.calls).toEqual([["Audio swept: 1 Households gone, 0 gone with kept audio left"]]);
+    expect(vi.mocked(console.log).mock.calls).toEqual([["Audio swept: 1 Households gone, 0 gone with kept audio left, 0 Meetings cleared of unused audio"]]);
     expect(console.error).not.toHaveBeenCalled();
   });
 
@@ -67,6 +67,16 @@ describe("makeAudioSweepFunction", () => {
     await sweepFunction.run();
 
     expect(vi.mocked(console.error).mock.calls).toEqual([["Audio sweep failures left for the next run: 1"]]);
+  });
+
+  it("logs only how much audio it can't match to a Meeting, without whose", async () => {
+    const { sweepFunction, uploaded } = setUp(undefined, () => ({ find: async () => undefined }));
+    await uploaded(alexAndSamsMeeting);
+    await uploaded(jordanAndRileysMeeting);
+
+    await sweepFunction.run();
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([["Audio sweep found audio it can't match to a Meeting: 2"]]);
   });
 
   it("logs only the error's name when the Audio store fails", async () => {

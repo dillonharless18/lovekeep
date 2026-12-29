@@ -6,6 +6,7 @@ import {
   afterProcessing,
   decideAudioSweep,
   decideGoneHouseholdsAudio,
+  decideUnusedAudio,
   endedIfOverdue,
   dailyMeetingsWindow,
   dailyMeetingsWindowUpTo,
@@ -823,11 +824,11 @@ describe("decideAudioSweep", () => {
   const alsoGone = HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
 
   it("tells the Households that are gone from those still here", () => {
-    expect(decideAudioSweep([stillHere, gone, alsoGone], [stillHere])).toEqual({ kind: "sweep", gone: [gone, alsoGone] });
+    expect(decideAudioSweep([stillHere, gone, alsoGone], [stillHere])).toEqual({ kind: "sweep", gone: [gone, alsoGone], existing: [stillHere] });
   });
 
   it("sweeps a gone Household listed alone", () => {
-    expect(decideAudioSweep([gone], [])).toEqual({ kind: "sweep", gone: [gone] });
+    expect(decideAudioSweep([gone], [])).toEqual({ kind: "sweep", gone: [gone], existing: [] });
   });
 
   it("refuses when two or more Households hold audio and every one is gone", () => {
@@ -835,7 +836,7 @@ describe("decideAudioSweep", () => {
   });
 
   it("sweeps nothing when no Household holds audio", () => {
-    expect(decideAudioSweep([], [])).toEqual({ kind: "sweep", gone: [] });
+    expect(decideAudioSweep([], [])).toEqual({ kind: "sweep", gone: [], existing: [] });
   });
 });
 
@@ -849,6 +850,93 @@ describe("decideGoneHouseholdsAudio", () => {
     { decision: "leave-for-later", which: "uploads written in the last 24 hours", holdsKeptAudio: false, lastWrittenAt: anHourAgo },
     { decision: "leave-kept", which: "kept audio, however old", holdsKeptAudio: true, lastWrittenAt: aDayAndAMinuteAgo },
   ])("decides $decision for $which", ({ decision, holdsKeptAudio, lastWrittenAt }) => {
-    expect(decideGoneHouseholdsAudio({ holdsKeptAudio, lastWrittenAt }, sweptAt)).toBe(decision);
+    expect(decideGoneHouseholdsAudio({ holdsKeptAudio, lastWrittenAt, audio: [], unreadable: 0 }, sweptAt)).toBe(decision);
+  });
+});
+
+describe("decideUnusedAudio", () => {
+  const sweptAt = new Date("2026-11-22T03:30:00Z");
+  const overADayAgo = new Date("2026-11-21T03:29:00Z");
+  const withinTheDay = new Date("2026-11-21T03:31:00Z");
+  const consent: Consent = { givenAt: now, recordingMemberId: alex.id, members: [alex, sam] };
+  const atSlotTwo: Meeting = { ...meeting, status: "ended", consent, uploadSlotNumber: 2, uploadRecordingNumber: 1 };
+  const earlierCopy = { meetingId: meeting.id, slotNumber: 1, isKept: true };
+  const upload = { meetingId: meeting.id, slotNumber: 2, isKept: false };
+  const accepted = { meetingId: meeting.id, slotNumber: 2, isKept: true };
+  const failed = (failureReason: ProcessingFailureReason): Partial<Meeting> => ({ status: "failed", failureReason });
+
+  const slot = { householdId: meeting.householdId, meetingId: meeting.id, slotNumber: 2 };
+
+  it("decides nothing to delete for a Meeting that isn't stored", () => {
+    expect(decideUnusedAudio(undefined, [accepted], sweptAt)).toEqual({ kind: "meeting-not-stored" });
+  });
+
+  it.each<{ which: string; changes: Partial<Meeting> }>([
+    { which: "ended and awaiting its recording", changes: {} },
+    { which: "in progress", changes: { status: "in-progress" } },
+  ])("leaves the audio of a Meeting $which that had a slot in the last day", ({ changes }) => {
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes, uploadSlotUntil: withinTheDay }, [earlierCopy, upload], sweptAt)).toEqual({ kind: "none" });
+  });
+
+  it.each<{ which: string; changes: Partial<Meeting> }>([
+    { which: "ended and awaiting its recording", changes: {} },
+    { which: "in progress", changes: { status: "in-progress" } },
+  ])("closes the slot before deleting audio it holds, for a Meeting $which that had none open in the last day", ({ changes }) => {
+    const expired = { ...atSlotTwo, ...changes, uploadSlotUntil: overADayAgo };
+
+    expect(decideUnusedAudio(expired, [upload], sweptAt)).toEqual({
+      kind: "close-slot",
+      meeting: expired,
+      nextSlot: { until: undefined, recordingNumber: 1 },
+    });
+  });
+
+  it("closes the slot of audio stored before slots had numbers", () => {
+    const { uploadSlotNumber: _number, uploadRecordingNumber: _recording, ...beforeNumbers } = atSlotTwo;
+
+    expect(decideUnusedAudio(beforeNumbers, [{ ...accepted, slotNumber: 0 }], sweptAt)).toEqual({
+      kind: "close-slot",
+      meeting: beforeNumbers,
+      nextSlot: { until: undefined, recordingNumber: 0 },
+    });
+  });
+
+  it.each<{ which: string; uploadSlotUntil?: Date }>([
+    { which: "was closed" },
+    { which: "ran out over a day ago", uploadSlotUntil: overADayAgo },
+  ])("deletes only the earlier slots' audio when a Meeting's slot $which and holds none", (row) => {
+    const { which: _which, ...changes } = row;
+
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [earlierCopy], sweptAt)).toEqual({ kind: "delete-earlier", slot });
+  });
+
+  const { consent: _consent, ...withoutConsent } = atSlotTwo;
+
+  it.each<{ which: string; over: Meeting }>([
+    { which: "a discarded recording", over: { ...atSlotTwo, recordingDiscarded: true } },
+    { which: "a Meeting that ended without Consent", over: withoutConsent },
+    { which: "a summarized Meeting", over: { ...atSlotTwo, status: "summarized" } },
+    { which: "a Meeting whose audio wasn't fit to keep", over: { ...atSlotTwo, ...failed("audio-too-large") } },
+  ])("deletes all the audio of $which", ({ over }) => {
+    expect(decideUnusedAudio(over, [accepted], sweptAt)).toEqual({ kind: "delete-all", slot });
+  });
+
+  const needingItsAudio: readonly { which: string; changes: Partial<Meeting> }[] = [
+    { which: "uploaded", changes: { status: "uploaded" } },
+    { which: "processing", changes: { status: "processing" } },
+    { which: "failed, which may be tried again", changes: failed("analysis-failed") },
+    { which: "failed after its last attempt", changes: failed("too-many-attempts") },
+    { which: "failed for no stored reason", changes: { status: "failed" } },
+  ];
+
+  it.each(needingItsAudio)("leaves the accepted audio of a Meeting $which", ({ changes }) => {
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted], sweptAt)).toEqual({ kind: "none" });
+  });
+
+  it.each(needingItsAudio)("deletes what's beside the accepted audio of a Meeting $which", ({ changes }) => {
+    const beside = { kind: "delete-beside-accepted", slot };
+
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted, earlierCopy], sweptAt)).toEqual(beside);
+    expect(decideUnusedAudio({ ...atSlotTwo, ...changes }, [accepted, upload], sweptAt)).toEqual(beside);
   });
 });
