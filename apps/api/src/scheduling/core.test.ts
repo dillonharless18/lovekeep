@@ -110,6 +110,19 @@ describe("invitesFor", () => {
     expect(plan.cancel?.to).toEqual([samHolds]);
     expect(plan.request?.to).toEqual([alexHolds]);
   });
+
+  it("cancels at the time and zone last saved, so whoever is dropped never learns the new ones", () => {
+    const first = change({});
+
+    const { plan } = change({
+      household: { ...withoutSamsEmail, timeZone: "Europe/London" },
+      existing: first.schedule,
+      to: anHourLater,
+    });
+
+    expect(plan.cancel).toMatchObject({ to: [samHolds], recurrence, timeZone: "America/New_York", next: { time: "19:00" } });
+    expect(plan.request).toMatchObject({ to: [alexHolds], recurrence: anHourLater, timeZone: "Europe/London" });
+  });
 });
 
 describe("reservationFor", () => {

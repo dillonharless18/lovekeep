@@ -156,12 +156,15 @@ export const invitesFor = (input: {
   }
   const dropped = (existing?.invite.holders ?? []).filter((holder) => !includes(recipients, holder));
   const sequence = existing ? existing.invite.sequence + 1 : 0;
-  const inviteTo = (method: CalendarInvite["method"], to: readonly InviteRecipient[]) =>
-    to.length > 0
-      ? inviteOf({ method, household, recurrence, timeZone: household.timeZone, sequence, to, now })
+  const event = { household, sequence, now };
+  const request =
+    recipients.length > 0
+      ? inviteOf({ ...event, method: "request", recurrence, timeZone: household.timeZone, to: recipients })
       : undefined;
-  const request = inviteTo("request", recipients);
-  const cancel = inviteTo("cancel", dropped);
+  const cancel =
+    existing && dropped.length > 0
+      ? inviteOf({ ...event, method: "cancel", recurrence: existing.recurrence, timeZone: existing.invite.timeZone, to: dropped })
+      : undefined;
   return { sequence, ...(request ? { request } : {}), ...(cancel ? { cancel } : {}) };
 };
 
