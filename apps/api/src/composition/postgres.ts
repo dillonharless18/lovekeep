@@ -104,9 +104,10 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
+  const householdInvitesRepository = makePostgresHouseholdInvitesRepository(db);
   const householdInvites = makeHouseholdInvites({
     householdsRepository,
-    householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+    householdInvitesRepository,
     joinCodeGenerator: makeCryptoJoinCodeGenerator(),
     idGenerator,
     clock,
@@ -118,6 +119,7 @@ export const composeWithPostgres = async (config: {
     households: makeHouseholds({
       householdsRepository,
       householdAccessRepository: makePostgresHouseholdAccessRepository(db),
+      householdInvitesRepository,
       meetingsRepository,
       idGenerator,
       clock,

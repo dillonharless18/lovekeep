@@ -178,7 +178,7 @@ describe("afterAccountEnded", () => {
     expect(afterAccountEnded("session-1", err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
   });
 
-  it.each(["last-linked-member", "other-member-linked"] as const)("looks again at who is here when that has changed: %s", (problem) => {
+  it.each(["last-linked-member", "other-member-linked", "household-changed"] as const)("looks again at who is here when that has changed: %s", (problem) => {
     expect(afterAccountEnded("session-1", err(problem))).toEqual({ kind: "recheck", sessionToken: "session-1", problem });
   });
 });

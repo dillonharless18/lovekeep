@@ -222,6 +222,13 @@ describe("failureOffer", () => {
     });
   });
 
+  it("offers another try when the Household changed while it was being deleted", () => {
+    expect(failureOffer({ action: "delete", problem: "household-changed" })).toEqual({
+      message: "yourData.householdChanged",
+      next: "retry",
+    });
+  });
+
   it("takes only the problems Lovekeep can have with each action", () => {
     const impossible = [
       // @ts-expect-error an export never ends the session

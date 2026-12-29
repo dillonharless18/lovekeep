@@ -7,6 +7,7 @@ import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { makePostgresHouseholdAccessRepository } from "../households/postgres-household-access-repository";
+import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makeHouseholds } from "../households/shell";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { uploadSlotOf } from "../meetings/core";
@@ -141,6 +142,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
     const households = makeHouseholds({
       householdsRepository: test.householdsRepository,
       householdAccessRepository: makePostgresHouseholdAccessRepository(db),
+      householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
       meetingsRepository: test.meetingsRepository,
       idGenerator,
       clock: systemClock,

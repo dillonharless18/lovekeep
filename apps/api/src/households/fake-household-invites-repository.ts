@@ -2,7 +2,8 @@ import { err, ok, type HouseholdId, type JoinCode, type Result } from "@lovekeep
 import { sameIdentity, type Identity } from "../sessions/core";
 import type { makeFakeSessionsRepository } from "../sessions/fake-sessions-repository";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
-import { isLive, type HouseholdInvite, type ReplaceConflict, type StoredHouseholdInvite } from "./household-invites-core";
+import { isLinkedToAnotherThan } from "./core";
+import { isClosedToJoiners, isLive, type HouseholdInvite, type ReplaceConflict, type StoredHouseholdInvite } from "./household-invites-core";
 import type { HouseholdInvitesRepository } from "./ports";
 
 type HeldInvite = { readonly joinCode: JoinCode; readonly invite: StoredHouseholdInvite };
@@ -22,6 +23,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 }): HouseholdInvitesRepository => {
   const { householdsRepository, sessionsRepository } = deps;
   const held = new Map<HouseholdId, HeldInvite>();
+  const closedUntil = new Map<HouseholdId, Date>();
 
   const heldInvites = () =>
     [...held.values()].filter(({ invite }) => householdsRepository.storedHousehold(invite.householdId));
@@ -47,14 +49,24 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
   const releaseWaitingJoin = ({ joinCode, invite }: HeldInvite) => hold(joinCode, withoutWaitingJoin(invite));
 
   return {
-    replace: async (invite, joinCode) => {
+    replace: async (invite, joinCode, madeAt) => {
+      const { householdId } = invite;
+      const isClosed = isClosedToJoiners(closedUntil.get(householdId), madeAt);
+      if (isClosed && householdsRepository.storedHousehold(householdId)) return err("household-being-deleted");
       const unlinked = checkInvitedMemberUnlinked(invite);
       if (!unlinked.ok) return unlinked;
       const holder = heldWith(joinCode);
-      if (holder && holder.invite.householdId !== invite.householdId) {
+      if (holder && holder.invite.householdId !== householdId) {
         throw new Error("another Household's invite has this join code");
       }
       hold(joinCode, invite);
+      return ok(undefined);
+    },
+    closeToJoiners: async (householdId, staying, until) => {
+      held.delete(householdId);
+      const members = householdsRepository.storedHousehold(householdId)?.members ?? [];
+      if (isLinkedToAnotherThan(members, staying)) return err("other-member-linked");
+      closedUntil.set(householdId, until);
       return ok(undefined);
     },
     findByJoinCode: async (joinCode) => heldWith(joinCode)?.invite,

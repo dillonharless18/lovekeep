@@ -89,6 +89,8 @@ export const translations = {
       cancelled: "Your code is cancelled. Nobody can join with it.",
       codeEnded: "That code has stopped working. You can make a new one.",
       tooManyCodes: "Lovekeep can't make another code just yet. Wait a while, then try again.",
+      householdBeingDeleted:
+        "You asked to delete this household a few minutes ago, so nobody can be invited yet. Finish deleting it in Your data, or try again in 15 minutes.",
       someoneWaiting: "Someone used your code and is waiting to join.",
       answer: "See if it was your partner",
       wasThatPartner: "Someone just used your code. Was that your partner?",
@@ -491,6 +493,7 @@ export const translations = {
       signInAgainToLeave: "This phone is no longer signed in. Sign in again to check whether you've left.",
       partnerHasLeft: "You're now the only one here, so there's nobody to leave this household to. You can delete it instead.",
       partnerHasJoined: "Your partner is in this household now, so you can't delete it for both of you. You can leave it instead.",
+      householdChanged: "Something changed in your household just then, so your account isn't deleted yet. Please try again.",
       deleteTitle: "Delete account",
       deleteBody:
         "Delete your account and everything Lovekeep has saved for the two of you, on every phone.",

@@ -240,6 +240,7 @@ describe("afterInviteMade", () => {
 
   it.each([
     ["rate-limited", "invite.tooManyCodes"],
+    ["household-being-deleted", "invite.householdBeingDeleted"],
     ["unreachable", "common.unreachable"],
   ] as const)("keeps the code there was after %s, and says why there's no new one", (error, note) => {
     expect(afterInviteMade(CODE_SHOWN, err(error)).held).toEqual({ ...CODE_SHOWN, note });

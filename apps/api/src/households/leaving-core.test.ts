@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConsentedMeeting } from "../meetings/core";
 import { alexAndSam, alexAndSamLinked, alexId, alexIdentity, jordanIdentity, samId, samIdentity } from "../testing/households";
 import { firstMeetingId } from "../testing/meetings";
-import { afterLeftOrRefused, checkMayLeave, leaving } from "./leaving-core";
+import { afterLeftOrRefused, afterLinkedWhileDeleting, checkMayLeave, leaving } from "./leaving-core";
 
 const consentGivenAt = new Date("2026-12-20T18:00:00.000Z");
 const latestConsentedMeeting: ConsentedMeeting = {
@@ -51,5 +51,15 @@ describe("afterLeftOrRefused", () => {
     expect(afterLeftOrRefused(err("not-linked"))).toEqual(err("household-not-set-up"));
     expect(afterLeftOrRefused(err("last-linked-member"))).toEqual(err("last-linked-member"));
     expect(afterLeftOrRefused(ok(undefined))).toEqual(ok(undefined));
+  });
+});
+
+describe("afterLinkedWhileDeleting", () => {
+  it("keeps the deletion's outcome once they've left, and otherwise says the Household changed", () => {
+    expect(afterLinkedWhileDeleting(ok(undefined), ok(undefined))).toEqual(ok(undefined));
+    expect(afterLinkedWhileDeleting(ok(undefined), err("household-not-set-up"))).toEqual(err("household-not-set-up"));
+    for (const refusal of ["household-not-set-up", "last-linked-member"] as const) {
+      expect(afterLinkedWhileDeleting(err(refusal), ok(undefined))).toEqual(err("household-changed"));
+    }
   });
 });

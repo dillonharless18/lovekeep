@@ -6,6 +6,7 @@ import { toHouseholdView, type Household } from "./core";
 import {
   afterConfirmedOrRaced,
   afterCreatedOrRaced,
+  closedToJoinersUntil,
   confirmableInvite,
   createHouseholdInvite,
   joinProgress,
@@ -61,6 +62,12 @@ describe("createHouseholdInvite", () => {
   });
 });
 
+describe("closedToJoinersUntil", () => {
+  it("keeps joiners out for 15 minutes", () => {
+    expect(closedToJoinersUntil(now)).toEqual(new Date("2026-12-23T18:15:00.000Z"));
+  });
+});
+
 describe("afterCreatedOrRaced", () => {
   it("says why no invite was made when the Household changed meanwhile", () => {
     const after = (lost: ReplaceConflict) =>
@@ -68,6 +75,7 @@ describe("afterCreatedOrRaced", () => {
 
     expect(after("household-gone")).toEqual(err("household-not-set-up"));
     expect(after("member-already-linked")).toEqual(err("every-member-linked"));
+    expect(after("household-being-deleted")).toEqual(err("household-being-deleted"));
   });
 });
 

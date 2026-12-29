@@ -40,4 +40,4 @@ export const afterLeftOrRefused = (left: Result<void, LeaveConflict>): Result<vo
 export const afterLinkedWhileDeleting = <Outcome extends Result<void, HouseholdErrors["delete"]>>(
   left: Result<void, HouseholdErrors["leave"]>,
   outcome: Outcome,
-): Outcome | Result<void, "other-member-linked"> => (left.ok ? outcome : err("other-member-linked"));
+): Outcome | Result<void, "household-changed"> => (left.ok ? outcome : err("household-changed"));

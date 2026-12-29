@@ -33,7 +33,7 @@ it("sends a reminder scheduled before someone left only to the one who stays", a
   });
   const households = makeHouseholds({
     householdsRepository,
-    householdAccessRepository: householdAccessOnFakes(householdsRepository, { deviceTokensRepository }),
+    ...householdAccessOnFakes(householdsRepository, { deviceTokensRepository }),
     meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock,

@@ -59,6 +59,7 @@ import { makeFakeHouseholdInvitesRepository } from "../households/fake-household
 import { makeFakeHouseholdsRepository } from "../households/fake-households-repository";
 import { makeFakeJoinCodeGenerator } from "../households/fake-join-code-generator";
 import { makeHouseholdInvites } from "../households/household-invites-shell";
+import type { HouseholdDataOwner } from "../households/ports";
 import { makeHouseholds } from "../households/shell";
 import { makeFakeIdGenerator } from "../ids/fake-id-generator";
 import { makeFakeImportantDatesRepository } from "../important-dates/fake-important-dates-repository";
@@ -98,6 +99,7 @@ import {
 const now = new Date("2026-11-01T09:30:00.000Z");
 const lease = processingLease(now);
 const A_MINUTE_IN_SECONDS = 60;
+const A_QUARTER_OF_AN_HOUR_MS = 15 * 60 * 1000;
 const A_WEEK_FROM_NOW = "2026-11-08T09:30:00.000Z";
 const A_CODE_NOBODY_MADE = "ZZZZZ-ZZZZZ";
 
@@ -115,6 +117,8 @@ const makeTestServer = (
     readonly trustedProxies?: readonly string[];
     readonly requestTimeoutMs?: number;
     readonly servesHouseholdInvites?: boolean;
+    readonly erasedFirst?: readonly HouseholdDataOwner[] | undefined;
+    readonly erasedLast?: readonly HouseholdDataOwner[] | undefined;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -207,20 +211,25 @@ const makeTestServer = (
     households: makeHouseholds({
       householdsRepository,
       householdAccessRepository,
+      householdInvitesRepository,
       meetingsRepository,
       idGenerator,
       clock,
-      dataOwners: householdDataOwners({
-        topics,
-        scheduling,
-        summaries,
-        actionItems,
-        meetings,
-        reminders,
-        importantDates,
-        devices,
-        householdInvites,
-      }),
+      dataOwners: [
+        ...(options.erasedFirst ?? []),
+        ...householdDataOwners({
+          topics,
+          scheduling,
+          summaries,
+          actionItems,
+          meetings,
+          reminders,
+          importantDates,
+          devices,
+          householdInvites,
+        }),
+        ...(options.erasedLast ?? []),
+      ],
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
     topics,
@@ -1530,7 +1539,7 @@ describe("a waiting join", () => {
       expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
     });
 
-    const whoIsLinked = async ({ server, alex }: Awaited<ReturnType<typeof samIsWaiting>>) =>
+    const whoIsLinked = async ({ server, alex }: Awaited<ReturnType<typeof alexInvitesSam>>) =>
       HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers: alex })).json()).members.map(
         ({ name, linked }) => [name, linked],
       );
@@ -1621,6 +1630,76 @@ describe("a waiting join", () => {
       expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(204);
 
       expect(await householdsRepository.findByIdentity({ provider: "google", subject: "google-alex" })).toBeUndefined();
+    });
+
+    it("keeps a Household set up on another phone as they delete, and deletes it when asked again", async () => {
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const { server, signIn } = makeTestServer({ householdsRepository });
+      const alex = await signIn("alex-apple-token");
+      await setUp(server, alex);
+      hooks.afterDeletion = async () => {
+        await setUp(server, await signIn("alex-apple-token"), jordanAndRiley);
+      };
+
+      const deleted = await deleteAccount(server, alex);
+
+      expect([deleted.statusCode, deleted.json()]).toEqual([409, { error: "household-changed" }]);
+      expect((await server.inject({ method: "GET", url: "/household", headers: alex })).statusCode).toBe(200);
+      expect((await deleteAccount(server, alex)).statusCode).toBe(204);
+    });
+
+    type DuringDeletion = (test: Awaited<ReturnType<typeof alexInvitesSam>>) => Promise<void>;
+    const alexDeletesDuring = async (steps: {
+      readonly first?: readonly DuringDeletion[];
+      readonly last?: readonly DuringDeletion[];
+    }) => {
+      const slowly = (step: DuringDeletion) => ({ module: "slow", deleteHouseholdData: async () => step(test) });
+      const test = await alexInvitesSam({ erasedFirst: steps.first?.map(slowly), erasedLast: steps.last?.map(slowly) });
+      await addTopic(test.server, test.alex, { text: "Daycare costs", private: false });
+      return { ...test, deleted: await deleteAccount(test.server, test.alex) };
+    };
+    const waitUntilJoinersMayReturn: DuringDeletion = async ({ clock }) => {
+      clock.set(new Date(clock.now().getTime() + A_QUARTER_OF_AN_HOUR_MS));
+    };
+
+    it("can't begin from another phone's new invite while the Household is being deleted, however long that takes", async () => {
+      const inviteFromAnotherPhone: DuringDeletion = async ({ server, signIn }) => {
+        const headers = await signIn("alex-apple-token");
+        const invited = await server.inject({ method: "POST", url: "/household/invite", headers });
+        expect([invited.statusCode, invited.json()]).toEqual([409, { error: "household-being-deleted" }]);
+      };
+
+      const { server, sam, deleted } = await alexDeletesDuring({
+        first: [inviteFromAnotherPhone, waitUntilJoinersMayReturn, inviteFromAnotherPhone],
+      });
+
+      expect(deleted.statusCode).toBe(204);
+      expect(await progressOf(server, sam)).toEqual({ status: "not-waiting" });
+    });
+
+    const samJoinsOnceJoinersMayReturn: DuringDeletion = async (during) => {
+      const { server, alex, sam } = during;
+      await waitUntilJoinersMayReturn(during);
+      await redeem(server, sam, await madeCode(server, alex));
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      const { waitingJoin } = HouseholdInviteView.parse(shown.json());
+      expect((await answer(server, alex, waitingJoin?.id ?? "", "confirm")).statusCode).toBe(204);
+    };
+
+    it("stops the deletion when it's confirmed after one step took longer than joiners are kept out", async () => {
+      const test = await alexDeletesDuring({ first: [samJoinsOnceJoinersMayReturn] });
+
+      expect([test.deleted.statusCode, test.deleted.json()]).toEqual([409, { error: "other-member-linked" }]);
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", true]]);
+      const inbox = await test.server.inject({ method: "GET", url: "/topics", headers: test.sam });
+      expect(TopicInbox.parse(inbox.json()).topics).toMatchObject([{ text: "Daycare costs" }]);
+    });
+
+    it("keeps the Household for both when it's confirmed during the last step before the Household's own", async () => {
+      const test = await alexDeletesDuring({ last: [samJoinsOnceJoinersMayReturn] });
+
+      expect([test.deleted.statusCode, test.deleted.json()]).toEqual([409, { error: "other-member-linked" }]);
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", true]]);
     });
 
     it("leaves other people's waiting joins alone", async () => {

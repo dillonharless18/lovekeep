@@ -18,7 +18,8 @@ export const YourDataScreen = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const { state, recheck, exportHousehold, leaveHousehold, deleteHousehold, signOut, signInAgain } = useSession();
-  const account = accountEndingIn(state.status === "ready" ? state.household : undefined);
+  const household = state.status === "ready" ? state.household : undefined;
+  const account = accountEndingIn(household);
   const card = accountCardFor(account);
   const [askingAbout, setAskingAbout] = useState<"account" | "sign-out" | "sign-in-again">();
   const asking = askingAbout === "account" ? account.kind : askingAbout;
@@ -112,7 +113,7 @@ export const YourDataScreen = () => {
     asking === ending &&
     question && (
       <DestructiveQuestion
-        key={question.text}
+        key={`${household?.id} ${question.text}`}
         asks={question.asks}
         title={t(question.title)}
         text={t(question.text, card.values)}

@@ -3,7 +3,6 @@ import type { makeFakeDeviceTokensRepository } from "../devices/fake-device-toke
 import type { SessionsRepository } from "../sessions/ports";
 import type { TopicsRepository } from "../topics/ports";
 import type { makeFakeHouseholdsRepository } from "./fake-households-repository";
-import { isLinkedToAnotherThan } from "./core";
 import { checkMayLeave } from "./leaving-core";
 import type { HouseholdAccessRepository, HouseholdInvitesRepository } from "./ports";
 
@@ -41,13 +40,6 @@ export const makeFakeHouseholdAccessRepository = (deps: FakeHouseholdAccessDeps)
       ];
       await Promise.all(doneInOneTurn);
       return mayLeave;
-    },
-    closeToJoiners: async (householdId, staying) => {
-      available();
-      const members = deps.householdsRepository.storedHousehold(householdId)?.members ?? [];
-      const othersLinked = isLinkedToAnotherThan(members, staying);
-      await deps.householdInvitesRepository.cancel(householdId);
-      return othersLinked ? err("other-member-linked") : ok(undefined);
     },
     endAccess: async (identity) => {
       available();

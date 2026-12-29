@@ -1,5 +1,6 @@
-import { ok } from "@lovekeep/shared";
+import { err, HouseholdId, ok } from "@lovekeep/shared";
 import { screen, within } from "@testing-library/react-native";
+import type { LovekeepApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { makeFakeSessionStore } from "../session/fake-session-store";
 import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, samJoins, samsPhone } from "../test-support/couple";
@@ -15,6 +16,8 @@ const PARTNER_HAS_JOINED =
   "Your partner is in this household now, so you can't delete it for both of you. You can leave it instead.";
 const PARTNER_HAS_LEFT =
   "You're now the only one here, so there's nobody to leave this household to. You can delete it instead.";
+const HOUSEHOLD_CHANGED =
+  "Something changed in your household just then, so your account isn't deleted yet. Please try again.";
 
 const theQuestion = async (asks: string) => within(await screen.findByTestId(asks));
 
@@ -132,6 +135,34 @@ it("asks about deleting instead when your partner leaves while you're being aske
   expect(question.getByText(PARTNER_HAS_LEFT)).toBeOnTheScreen();
   expect(answersIn(question)).toEqual(["Cancel", "Delete everything"]);
   expect((await api.getHousehold(sam)).ok).toBe(true);
+});
+
+it("gives you a new second to decide when a household set up meanwhile is the one you'd delete", async () => {
+  const couple = await alexWithSamNotYetJoined();
+  let replaced = false;
+  const getHousehold: LovekeepApi["getHousehold"] = async (token) => {
+    const found = await couple.api.getHousehold(token);
+    return found.ok && replaced ? ok({ ...found.value, id: HouseholdId.parse("00000000-0000-4000-8000-000000000009") }) : found;
+  };
+  const deleteHousehold: LovekeepApi["deleteHousehold"] = async (token) => {
+    if (replaced) return couple.api.deleteHousehold(token);
+    replaced = true;
+    return err("household-changed");
+  };
+  await alexsPhone(couple, { api: { ...couple.api, getHousehold, deleteHousehold } });
+  await press("Your data");
+  await press("Delete account");
+  await theQuestion("delete-household");
+  aSecondPassesOn(couple.clock);
+  await press("Delete everything");
+  expect(await screen.findByText(HOUSEHOLD_CHANGED)).toBeOnTheScreen();
+
+  await press("Delete everything");
+  expect((await couple.api.getHousehold(couple.alex)).ok).toBe(true);
+
+  aSecondPassesOn(couple.clock);
+  await press("Delete everything");
+  expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
 });
 
 it("sends you to sign in to check when this phone was signed out as you left", async () => {

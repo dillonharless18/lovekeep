@@ -5,17 +5,20 @@ import { promisify } from "node:util";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { Identity } from "../sessions/core";
 import { holdSession } from "../sessions/postgres-sessions-repository";
-import type {
-  ConfirmConflict,
-  HouseholdInvite,
-  RedeemConflict,
-  ReplaceConflict,
-  StoredHouseholdInvite,
-  WaitingJoin,
+import { isLinkedToAnotherThan } from "./core";
+import {
+  isClosedToJoiners,
+  type ConfirmConflict,
+  type HouseholdInvite,
+  type RedeemConflict,
+  type ReplaceConflict,
+  type StoredHouseholdInvite,
+  type WaitingJoin,
 } from "./household-invites-core";
-import { isIdentityTaken } from "./postgres-households-repository";
+import { isIdentityTaken, makePostgresHouseholdsRepository } from "./postgres-households-repository";
 import type { HouseholdInvitesRepository } from "./ports";
 
 const HASH_BYTES = 32;
@@ -160,14 +163,17 @@ const storeWhileUnlinked = async (
   trx: Transaction<Database>,
   invite: HouseholdInvite,
   codeHash: string,
+  madeAt: Date,
 ): Promise<Result<void, ReplaceConflict>> => {
+  // KEY SHARE wouldn't wait for a deletion closing the Household to joiners.
   const household = await trx
     .selectFrom("households")
-    .select("id")
+    .select("closed_to_joiners_until")
     .where("id", "=", invite.householdId)
-    .forKeyShare()
+    .forShare()
     .executeTakeFirst();
   if (!household) return err("household-gone");
+  if (isClosedToJoiners(household.closed_to_joiners_until, madeAt)) return err("household-being-deleted");
 
   const unlinked = await trx
     .selectFrom("members")
@@ -193,13 +199,31 @@ const storeWhileUnlinked = async (
   return ok(undefined);
 };
 
+const closeToJoiners = async (
+  trx: Transaction<Database>,
+  householdId: HouseholdId,
+  staying: Identity,
+  until: Date,
+): Promise<Result<void, "other-member-linked">> => {
+  await lockHouseholdWithoutBlockingForeignKeyChecks(trx, householdId);
+  // A confirm under way holds the invite, so cancelling waits for it and the Members read next show whom it linked.
+  await makePostgresHouseholdInvitesRepository(trx).cancel(householdId);
+  const household = await makePostgresHouseholdsRepository(trx).findById(householdId);
+  if (isLinkedToAnotherThan(household?.members ?? [], staying)) return err("other-member-linked");
+  await trx.updateTable("households").set({ closed_to_joiners_until: until }).where("id", "=", householdId).execute();
+  return ok(undefined);
+};
+
 export const makePostgresHouseholdInvitesRepository = (
   db: Kysely<Database>,
 ): HouseholdInvitesRepository => ({
-  replace: async (invite, joinCode) => {
+  replace: async (invite, joinCode, madeAt) => {
     const codeHash = await hashJoinCode(joinCode);
-    return db.transaction().execute((trx) => storeWhileUnlinked(trx, invite, codeHash));
+    return db.transaction().execute((trx) => storeWhileUnlinked(trx, invite, codeHash, madeAt));
   },
+
+  closeToJoiners: (householdId, staying, until) =>
+    db.transaction().execute((trx) => closeToJoiners(trx, householdId, staying, until)),
 
   findByJoinCode: async (joinCode) => {
     const codeHash = await hashJoinCode(joinCode);

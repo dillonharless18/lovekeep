@@ -112,6 +112,7 @@ const leaveHouseholdStatus: Readonly<Record<HouseholdErrors["leave"], number>> =
 const deleteHouseholdStatus: Readonly<Record<HouseholdErrors["delete"], number>> = {
   "household-not-set-up": 404,
   "other-member-linked": 409,
+  "household-changed": 409,
 };
 
 const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
@@ -126,6 +127,7 @@ const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "v
   "no-waiting-join": 404,
   "every-member-linked": 409,
   "several-members-unlinked": 409,
+  "household-being-deleted": 409,
 };
 
 const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"] | "not-signed-in", number>> = {

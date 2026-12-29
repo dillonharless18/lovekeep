@@ -265,6 +265,15 @@ describe("HTTP adapter answered by a server that isn't Lovekeep", () => {
     expect(await stranger.apiAnswering(answer).redeemJoinCode("any", aCodeNobodyMade)).toEqual({ ok: false, error });
   });
 
+  it.each(["other-member-linked", "household-changed"])("reads which 409 refused a deletion: %s", async (error) => {
+    expect(await stranger.apiAnswering(json(409, JSON.stringify({ error }))).deleteHousehold("any")).toEqual({ ok: false, error });
+  });
+
+  it("reads a 409 on a new invite as a Household being deleted when it says so", async () => {
+    const api = stranger.apiAnswering(json(409, '{"error":"household-being-deleted"}'));
+    expect(await api.createHouseholdInvite("any")).toEqual({ ok: false, error: "household-being-deleted" });
+  });
+
   it.each([
     [json(422, '{"error":"audio-too-large"}'), "audio-too-large"],
     [json(402, '{"error":"no-entitlement"}'), "no-entitlement"],

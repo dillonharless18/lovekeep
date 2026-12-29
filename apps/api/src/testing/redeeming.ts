@@ -1,5 +1,5 @@
 import type { JoinCode } from "@lovekeep/shared";
-import type { WaitingJoin } from "../households/household-invites-core";
+import type { HouseholdInvite, WaitingJoin } from "../households/household-invites-core";
 import type { HouseholdInvitesRepository } from "../households/ports";
 import type { Identity } from "../sessions/core";
 import type { SessionsRepository } from "../sessions/ports";
@@ -18,6 +18,8 @@ export const keepSignedIn = (sessionsRepository: SessionsRepository) => {
   };
 };
 
+const BEFORE_ANY_CLOSE_ENDS = new Date(0);
+
 export const redeemingWhileSignedIn = (
   invites: HouseholdInvitesRepository,
   sessionsRepository: SessionsRepository,
@@ -25,6 +27,7 @@ export const redeemingWhileSignedIn = (
   const signedIn = keepSignedIn(sessionsRepository);
   return {
     ...invites,
+    replace: (invite: HouseholdInvite, joinCode: JoinCode, madeAt = BEFORE_ANY_CLOSE_ENDS) => invites.replace(invite, joinCode, madeAt),
     redeem: async (joinCode: JoinCode, waitingJoin: WaitingJoin) =>
       invites.redeem(joinCode, waitingJoin, await signedIn(waitingJoin.joiner)),
   };

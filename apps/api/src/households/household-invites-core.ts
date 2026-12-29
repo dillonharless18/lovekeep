@@ -30,9 +30,16 @@ export type WaitingJoin = {
 
 export type StoredHouseholdInvite = HouseholdInvite & { readonly waitingJoin?: WaitingJoin };
 
-export type ReplaceConflict = "household-gone" | "member-already-linked";
+export type ReplaceConflict = "household-gone" | "member-already-linked" | "household-being-deleted";
 export type RedeemConflict = "not-signed-in" | "join-code-not-valid" | "already-waiting-to-join";
 export type ConfirmConflict = "no-waiting-join" | "identity-already-linked";
+
+const CLOSED_TO_JOINERS_MS = 15 * 60 * 1000;
+
+export const closedToJoinersUntil = (now: Date): Date => new Date(now.getTime() + CLOSED_TO_JOINERS_MS);
+
+export const isClosedToJoiners = (closedUntil: Date | null | undefined, now: Date): boolean =>
+  closedUntil != null && now < closedUntil;
 
 export const createHouseholdInvite = (
   household: Household | undefined,
@@ -49,13 +56,19 @@ export const createHouseholdInvite = (
   });
 };
 
+const whyNoInviteWasMade: Readonly<Record<ReplaceConflict, HouseholdInviteErrors["create"]>> = {
+  "household-gone": "household-not-set-up",
+  "member-already-linked": "every-member-linked",
+  "household-being-deleted": "household-being-deleted",
+};
+
 export const afterCreatedOrRaced = (
   stored: Result<void, ReplaceConflict>,
   invite: HouseholdInvite,
   joinCode: JoinCode,
 ): Result<NewHouseholdInvite, HouseholdInviteErrors["create"]> => {
   if (stored.ok) return ok({ joinCode: formatJoinCode(joinCode), expiresAt: invite.expiresAt.toISOString() });
-  return err(stored.error === "household-gone" ? "household-not-set-up" : "every-member-linked");
+  return err(whyNoInviteWasMade[stored.error]);
 };
 
 export const isLive = ({ expiresAt }: HouseholdInvite, now: Date) => now < expiresAt;

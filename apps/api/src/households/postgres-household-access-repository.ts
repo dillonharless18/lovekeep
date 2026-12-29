@@ -1,12 +1,11 @@
 import type { Kysely, Transaction } from "kysely";
-import { err, ok, type HouseholdId, type Result } from "@lovekeep/shared";
+import { err, ok, type Result } from "@lovekeep/shared";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import type { Database } from "../postgres/database";
 import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import type { Identity } from "../sessions/core";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
-import { isLinkedToAnotherThan } from "./core";
 import { checkMayLeave, type LeaveConflict, type Leaving } from "./leaving-core";
 import type { HouseholdAccessRepository } from "./ports";
 import { lockInvitesEndedByLeaving, makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
@@ -39,17 +38,6 @@ const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Resu
   return mayLeave;
 };
 
-const closeToJoiners = async (
-  trx: Transaction<Database>,
-  householdId: HouseholdId,
-  staying: Identity,
-): Promise<Result<void, "other-member-linked">> => {
-  // A confirm under way holds the invite, so cancelling waits for it and the Members read next show whom it linked.
-  await makePostgresHouseholdInvitesRepository(trx).cancel(householdId);
-  const household = await makePostgresHouseholdsRepository(trx).findById(householdId);
-  return isLinkedToAnotherThan(household?.members ?? [], staying) ? err("other-member-linked") : ok(undefined);
-};
-
 class LinkedMeanwhile extends Error {}
 
 const endAccess = async (trx: Transaction<Database>, identity: Identity) => {
@@ -61,7 +49,6 @@ const endAccess = async (trx: Transaction<Database>, identity: Identity) => {
 
 export const makePostgresHouseholdAccessRepository = (db: Kysely<Database>): HouseholdAccessRepository => ({
   leave: (leaving) => db.transaction().execute((trx) => leave(trx, leaving)),
-  closeToJoiners: (householdId, staying) => db.transaction().execute((trx) => closeToJoiners(trx, householdId, staying)),
   endAccess: async (identity) => {
     try {
       await db.transaction().execute((trx) => endAccess(trx, identity));
