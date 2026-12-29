@@ -142,9 +142,7 @@ export const errorOnceSettled = <E extends string>(
   held: SessionState,
   sessionToken: string,
   error: E,
-): E | "unreachable" => {
-  return error === "household-not-set-up" && holdsAHousehold(held, sessionToken) ? "unreachable" : error;
-};
+): E | "unreachable" => (error === "household-not-set-up" && holdsAHousehold(held, sessionToken) ? "unreachable" : error);
 
 export const afterHouseholdDeleted = (
   deleted: Result<void, DeleteHouseholdError>,

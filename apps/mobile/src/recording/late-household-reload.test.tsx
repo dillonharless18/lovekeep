@@ -2,7 +2,7 @@ import { err } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { alexsPhone, alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
-import { press, secondsPass } from "../test-support/on-screen";
+import { aSecondPassesOn, press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, startRecordingFromHome, STOP } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
@@ -129,7 +129,7 @@ it.each([
   const uploadGoesOn = recordingUploader.holdPuts();
   await press(STOP);
   await press("Back to home");
-  couple.clock.advance(1000);
+  aSecondPassesOn(couple.clock);
   await press("Go home");
   const uploadFails = () => act(async () => uploadGoesOn());
   if (goes === "before") await uploadFails();
