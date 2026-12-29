@@ -483,7 +483,10 @@ export const buildServer = (
             body.data.joinCode,
             async () => (await signedInIdentity(request))?.ok === true,
           );
-          if (!result.ok) return reply.code(redeemJoinCodeStatus[result.error]).send({ error: result.error });
+          if (!result.ok) {
+            if (result.error === "join-code-not-valid") console.error("Join code refused: join-code-not-valid");
+            return reply.code(redeemJoinCodeStatus[result.error]).send({ error: result.error });
+          }
           return reply.code(201).send(WaitingToJoin.parse({ status: "waiting" }));
         });
       });
