@@ -47,41 +47,26 @@ export type RecordingThrownAway = { readonly meetingId: MeetingId; readonly answ
 
 type NewsOfTheMeeting = "record.discarded" | "record.discardedOffline" | "record.discardedButOpen" | "record.lovekeepHadIt";
 
+type DiscardRefusal = { readonly news: NewsOfTheMeeting; readonly lovekeepKeptTheMeetingOpen: boolean };
+
+const DISCARD_REFUSALS = {
+  unreachable: { news: "record.discardedOffline", lovekeepKeptTheMeetingOpen: false },
+  "signed-out": { news: "record.discardedOffline", lovekeepKeptTheMeetingOpen: false },
+  "upload-slot-changed": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
+  "consent-missing": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
+  "not-recording-member": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
+  "not-recording-phone": { news: "record.discardedButOpen", lovekeepKeptTheMeetingOpen: true },
+  "meeting-not-in-progress": { news: "record.lovekeepHadIt", lovekeepKeptTheMeetingOpen: false },
+  "meeting-not-found": { news: "record.discarded", lovekeepKeptTheMeetingOpen: false },
+  "household-not-set-up": { news: "record.discarded", lovekeepKeptTheMeetingOpen: false },
+} as const satisfies Record<DiscardRecordingError, DiscardRefusal>;
+
+const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean =>
+  !answer.ok && DISCARD_REFUSALS[answer.error].lovekeepKeptTheMeetingOpen;
+
 const newsOfTheMeetingAfter = (answer: DiscardAnswer | undefined): NewsOfTheMeeting => {
   if (!answer) return "record.discardedButOpen";
-  if (answer.ok) return "record.discarded";
-  switch (answer.error) {
-    case "unreachable":
-    case "signed-out":
-      return "record.discardedOffline";
-    case "upload-slot-changed":
-    case "consent-missing":
-    case "not-recording-member":
-    case "not-recording-phone":
-      return "record.discardedButOpen";
-    case "meeting-not-in-progress":
-      return "record.lovekeepHadIt";
-    case "meeting-not-found":
-    case "household-not-set-up":
-      return "record.discarded";
-  }
-};
-
-const lovekeepKeptMeetingOpenAfter = (answer: DiscardAnswer): boolean => {
-  if (answer.ok) return false;
-  switch (answer.error) {
-    case "upload-slot-changed":
-    case "consent-missing":
-    case "not-recording-member":
-    case "not-recording-phone":
-      return true;
-    case "unreachable":
-    case "signed-out":
-    case "meeting-not-in-progress":
-    case "meeting-not-found":
-    case "household-not-set-up":
-      return false;
-  }
+  return answer.ok ? "record.discarded" : DISCARD_REFUSALS[answer.error].news;
 };
 
 export type DiscardNews = NewsOfTheMeeting | "record.goneFromPhone";
