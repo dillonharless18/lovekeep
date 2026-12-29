@@ -18,7 +18,7 @@ export const keepSignedIn = (sessionsRepository: SessionsRepository) => {
   };
 };
 
-const BEFORE_ANY_CLOSE = new Date(0);
+const BEFORE_ANY_CLOSE_ENDS = new Date(0);
 
 export const redeemingWhileSignedIn = (
   invites: HouseholdInvitesRepository,
@@ -27,7 +27,7 @@ export const redeemingWhileSignedIn = (
   const signedIn = keepSignedIn(sessionsRepository);
   return {
     ...invites,
-    replace: (invite: HouseholdInvite, joinCode: JoinCode, madeAt = BEFORE_ANY_CLOSE) => invites.replace(invite, joinCode, madeAt),
+    replace: (invite: HouseholdInvite, joinCode: JoinCode, madeAt = BEFORE_ANY_CLOSE_ENDS) => invites.replace(invite, joinCode, madeAt),
     redeem: async (joinCode: JoinCode, waitingJoin: WaitingJoin) =>
       invites.redeem(joinCode, waitingJoin, await signedIn(waitingJoin.joiner)),
   };

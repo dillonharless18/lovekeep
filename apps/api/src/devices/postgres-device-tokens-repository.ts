@@ -64,7 +64,13 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
   },
 
   unregisterAll: async (memberId) => {
-    await db.deleteFrom("device_tokens").where("member_id", "=", memberId).execute();
+    await db
+      .with("registered", (cte) =>
+        cte.selectFrom("device_tokens").select("token").where("member_id", "=", memberId).orderBy("token").forUpdate(),
+      )
+      .deleteFrom("device_tokens")
+      .where("token", "in", (eb) => eb.selectFrom("registered").select("registered.token"))
+      .execute();
   },
 
   devicesOf: async (memberId) =>
@@ -124,6 +130,7 @@ export const makePostgresDeviceTokensRepository = (db: Kysely<Database>): Device
           select 1 from device_tokens d
           where d.token = awaited.token and d.member_id = awaited.member_id and d.registered_at = awaited.registered_at
         )
+        order by awaited.token
         on conflict (receipt_id) do nothing
       `.execute(db);
     } catch (error) {

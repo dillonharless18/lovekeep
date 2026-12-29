@@ -3,6 +3,7 @@ import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, MemberId, ok, TopicId
 import type { Kysely, Transaction } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
+import type { AwaitedReceipt } from "../devices/core";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
@@ -23,7 +24,7 @@ import {
   samIdentity,
 } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
-import { queuedBehind } from "../testing/postgres-locks";
+import { queuedBehind, type Outcome } from "../testing/postgres-locks";
 import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import type { Household } from "./core";
@@ -220,6 +221,30 @@ it("takes the leaver's Private Topics in id order, whichever was stored first", 
   expect(left).toEqual([done]);
   expect(await stored.topicsRepository.topicsOf(alexAndSam.id)).toEqual([]);
 });
+
+it.each([
+  ["a leave", ({ householdAccessRepository }) => householdAccessRepository.leave(samLeaving), done],
+  ["recording push receipts", ({ deviceTokensRepository }, sentTo) => deviceTokensRepository.awaitReceipts(sentTo), undefined],
+] satisfies readonly [string, (stored: Awaited<ReturnType<typeof storedWith>>, sentTo: readonly AwaitedReceipt[]) => Outcome, unknown][])(
+  "takes a Member's Devices in token order for %s, whichever comes first",
+  async (_, operation, outcome) => {
+    const stored = await storedWith([alexAndSamLinked]);
+    const lower = samsPhone;
+    const higher = { ...samsPhone, token: DeviceToken.parse("ExponentPushToken[sams-tablet]") };
+    for (const device of [higher, lower]) await stored.deviceTokensRepository.register(alexAndSamLinked, device);
+    const sentTo = [higher, lower].map((device) => ({ ...device, receiptId: `to-${device.token}`, sentAt: redeemedAt }));
+    const lockLower = (trx: Transaction<Database>) =>
+      trx.selectFrom("device_tokens").select("token").where("token", "=", lower.token).forUpdate().execute();
+
+    let free: unknown;
+    const finished = await queuedBehind(db, lockLower, [() => operation(stored, sentTo)], async () => {
+      free = await db.selectFrom("device_tokens").select("token").forUpdate().skipLocked().execute();
+    });
+
+    expect(free).toEqual([{ token: higher.token }]);
+    expect(finished).toEqual([outcome]);
+  },
+);
 
 it("takes the invites a leave ends in Household order, the leaver's own Household's included", async () => {
   const casey = { id: MemberId.parse("ad6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c"), name: "Casey", identity: { provider: "apple", subject: "apple-casey" } } as const;

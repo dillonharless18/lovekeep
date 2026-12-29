@@ -9,7 +9,7 @@ export const statementsWaitingForALock = async (db: Kysely<Database>) => {
   return rows[0]?.waiting;
 };
 
-type Outcome = Promise<Result<void, string> | string | void>;
+export type Outcome = Promise<Result<void, string> | string | void>;
 
 export const queuedBehind = async (
   db: Kysely<Database>,

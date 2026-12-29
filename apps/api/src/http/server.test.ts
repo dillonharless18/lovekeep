@@ -117,7 +117,8 @@ const makeTestServer = (
     readonly trustedProxies?: readonly string[];
     readonly requestTimeoutMs?: number;
     readonly servesHouseholdInvites?: boolean;
-    readonly erasedFirst?: readonly HouseholdDataOwner[];
+    readonly erasedFirst?: readonly HouseholdDataOwner[] | undefined;
+    readonly erasedLast?: readonly HouseholdDataOwner[] | undefined;
   } = {},
 ) => {
   const identityVerifier = makeFakeIdentityVerifier();
@@ -227,6 +228,7 @@ const makeTestServer = (
           devices,
           householdInvites,
         }),
+        ...(options.erasedLast ?? []),
       ],
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),
@@ -1647,9 +1649,12 @@ describe("a waiting join", () => {
     });
 
     type DuringDeletion = (test: Awaited<ReturnType<typeof alexInvitesSam>>) => Promise<void>;
-    const alexDeletes = async (...steps: readonly DuringDeletion[]) => {
-      const erasedFirst = steps.map((step) => ({ module: "slow", deleteHouseholdData: async () => step(test) }));
-      const test = await alexInvitesSam({ erasedFirst });
+    const alexDeletesDuring = async (steps: {
+      readonly first?: readonly DuringDeletion[];
+      readonly last?: readonly DuringDeletion[];
+    }) => {
+      const slowly = (step: DuringDeletion) => ({ module: "slow", deleteHouseholdData: async () => step(test) });
+      const test = await alexInvitesSam({ erasedFirst: steps.first?.map(slowly), erasedLast: steps.last?.map(slowly) });
       await addTopic(test.server, test.alex, { text: "Daycare costs", private: false });
       return { ...test, deleted: await deleteAccount(test.server, test.alex) };
     };
@@ -1664,30 +1669,37 @@ describe("a waiting join", () => {
         expect([invited.statusCode, invited.json()]).toEqual([409, { error: "household-being-deleted" }]);
       };
 
-      const { server, sam, deleted } = await alexDeletes(
-        inviteFromAnotherPhone,
-        waitUntilJoinersMayReturn,
-        inviteFromAnotherPhone,
-      );
+      const { server, sam, deleted } = await alexDeletesDuring({
+        first: [inviteFromAnotherPhone, waitUntilJoinersMayReturn, inviteFromAnotherPhone],
+      });
 
       expect(deleted.statusCode).toBe(204);
       expect(await progressOf(server, sam)).toEqual({ status: "not-waiting" });
     });
 
+    const samJoinsOnceJoinersMayReturn: DuringDeletion = async (during) => {
+      const { server, alex, sam } = during;
+      await waitUntilJoinersMayReturn(during);
+      await redeem(server, sam, await madeCode(server, alex));
+      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
+      const { waitingJoin } = HouseholdInviteView.parse(shown.json());
+      expect((await answer(server, alex, waitingJoin?.id ?? "", "confirm")).statusCode).toBe(204);
+    };
+
     it("stops the deletion when it's confirmed after one step took longer than joiners are kept out", async () => {
-      const test = await alexDeletes(async (during) => {
-        const { server, alex, sam } = during;
-        await waitUntilJoinersMayReturn(during);
-        await redeem(server, sam, await madeCode(server, alex));
-        const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
-        const { waitingJoin } = HouseholdInviteView.parse(shown.json());
-        expect((await answer(server, alex, waitingJoin?.id ?? "", "confirm")).statusCode).toBe(204);
-      });
+      const test = await alexDeletesDuring({ first: [samJoinsOnceJoinersMayReturn] });
 
       expect([test.deleted.statusCode, test.deleted.json()]).toEqual([409, { error: "other-member-linked" }]);
       expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", true]]);
       const inbox = await test.server.inject({ method: "GET", url: "/topics", headers: test.sam });
       expect(TopicInbox.parse(inbox.json()).topics).toMatchObject([{ text: "Daycare costs" }]);
+    });
+
+    it("keeps the Household for both when it's confirmed during the last step before the Household's own", async () => {
+      const test = await alexDeletesDuring({ last: [samJoinsOnceJoinersMayReturn] });
+
+      expect([test.deleted.statusCode, test.deleted.json()]).toEqual([409, { error: "other-member-linked" }]);
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", true]]);
     });
 
     it("leaves other people's waiting joins alone", async () => {
