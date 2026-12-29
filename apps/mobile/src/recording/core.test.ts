@@ -3,6 +3,7 @@ import {
   afterConfirm,
   afterPut,
   afterSlotAnswer,
+  afterUploadEnded,
   asksForASlotAgain,
   beforeUpload,
   canRecordAgainAfter,
@@ -225,6 +226,18 @@ describe("discardsRecording", () => {
     { kind: "session-ended" },
   ] as const)("removes it from the phone after $kind", (outcome) => {
     expect(discardsRecording(outcome)).toBe(true);
+  });
+});
+
+describe("afterUploadEnded", () => {
+  it("keeps a recording that can still go up while its session is held, and removes it once that has ended", () => {
+    expect(afterUploadEnded({ kind: "unreachable" }, true)).toEqual({ kind: "keep", end: { kind: "unreachable" } });
+    expect(afterUploadEnded({ kind: "unreachable" }, false)).toEqual({ kind: "remove", fate: "thrown-away" });
+  });
+
+  it("removes one Lovekeep has, or whose session ended the upload", () => {
+    expect(afterUploadEnded({ kind: "uploaded", meeting: uploaded }, true)).toEqual({ kind: "remove", fate: "with-lovekeep" });
+    expect(afterUploadEnded({ kind: "session-ended" }, true)).toEqual({ kind: "remove", fate: "thrown-away" });
   });
 });
 

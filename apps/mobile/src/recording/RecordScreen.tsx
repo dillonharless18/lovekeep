@@ -34,7 +34,7 @@ import { recorderNow } from "./recorder-now";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
 import { openUploadSlot } from "./open-upload-slot";
-import { settleNote, type RecordingAttempt } from "./recording-notes";
+import { settleNote, type RecordingAttempt, type UnsentRecording } from "./recording-notes";
 import { recordingsGivenUp } from "./recordings-given-up";
 import { useRecordingNotes } from "./RecordingNotesProvider";
 import { unreachableIfSlow } from "./unreachable-if-slow";
@@ -42,7 +42,6 @@ import {
   afterBackHomePressed,
   afterStartChecked,
   afterStartOnceLeft,
-  recordingToRemoveOnceLeft,
   leavingTheRecorder,
   loadsAgainOnReturn,
   stageAfterOpening,
@@ -62,6 +61,7 @@ import {
   stageAfterUpload,
   stageOnArrival,
   stageOnStartPressed,
+  stageWithKept,
   stageWhileOpeningWaits,
   stageWhileStartWaits,
   mayDiscardHeld,
@@ -69,7 +69,6 @@ import {
   mayStop,
   swipeMayLeave,
   waitMessage,
-  type AfterHeldDiscard,
   type Capture,
   type CaptureCheck,
   type FinishedStage,
@@ -205,21 +204,9 @@ const stopAndDiscard = (recorder: AudioRecorder) =>
   recorderDiscardUnderWay.during(recorder.stop().then(() => recorder.clearLeftovers()));
 
 const releaseOnLeaving = (recorder: AudioRecorder, stage: RecorderStage, thrownAway: () => void) => {
-  const leaving = leavingTheRecorder(stage);
-  switch (leaving.kind) {
-    case "stop-and-discard":
-      stopAndDiscard(recorder);
-      thrownAway();
-      return;
-    case "discard-held":
-      recorder.discard(leaving.recording);
-      thrownAway();
-      return;
-    case "cancel-start":
-    case "discard-when-upload-ends":
-    case "nothing-held":
-      return;
-  }
+  if (leavingTheRecorder(stage).kind !== "stop-and-discard") return;
+  stopAndDiscard(recorder);
+  thrownAway();
 };
 
 type StartableStage = Extract<RecorderStage, { kind: "ready" | "starting" }>;
@@ -320,7 +307,7 @@ const FinishedView = ({
   readonly stage: FinishedStage;
   readonly message: string;
   readonly onGiveConsent: () => void;
-  readonly onRetryUpload: (recording: Recording) => void;
+  readonly onRetryUpload: () => void;
   readonly onHeldDiscardAsked: () => void;
   readonly onBackHome: () => void;
 }) => {
@@ -329,18 +316,13 @@ const FinishedView = ({
     <>
       <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
-      {held && <Button label={t("record.retryUpload")} onPress={() => onRetryUpload(held)} />}
+      {held && <Button label={t("record.retryUpload")} onPress={onRetryUpload} />}
       {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
-      {held && <Text>{t("record.leavingDiscards")}</Text>}
+      {held && <Text>{t("record.keptIfYouLeave")}</Text>}
       <BackHome onPress={onBackHome} />
     </>
   );
 };
-
-const HELD_DISCARD_QUESTIONS = {
-  stay: "record.discardQuestion",
-  "go-home": "record.leaveHeldQuestion",
-} as const satisfies Record<AfterHeldDiscard, string>;
 
 const RecordingControls = ({
   stage,
@@ -390,7 +372,7 @@ type RecorderActions = {
   readonly onResume: () => void;
   readonly onStop: (capture: Capture) => void;
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
-  readonly onRetryUpload: (recording: Recording) => void;
+  readonly onRetryUpload: () => void;
   readonly onDiscardAsked: () => void;
   readonly onHeldDiscardAsked: () => void;
   readonly onKeep: () => void;
@@ -500,7 +482,7 @@ const RecorderStageView = ({
           <Notice tone={noticeToneOf(stage.end)} message={message(uploadEndMessage(stage.end))} />
           <DestructiveQuestion
             asks="discard-held-recording"
-            text={t(HELD_DISCARD_QUESTIONS[stage.afterwards])}
+            text={t("record.discardQuestion")}
             onKeep={actions.onKeep}
             onConfirm={() => actions.onHeldDiscardConfirmed(stage)}
           />
@@ -511,12 +493,12 @@ const RecorderStageView = ({
 
 export const RecordScreen = () => {
   const { t } = useTranslation();
-  const { call } = useSession();
+  const { call, isHeld } = useSession();
   const household = useHousehold();
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const notes = useRecordingNotes();
-  const { tellLovekeepBeforeStart } = notes;
+  const { tellLovekeepBeforeStart, kept: keptRecording } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() => stageOnArrival(leftBehindNow()));
@@ -526,7 +508,6 @@ export const RecordScreen = () => {
   const stageNow = useRef(stage);
   const left = useRef(false);
   const attemptNow = useRef<RecordingAttempt | undefined>(undefined);
-  const slotToFollow = useRef(0);
   const throwAway = useRef(async (): Promise<DiscardAnswer | undefined> => undefined);
   const you = household.members.find((member) => member.you)?.id;
 
@@ -571,22 +552,44 @@ export const RecordScreen = () => {
     [],
   );
 
+  const moveTo = useCallback((next: RecorderStage) => {
+    stageNow.current = next;
+    setStage(next);
+  }, []);
+
+  const showKept = useCallback(() => {
+    const kept = keptRecording();
+    if (!kept) return false;
+    attemptNow.current = kept.attempt;
+    setStartedFor(kept.attempt.meetingId);
+    moveTo(stageWithKept(kept));
+    return true;
+  }, [keptRecording, moveTo]);
+
+  const openUnlessKept = useCallback(
+    async (stageAfter?: typeof stageAfterReturn) => {
+      if (loadsAgainOnReturn(stageNow.current) && showKept()) return;
+      show(await fetchOpening(), stageAfter);
+    },
+    [fetchOpening, show, showKept],
+  );
+
   useEffect(() => {
     let gone = false;
     const openOnceNothingIsLeftBehind = async () => {
       const waited = await waitBeforeOpening();
-      if (!gone && waited !== "released") show(await fetchOpening());
+      if (!gone && waited !== "released") await openUnlessKept();
     };
     openOnceNothingIsLeftBehind();
     return () => {
       gone = true;
     };
-  }, [fetchOpening, show, waitBeforeOpening]);
+  }, [openUnlessKept, waitBeforeOpening]);
 
   const openAgainOnReturn = useCallback(async () => {
     if ((await waitBeforeOpening()) === "released") return;
-    if (!left.current && loadsAgainOnReturn(stageNow.current)) show(await fetchOpening(), stageAfterReturn);
-  }, [fetchOpening, show, waitBeforeOpening]);
+    if (!left.current && loadsAgainOnReturn(stageNow.current)) await openUnlessKept(stageAfterReturn);
+  }, [openUnlessKept, waitBeforeOpening]);
   useRefreshOnReturn(openAgainOnReturn, "already-loaded");
 
   const open = async () => show(await fetchOpening());
@@ -599,31 +602,29 @@ export const RecordScreen = () => {
       </Layout>
     );
   }
-  const uploadToItsEnd = async (attempt: RecordingAttempt, recording: Recording) => {
+  const uploadToItsEnd = async (unsent: UnsentRecording) => {
+    const { recording } = unsent;
     moveTo({ kind: "uploading", recording });
-    const deps = { call, uploader: recordingUploader, recorder, notes };
-    const ending = await uploadRecording(deps, { attempt, recording, slotToFollow: slotToFollow.current });
-    const { outcome } = ending;
-    slotToFollow.current = ending.slotToFollow;
-    if (left.current) {
-      const toRemove = recordingToRemoveOnceLeft(outcome, recording);
-      if (!toRemove) return;
-      await recorder.discard(toRemove);
-      await notes.thrownAway(attempt);
-      return;
-    }
-    const next = stageAfterUpload(outcome, recording);
+    const outcome = await uploadRecording({ call, sessionHeld: isHeld, uploader: recordingUploader, recorder, notes }, unsent);
+    const next = left.current ? undefined : stageAfterUpload(outcome, recording);
     if (next) moveTo(next);
   };
 
-  const upload = async (recording: Recording) => {
-    if (attemptNow.current) await uploadUnderWay.during(uploadToItsEnd(attemptNow.current, recording));
+  const upload = (unsent: UnsentRecording) => uploadUnderWay.during(uploadToItsEnd(unsent));
+
+  const uploadStopped = async (recording: Recording) => {
+    const attempt = attemptNow.current;
+    if (attempt) await upload({ attempt, recording, slotToFollow: attempt.slotNumber });
+  };
+
+  const uploadKept = async () => {
+    const kept = keptRecording();
+    if (kept) await upload(kept);
   };
 
   const startRecorder = async (slotNumber: number) => {
     const attempt = notes.attempt(meeting, slotNumber);
     attemptNow.current = attempt;
-    slotToFollow.current = slotNumber;
     const started = await recorder.start();
     if (left.current) {
       if (afterStartOnceLeft(started).kind === "stop-and-discard") await stopAndDiscard(recorder);
@@ -637,7 +638,7 @@ export const RecordScreen = () => {
   const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
 
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
-    if ((await whatWasLeftBehind) === "released" || left.current) return;
+    if ((await whatWasLeftBehind) === "released" || left.current || showKept()) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
@@ -670,7 +671,7 @@ export const RecordScreen = () => {
     const stopped = await recorder.stop();
     const after = afterStopped(stopped, recordingsGivenUp.times() === givenUpBefore ? "carried-on" : "given-up");
     if (after.kind === "upload") {
-      void upload(after.recording);
+      void uploadStopped(after.recording);
       return;
     }
     await recorder.clearLeftovers();
@@ -681,11 +682,6 @@ export const RecordScreen = () => {
     if (!mayStop(stageNow.current)) return;
     moveTo({ kind: "stopping", capture });
     await recorderStopUnderWay.during(stopThenHandOver());
-  };
-
-  const moveTo = (next: RecorderStage) => {
-    stageNow.current = next;
-    setStage(next);
   };
 
   const captureChecked = (checkedStage: RecorderStage, checked: CaptureCheck) => {
@@ -716,16 +712,15 @@ export const RecordScreen = () => {
     await tellOfDiscard();
   };
 
-  const heldDiscardConfirmed = async ({ held, afterwards }: HeldDiscardStage) => {
+  const heldDiscardConfirmed = async ({ held }: HeldDiscardStage) => {
     if (!mayDiscardHeld(stageNow.current)) return;
-    if (afterwards === "go-home") return goHome();
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
     await tellOfDiscard();
   };
 
   const backHome = () => {
-    if (afterBackHomePressed(stage).kind === "go-home") return goHome();
+    if (afterBackHomePressed(stageNow.current).kind === "go-home") return goHome();
     setStage((current) => {
       const now = afterBackHomePressed(current);
       return now.kind === "stay" ? now.stage : current;
@@ -749,9 +744,9 @@ export const RecordScreen = () => {
           onResume: resume,
           onStop: stop,
           onCaptureChecked: captureChecked,
-          onRetryUpload: upload,
+          onRetryUpload: uploadKept,
           onDiscardAsked: () => setStage(stageAfterDiscardAsked),
-          onHeldDiscardAsked: () => setStage((current) => stageAfterHeldDiscardAsked(current, "stay")),
+          onHeldDiscardAsked: () => setStage(stageAfterHeldDiscardAsked),
           onKeep: () => setStage(stageAfterSafeAnswer),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,

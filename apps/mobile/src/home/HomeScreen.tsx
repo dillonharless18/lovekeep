@@ -11,7 +11,7 @@ import { PartnerInviteCard, SomeoneWaitingCard } from "../household-invites/Part
 import { useSomeoneWaiting } from "../household-invites/useSomeoneWaiting";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { heldElsewhereAfter, heldElsewhereText } from "../meetings/held-elsewhere";
-import { useRecordingNotes } from "../recording/RecordingNotesProvider";
+import { useKeptRecording, useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { AddTopic, TopicInbox } from "../topics/TopicInbox";
 import { useTopicInbox } from "../topics/useTopicInbox";
@@ -112,6 +112,8 @@ const NextStep = (props: {
           <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} {...ending} />
         </>
       );
+    case "recording-kept":
+      return action.underWay ? <EndMeeting key={action.underWay.meetingId} {...action.underWay} heldOn={action.underWay.heldOn} {...ending} /> : null;
     case "record":
       return (
         <>
@@ -121,6 +123,16 @@ const NextStep = (props: {
         </>
       );
   }
+};
+
+const RecordingKept = ({ meetingId }: { readonly meetingId: MeetingId }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Notice message={t("home.recordingKept")} />
+      <Button label={t("home.openKeptRecording")} onPress={() => open(recorderFor(meetingId))} />
+    </>
+  );
 };
 
 const NextMeetingDetails = ({ card }: { readonly card: NextMeetingCard }) => {
@@ -163,7 +175,9 @@ export const HomeScreen = () => {
   const [starting, setStarting] = useState(false);
   const [startAnswered, setStart] = useState<MeetingStartShown | undefined>();
   const start = startUntilThrownAway(startAnswered, thrownAway);
-  const meetings = { agendaMeeting: agenda?.meeting, start };
+  const kept = useKeptRecording();
+  const recordingKept = kept !== undefined;
+  const meetings = { agendaMeeting: agenda?.meeting, start, recordingKept };
   const action = leadingAction(meetings, clock.now());
   const followedMeetingId = meetingToFollow(meetings);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -219,6 +233,7 @@ export const HomeScreen = () => {
       {inviteCard === "someone-waiting" && <SomeoneWaitingCard />}
       <Card>
         {agenda && <NextMeetingDetails card={nextMeetingCard(agenda, household, clock.now())} />}
+        {kept && <RecordingKept meetingId={kept.attempt.meetingId} />}
         <NextStep
           key={action.kind}
           action={action}
@@ -227,7 +242,7 @@ export const HomeScreen = () => {
           ending={{ partnerName: partner.name, onOver: meetingIsOver }}
         />
       </Card>
-      <AddTopic inbox={inbox} you={you.id} leads={addTopicLeads(action)} />
+      <AddTopic inbox={inbox} you={you.id} leads={addTopicLeads(action, recordingKept)} />
       {inviteCard === "offer" && <PartnerInviteCard />}
       {lastMeeting && <LastMeeting lastMeeting={lastMeeting} onRetried={showRetried} onMovedOn={reload} />}
       {actionItems && <OpenActionItems shown={actionItems} {...actionItemControls} />}

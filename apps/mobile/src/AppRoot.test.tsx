@@ -2074,16 +2074,16 @@ describe("recording a Meeting", () => {
     expect(screen.getByRole("button", { name: "Start recording" })).toBeOnTheScreen();
   });
 
-  const heldRecordingAsked = async (asking: "Discard the recording" | "Back to home") => {
+  const heldRecordingAsked = async () => {
     const device = await recordingWithStorage("unreachable");
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    await fireEvent.press(await screen.findByRole("button", { name: asking }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Discard the recording" }));
     const question = within(await screen.findByTestId("discard-held-recording"));
     return { ...device, question };
   };
 
   it("discards a recording it couldn't upload once you confirm, leaving nothing on the phone", async () => {
-    const { audioRecorder, question } = await heldRecordingAsked("Discard the recording");
+    const { audioRecorder, question } = await heldRecordingAsked();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
 
     aSecondPasses();
@@ -2093,45 +2093,19 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("says that leaving discards a recording it still holds, and goes home without it once you confirm", async () => {
-    const { app, audioRecorder } = await recordingWithStorage("unreachable");
-    await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
-    expect(await screen.findByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
-
-    await fireEvent.press(screen.getByRole("button", { name: "Back to home" }));
-    expect(screen.getByText(/^Go home and discard this recording\?/)).toBeOnTheScreen();
+  it("asks before discarding a recording it couldn't upload, keeping it first, and can still upload it", async () => {
+    const { audioRecorder, recordingUploader, question } = await heldRecordingAsked();
+    expect(question.getByText("Discard this recording? That ends the meeting for both of you, and you can't get the recording back.")).toBeOnTheScreen();
+    expectAnswersInOrder(question, ["Keep it", "Discard it"], "dark");
+    await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
-    aSecondPasses();
-    await fireEvent.press(screen.getByRole("button", { name: "Discard it" }));
 
-    await waitFor(() => expect(audioRecorder.recordingsOnDevice()).toEqual([]));
-    expect(app.getPathname()).toBe("/");
+    await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
+    recordingUploader.setReachable(true);
+    await fireEvent.press(await screen.findByRole("button", { name: "Try the upload again" }));
+
+    expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
   });
-
-  it.each([
-    ["Discard the recording", "Discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
-    ["Back to home", "Go home and discard this recording? That ends the meeting for both of you, and you can't get the recording back."],
-  ] as const)("asks after %s only what holds even if Lovekeep already has the audio", async (asking, text) => {
-    const { question } = await heldRecordingAsked(asking);
-
-    expect(question.getByText(text)).toBeOnTheScreen();
-  });
-
-  it.each(["Discard the recording", "Back to home"] as const)(
-    "offers to keep a recording it couldn't upload first after %s, and can still upload it",
-    async (asking) => {
-      const { audioRecorder, recordingUploader, question } = await heldRecordingAsked(asking);
-      expectAnswersInOrder(question, ["Keep it", "Discard it"], "dark");
-      await fireEvent.press(question.getByRole("button", { name: "Discard it" }));
-      expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
-
-      await fireEvent.press(question.getByRole("button", { name: "Keep it" }));
-      recordingUploader.setReachable(true);
-      await fireEvent.press(await screen.findByRole("button", { name: "Try the upload again" }));
-
-      expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
-    },
-  );
 
   it("stops and removes the recording when leaving the screen mid-recording", async () => {
     const { audioRecorder } = await recordingFromHome();
@@ -2198,7 +2172,7 @@ describe("recording a Meeting", () => {
     expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("lets an upload finish after the screen goes, then removes a recording it couldn't upload", async () => {
+  it("lets an upload finish after the screen goes, then keeps a recording it couldn't upload", async () => {
     const { audioRecorder, recordingUploader } = await recordingWithStorage("unreachable");
     const release = recordingUploader.holdPuts();
     const stopping = fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
@@ -2210,7 +2184,7 @@ describe("recording a Meeting", () => {
     await new Promise((settled) => realSetImmediate(settled));
 
     expect(audioRecorder.isRecording()).toBe(false);
-    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+    expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
   });
 
   const recordingUploading = async (storage: "reachable" | "unreachable") => {
@@ -2244,7 +2218,7 @@ describe("recording a Meeting", () => {
     const { app, uploadEnds, askToLeave } = await recordingUploading("reachable");
 
     const question = await askToLeave();
-    expect(question.getByText("Go home while this uploads? It keeps uploading. If it fails, the recording is deleted and the meeting ends.")).toBeOnTheScreen();
+    expect(question.getByText("Go home while this uploads? It keeps uploading. If it fails, Lovekeep keeps the recording and offers it again on Home.")).toBeOnTheScreen();
     expectAnswersInOrder(question, ["Stay here", "Go home"], "dark");
     await fireEvent.press(question.getByRole("button", { name: "Go home" }));
     expect(app.getPathname()).toBe("/record");
@@ -2258,14 +2232,6 @@ describe("recording a Meeting", () => {
 
   it("uploads the Meeting after you go home during the upload", async () => {
     const { api, audioRecorder, uploadEnds } = await leaveDuringTheUpload("reachable");
-    await uploadEnds();
-
-    expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
-    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
-  });
-
-  it("leaves nothing on the phone when an upload you went home from can't get through", async () => {
-    const { api, audioRecorder, uploadEnds } = await leaveDuringTheUpload("unreachable");
     await uploadEnds();
 
     expect(api.meetingInProgress("alex-apple-token")).toBeUndefined();
@@ -2298,16 +2264,6 @@ describe("recording a Meeting", () => {
     await uploadEnds();
 
     expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
-  });
-
-  it("says the Meeting is over once an earlier recording couldn't upload, with nothing left on the phone", async () => {
-    const { audioRecorder, uploadEnds } = await openTheRecorderAgain("unreachable");
-
-    await uploadEnds();
-
-    expect(await screen.findByText("This meeting is already over. Start a new one from home.")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
-    expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   });
 
   it("goes home unasked while an earlier recording uploads, and loads nothing once that ends", async () => {
@@ -2473,7 +2429,6 @@ describe("recording a Meeting", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Stop and upload" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Lovekeep has already used your free meeting. It can take this one once you subscribe.");
-    expect(screen.getByText("Leaving this screen discards the recording and ends the meeting.")).toBeOnTheScreen();
     api.setSubscribed("alex-apple-token", true);
     await fireEvent.press(screen.getByRole("button", { name: "Try the upload again" }));
     expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
