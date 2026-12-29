@@ -66,7 +66,7 @@ resource "aws_default_security_group" "closed" {
 
 resource "aws_security_group" "front_door" {
   name        = "lovekeep-front-door"
-  description = "API Gateway's VPC link"
+  description = "VPC link of API Gateway"
   vpc_id      = aws_vpc.main.id
 
   tags = { Name = "lovekeep-front-door" }
