@@ -1,5 +1,5 @@
 import { err, PhoneId, UPLOAD_SLOT_LIFETIME_MS, type MeetingErrors } from "@lovekeep/shared";
-import { screen, waitFor, within } from "@testing-library/react-native";
+import { act, screen, waitFor, within } from "@testing-library/react-native";
 import type { LovekeepApi } from "../api/ports";
 import { initI18n } from "../i18n";
 import { alexsPhone, bothJoined } from "../test-support/couple";
@@ -100,6 +100,22 @@ it("keeps a recording refused because your tablet holds the Meeting, and discard
   expect(await screen.findByText("The recording is gone from this phone.")).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
   expect(notesStored()).toEqual([]);
+});
+
+it("keeps a recording refused for the tablet after you've gone home, and says why once you open it", async () => {
+  const { api, audioRecorder, tabletHoldsTheMeeting, confirm } = await alexRecording();
+  tabletHoldsTheMeeting();
+  const slotAnswered = api.holdNextRequest("requestUploadSlot");
+  await press(STOP);
+  await press("Back to home");
+  await confirm("Go home");
+
+  await act(async () => slotAnswered());
+
+  expect(await screen.findByText(KEPT)).toBeOnTheScreen();
+  expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
+  await press("Send or discard the recording");
+  expect(await screen.findByText(ON_YOUR_OTHER_PHONE)).toBeOnTheScreen();
 });
 
 it("discards nothing while it can't tell whether the tablet's Meeting is over", async () => {
