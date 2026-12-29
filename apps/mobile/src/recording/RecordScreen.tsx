@@ -19,8 +19,6 @@ import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import type { MemberColour } from "../ui/tokens";
 import {
-  discardOnceAsked,
-  discardOnceLooked,
   discardProblemMessage,
   elapsedClock,
   finishedMessage,
@@ -30,10 +28,10 @@ import {
   recorderOpening,
   recordingStartAfterSlot,
   tellsLovekeepOf,
+  type HeldDiscard,
   type HeldMessage,
   type RecorderFailure,
   type RecorderOpening,
-  type UploadEnd,
   type Recording,
 } from "./core";
 import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
@@ -41,6 +39,7 @@ import { METER_SAMPLE_MILLISECONDS, meterAfter } from "./level-meter";
 import { recorderNow } from "./recorder-now";
 import type { AudioRecorder } from "./ports";
 import type { DiscardAnswer } from "./notes";
+import { lookAtTheMeeting } from "./look-at-the-meeting";
 import { openUploadSlot } from "./open-upload-slot";
 import { settleNote, type RecordingAttempt, type UnsentRecording } from "./recording-notes";
 import { recordingsGivenUp } from "./recordings-given-up";
@@ -52,6 +51,7 @@ import {
   afterStartOnceLeft,
   leavingTheRecorder,
   loadsAgainOnReturn,
+  looksAtTheMeeting,
   stageAfterOpening,
   stageAfterOpeningLoaded,
   recordedMsAt,
@@ -59,8 +59,9 @@ import {
   afterStopFailed,
   afterStopped,
   stageAfterDiscardAsked,
-  stageAfterDiscardChecked,
   stageAfterDiscardTold,
+  stageAfterHeldDiscardAsked,
+  stageAfterMeetingLookedAt,
   stageAfterPaused,
   stageAfterResumed,
   stageAfterReturn,
@@ -68,6 +69,7 @@ import {
   stageAfterSafeAnswer,
   stageAfterUpload,
   stageOnArrival,
+  stageOnceKeptChanges,
   stageOnStartPressed,
   stageWithKept,
   stageWhileOpeningWaits,
@@ -305,7 +307,7 @@ const OpenedView = ({
 };
 
 const FinishedView = ({
-  stage: { end, held, discardProblem },
+  stage,
   message,
   onGiveConsent,
   onRetryUpload,
@@ -320,12 +322,14 @@ const FinishedView = ({
   readonly onBackHome: () => void;
 }) => {
   const { t } = useTranslation();
+  const { end, held, discardProblem } = stage;
+  const looking = looksAtTheMeeting(stage);
   return (
     <>
       <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
-      {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} onPress={onRetryUpload} />}
-      {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
+      {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} disabled={looking} onPress={onRetryUpload} />}
+      {held && <Button variant="destructive" label={t("record.discard")} disabled={looking} onPress={onHeldDiscardAsked} />}
       {discardProblem && <Notice tone="error" message={t(discardProblemMessage(discardProblem))} />}
       {held && mayBeSentAgain(end) && <Text>{t("record.keptIfYouLeave")}</Text>}
       <BackHome onPress={onBackHome} />
@@ -383,7 +387,7 @@ type RecorderActions = {
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: () => void;
   readonly onDiscardAsked: () => void;
-  readonly onHeldDiscardAsked: (end: UploadEnd) => void;
+  readonly onHeldDiscardAsked: () => void;
   readonly onKeep: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
   readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
@@ -473,7 +477,7 @@ const RecorderStageView = ({
             message={message(finishedMessage(stage))}
             onGiveConsent={actions.onGiveConsent}
             onRetryUpload={actions.onRetryUpload}
-            onHeldDiscardAsked={() => actions.onHeldDiscardAsked(stage.end)}
+            onHeldDiscardAsked={actions.onHeldDiscardAsked}
             onBackHome={actions.onBackHome}
           />
         </Layout>
@@ -507,7 +511,7 @@ export const RecordScreen = () => {
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
   const notes = useRecordingNotes();
-  const { tellLovekeepBeforeStart, kept: keptRecording } = notes;
+  const { tellLovekeepBeforeStart, kept: keptRecording, onKeptChange } = notes;
   const meetingId = MeetingId.safeParse(useLocalSearchParams<{ meeting?: string }>().meeting);
   const linked = meetingId.success ? meetingId.data : undefined;
   const [stage, setStage] = useState(() => stageOnArrival(leftBehindNow()));
@@ -527,6 +531,13 @@ export const RecordScreen = () => {
   useEffect(() => {
     recorderNow.shows(stage);
   }, [stage]);
+
+  useEffect(() => {
+    return onKeptChange(() => {
+      const kept = keptRecording();
+      if (kept) setStage((current) => stageOnceKeptChanges(current, kept));
+    });
+  }, [keptRecording, onKeptChange]);
 
   useEffect(() => {
     throwAway.current = async () => attemptNow.current && notes.thrownAway(attemptNow.current);
@@ -645,13 +656,14 @@ export const RecordScreen = () => {
   };
 
   const answeredSoon: typeof call = (request) => unreachableIfSlow(call(request));
+  const lookSoon = () => unreachableIfSlow(lookAtTheMeeting(call, notes, meeting));
 
   const startAfter = async (whatWasLeftBehind: Promise<WaitEnd>) => {
     if ((await whatWasLeftBehind) === "released" || left.current || showKept()) return;
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const slot = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
+    const slot = await openUploadSlot({ call: answeredSoon, look: lookSoon }, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
@@ -708,9 +720,9 @@ export const RecordScreen = () => {
     setStage((current) => stageAfterResumed(current, resumed, clock.now()));
   };
 
-  const tellOfDiscard = async () => {
+  const tellOfDiscard = async (discard: HeldDiscard) => {
     const answer = await throwAway.current();
-    setStage((current) => stageAfterDiscardTold(current, answer));
+    setStage((current) => stageAfterDiscardTold(current, { answer, discard }));
   };
 
   const discardConfirmed = async (capture: Capture) => {
@@ -718,23 +730,22 @@ export const RecordScreen = () => {
     moveTo({ kind: "stopping", capture });
     await stopAndDiscard(recorder);
     moveTo({ kind: "discarded" });
-    await tellOfDiscard();
+    await tellOfDiscard("ends-the-meeting");
   };
 
-  const heldDiscardAsked = async (end: UploadEnd) => {
-    const asked = discardOnceAsked(end);
-    const checked =
-      asked.kind === "look-at-the-meeting"
-        ? discardOnceLooked(end, await answeredSoon((api, token) => api.getMeeting(token, meeting)))
-        : asked;
-    setStage((current) => stageAfterDiscardChecked(current, checked));
+  const heldDiscardAsked = async () => {
+    const asked = stageAfterHeldDiscardAsked(stageNow.current);
+    moveTo(asked);
+    if (!looksAtTheMeeting(asked)) return;
+    const looked = await lookSoon();
+    setStage((current) => stageAfterMeetingLookedAt(current, looked));
   };
 
   const heldDiscardConfirmed = async ({ held, discard }: HeldDiscardStage) => {
     if (!mayDiscardHeld(stageNow.current)) return;
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
-    if (tellsLovekeepOf(discard)) return tellOfDiscard();
+    if (tellsLovekeepOf(discard)) return tellOfDiscard(discard);
     if (attemptNow.current) await notes.nothingToTell(attemptNow.current);
   };
 

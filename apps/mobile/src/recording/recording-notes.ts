@@ -1,6 +1,6 @@
 import type { MeetingId } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
-import type { Recording, RecordingFate, UploadEnd } from "./core";
+import { endOnceNotToEnd, isNotToEnd, type Recording, type RecordingAndEnd, type RecordingFate } from "./core";
 import {
   startAfterTelling,
   tellsAgainAfter,
@@ -21,10 +21,9 @@ export type UnsentRecording = {
   readonly attempt: RecordingAttempt;
   readonly recording: Recording;
   readonly slotToFollow: number;
-  readonly end?: UploadEnd;
 };
 
-export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
+export type KeptRecording = UnsentRecording & RecordingAndEnd;
 
 export const makeRecordingNotes = (store: RecordingNotesStore) => {
   let stored: Promise<readonly RecordingNote[]> | undefined;
@@ -35,12 +34,19 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
   const announce = (thrownAway: RecordingThrownAway) => listeners.forEach((listener) => listener(thrownAway));
 
   let sessionsEnded = 0;
+  const notToEnd = new Set<MeetingId>();
   let kept: KeptRecording | undefined;
   const keptListeners = new Set<() => void>();
   const nowKept = (next: KeptRecording | undefined) => {
     if (kept === next) return;
     kept = next;
     keptListeners.forEach((listener) => listener());
+  };
+  const foundNotToEnd = (meetingId: MeetingId) => {
+    notToEnd.add(meetingId);
+    if (kept?.attempt.meetingId !== meetingId) return;
+    const end = endOnceNotToEnd(kept.end);
+    if (end !== kept.end) nowKept({ ...kept, end });
   };
   const stopKeeping = (attempt: RecordingAttempt) => {
     if (kept?.attempt === attempt) nowKept(undefined);
@@ -99,8 +105,12 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       await change((notes) => withNote(notes, attempt));
     },
     keep: (unsent: KeptRecording) => {
-      if (isLatest(unsent.attempt)) nowKept(unsent);
+      if (!isLatest(unsent.attempt)) return;
+      if (isNotToEnd(unsent.end)) notToEnd.add(unsent.attempt.meetingId);
+      nowKept(unsent);
     },
+    foundNotToEnd,
+    isNotToEnd: (meetingId: MeetingId) => notToEnd.has(meetingId),
     kept: () => kept,
     stopKeeping,
     onKeptChange: (listener: () => void) => {
@@ -110,6 +120,7 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
     sessionsEnded: () => sessionsEnded,
     sessionEnded: () => {
       sessionsEnded += 1;
+      notToEnd.clear();
       if (!kept) return;
       attemptNow.delete(kept.attempt.meetingId);
       nowKept(undefined);

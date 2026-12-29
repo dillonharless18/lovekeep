@@ -1,14 +1,17 @@
 import {
   isRecordedStatus,
+  keepsAudioAfter,
   MAX_AUDIO_BYTES,
+  type AgendaView,
   type MeetingErrors,
+  type MeetingId,
   type MeetingView,
   type MemberId,
   type RecordingMemberError,
   type Result,
   type UploadSlotView,
 } from "@lovekeep/shared";
-import { heldElsewhereIn, isOnAnotherPhone, type HeldElsewhere } from "../meetings/held-elsewhere";
+import { heldElsewhereIn, type HeldElsewhere } from "../meetings/held-elsewhere";
 import type { RequestFailure } from "../session/core";
 
 export type GetMeetingError = MeetingErrors["get"] | RequestFailure;
@@ -24,7 +27,7 @@ export type Recording = {
 export type RecorderFailure = "microphone-denied" | "unavailable";
 export type PutOutcome = "stored" | "slot-refused" | "unreachable";
 
-export type UploadEnd =
+type HowUploadEnded =
   | { readonly kind: "uploaded"; readonly meeting: MeetingView }
   | { readonly kind: "already-uploaded" }
   | { readonly kind: "had-already" }
@@ -37,8 +40,12 @@ export type UploadEnd =
   | { readonly kind: "no-entitlement" }
   | { readonly kind: "meeting-not-found" }
   | { readonly kind: "meeting-over" }
+  | { readonly kind: "recording-unusable" }
   | { readonly kind: "not-taken" }
-  | { readonly kind: "unreachable"; readonly refusedBefore?: true };
+  | { readonly kind: "unreachable" };
+
+export type UploadEnd = HowUploadEnded & { readonly refusedBefore?: true };
+export type RecordingAndEnd = { readonly recording: Recording; readonly end: UploadEnd };
 
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
@@ -129,11 +136,16 @@ export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   }
 };
 
+const hasUsableRecording = ({ failureReason }: MeetingView): boolean => failureReason === null || keepsAudioAfter(failureReason);
+
 export const afterConfirm = (
   result: Result<MeetingView, ConfirmUploadError>,
   { attempt, sent }: Pick<Extract<UploadStep, { kind: "confirm" }>, "attempt" | "sent">,
 ): UploadStep => {
-  if (result.ok) return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
+  if (result.ok) {
+    if (!hasUsableRecording(result.value)) return doneAs("recording-unusable");
+    return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
+  }
   switch (result.error) {
     case "audio-too-large":
       return doneAs("too-large");
@@ -188,6 +200,7 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
     case "on-your-other-phone":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
     case "too-large":
       return "held";
   }
@@ -210,16 +223,16 @@ export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
     case "too-large":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
       return false;
   }
 };
 
 type MeetingAfter = "may-be-this-phones-to-end" | "not-this-phones-to-end" | "over";
 
-const meetingAfter = (end: UploadEnd): MeetingAfter => {
-  switch (end.kind) {
+const meetingAfterKind = (kind: UploadEnd["kind"]): MeetingAfter => {
+  switch (kind) {
     case "unreachable":
-      return end.refusedBefore ? "not-this-phones-to-end" : "may-be-this-phones-to-end";
     case "too-large":
     case "not-taken":
     case "no-entitlement":
@@ -235,15 +248,37 @@ const meetingAfter = (end: UploadEnd): MeetingAfter => {
     case "nothing-recorded":
     case "meeting-not-found":
     case "meeting-over":
+    case "recording-unusable":
       return "over";
   }
 };
 
-const refusedForAnotherPhone = (end: UploadEnd): boolean =>
-  end.kind === "unreachable" ? end.refusedBefore === true : isOnAnotherPhone(end.kind);
+const meetingAfter = ({ kind, refusedBefore }: UploadEnd): MeetingAfter => {
+  const after = meetingAfterKind(kind);
+  return refusedBefore && after === "may-be-this-phones-to-end" ? "not-this-phones-to-end" : after;
+};
 
-export const withEarlierRefusal = (outcome: UploadOutcome, earlier: UploadEnd | undefined): UploadOutcome =>
-  outcome.kind === "unreachable" && earlier && refusedForAnotherPhone(earlier) ? { ...outcome, refusedBefore: true } : outcome;
+const mayBeThisPhonesToEnd = (end: UploadEnd): boolean => meetingAfter(end) === "may-be-this-phones-to-end";
+export const isNotToEnd = (end: UploadEnd): boolean => meetingAfter(end) === "not-this-phones-to-end";
+
+export const endOnceNotToEnd = (end: UploadEnd): UploadEnd => (mayBeThisPhonesToEnd(end) ? { ...end, refusedBefore: true } : end);
+
+export const notToEndInLook = (
+  looked: Result<MeetingView, GetMeetingError>,
+  { hadRecording }: { readonly hadRecording: boolean },
+): MeetingId | undefined => {
+  if (!looked.ok) return undefined;
+  const { id, consent } = looked.value;
+  return heldElsewhereIn(looked.value) || (hadRecording && consent === null) ? id : undefined;
+};
+
+export const notToEndInAgenda = (agenda: Result<AgendaView, string>): MeetingId | undefined => {
+  if (!agenda.ok || agenda.value.meeting.kind !== "in-progress") return undefined;
+  return heldElsewhereIn(agenda.value.meeting) && agenda.value.meeting.meetingId;
+};
+
+export const endAfterLook = (end: UploadEnd, looked: Result<MeetingView, GetMeetingError>): UploadEnd =>
+  notToEndInLook(looked, { hadRecording: true }) ? endOnceNotToEnd(end) : end;
 
 export type HeldDiscard = "ends-the-meeting" | "after-the-meeting" | "from-this-phone-only";
 export type DiscardProblem = "meeting-still-going" | "cannot-tell";
@@ -259,14 +294,13 @@ export const discardOnceAsked = (end: UploadEnd): BeforeDiscarding | { readonly 
   meetingAfter(end) === "over" ? ask("from-this-phone-only") : { kind: "look-at-the-meeting" };
 
 export const discardOnceLooked = (end: UploadEnd, looked: Result<MeetingView, GetMeetingError>): BeforeDiscarding => {
-  const mayEndIt = meetingAfter(end) === "may-be-this-phones-to-end";
+  const endsHere = mayBeThisPhonesToEnd(endAfterLook(end, looked));
   if (!looked.ok) {
     if (looked.error === "meeting-not-found") return ask("from-this-phone-only");
-    return mayEndIt ? ask("ends-the-meeting") : refuse("cannot-tell");
+    return endsHere ? ask("ends-the-meeting") : refuse("cannot-tell");
   }
-  const endsHere = mayEndIt && !heldElsewhereIn(looked.value) && looked.value.consent !== null;
   if (looked.value.status === "in-progress") return endsHere ? ask("ends-the-meeting") : refuse("meeting-still-going");
-  return ask(endsHere ? "after-the-meeting" : "from-this-phone-only");
+  return ask(endsHere && hasUsableRecording(looked.value) ? "after-the-meeting" : "from-this-phone-only");
 };
 
 export const tellsLovekeepOf = (discard: HeldDiscard): boolean => discard !== "from-this-phone-only";
@@ -341,6 +375,7 @@ export const recorderOpening = (
 export type UploadEndMessage =
   | "record.uploaded"
   | "record.hadAlready"
+  | "record.recordingUnusable"
   | "record.nothingRecorded"
   | "record.tooLarge"
   | "record.consentNeeded"
@@ -357,6 +392,7 @@ const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>>
   uploaded: "record.uploaded",
   "already-uploaded": "record.uploaded",
   "had-already": "record.hadAlready",
+  "recording-unusable": "record.recordingUnusable",
   "nothing-recorded": "record.nothingRecorded",
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",

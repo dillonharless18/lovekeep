@@ -1,4 +1,4 @@
-import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type Result } from "@lovekeep/shared";
+import { err, MAX_AUDIO_BYTES, type MeetingErrors, type MeetingId, type ProcessingFailureReason, type Result } from "@lovekeep/shared";
 import { makeFakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
 import { makeFakeAudioRecorder } from "./fake-audio-recorder";
@@ -103,10 +103,12 @@ const setUp = async (
     uploader,
     upload,
     kept: recordingNotes.kept,
+    foundNotToEnd: () => recordingNotes.foundNotToEnd(started.value.id),
     status,
     notesStored: notesStore.stored,
     statusAfterSigningInAgain,
     endSession: () => api.endSession(sessionToken),
+    failMeetingFor: (reason: ProcessingFailureReason) => api.failMeeting(identityToken, started.value.id, reason),
     markUploaded: () => api.uploadMeeting(identityToken, started.value.id),
     setConfirmReachable: (reachable: boolean) => api.setUnreachable(new Set(reachable ? [] : ["confirmUpload"])),
   };
@@ -235,6 +237,29 @@ describe("uploadRecording", () => {
 
     expect(end).toEqual({ kind: "had-already" });
     expect(recorder.recordingsOnDevice()).toEqual([]);
+  });
+
+  it.each([
+    ["unreachable", { firstSlotRequestIsLate: true }],
+    ["too-large", { sizeBytes: MAX_AUDIO_BYTES + 1 }],
+    ["not-taken", { slotRefusedWith: "upload-slot-changed" }],
+    ["no-entitlement", { slotRefusedWith: "no-entitlement" }],
+    ["too-many-meetings-today", { slotRefusedWith: "too-many-meetings-today" }],
+  ] as const)("ends as %s without forgetting that the Meeting isn't this phone's to end", async (kind, options) => {
+    const { upload, kept, foundNotToEnd } = await setUp(options);
+    foundNotToEnd();
+
+    expect(await upload()).toEqual({ kind, refusedBefore: true });
+    expect(kept()?.end).toEqual({ kind, refusedBefore: true });
+  });
+
+  it("keeps the recording when Lovekeep's own copy turned out unusable", async () => {
+    const { upload, kept, recorder, failMeetingFor } = await setUp();
+    failMeetingFor("audio-empty");
+
+    expect(await upload()).toEqual({ kind: "recording-unusable" });
+    expect(kept()?.end).toEqual({ kind: "recording-unusable" });
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
   it("keeps the recording for another try when the confirm of an already uploaded Meeting can't be reached", async () => {

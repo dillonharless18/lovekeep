@@ -1,21 +1,20 @@
 import type { MeetingId } from "@lovekeep/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
+import { useFetchAgenda } from "../agenda/useFetchAgenda";
 import { useDeps } from "../deps";
 import { useLoadedOnFocus } from "../loading/useLoadedOnFocus";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
 import { meetingsThrownAwayAfter, tellsAgainAfter } from "../recording/notes";
 import { useRecordingNotes } from "../recording/RecordingNotesProvider";
-import { useSession } from "../session/SessionProvider";
 import { agendaUntilMeetingIsOver, homeAgendaAfterLoading } from "./core";
 
 export const useNextMeeting = () => {
-  const { call } = useSession();
   const { appForeground, clock } = useDeps();
   const { tellLovekeep, onRecordingThrownAway } = useRecordingNotes();
   const [thrownAway, setThrownAway] = useState<readonly MeetingId[]>([]);
   const [, redraw] = useState({});
-  const fetchAgenda = useCallback(() => call((api, token) => api.getAgenda(token)), [call]);
+  const fetchAgenda = useFetchAgenda();
   const { shown: loadedAgenda, load: loadAgenda } = useLoadedOnFocus(fetchAgenda, homeAgendaAfterLoading);
 
   useEffect(

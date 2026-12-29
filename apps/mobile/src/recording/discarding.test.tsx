@@ -19,7 +19,7 @@ beforeAll(async () => {
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
 const ENDS_ONCE_ONLINE = "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.";
 const STILL_OPEN =
-  "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.";
+  "The recording is gone from this phone, but the meeting may still be open. If you can't end it from home yet, try again in about 15 minutes.";
 
 type Recorder = Parameters<typeof makeFakeAudioRecorder>[0];
 
@@ -117,7 +117,7 @@ it("stops the recorder, keeps no recording and ends the Meeting when the screen 
   expect(await statusNow()).toBe("ended");
 });
 
-it.each(["while recording", "after a failed upload"])("says the Meeting is still open when Lovekeep refuses a discard %s", async (when) => {
+it.each(["while recording", "after a failed upload"])("says the Meeting may still be open when Lovekeep refuses a discard %s", async (when) => {
   const { api, alex, meeting, audioRecorder, statusNow, confirm, holdAfterFailedUpload } = await alexRecording();
   if (when === "after a failed upload") await holdAfterFailedUpload();
   await api.requestUploadSlot(alex, meeting.id);
@@ -258,7 +258,7 @@ it("takes the recording off the phone with Lovekeep out of reach, and ends the M
   expect(await screen.findByRole("button", { name: "Pick when you'll meet" })).toBeOnTheScreen();
 });
 
-it("says the recording wasn't discarded when Lovekeep had taken it but its answer never came", async () => {
+it("says Lovekeep has the recording when it had taken it but its answer never came", async () => {
   const { api, meeting, statusNow, confirm } = await alexRecording();
   api.setUnreachable(new Set(["confirmUpload"]));
   await press(STOP);
@@ -267,7 +267,7 @@ it("says the recording wasn't discarded when Lovekeep had taken it but its answe
   await press("Discard the recording");
   await confirm("Discard it");
 
-  expect(await screen.findByText("Lovekeep already had this recording, so it wasn't discarded.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep already has this meeting's recording. The one on this phone is gone.")).toBeOnTheScreen();
   expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   expect(await statusNow()).toBe("uploaded");
 });

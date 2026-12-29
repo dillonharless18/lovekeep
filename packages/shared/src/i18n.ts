@@ -162,10 +162,10 @@ export const translations = {
       endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",
       endMeetingQuestionOtherPhone: "End this meeting? This won't stop a recording on your other device.",
       endMeetingQuestionRecordingKept:
-        "End this meeting for both of you? The recording stays on this phone. Send it or discard it before you start a new meeting.",
-      keptRecordingStays: "The recording on this phone stays here. Send it or discard it before you start a new meeting.",
+        "End this meeting for both of you? The recording stays on this phone. Open it to see what you can do with it before you start a new meeting.",
+      keptRecordingStays: "The recording on this phone stays here. Open it to see what you can do with it before you start a new meeting.",
       keptRecordingAwaited:
-        "Lovekeep is still expecting the recording on this phone, so the meeting can't end yet. Send or discard the recording, or try again in about 15 minutes.",
+        "Lovekeep is still expecting the recording on this phone, so the meeting can't end yet. Open the recording to see what you can do with it, or try again in about 15 minutes.",
       endMeetingConfirm: "End it",
       keepMeeting: "Keep it going",
       recordingUnderWay:
@@ -363,6 +363,7 @@ export const translations = {
       uploading: "Uploading your recording…",
       uploaded: "Meeting status: uploaded. Lovekeep has your recording.",
       hadAlready: "Lovekeep already has this meeting's recording, so the one on this phone has been removed.",
+      recordingUnusable: "Lovekeep couldn't use this meeting's recording, and can't take another for it. The one on this phone is still here.",
       nothingRecorded: "Nothing was recorded. Start recording again when you're ready.",
       tooLarge: "This recording is too long for Lovekeep to take.",
       consentNeeded: "Lovekeep records only once you've both agreed.",
@@ -386,8 +387,8 @@ export const translations = {
       goneFromPhone: "The recording is gone from this phone.",
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
       discardedOffline: "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.",
-      discardedButOpen: "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.",
-      lovekeepHadIt: "Lovekeep already had this recording, so it wasn't discarded.",
+      discardedButOpen: "The recording is gone from this phone, but the meeting may still be open. If you can't end it from home yet, try again in about 15 minutes.",
+      lovekeepHadIt: "Lovekeep already has this meeting's recording. The one on this phone is gone.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:
         "Go home while this uploads? It keeps uploading. If it fails, Lovekeep keeps the recording and offers it again on Home.",
