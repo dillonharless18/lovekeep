@@ -1,5 +1,5 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { sql, type Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
 import { hold } from "../testing/hold";
@@ -30,14 +30,7 @@ const emptyCounter = async () => {
   return makePostgresRequestCounter(db, secret);
 };
 
-describeRequestCounter("Postgres", async () => ({
-  counter: await emptyCounter(),
-  countOnceForOthers: async (others, now, windowMs) => {
-    await sql`insert into request_windows (key_hash, requests, resets_at)
-      select 'other-' || other, 1, ${new Date(now.getTime() + windowMs)}::timestamptz
-      from generate_series(1, ${others}::int) as other`.execute(db);
-  },
-}));
+describeRequestCounter("Postgres", async () => ({ counter: await emptyCounter(), otherKeys: 200 }));
 
 it("removes what it can without waiting for a window being counted, which loses nothing", async () => {
   const counter = await emptyCounter();

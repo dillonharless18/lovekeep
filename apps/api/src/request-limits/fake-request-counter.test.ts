@@ -1,12 +1,9 @@
 import { makeFakeRequestCounter } from "./fake-request-counter";
 import { describeRequestCounter } from "./request-counter.shared-suite";
 
-describeRequestCounter("in-memory fake", async () => {
-  const counter = makeFakeRequestCounter();
-  return {
-    counter,
-    countOnceForOthers: async (others, now, windowMs) => {
-      for (let other = 0; other < others; other++) await counter.count({ key: `other-${other}`, windowMs, now });
-    },
-  };
-});
+const MORE_KEYS_THAN_ANY_LIMIT_ONCE_REMEMBERED = 100_001;
+
+describeRequestCounter("in-memory fake", async () => ({
+  counter: makeFakeRequestCounter(),
+  otherKeys: MORE_KEYS_THAN_ANY_LIMIT_ONCE_REMEMBERED,
+}));

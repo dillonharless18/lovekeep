@@ -6,13 +6,11 @@ const noon = new Date("2026-11-20T12:00:00.000Z");
 const msAfterNoon = (ms: number) => new Date(noon.getTime() + ms);
 const oneMinuteOn = msAfterNoon(MINUTE_MS);
 
-const MORE_KEYS_THAN_ANY_LIMIT_REMEMBERED_IN_MEMORY = 100_001;
-
 export const describeRequestCounter = (
   name: string,
   makeCounter: () => Promise<{
     readonly counter: RequestCounter;
-    readonly countOnceForOthers: (others: number, now: Date, windowMs: number) => Promise<void>;
+    readonly otherKeys: number;
   }>,
 ) => {
   describe(`RequestCounter: ${name}`, () => {
@@ -52,11 +50,13 @@ export const describeRequestCounter = (
     });
 
     it("forgets no window before it resets, however many other keys are counted", async () => {
-      const { counter, countOnceForOthers } = await makeCounter();
+      const { counter, otherKeys } = await makeCounter();
       await countAlex(counter, noon);
 
-      await countOnceForOthers(MORE_KEYS_THAN_ANY_LIMIT_REMEMBERED_IN_MEMORY, noon, MINUTE_MS);
-      await counter.removeExpired({ now: msAfterNoon(MINUTE_MS - 1), atMost: 10 });
+      for (let other = 0; other < otherKeys; other++) {
+        await counter.count({ key: `other-${other}`, windowMs: MINUTE_MS, now: noon });
+      }
+      await counter.removeExpired({ now: msAfterNoon(MINUTE_MS - 1), atMost: otherKeys + 1 });
 
       expect((await countAlex(counter, msAfterNoon(MINUTE_MS - 1))).requests).toBe(2);
     });
