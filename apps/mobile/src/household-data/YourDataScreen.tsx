@@ -10,7 +10,7 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { accountEndingIn, type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, atStakeFrom, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
+import { accountCardFor, accountEndingIn, type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, atStakeFrom, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -19,6 +19,7 @@ export const YourDataScreen = () => {
   const navigation = useNavigation();
   const { state, recheck, exportHousehold, leaveHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const account = accountEndingIn(state.status === "ready" ? state.household : undefined);
+  const card = accountCardFor(account);
   const [askingAbout, setAskingAbout] = useState<"account" | "sign-out" | "sign-in-again">();
   const asking = askingAbout === "account" ? account.kind : askingAbout;
   const { kept } = useRecordingNotes();
@@ -114,7 +115,7 @@ export const YourDataScreen = () => {
         key={question.text}
         asks={question.asks}
         title={t(question.title)}
-        text={t(question.text, account.kind === "leave" ? { partner: account.partner } : {})}
+        text={t(question.text, card.values)}
         more={question.more && t(question.more)}
         problem={problem}
         busy={busy}
@@ -142,13 +143,13 @@ export const YourDataScreen = () => {
       </Card>
 
       <Card>
-        <Heading level="heading">{t(account.kind === "leave" ? "yourData.leaveTitle" : "yourData.deleteTitle")}</Heading>
-        <Text>{account.kind === "leave" ? t("yourData.leaveCardBody", { partner: account.partner }) : t("yourData.deleteBody")}</Text>
+        <Heading level="heading">{t(card.title)}</Heading>
+        <Text>{t(card.body, card.values)}</Text>
         {!accountQuestion && (
           <>
             <Button
               variant="destructive"
-              label={t(account.kind === "leave" ? "yourData.leave" : "yourData.delete")}
+              label={t(card.button)}
               disabled={busy}
               onPress={askAboutTheAccount}
             />

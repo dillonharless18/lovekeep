@@ -164,22 +164,22 @@ describe("afterHouseholdSaved", () => {
 
 describe("afterAccountEnded", () => {
   it("signs out, since the API ended this session along with the Household", () => {
-    expect(afterAccountEnded(ok(undefined))).toEqual({ kind: "sign-out", by: "person" });
+    expect(afterAccountEnded("session-1", ok(undefined))).toEqual({ kind: "sign-out", by: "person" });
   });
 
   it.each(["unreachable", "signed-out"] as const)(
     "stays put and reports it when %s, since nothing was deleted",
     (error) => {
-      expect(afterAccountEnded(err(error))).toEqual({ kind: "stay", problem: error });
+      expect(afterAccountEnded("session-1", err(error))).toEqual({ kind: "stay", problem: error });
     },
   );
 
   it("signs out when there was no Household left to delete", () => {
-    expect(afterAccountEnded(err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
+    expect(afterAccountEnded("session-1", err("household-not-set-up"))).toEqual({ kind: "sign-out", by: "person" });
   });
 
-  it.each(["last-linked-member", "other-member-linked"] as const)("stays, to ask again, when who is linked has changed: %s", (problem) => {
-    expect(afterAccountEnded(err(problem))).toEqual({ kind: "stay", problem });
+  it.each(["last-linked-member", "other-member-linked"] as const)("looks again at who is here when that has changed: %s", (problem) => {
+    expect(afterAccountEnded("session-1", err(problem))).toEqual({ kind: "recheck", sessionToken: "session-1", problem });
   });
 });
 

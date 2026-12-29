@@ -70,6 +70,20 @@ export const accountEndingIn = (household: HouseholdView | undefined): AccountEn
   return partner ? { kind: "leave", partner: partner.name } : { kind: "delete" };
 };
 
+const ACCOUNT_CARDS = {
+  leave: { title: "yourData.leaveTitle", body: "yourData.leaveCardBody", button: "yourData.leave" },
+  delete: { title: "yourData.deleteTitle", body: "yourData.deleteBody", button: "yourData.delete" },
+} as const satisfies Record<AccountEnding["kind"], { readonly title: string; readonly body: string; readonly button: string }>;
+
+export type AccountCard = (typeof ACCOUNT_CARDS)[AccountEnding["kind"]] & {
+  readonly values: { readonly partner?: string };
+};
+
+export const accountCardFor = (account: AccountEnding): AccountCard => ({
+  ...ACCOUNT_CARDS[account.kind],
+  values: account.kind === "leave" ? { partner: account.partner } : {},
+});
+
 export type SessionEnding = AccountEnding["kind"] | "sign-out" | "sign-in-again";
 
 const ENDING_TITLES = {

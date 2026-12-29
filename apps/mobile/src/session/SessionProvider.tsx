@@ -43,7 +43,6 @@ import {
   nameToSuggest,
   sessionTokenOf,
   suggestedNameOf,
-  whoIsLinkedChanged,
   type RequestFailure,
   type SaveHouseholdError,
   type SessionDecision,
@@ -149,6 +148,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
             afterHouseholdLoaded(stateNow.current, decision.sessionToken, loaded, decision.suggestedName),
             askedAt,
           );
+        }
+        case "recheck": {
+          const checked = await apply<never>({ kind: "check", sessionToken: decision.sessionToken });
+          return checked.ok ? err(decision.problem) : checked;
         }
         case "stay":
           return err(decision.problem);
@@ -296,14 +299,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       request: (sessionToken: string) => Promise<Result<void, Refusal | "household-not-set-up" | RequestFailure>>,
     ): Promise<Result<void, Refusal | RequestFailure>> => {
       const token = sessionToken();
-      const decision = afterAccountEnded(await request(token));
+      const decision = afterAccountEnded(token, await request(token));
       if (decision.kind === "sign-out") await thisPhone.forget();
-      const settled = await applyIfHeld(token, decision);
-      if (settled.ok || !whoIsLinkedChanged(settled.error)) return settled;
-      const checked = await recheck();
-      return checked.ok ? settled : checked;
+      return applyIfHeld(token, decision);
     },
-    [applyIfHeld, recheck, sessionToken, thisPhone],
+    [applyIfHeld, sessionToken, thisPhone],
   );
 
   const exportHousehold = useCallback(async () => {

@@ -30,6 +30,7 @@ export type StayProblem = "unreachable" | "rate-limited";
 export type SessionDecision<Problem extends string = "unreachable"> =
   | { readonly kind: "show"; readonly state: SessionState }
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
+  | { readonly kind: "recheck"; readonly sessionToken: string; readonly problem: Problem }
   | { readonly kind: "sign-out"; readonly by: "person" | "lovekeep" }
   | { readonly kind: "stay"; readonly problem: Problem };
 
@@ -147,14 +148,18 @@ export const errorOnceSettled = <E extends string>(
 
 export type WhoIsLinkedChanged = "last-linked-member" | "other-member-linked";
 
-export const whoIsLinkedChanged = (problem: string): problem is WhoIsLinkedChanged =>
-  problem === "last-linked-member" || problem === "other-member-linked";
-
 export const afterAccountEnded = <Refusal extends WhoIsLinkedChanged>(
+  sessionToken: string,
   ended: Result<void, Refusal | "household-not-set-up" | RequestFailure>,
 ): SessionDecision<Refusal | RequestFailure> => {
   if (ended.ok || ended.error === "household-not-set-up") return { kind: "sign-out", by: "person" };
-  return { kind: "stay", problem: ended.error };
+  switch (ended.error) {
+    case "unreachable":
+    case "signed-out":
+      return { kind: "stay", problem: ended.error };
+    default:
+      return { kind: "recheck", sessionToken, problem: ended.error };
+  }
 };
 
 export const afterSignIn = (

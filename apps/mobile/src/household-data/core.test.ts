@@ -1,5 +1,5 @@
 import { HouseholdExport, HouseholdId, MemberId } from "@lovekeep/shared";
-import { accountEndingIn, type YourDataFailure, afterExported, atStakeFrom, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
+import { accountCardFor, accountEndingIn, type YourDataFailure, afterExported, atStakeFrom, backWaitsFor, exportFileFor, failureOffer, isExportFileName, questionBefore, recordingStartedSince } from "./core";
 
 const exported: HouseholdExport = {
   exportedAt: "2026-11-01T09:30:00.000Z",
@@ -106,6 +106,26 @@ describe("accountEndingIn", () => {
     expect(accountEndingIn(household(true))).toEqual({ kind: "leave", partner: "Sam" });
     expect(accountEndingIn(household(false))).toEqual({ kind: "delete" });
     expect(accountEndingIn(undefined)).toEqual({ kind: "delete" });
+  });
+});
+
+describe("accountCardFor", () => {
+  it("words the card for leaving, naming the partner who keeps the household", () => {
+    expect(accountCardFor({ kind: "leave", partner: "Sam" })).toEqual({
+      title: "yourData.leaveTitle",
+      body: "yourData.leaveCardBody",
+      button: "yourData.leave",
+      values: { partner: "Sam" },
+    });
+  });
+
+  it("words the card for deleting, with nobody to name", () => {
+    expect(accountCardFor({ kind: "delete" })).toEqual({
+      title: "yourData.deleteTitle",
+      body: "yourData.deleteBody",
+      button: "yourData.delete",
+      values: {},
+    });
   });
 });
 
