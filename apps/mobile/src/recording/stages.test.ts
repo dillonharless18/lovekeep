@@ -26,6 +26,7 @@ import {
   stageWhileOpeningWaits,
   stageWhileStartWaits,
   leftBehindIn,
+  losesARecording,
   slotNobodyRecordsInto,
   stageAfterUpload,
   swipeMayLeave,
@@ -45,13 +46,27 @@ const capture = { kind: "running", recordedMs: 0, since: new Date("2026-11-21T15
 
 describe("leftBehindIn", () => {
   it.each([
-    { uploading: true, stopping: true, discarding: true, starting: true, leftBehind: "upload" },
-    { uploading: false, stopping: true, discarding: true, starting: true, leftBehind: "stop" },
-    { uploading: false, stopping: false, discarding: true, starting: true, leftBehind: "discard" },
-    { uploading: false, stopping: false, discarding: false, starting: true, leftBehind: "start" },
-    { uploading: false, stopping: false, discarding: false, starting: false, leftBehind: undefined },
-  ])("names what holds a recording before a start that may itself be waiting for it: $leftBehind", ({ leftBehind, ...underWay }) => {
-    expect(leftBehindIn(underWay)).toBe(leftBehind);
+    { underWay: { upload: true, stop: true, discard: true, start: true }, leftBehind: "upload" },
+    { underWay: { upload: false, stop: true, discard: true, start: true }, leftBehind: "stop" },
+    { underWay: { upload: false, stop: false, discard: true, start: true }, leftBehind: "discard" },
+    { underWay: { upload: false, stop: false, discard: false, start: true }, leftBehind: "start" },
+    { underWay: { upload: false, stop: false, discard: false, start: false }, leftBehind: undefined },
+  ] as const)("names what holds a recording before a start that may itself be waiting for it: $leftBehind", ({ underWay, leftBehind }) => {
+    expect(leftBehindIn((kind) => underWay[kind])).toBe(leftBehind);
+  });
+});
+
+describe("losesARecording", () => {
+  it.each(["upload", "stop"] as const)("counts a recording lost while its %s is under way", (leftBehind) => {
+    expect(losesARecording(leftBehind)).toBe(true);
+  });
+
+  it.each(["discard", "start"] as const)("counts nothing lost over a %s under way", (leftBehind) => {
+    expect(losesARecording(leftBehind)).toBe(false);
+  });
+
+  it("counts nothing lost when nothing is left behind", () => {
+    expect(losesARecording(undefined)).toBe(false);
   });
 });
 

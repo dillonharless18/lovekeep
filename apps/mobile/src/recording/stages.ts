@@ -51,17 +51,20 @@ export type HeldDiscardStage = Extract<RecorderStage, { kind: "confirming-held-d
 
 export type LeftBehind = "upload" | "stop" | "discard" | "start";
 
-export const leftBehindIn = (underWay: {
-  readonly uploading: boolean;
-  readonly stopping: boolean;
-  readonly discarding: boolean;
-  readonly starting: boolean;
-}): LeftBehind | undefined => {
-  if (underWay.uploading) return "upload";
-  if (underWay.stopping) return "stop";
-  if (underWay.discarding) return "discard";
-  return underWay.starting ? "start" : undefined;
-};
+const LEFT_BEHIND_IN_WAIT_ORDER = {
+  upload: { waitMessage: "record.uploading", losesARecording: true },
+  stop: { waitMessage: "record.stillStopping", losesARecording: true },
+  discard: { waitMessage: "record.stillStopping", losesARecording: false },
+  start: { waitMessage: "record.stillStarting", losesARecording: false },
+} as const satisfies Record<LeftBehind, { readonly waitMessage: string; readonly losesARecording: boolean }>;
+
+const WAIT_ORDER = Object.keys(LEFT_BEHIND_IN_WAIT_ORDER) as readonly LeftBehind[];
+
+export const leftBehindIn = (isUnderWay: (leftBehind: LeftBehind) => boolean): LeftBehind | undefined =>
+  WAIT_ORDER.find(isUnderWay);
+
+export const losesARecording = (leftBehind: LeftBehind | undefined): boolean =>
+  leftBehind !== undefined && LEFT_BEHIND_IN_WAIT_ORDER[leftBehind].losesARecording;
 
 export type RecordingOnThisPhone = { readonly unsettledRecording: boolean; readonly leftBehind: LeftBehind | undefined };
 
@@ -70,14 +73,7 @@ export const slotNobodyRecordsInto = (
   { unsettledRecording, leftBehind }: RecordingOnThisPhone,
 ): number | undefined => (unsettledRecording || leftBehind ? undefined : uploadSlotNumber);
 
-const WAIT_MESSAGES = {
-  upload: "record.uploading",
-  stop: "record.stillStopping",
-  discard: "record.stillStopping",
-  start: "record.stillStarting",
-} as const satisfies Record<LeftBehind, string>;
-
-export const waitMessage = (leftBehind: LeftBehind) => WAIT_MESSAGES[leftBehind];
+export const waitMessage = (leftBehind: LeftBehind) => LEFT_BEHIND_IN_WAIT_ORDER[leftBehind].waitMessage;
 
 export const stageOnArrival = (leftBehind: LeftBehind | undefined): RecorderStage =>
   leftBehind ? { kind: "waiting", waitsFor: leftBehind } : { kind: "opening" };
