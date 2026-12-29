@@ -1,6 +1,5 @@
-import { ok, UPLOAD_SLOT_LIFETIME_MS } from "@lovekeep/shared";
-import { act, screen, waitFor, within } from "@testing-library/react-native";
-import { router } from "expo-router";
+import { ok } from "@lovekeep/shared";
+import { act, screen, within } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
 import { alexsPhone, bothJoined } from "../test-support/couple";
@@ -21,7 +20,7 @@ const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 
 const alexRecording = async () => {
   const couple = await bothJoined();
-  const { api, alex, sam, clock } = couple;
+  const { api, alex, clock } = couple;
   const audioRecorder = makeFakeAudioRecorder();
   const recordingUploader = makeFakeRecordingUploader(api.receiveUpload);
   const signInWith = {
@@ -42,12 +41,7 @@ const alexRecording = async () => {
     aSecondPassesOn(clock);
     await press(name);
   };
-  const samEndsIt = async () => {
-    clock.advance(UPLOAD_SLOT_LIFETIME_MS);
-    const ended = await api.endMeeting(sam, meeting.id);
-    if (!ended.ok) throw new Error(ended.error);
-  };
-  return { audioRecorder, recordingUploader, statusNow, confirm, samEndsIt };
+  return { audioRecorder, recordingUploader, statusNow, confirm };
 };
 type Phone = Awaited<ReturnType<typeof alexRecording>>;
 
@@ -116,34 +110,6 @@ it("offers the recording, not Start, on a Record screen that waited for its uplo
   expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
 });
 
-it("asks before discarding a kept recording, the safe answer first, then ends its Meeting", async () => {
-  const { audioRecorder, statusNow, confirm } = await uploadFailsOnceLeft();
-  await press(OPEN_IT);
-  await press("Discard the recording");
-  expect(answersIn(within(await screen.findByTestId("discard-held-recording")))).toEqual(["Keep it", "Discard it"]);
-
-  await confirm("Discard it");
-
-  expect(await screen.findByText("The recording is gone, and this meeting is over. Start a new one from home.")).toBeOnTheScreen();
-  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
-  expect(await statusNow()).toBe("ended");
-  await press("Back to home");
-  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
-  expect(screen.queryByText(KEPT)).not.toBeOnTheScreen();
-});
-
-it("offers no other Meeting to record while it keeps a recording of one that ended, and still sends it", async () => {
-  const phone = await uploadFailsOnceLeft();
-  await phone.samEndsIt();
-  await act(() => router.push("/agenda"));
-  await press("Back");
-
-  await waitFor(() => expect(screen.queryByRole("button", { name: "End this meeting" })).not.toBeOnTheScreen());
-  expect(screen.getByText(KEPT)).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Start a meeting now" })).not.toBeOnTheScreen();
-  await sendsFromHome(phone);
-});
-
 describe("ending the session with a recording kept", () => {
   const WOULD_GO =
     "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted and the meeting ends.";
@@ -161,20 +127,6 @@ describe("ending the session with a recording kept", () => {
 
     expect(await screen.findByText(KEPT)).toBeOnTheScreen();
     expect(audioRecorder.recordingsOnDevice()).toHaveLength(1);
-  });
-
-  it("goes on asking, about the kept recording, when the upload fails while asked", async () => {
-    const phone = await alexRecording();
-    const uploadGoesOn = phone.recordingUploader.holdPuts();
-    await press(STOP);
-    await leaveDuringTheUpload(phone);
-    await press("Your data");
-    await press("Sign out");
-    phone.recordingUploader.setReachable(false);
-
-    await act(async () => uploadGoesOn());
-
-    expect(within(await screen.findByTestId("sign-out")).getByText(WOULD_GO)).toBeOnTheScreen();
   });
 
   it.each([

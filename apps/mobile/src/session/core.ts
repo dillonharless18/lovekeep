@@ -81,6 +81,11 @@ export const afterHouseholdLoaded = (
 export const isSessionHeld = (held: SessionState, sessionToken: string): boolean =>
   sessionTokenOf(held) === sessionToken;
 
+export const holdsAHousehold = (held: SessionState, sessionToken: string): boolean =>
+  held.status === "ready" && held.sessionToken === sessionToken;
+
+export const keepsNoRecording = ({ status }: SessionState): boolean => status === "signed-out" || status === "needs-setup";
+
 export const isOvertaken = (turns: { readonly askedAt: number; readonly shownAt: number }): boolean =>
   turns.askedAt < turns.shownAt;
 
@@ -138,8 +143,7 @@ export const errorOnceSettled = <E extends string>(
   sessionToken: string,
   error: E,
 ): E | "unreachable" => {
-  const householdStillHeld = held.status === "ready" && held.sessionToken === sessionToken;
-  return error === "household-not-set-up" && householdStillHeld ? "unreachable" : error;
+  return error === "household-not-set-up" && holdsAHousehold(held, sessionToken) ? "unreachable" : error;
 };
 
 export const afterHouseholdDeleted = (

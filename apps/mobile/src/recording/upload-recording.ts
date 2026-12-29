@@ -18,7 +18,7 @@ import { settleNote, type NotesOnThisPhone, type UnsentRecording } from "./recor
 
 export type UploadRecordingDeps = {
   readonly call: Session["call"];
-  readonly sessionHeld: Session["isHeld"];
+  readonly sessionHeld: Session["sessionHeld"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
   readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "stopKeeping" | "thrownAway">;

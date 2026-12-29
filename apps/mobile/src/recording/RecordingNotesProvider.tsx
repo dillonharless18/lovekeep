@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useDeps } from "../deps";
+import { keepsNoRecording } from "../session/core";
 import { useSession } from "../session/SessionProvider";
 import { makeRecordingNotes, type NotesOnThisPhone } from "./recording-notes";
 
@@ -10,10 +11,10 @@ export const RecordingNotesProvider = ({ children }: { readonly children: ReactN
   const { call, state } = useSession();
   const [notes] = useState(() => makeRecordingNotes(recordingNotesStore));
 
-  const signedOut = state.status === "signed-out";
+  const recordingsGo = keepsNoRecording(state);
   useEffect(() => {
-    if (signedOut) notes.sessionEnded();
-  }, [notes, signedOut]);
+    if (recordingsGo) notes.sessionEnded();
+  }, [notes, recordingsGo]);
 
   const onThisPhone = useMemo<NotesOnThisPhone>(
     () => ({

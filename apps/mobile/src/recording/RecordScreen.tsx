@@ -493,7 +493,7 @@ const RecorderStageView = ({
 
 export const RecordScreen = () => {
   const { t } = useTranslation();
-  const { call, isHeld } = useSession();
+  const { call, sessionHeld } = useSession();
   const household = useHousehold();
   const { useAudioRecorder, recordingUploader, clock } = useDeps();
   const recorder = useAudioRecorder();
@@ -605,7 +605,7 @@ export const RecordScreen = () => {
   const uploadToItsEnd = async (unsent: UnsentRecording) => {
     const { recording } = unsent;
     moveTo({ kind: "uploading", recording });
-    const outcome = await uploadRecording({ call, sessionHeld: isHeld, uploader: recordingUploader, recorder, notes }, unsent);
+    const outcome = await uploadRecording({ call, sessionHeld, uploader: recordingUploader, recorder, notes }, unsent);
     const next = left.current ? undefined : stageAfterUpload(outcome, recording);
     if (next) moveTo(next);
   };

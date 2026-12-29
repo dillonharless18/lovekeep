@@ -69,6 +69,9 @@ export const householdThatCanGo = ({ api }: Couple) => {
     householdGoes: () => {
       gone = true;
     },
+    householdComesBack: () => {
+      gone = false;
+    },
   };
 };
 
