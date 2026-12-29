@@ -1,4 +1,4 @@
-import type { FastifyRateLimitStoreCtor } from "@fastify/rate-limit";
+import type { FastifyRateLimitStore, FastifyRateLimitStoreCtor } from "@fastify/rate-limit";
 import type { RequestLimits } from "../request-limits/shell";
 
 export class RequestLimitsUnavailable extends Error {
@@ -7,18 +7,16 @@ export class RequestLimitsUnavailable extends Error {
   }
 }
 
-export const storeCountingWith = (limits: RequestLimits): FastifyRateLimitStoreCtor => {
-  const store: InstanceType<FastifyRateLimitStoreCtor> = {
-    incr: (key, answer, windowMs) => {
-      limits.countRequest(key, windowMs).then(
+export const storeCountingWith = (limits: RequestLimits): FastifyRateLimitStoreCtor =>
+  class implements FastifyRateLimitStore {
+    incr(...[key, answer, windowMs, limit]: Parameters<FastifyRateLimitStore["incr"]>) {
+      limits.countRequest(key, windowMs, limit).then(
         ({ requests, msUntilReset }) => answer(null, { current: requests, ttl: msUntilReset }),
         (failure: unknown) => answer(new RequestLimitsUnavailable(failure)),
       );
-    },
-    child: () => store,
+    }
+
+    child() {
+      return this;
+    }
   };
-  return class {
-    readonly incr = store.incr;
-    readonly child = store.child;
-  };
-};

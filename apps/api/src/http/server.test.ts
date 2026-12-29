@@ -491,38 +491,43 @@ describe("signed-in routes", () => {
 describe("request limits", () => {
   type Limit = {
     readonly name: string;
+    readonly countedAs: string;
     readonly allowed: number;
     readonly windowSeconds: number;
     readonly request: InjectOptions;
   };
   const signInTries: Limit = {
     name: "sign-in tries",
+    countedAs: "sign-in",
     allowed: 10,
     windowSeconds: 60,
     request: { method: "POST", url: "/sessions", payload: { provider: "apple", identityToken: "forged" } },
   };
   const signedInRequests: Limit = {
     name: "requests to signed-in routes",
+    countedAs: "signed-in-routes",
     allowed: 120,
     windowSeconds: 60,
     request: { method: "POST", url: "/topics", payload: {} },
   };
   const householdEdits: Limit = {
     name: "Household edits",
+    countedAs: "household-edit",
     allowed: 5,
     windowSeconds: 60,
     request: { method: "PATCH", url: "/household", payload: {} },
   };
   const redeems: Limit = {
     name: "join codes redeemed",
+    countedAs: "redeem",
     allowed: 10,
     windowSeconds: 3600,
     request: { method: "POST", url: "/waiting-join", payload: { joinCode: A_CODE_NOBODY_MADE } },
   };
   const perIdentityWithoutABody: readonly Limit[] = [
-    { name: "exports", allowed: 5, windowSeconds: 60, request: { method: "GET", url: "/household/export" } },
-    { name: "Household invites made", allowed: 10, windowSeconds: 3600, request: { method: "POST", url: "/household/invite" } },
-    { name: "waiting joins withdrawn", allowed: 10, windowSeconds: 3600, request: { method: "DELETE", url: "/waiting-join" } },
+    { name: "exports", countedAs: "export", allowed: 5, windowSeconds: 60, request: { method: "GET", url: "/household/export" } },
+    { name: "Household invites made", countedAs: "household-invite", allowed: 10, windowSeconds: 3600, request: { method: "POST", url: "/household/invite" } },
+    { name: "waiting joins withdrawn", countedAs: "waiting-join-withdraw", allowed: 10, windowSeconds: 3600, request: { method: "DELETE", url: "/waiting-join" } },
   ];
   const perIdentity = [householdEdits, redeems, ...perIdentityWithoutABody];
   const every = [signInTries, signedInRequests, ...perIdentity];
@@ -610,21 +615,42 @@ describe("request limits", () => {
     expect((await (await requesting(somebody, "2001:db8:0:2::1"))(signInTries.request)).statusCode).toBe(401);
   });
 
-  it.each([signInTries, signedInRequests])("refuse $name while they can't be counted, logging only the error's name", async (limit) => {
+  const outageOf = ({ countedAs }: Limit) => (key: string) => key.startsWith(`${countedAs}:`);
+
+  it.each(every)("refuse $name while they can't be counted, logging only the error's name", async (limit) => {
     // A spy, because the log line is the only report of the failure and no state holds it.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const { requestCounter, requesting } = await limitedServer();
     const send = await requesting(somebody);
-    requestCounter.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432, counting apple:somebody"));
+    requestCounter.simulateOutage(new Error("connect ECONNREFUSED 10.0.0.5:5432, counting apple:somebody"), outageOf(limit));
 
     const refused = await send(limit.request);
+    const refusalsLogged = [...logged.mock.calls];
     requestCounter.simulateOutage(undefined);
     const afterwards = await send(limit.request);
 
     expect([refused.statusCode, refused.json()]).toEqual([500, { error: "internal" }]);
-    expect(logged.mock.calls).toEqual([["Request refused, its limit can't be counted: Error"]]);
-    expect([400, 401]).toContain(afterwards.statusCode);
+    expect(refusalsLogged).toEqual([["Request refused, its limit can't be counted: Error"]]);
+    expect([429, 500]).not.toContain(afterwards.statusCode);
     logged.mockRestore();
+  });
+
+  it.each(every)("go on refusing $name over the limit without counting them, until the window resets", async (limit) => {
+    const { clock, requestCounter, requesting, statusesOf } = await limitedServer();
+    const send = await requesting(somebody);
+    await statusesOf(send, limit);
+    await send(limit.request);
+    requestCounter.simulateOutage(new Error("database unreachable"), outageOf(limit));
+    clock.set(new Date(now.getTime() + 20_000));
+
+    const refused = await send(limit.request);
+    requestCounter.simulateOutage(undefined);
+    clock.set(new Date(now.getTime() + limit.windowSeconds * 1000));
+    const afterwards = await send(limit.request);
+
+    expectRateLimited(refused);
+    expect(refused.headers["retry-after"]).toBe(String(limit.windowSeconds - 20));
+    expect([429, 500]).not.toContain(afterwards.statusCode);
   });
 });
 
