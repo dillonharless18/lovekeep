@@ -1,6 +1,6 @@
 import type { HouseholdExport } from "@lovekeep/shared";
 import type { QuestionAsked } from "../questions/core";
-import type { LeftBehind } from "../recording/stages";
+import { losesARecording, type LeftBehind } from "../recording/stages";
 import { isSessionHeld, type RequestFailure, type SessionState, type StayProblem } from "../session/core";
 
 export type ExportFile = {
@@ -49,8 +49,6 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
 }[Action];
 
 export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
-
-const losesARecording = (leftBehind: LeftBehind | undefined) => leftBehind === "upload" || leftBehind === "stop";
 
 export const recordingStartedSince = (now: {
   readonly startedSincePressed: boolean;

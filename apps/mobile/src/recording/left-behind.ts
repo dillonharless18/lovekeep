@@ -14,13 +14,7 @@ const watchLeftBehind = () => {
     discard: recorderDiscardUnderWay,
     start: earlierStarts,
   } as const;
-  const now = () =>
-    leftBehindIn({
-      uploading: holders.upload.isOne(),
-      stopping: holders.stop.isOne(),
-      discarding: holders.discard.isOne(),
-      starting: holders.start.isOne(),
-    });
+  const now = () => leftBehindIn((leftBehind) => holders[leftBehind].isOne());
   return { now, ended: (leftBehind: LeftBehind) => holders[leftBehind].ended() };
 };
 
