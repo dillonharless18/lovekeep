@@ -227,13 +227,13 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
-  it("confirms a Meeting that is already uploaded, ending with the confirm's view and removing the recording", async () => {
+  it("confirms a Meeting that is already uploaded, says Lovekeep had its recording, and removes this one", async () => {
     const { upload, recorder, markUploaded } = await setUp();
     markUploaded();
 
     const end = await upload();
 
-    expect(end).toEqual({ kind: "uploaded", meeting: expect.objectContaining({ status: "uploaded" }) });
+    expect(end).toEqual({ kind: "had-already" });
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
@@ -246,7 +246,7 @@ describe("uploadRecording", () => {
 
     expect(firstTry).toEqual({ kind: "unreachable" });
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
-    expect((await upload()).kind).toBe("uploaded");
+    expect((await upload()).kind).toBe("had-already");
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 

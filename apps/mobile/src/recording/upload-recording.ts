@@ -40,7 +40,7 @@ export const uploadRecording = async (
       case "put":
         return afterPut(await uploader.put(recording, step.slot), step.attempt);
       case "confirm":
-        return afterConfirm(await call((api, token) => api.confirmUpload(token, meetingId)), step.attempt);
+        return afterConfirm(await call((api, token) => api.confirmUpload(token, meetingId)), step);
     }
   };
 

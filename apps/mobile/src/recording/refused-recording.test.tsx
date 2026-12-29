@@ -176,7 +176,7 @@ it("removes the refused recording on the next try once the tablet's was accepted
 
   await press(TRY_AGAIN);
 
-  expect(await screen.findByText("Meeting status: uploaded. Lovekeep has your recording.")).toBeOnTheScreen();
+  expect(await screen.findByText("Lovekeep already has this meeting's recording, so the one on this phone has been removed.")).toBeOnTheScreen();
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
 });
 

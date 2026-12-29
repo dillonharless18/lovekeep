@@ -93,7 +93,7 @@ describe("afterSlot", () => {
   });
 
   it("confirms a Meeting that is no longer in progress, since an earlier try may have stored its audio", () => {
-    expect(afterSlot(err("meeting-not-in-progress"), 1)).toEqual({ kind: "confirm", attempt: 1 });
+    expect(afterSlot(err("meeting-not-in-progress"), 1)).toEqual({ kind: "confirm", attempt: 1, sent: false });
   });
 
   it.each(["signed-out", "household-not-set-up"] as const)("leaves %s to the session", (error) => {
@@ -103,7 +103,7 @@ describe("afterSlot", () => {
 
 describe("afterPut", () => {
   it("confirms stored audio", () => {
-    expect(afterPut("stored", 1)).toEqual({ kind: "confirm", attempt: 1 });
+    expect(afterPut("stored", 1)).toEqual({ kind: "confirm", attempt: 1, sent: true });
   });
 
   it("asks for a fresh slot once when Blob Storage refuses the first, as an expired one", () => {
@@ -117,8 +117,12 @@ describe("afterPut", () => {
 });
 
 describe("afterConfirm", () => {
+  it("tells a recording Lovekeep had without this one being sent from one it just took", () => {
+    expect(afterConfirm(ok(uploaded), { attempt: 1, sent: false })).toEqual({ kind: "done", end: { kind: "had-already" } });
+  });
+
   it("ends with the uploaded Meeting", () => {
-    expect(afterConfirm(ok(uploaded), 1)).toEqual({ kind: "done", end: { kind: "uploaded", meeting: uploaded } });
+    expect(afterConfirm(ok(uploaded), { attempt: 1, sent: true })).toEqual({ kind: "done", end: { kind: "uploaded", meeting: uploaded } });
   });
 
   it.each([
@@ -128,11 +132,11 @@ describe("afterConfirm", () => {
     ["consent-missing", "consent-needed"],
     ["meeting-not-found", "meeting-not-found"],
   ] as const)("ends a refused confirm's %s as %s", (error, kind) => {
-    expect(afterConfirm(err(error), 2)).toEqual({ kind: "done", end: { kind } });
+    expect(afterConfirm(err(error), { attempt: 2, sent: true })).toEqual({ kind: "done", end: { kind } });
   });
 
   it("sends the audio once more when Lovekeep no longer has it, since a newer slot took its place", () => {
-    expect(afterConfirm(err("audio-not-uploaded"), 1)).toEqual({ kind: "request-slot", attempt: 2 });
+    expect(afterConfirm(err("audio-not-uploaded"), { attempt: 1, sent: true })).toEqual({ kind: "request-slot", attempt: 2 });
   });
 });
 
@@ -199,7 +203,7 @@ describe("a Meeting whose recording was discarded", () => {
 
   it("is over for a recording that starts or uploads after that", () => {
     const over = { kind: "done", end: { kind: "meeting-over" } };
-    expect([afterSlot(discarded, 1), afterConfirm(discarded, 1)]).toEqual([over, over]);
+    expect([afterSlot(discarded, 1), afterConfirm(discarded, { attempt: 1, sent: true })]).toEqual([over, over]);
     expect(recordingStartAfterSlot(discarded)).toEqual({ kind: "refused", end: { kind: "meeting-over" } });
     expect(uploadEndMessage({ kind: "meeting-over" })).toBe("consent.meetingNotInProgress");
   });
@@ -224,6 +228,7 @@ describe("discardsRecording", () => {
   it.each([
     { kind: "uploaded", meeting: uploaded },
     { kind: "already-uploaded" },
+    { kind: "had-already" },
     { kind: "nothing-recorded" },
     { kind: "session-ended" },
   ] as const)("removes it from the phone after $kind", (outcome) => {
@@ -358,6 +363,7 @@ describe("what follows an upload", () => {
   });
 
   it.each([
+    ["had-already", "record.hadAlready"],
     ["nothing-recorded", "record.nothingRecorded"],
     ["too-large", "record.tooLarge"],
     ["consent-needed", "record.consentNeeded"],
@@ -381,6 +387,7 @@ describe("what follows an upload", () => {
   it.each([
     ["uploaded", "info"],
     ["already-uploaded", "error"],
+    ["had-already", "info"],
     ["unreachable", "error"],
     ["consent-needed", "error"],
   ] as const)("tells a %s upload as %s", (kind, tone) => {

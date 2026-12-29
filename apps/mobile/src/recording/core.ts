@@ -27,6 +27,7 @@ export type PutOutcome = "stored" | "slot-refused" | "unreachable";
 export type UploadEnd =
   | { readonly kind: "uploaded"; readonly meeting: MeetingView }
   | { readonly kind: "already-uploaded" }
+  | { readonly kind: "had-already" }
   | { readonly kind: "nothing-recorded" }
   | { readonly kind: "too-large" }
   | { readonly kind: "consent-needed" }
@@ -42,7 +43,7 @@ export type UploadEnd =
 export type UploadStep =
   | { readonly kind: "request-slot"; readonly attempt: number }
   | { readonly kind: "put"; readonly slot: UploadSlotView; readonly attempt: number }
-  | { readonly kind: "confirm"; readonly attempt: number }
+  | { readonly kind: "confirm"; readonly attempt: number; readonly sent: boolean }
   | { readonly kind: "done"; readonly end: UploadEnd }
   | { readonly kind: "session-ended" };
 
@@ -105,7 +106,7 @@ export const afterSlot = (result: Result<UploadSlotView, RequestUploadSlotError>
   if (result.ok) return { kind: "put", slot: result.value, attempt };
   switch (result.error) {
     case "meeting-not-in-progress":
-      return { kind: "confirm", attempt };
+      return { kind: "confirm", attempt, sent: false };
     case "too-many-meetings-today":
     case "no-entitlement":
       return doneAs(result.error);
@@ -120,7 +121,7 @@ const sendAgain = (attempt: number): UploadStep =>
 export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   switch (outcome) {
     case "stored":
-      return { kind: "confirm", attempt };
+      return { kind: "confirm", attempt, sent: true };
     case "slot-refused":
       return sendAgain(attempt);
     case "unreachable":
@@ -128,8 +129,11 @@ export const afterPut = (outcome: PutOutcome, attempt: number): UploadStep => {
   }
 };
 
-export const afterConfirm = (result: Result<MeetingView, ConfirmUploadError>, attempt: number): UploadStep => {
-  if (result.ok) return done({ kind: "uploaded", meeting: result.value });
+export const afterConfirm = (
+  result: Result<MeetingView, ConfirmUploadError>,
+  { attempt, sent }: Pick<Extract<UploadStep, { kind: "confirm" }>, "attempt" | "sent">,
+): UploadStep => {
+  if (result.ok) return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
   switch (result.error) {
     case "audio-too-large":
       return doneAs("too-large");
@@ -169,6 +173,7 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
   switch (outcome.kind) {
     case "uploaded":
     case "already-uploaded":
+    case "had-already":
       return "with-lovekeep";
     case "nothing-recorded":
       return "nothing-recorded";
@@ -200,6 +205,7 @@ export const mayBeSentAgain = ({ kind }: UploadEnd): boolean => {
       return true;
     case "uploaded":
     case "already-uploaded":
+    case "had-already":
     case "nothing-recorded":
     case "too-large":
     case "meeting-not-found":
@@ -225,6 +231,7 @@ const meetingAfter = (end: UploadEnd): MeetingAfter => {
       return "not-this-phones-to-end";
     case "uploaded":
     case "already-uploaded":
+    case "had-already":
     case "nothing-recorded":
     case "meeting-not-found":
     case "meeting-over":
@@ -329,6 +336,7 @@ export const recorderOpening = (
 
 export type UploadEndMessage =
   | "record.uploaded"
+  | "record.hadAlready"
   | "record.nothingRecorded"
   | "record.tooLarge"
   | "record.consentNeeded"
@@ -344,6 +352,7 @@ export type UploadEndMessage =
 const UPLOAD_END_MESSAGES: Readonly<Record<UploadEnd["kind"], UploadEndMessage>> = {
   uploaded: "record.uploaded",
   "already-uploaded": "record.uploaded",
+  "had-already": "record.hadAlready",
   "nothing-recorded": "record.nothingRecorded",
   "too-large": "record.tooLarge",
   "consent-needed": "record.consentNeeded",
@@ -379,7 +388,7 @@ export const canRecordAgainAfter = (end: UploadEnd): boolean => end.kind === "no
 export const mayStartAgainAfter = (end: UploadEnd): boolean => end.kind === "unreachable" || end.kind === "not-taken";
 
 export const noticeToneOf = (end: Pick<UploadEnd, "kind">): "info" | "error" =>
-  end.kind === "uploaded" ? "info" : "error";
+  end.kind === "uploaded" || end.kind === "had-already" ? "info" : "error";
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
