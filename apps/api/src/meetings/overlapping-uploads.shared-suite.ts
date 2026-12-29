@@ -10,13 +10,14 @@ import { alexAndSam, alexIdentity as alex } from "../testing/households";
 import { alexsPhoneId as phone, alexsTabletId as tablet } from "../testing/phones";
 import { recording } from "../testing/recording";
 import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
+import { makeAudioSweep } from "./audio-sweep";
 import { processingLease, uploadSlotOf } from "./core";
 import type { MeetingsRepository } from "./ports";
 import { makeMeetings, type MeetingsDeps } from "./shell";
 
 type Repositories = {
   readonly meetingsRepository: MeetingsRepository;
-  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity">;
+  readonly householdsRepository: Pick<HouseholdsRepository, "findByIdentity" | "existingHouseholdIds">;
 };
 
 const THREE_HOURS_MS = 3 * 60 * 60_000;
@@ -93,6 +94,9 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
         audioStore,
         entitlementProvider,
         meetingsWith,
+        sweepWith: (changed: Partial<MeetingsRepository>) =>
+          makeAudioSweep({ audioStore, householdsRepository, meetingsRepository: { ...meetingsRepository, ...changed }, clock }).sweepUnusedAudio(),
+        aDayAndAnHourPasses: () => clock.set(new Date(clock.now().getTime() + 25 * 60 * 60_000)),
         clock,
         receive,
         upload,
@@ -386,6 +390,69 @@ export const describeOverlappingUploads = (name: string, makeRepositories: () =>
       expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "recording-discarded" });
       expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
       expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+    });
+
+    it("keeps a recording accepted just before the daily sweep would close its slot", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, mine } = test;
+      test.aDayAndAnHourPasses();
+
+      const report = await test.sweepWith({
+        changeUploadSlot: async (...change) => {
+          await meetings.confirmUploadFor(alex, mine);
+          return meetingsRepository.changeUploadSlot(...change);
+        },
+      });
+
+      expect(report).toMatchObject({ meetingsCleared: 1, failed: 0 });
+      expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
+    it("takes no recording whose audio the daily sweep deleted during its confirm, and takes it once uploaded again", async () => {
+      const test = await setUp();
+      const { meetings, meetingsRepository, audioStore, mine } = test;
+      test.aDayAndAnHourPasses();
+      const overtaken = test.meetingsWith({
+        meetingsRepository: {
+          ...meetingsRepository,
+          markUploaded: async (...marking) => {
+            await test.sweepWith({});
+            return meetingsRepository.markUploaded(...marking);
+          },
+        },
+      });
+
+      expect(await overtaken.confirmUploadFor(alex, mine)).toEqual({ ok: false, error: "audio-not-uploaded" });
+      expect(audioStore.keptAudioOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
+      await test.upload(mine);
+      expect((await meetings.confirmUploadFor(alex, mine)).ok).toBe(true);
+      expect(await test.storedAudio()).toEqual(uploadedWithItsAudio);
+    });
+
+    it("deletes in the daily sweep a refused recording's audio that its refusal couldn't delete", async () => {
+      const test = await setUp();
+      const { audioStore, mine } = test;
+      const mineHeld = { householdId: alexAndSam.id, meetingId: mine };
+      await test.takeTheFreePlace();
+      const failing = test.meetingsWith({ audioStore: { ...audioStore, deleteEarlier: () => Promise.reject(new Error("The Audio store is unreachable")) } });
+      await expect(failing.confirmUploadFor(alex, mine)).rejects.toThrow("unreachable");
+      expect(audioStore.uploadOf(mineHeld)).toBeDefined();
+
+      expect(await test.sweepWith({})).toMatchObject({ meetingsCleared: 1, failed: 0 });
+
+      expect(audioStore.uploadOf(mineHeld)).toBeUndefined();
+    });
+
+    it("deletes in the daily sweep an upload that reached storage after its Meeting was discarded", async () => {
+      const test = await setUp();
+      const { meetings, audioStore, mine } = test;
+      const slot = await test.upload(mine);
+      expect((await meetings.discardRecordingFor(alex, mine, slot.slotNumber)).ok).toBe(true);
+      expect(audioStore.receive(slot, recording)).toBe("stored");
+
+      expect(await test.sweepWith({})).toMatchObject({ meetingsCleared: 1, failed: 0 });
+
+      expect(audioStore.uploadOf({ householdId: alexAndSam.id, meetingId: mine })).toBeUndefined();
     });
 
     it("keeps a recording accepted just before a new slot would clear it", async () => {

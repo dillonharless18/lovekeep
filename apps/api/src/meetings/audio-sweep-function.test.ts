@@ -27,7 +27,7 @@ describe("makeAudioSweepFunction", () => {
 
     await sweepFunction.run();
 
-    expect(vi.mocked(console.log).mock.calls).toEqual([["Audio swept: 1 Households gone, 0 gone with kept audio left"]]);
+    expect(vi.mocked(console.log).mock.calls).toEqual([["Audio swept: 1 Households gone, 0 gone with kept audio left, 0 Meetings cleared of unused audio"]]);
     expect(console.error).not.toHaveBeenCalled();
   });
 

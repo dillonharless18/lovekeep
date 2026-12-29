@@ -7,7 +7,10 @@ export type MeetingSlot = {
   readonly slotNumber: number;
 };
 
+export type HeldAudio = MeetingSlot & { readonly isKept: boolean };
+
 export type HouseholdAudio = {
+  readonly audio: readonly HeldAudio[];
   readonly holdsKeptAudio: boolean;
   readonly lastWrittenAt: Date;
 };

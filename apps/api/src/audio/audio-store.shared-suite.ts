@@ -335,6 +335,25 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.audioHeldFor(HouseholdId.parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"))).toBeUndefined();
     });
 
+    it("tells the slots a Household holds audio in, and whether it's kept", async () => {
+      const subject = await makeSubject();
+      await kept(subject, firstMeeting);
+      await uploaded(subject, nextSlot);
+      await uploaded(subject, secondMeeting);
+      await kept(subject, otherHouseholdsMeeting);
+
+      const { audio = [] } = (await subject.store.audioHeldFor(alexAndSamsId)) ?? {};
+
+      expect(audio).toHaveLength(3);
+      expect(audio).toEqual(
+        expect.arrayContaining([
+          { meetingId: firstMeeting.meetingId, slotNumber: firstMeeting.slotNumber, isKept: true },
+          { meetingId: nextSlot.meetingId, slotNumber: nextSlot.slotNumber, isKept: false },
+          { meetingId: secondMeeting.meetingId, slotNumber: secondMeeting.slotNumber, isKept: false },
+        ]),
+      );
+    });
+
     it("tells when each Household's audio, or only its slot, was last written", async () => {
       const subject = await makeSubject();
       await uploaded(subject, firstMeeting);

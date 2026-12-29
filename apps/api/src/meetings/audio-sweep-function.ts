@@ -9,7 +9,7 @@ export const makeAudioSweepFunction = (sweep: AudioSweepOperations) => ({
         console.error("Audio sweep refused: every Household holding audio is gone");
         return;
       }
-      console.log(`Audio swept: ${report.swept} Households gone, ${report.goneWithKeptAudio} gone with kept audio left`);
+      console.log(`Audio swept: ${report.swept} Households gone, ${report.goneWithKeptAudio} gone with kept audio left, ${report.meetingsCleared} Meetings cleared of unused audio`);
       if (report.goneWithKeptAudio > 0) {
         console.error(`Audio sweep found gone Households with kept audio: ${report.goneWithKeptAudio}`);
       }
