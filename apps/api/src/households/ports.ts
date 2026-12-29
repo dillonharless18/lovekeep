@@ -49,6 +49,8 @@ export type HouseholdInvitesRepository = {
 
 export type HouseholdAccessRepository = {
   readonly leave: (leaving: Leaving) => Promise<Result<void, LeaveConflict>>;
+  readonly closeToJoiners: (householdId: HouseholdId, staying: Identity) => Promise<Result<void, "other-member-linked">>;
+  readonly endAccess: (identity: Identity) => Promise<Result<void, "linked-meanwhile">>;
 };
 
 export type JoinCodeGenerator = {
@@ -64,13 +66,4 @@ export type HouseholdDataOwner = {
   readonly module: string;
   readonly deleteHouseholdData: (household: Household) => Promise<void>;
   readonly exportHouseholdData?: (household: Household, viewer: Identity) => Promise<JsonValue>;
-};
-
-export type HouseholdAccessOwner = HouseholdDataOwner & {
-  readonly endAccessOf: (identities: readonly Identity[]) => Promise<void>;
-};
-
-export type HouseholdDataOwners = {
-  readonly beforeHousehold: readonly HouseholdDataOwner[];
-  readonly afterHousehold: readonly HouseholdAccessOwner[];
 };

@@ -6,7 +6,10 @@ import { systemClock } from "../clock/system-clock";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeDevices } from "../devices/shell";
 import { noSubscriptionsEntitlementProvider } from "../entitlements/no-subscriptions-entitlement-provider";
+import { makeCryptoJoinCodeGenerator } from "../households/crypto-join-code-generator";
+import { makeHouseholdInvites } from "../households/household-invites-shell";
 import { makePostgresHouseholdAccessRepository } from "../households/postgres-household-access-repository";
+import { makePostgresHouseholdInvitesRepository } from "../households/postgres-household-invites-repository";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { makeHouseholds } from "../households/shell";
 import type { Composition } from "./composition";
@@ -101,6 +104,14 @@ export const composeWithPostgres = async (config: {
     clock,
   });
 
+  const householdInvites = makeHouseholdInvites({
+    householdsRepository,
+    householdInvitesRepository: makePostgresHouseholdInvitesRepository(db),
+    joinCodeGenerator: makeCryptoJoinCodeGenerator(),
+    idGenerator,
+    clock,
+  });
+
   return {
     dispatchesRemindersInProcess: false,
     sessions,
@@ -111,7 +122,6 @@ export const composeWithPostgres = async (config: {
       idGenerator,
       clock,
       dataOwners: householdDataOwners({
-        sessions,
         topics,
         scheduling,
         summaries,
@@ -120,6 +130,7 @@ export const composeWithPostgres = async (config: {
         reminders,
         importantDates,
         devices,
+        householdInvites,
       }),
       timeZoneFollowers: householdTimeZoneFollowers({ scheduling, importantDates }),
     }),

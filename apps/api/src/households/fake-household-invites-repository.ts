@@ -19,10 +19,9 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
     "storedHousehold" | "linkIdentity"
   >;
   readonly sessionsRepository: Pick<ReturnType<typeof makeFakeSessionsRepository>, "isHeldBy">;
-}) => {
+}): HouseholdInvitesRepository => {
   const { householdsRepository, sessionsRepository } = deps;
   const held = new Map<HouseholdId, HeldInvite>();
-  let withdrawOutage: Error | undefined;
 
   const heldInvites = () =>
     [...held.values()].filter(({ invite }) => householdsRepository.storedHousehold(invite.householdId));
@@ -47,7 +46,7 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
 
   const releaseWaitingJoin = ({ joinCode, invite }: HeldInvite) => hold(joinCode, withoutWaitingJoin(invite));
 
-  const repository: HouseholdInvitesRepository = {
+  return {
     replace: async (invite, joinCode) => {
       const unlinked = checkInvitedMemberUnlinked(invite);
       if (!unlinked.ok) return unlinked;
@@ -98,18 +97,10 @@ export const makeFakeHouseholdInvitesRepository = (deps: {
       return ok(undefined);
     },
     withdraw: async (joiner) => {
-      if (withdrawOutage) throw withdrawOutage;
       const withdrawn = heldBy(joiner);
       if (!withdrawn) return err("no-waiting-join");
       releaseWaitingJoin(withdrawn);
       return ok(undefined);
-    },
-  };
-
-  return {
-    ...repository,
-    simulateWithdrawOutage: (error: Error | undefined) => {
-      withdrawOutage = error;
     },
   };
 };

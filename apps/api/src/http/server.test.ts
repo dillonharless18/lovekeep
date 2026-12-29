@@ -193,24 +193,24 @@ const makeTestServer = (
     clock,
   });
   const requestCounter = makeFakeRequestCounter();
+  const householdAccessRepository = makeFakeHouseholdAccessRepository({
+    householdsRepository,
+    householdInvitesRepository,
+    topicsRepository,
+    deviceTokensRepository,
+    sessionsRepository,
+  });
   const server = buildServer({
     sessions,
     requestLimits: makeRequestLimits({ requestCounter, clock }),
     ...(options.servesHouseholdInvites === false ? {} : { householdInvites }),
     households: makeHouseholds({
       householdsRepository,
-      householdAccessRepository: makeFakeHouseholdAccessRepository({
-        householdsRepository,
-        householdInvitesRepository,
-        topicsRepository,
-        deviceTokensRepository,
-        sessionsRepository,
-      }),
+      householdAccessRepository,
       meetingsRepository,
       idGenerator,
       clock,
       dataOwners: householdDataOwners({
-        sessions,
         topics,
         scheduling,
         summaries,
@@ -264,7 +264,7 @@ const makeTestServer = (
     audioStore,
     entitlementProvider,
     householdsRepository,
-    householdInvitesRepository,
+    householdAccessRepository,
     reminders,
     remindersRepository,
     actionItemsRepository,
@@ -1530,42 +1530,90 @@ describe("a waiting join", () => {
       expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
     });
 
-    it("is gone when a redeem was recorded just before their Sessions ended", async () => {
-      const sessionsRepository = makeFakeSessionsRepository();
-      let beforeSessionsEnd = async () => {};
-      const { server, alex, sam, joinCode } = await alexInvitesSam({
-        sessionsRepository: {
-          ...sessionsRepository,
-          endSessionsOf: async (identity) => {
-            await beforeSessionsEnd();
-            await sessionsRepository.endSessionsOf(identity);
+    const whoIsLinked = async ({ server, alex }: Awaited<ReturnType<typeof samIsWaiting>>) =>
+      HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers: alex })).json()).members.map(
+        ({ name, linked }) => [name, linked],
+      );
+    const afterNextLookupOrDeletion = () => {
+      const householdsRepository = makeFakeHouseholdsRepository();
+      const hooks = { afterLookup: async () => {}, afterDeletion: async () => {} };
+      const once = async (hook: keyof typeof hooks) => {
+        const run = hooks[hook];
+        hooks[hook] = async () => {};
+        await run();
+      };
+      return {
+        hooks,
+        householdsRepository: {
+          ...householdsRepository,
+          findByIdentity: async (identity: Identity) => {
+            const found = await householdsRepository.findByIdentity(identity);
+            await once("afterLookup");
+            return found;
+          },
+          deleteHousehold: async (householdId: HouseholdId) => {
+            await householdsRepository.deleteHousehold(householdId);
+            await once("afterDeletion");
           },
         },
-      });
-      beforeSessionsEnd = async () => {
-        expect((await redeem(server, sam, joinCode)).statusCode).toBe(201);
+      };
+    };
+
+    it("leaves them linked to nobody, and the inviter's Household whole, when it's confirmed as they delete", async () => {
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const test = await samIsWaiting({ householdsRepository });
+      hooks.afterLookup = async () => {
+        expect((await answer(test.server, test.alex, test.waitingJoinId, "confirm")).statusCode).toBe(204);
       };
 
-      await deleteAccount(server, sam);
+      const deleted = await deleteAccount(test.server, test.sam);
 
-      const shown = await server.inject({ method: "GET", url: "/household/invite", headers: alex });
-      expect(HouseholdInviteView.parse(shown.json()).waitingJoin).toBeUndefined();
+      expect([deleted.statusCode, deleted.json()]).toEqual([404, { error: "household-not-set-up" }]);
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", false]]);
+      const samAgain = await test.signIn(samsIdentityToken, "google");
+      expect(await progressOf(test.server, samAgain)).toEqual({ status: "not-waiting" });
+      expect((await test.server.inject({ method: "GET", url: "/household", headers: test.sam })).statusCode).toBe(401);
+    });
+
+    it("leaves them linked to nobody when it's made and confirmed just after their own Household is deleted", async () => {
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const test = await samIsWaiting({ householdsRepository });
+      await setUp(test.server, test.sam, jordanAndRiley);
+      hooks.afterDeletion = async () => {
+        await redeem(test.server, test.sam, test.joinCode);
+        const shown = await test.server.inject({ method: "GET", url: "/household/invite", headers: test.alex });
+        const { waitingJoin } = HouseholdInviteView.parse(shown.json());
+        expect((await answer(test.server, test.alex, waitingJoin?.id ?? "", "confirm")).statusCode).toBe(204);
+      };
+
+      expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(204);
+
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", false]]);
+      expect((await test.server.inject({ method: "GET", url: "/household", headers: test.sam })).statusCode).toBe(401);
+    });
+
+    it("stops the inviter's own deletion when it's confirmed as they delete, erasing nothing", async () => {
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const test = await samIsWaiting({ householdsRepository });
+      await addTopic(test.server, test.alex, { text: "Daycare costs", private: false });
+      const alexsTablet = await test.signIn("alex-apple-token");
+      hooks.afterLookup = async () => {
+        await answer(test.server, alexsTablet, test.waitingJoinId, "confirm");
+      };
+
+      const deleted = await deleteAccount(test.server, test.alex);
+
+      expect([deleted.statusCode, deleted.json()]).toEqual([409, { error: "other-member-linked" }]);
+      expect(await whoIsLinked(test)).toEqual([["Alex", true], ["Sam", true]]);
+      const inbox = await test.server.inject({ method: "GET", url: "/topics", headers: test.sam });
+      expect(TopicInbox.parse(inbox.json()).topics).toMatchObject([{ text: "Daycare costs" }]);
     });
 
     it("can't be confirmed while their own Household is being deleted", async () => {
-      const householdsRepository = makeFakeHouseholdsRepository();
-      let afterHouseholdDeleted = async () => {};
-      const test = await samIsWaiting({
-        householdsRepository: {
-          ...householdsRepository,
-          deleteHousehold: async (householdId) => {
-            await householdsRepository.deleteHousehold(householdId);
-            await afterHouseholdDeleted();
-          },
-        },
-      });
+      const { hooks, householdsRepository } = afterNextLookupOrDeletion();
+      const test = await samIsWaiting({ householdsRepository });
       await setUp(test.server, test.sam, jordanAndRiley);
-      afterHouseholdDeleted = async () => {
+      hooks.afterDeletion = async () => {
         const confirmed = await answer(test.server, test.alex, test.waitingJoinId, "confirm");
         expect([confirmed.statusCode, confirmed.json()]).toEqual([404, { error: "no-waiting-join" }]);
       };
@@ -1587,10 +1635,10 @@ describe("a waiting join", () => {
       // A spy, because the 500 is logged to the console and would clutter the test output.
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const test = await samIsWaiting();
-      test.householdInvitesRepository.simulateWithdrawOutage(new Error("database unreachable"));
+      test.householdAccessRepository.simulateOutage(new Error("database unreachable"));
       expect((await deleteAccount(test.server, test.sam)).statusCode).toBe(500);
       logged.mockRestore();
-      test.householdInvitesRepository.simulateWithdrawOutage(undefined);
+      test.householdAccessRepository.simulateOutage(undefined);
 
       expect((await deleteAccount(test.server, test.sam)).json()).toEqual({ error: "household-not-set-up" });
 

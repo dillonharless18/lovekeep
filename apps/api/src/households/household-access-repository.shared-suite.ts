@@ -27,7 +27,7 @@ import {
   samId,
   samIdentity,
 } from "../testing/households";
-import { redeemingWhileSignedIn } from "../testing/redeeming";
+import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
 import type { TopicsRepository } from "../topics/ports";
 import type { Household } from "./core";
 import type { Leaving } from "./leaving-core";
@@ -176,6 +176,48 @@ export const describeHouseholdAccessRepository = (
       await invites.redeem(codeOf(2), waitOf(samIdentity, 2));
       expect(await invites.confirm(jordanAndRiley.id, waitOf(samIdentity, 2).id, redeemedAt)).toEqual(ok(undefined));
       expect((await householdsRepository.findByIdentity(samIdentity))?.id).toBe(jordanAndRiley.id);
+    });
+
+    it("ends an unlinked person's Sessions and wait together, leaving everyone else's", async () => {
+      const { householdAccessRepository, householdInvitesRepository, sessionsRepository } = await makeSubject([alexAndSam]);
+      const invites = redeemingWhileSignedIn(householdInvitesRepository, sessionsRepository);
+      const inviteForSam = { householdId: alexAndSam.id, memberId: samId, expiresAt };
+      await invites.replace(inviteForSam, codeOf(1));
+      await invites.redeem(codeOf(1), waitOf(samIdentity, 1));
+      await sessionsRepository.save("sams-tablet", samIdentity);
+      await sessionsRepository.save("jordans-phone", jordanIdentity);
+
+      expect(await householdAccessRepository.endAccess(jordanIdentity)).toEqual(ok(undefined));
+      expect((await invites.findByJoiner(samIdentity))?.householdId).toBe(alexAndSam.id);
+      expect(await householdAccessRepository.endAccess(samIdentity)).toEqual(ok(undefined));
+
+      expect(await invites.findByHousehold(alexAndSam.id)).toEqual(inviteForSam);
+      for (const token of ["sams-tablet", sessionTokenOf(samIdentity), "jordans-phone"]) {
+        expect(await sessionsRepository.findIdentity(token)).toBeUndefined();
+      }
+    });
+
+    it("ends nobody's access while they're linked, so they stay signed in", async () => {
+      const subject = await withBothUsingLovekeep();
+      const before = await everythingKept(subject);
+
+      expect(await subject.householdAccessRepository.endAccess(samIdentity)).toEqual(err("linked-meanwhile"));
+
+      expect(await everythingKept(subject)).toEqual(before);
+    });
+
+    it("closes a Household to joiners by ending its invite, and says whether anyone else is linked already", async () => {
+      const { householdAccessRepository, householdInvitesRepository: invites } = await makeSubject([alexAndSam, jordanAndRiley]);
+      const inviteForRiley = { householdId: jordanAndRiley.id, memberId: rileyId, expiresAt };
+      await invites.replace({ householdId: alexAndSam.id, memberId: samId, expiresAt }, codeOf(1));
+      await invites.replace(inviteForRiley, codeOf(2));
+
+      expect(await householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity)).toEqual(ok(undefined));
+      expect(await invites.findByHousehold(alexAndSam.id)).toBeUndefined();
+      expect(await invites.findByHousehold(jordanAndRiley.id)).toEqual(inviteForRiley);
+
+      const both = await withBothUsingLovekeep();
+      expect(await both.householdAccessRepository.closeToJoiners(alexAndSam.id, alexIdentity)).toEqual(err("other-member-linked"));
     });
 
     it("always leaves one linked Member when the last two leave at once", async () => {

@@ -36,3 +36,8 @@ export const afterLeftOrRefused = (left: Result<void, LeaveConflict>): Result<vo
   if (left.ok) return left;
   return err(left.error === "not-linked" ? "household-not-set-up" : left.error);
 };
+
+export const afterLinkedWhileDeleting = <Outcome extends Result<void, HouseholdErrors["delete"]>>(
+  left: Result<void, HouseholdErrors["leave"]>,
+  outcome: Outcome,
+): Outcome | Result<void, "other-member-linked"> => (left.ok ? outcome : err("other-member-linked"));

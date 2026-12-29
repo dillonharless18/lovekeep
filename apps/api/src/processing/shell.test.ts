@@ -70,10 +70,7 @@ const setUp = (options: { readonly wrapTranscriber?: (transcriber: Transcriber) 
     meetingsRepository,
     idGenerator,
     clock,
-    dataOwners: {
-      beforeHousehold: [makeSummariesHouseholdData({ summariesRepository }), meetings.householdData],
-      afterHousehold: [],
-    },
+    dataOwners: [makeSummariesHouseholdData({ summariesRepository }), meetings.householdData],
     timeZoneFollowers: [],
   });
   const pushNotifier = makeFakePushNotifier({ clock });

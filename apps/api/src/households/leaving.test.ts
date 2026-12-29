@@ -37,7 +37,7 @@ it("sends a reminder scheduled before someone left only to the one who stays", a
     meetingsRepository: makeFakeMeetingsRepository(),
     idGenerator: makeFakeIdGenerator(),
     clock,
-    dataOwners: { beforeHousehold: [], afterHousehold: [] },
+    dataOwners: [],
     timeZoneFollowers: [],
   });
   const phoneOf = (owner: string) => DeviceToken.parse(`ExponentPushToken[${owner}]`);

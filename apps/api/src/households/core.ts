@@ -179,9 +179,11 @@ export const toHouseholdView = (household: Household, viewer: Identity): Househo
 export const linkedIdentities = (household: Household): readonly Identity[] =>
   household.members.flatMap(({ identity }) => (identity ? [identity] : []));
 
+export const isLinkedToAnotherThan = (members: readonly Member[], identity: Identity) =>
+  members.some((member) => member.identity !== undefined && !isLinkedTo(member, identity));
+
 export type HouseholdDeletion = {
   readonly household: Household | undefined;
-  readonly endAccessOf: readonly Identity[];
   readonly outcome: Result<void, "household-not-set-up">;
 };
 
@@ -189,9 +191,9 @@ export const householdDeletionFor = (
   household: Household | undefined,
   caller: Identity,
 ): Result<HouseholdDeletion, "other-member-linked"> => {
-  if (!household) return ok({ household, endAccessOf: [caller], outcome: err("household-not-set-up") });
-  if (linkedIdentities(household).length > 1) return err("other-member-linked");
-  return ok({ household, endAccessOf: [caller], outcome: ok(undefined) });
+  if (!household) return ok({ household, outcome: err("household-not-set-up") });
+  if (isLinkedToAnotherThan(household.members, caller)) return err("other-member-linked");
+  return ok({ household, outcome: ok(undefined) });
 };
 
 export type ExportSection = {
