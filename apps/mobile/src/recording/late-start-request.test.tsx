@@ -148,16 +148,17 @@ describe("a first Start's request that Lovekeep handles late, with a second Star
   });
 
   it.each([
-    { which: "still running", thenItIs: async () => {} },
+    { which: "still running", says: /^A recording of this meeting may be under way/, thenItIs: async () => {} },
     {
       which: "kept after an upload that failed",
+      says: /^Lovekeep is still expecting the recording on this phone/,
       thenItIs: async ({ recordingUploader }: Test) => {
         recordingUploader.setReachable(false);
         await press(STOP);
         await screen.findByRole("button", { name: "Try the upload again" });
       },
     },
-  ])("doesn't end the Meeting from a home opened over the Record screen while its recording is $which", async ({ thenItIs }) => {
+  ])("doesn't end the Meeting from a home opened over the Record screen while its recording is $which", async ({ says, thenItIs }) => {
     const test = await aFirstStartGaveUp();
     await startRecording();
     await test.lateRequestLands();
@@ -166,7 +167,7 @@ describe("a first Start's request that Lovekeep handles late, with a second Star
 
     await endFromHome(test);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/^A recording of this meeting may be under way/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(says);
     expect(await test.statusAtLovekeep()).toBe("in-progress");
   });
 

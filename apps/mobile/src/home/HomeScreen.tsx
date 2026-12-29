@@ -120,7 +120,7 @@ const NextStep = (props: {
         <>
           {action.keptRecordingOf && <RecordingKept meetingId={action.keptRecordingOf} />}
           <Notice message={heldElsewhereText(t, action.held)} />
-          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} {...ending} />
+          <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} keptRecordingOf={action.keptRecordingOf} {...ending} />
         </>
       );
     case "recording-kept":
@@ -128,7 +128,13 @@ const NextStep = (props: {
         <>
           <RecordingKept meetingId={action.keptRecordingOf} />
           {action.underWay && (
-            <EndMeeting key={action.underWay.meetingId} meetingId={action.underWay.meetingId} heldOn={action.underWay.heldOn} {...ending} />
+            <EndMeeting
+              key={action.underWay.meetingId}
+              meetingId={action.underWay.meetingId}
+              heldOn={action.underWay.heldOn}
+              keptRecordingOf={action.keptRecordingOf}
+              {...ending}
+            />
           )}
         </>
       );

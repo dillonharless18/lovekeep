@@ -110,6 +110,19 @@ it("offers the recording, not Start, on a Record screen that waited for its uplo
   expect(screen.queryByRole("button", { name: "Start recording" })).not.toBeOnTheScreen();
 });
 
+it("asks to end the Meeting in words that fit the recording this phone keeps, and why it can't end yet", async () => {
+  const { confirm } = await uploadFailsOnceLeft();
+  await press("End this meeting");
+  const question = within(await screen.findByTestId("end-meeting"));
+  expect(
+    question.getByText("End this meeting for both of you? The recording stays on this phone. Send it or discard it before you start a new meeting."),
+  ).toBeOnTheScreen();
+
+  await confirm("End it");
+
+  expect(await question.findByText(/^Lovekeep is still expecting the recording on this phone/)).toBeOnTheScreen();
+});
+
 describe("ending the session with a recording kept", () => {
   const WOULD_GO =
     "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted, and its meeting ends if it's still going on this phone.";
