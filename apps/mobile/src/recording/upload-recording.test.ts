@@ -180,7 +180,7 @@ describe("uploadRecording", () => {
     await test.api.requestUploadSlot(test.sessionToken, test.meetingId);
     confirmArrives();
 
-    expect(await uploading).toEqual({ kind: "unreachable" });
+    expect(await uploading).toEqual({ kind: "too-many-meetings-today" });
     expect(test.recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
@@ -188,7 +188,7 @@ describe("uploadRecording", () => {
     const { upload, api, sessionToken, meetingId, recorder } = await setUp({ lookRefusedWith: "meeting-not-found" });
     await api.requestUploadSlot(sessionToken, meetingId);
 
-    expect(await upload()).toEqual({ kind: "unreachable" });
+    expect(await upload()).toEqual({ kind: "meeting-not-found" });
     expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
@@ -269,19 +269,19 @@ describe("uploadRecording", () => {
     expect(recorder.recordingsOnDevice()).toEqual([]);
   });
 
-  it("ends the Meeting when Lovekeep refuses the recording as too large, and removes it from the phone", async () => {
+  it("keeps a recording Lovekeep refuses as too large, leaving its Meeting to the person", async () => {
     const { upload, status, recorder } = await setUp({ storage: (receive) => (slot) => receive(slot, MAX_AUDIO_BYTES + 1) });
 
     expect(await upload()).toEqual({ kind: "too-large" });
-    expect(await status()).toBe("ended");
-    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(await status()).toBe("in-progress");
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 
-  it("asks for Consent again when the Meeting has none, and removes the recording it can't upload", async () => {
+  it("asks for Consent again when the Meeting has none, and keeps the recording", async () => {
     const { upload, status, recorder } = await setUp({ consent: false });
 
     expect(await upload()).toEqual({ kind: "consent-needed" });
     expect(await status()).toBe("in-progress");
-    expect(recorder.recordingsOnDevice()).toEqual([]);
+    expect(recorder.recordingsOnDevice()).toHaveLength(1);
   });
 });

@@ -112,7 +112,7 @@ it("offers the recording, not Start, on a Record screen that waited for its uplo
 
 describe("ending the session with a recording kept", () => {
   const WOULD_GO =
-    "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted and the meeting ends.";
+    "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted, and its meeting ends if it's still going on this phone.";
 
   it("asks before signing out, and keeps the recording when you stay", async () => {
     const { audioRecorder } = await uploadFailsOnceLeft();

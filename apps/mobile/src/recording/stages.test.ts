@@ -429,7 +429,7 @@ describe("stageAfterSafeAnswer", () => {
 });
 
 describe("stageAfterUpload", () => {
-  it("holds the recording only while its upload can be tried again, or go up once subscribed", () => {
+  it("holds the recording until Lovekeep has it", () => {
     expect(stageAfterUpload({ kind: "unreachable" }, recording)).toEqual({
       kind: "finished",
       end: { kind: "unreachable" },
@@ -444,7 +444,7 @@ describe("stageAfterUpload", () => {
       kind: "finished",
       end: { kind: "uploaded", meeting: uploaded },
     });
-    expect(stageAfterUpload({ kind: "too-large" }, recording)).toEqual({ kind: "finished", end: { kind: "too-large" } });
+    expect(stageAfterUpload({ kind: "too-large" }, recording)).toEqual({ kind: "finished", end: { kind: "too-large" }, held: recording });
   });
 
   it("offers recording again after an empty recording, and leaves a lost session to the session", () => {

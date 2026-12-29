@@ -2,7 +2,7 @@ import type { Session } from "../session/SessionProvider";
 import {
   afterConfirm,
   afterPut,
-  afterSlotAnswer,
+  afterSlot,
   beforeUpload,
   afterUploadEnded,
   isFinished,
@@ -35,7 +35,7 @@ export const uploadRecording = async (
   const next = async (step: Exclude<UploadStep, FinishedStep>, after: number): Promise<UploadStep> => {
     switch (step.kind) {
       case "request-slot":
-        return afterSlotAnswer(await openSlotAfter(after), step);
+        return afterSlot(await openSlotAfter(after), step.attempt);
       case "put":
         return afterPut(await uploader.put(recording, step.slot), step.attempt);
       case "confirm":

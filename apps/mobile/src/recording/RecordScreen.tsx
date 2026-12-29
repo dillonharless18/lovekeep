@@ -19,13 +19,19 @@ import { Heading, Text } from "../ui/Text";
 import { ThemeProvider } from "../ui/ThemeProvider";
 import type { MemberColour } from "../ui/tokens";
 import {
+  beforeDiscarding,
+  discardingEndsTheMeeting,
   elapsedClock,
+  heldMessage,
+  mayBeSentAgain,
   noticeToneOf,
   recorderOpening,
   recordingStartAfterSlot,
   uploadEndMessage,
+  type HeldMessage,
   type RecorderFailure,
   type RecorderOpening,
+  type UploadEnd,
   type Recording,
 } from "./core";
 import { leftBehindNow, nothingLeftBehind, recorderDiscardUnderWay, recorderStartUnderWay, recorderStopUnderWay, type WaitEnd } from "./left-behind";
@@ -51,6 +57,7 @@ import {
   afterStopFailed,
   afterStopped,
   stageAfterDiscardAsked,
+  stageAfterDiscardChecked,
   stageAfterDiscardTold,
   stageAfterHeldDiscardAsked,
   stageAfterPaused,
@@ -297,7 +304,7 @@ const OpenedView = ({
 };
 
 const FinishedView = ({
-  stage: { end, held },
+  stage: { end, held, notYet },
   message,
   onGiveConsent,
   onRetryUpload,
@@ -316,9 +323,10 @@ const FinishedView = ({
     <>
       <Notice tone={noticeToneOf(end)} message={message} />
       {end.kind === "consent-needed" && <Button label={t("record.giveConsent")} onPress={onGiveConsent} />}
-      {held && <Button label={t("record.retryUpload")} onPress={onRetryUpload} />}
+      {held && mayBeSentAgain(end) && <Button label={t("record.retryUpload")} onPress={onRetryUpload} />}
       {held && <Button variant="destructive" label={t("record.discard")} onPress={onHeldDiscardAsked} />}
-      {held && <Text>{t("record.keptIfYouLeave")}</Text>}
+      {notYet && <Notice tone="error" message={t(notYet)} />}
+      {held && mayBeSentAgain(end) && <Text>{t("record.keptIfYouLeave")}</Text>}
       <BackHome onPress={onBackHome} />
     </>
   );
@@ -374,7 +382,7 @@ type RecorderActions = {
   readonly onCaptureChecked: (checkedStage: RecorderStage, checked: CaptureCheck) => void;
   readonly onRetryUpload: () => void;
   readonly onDiscardAsked: () => void;
-  readonly onHeldDiscardAsked: () => void;
+  readonly onHeldDiscardAsked: (end: UploadEnd) => void;
   readonly onKeep: () => void;
   readonly onDiscardConfirmed: (capture: Capture) => void;
   readonly onHeldDiscardConfirmed: (asked: HeldDiscardStage) => void;
@@ -395,7 +403,7 @@ const RecorderStageView = ({
   readonly actions: RecorderActions;
 }) => {
   const { t } = useTranslation();
-  const message = (key: RecorderNotice) => t(key, { max: MAX_MEETINGS_PER_DAY });
+  const message = (key: RecorderNotice | HeldMessage) => t(key, { max: MAX_MEETINGS_PER_DAY });
 
   switch (stage.kind) {
     case "opening":
@@ -461,10 +469,10 @@ const RecorderStageView = ({
         <Layout>
           <FinishedView
             stage={stage}
-            message={message(uploadEndMessage(stage.end))}
+            message={message((stage.held ? heldMessage : uploadEndMessage)(stage.end))}
             onGiveConsent={actions.onGiveConsent}
             onRetryUpload={actions.onRetryUpload}
-            onHeldDiscardAsked={actions.onHeldDiscardAsked}
+            onHeldDiscardAsked={() => actions.onHeldDiscardAsked(stage.end)}
             onBackHome={actions.onBackHome}
           />
         </Layout>
@@ -479,10 +487,10 @@ const RecorderStageView = ({
     case "confirming-held-discard":
       return (
         <Layout>
-          <Notice tone={noticeToneOf(stage.end)} message={message(uploadEndMessage(stage.end))} />
+          <Notice tone={noticeToneOf(stage.end)} message={message(heldMessage(stage.end))} />
           <DestructiveQuestion
             asks="discard-held-recording"
-            text={t("record.discardQuestion")}
+            text={t(discardingEndsTheMeeting(stage.end) ? "record.discardQuestion" : "record.discardOverQuestion")}
             onKeep={actions.onKeep}
             onConfirm={() => actions.onHeldDiscardConfirmed(stage)}
           />
@@ -642,7 +650,7 @@ export const RecordScreen = () => {
     const opening = await loadOpening();
     if (left.current || !opening) return;
     if (opening.kind !== "ready") return setStage(stageAfterOpening(opening));
-    const { result: slot } = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
+    const slot = await openUploadSlot(answeredSoon, meeting, { after: opening.uploadSlotNumber }, () => !left.current);
     const checked = afterStartChecked(recordingStartAfterSlot(slot));
     if (left.current || checked.kind === "session-ended") return;
     if (checked.kind === "show") return setStage(checked.stage);
@@ -712,11 +720,18 @@ export const RecordScreen = () => {
     await tellOfDiscard();
   };
 
-  const heldDiscardConfirmed = async ({ held }: HeldDiscardStage) => {
+  const heldDiscardAsked = async (end: UploadEnd) => {
+    if (discardingEndsTheMeeting(end)) return setStage(stageAfterHeldDiscardAsked);
+    const checked = beforeDiscarding(await answeredSoon((api, token) => api.getMeeting(token, meeting)));
+    setStage((current) => stageAfterDiscardChecked(current, checked));
+  };
+
+  const heldDiscardConfirmed = async ({ held, end }: HeldDiscardStage) => {
     if (!mayDiscardHeld(stageNow.current)) return;
     moveTo({ kind: "discarded" });
     await recorder.discard(held);
-    await tellOfDiscard();
+    if (discardingEndsTheMeeting(end)) return tellOfDiscard();
+    if (attemptNow.current) await notes.nothingToTell(attemptNow.current);
   };
 
   const backHome = () => {
@@ -746,7 +761,7 @@ export const RecordScreen = () => {
           onCaptureChecked: captureChecked,
           onRetryUpload: uploadKept,
           onDiscardAsked: () => setStage(stageAfterDiscardAsked),
-          onHeldDiscardAsked: () => setStage(stageAfterHeldDiscardAsked),
+          onHeldDiscardAsked: heldDiscardAsked,
           onKeep: () => setStage(stageAfterSafeAnswer),
           onDiscardConfirmed: discardConfirmed,
           onHeldDiscardConfirmed: heldDiscardConfirmed,
