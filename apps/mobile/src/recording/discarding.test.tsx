@@ -19,7 +19,7 @@ beforeAll(async () => {
 const OVER = "The recording is gone, and this meeting is over. Start a new one from home.";
 const ENDS_ONCE_ONLINE = "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.";
 const STILL_OPEN =
-  "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.";
+  "The recording is gone from this phone, but the meeting may still be open. If you can't end it from home yet, try again in about 15 minutes.";
 
 type Recorder = Parameters<typeof makeFakeAudioRecorder>[0];
 
@@ -117,7 +117,7 @@ it("stops the recorder, keeps no recording and ends the Meeting when the screen 
   expect(await statusNow()).toBe("ended");
 });
 
-it.each(["while recording", "after a failed upload"])("says the Meeting is still open when Lovekeep refuses a discard %s", async (when) => {
+it.each(["while recording", "after a failed upload"])("says the Meeting may still be open when Lovekeep refuses a discard %s", async (when) => {
   const { api, alex, meeting, audioRecorder, statusNow, confirm, holdAfterFailedUpload } = await alexRecording();
   if (when === "after a failed upload") await holdAfterFailedUpload();
   await api.requestUploadSlot(alex, meeting.id);

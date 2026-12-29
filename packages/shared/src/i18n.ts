@@ -387,7 +387,7 @@ export const translations = {
       goneFromPhone: "The recording is gone from this phone.",
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
       discardedOffline: "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.",
-      discardedButOpen: "The recording is gone from this phone, but the meeting is still open. If you can't end it from home yet, try again in about 15 minutes.",
+      discardedButOpen: "The recording is gone from this phone, but the meeting may still be open. If you can't end it from home yet, try again in about 15 minutes.",
       lovekeepHadIt: "Lovekeep already has this meeting's recording. The one on this phone is gone.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:
