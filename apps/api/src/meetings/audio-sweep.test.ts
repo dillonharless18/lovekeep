@@ -27,6 +27,18 @@ describe("sweepUnusedAudio", () => {
     expect(audioStore.uploadOf(alexAndSamsMeeting)).toBeDefined();
   });
 
+  it("leaves a gone Household's audio when one of its uploads was written within the day, however old the rest", async () => {
+    const { clock, audioStore, households, sweep, uploaded } = setUp();
+    const newer = { ...alexAndSamsMeeting, meetingId: taylorAndMorgansMeeting.meetingId };
+    await uploaded(alexAndSamsMeeting);
+    clock.set(aDayAndAMinuteLater);
+    await uploaded(newer);
+    await households.deleteHousehold(alexAndSam.id);
+
+    expect(await sweep.sweepUnusedAudio()).toEqual({ kind: "swept", swept: 0, goneWithKeptAudio: 0, failed: 0 });
+    expect(audioStore.uploadOf(newer)).toBeDefined();
+  });
+
   it("leaves the kept audio of a Household that's gone, and counts it", async () => {
     const { clock, audioStore, households, sweep, kept, uploaded } = setUp();
     await kept(alexAndSamsMeeting);

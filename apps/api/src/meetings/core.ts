@@ -547,9 +547,9 @@ export const decideAudioSweep = (holdingAudio: readonly HouseholdId[], existing:
 
 export const AUDIO_ABANDONED_AFTER_MS = 24 * 60 * 60_000;
 
-export type GoneHouseholdsAudio = "delete" | "leave-kept" | "leave-for-later";
+export type GoneHouseholdsAudioDecision = "delete" | "leave-kept" | "leave-for-later";
 
-export const decideGoneHouseholdsAudio = ({ holdsKeptAudio, lastWrittenAt }: HouseholdAudio, now: Date): GoneHouseholdsAudio => {
+export const decideGoneHouseholdsAudio = ({ holdsKeptAudio, lastWrittenAt }: HouseholdAudio, now: Date): GoneHouseholdsAudioDecision => {
   if (holdsKeptAudio) return "leave-kept";
   return lastWrittenAt.getTime() < now.getTime() - AUDIO_ABANDONED_AFTER_MS ? "delete" : "leave-for-later";
 };
