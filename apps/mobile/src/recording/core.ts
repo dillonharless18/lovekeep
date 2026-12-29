@@ -139,8 +139,8 @@ export const afterConfirm = (
   { attempt, sent }: Pick<Extract<UploadStep, { kind: "confirm" }>, "attempt" | "sent">,
 ): UploadStep => {
   if (result.ok) {
-    if (sent) return done({ kind: "uploaded", meeting: result.value });
-    return doneAs(hasUsableRecording(result.value) ? "had-already" : "recording-unusable");
+    if (!hasUsableRecording(result.value)) return doneAs("recording-unusable");
+    return sent ? done({ kind: "uploaded", meeting: result.value }) : doneAs("had-already");
   }
   switch (result.error) {
     case "audio-too-large":

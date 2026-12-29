@@ -131,6 +131,13 @@ describe("afterConfirm", () => {
     expect(endAfter("audio-empty")).toEqual({ kind: "done", end: { kind: "recording-unusable" } });
   });
 
+  it.each(["audio-missing", "audio-empty", "audio-too-large"] as const)("keeps a recording it just sent when Lovekeep found it unusable: %s", (failureReason) => {
+    expect(afterConfirm(ok({ ...uploaded, status: "failed", failureReason }), { attempt: 1, sent: true })).toEqual({
+      kind: "done",
+      end: { kind: "recording-unusable" },
+    });
+  });
+
   it("ends with the uploaded Meeting", () => {
     expect(afterConfirm(ok(uploaded), { attempt: 1, sent: true })).toEqual({ kind: "done", end: { kind: "uploaded", meeting: uploaded } });
   });
