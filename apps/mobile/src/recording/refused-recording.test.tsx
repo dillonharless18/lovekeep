@@ -18,7 +18,7 @@ const DISCARD = "Discard the recording";
 const KEPT = /^A recording on this phone hasn't reached Lovekeep yet\./;
 const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 const STILL_GOING = "This meeting is still going, so this recording can't be discarded yet. End the meeting from home first.";
-const ON_YOUR_OTHER_PHONE = "This meeting is being recorded on another of your devices, so Lovekeep can't take a recording from this one.";
+const ON_YOUR_OTHER_PHONE = "Lovekeep takes this meeting's recording only from another of your devices, not from this one.";
 
 const alexRecording = async (recorder: FakeRecorderOptions = {}) => {
   const couple = await bothJoined();
@@ -181,7 +181,7 @@ it("removes the refused recording on the next try once the tablet's was accepted
 });
 
 it.each([
-  ["not-recording-member", "This meeting is being recorded on your partner's phone, so Lovekeep can't take a recording from this one."],
+  ["not-recording-member", "Lovekeep takes this meeting's recording only from your partner's phone, not from this one."],
   ["consent-missing", "Lovekeep records only once you've both agreed."],
   ["too-many-meetings-today", "Lovekeep takes up to 5 meetings a day. Try again tomorrow."],
   ["meeting-not-found", "Lovekeep can't find the meeting this recording is of."],
