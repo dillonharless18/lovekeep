@@ -154,6 +154,9 @@ export const translations = {
       giveConsent: "Agree to recording",
       record: "Record the meeting",
       endMeeting: "End this meeting",
+      recordingKept:
+        "A recording on this phone hasn't reached Lovekeep yet. Send it or discard it before you record another. Don't close Lovekeep until then, or the recording is lost.",
+      openKeptRecording: "Send or discard the recording",
       endMeetingQuestion:
         "End this meeting? This won't stop a recording on {{partner}}'s phone, so check with {{partner}} first.",
       endMeetingQuestionThisPhone: "End this meeting for both of you? You can start a new one from home.",
@@ -367,8 +370,6 @@ export const translations = {
       discardQuestion: "Discard this recording? That ends the meeting for both of you, and you can't get the recording back.",
       discardConfirm: "Discard it",
       keepRecording: "Keep recording",
-      leaveHeldQuestion:
-        "Go home and discard this recording? That ends the meeting for both of you, and you can't get the recording back.",
       goneFromPhone: "The recording is gone from this phone.",
       discarded: "The recording is gone, and this meeting is over. Start a new one from home.",
       discardedOffline: "The recording is gone. Once you're back online, open Home and Lovekeep will end the meeting.",
@@ -376,10 +377,11 @@ export const translations = {
       lovekeepHadIt: "Lovekeep already had this recording, so it wasn't discarded.",
       keepHeldRecording: "Keep it",
       leaveDuringUploadQuestion:
-        "Go home while this uploads? It keeps uploading. If it fails, the recording is deleted and the meeting ends.",
+        "Go home while this uploads? It keeps uploading. If it fails, Lovekeep keeps the recording and offers it again on Home.",
       leaveUploadConfirm: "Go home",
       stayHere: "Stay here",
-      leavingDiscards: "Leaving this screen discards the recording and ends the meeting.",
+      keptIfYouLeave:
+        "You can go home: Lovekeep keeps this recording and offers it again there. Don't close Lovekeep until it's sent, or the recording is lost.",
     },
     actionItems: {
       title: "Who's doing what",
@@ -493,6 +495,9 @@ export const translations = {
         "Lovekeep has signed this phone out, so your recording may not get through, even if you wait. If it doesn't, it's deleted, and the meeting ends once you're signed in again.",
       stopAfterSessionEnded:
         "Lovekeep has signed this phone out, so your recording can't be sent, even if you wait. It's deleted, and the meeting ends once you're signed in again.",
+      keptRecording:
+        "This phone is keeping a recording Lovekeep doesn't have yet. If you go ahead now, the recording is deleted and the meeting ends.",
+      keptRecordingDeletedToo: "The recording this phone is keeping is deleted too.",
       recordingDeletedToo: "The recording your phone is still working on is deleted too.",
       notYet: "Not yet",
       stillSignedInToRecord:

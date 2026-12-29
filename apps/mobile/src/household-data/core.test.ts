@@ -94,6 +94,7 @@ describe("questionBefore", () => {
     ["stop", "yourData.stillStopping", "yourData.stopAfterSessionEnded"],
     ["discard", "yourData.stillClearing", "yourData.stillClearing"],
     ["start", "yourData.stillStarting", "yourData.stillStarting"],
+    ["kept", "yourData.keptRecording", "yourData.stopAfterSessionEnded"],
   ] as const)("asks before signing out, or signing in again, over a recorder's %s, and says what is lost", (leftBehind, onSignOut, onSignInAgain) => {
     expect(questionBefore("sign-out", leftBehind)).toEqual({
       asks: "sign-out",
@@ -126,6 +127,7 @@ describe("questionBefore", () => {
       text: "yourData.confirmBody",
       more: "yourData.recordingDeletedToo",
     });
+    expect(questionBefore("delete", "kept")?.more).toBe("yourData.keptRecordingDeletedToo");
   });
 });
 

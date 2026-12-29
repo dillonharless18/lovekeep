@@ -37,7 +37,9 @@ import {
   afterSignInFailed,
   errorOnceSettled,
   isOvertaken,
+  holdsAHousehold,
   isSessionHeld,
+  keepsNoRecording,
   nameToSuggest,
   sessionTokenOf,
   suggestedNameOf,
@@ -72,6 +74,7 @@ export type Session = {
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
   readonly deleteHousehold: () => Promise<Result<void, "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
+  readonly sessionHeld: () => boolean;
   readonly signOut: (press: SignOutPress) => Promise<Result<void, StayProblem>>;
   readonly stillSignedIn: StillSignedInReason | undefined;
   readonly stillSignedInSeen: () => void;
@@ -120,6 +123,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       switch (decision.kind) {
         case "show":
           show(decision.state, askedAt);
+          if (keepsNoRecording(decision.state)) await recordingLeftovers.clearLeftovers();
           return ok(undefined);
         case "sign-out":
           signOutsSettled();
@@ -208,6 +212,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     if (heldToken === undefined) throw new Error("Signed-in call made without a session");
     return heldToken;
   }, [heldToken]);
+
+  const sessionHeld = useCallback(() => heldToken !== undefined && holdsAHousehold(stateNow.current, heldToken), [heldToken]);
 
   const applyIfHeld = useCallback(
     async <Problem extends string>(
@@ -320,13 +326,14 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
       deleteHousehold,
       exportHousehold,
+      sessionHeld,
       signOut,
       stillSignedIn,
       stillSignedInSeen: () => setStillSignedIn(undefined),
       signInAgain,
       call,
     }),
-    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state, stillSignedIn],
+    [api, call, deleteHousehold, exportHousehold, recheck, retry, saveHousehold, sessionHeld, signIn, signInAgain, signOut, state, stillSignedIn],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

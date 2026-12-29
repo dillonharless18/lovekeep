@@ -56,6 +56,8 @@ export const recordingStartedSince = (now: {
   readonly leftBehind: LeftBehind | undefined;
 }): boolean => now.startedSincePressed && (now.recorderHoldsSomething || losesARecording(now.leftBehind));
 
+export type AtStake = LeftBehind | "kept";
+
 export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
 
 const ENDING_TITLES = {
@@ -70,31 +72,34 @@ const LOSSES = {
     stop: "yourData.stillStopping",
     discard: "yourData.stillClearing",
     start: "yourData.stillStarting",
+    kept: "yourData.keptRecording",
   },
   "sign-in-again": {
     upload: "yourData.uploadAfterSessionEnded",
     stop: "yourData.stopAfterSessionEnded",
     discard: "yourData.stillClearing",
     start: "yourData.stillStarting",
+    kept: "yourData.stopAfterSessionEnded",
   },
-} as const satisfies Record<Exclude<SessionEnding, "delete">, Record<LeftBehind, string>>;
+} as const satisfies Record<Exclude<SessionEnding, "delete">, Record<AtStake, string>>;
 
-type Loss = { readonly [Ending in keyof typeof LOSSES]: (typeof LOSSES)[Ending][LeftBehind] }[keyof typeof LOSSES];
+type Loss = { readonly [Ending in keyof typeof LOSSES]: (typeof LOSSES)[Ending][AtStake] }[keyof typeof LOSSES];
 
 export type EndingQuestion = {
   readonly asks: Extract<QuestionAsked, "delete-household" | "sign-out" | "sign-in-again">;
   readonly title: (typeof ENDING_TITLES)[SessionEnding];
   readonly text: "yourData.confirmBody" | Loss;
-  readonly more?: "yourData.recordingDeletedToo";
+  readonly more?: "yourData.recordingDeletedToo" | "yourData.keptRecordingDeletedToo";
 };
 
-export const questionBefore = (ending: SessionEnding, leftBehind: LeftBehind | undefined): EndingQuestion | undefined => {
+export const questionBefore = (ending: SessionEnding, atStake: AtStake | undefined): EndingQuestion | undefined => {
   const title = ENDING_TITLES[ending];
   if (ending === "delete") {
     const question = { asks: "delete-household", title, text: "yourData.confirmBody" } as const;
-    return losesARecording(leftBehind) ? { ...question, more: "yourData.recordingDeletedToo" } : question;
+    if (atStake === "kept") return { ...question, more: "yourData.keptRecordingDeletedToo" };
+    return losesARecording(atStake) ? { ...question, more: "yourData.recordingDeletedToo" } : question;
   }
-  return leftBehind && { asks: ending, title, text: LOSSES[ending][leftBehind] };
+  return atStake && { asks: ending, title, text: LOSSES[ending][atStake] };
 };
 
 type NextStep = "retry" | "sign-in-again";

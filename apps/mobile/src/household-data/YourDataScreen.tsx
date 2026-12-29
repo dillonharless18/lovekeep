@@ -5,12 +5,12 @@ import { useTranslation } from "react-i18next";
 import { DestructiveQuestion } from "../questions/DestructiveQuestion";
 import { leftBehindNow, nothingLeftBehind } from "../recording/left-behind";
 import { recorderNow } from "../recording/recorder-now";
-import type { LeftBehind } from "../recording/stages";
+import { useRecordingNotes } from "../recording/RecordingNotesProvider";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
+import { type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
@@ -19,7 +19,8 @@ export const YourDataScreen = () => {
   const navigation = useNavigation();
   const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
   const [asking, setAsking] = useState<SessionEnding>();
-  const [leftBehind, setLeftBehind] = useState<LeftBehind>();
+  const { kept } = useRecordingNotes();
+  const [atStake, setAtStake] = useState<AtStake>();
   const [running, setRunning] = useState<YourDataAction>();
   const busy = running !== undefined;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
@@ -41,19 +42,22 @@ export const YourDataScreen = () => {
   useEffect(() => {
     if (!asking) return;
     let answered = false;
-    void nothingLeftBehind((now) => {
+    void nothingLeftBehind((leftBehind) => {
       if (answered) return;
-      setLeftBehind(now);
+      const now = leftBehind ?? (kept() && "kept");
+      setAtStake(now);
       if (!questionBefore(asking, now)) setAsking(undefined);
     });
     return () => {
       answered = true;
     };
-  }, [asking]);
+  }, [asking, kept]);
+
+  const atStakeNow = () => leftBehindNow() ?? (kept() && "kept");
 
   const ask = (ending: SessionEnding | undefined) => {
     setAsking(ending);
-    setLeftBehind(leftBehindNow());
+    setAtStake(atStakeNow());
     setFailed(undefined);
   };
 
@@ -63,7 +67,7 @@ export const YourDataScreen = () => {
       recordingStartedSince: () =>
         recordingStartedSince({
           startedSincePressed: recorderNow.startsSoFar() !== startsWhenPressed,
-          recorderHoldsSomething: recorderNow.holdsSomething(),
+          recorderHoldsSomething: recorderNow.holdsSomething() || kept() !== undefined,
           leftBehind: leftBehindNow(),
         }),
       screen: () => (navigation.isFocused() ? "on-your-data" : "left"),
@@ -77,9 +81,9 @@ export const YourDataScreen = () => {
   } as const satisfies Record<SessionEnding, () => Promise<void>>;
 
   const askOrGoAhead = (ending: SessionEnding) =>
-    questionBefore(ending, leftBehindNow()) ? ask(ending) : endings[ending]();
+    questionBefore(ending, atStakeNow()) ? ask(ending) : endings[ending]();
 
-  const question = asking && questionBefore(asking, leftBehind);
+  const question = asking && questionBefore(asking, atStake);
 
   const problemWith = (action: YourDataAction) =>
     failed?.action === action ? (

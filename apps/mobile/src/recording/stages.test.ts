@@ -4,7 +4,6 @@ import {
   afterStartChecked,
   afterStartOnceLeft,
   recorderHoldsSomething,
-  recordingToRemoveOnceLeft,
   leavingTheRecorder,
   loadsAgainOnReturn,
   recordedMsAt,
@@ -135,7 +134,7 @@ describe("stageAfterOpeningLoaded", () => {
     { kind: "uploading", recording },
     { kind: "confirming-leave-during-upload", recording },
     { kind: "finished", end: unreachableEnd, held: recording },
-    { kind: "confirming-held-discard", end: unreachableEnd, held: recording, afterwards: "go-home" },
+    { kind: "confirming-held-discard", end: unreachableEnd, held: recording },
   ])("never takes the controls away while $kind, however late the Meeting loads", (stage) => {
     expect(stageAfterOpeningLoaded(stage, mayRecord)).toBe(stage);
     expect(stageAfterOpeningLoaded(stage, { kind: "unreachable" })).toBe(stage);
@@ -165,7 +164,7 @@ describe("stageAfterReturn", () => {
     { kind: "uploading", recording },
     { kind: "confirming-leave-during-upload", recording },
     { kind: "finished", end: { kind: "too-large" } },
-    { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" },
+    { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording },
   ])("leaves $kind as it is, and doesn't load for it", (stage) => {
     expect(loadsAgainOnReturn(stage)).toBe(false);
     expect(stageAfterReturn(stage, uploadedMeanwhile)).toBe(stage);
@@ -461,24 +460,21 @@ describe("a recording held after an upload that couldn't reach storage", () => {
   const end = { kind: "unreachable" } as const;
   const held = { kind: "finished", end, held: recording } as const;
 
-  it.each(["stay", "go-home"] as const)("asks before it's discarded to %s, and is held again once kept", (afterwards) => {
-    const asked = stageAfterHeldDiscardAsked(held, afterwards);
+  it("asks before it's discarded, and is held again once kept", () => {
+    const asked = stageAfterHeldDiscardAsked(held);
 
-    expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording, afterwards });
+    expect(asked).toEqual({ kind: "confirming-held-discard", end, held: recording });
     expect(stageAfterSafeAnswer(asked)).toEqual(held);
   });
 
   it("has nothing to ask about once nothing is held", () => {
     const nothingHeld = { kind: "finished", end: { kind: "too-large" } } as const;
 
-    expect(stageAfterHeldDiscardAsked(nothingHeld, "go-home")).toBe(nothingHeld);
+    expect(stageAfterHeldDiscardAsked(nothingHeld)).toBe(nothingHeld);
   });
 
-  it("asks before Back to home goes, and goes at once when nothing is held", () => {
-    expect(afterBackHomePressed(held)).toEqual({
-      kind: "stay",
-      stage: { kind: "confirming-held-discard", end, held: recording, afterwards: "go-home" },
-    });
+  it("lets Back to home go at once, held or not, since a held recording is kept", () => {
+    expect(afterBackHomePressed(held)).toEqual({ kind: "go-home" });
     expect(afterBackHomePressed({ kind: "finished", end: { kind: "too-large" } })).toEqual({ kind: "go-home" });
   });
 });
@@ -500,7 +496,6 @@ describe("Back to home during an upload", () => {
   it.each([
     [{ kind: "stopping", capture }],
     [asked],
-    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "stay" }],
   ] as const)("stays at %j, which never goes home unasked", (stage) => {
     expect(afterBackHomePressed(stage)).toEqual({ kind: "stay", stage });
   });
@@ -516,10 +511,10 @@ describe("swipeMayLeave", () => {
     [{ kind: "stopping", capture }, false],
     [{ kind: "uploading", recording }, false],
     [{ kind: "confirming-leave-during-upload", recording }, false],
-    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, false],
-    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "go-home" }, false],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, true],
+    [{ kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording }, true],
     [{ kind: "finished", end: { kind: "too-large" } }, true],
-  ] as const)("on %j is %s, so a swipe never discards a recording unasked", (stage, may) => {
+  ] as const)("on %j is %s, so a swipe never loses a recording unasked", (stage, may) => {
     expect(swipeMayLeave(stage)).toBe(may);
   });
 });
@@ -532,13 +527,13 @@ describe("leavingTheRecorder", () => {
     [{ kind: "starting" }, { kind: "cancel-start" }],
     [{ kind: "recording", capture }, { kind: "stop-and-discard" }],
     [{ kind: "confirming-discard", capture }, { kind: "stop-and-discard" }],
-    [{ kind: "stopping", capture }, { kind: "discard-when-upload-ends" }],
-    [{ kind: "uploading", recording }, { kind: "discard-when-upload-ends" }],
-    [{ kind: "confirming-leave-during-upload", recording }, { kind: "discard-when-upload-ends" }],
-    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "discard-held", recording }],
+    [{ kind: "stopping", capture }, { kind: "upload-goes-on" }],
+    [{ kind: "uploading", recording }, { kind: "upload-goes-on" }],
+    [{ kind: "confirming-leave-during-upload", recording }, { kind: "upload-goes-on" }],
+    [{ kind: "finished", end: { kind: "unreachable" }, held: recording }, { kind: "recording-kept" }],
     [
-      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording, afterwards: "stay" },
-      { kind: "discard-held", recording },
+      { kind: "confirming-held-discard", end: { kind: "unreachable" }, held: recording },
+      { kind: "recording-kept" },
     ],
     [{ kind: "finished", end: { kind: "too-large" } }, { kind: "nothing-held" }],
   ] as const)("leaving %j means %j", (stage, leaving) => {
@@ -592,13 +587,5 @@ describe("afterStopFailed", () => {
       stage: { kind: "ready", notice: "record.cantRecord" },
     });
     expect(afterStopFailed("unavailable", "left")).toEqual({ fate: "thrown-away" });
-  });
-});
-
-describe("recordingToRemoveOnceLeft", () => {
-  it("removes the recording an upload still holds once the screen has gone, and nothing else", () => {
-    expect(recordingToRemoveOnceLeft({ kind: "unreachable" }, recording)).toEqual(recording);
-    expect(recordingToRemoveOnceLeft({ kind: "uploaded", meeting: uploaded }, recording)).toBeUndefined();
-    expect(recordingToRemoveOnceLeft({ kind: "session-ended" }, recording)).toBeUndefined();
   });
 });

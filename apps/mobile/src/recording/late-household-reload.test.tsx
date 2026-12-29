@@ -1,7 +1,7 @@
 import { err } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
-import { alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
+import { alexsPhone, alexWithSamNotYetJoined, householdThatCanGo, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { agreeToRecordingFromHome, startRecording, startRecordingFromHome, STOP } from "../test-support/recording";
 import { renderAppWith } from "../test-support/render-app";
@@ -112,6 +112,39 @@ it("closes the recorder, leaving no audio, when a reload finds no Household whil
   expect(await screen.findByRole("header", { name: "Set up Lovekeep" })).toBeOnTheScreen();
   expect(audioRecorder.isRecording()).toBe(false);
   expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+});
+
+it.each([
+  { what: "kept", goes: "before" },
+  { what: "whose upload then fails", goes: "during" },
+] as const)("removes a recording $what when a reload finds no Household, and never offers it once one loads", async ({ goes }) => {
+  const couple = await alexWithSamNotYetJoined();
+  const { api, householdGoes, householdComesBack } = householdThatCanGo(couple);
+  const audioRecorder = makeFakeAudioRecorder();
+  const recordingUploader = makeFakeRecordingUploader(couple.api.receiveUpload);
+  const { backToLovekeep } = await alexsPhone(couple, { api, audioRecorder, recordingUploader });
+  await startRecordingFromHome();
+  recordingUploader.setReachable(false);
+  const uploadGoesOn = recordingUploader.holdPuts();
+  await press(STOP);
+  await press("Back to home");
+  couple.clock.advance(1000);
+  await press("Go home");
+  const uploadFails = () => act(async () => uploadGoesOn());
+  if (goes === "before") await uploadFails();
+
+  householdGoes();
+  await backToLovekeep();
+  await screen.findByRole("header", { name: "Set up Lovekeep" });
+  await uploadFails();
+  expect(audioRecorder.recordingsOnDevice()).toEqual([]);
+
+  householdComesBack();
+  await fireEvent.changeText(screen.getByLabelText("Your name"), "Alex");
+  await fireEvent.changeText(screen.getByLabelText("Your partner's name"), "Sam");
+  await press("Continue");
+  await screen.findByText("Welcome, Alex & Sam");
+  expect(screen.queryByRole("button", { name: "Send or discard the recording" })).not.toBeOnTheScreen();
 });
 
 it("keeps Stop on screen when a second Try again is answered while recording", async () => {

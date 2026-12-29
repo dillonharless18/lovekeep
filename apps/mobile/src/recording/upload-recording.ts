@@ -4,10 +4,9 @@ import {
   afterPut,
   afterSlotAnswer,
   beforeUpload,
-  recordingFateAfter,
+  afterUploadEnded,
   isFinished,
   withStep,
-  type Recording,
   type FinishedStep,
   type UploadOutcome,
   type UploadProgress,
@@ -15,24 +14,21 @@ import {
 } from "./core";
 import { openUploadSlot } from "./open-upload-slot";
 import type { AudioRecorder, RecordingUploader } from "./ports";
-import { settleNote, type NotesOnThisPhone, type RecordingAttempt } from "./recording-notes";
+import { settleNote, type NotesOnThisPhone, type UnsentRecording } from "./recording-notes";
 
 export type UploadRecordingDeps = {
   readonly call: Session["call"];
+  readonly sessionHeld: Session["sessionHeld"];
   readonly uploader: RecordingUploader;
   readonly recorder: Pick<AudioRecorder, "discard">;
-  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "nothingToTell" | "thrownAway">;
+  readonly notes: Pick<NotesOnThisPhone, "isLatest" | "keep" | "nothingToTell" | "stopKeeping" | "thrownAway">;
 };
-
-export type UploadEnding = { readonly outcome: UploadOutcome; readonly slotToFollow: number };
 
 export const uploadRecording = async (
   deps: UploadRecordingDeps,
-  attempt: RecordingAttempt,
-  recording: Recording,
-  slotToFollow: number,
-): Promise<UploadEnding> => {
-  const { call, uploader, recorder, notes } = deps;
+  { attempt, recording, slotToFollow }: UnsentRecording,
+): Promise<UploadOutcome> => {
+  const { call, sessionHeld, uploader, recorder, notes } = deps;
   const { meetingId, slotNumber } = attempt;
   const openSlotAfter = (after: number) =>
     openUploadSlot(call, meetingId, { recording: slotNumber, after }, () => notes.isLatest(attempt));
@@ -47,15 +43,18 @@ export const uploadRecording = async (
     }
   };
 
+  notes.stopKeeping(attempt);
   let progress: UploadProgress = { step: beforeUpload(recording), slotToFollow };
   while (!isFinished(progress.step)) {
     progress = withStep(progress, notes.isLatest(attempt) ? await next(progress.step, progress.slotToFollow) : { kind: "session-ended" });
   }
   const outcome: UploadOutcome = progress.step.kind === "done" ? progress.step.end : { kind: "session-ended" };
-  const ending = { outcome, slotToFollow: progress.slotToFollow };
-  const fate = recordingFateAfter(outcome);
-  if (fate === "held") return ending;
+  const after = afterUploadEnded(outcome, sessionHeld());
+  if (after.kind === "keep") {
+    notes.keep({ attempt, recording, slotToFollow: progress.slotToFollow, end: after.end });
+    return outcome;
+  }
   await recorder.discard(recording);
-  await settleNote(notes, attempt, fate);
-  return ending;
+  await settleNote(notes, attempt, after.fate);
+  return outcome;
 };

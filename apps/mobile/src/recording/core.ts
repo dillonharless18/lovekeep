@@ -192,6 +192,16 @@ export const recordingFateAfter = (outcome: UploadOutcome): RecordingFate => {
   }
 };
 
+export type AfterUploadEnded =
+  | { readonly kind: "keep"; readonly end: UploadEnd }
+  | { readonly kind: "remove"; readonly fate: Exclude<RecordingFate, "held"> };
+
+export const afterUploadEnded = (outcome: UploadOutcome, sessionHeld: boolean): AfterUploadEnded => {
+  const fate = recordingFateAfter(outcome);
+  if (fate !== "held") return { kind: "remove", fate };
+  return outcome.kind === "session-ended" || !sessionHeld ? { kind: "remove", fate: "thrown-away" } : { kind: "keep", end: outcome };
+};
+
 export const discardsRecording = (outcome: UploadOutcome): boolean => recordingFateAfter(outcome) !== "held";
 
 export const slotUrlIsSafe = (url: string, build: { readonly development: boolean }): boolean => {

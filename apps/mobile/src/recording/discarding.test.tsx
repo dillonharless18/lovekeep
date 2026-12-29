@@ -191,33 +191,6 @@ it.each([
   expect(await statusNow()).toBe("in-progress");
 });
 
-it("ends the Meeting before Home shows when a held recording is discarded by going home", async () => {
-  const { statusNow, confirm, holdAfterFailedUpload } = await alexRecording();
-  await holdAfterFailedUpload();
-
-  await press("Back to home");
-  await confirm("Discard it");
-
-  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Record the meeting" })).not.toBeOnTheScreen();
-  expect(await statusNow()).toBe("ended");
-});
-
-it("ends the Meeting, and Home says so, once an upload left behind can't get through", async () => {
-  const { recordingUploader, statusNow, confirm } = await alexRecording();
-  recordingUploader.setReachable(false);
-  const release = recordingUploader.holdPuts();
-  await press(STOP);
-  await press("Back to home");
-  await confirm("Go home");
-  expect(await screen.findByRole("button", { name: "Record the meeting" })).toBeOnTheScreen();
-
-  await act(async () => release());
-
-  expect(await screen.findByRole("button", { name: "Start a meeting now" })).toBeOnTheScreen();
-  expect(await statusNow()).toBe("ended");
-});
-
 const alexSignsOutDuringTheUpload = async (...options: Parameters<typeof alexStarting>) => {
   const phone = await alexRecording(...options);
   const { recordingUploader, confirm } = phone;

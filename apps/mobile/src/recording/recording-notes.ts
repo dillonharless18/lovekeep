@@ -1,6 +1,6 @@
 import type { MeetingId } from "@lovekeep/shared";
 import type { Session } from "../session/SessionProvider";
-import type { RecordingFate } from "./core";
+import type { Recording, RecordingFate, UploadEnd } from "./core";
 import {
   startAfterTelling,
   tellsAgainAfter,
@@ -17,6 +17,14 @@ import { unreachableIfSlow } from "./unreachable-if-slow";
 
 export type RecordingAttempt = RecordingNote;
 
+export type UnsentRecording = {
+  readonly attempt: RecordingAttempt;
+  readonly recording: Recording;
+  readonly slotToFollow: number;
+};
+
+export type KeptRecording = UnsentRecording & { readonly end: UploadEnd };
+
 export const makeRecordingNotes = (store: RecordingNotesStore) => {
   let stored: Promise<readonly RecordingNote[]> | undefined;
   const attemptNow = new Map<MeetingId, RecordingAttempt>();
@@ -24,6 +32,17 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
   const beingTold = new Map<RecordingNote, Promise<DiscardAnswer>>();
   const listeners = new Set<(thrownAway: RecordingThrownAway) => void>();
   const announce = (thrownAway: RecordingThrownAway) => listeners.forEach((listener) => listener(thrownAway));
+
+  let kept: KeptRecording | undefined;
+  const keptListeners = new Set<() => void>();
+  const nowKept = (next: KeptRecording | undefined) => {
+    if (kept === next) return;
+    kept = next;
+    keptListeners.forEach((listener) => listener());
+  };
+  const stopKeeping = (attempt: RecordingAttempt) => {
+    if (kept?.attempt === attempt) nowKept(undefined);
+  };
 
   const change = (next: (notes: readonly RecordingNote[]) => readonly RecordingNote[]) => {
     stored = (stored ?? store.load()).then(async (notes) => {
@@ -77,12 +96,28 @@ export const makeRecordingNotes = (store: RecordingNotesStore) => {
       if (!isLatest(attempt)) return;
       await change((notes) => withNote(notes, attempt));
     },
+    keep: (unsent: KeptRecording) => {
+      if (isLatest(unsent.attempt)) nowKept(unsent);
+    },
+    kept: () => kept,
+    stopKeeping,
+    onKeptChange: (listener: () => void) => {
+      keptListeners.add(listener);
+      return () => void keptListeners.delete(listener);
+    },
+    sessionEnded: () => {
+      if (!kept) return;
+      attemptNow.delete(kept.attempt.meetingId);
+      nowKept(undefined);
+    },
     nothingToTell: async (attempt: RecordingAttempt) => {
+      stopKeeping(attempt);
       if (!isLatest(attempt)) return;
       attemptNow.delete(attempt.meetingId);
       await change((notes) => withoutNotesOn(notes, attempt.meetingId));
     },
     thrownAway: async (call: Session["call"], attempt: RecordingAttempt): Promise<DiscardAnswer | undefined> => {
+      stopKeeping(attempt);
       if (!isLatest(attempt)) return undefined;
       const { meetingId } = attempt;
       attemptNow.delete(meetingId);
