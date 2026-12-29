@@ -182,16 +182,17 @@ export const linkedIdentities = (household: Household): readonly Identity[] =>
 export type HouseholdDeletion = {
   readonly household: Household | undefined;
   readonly endAccessOf: readonly Identity[];
-  readonly outcome: Result<void, HouseholdErrors["delete"]>;
+  readonly outcome: Result<void, "household-not-set-up">;
 };
 
 export const householdDeletionFor = (
   household: Household | undefined,
   caller: Identity,
-): HouseholdDeletion =>
-  household
-    ? { household, endAccessOf: linkedIdentities(household), outcome: ok(undefined) }
-    : { household: undefined, endAccessOf: [caller], outcome: err("household-not-set-up") };
+): Result<HouseholdDeletion, "other-member-linked"> => {
+  if (!household) return ok({ household, endAccessOf: [caller], outcome: err("household-not-set-up") });
+  if (linkedIdentities(household).length > 1) return err("other-member-linked");
+  return ok({ household, endAccessOf: [caller], outcome: ok(undefined) });
+};
 
 export type ExportSection = {
   readonly module: string;

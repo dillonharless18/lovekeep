@@ -298,7 +298,13 @@ describe("afterHouseholdStoredOrRaced", () => {
 describe("householdDeletionFor", () => {
   const jordanIdentity: Identity = { provider: "apple", subject: "apple-jordan" };
 
-  it("deletes the Household, then ends the access of every linked Member", () => {
+  it("deletes the Household and ends the caller's access when they're the only linked Member", () => {
+    expect(householdDeletionFor(alexAndSam, alexIdentity)).toEqual(
+      ok({ household: alexAndSam, endAccessOf: [alexIdentity], outcome: ok(undefined) }),
+    );
+  });
+
+  it("refuses while anyone else is linked", () => {
     const alexAndJordan: Household = {
       ...alexAndSam,
       members: [
@@ -308,19 +314,13 @@ describe("householdDeletionFor", () => {
       ],
     };
 
-    expect(householdDeletionFor(alexAndJordan, alexIdentity)).toEqual({
-      household: alexAndJordan,
-      endAccessOf: [alexIdentity, jordanIdentity],
-      outcome: { ok: true, value: undefined },
-    });
+    expect(householdDeletionFor(alexAndJordan, alexIdentity)).toEqual(err("other-member-linked"));
   });
 
   it("ends only the caller's own access when there's no Household, and says so", () => {
-    expect(householdDeletionFor(undefined, alexIdentity)).toEqual({
-      household: undefined,
-      endAccessOf: [alexIdentity],
-      outcome: { ok: false, error: "household-not-set-up" },
-    });
+    expect(householdDeletionFor(undefined, alexIdentity)).toEqual(
+      ok({ household: undefined, endAccessOf: [alexIdentity], outcome: err("household-not-set-up") }),
+    );
   });
 });
 

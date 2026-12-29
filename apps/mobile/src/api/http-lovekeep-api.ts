@@ -162,10 +162,18 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       422: "member-not-in-household",
     }),
 
+  leaveHousehold: (sessionToken) =>
+    sendExpectingNoContent(`${baseUrl}/household/leave`, withoutBody("POST", sessionToken), {
+      401: "signed-out",
+      404: "household-not-set-up",
+      409: "last-linked-member",
+    }),
+
   deleteHousehold: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/household`, withoutBody("DELETE", sessionToken), {
       401: "signed-out",
       404: "household-not-set-up",
+      409: "other-member-linked",
     }),
 
   exportHousehold: (sessionToken) =>

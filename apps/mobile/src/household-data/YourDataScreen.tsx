@@ -10,19 +10,23 @@ import { useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, atStakeFrom, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
+import { accountCardFor, accountEndingIn, type FailureOffer, type ProblemsByAction, type AtStake, type SessionEnding, type YourDataAction, atStakeFrom, backWaitsFor, failureOffer, questionBefore, recordingStartedSince } from "./core";
 
 type ShownFailure = { readonly action: YourDataAction; readonly offer: FailureOffer };
 
 export const YourDataScreen = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
-  const { exportHousehold, deleteHousehold, signOut, signInAgain } = useSession();
-  const [asking, setAsking] = useState<SessionEnding>();
+  const { state, recheck, exportHousehold, leaveHousehold, deleteHousehold, signOut, signInAgain } = useSession();
+  const account = accountEndingIn(state.status === "ready" ? state.household : undefined);
+  const card = accountCardFor(account);
+  const [askingAbout, setAskingAbout] = useState<"account" | "sign-out" | "sign-in-again">();
+  const asking = askingAbout === "account" ? account.kind : askingAbout;
   const { kept } = useRecordingNotes();
   const [atStake, setAtStake] = useState<AtStake>();
   const [running, setRunning] = useState<YourDataAction>();
-  const busy = running !== undefined;
+  const [lookingWhoIsHere, setLookingWhoIsHere] = useState(false);
+  const busy = running !== undefined || lookingWhoIsHere;
   const [failed, setFailed] = useState<ShownFailure | undefined>();
 
   const run = async <Action extends YourDataAction>(
@@ -46,7 +50,7 @@ export const YourDataScreen = () => {
       if (answered) return;
       const now = atStakeFrom(leftBehind, kept() !== undefined);
       setAtStake(now);
-      if (!questionBefore(asking, now)) setAsking(undefined);
+      if (!questionBefore(asking, now)) setAskingAbout(undefined);
     });
     return () => {
       answered = true;
@@ -55,10 +59,19 @@ export const YourDataScreen = () => {
 
   const atStakeNow = () => atStakeFrom(leftBehindNow(), kept() !== undefined);
 
-  const ask = (ending: SessionEnding | undefined) => {
-    setAsking(ending);
+  const ask = (about: typeof askingAbout) => {
+    setAskingAbout(about);
     setAtStake(atStakeNow());
     setFailed(undefined);
+  };
+
+  const askAboutTheAccount = async () => {
+    setLookingWhoIsHere(true);
+    setFailed(undefined);
+    const checked = await recheck();
+    setLookingWhoIsHere(false);
+    if (checked.ok) ask("account");
+    else setFailed({ action: account.kind, offer: failureOffer({ action: account.kind, problem: checked.error }) });
   };
 
   const signOutNow = () => {
@@ -76,18 +89,19 @@ export const YourDataScreen = () => {
   };
 
   const endings = {
+    leave: () => run("leave", leaveHousehold),
     delete: () => run("delete", deleteHousehold),
     "sign-out": () => run("sign-out", signOutNow),
     "sign-in-again": signInAgain,
   } as const satisfies Record<SessionEnding, () => Promise<void>>;
 
-  const askOrGoAhead = (ending: SessionEnding) =>
+  const askOrGoAhead = (ending: "sign-out" | "sign-in-again") =>
     questionBefore(ending, atStakeNow()) ? ask(ending) : endings[ending]();
 
   const question = asking && questionBefore(asking, atStake);
 
-  const problemWith = (action: YourDataAction) =>
-    failed?.action === action ? (
+  const problemWith = (...actions: readonly YourDataAction[]) =>
+    failed && actions.includes(failed.action) ? (
       <>
         <Notice tone="error" message={t(failed.offer.message)} />
         {failed.offer.next === "sign-in-again" ? <Button label={t("yourData.signInAgain")} onPress={() => askOrGoAhead("sign-in-again")} /> : null}
@@ -101,7 +115,7 @@ export const YourDataScreen = () => {
         key={question.text}
         asks={question.asks}
         title={t(question.title)}
-        text={t(question.text)}
+        text={t(question.text, card.values)}
         more={question.more && t(question.more)}
         problem={problem}
         busy={busy}
@@ -109,7 +123,8 @@ export const YourDataScreen = () => {
         onConfirm={endings[ending]}
       />
     );
-  const deleteQuestion = questionOf("delete", problemWith("delete"));
+  const accountProblem = problemWith("leave", "delete");
+  const accountQuestion = questionOf(account.kind, accountProblem);
   const signOutQuestion = questionOf("sign-out", problemWith("sign-out"));
 
   return (
@@ -128,18 +143,21 @@ export const YourDataScreen = () => {
       </Card>
 
       <Card>
-        <Heading level="heading">{t("yourData.deleteTitle")}</Heading>
-        <Text>{t("yourData.deleteBody")}</Text>
-        {!deleteQuestion && (
-          <Button
-            variant="destructive"
-            label={t("yourData.delete")}
-            disabled={busy}
-            onPress={() => askOrGoAhead("delete")}
-          />
+        <Heading level="heading">{t(card.title)}</Heading>
+        <Text>{t(card.body, card.values)}</Text>
+        {!accountQuestion && (
+          <>
+            <Button
+              variant="destructive"
+              label={t(card.button)}
+              disabled={busy}
+              onPress={askAboutTheAccount}
+            />
+            {accountProblem}
+          </>
         )}
       </Card>
-      {deleteQuestion}
+      {accountQuestion}
       {questionOf("sign-in-again")}
 
       <Card>

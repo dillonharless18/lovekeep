@@ -226,7 +226,7 @@ describe("deleteHouseholdFor", () => {
     expect(notes.holds(secondHouseholdId)).toEqual(["Fix the gate"]);
   });
 
-  it("ends every session of every linked Member, on every device, and no one else's", async () => {
+  it("refuses while another Member is linked, keeping everything and everyone signed in", async () => {
     const alexAndJordan: Household = {
       id: householdId,
       language: "en",
@@ -236,18 +236,17 @@ describe("deleteHouseholdFor", () => {
         { id: partnerMemberId, name: "Jordan", identity: jordan },
       ],
     };
-    const { households, sessions, signIn } = makeTestLovekeep([alexAndJordan]);
+    const { households, householdsRepository, notes, sessions, signIn } = makeTestLovekeep([alexAndJordan]);
     const alexsPhone = await signIn(alex);
-    const alexsTablet = await signIn(alex);
     const jordansPhone = await signIn(jordan);
-    const robinsPhone = await signIn(robin);
+    notes.store(householdId, "Plan a weekend away");
 
-    await households.deleteHouseholdFor(alex);
+    expect(await households.deleteHouseholdFor(alex)).toEqual({ ok: false, error: "other-member-linked" });
 
-    for (const ended of [alexsPhone, alexsTablet, jordansPhone]) {
-      expect(await sessions.identityFor(ended)).toEqual({ ok: false, error: "unknown-session" });
-    }
-    expect(await sessions.identityFor(robinsPhone)).toEqual({ ok: true, value: robin });
+    expect(await householdsRepository.findById(householdId)).toEqual(alexAndJordan);
+    expect(notes.holds(householdId)).toEqual(["Plan a weekend away"]);
+    expect(await sessions.identityFor(alexsPhone)).toEqual({ ok: true, value: alex });
+    expect(await sessions.identityFor(jordansPhone)).toEqual({ ok: true, value: jordan });
   });
 
   it("leaves the Household in place when a module fails part-way, so deleting again finishes", async () => {
@@ -266,6 +265,21 @@ describe("deleteHouseholdFor", () => {
       error: "household-not-set-up",
     });
     expect(notes.holds(householdId)).toBeUndefined();
+  });
+
+  it("ends every session of the person deleting, on every device, and no one else's", async () => {
+    const { households, sessions, signIn } = makeTestLovekeep();
+    const alexsPhone = await signIn(alex);
+    const alexsTablet = await signIn(alex);
+    const robinsPhone = await signIn(robin);
+    await households.setUpHousehold(alex, setup);
+
+    await households.deleteHouseholdFor(alex);
+
+    for (const ended of [alexsPhone, alexsTablet]) {
+      expect(await sessions.identityFor(ended)).toEqual({ ok: false, error: "unknown-session" });
+    }
+    expect(await sessions.identityFor(robinsPhone)).toEqual({ ok: true, value: robin });
   });
 
   it("keeps the session when the Household itself can't be deleted, so it can retry and finish", async () => {

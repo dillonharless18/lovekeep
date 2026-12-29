@@ -1,4 +1,4 @@
-import type { HouseholdExport } from "@lovekeep/shared";
+import type { HouseholdExport, HouseholdView } from "@lovekeep/shared";
 import type { QuestionAsked } from "../questions/core";
 import { losesARecording, type LeftBehind } from "../recording/stages";
 import { isSessionHeld, type RequestFailure, type SessionState, type StayProblem } from "../session/core";
@@ -37,7 +37,8 @@ export const isExportFileName = (name: string): boolean =>
 
 export type ProblemsByAction = {
   readonly export: StayProblem | "share-failed";
-  readonly delete: RequestFailure;
+  readonly leave: RequestFailure | "last-linked-member";
+  readonly delete: RequestFailure | "other-member-linked";
   readonly "sign-out": StayProblem;
 };
 
@@ -48,7 +49,7 @@ export type YourDataFailure<Action extends YourDataAction = YourDataAction> = {
   readonly [Each in Action]: { readonly action: Each; readonly problem: ProblemsByAction[Each] };
 }[Action];
 
-export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete";
+export const backWaitsFor = (running: YourDataAction | undefined): boolean => running === "delete" || running === "leave";
 
 export const recordingStartedSince = (now: {
   readonly startedSincePressed: boolean;
@@ -62,9 +63,31 @@ export type AtStake = LeftBehind | "kept";
 export const atStakeFrom = (leftBehind: LeftBehind | undefined, recordingKept: boolean): AtStake | undefined =>
   leftBehind ?? (recordingKept ? "kept" : undefined);
 
-export type SessionEnding = "delete" | "sign-out" | "sign-in-again";
+export type AccountEnding = { readonly kind: "leave"; readonly partner: string } | { readonly kind: "delete" };
+
+export const accountEndingIn = (household: HouseholdView | undefined): AccountEnding => {
+  const partner = household?.members.find(({ linked, you }) => linked && !you);
+  return partner ? { kind: "leave", partner: partner.name } : { kind: "delete" };
+};
+
+const ACCOUNT_CARDS = {
+  leave: { title: "yourData.leaveTitle", body: "yourData.leaveCardBody", button: "yourData.leave" },
+  delete: { title: "yourData.deleteTitle", body: "yourData.deleteBody", button: "yourData.delete" },
+} as const satisfies Record<AccountEnding["kind"], { readonly title: string; readonly body: string; readonly button: string }>;
+
+export type AccountCard = (typeof ACCOUNT_CARDS)[AccountEnding["kind"]] & {
+  readonly values: { readonly partner?: string };
+};
+
+export const accountCardFor = (account: AccountEnding): AccountCard => ({
+  ...ACCOUNT_CARDS[account.kind],
+  values: account.kind === "leave" ? { partner: account.partner } : {},
+});
+
+export type SessionEnding = AccountEnding["kind"] | "sign-out" | "sign-in-again";
 
 const ENDING_TITLES = {
+  leave: "yourData.leaveQuestion",
   delete: "yourData.confirmTitle",
   "sign-out": "yourData.signOutQuestion",
   "sign-in-again": "yourData.signInAgainQuestion",
@@ -85,21 +108,26 @@ const LOSSES = {
     start: "yourData.stillStarting",
     kept: "yourData.stopAfterSessionEnded",
   },
-} as const satisfies Record<Exclude<SessionEnding, "delete">, Record<AtStake, string>>;
+} as const satisfies Record<Exclude<SessionEnding, AccountEnding["kind"]>, Record<AtStake, string>>;
+
+const ACCOUNT_QUESTIONS = {
+  leave: { asks: "leave-household", text: "yourData.leaveBody" },
+  delete: { asks: "delete-household", text: "yourData.confirmBody" },
+} as const satisfies Record<AccountEnding["kind"], { readonly asks: QuestionAsked; readonly text: string }>;
 
 type Loss = { readonly [Ending in keyof typeof LOSSES]: (typeof LOSSES)[Ending][AtStake] }[keyof typeof LOSSES];
 
 export type EndingQuestion = {
-  readonly asks: Extract<QuestionAsked, "delete-household" | "sign-out" | "sign-in-again">;
+  readonly asks: Extract<QuestionAsked, "leave-household" | "delete-household" | "sign-out" | "sign-in-again">;
   readonly title: (typeof ENDING_TITLES)[SessionEnding];
-  readonly text: "yourData.confirmBody" | Loss;
+  readonly text: (typeof ACCOUNT_QUESTIONS)[AccountEnding["kind"]]["text"] | Loss;
   readonly more?: "yourData.recordingDeletedToo" | "yourData.keptRecordingDeletedToo";
 };
 
 export const questionBefore = (ending: SessionEnding, atStake: AtStake | undefined): EndingQuestion | undefined => {
   const title = ENDING_TITLES[ending];
-  if (ending === "delete") {
-    const question = { asks: "delete-household", title, text: "yourData.confirmBody" } as const;
+  if (ending === "delete" || ending === "leave") {
+    const question = { ...ACCOUNT_QUESTIONS[ending], title };
     if (atStake === "kept") return { ...question, more: "yourData.keptRecordingDeletedToo" };
     return losesARecording(atStake) ? { ...question, more: "yourData.recordingDeletedToo" } : question;
   }
@@ -113,14 +141,23 @@ const offers = {
   "signed-out": { message: "yourData.signInAgainToDelete", next: "sign-in-again" },
   "rate-limited": { message: "yourData.exportRateLimited", next: "retry" },
   "share-failed": { message: "yourData.shareFailed", next: "retry" },
+  "last-linked-member": { message: "yourData.partnerHasLeft", next: "retry" },
+  "other-member-linked": { message: "yourData.partnerHasJoined", next: "retry" },
 } as const satisfies Readonly<Record<YourDataProblem, { message: string; next: NextStep }>>;
 
 const signOutRateLimited = { ...offers["rate-limited"], message: "yourData.signOutRateLimited" } as const;
+const signedOutBeforeLeaving = { ...offers["signed-out"], message: "yourData.signInAgainToLeave" } as const;
 
 export type FailureOffer = {
-  readonly message: (typeof offers)[YourDataProblem]["message"] | (typeof signOutRateLimited)["message"];
+  readonly message:
+    | (typeof offers)[YourDataProblem]["message"]
+    | (typeof signOutRateLimited)["message"]
+    | (typeof signedOutBeforeLeaving)["message"];
   readonly next: NextStep;
 };
 
-export const failureOffer = <Action extends YourDataAction>(failure: YourDataFailure<Action>): FailureOffer =>
-  failure.action === "sign-out" && failure.problem === "rate-limited" ? signOutRateLimited : offers[failure.problem];
+export const failureOffer = <Action extends YourDataAction>(failure: YourDataFailure<Action>): FailureOffer => {
+  if (failure.action === "sign-out" && failure.problem === "rate-limited") return signOutRateLimited;
+  if (failure.action === "leave" && failure.problem === "signed-out") return signedOutBeforeLeaving;
+  return offers[failure.problem];
+};

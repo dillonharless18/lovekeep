@@ -89,6 +89,7 @@ const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 const callsThatReadA404 = [
   ["getHousehold", (api: LovekeepApi) => api.getHousehold("any")],
   ["updateHousehold", (api: LovekeepApi) => api.updateHousehold("any", { members: [] })],
+  ["leaveHousehold", (api: LovekeepApi) => api.leaveHousehold("any")],
   ["deleteHousehold", (api: LovekeepApi) => api.deleteHousehold("any")],
   ["exportHousehold", (api: LovekeepApi) => api.exportHousehold("any")],
   ["createHouseholdInvite", (api: LovekeepApi) => api.createHouseholdInvite("any")],

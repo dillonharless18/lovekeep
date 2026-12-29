@@ -79,6 +79,7 @@ import type {
 import type {
   DeleteHouseholdError,
   ExportHouseholdError,
+  LeaveHouseholdError,
   LoadHouseholdError,
   RegisterDeviceTokenError,
   RequestFailure,
@@ -110,6 +111,9 @@ export type LovekeepApi = {
     sessionToken: string,
     changes: HouseholdChanges,
   ) => Promise<Result<HouseholdView, UpdateHouseholdError>>;
+  readonly leaveHousehold: (
+    sessionToken: string,
+  ) => Promise<Result<void, LeaveHouseholdError>>;
   readonly deleteHousehold: (
     sessionToken: string,
   ) => Promise<Result<void, DeleteHouseholdError>>;

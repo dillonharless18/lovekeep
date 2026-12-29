@@ -3,6 +3,7 @@ const LABELS = {
   "delete-important-date": { safe: "importantDates.keep", destructive: "importantDates.removeConfirm" },
   "remove-topic": { safe: "topics.keep", destructive: "topics.removeConfirm" },
   "delete-household": { safe: "yourData.cancel", destructive: "yourData.confirmDelete" },
+  "leave-household": { safe: "yourData.stay", destructive: "yourData.leave" },
   "discard-while-recording": { safe: "record.keepRecording", destructive: "record.discardConfirm" },
   "discard-held-recording": { safe: "record.keepHeldRecording", destructive: "record.discardConfirm" },
   "leave-during-upload": { safe: "record.stayHere", destructive: "record.leaveUploadConfirm" },

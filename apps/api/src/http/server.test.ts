@@ -1704,8 +1704,11 @@ describe("a waiting join", () => {
       expect(await progressOf(server, jordan)).toEqual({ status: "not-waiting" });
     });
 
-    it("lets the one who stays still delete the Household", async () => {
+    it("refuses to delete the Household until the other person has left, and then deletes it", async () => {
       const { server, signIn, alex, sam } = await samHasJoined();
+      const refused = await server.inject({ method: "DELETE", url: "/household", headers: alex });
+      expect([refused.statusCode, refused.json()]).toEqual([409, { error: "other-member-linked" }]);
+      expect((await householdOf(server, sam)).members).toHaveLength(2);
       await leave(server, sam);
 
       expect((await server.inject({ method: "DELETE", url: "/household", headers: alex })).statusCode).toBe(204);
