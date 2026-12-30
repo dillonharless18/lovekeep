@@ -35,7 +35,8 @@ const tables = async (db: Kysely<Database>) => (await db.introspection.getTables
 
 const advisoryLocksWaitedFor = async (db: Kysely<Database>) => {
   const { rows } = await sql<{ waiting: number }>`select count(*)::int as waiting from pg_locks
-    where locktype = 'advisory' and not granted`.execute(db);
+    where locktype = 'advisory' and not granted
+      and database = (select oid from pg_database where datname = current_database())`.execute(db);
   return rows[0]?.waiting;
 };
 

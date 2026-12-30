@@ -91,7 +91,7 @@ describe("SummariesRepository: Postgres, while another run reclaims the Meeting"
     for (let looks = 0; looks < 250; looks += 1) {
       const { rows } = await sql<{ waiting: string }>`
         select count(*) as waiting from pg_stat_activity
-        where wait_event_type = 'Lock' and query like '%insert into summaries%'`.execute(db);
+        where datname = current_database() and wait_event_type = 'Lock' and query like '%insert into summaries%'`.execute(db);
       if (Number(rows[0]?.waiting) > 0) return;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
