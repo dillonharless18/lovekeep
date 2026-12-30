@@ -38,12 +38,12 @@ type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]
 
 const refusalsByStatus = <E extends string>(
   statuses: Readonly<Record<E, number>>,
-  leftOut: readonly NoInfer<E>[] = [],
+  unreadByThePhone: readonly NoInfer<E>[] = [],
 ): Readonly<Record<number, readonly E[]>> => {
-  const read = (Object.keys(statuses) as E[]).filter((error) => !leftOut.includes(error));
-  const statusesRead = [...new Set(read.map((error) => statuses[error]))];
+  const errorsThePhoneReads = (Object.keys(statuses) as E[]).filter((error) => !unreadByThePhone.includes(error));
+  const statusesThePhoneReads = [...new Set(errorsThePhoneReads.map((error) => statuses[error]))];
   return Object.fromEntries(
-    statusesRead.map((status) => [status, read.filter((error) => statuses[error] === status)]),
+    statusesThePhoneReads.map((status) => [status, errorsThePhoneReads.filter((error) => statuses[error] === status)]),
   );
 };
 
