@@ -1,4 +1,4 @@
-import { err, ok, Transcript, type HouseholdId, type Language, type Result } from "@lovekeep/shared";
+import { err, MAX_SEGMENT_LENGTH, ok, Transcript, type HouseholdId, type Language, type Result } from "@lovekeep/shared";
 import { z } from "zod";
 import { keptNameOf } from "../audio/audio-names";
 import type { MeetingSlot } from "../audio/meeting-audio";
@@ -53,12 +53,22 @@ const jsonIn = (text: string): unknown => {
 
 const speakerNamed = (label: string) => `Speaker ${Number(label.replace(SPEAKER, "$1")) + 1}`;
 
+const splitBetweenWords = (text: string): readonly string[] => {
+  const spoken = text.trim();
+  if (spoken.length <= MAX_SEGMENT_LENGTH) return [spoken];
+  const lastSpace = spoken.lastIndexOf(" ", MAX_SEGMENT_LENGTH);
+  const end = lastSpace === -1 ? MAX_SEGMENT_LENGTH : lastSpace;
+  return [spoken.slice(0, end), ...splitBetweenWords(spoken.slice(end))];
+};
+
 export const transcriptFrom = (output: string): Result<Transcript, "transcription-failed"> => {
   const read = TranscribeOutput.safeParse(jsonIn(output));
   if (!read.success) return err("transcription-failed");
   const spoken = read.data.results.audio_segments.filter(({ transcript }) => transcript.trim() !== "");
   const transcript = Transcript.safeParse({
-    segments: spoken.map((segment) => ({ speaker: speakerNamed(segment.speaker_label), text: segment.transcript })),
+    segments: spoken.flatMap(({ speaker_label, transcript: words }) =>
+      splitBetweenWords(words).map((text) => ({ speaker: speakerNamed(speaker_label), text })),
+    ),
   });
   return transcript.success ? ok(transcript.data) : err("transcription-failed");
 };

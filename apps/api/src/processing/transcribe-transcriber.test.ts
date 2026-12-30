@@ -166,6 +166,20 @@ describe("the Transcribe transcriber", () => {
     expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
   });
 
+  it("answers failed for output over the size it reads, without reading it, and keeps it", async () => {
+    const test = await setUp({ maxOutputBytes: spoken.length - 1 });
+
+    expect(await test.run()).toEqual(failed);
+    expect(test.transcribe.jobsPaidFor()).toBe(1);
+    expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
+  });
+
+  it("reads output of exactly the largest size it reads", async () => {
+    const test = await setUp({ maxOutputBytes: spoken.length });
+
+    expect(await test.run()).toEqual(transcribed);
+  });
+
   // AbortSignal.timeout runs on real time, which no fake timer moves.
   const timeoutMs = 20;
 
@@ -176,9 +190,9 @@ describe("the Transcribe transcriber", () => {
     await expect(test.run()).rejects.toThrow(/^Transcription failed: Abort/);
   });
 
-  const s3Answering = (body: (signal: AbortSignal) => Readable | undefined) => ({
+  const s3Answering = (body: (signal: AbortSignal) => Readable | undefined, size = "1") => ({
     handle: async (_: unknown, { abortSignal }: { readonly abortSignal: AbortSignal }) => ({
-      response: { statusCode: 200, headers: {}, body: body(abortSignal) },
+      response: { statusCode: 200, headers: { "content-length": size }, body: body(abortSignal) },
     }),
   });
   const stalling = (signal: AbortSignal) => addAbortSignal(signal, new Readable({ read: () => undefined }));
@@ -191,6 +205,14 @@ describe("the Transcribe transcriber", () => {
 
     await expect(test.run()).rejects.toThrow(message);
     expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
+  });
+
+  it("closes an output it won't read, so that its download stops", async () => {
+    const body = new Readable({ read: () => undefined });
+    const test = await setUp({ s3Connection: { credentials, requestHandler: s3Answering(() => body, String(10 ** 9)) } });
+
+    expect(await test.run()).toEqual(failed);
+    expect(body.destroyed).toBe(true);
   });
 
   it("says so when Transcribe answers without the job's state, instead of calling it a failed transcription", async () => {

@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId } from "@lovekeep/shared";
+import { HouseholdId, MAX_SEGMENT_LENGTH, MeetingId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import {
   afterMissingOutput,
@@ -107,6 +107,30 @@ describe("a Transcript read from Transcribe's output", () => {
   it("leaves out a stretch without words, and is empty when nobody spoke", () => {
     expect(transcriptFrom(outputWith([{ ...holdOn, transcript: " " }, sorry]))).toMatchObject({ value: { segments: [{ speaker: "Speaker 2" }] } });
     expect(transcriptFrom(outputWith([]))).toEqual({ ok: true, value: { segments: [] } });
+  });
+
+  const segmentsOf = (spokenText: string) => {
+    const read = transcriptFrom(outputWith([{ ...sorry, transcript: spokenText }]));
+    if (!read.ok) throw new Error(read.error);
+    return read.value.segments;
+  };
+
+  it("splits a stretch too long for one segment between words, losing none and keeping its speaker", () => {
+    const words = "wonder ".repeat(3_000).trim();
+
+    const segments = segmentsOf(words);
+
+    expect(segments).toHaveLength(3);
+    expect(segments.map(({ text }) => text).join(" ")).toBe(words);
+    expect(segments.every(({ speaker, text }) => speaker === "Speaker 2" && text.length <= MAX_SEGMENT_LENGTH)).toBe(true);
+  });
+
+  it.each([
+    ["leaves a stretch of exactly the longest segment whole", "a".repeat(MAX_SEGMENT_LENGTH), [MAX_SEGMENT_LENGTH]],
+    ["fills a segment whose words end exactly at the limit", `b ${"a".repeat(MAX_SEGMENT_LENGTH - 2)} b`, [MAX_SEGMENT_LENGTH, 1]],
+    ["splits a single word too long for one segment at the limit", "a".repeat(MAX_SEGMENT_LENGTH + 5), [MAX_SEGMENT_LENGTH, 5]],
+  ])("%s", (_, spokenText, lengths) => {
+    expect(segmentsOf(spokenText).map(({ text }) => text.length)).toEqual(lengths);
   });
 
   it.each([

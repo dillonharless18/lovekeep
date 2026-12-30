@@ -10,6 +10,7 @@ import {
   type TranscriptionJob,
 } from "@aws-sdk/client-transcribe";
 import { err } from "@lovekeep/shared";
+import { Readable } from "node:stream";
 import { isMissing, withoutIds } from "../audio/s3-answers";
 import type { Clock, Pause } from "../clock/ports";
 import type { Transcriber, TranscriptionRequest } from "./ports";
@@ -35,6 +36,7 @@ export type TranscribeTranscriberConfig = {
   readonly patienceMs: number;
   readonly pollEveryMs: number;
   readonly timeoutMs?: number;
+  readonly maxOutputBytes?: number;
   readonly transcribeConnection?: Pick<TranscribeClientConfig, "credentials" | "requestHandler">;
   readonly s3Connection?: Pick<S3ClientConfig, "credentials" | "requestHandler">;
 };
@@ -43,6 +45,7 @@ type TranscribeTranscriberDeps = { readonly clock: Clock; readonly pause: Pause 
 
 const SPEAKERS_IN_A_COUPLE = 2;
 const AWS_ANSWERS_WITHIN_MS = 30_000;
+const LARGEST_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 const failureOf = (error: unknown) => {
   const { name } = withoutIds(error);
@@ -55,7 +58,7 @@ const stateOf = (job: TranscriptionJob | undefined): TranscriptionJobState => {
 };
 
 export const makeTranscribeTranscriber = (config: TranscribeTranscriberConfig, { clock, pause }: TranscribeTranscriberDeps): Transcriber => {
-  const { region, bucket: Bucket, timeoutMs = AWS_ANSWERS_WITHIN_MS } = config;
+  const { region, bucket: Bucket, timeoutMs = AWS_ANSWERS_WITHIN_MS, maxOutputBytes = LARGEST_OUTPUT_BYTES } = config;
   const transcribeClient = new TranscribeClient({ region, ...config.transcribeConnection });
   const s3 = new S3Client({ region, ...config.s3Connection });
 
@@ -107,11 +110,13 @@ export const makeTranscribeTranscriber = (config: TranscribeTranscriberConfig, {
     return followToEnd(jobName, await currentStateOf(jobName), until);
   };
 
-  const outputAt = (Key: string) =>
+  const transcriptAt = (Key: string) =>
     asking(async (options) => {
-      const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key }), options);
-      if (!Body) throw new Error("S3 answered without a body");
-      return Body.transformToString();
+      const { Body, ContentLength } = await s3.send(new GetObjectCommand({ Bucket, Key }), options);
+      if (!Body || ContentLength === undefined) throw new Error("S3 answered without a body or its size");
+      if (ContentLength <= maxOutputBytes) return transcriptFrom(await Body.transformToString());
+      if (Body instanceof Readable) Body.destroy();
+      return err("transcription-failed");
     }, isMissing);
 
   const deleteOutput = (Key: string) => asking((options) => s3.send(new DeleteObjectCommand({ Bucket, Key }), options));
@@ -131,13 +136,12 @@ export const makeTranscribeTranscriber = (config: TranscribeTranscriberConfig, {
       return err("transcription-failed");
     }
     const outputKey = outputKeyOf(config.transcriptKeyPrefix, request.recording);
-    const output = await outputAt(outputKey);
-    if (output === undefined) {
+    const transcript = await transcriptAt(outputKey);
+    if (!transcript) {
       await deleteJob(jobName);
       const next = afterMissingOutput(job.origin, hasStartedAgain);
       return next === "start-again" ? transcribeUntil(request, until, true) : err("transcription-unavailable");
     }
-    const transcript = transcriptFrom(output);
     if (!transcript.ok) return transcript;
     await deleteOutput(outputKey);
     await deleteJobIfPossible(jobName);
