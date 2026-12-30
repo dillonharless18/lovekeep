@@ -366,15 +366,26 @@ describe("stageAfterDiscardTold", () => {
     ["unreachable", "record.discardedOffline", "record.goneFromPhone"],
     ["signed-out", "record.discardedOffline", "record.goneFromPhone"],
     ["upload-slot-changed", "record.discardedButOpen", "record.goneFromPhone"],
+    ["consent-missing", "record.discardedButOpen", "record.goneFromPhone"],
     ["not-recording-member", "record.discardedButOpen", "record.goneFromPhone"],
     ["not-recording-phone", "record.discardedButOpen", "record.goneFromPhone"],
     ["meeting-not-in-progress", "record.lovekeepHadIt", "record.lovekeepHadIt"],
     ["meeting-not-found", "record.discarded", "record.discarded"],
+    ["household-not-set-up", "record.discarded", "record.discarded"],
   ] as const)("after %s, shows %s, or %s when the Meeting was already over", (error, news, newsOnceOver) => {
     const answer = err(error);
 
     expect(stageAfterDiscardTold(discarded, { answer, discard: "ends-the-meeting" })).toEqual({ kind: "discarded", news });
     expect(stageAfterDiscardTold(discarded, { answer, discard: "after-the-meeting" })).toEqual({ kind: "discarded", news: newsOnceOver });
+  });
+
+  it("says the Meeting may still be open when Lovekeep was never told, or that it's gone from the phone once over", () => {
+    expect(stageAfterDiscardTold(discarded, { answer: undefined, discard: "ends-the-meeting" })).toEqual({ kind: "discarded", news: "record.discardedButOpen" });
+    expect(stageAfterDiscardTold(discarded, { answer: undefined, discard: "after-the-meeting" })).toEqual({ kind: "discarded", news: "record.goneFromPhone" });
+  });
+
+  it("says the recording is gone once Lovekeep took a discard after the Meeting", () => {
+    expect(stageAfterDiscardTold(discarded, { answer: ok(uploaded), discard: "after-the-meeting" })).toEqual({ kind: "discarded", news: "record.discarded" });
   });
 
   it("says the Meeting is over once Lovekeep ended it, and changes no other stage", () => {

@@ -6,6 +6,8 @@ import {
   DeviceRegistration,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
+  HOUSEHOLD_INVITE_REFUSAL_STATUSES,
+  HOUSEHOLD_REFUSAL_STATUSES,
   HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdExport,
   HouseholdInviteView,
@@ -51,7 +53,6 @@ import {
   WaitingToJoin,
   WAITING_JOIN_WITHDRAWALS_PER_HOUR,
   type ActionItemErrors,
-  type HouseholdErrors,
   type HouseholdInviteErrors,
   type ImportantDateErrors,
   type TopicErrors,
@@ -104,39 +105,10 @@ export const BODY_LIMIT_BYTES = 64 * 1024;
 
 const TIMEOUT_CHECKS_PER_TIMEOUT = 10;
 
-const leaveHouseholdStatus: Readonly<Record<HouseholdErrors["leave"], number>> = {
-  "household-not-set-up": 404,
-  "last-linked-member": 409,
-};
-
-const deleteHouseholdStatus: Readonly<Record<HouseholdErrors["delete"], number>> = {
-  "household-not-set-up": 404,
-  "other-member-linked": 409,
-  "household-changed": 409,
-};
-
-const updateHouseholdStatus: Readonly<Record<HouseholdErrors["update"], number>> = {
-  "household-not-set-up": 404,
-  "member-not-in-household": 422,
-  "email-owned-by-member": 403,
-};
-
-const householdInviteStatus: Readonly<Record<HouseholdInviteErrors["create" | "view" | "cancel" | "confirm" | "decline"], number>> = {
-  "household-not-set-up": 404,
-  "no-household-invite": 404,
-  "no-waiting-join": 404,
-  "every-member-linked": 409,
-  "several-members-unlinked": 409,
-  "household-being-deleted": 409,
-};
-
-const redeemJoinCodeStatus: Readonly<Record<HouseholdInviteErrors["redeem"] | "not-signed-in", number>> = {
+const redeemJoinCodeStatus = {
+  ...HOUSEHOLD_INVITE_REFUSAL_STATUSES.redeem,
   "not-signed-in": 401,
-  "household-already-set-up": 409,
-  "already-in-this-household": 409,
-  "already-waiting-to-join": 409,
-  "join-code-not-valid": 422,
-};
+} as const satisfies Readonly<Record<HouseholdInviteErrors["redeem"] | "not-signed-in", number>>;
 
 const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
   "household-not-set-up": 404,
@@ -433,7 +405,7 @@ export const buildServer = (
 
         const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
         if (!result.ok) {
-          return reply.code(updateHouseholdStatus[result.error]).send({ error: result.error });
+          return reply.code(HOUSEHOLD_REFUSAL_STATUSES.update[result.error]).send({ error: result.error });
         }
         return HouseholdView.parse(result.value);
       });
@@ -441,13 +413,13 @@ export const buildServer = (
 
     signedIn.post("/household/leave", async (request, reply) => {
       const result = await deps.households.leaveHouseholdFor(identityOf(request));
-      if (!result.ok) return reply.code(leaveHouseholdStatus[result.error]).send({ error: result.error });
+      if (!result.ok) return reply.code(HOUSEHOLD_REFUSAL_STATUSES.leave[result.error]).send({ error: result.error });
       return reply.code(204).send();
     });
 
     signedIn.delete("/household", async (request, reply) => {
       const result = await deps.households.deleteHouseholdFor(identityOf(request));
-      if (!result.ok) return reply.code(deleteHouseholdStatus[result.error]).send({ error: result.error });
+      if (!result.ok) return reply.code(HOUSEHOLD_REFUSAL_STATUSES.delete[result.error]).send({ error: result.error });
       return reply.code(204).send();
     });
 
@@ -458,20 +430,20 @@ export const buildServer = (
 
         inviting.post("/household/invite", async (request, reply) => {
           const result = await householdInvites.createHouseholdInviteFor(identityOf(request));
-          if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+          if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.create[result.error]).send({ error: result.error });
           return reply.code(201).send(NewHouseholdInvite.parse(result.value));
         });
       });
 
       signedIn.get("/household/invite", async (request, reply) => {
         const result = await householdInvites.householdInviteFor(identityOf(request));
-        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.view[result.error]).send({ error: result.error });
         return HouseholdInviteView.parse(result.value);
       });
 
       signedIn.delete("/household/invite", async (request, reply) => {
         const result = await householdInvites.cancelHouseholdInviteFor(identityOf(request));
-        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.cancel[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -480,7 +452,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.confirmWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.confirm[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -489,7 +461,7 @@ export const buildServer = (
         if (!params.success) return reply.code(400).send({ error: "invalid-request" });
 
         const result = await householdInvites.declineWaitingJoinFor(identityOf(request), params.data.id);
-        if (!result.ok) return reply.code(householdInviteStatus[result.error]).send({ error: result.error });
+        if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.decline[result.error]).send({ error: result.error });
         return reply.code(204).send();
       });
 
@@ -525,7 +497,7 @@ export const buildServer = (
 
         withdrawing.delete("/waiting-join", async (request, reply) => {
           const result = await householdInvites.withdrawWaitingJoinFor(identityOf(request));
-          if (!result.ok) return reply.code(404).send({ error: result.error });
+          if (!result.ok) return reply.code(HOUSEHOLD_INVITE_REFUSAL_STATUSES.withdraw[result.error]).send({ error: result.error });
           return reply.code(204).send();
         });
       });

@@ -10,6 +10,7 @@ import {
 } from "kysely";
 import { Migrator, type Migration } from "kysely/migration";
 import pg from "pg";
+import { describeWithoutMessage } from "./errors";
 import * as initialSchema from "./migrations/0001-couples";
 import * as signIn from "./migrations/0002-sign-in";
 import * as households from "./migrations/202611011200-households";
@@ -220,19 +221,42 @@ const closingWhatStoppedAnswering = (pool: pg.Pool): PostgresPool => ({
   },
 });
 
-export const connectDatabase = (connectionString: string, limits: DatabaseTimeLimits = DATABASE_TIME_LIMITS) =>
-  new Kysely<Database>({
-    dialect: new PostgresDialect({
-      pool: closingWhatStoppedAnswering(
-        new pg.Pool({
-          connectionString,
-          connectionTimeoutMillis: limits.connectMs,
-          statement_timeout: limits.statementMs,
-          query_timeout: limits.answerMs,
-        }),
-      ),
-    }),
+export type ReportConnectionLost = (error: unknown) => void;
+
+const logConnectionLost: ReportConnectionLost = (error) =>
+  console.error(`Database connection lost (${describeWithoutMessage(error)})`);
+
+// Node ends the process on an "error" event nobody listens for. pg-pool listens only while a client is idle,
+// so each client needs a listener that stays. pg can emit twice for one loss, so each is reported once.
+const reportingEachLossOnce = (pool: pg.Pool, report: ReportConnectionLost) => {
+  const lost = new WeakSet<pg.ClientBase>();
+  const reportOnce = (error: unknown, client: pg.ClientBase) => {
+    if (lost.has(client)) return;
+    lost.add(client);
+    report(error);
+  };
+  pool.on("error", reportOnce);
+  pool.on("connect", (client) => client.on("error", (error) => reportOnce(error, client)));
+  return pool;
+};
+
+export const connectDatabase = (
+  connectionString: string,
+  {
+    limits = DATABASE_TIME_LIMITS,
+    reportConnectionLost = logConnectionLost,
+  }: { readonly limits?: DatabaseTimeLimits; readonly reportConnectionLost?: ReportConnectionLost } = {},
+) => {
+  const pool = new pg.Pool({
+    connectionString,
+    connectionTimeoutMillis: limits.connectMs,
+    statement_timeout: limits.statementMs,
+    query_timeout: limits.answerMs,
   });
+  return new Kysely<Database>({
+    dialect: new PostgresDialect({ pool: closingWhatStoppedAnswering(reportingEachLossOnce(pool, reportConnectionLost)) }),
+  });
+};
 
 export const migrations: Record<string, Migration> = {
   "0001-couples": initialSchema,
