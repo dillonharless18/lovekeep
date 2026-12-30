@@ -85,7 +85,7 @@ export const makeStandInSqs = (
   };
 
   const answer = ({ protocol, hostname, headers, body }: SqsRequest): Answer => {
-    const asked: Asked = JSON.parse(Buffer.from(body).toString("utf8"));
+    const asked: Asked = JSON.parse(new TextDecoder().decode(body));
     if (asked.QueueUrl !== queueUrl || `${protocol}//${hostname}` !== new URL(queueUrl).origin) return sqsError("QueueDoesNotExist");
     return actions[headers["x-amz-target"] ?? ""]?.(asked) ?? sqsError("UnsupportedOperation");
   };
