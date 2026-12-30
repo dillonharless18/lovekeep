@@ -22,13 +22,11 @@ const spoken = transcribeOutput([
   { speaker: 1, text: "Yes!" },
 ]);
 const completes = { kind: "completes", output: spoken } as const;
-const transcript = {
-  segments: [
-    { speaker: "Speaker 1", text: "Should we go to Asheville?" },
-    { speaker: "Speaker 2", text: "Yes!" },
-  ],
-};
-const transcribed = { ok: true, value: transcript };
+const segments = [
+  { speaker: "Speaker 1", text: "Should we go to Asheville?" },
+  { speaker: "Speaker 2", text: "Yes!" },
+];
+const transcribed = { ok: true, value: { segments } };
 const failed = { ok: false, error: "transcription-failed" };
 const unavailable = { ok: false, error: "transcription-unavailable" };
 
