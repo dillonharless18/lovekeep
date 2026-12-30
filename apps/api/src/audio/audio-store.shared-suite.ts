@@ -206,6 +206,8 @@ export const describeAudioStore = (
       expect(await subject.upload(slot, recording)).toBe(uploadAfterDeletion);
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
       expect(await subject.store.keep(firstMeeting)).toBeUndefined();
+      expect(await subject.store.get(firstMeeting)).toBeUndefined();
+      expect((await subject.store.audioHeldFor(alexAndSamsId))?.holdsKeptAudio ?? false).toBe(false);
     });
 
     it("keeps each slot's audio apart: what lands late in an earlier slot never changes a later one's", async () => {

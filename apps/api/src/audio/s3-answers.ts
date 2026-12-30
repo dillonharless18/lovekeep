@@ -11,8 +11,8 @@ const codeOf = (error: Error) => ("code" in error && typeof error.code === "stri
 export const isMissing = (error: unknown) =>
   error instanceof S3ServiceException && statusOf(error) === NOT_FOUND && error.name !== "NoSuchBucket";
 
-export const failedCopyOf = (error: unknown): "nothing-to-copy" | "try-again" | "failed" => {
-  if (isMissing(error) || statusOf(error) === PRECONDITION_FAILED) return "nothing-to-copy";
+export const failedCopyOf = (error: unknown): "not-copied" | "try-again" | "failed" => {
+  if (isMissing(error) || statusOf(error) === PRECONDITION_FAILED) return "not-copied";
   return statusOf(error) === CONFLICT ? "try-again" : "failed";
 };
 

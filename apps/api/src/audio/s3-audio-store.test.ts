@@ -103,12 +103,16 @@ describe("an S3 audio store keeping an upload", () => {
     expect(await subject.store.inspect(audio)).toBeDefined();
   });
 
-  it("brings no audio back when its copy lands after the Household's audio was deleted", async () => {
+  it.each([
+    ["S3 answers so", [{ status: 200, body: "<CopyObjectResult><ETag>1</ETag></CopyObjectResult>" }]],
+    ["S3 answers 500, then 412 to the client's own retry", [s3Error(500, "InternalError"), s3Error(412, "PreconditionFailed")]],
+  ])("brings no audio back when its copy lands after the Household's audio was deleted and %s", async (_, answers) => {
+    const answering = answers.values();
     const subject = makeSubject((s3) => (request) => {
       if (!isCopy(request)) return undefined;
       for (const key of s3.names()) s3.remove(key);
       s3.put(keptKey, recording);
-      return { status: 200, body: "<CopyObjectResult><ETag>1</ETag></CopyObjectResult>" };
+      return answering.next().value;
     });
     const slot = await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
     await subject.upload(slot, recording);

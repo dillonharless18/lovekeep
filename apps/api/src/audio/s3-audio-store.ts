@@ -117,7 +117,7 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     } catch (error) {
       const failed = failedCopyOf(error);
       if (failed === "failed" || (failed === "try-again" && attemptsLeft === 1)) throw withoutIds(error);
-      if (failed !== "try-again") return "not-copied";
+      if (failed === "not-copied") return failed;
       await pause(COPY_RETRY_MS);
       return copyToKept(audio, attemptsLeft - 1);
     }
@@ -129,7 +129,7 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
   return {
     uploadSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
-      await asking(() => client.send(new PutObjectCommand({ Bucket, Key: markerOf(audio.householdId), Body: "" })));
+      await asking(() => client.send(new PutObjectCommand({ Bucket, Key: markerOf(audio.householdId), Body: new Uint8Array() })));
       const url = await signed(new PutObjectCommand({ Bucket, Key: uploadOf(audio) }), expiresAt);
       return { url, method: "PUT", headers: {}, expiresAt };
     },
@@ -139,10 +139,10 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     keep: async (audio) => {
       const copy = await copyToKept(audio);
       const kept = await storedAt(keptOf(audio));
-      if (copy !== "copied" || !kept) return kept;
+      if (!kept) return undefined;
       const isDeletedMeanwhile = !(await isOpen(audio.householdId));
       if (isDeletedMeanwhile) await deleteObject(keptOf(audio));
-      await deleteObject(uploadOf(audio));
+      if (isDeletedMeanwhile || copy === "copied") await deleteObject(uploadOf(audio));
       return isDeletedMeanwhile ? undefined : kept;
     },
 
