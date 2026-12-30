@@ -23,7 +23,7 @@ Four models each summarized the same three made-up Meetings, twice, with the sam
 
 ## What follows
 
-- **The model id is a setting,** never a default in code, so changing models needs no code change. It means a run of the evaluation set, then a new `summary_model` in both Terraform stacks, `infra/aws/main.tf` and `infra/aws-tests/main.tf`, since the app's role and the tests' role may each call only the model named there.
+- **The model id is a setting,** never a default in code, so changing models needs no code change. The app's role and the tests' role may each call only the `summary_model` named in their own Terraform stack, so the order matters: a new `summary_model` in `infra/aws-tests/main.tf`, applied; a run of the evaluation set; then the same change in `infra/aws/main.tf`.
 - **There is no fallback model.** With retention at `none`, [AWS refuses a request to a model that must keep text](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html), and the analysis fails rather than going to another model. The setting belongs to the account and the Region. A project's own mode takes precedence over the account's unless it is `inherit`, and Bedrock's two endpoints, `bedrock-runtime` (the one we call) and `bedrock-mantle`, keep separate settings. The adapter checks none of this.
 - **The prompt asks for JSON and the reply is parsed strictly.** All four models wrapped their JSON in a code fence though told not to, so one is stripped. AWS now lists structured outputs for this model; they are worth trying against the evaluation set.
 - **DeepSeek guessed pronouns nobody had stated,** so the prompt forbids it and the evaluation set checks it.
