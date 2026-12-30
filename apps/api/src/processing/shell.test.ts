@@ -322,13 +322,13 @@ describe("processMeeting", () => {
     expect(await test.audioOf(meetingId)).toEqual(recording);
   });
 
-  it("transcribes the recording kept in the Meeting's upload slot, by its name", async () => {
+  it("transcribes the recording stored in the Meeting's upload slot, by its name", async () => {
     const test = setUp({
       wrapTranscriber: (transcriber) => ({
         transcribe: async (request) => {
           const { householdId, meetingId, slotNumber } = request.recording;
-          const isKeptRecording = householdId === alexAndSam.id && meetingId === firstMeetingId && slotNumber === 3;
-          return isKeptRecording ? transcriber.transcribe(request) : err("transcription-failed");
+          const isStoredRecording = householdId === alexAndSam.id && meetingId === firstMeetingId && slotNumber === 3;
+          return isStoredRecording ? transcriber.transcribe(request) : err("transcription-failed");
         },
       }),
     });
