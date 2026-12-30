@@ -1,5 +1,5 @@
 import type { Clock } from "../clock/ports";
-import { assertFitSlotExpiry, containerNameOf, householdIdIn, type MeetingSlot } from "./meeting-audio";
+import { assertFitSlotExpiry, containerNameOf, householdIdIn, isUpToLastOf, type MeetingSlot } from "./meeting-audio";
 import type { AudioStore, MeetingAudio, ReadSlot, SlotAudio, UploadSlot } from "./ports";
 
 type IssuedUploadSlot = { readonly container: string; readonly audio: SlotAudio; readonly expiresAt: Date };
@@ -104,16 +104,18 @@ export const makeFakeAudioStore = (
       readSlots = new Map([...readSlots, [path, { audio, expiresAt }]]);
       return { url: `${slotOrigin()}${path}`, sizeBytes: kept.sizeBytes, expiresAt };
     },
-    clearUploads: async (householdId, lastSlots) => {
-      const isCleared = (upload: MeetingSlot) =>
-        lastSlots.some((last) => last.meetingId === upload.meetingId && upload.slotNumber <= last.slotNumber);
-      changeContainerOf(householdId, (container) => ({ ...container, uploads: without(container.uploads, isCleared) }));
-    },
+    clearUploads: async (householdId, lastSlots) =>
+      changeContainerOf(householdId, (container) => ({
+        ...container,
+        uploads: without(container.uploads, (upload) => isUpToLastOf(lastSlots, upload)),
+      })),
     deleteEarlier: async ({ householdId, meetingId, slotNumber }) =>
       deleteWhere(householdId, (blob) => blob.meetingId === meetingId && blob.slotNumber < slotNumber),
     delete: async ({ householdId, meetingId }) => deleteWhere(householdId, (blob) => blob.meetingId === meetingId),
     deleteFor: async (householdId) => {
-      containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
+      const deleted = containerOf(householdId);
+      containers = new Map([...containers].filter(([name]) => name !== deleted));
+      uploadSlots = new Map([...uploadSlots].filter(([, { container }]) => container !== deleted));
     },
     householdsHoldingAudio: async () =>
       [...containers.keys()].flatMap((name) => householdIdIn(CONTAINER_PREFIX, name) ?? []),

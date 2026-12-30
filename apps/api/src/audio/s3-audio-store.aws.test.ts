@@ -70,6 +70,27 @@ describe.skipIf(!isAsked)("on real S3 (runs only with LOVEKEEP_AWS_TEST_BUCKET a
     expect(await store.get(meeting)).toEqual(audio);
   });
 
+  it("refuses an upload whose marker id is missing or changed, or that adds metadata", async () => {
+    const store = storeUnder(nextPrefix());
+    const slot = await store.uploadSlotFor(meeting, fifteenMinutesFrom(systemClock));
+
+    expect(Object.keys(slot.headers)).toEqual(["x-amz-meta-marker-id"]);
+    expect(await upload({ ...slot, headers: {} }, audio)).toBe("refused");
+    expect(await upload({ ...slot, headers: { "x-amz-meta-marker-id": "another-marker" } }, audio)).toBe("refused");
+    expect(await upload({ ...slot, headers: { ...slot.headers, "x-amz-meta-extra": "1" } }, audio)).toBe("refused");
+    expect(await upload(slot, audio)).toBe("stored");
+  });
+
+  it("hands out two first slots at once that both work", async () => {
+    const store = storeUnder(nextPrefix());
+    const slots = [meeting, { ...meeting, slotNumber: 2 }];
+
+    const handedOut = await Promise.all(slots.map((slot) => store.uploadSlotFor(slot, fifteenMinutesFrom(systemClock))));
+    for (const slot of handedOut) expect(await upload(slot, audio)).toBe("stored");
+
+    for (const slot of slots) expect(await store.keep(slot)).toEqual({ sizeBytes: audio.byteLength });
+  });
+
   it("deletes a Meeting's audio by its exact names", async () => {
     const keyPrefix = nextPrefix();
     const store = storeUnder(keyPrefix);

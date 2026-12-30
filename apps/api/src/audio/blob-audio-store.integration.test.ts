@@ -26,7 +26,7 @@ describeAudioStore("Azure Blob Storage on Azurite", async () => ({
   upload,
   download: readThroughBlobStorage,
   waitUntil: (time) => new Promise((resolve) => setTimeout(resolve, Math.max(0, time.getTime() - Date.now()))),
-}));
+}), { tellsOldSlotsFromNew: false });
 
 describe("an upload slot from the Blob audio store", () => {
   const alexAndSamsId = alexAndSam.id;

@@ -7,6 +7,11 @@ export type MeetingSlot = {
   readonly slotNumber: number;
 };
 
+type NamedSlot = { readonly meetingId: string | undefined; readonly slotNumber: number };
+
+export const isUpToLastOf = (lastSlots: readonly MeetingSlot[], { meetingId, slotNumber }: NamedSlot) =>
+  lastSlots.some((last) => last.meetingId === meetingId && slotNumber <= last.slotNumber);
+
 export type HeldAudio = MeetingSlot & { readonly isKept: boolean };
 
 export type HouseholdAudio = {

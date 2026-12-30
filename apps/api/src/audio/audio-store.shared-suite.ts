@@ -67,7 +67,10 @@ export const kept = async (subject: StoreThroughSlots, audio: SlotAudio, bytes =
 export const describeAudioStore = (
   name: string,
   makeSubject: () => Promise<AudioStoreSubject>,
-  { uploadAfterDeletion = "refused" }: { readonly uploadAfterDeletion?: "refused" | "stored" } = {},
+  {
+    uploadAfterDeletion = "refused",
+    tellsOldSlotsFromNew = true,
+  }: { readonly uploadAfterDeletion?: "refused" | "stored"; readonly tellsOldSlotsFromNew?: boolean } = {},
 ) => {
   describe(`AudioStore: ${name}`, () => {
 
@@ -208,6 +211,21 @@ export const describeAudioStore = (
       expect(await subject.store.keep(firstMeeting)).toBeUndefined();
       expect(await subject.store.get(firstMeeting)).toBeUndefined();
       expect((await subject.store.audioHeldFor(alexAndSamsId))?.holdsKeptAudio ?? false).toBe(false);
+    });
+
+    it.skipIf(!tellsOldSlotsFromNew)("holds no audio for an upload through a slot from before the deletion, even once the Household has a new slot, which works", async () => {
+      const subject = await makeSubject();
+      const oldSlot = await subject.store.uploadSlotFor(firstMeeting, fifteenMinutesFrom(subject));
+      await subject.store.deleteFor(alexAndSamsId);
+      const newSlot = await subject.store.uploadSlotFor(nextSlot, fifteenMinutesFrom(subject));
+
+      await subject.upload(oldSlot, recording);
+      await subject.upload(newSlot, recording);
+
+      expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.keep(firstMeeting)).toBeUndefined();
+      expect(await subject.store.get(firstMeeting)).toBeUndefined();
+      expect(await subject.store.keep(nextSlot)).toEqual({ sizeBytes: recording.byteLength });
     });
 
     it("keeps each slot's audio apart: what lands late in an earlier slot never changes a later one's", async () => {
