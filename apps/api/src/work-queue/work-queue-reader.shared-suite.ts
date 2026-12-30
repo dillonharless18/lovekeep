@@ -50,6 +50,17 @@ export const describeWorkQueueReader = (name: string, makeSubject: () => Promise
       expect(await takeAndFinish(reader)).toBeUndefined();
     });
 
+    it("hands out a message that arrives while it waits, well before the wait ends", async () => {
+      const { put, reader, passSeconds } = await makeSubject();
+      const taking = reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
+      await passSeconds(1);
+      await put(job);
+      const early = await Promise.race([taking, passSeconds(10)]);
+      await finishAll(reader, [await taking]);
+
+      expect(early).toMatchObject({ message: job });
+    });
+
     it("takes each queued message, and none twice while it's held", async () => {
       const { put, reader } = await makeSubject();
       await put(job);

@@ -3,11 +3,10 @@ import { errorNameOf } from "../logging/error-name";
 import {
   decideAfterTake,
   decideRunStep,
-  DEFAULT_LOOP_TERMS,
   extendedLease,
   leaseAfterRejection,
   leaseOnTaking,
-  type LoopTerms,
+  LOOP_TERMS,
   type RunOutcome,
   type TakeAnswer,
 } from "./core";
@@ -22,7 +21,7 @@ export type WorkLoopDeps = {
   readonly log?: (line: string) => void;
 };
 
-export const startWorkLoop = (deps: WorkLoopDeps, terms: LoopTerms = DEFAULT_LOOP_TERMS) => {
+export const startWorkLoop = (deps: WorkLoopDeps) => {
   const { reader, runJob, clock, pause, log = (line) => console.error(line) } = deps;
   const handle = handleQueuedWork(runJob);
   const stopping = new AbortController();
@@ -40,19 +39,14 @@ export const startWorkLoop = (deps: WorkLoopDeps, terms: LoopTerms = DEFAULT_LOO
   const take = () =>
     asking(
       async (): Promise<TakeAnswer> => {
-        const held = await reader.takeNext(terms);
+        const held = await reader.takeNext(LOOP_TERMS);
         return held ? { kind: "held", held } : { kind: "nothing" };
       },
       { kind: "failed" } as const,
     );
 
-  const extend = async (held: HeldMessage) => {
-    await reader.keepHolding(held, terms.leaseSeconds);
-    return true;
-  };
-
   const run = async (held: HeldMessage) => {
-    let lease = leaseOnTaking(clock.now(), terms);
+    let lease = leaseOnTaking(clock.now(), LOOP_TERMS);
     let outcome: RunOutcome | undefined;
     const ended = new AbortController();
     const end = (ending: RunOutcome) => {
@@ -66,13 +60,13 @@ export const startWorkLoop = (deps: WorkLoopDeps, terms: LoopTerms = DEFAULT_LOO
 
     for (;;) {
       const now = clock.now();
-      const step = decideRunStep({ lease, outcome, stoppingSince, terms, now });
+      const step = decideRunStep({ lease, outcome, stoppingSince, terms: LOOP_TERMS, now });
       if (step.kind === "leave") return log(step.line);
       if (step.kind === "finish") return asking(() => reader.finish(held), undefined);
       if (step.kind === "wait") await pause(step.ms, stoppingSince ? ended.signal : AbortSignal.any([ended.signal, stopping.signal]));
       if (step.kind === "extend") {
-        const isExtended = await asking(() => extend(held), false);
-        lease = isExtended ? extendedLease(lease, now, terms) : leaseAfterRejection(lease, clock.now());
+        const isExtended = await asking(() => reader.keepHolding(held, LOOP_TERMS.leaseSeconds).then(() => true), false);
+        lease = isExtended ? extendedLease(lease, now, LOOP_TERMS) : leaseAfterRejection(lease, clock.now());
       }
     }
   };

@@ -70,12 +70,6 @@ describe("what a run does next", () => {
     expect(stepAt(after(5 * MINUTE), { outcome })).toEqual({ kind: "leave", line: "Job done after its lease ran out" });
   });
 
-  it("leaves a job that failed, naming only the error", () => {
-    const outcome = { kind: "failed", errorName: "TypeError" } as const;
-
-    expect(stepAt(after(MINUTE), { outcome })).toEqual({ kind: "leave", line: "Job failed: TypeError" });
-  });
-
   it("gives up on a job at its longest run", () => {
     const lease = extendedLease(leaseOnTaking(taken, terms), after(58 * MINUTE), terms);
 

@@ -11,7 +11,7 @@ const A_SECOND = 1_000;
 const A_MINUTE = 60 * A_SECOND;
 const LONGEST_BACK_OFF_MS = A_MINUTE;
 
-export const DEFAULT_LOOP_TERMS: LoopTerms = {
+export const LOOP_TERMS: LoopTerms = {
   leaseSeconds: 300,
   waitSeconds: 10,
   longestRunMs: 60 * A_MINUTE,

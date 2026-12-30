@@ -14,7 +14,7 @@ type Asked = {
   readonly MessageBody: string;
   readonly ReceiptHandle: string;
   readonly VisibilityTimeout: number;
-  readonly WaitTimeSeconds: number;
+  readonly WaitTimeSeconds?: number;
   readonly MaxNumberOfMessages?: number;
 };
 type Answer = { readonly status: number; readonly body?: object };
@@ -66,11 +66,13 @@ export const makeStandInSqs = (
   };
 
   const receive = async (asked: Asked): Promise<Answer> => {
-    const atOnce = receivable(asked);
-    if (atOnce.length > 0) return { status: 200, body: { Messages: atOnce } };
-    await pause(asked.WaitTimeSeconds * A_SECOND);
-    const afterWaiting = receivable(asked);
-    return { status: 200, body: afterWaiting.length === 0 ? {} : { Messages: afterWaiting } };
+    const waitEnds = nowMs() + (asked.WaitTimeSeconds ?? 0) * A_SECOND;
+    for (;;) {
+      const received = receivable(asked);
+      if (received.length > 0) return { status: 200, body: { Messages: received } };
+      if (nowMs() >= waitEnds) return { status: 200, body: {} };
+      await pause(Math.min(A_SECOND, waitEnds - nowMs()));
+    }
   };
 
   const remove = ({ ReceiptHandle }: Asked): Answer => {
@@ -115,7 +117,7 @@ export const makeStandInSqs = (
 
   return {
     requestHandler,
-    put: (body: string) => send({ QueueUrl: queueUrl, MessageBody: body, ReceiptHandle: "", VisibilityTimeout: 0, WaitTimeSeconds: 0 }),
+    put: (body: string) => send({ QueueUrl: queueUrl, MessageBody: body, ReceiptHandle: "", VisibilityTimeout: 0 }),
     bodies: () => [...messages.values()].map(({ body }) => body),
     deadLetters: (): readonly string[] => deadLetters,
   };
