@@ -1,5 +1,6 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import "./docker-host";
+import type { IntegrationProject } from "./integration-project";
 import { startContainer } from "./start-container";
 
 declare module "vitest" {
@@ -7,10 +8,6 @@ declare module "vitest" {
     readonly postgresServerUrl: string;
   }
 }
-
-type IntegrationProject = {
-  readonly provide: (key: "postgresServerUrl", url: string) => void;
-};
 
 const MAX_CONNECTIONS = 500;
 

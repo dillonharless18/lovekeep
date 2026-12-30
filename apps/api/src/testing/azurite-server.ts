@@ -1,5 +1,6 @@
 import { AzuriteContainer } from "@testcontainers/azurite";
 import "./docker-host";
+import type { IntegrationProject } from "./integration-project";
 import { startContainer } from "./start-container";
 
 declare module "vitest" {
@@ -7,10 +8,6 @@ declare module "vitest" {
     readonly azuriteConnectionString: string;
   }
 }
-
-type IntegrationProject = {
-  readonly provide: (key: "azuriteConnectionString", connectionString: string) => void;
-};
 
 const AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.35.0";
 
