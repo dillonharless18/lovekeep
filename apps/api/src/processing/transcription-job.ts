@@ -54,11 +54,15 @@ const jsonIn = (text: string): unknown => {
 const speakerNamed = (label: string) => `Speaker ${Number(label.replace(SPEAKER, "$1")) + 1}`;
 
 const splitBetweenWords = (text: string): readonly string[] => {
-  const spoken = text.trim();
-  if (spoken.length <= MAX_SEGMENT_LENGTH) return [spoken];
-  const lastSpace = spoken.lastIndexOf(" ", MAX_SEGMENT_LENGTH);
-  const end = lastSpace === -1 ? MAX_SEGMENT_LENGTH : lastSpace;
-  return [spoken.slice(0, end), ...splitBetweenWords(spoken.slice(end))];
+  const pieces: string[] = [];
+  let rest = text.trim();
+  while (rest.length > MAX_SEGMENT_LENGTH) {
+    const lastSpace = rest.lastIndexOf(" ", MAX_SEGMENT_LENGTH);
+    const end = lastSpace === -1 ? MAX_SEGMENT_LENGTH : lastSpace;
+    pieces.push(rest.slice(0, end));
+    rest = rest.slice(end).trim();
+  }
+  return [...pieces, rest];
 };
 
 export const transcriptFrom = (output: string): Result<Transcript, "transcription-failed"> => {

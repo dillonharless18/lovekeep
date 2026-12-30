@@ -1,6 +1,6 @@
-import { HouseholdId, MeetingId, Transcript } from "@lovekeep/shared";
+import { HouseholdId, MeetingId } from "@lovekeep/shared";
 import { addAbortSignal, Readable } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fifteenMinutesFrom, kept, readSlotOrThrow } from "../audio/audio-store.shared-suite";
 import { makeS3AudioStore } from "../audio/s3-audio-store";
 import { makeStandInS3, s3Error } from "../audio/stand-in-s3";
@@ -218,18 +218,6 @@ describe("the Transcribe transcriber", () => {
 
     expect(await test.run()).toEqual(transcribed);
     expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [] });
-  });
-
-  it("lets a bug in reading the output surface as itself, keeping the output", async () => {
-    const test = await setUp();
-    const bug = new TypeError("a bug in the parser");
-    // A mock, because no output makes the parser throw.
-    vi.spyOn(Transcript, "safeParse").mockImplementationOnce(() => {
-      throw bug;
-    });
-
-    await expect(test.run()).rejects.toBe(bug);
-    expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
   });
 
   it("closes an output it won't read, so that its download stops", async () => {

@@ -125,9 +125,18 @@ describe("a Transcript read from Transcribe's output", () => {
     expect(segments.every(({ speaker, text }) => speaker === "Speaker 2" && text.length <= MAX_SEGMENT_LENGTH)).toBe(true);
   });
 
+  it("splits a stretch into ten thousand segments when the words are far apart", () => {
+    const words = Array.from({ length: 10_000 }, (_, index) => `w${index}`);
+
+    const segments = segmentsOf(words.join(" ".repeat(MAX_SEGMENT_LENGTH)));
+
+    expect(segments.map(({ text }) => text)).toEqual(words);
+  });
+
   it.each([
     ["leaves a stretch of exactly the longest segment whole", "a".repeat(MAX_SEGMENT_LENGTH), [MAX_SEGMENT_LENGTH]],
     ["fills a segment whose words end exactly at the limit", `b ${"a".repeat(MAX_SEGMENT_LENGTH - 2)} b`, [MAX_SEGMENT_LENGTH, 1]],
+    ["splits a word one character too long, though a space follows it", `${"a".repeat(MAX_SEGMENT_LENGTH + 1)} b`, [MAX_SEGMENT_LENGTH, 3]],
     ["splits a single word too long for one segment at the limit", "a".repeat(MAX_SEGMENT_LENGTH + 5), [MAX_SEGMENT_LENGTH, 5]],
   ])("%s", (_, spokenText, lengths) => {
     expect(segmentsOf(spokenText).map(({ text }) => text.length)).toEqual(lengths);
