@@ -93,3 +93,20 @@ export type HouseholdErrors = {
   readonly delete: "household-not-set-up" | "other-member-linked" | "household-changed";
   readonly export: "household-not-set-up";
 };
+
+export const HOUSEHOLD_REFUSAL_STATUSES = {
+  update: {
+    "household-not-set-up": 404,
+    "member-not-in-household": 422,
+    "email-owned-by-member": 403,
+  },
+  leave: {
+    "household-not-set-up": 404,
+    "last-linked-member": 409,
+  },
+  delete: {
+    "household-not-set-up": 404,
+    "other-member-linked": 409,
+    "household-changed": 409,
+  },
+} as const satisfies { readonly [Op in "update" | "leave" | "delete"]: Record<HouseholdErrors[Op], number> };

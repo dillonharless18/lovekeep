@@ -3,6 +3,8 @@ import {
   ActionItemList,
   AgendaViewWithLaterSections,
   HouseholdExport,
+  HOUSEHOLD_INVITE_REFUSAL_STATUSES,
+  HOUSEHOLD_REFUSAL_STATUSES,
   HouseholdInviteView,
   HouseholdView,
   ImportantDateList,
@@ -33,6 +35,17 @@ import type { ThisPhone } from "../phone/ports";
 import type { LovekeepApi } from "./ports";
 
 type ErrorsByStatus<E extends string> = Readonly<Record<number, E | readonly E[]>>;
+
+const refusalsByStatus = <E extends string>(
+  statuses: Readonly<Record<E, number>>,
+  leftOut: readonly NoInfer<E>[] = [],
+): Readonly<Record<number, readonly E[]>> => {
+  const read = (Object.keys(statuses) as E[]).filter((error) => !leftOut.includes(error));
+  const statusesRead = [...new Set(read.map((error) => statuses[error]))];
+  return Object.fromEntries(
+    statusesRead.map((status) => [status, read.filter((error) => statuses[error] === status)]),
+  );
+};
 
 const LOVEKEEP_NAMES_ITS_404 = [404];
 const LOVEKEEP_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
@@ -158,22 +171,19 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
   updateHousehold: (sessionToken, changes) =>
     request(`${baseUrl}/household`, withJsonBody("PATCH", changes, sessionToken), HouseholdView, {
       401: "signed-out",
-      404: "household-not-set-up",
-      422: "member-not-in-household",
+      ...refusalsByStatus(HOUSEHOLD_REFUSAL_STATUSES.update, ["email-owned-by-member"]),
     }),
 
   leaveHousehold: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/household/leave`, withoutBody("POST", sessionToken), {
       401: "signed-out",
-      404: "household-not-set-up",
-      409: "last-linked-member",
+      ...refusalsByStatus(HOUSEHOLD_REFUSAL_STATUSES.leave),
     }),
 
   deleteHousehold: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/household`, withoutBody("DELETE", sessionToken), {
       401: "signed-out",
-      404: "household-not-set-up",
-      409: ["other-member-linked", "household-changed"],
+      ...refusalsByStatus(HOUSEHOLD_REFUSAL_STATUSES.delete),
     }),
 
   exportHousehold: (sessionToken) =>
@@ -186,8 +196,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
   createHouseholdInvite: (sessionToken) =>
     request(`${baseUrl}/household/invite`, withoutBody("POST", sessionToken), NewHouseholdInvite, {
       401: "signed-out",
-      404: "household-not-set-up",
-      409: ["every-member-linked", "several-members-unlinked", "household-being-deleted"],
+      ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.create),
       429: "rate-limited",
     }),
 
@@ -196,28 +205,28 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       `${baseUrl}/household/invite`,
       withSession(sessionToken),
       HouseholdInviteView,
-      { 401: "signed-out", 404: ["household-not-set-up", "no-household-invite"] },
+      { 401: "signed-out", ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.view) },
       LOVEKEEP_NAMES_ITS_401_AND_404,
     ),
 
   cancelHouseholdInvite: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/household/invite`, withoutBody("DELETE", sessionToken), {
       401: "signed-out",
-      404: ["household-not-set-up", "no-household-invite"],
+      ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.cancel),
     }),
 
   confirmWaitingJoin: (sessionToken, id) =>
     sendExpectingNoContent(
       `${baseUrl}/household/invite/waiting-join/${encodeURIComponent(id)}/confirm`,
       withoutBody("POST", sessionToken),
-      { 401: "signed-out", 404: ["household-not-set-up", "no-waiting-join"] },
+      { 401: "signed-out", ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.confirm) },
     ),
 
   declineWaitingJoin: (sessionToken, id) =>
     sendExpectingNoContent(
       `${baseUrl}/household/invite/waiting-join/${encodeURIComponent(id)}/decline`,
       withoutBody("POST", sessionToken),
-      { 401: "signed-out", 404: ["household-not-set-up", "no-waiting-join"] },
+      { 401: "signed-out", ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.decline) },
     ),
 
   redeemJoinCode: (sessionToken, joinCode) =>
@@ -227,8 +236,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       WaitingToJoin,
       {
         401: "signed-out",
-        409: ["household-already-set-up", "already-in-this-household", "already-waiting-to-join"],
-        422: "join-code-not-valid",
+        ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.redeem),
         429: "rate-limited",
       },
       LOVEKEEP_NAMES_ITS_401_AND_422,
@@ -246,7 +254,7 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
   withdrawWaitingJoin: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/waiting-join`, withoutBody("DELETE", sessionToken), {
       401: "signed-out",
-      404: "no-waiting-join",
+      ...refusalsByStatus(HOUSEHOLD_INVITE_REFUSAL_STATUSES.withdraw),
       429: "rate-limited",
     }),
 
