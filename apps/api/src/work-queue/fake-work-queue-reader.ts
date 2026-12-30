@@ -1,5 +1,6 @@
 import type { Clock, Pause } from "../clock/ports";
-import type { HeldMessage, WorkQueueReader } from "./ports";
+import type { HeldMessage } from "./core";
+import type { WorkQueueReader } from "./ports";
 
 type Queued = { readonly message: unknown; readonly takes: number; readonly receipt: string; readonly hiddenUntil: number };
 
@@ -11,6 +12,7 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
   let queued: readonly Queued[] = [];
   let deadLetters: readonly unknown[] = [];
   let receipts = 0;
+  let secondsLate = 0;
 
   const nowMs = () => time.now().getTime();
   const isWaiting = ({ hiddenUntil }: Queued) => hiddenUntil <= nowMs();
@@ -33,6 +35,10 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     queued = queued.map((entry) => (entry.receipt === receipt ? { ...entry, hiddenUntil } : entry));
   };
 
+  const answerLate = async () => {
+    if (secondsLate > 0) await time.pause(secondsLate * A_SECOND);
+  };
+
   const nextWaiting = async (waitSeconds: number) => {
     const waitEnds = nowMs() + waitSeconds * A_SECOND;
     for (;;) {
@@ -51,13 +57,17 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
       receipts += 1;
       const taken = { ...next, takes: next.takes + 1, receipt: `receipt-${receipts}`, hiddenUntil: nowMs() + leaseSeconds * A_SECOND };
       queued = queued.map((entry) => (entry === next ? taken : entry));
+      await answerLate();
       return { message: taken.message, receipt: taken.receipt };
     },
     finish: async ({ receipt }) => {
       await refuseIfBroken("finish");
       queued = queued.filter((entry) => entry.receipt !== receipt);
     },
-    keepHolding: async (held, leaseSeconds) => hide("keepHolding", held, leaseSeconds),
+    keepHolding: async (held, leaseSeconds) => {
+      await hide("keepHolding", held, leaseSeconds);
+      await answerLate();
+    },
     letGo: async (held) => hide("letGo", held, 0),
   };
 
@@ -70,6 +80,9 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     put,
     unfinished: () => queued.map(({ message }) => message),
     deadLetters: () => deadLetters,
+    answersLate: (seconds: number) => {
+      secondsLate = seconds;
+    },
     breaks: (...operations: readonly (keyof WorkQueueReader)[]) => {
       broken = operations;
     },

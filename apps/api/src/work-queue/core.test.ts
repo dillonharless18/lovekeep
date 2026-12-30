@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   decideAfterTake,
   decideRunStep,
-  extendedLease,
-  leaseAfterRejection,
+  failuresAfter,
+  leaseAfterAsking,
   leaseOnTaking,
   type RunState,
 } from "./core";
@@ -36,9 +36,19 @@ describe("what follows asking for the next message", () => {
   });
 });
 
+it("counts failures in a row, starting again after any answer", () => {
+  expect(failuresAfter({ kind: "failed" }, 0)).toBe(1);
+  expect(failuresAfter({ kind: "failed" }, 4)).toBe(5);
+  expect(failuresAfter({ kind: "nothing" }, 4)).toBe(0);
+  expect(failuresAfter({ kind: "held", held }, 4)).toBe(0);
+});
+
 describe("what a run does next", () => {
   const stepAt = (now: Date, state: Partial<RunState> = {}) =>
     decideRunStep({ lease: leaseOnTaking(taken, terms), stoppingSince: undefined, outcome: undefined, terms, ...state, now });
+
+  const leaseAfter = (isExtended: boolean, askedAt: Date, now = askedAt) =>
+    leaseAfterAsking({ lease: leaseOnTaking(taken, terms), isExtended, askedAt, now, terms });
 
   it("waits until half its lease is left, then extends it", () => {
     expect(stepAt(taken)).toEqual({ kind: "wait", ms: 150 * SECOND });
@@ -47,16 +57,16 @@ describe("what a run does next", () => {
   });
 
   it("counts an extension from when it was asked for", () => {
-    const lease = extendedLease(leaseOnTaking(taken, terms), after(150 * SECOND), terms);
+    const lease = leaseAfter(true, after(150 * SECOND), after(151 * SECOND));
 
     expect(stepAt(after(152 * SECOND), { lease })).toEqual({ kind: "wait", ms: 148 * SECOND });
   });
 
   it("tries a rejected extension again after half of what is left, and never in a tight loop", () => {
-    const lease = leaseOnTaking(taken, terms);
+    const rejectedAt = after(160 * SECOND);
 
-    expect(stepAt(after(150 * SECOND), { lease: leaseAfterRejection(lease, after(150 * SECOND)) })).toEqual({ kind: "wait", ms: 75 * SECOND });
-    expect(stepAt(after(299_500), { lease: leaseAfterRejection(lease, after(299_500)) })).toEqual({ kind: "wait", ms: 500 });
+    expect(stepAt(rejectedAt, { lease: leaseAfter(false, after(150 * SECOND), rejectedAt) })).toEqual({ kind: "wait", ms: 70 * SECOND });
+    expect(stepAt(after(299_500), { lease: leaseAfter(false, after(299_500)) })).toEqual({ kind: "wait", ms: 500 });
   });
 
   it("stops extending a lease that has run out, and waits for the job until its longest run", () => {
@@ -71,7 +81,7 @@ describe("what a run does next", () => {
   });
 
   it("gives up on a job at its longest run", () => {
-    const lease = extendedLease(leaseOnTaking(taken, terms), after(58 * MINUTE), terms);
+    const lease = leaseAfter(true, after(58 * MINUTE));
 
     expect(stepAt(after(59 * MINUTE), { lease })).toEqual({ kind: "wait", ms: MINUTE });
     expect(stepAt(after(60 * MINUTE), { lease })).toEqual({ kind: "leave", line: "Job left: it ran too long" });

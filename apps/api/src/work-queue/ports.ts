@@ -1,10 +1,9 @@
+import type { HeldMessage } from "./core";
 import type { Job } from "./job";
 
 export type WorkQueue = {
   readonly enqueue: (job: Job) => Promise<void>;
 };
-
-export type HeldMessage = { readonly message: unknown; readonly receipt: string };
 
 export type WorkQueueReader = {
   readonly takeNext: (terms: { readonly leaseSeconds: number; readonly waitSeconds: number }) => Promise<HeldMessage | undefined>;

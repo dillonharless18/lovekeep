@@ -6,8 +6,9 @@ import {
   SQSClient,
   type SQSClientConfig,
 } from "@aws-sdk/client-sqs";
+import type { HeldMessage } from "./core";
 import { Job } from "./job";
-import type { HeldMessage, WorkQueue, WorkQueueReader } from "./ports";
+import type { WorkQueue, WorkQueueReader } from "./ports";
 
 export type SqsWorkQueueConfig = Pick<SQSClientConfig, "credentials" | "requestHandler"> & {
   readonly region: string;
