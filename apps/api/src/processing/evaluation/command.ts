@@ -5,6 +5,10 @@ import { reportOn, scoreAnalysis, scoreWithoutAnalysis, totalOf, type Evaluation
 
 type Attempt = { readonly id: string; readonly isAnalyzed: boolean; readonly score: Score };
 
+type EvaluationRun =
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "scored"; readonly isComplete: boolean; readonly lines: readonly string[] };
+
 const attempt = async (analyzer: MeetingAnalyzer, meeting: EvaluationMeeting): Promise<Attempt> => {
   const withoutAnalysis = (reason: string) => ({ id: meeting.id, isAnalyzed: false, score: scoreWithoutAnalysis(meeting, reason) });
   try {
@@ -18,14 +22,15 @@ const attempt = async (analyzer: MeetingAnalyzer, meeting: EvaluationMeeting): P
 export const runEvaluationCommand = async (
   env: Readonly<Record<string, string | undefined>>,
   makeAnalyzer: (model: EvaluatedModel) => MeetingAnalyzer,
-): Promise<{ readonly ok: boolean; readonly lines: readonly string[] }> => {
+): Promise<EvaluationRun> => {
   const decision = decideEvaluatedModel(env);
-  if (decision.kind === "refuse") return { ok: false, lines: [decision.reason] };
+  if (decision.kind === "refuse") return { kind: "refused", reason: decision.reason };
   const analyzer = makeAnalyzer(decision.model);
   const attempts: Attempt[] = [];
   for (const meeting of evaluationMeetings) attempts.push(await attempt(analyzer, meeting));
   return {
-    ok: attempts.every(({ isAnalyzed }) => isAnalyzed),
+    kind: "scored",
+    isComplete: attempts.every(({ isAnalyzed }) => isAnalyzed),
     lines: [
       `Model: ${decision.model.modelId}`,
       ...attempts.flatMap(({ id, score }) => reportOn(id, score)),

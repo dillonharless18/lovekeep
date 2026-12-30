@@ -1,7 +1,7 @@
 import { MeetingAnalysis, Transcript } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { makeFakeMeetingAnalyzer } from "../fake-meeting-analyzer";
-import type { AnalysisRequest } from "../ports";
+import type { AnalysisRequest, MeetingAnalyzer } from "../ports";
 import { runEvaluationCommand } from "./command";
 import { evaluationMeetings } from "./meetings";
 
@@ -16,6 +16,12 @@ const expectedNotesFor = (request: AnalysisRequest): MeetingAnalysis => {
     actionItems: actionItems.map(({ name, owner, dueOn }) => ({ text: name, owner: owner && { kind: "speaker", speaker: owner }, dueOn })),
     memories: memories.map(({ name, kinds }) => ({ text: name, kind: kinds[0] })),
   });
+};
+
+const scoredRunOf = async (analyzer: MeetingAnalyzer) => {
+  const run = await runEvaluationCommand(settings, () => analyzer);
+  if (run.kind !== "scored") throw new Error("Refused to run");
+  return run;
 };
 
 describe("the evaluation's Meetings", () => {
@@ -33,9 +39,9 @@ describe("the evaluation command", () => {
     const analyzer = makeFakeMeetingAnalyzer();
     analyzer.answers("en", expectedNotesFor);
 
-    const { ok, lines } = await runEvaluationCommand(settings, () => analyzer);
+    const { isComplete, lines } = await scoredRunOf(analyzer);
 
-    expect(ok).toBe(true);
+    expect(isComplete).toBe(true);
     expect(lines).toEqual([
       "Model: a-vendor.a-model",
       ...evaluationMeetings.map(({ id }) => expect.stringMatching(new RegExp(`^${id}: .*extra items 0$`))),
@@ -50,9 +56,9 @@ describe("the evaluation command", () => {
       return expectedNotesFor(request);
     });
 
-    const { ok, lines } = await runEvaluationCommand(settings, () => analyzer);
+    const { isComplete, lines } = await scoredRunOf(analyzer);
 
-    expect(ok).toBe(false);
+    expect(isComplete).toBe(false);
     expect(lines).toContain("  no analysis: AccessDeniedException");
     expect(lines.at(-1)).toMatch(/^Total: found 24 of 32/);
     expect(lines.join("\n")).not.toContain("not allowed");
@@ -62,9 +68,9 @@ describe("the evaluation command", () => {
     const analyzer = makeFakeMeetingAnalyzer();
     analyzer.fails();
 
-    const { ok, lines } = await runEvaluationCommand(settings, () => analyzer);
+    const { isComplete, lines } = await scoredRunOf(analyzer);
 
-    expect(ok).toBe(false);
+    expect(isComplete).toBe(false);
     expect(lines.filter((line) => line === "  no analysis: analysis-failed")).toHaveLength(evaluationMeetings.length);
   });
 
@@ -77,6 +83,6 @@ describe("the evaluation command", () => {
       throw new Error("Made an analyzer");
     });
 
-    expect(refused).toEqual({ ok: false, lines: [expect.stringContaining("needs LOVEKEEP_AWS_TEST_SUMMARY_MODEL and AWS_REGION")] });
+    expect(refused).toEqual({ kind: "refused", reason: expect.stringContaining("needs LOVEKEEP_AWS_TEST_SUMMARY_MODEL and AWS_REGION") });
   });
 });
