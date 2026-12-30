@@ -738,7 +738,7 @@ describe("the migrator", () => {
 describe("the database's time limits", () => {
   const stoppedWaiting = /Query read timeout/;
   const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
-    const db = connectDatabase(container.getConnectionUri(), { connectMs: 5_000, ...limits });
+    const db = connectDatabase(container.getConnectionUri(), { limits: { connectMs: 5_000, ...limits } });
     opened.push(db);
     return db;
   };

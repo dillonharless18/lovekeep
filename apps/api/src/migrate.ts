@@ -1,5 +1,5 @@
 import { readMigrateConfig } from "./composition/config";
-import { connectDatabase, DATABASE_TIME_LIMITS } from "./postgres/database";
+import { connectDatabase } from "./postgres/database";
 import { describeWithoutMessage } from "./postgres/errors";
 import { runMigrateCommand } from "./postgres/migrate-command";
 
@@ -12,7 +12,7 @@ const stopMigrating = (error: unknown) => {
 
 process.on("uncaughtException", stopMigrating);
 
-const db = connectDatabase(databaseUrl, DATABASE_TIME_LIMITS, stopMigrating);
+const db = connectDatabase(databaseUrl, { reportConnectionLost: stopMigrating });
 try {
   const { ok, lines } = await runMigrateCommand(db, process.argv.slice(2));
   for (const line of lines) (ok ? console.log : console.error)(line);

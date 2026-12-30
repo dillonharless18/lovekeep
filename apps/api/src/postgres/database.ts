@@ -242,8 +242,10 @@ const reportingEachLossOnce = (pool: pg.Pool, report: ReportConnectionLost) => {
 
 export const connectDatabase = (
   connectionString: string,
-  limits: DatabaseTimeLimits = DATABASE_TIME_LIMITS,
-  reportConnectionLost: ReportConnectionLost = logConnectionLost,
+  {
+    limits = DATABASE_TIME_LIMITS,
+    reportConnectionLost = logConnectionLost,
+  }: { readonly limits?: DatabaseTimeLimits; readonly reportConnectionLost?: ReportConnectionLost } = {},
 ) => {
   const pool = new pg.Pool({
     connectionString,
