@@ -52,7 +52,7 @@ npm run test:aws -- src/processing/bedrock-meeting-analyzer.aws.test.ts
 npm run evaluate:analyzer
 ```
 
-Set only the model and the region to run these two, and the S3 and SQS suites are skipped.
+Set only the model, the region and the `lovekeep-tests` profile to run these two, and the S3 and SQS suites are skipped.
 
 A session lasts up to an hour. Only the IAM Identity Center administrator can assume the role.
 
