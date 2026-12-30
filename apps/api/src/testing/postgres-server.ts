@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import "./docker-host";
 import type { IntegrationProject } from "./integration-project";
@@ -14,7 +15,7 @@ const MAX_CONNECTIONS = 500;
 export default async function startPostgresServer({ provide }: IntegrationProject) {
   const server = await startContainer("Postgres", () =>
     new PostgreSqlContainer("postgres:17-alpine")
-      .withPassword("a-password-no-output-may-show")
+      .withPassword(randomBytes(24).toString("hex"))
       .withCommand(["postgres", "-c", `max_connections=${MAX_CONNECTIONS}`])
       .start(),
   );
