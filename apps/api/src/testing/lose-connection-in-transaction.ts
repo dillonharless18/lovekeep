@@ -5,6 +5,9 @@ import { connectDatabase } from "../postgres/database";
 const LOSS_ARRIVES_WITHIN_MS = 500;
 
 const [databaseUrl = "", lostWhen] = process.argv.slice(2);
+if (lostWhen !== "between statements" && lostWhen !== "during a statement") {
+  throw new Error(`Unknown moment to lose the connection: "${lostWhen}"`);
+}
 const db = connectDatabase(databaseUrl);
 const administrator = connectDatabase(databaseUrl);
 
