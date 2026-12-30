@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 export type ConverseCall = {
   readonly modelId: string;
   readonly system: string;
-  readonly said: string;
+  readonly userMessage: string;
   readonly maxTokens: number;
   readonly temperature: number;
 };
@@ -39,7 +39,7 @@ const textOf = (blocks: readonly Content[]) => blocks.map((block) => ("text" in 
 const callIn = ({ path, body }: HttpRequest, modelId: string): ConverseCall => {
   const { system, messages, inferenceConfig }: ConverseBody = JSON.parse(body);
   if (messages.length !== 1 || messages[0]?.role !== "user") throw new Error(`Not one message from the user: ${path}`);
-  return { modelId: decodeURIComponent(modelId), system: textOf(system), said: textOf(messages[0].content), ...inferenceConfig };
+  return { modelId: decodeURIComponent(modelId), system: textOf(system), userMessage: textOf(messages[0].content), ...inferenceConfig };
 };
 
 const onAbort = (signal: AbortSignal | undefined, react: () => void) => signal?.addEventListener("abort", react, { once: true });

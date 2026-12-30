@@ -34,6 +34,8 @@ const setUp = (answer: Parameters<typeof makeStandInBedrock>[0], settings: Parti
   return { bedrock, run: () => analyzer.analyze(request) };
 };
 
+const modelsAsked = (bedrock: ReturnType<typeof makeStandInBedrock>) => bedrock.calls().map(({ modelId }) => modelId);
+
 const errorFrom = (run: () => Promise<unknown>) =>
   run().then(
     () => undefined,
@@ -56,7 +58,7 @@ describe("the Bedrock Meeting analyzer", () => {
       {
         modelId: MODEL,
         system: expect.stringContaining("Reply with one JSON object"),
-        said: expect.stringContaining(`Speaker 2: ${SAID}`),
+        userMessage: expect.stringContaining(`Speaker 2: ${SAID}`),
         maxTokens: 8_000,
         temperature: 0,
       },
@@ -84,10 +86,11 @@ describe("the Bedrock Meeting analyzer", () => {
     ["isn't an analysis", replying("I can't help with that.")],
     ["was cut off at the length limit", replying(JSON.stringify(analysis), "max_tokens")],
     ["has no text", { kind: "replies", content: [], stopReason: "end_turn" } as const],
-  ])("answers failed when the reply %s", async (_, reply) => {
-    const { run } = setUp(() => reply);
+  ])("answers failed when the reply %s, asking once and no other model", async (_, reply) => {
+    const { bedrock, run } = setUp(() => reply);
 
     expect(await run()).toEqual(failed);
+    expect(modelsAsked(bedrock)).toEqual([MODEL]);
   });
 
   it.each([
@@ -95,13 +98,13 @@ describe("the Bedrock Meeting analyzer", () => {
     ["ValidationException", 400],
     ["ResourceNotFoundException", 404],
   ])("fails with only the error's name when Bedrock refuses with %s, and asks no other model", async (name, status) => {
-    const { bedrock, run } = setUp(({ said }) => refusing(status, name, `refused for ${alexId}: ${said}`));
+    const { bedrock, run } = setUp(({ userMessage }) => refusing(status, name, `refused for ${alexId}: ${userMessage}`));
 
     const error = await errorFrom(run);
 
     expect(error).toMatchObject({ name, message: `Meeting analysis failed: ${name}` });
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toMatch(new RegExp(`${alexId}|Asheville|Sam`));
-    expect(bedrock.calls().map(({ modelId }) => modelId)).toEqual([MODEL]);
+    expect(modelsAsked(bedrock)).toEqual([MODEL]);
   });
 
   // AbortSignal.timeout runs on real time, which no fake timer moves.
@@ -116,6 +119,14 @@ describe("the Bedrock Meeting analyzer", () => {
     const { run } = setUp(() => answer, { timeoutMs });
 
     await expect(run()).rejects.toMatchObject({ name: "TimeoutError", message: "Meeting analysis failed: TimeoutError" });
+  });
+
+  it("gives up at its deadline while it is still waiting for credentials", async () => {
+    const connection = { credentials: () => new Promise<never>(() => undefined) };
+    const { bedrock, run } = setUp(() => notes, { timeoutMs, connection });
+
+    await expect(run()).rejects.toMatchObject({ name: "TimeoutError", message: "Meeting analysis failed: TimeoutError" });
+    expect(bedrock.calls()).toEqual([]);
   });
 
   it.each([

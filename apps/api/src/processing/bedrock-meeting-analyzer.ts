@@ -22,6 +22,9 @@ const LONGEST_REPLY_TOKENS = 8_000;
 
 const failureNamed = (name: string) => Object.assign(new Error(`Meeting analysis failed: ${name}`), { name });
 
+const rejectionOnAbortOf = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+
 const replyIn = ({ output, stopReason }: ConverseCommandOutput): ModelReply => {
   if (!output?.message || !stopReason) throw new Error("Bedrock answered without a message or its stop reason");
   return { text: (output.message.content ?? []).map(({ text = "" }) => text).join(""), stopReason };
@@ -34,10 +37,10 @@ export const makeBedrockMeetingAnalyzer = (config: BedrockMeetingAnalyzerConfig)
   const converse = async (input: ConverseCommandInput) => {
     const abortSignal = AbortSignal.timeout(timeoutMs);
     try {
-      return await client.send(new ConverseCommand(input), { abortSignal });
+      // The SDK's own abort doesn't cover finding credentials, and reports a reply it cut short as a SyntaxError.
+      return await Promise.race([rejectionOnAbortOf(abortSignal), client.send(new ConverseCommand(input), { abortSignal })]);
     } catch (error) {
-      // The SDK reports a reply the deadline cut short as a SyntaxError in its JSON, so the signal is asked first.
-      throw failureNamed(withoutIds(abortSignal.aborted ? abortSignal.reason : error).name);
+      throw failureNamed(withoutIds(error).name);
     }
   };
 
