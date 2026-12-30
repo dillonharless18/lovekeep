@@ -64,7 +64,11 @@ export const kept = async (subject: StoreThroughSlots, audio: SlotAudio, bytes =
   return keeping;
 };
 
-export const describeAudioStore = (name: string, makeSubject: () => Promise<AudioStoreSubject>) => {
+export const describeAudioStore = (
+  name: string,
+  makeSubject: () => Promise<AudioStoreSubject>,
+  { uploadAfterDeletion = "refused" }: { readonly uploadAfterDeletion?: "refused" | "stored" } = {},
+) => {
   describe(`AudioStore: ${name}`, () => {
 
     it("holds audio uploaded through a slot for that Meeting only, and keeps none of it until asked", async () => {
@@ -193,14 +197,15 @@ export const describeAudioStore = (name: string, makeSubject: () => Promise<Audi
       expect(await subject.store.get(firstMeeting)).toEqual(recording);
     });
 
-    it("refuses an upload through a slot handed out before the Household's audio was deleted", async () => {
+    it("holds no audio for an upload through a slot handed out before the Household's audio was deleted", async () => {
       const subject = await makeSubject();
       const slot = await subject.store.uploadSlotFor(firstMeeting, fifteenMinutesFrom(subject));
 
       await subject.store.deleteFor(alexAndSamsId);
 
-      expect(await subject.upload(slot, recording)).toBe("refused");
+      expect(await subject.upload(slot, recording)).toBe(uploadAfterDeletion);
       expect(await subject.store.inspect(firstMeeting)).toBeUndefined();
+      expect(await subject.store.keep(firstMeeting)).toBeUndefined();
     });
 
     it("keeps each slot's audio apart: what lands late in an earlier slot never changes a later one's", async () => {

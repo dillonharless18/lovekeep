@@ -20,9 +20,11 @@ export const slotNamed = (name: string) => {
 export const audioNamed = (name: string): HeldAudio | undefined => {
   const { meetingId, slotNumber } = slotNamed(name);
   const parsed = MeetingId.safeParse(meetingId);
-  return parsed.success && Number.isInteger(slotNumber)
-    ? { meetingId: parsed.data, slotNumber, isKept: !name.startsWith(UPLOADS) }
-    : undefined;
+  if (!parsed.success || !Number.isSafeInteger(slotNumber) || slotNumber < SLOT_BEFORE_NUMBERS) return undefined;
+  const slot = { meetingId: parsed.data, slotNumber };
+  const isKept = !name.startsWith(UPLOADS);
+  const isExactName = name === (isKept ? keptNameOf(slot) : uploadNameOf(slot));
+  return isExactName ? { ...slot, isKept } : undefined;
 };
 
 const later = (one: Date, other: Date) => (other > one ? other : one);
