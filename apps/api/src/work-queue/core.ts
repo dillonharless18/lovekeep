@@ -41,17 +41,17 @@ export const decideAfterTake = (input: {
   return { kind: isStopping ? "let-go" : "run", held: answer.held };
 };
 
-export type Lease = { readonly takenAt: Date; readonly until: Date; readonly extendAt: Date };
+export type Lease = { readonly messageAskedAt: Date; readonly until: Date; readonly extendAt: Date };
 
 const later = (time: Date, ms: number) => new Date(time.getTime() + ms);
 const between = (from: Date, to: Date) => to.getTime() - from.getTime();
 
-const extendedLease = ({ takenAt }: Pick<Lease, "takenAt">, from: Date, { leaseSeconds }: LoopTerms): Lease => {
+const extendedLease = ({ messageAskedAt }: Pick<Lease, "messageAskedAt">, from: Date, { leaseSeconds }: LoopTerms): Lease => {
   const leaseMs = leaseSeconds * A_SECOND;
-  return { takenAt, until: later(from, leaseMs), extendAt: later(from, leaseMs / 2) };
+  return { messageAskedAt, until: later(from, leaseMs), extendAt: later(from, leaseMs / 2) };
 };
 
-export const leaseOnTaking = (askedAt: Date, terms: LoopTerms) => extendedLease({ takenAt: askedAt }, askedAt, terms);
+export const leaseOnTaking = (askedAt: Date, terms: LoopTerms) => extendedLease({ messageAskedAt: askedAt }, askedAt, terms);
 
 const leaseAfterRejection = (lease: Lease, now: Date): Lease => ({
   ...lease,
@@ -87,7 +87,7 @@ export const decideRunStep = ({ lease, outcome, stoppingSince, terms, now }: Run
   if (outcome?.kind === "failed") return { kind: "leave", line: `Job failed: ${outcome.errorName}` };
   if (outcome) return hasLease ? { kind: "finish" } : { kind: "leave", line: "Job done after its lease ran out" };
 
-  const longestRunEnds = later(lease.takenAt, terms.longestRunMs);
+  const longestRunEnds = later(lease.messageAskedAt, terms.longestRunMs);
   if (now >= longestRunEnds) return { kind: "leave", line: "Job left: it ran too long" };
   const stopEnds = stoppingSince ? later(stoppingSince, terms.stopWithinMs) : longestRunEnds;
   if (now >= stopEnds) return { kind: "leave", line: "Job left unfinished to stop" };
