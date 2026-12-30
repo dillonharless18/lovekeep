@@ -73,6 +73,7 @@ npm run test:integration   # needs Docker: PostgreSQL and storage run in contain
 | `apps/mobile` | The React Native app (Expo) |
 | `packages/shared` | Types, validation schemas and rules used by both |
 | `infra/aws` | Terraform for the AWS deployment |
+| `infra/aws-tests` | Terraform for the bucket, queues and role the AWS adapters are tested against |
 | `docs` | The architecture tour |
 
 ## Licence
