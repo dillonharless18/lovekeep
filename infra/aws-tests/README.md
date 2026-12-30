@@ -51,8 +51,10 @@ This profile limits what the tests can touch. It doesn't contain an automated ru
 Things a suite has to allow for:
 
 - The queues are shared, so two runs at once can take each other's messages. Run one at a time.
-- Delete or release every message a test receives. A received message is hidden for 30 seconds, so emptying the queue afterwards misses it and it turns up in a later test. To release one on the test queue, call `ChangeMessageVisibility` with 0. On the dead-letter queue the role can only delete.
-- A test about expiry sets its own short `VisibilityTimeout` when it receives.
+- Delete every message a test receives. A received message is hidden for 30 seconds, so emptying the queue afterwards misses it and it turns up in a later test.
+- Release a message (`ChangeMessageVisibility` with 0, test queue only) only when the test means to receive it again. Released as clean-up after its second receive, it moves to the dead-letter queue on the next one and can stay there for up to a day.
+- Empty both queues between tests, by receiving and deleting.
+- Tests about expiry, retries or dead letters shouldn't wait out the 30 seconds: set a short `VisibilityTimeout` on receive, or release with 0. At the default, a dead-letter test takes about a minute.
 - The role can't purge. A purge takes up to 60 seconds and can delete messages sent meanwhile; after a broken run, the administrator can purge by hand.
 - A message can be received twice; the next receive moves it to the dead-letter queue.
 
