@@ -21,13 +21,14 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     queued = queued.filter((entry) => !isSpent(entry));
   };
 
-  const refuseIfBroken = (operation: keyof WorkQueueReader) => {
-    if (broken.includes(operation)) throw new RangeError(`${operation} is broken`);
+  const refuse = (error: Error) => time.pause(A_SECOND).then(() => Promise.reject(error));
+  const refuseIfBroken = async (operation: keyof WorkQueueReader) => {
+    if (broken.includes(operation)) await refuse(new RangeError(`${operation} is broken`));
   };
 
-  const hide = (operation: keyof WorkQueueReader, { receipt }: HeldMessage, leaseSeconds: number) => {
-    refuseIfBroken(operation);
-    if (!queued.some((entry) => entry.receipt === receipt && !isWaiting(entry))) throw new Error("The message isn't held");
+  const hide = async (operation: keyof WorkQueueReader, { receipt }: HeldMessage, leaseSeconds: number) => {
+    await refuseIfBroken(operation);
+    if (!queued.some((entry) => entry.receipt === receipt && !isWaiting(entry))) await refuse(new Error("The message isn't held"));
     const hiddenUntil = nowMs() + leaseSeconds * A_SECOND;
     queued = queued.map((entry) => (entry.receipt === receipt ? { ...entry, hiddenUntil } : entry));
   };
@@ -44,7 +45,7 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
 
   const reader: WorkQueueReader = {
     takeNext: async ({ leaseSeconds, waitSeconds }) => {
-      refuseIfBroken("takeNext");
+      await refuseIfBroken("takeNext");
       const next = await nextWaiting(waitSeconds);
       if (!next) return undefined;
       receipts += 1;
@@ -53,7 +54,7 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
       return { message: taken.message, receipt: taken.receipt };
     },
     finish: async ({ receipt }) => {
-      refuseIfBroken("finish");
+      await refuseIfBroken("finish");
       queued = queued.filter((entry) => entry.receipt !== receipt);
     },
     keepHolding: async (held, leaseSeconds) => hide("keepHolding", held, leaseSeconds),

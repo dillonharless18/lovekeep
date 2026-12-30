@@ -110,6 +110,7 @@ export const makeStandInSqs = (
         });
       }
       const { status, body } = answered;
+      if (status >= 400) await pause(A_SECOND);
       const headers = { "content-type": "application/x-amz-json-1.0" };
       return { response: { statusCode: status, headers, body: Readable.from([Buffer.from(body ? JSON.stringify(body) : "")]) } };
     },
