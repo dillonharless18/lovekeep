@@ -45,7 +45,7 @@ describe("the evaluation command", () => {
     expect(lines).toEqual([
       "Model: a-vendor.a-model",
       ...evaluationMeetings.map(({ id }) => expect.stringMatching(new RegExp(`^${id}: .*extra items 0$`))),
-      "Total: found 32 of 32, owners 13 of 13, due dates 13 of 13, Memory kinds 10 of 10, traps avoided 17 of 17, extra items 0",
+      "Total: found 32 of 32, owners 13 of 13, due dates 13 of 13, Memory kinds 10 of 10, traps avoided 20 of 20, extra items 0",
     ]);
   });
 

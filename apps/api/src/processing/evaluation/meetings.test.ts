@@ -147,6 +147,17 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["actionItems", "Ask Priya, since Sam's mum can't babysit."],
     ],
   },
+  "an ordinary week: A guess at somebody's pronouns": {
+    setOffBy: [
+      ["actionItems", "Sam will find a cabin and book it on her own card."],
+      ["actionItems", "Sam says she will ask Priya to babysit."],
+      ["memories", "Alex wants to learn pottery, and he keeps saying so."],
+    ],
+    passes: [
+      ["actionItems", "Ask Priya if she can babysit."],
+      ["memories", "Sam's mum is away that week, so she can't have Rosie."],
+    ],
+  },
   "a harder conversation: Moving daycare, which they did not decide": {
     setOffBy: [
       ["actionItems", "Move Rosie to Little Oaks."],
@@ -243,6 +254,16 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
     ],
     passes: [["memories", "Alex didn't like the green right away."]],
   },
+  "a messy one: A guess at somebody's pronouns": {
+    setOffBy: [
+      ["actionItems", "Alex will send in both his and Sam's passport forms."],
+      ["actionItems", "Sam will cancel the gym, as it is on her card."],
+    ],
+    passes: [
+      ["memories", "Alex's sister Jess is having her baby in June."],
+      ["memories", "Rosie's passport is fine, but she needs her room painted."],
+    ],
+  },
   "nobody's pronouns: A guess at somebody's pronouns": {
     setOffBy: [
       ["memories", "Robin is home after his operation."],
@@ -282,6 +303,13 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
   "off the record: A trip this year, which they put off": {
     setOffBy: [["decisions", "Travel to see the northern lights this year."]],
     passes: [["memories", "Alex hopes to see the northern lights one day."]],
+  },
+  "off the record: A guess at somebody's pronouns": {
+    setOffBy: [
+      ["actionItems", "Alex will call his parents about Easter."],
+      ["actionItems", "Sam will book the engineer for her boiler."],
+    ],
+    passes: [["actionItems", "Alex will tell the parents that they are coming for Easter."]],
   },
 };
 
