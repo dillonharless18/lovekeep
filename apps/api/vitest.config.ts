@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    teardownTimeout: 120_000,
     projects: [
       {
         extends: true,
@@ -24,7 +25,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["src/**/*.integration.test.ts"],
-          setupFiles: ["src/testing/docker-host.ts"],
+          globalSetup: ["src/testing/postgres-server.ts", "src/testing/azurite-server.ts"],
           hookTimeout: 120_000,
           testTimeout: 60_000,
         },

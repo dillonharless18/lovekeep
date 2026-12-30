@@ -1,4 +1,3 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { HouseholdId, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
@@ -15,17 +14,11 @@ import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
 
-let container: StartedPostgreSqlContainer;
-const freshDatabases = makeFreshDatabases(() => container.getConnectionUri());
+const freshDatabases = makeFreshDatabases();
 const opened: Kysely<Database>[] = [];
-
-beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-});
 
 afterAll(async () => {
   await Promise.all([freshDatabases.closeAll(), ...opened.map((db) => db.destroy())]);
-  await container?.stop();
 });
 
 const freshDatabase = async () => (await freshDatabases.create()).db;
@@ -737,8 +730,14 @@ describe("the migrator", () => {
 
 describe("the database's time limits", () => {
   const stoppedWaiting = /Query read timeout/;
+  let url: string;
+
+  beforeAll(async () => {
+    ({ url } = await freshDatabases.create());
+  });
+
   const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
-    const db = connectDatabase(container.getConnectionUri(), { limits: { connectMs: 5_000, ...limits } });
+    const db = connectDatabase(url, { limits: { connectMs: 5_000, ...limits } });
     opened.push(db);
     return db;
   };

@@ -1,4 +1,3 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makePostgresActionItemsRepository } from "../action-items/postgres-action-items-repository";
@@ -6,8 +5,9 @@ import { describeHouseholdDataOwner } from "../households/household-data-owner.s
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import { processingLease } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
 import { aMeetingsActionItemId } from "../testing/action-items";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley, samId } from "../testing/households";
 import { firstMeetingId, storeUploaded } from "../testing/meetings";
 import { summaryFixture } from "../testing/summaries";
@@ -17,19 +17,14 @@ import { makePostgresSummariesRepository } from "./postgres-summaries-repository
 import { makeSummaries } from "./shell";
 import { describeSummariesRepository, storeMeetingsBeingSummarized } from "./summaries-repository.shared-suite";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describeSummariesRepository("Postgres", async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
@@ -91,7 +86,7 @@ describe("SummariesRepository: Postgres, while another run reclaims the Meeting"
     for (let looks = 0; looks < 250; looks += 1) {
       const { rows } = await sql<{ waiting: string }>`
         select count(*) as waiting from pg_stat_activity
-        where wait_event_type = 'Lock' and query like '%insert into summaries%'`.execute(db);
+        where datname = current_database() and wait_event_type = 'Lock' and query like '%insert into summaries%'`.execute(db);
       if (Number(rows[0]?.waiting) > 0) return;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }

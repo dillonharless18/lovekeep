@@ -1,13 +1,13 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { DEV_IDENTITY_TOKENS, EXPORTS_PER_MINUTE, SignInResponse } from "@lovekeep/shared";
 import type { InjectOptions } from "fastify";
 import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { composeWithFakes } from "../composition/fakes";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import { connectDatabase, type Database } from "../postgres/database";
 import { makePostgresRequestCounter } from "../request-limits/postgres-request-counter";
 import { makeRequestLimits } from "../request-limits/shell";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
@@ -15,14 +15,13 @@ const MINUTE_MS = 60_000;
 const now = new Date("2026-11-01T09:30:00.000Z");
 const secret = "a-request-counter-secret-for-tests-only";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
+let databaseUrl: string;
 let stopAll: (() => Promise<void>)[] = [];
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db, url: databaseUrl } = await databases.createMigrated());
 });
 
 beforeEach(async () => {
@@ -34,10 +33,7 @@ afterEach(async () => {
   stopAll = [];
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const openTwoConnections = (connections: Kysely<Database>) =>
   Promise.all([sql`select 1`.execute(connections), sql`select 1`.execute(connections)]);
@@ -45,8 +41,8 @@ const openTwoConnections = (connections: Kysely<Database>) =>
 const makeInstances = () => {
   const everythingElse = composeWithFakes({ audioSlotOrigin: () => "http://192.0.2.10:3000" });
   const clock = makeFakeClock(now);
-  const start = (databaseUrl = container.getConnectionUri()) => {
-    const ownConnections = connectDatabase(databaseUrl);
+  const start = (url = databaseUrl) => {
+    const ownConnections = connectDatabase(url);
     const requestCounter = makePostgresRequestCounter(ownConnections, secret);
     const server = buildServer({ ...everythingElse, requestLimits: makeRequestLimits({ requestCounter, clock }) });
     let stopping: Promise<void> | undefined;

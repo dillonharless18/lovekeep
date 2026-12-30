@@ -1,24 +1,19 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { runEntryPoint } from "../testing/run-entry-point";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 
-beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-});
-
-afterAll(async () => {
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describe("a connection Postgres closes in the middle of a transaction", () => {
   it.each(["between statements", "during a statement"])(
     "fails that transaction, lost %s, and leaves the process running and the next statement answered",
     async (lostWhen) => {
+      const { url } = await databases.create();
       const { exitCode, output } = await runEntryPoint(
         "src/testing/lose-connection-in-transaction.ts",
-        [container.getConnectionUri(), lostWhen],
+        [url, lostWhen],
         {},
       );
 
@@ -36,9 +31,10 @@ describe("a connection Postgres closes in the middle of a transaction", () => {
 
 describe("a connection Postgres closes after its pool has closed", () => {
   it("logs the loss and lets the process end normally", async () => {
+    const { url } = await databases.create();
     const { exitCode, output } = await runEntryPoint(
       "src/testing/lose-connection-while-closing.ts",
-      [container.getConnectionUri()],
+      [url],
       {},
     );
 

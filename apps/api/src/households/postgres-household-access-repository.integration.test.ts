@@ -1,4 +1,3 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, MemberId, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
 import type { Kysely, Transaction } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,7 +6,7 @@ import type { AwaitedReceipt } from "../devices/core";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
 import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import {
@@ -23,6 +22,7 @@ import {
   samId,
   samIdentity,
 } from "../testing/households";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { storeHouseholds } from "../testing/postgres-households";
 import { queuedBehind, type Outcome } from "../testing/postgres-locks";
 import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
@@ -33,19 +33,14 @@ import { makePostgresHouseholdAccessRepository } from "./postgres-household-acce
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { makeHouseholds } from "./shell";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const storedWith = async (households: readonly Household[]) => {
   await db.deleteFrom("sessions").execute();

@@ -1,6 +1,5 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { MeetingId } from "@lovekeep/shared";
-import { sql, type Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
@@ -8,10 +7,12 @@ import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
 import { alexsPhoneId } from "../testing/phones";
 import { storeHouseholds } from "../testing/postgres-households";
+import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
@@ -22,19 +23,14 @@ import type { MeetingsRepository } from "./ports";
 import { makePostgresMeetingsRepository } from "./postgres-meetings-repository";
 import { makeMeetings } from "./shell";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describeMeetingsRepository("Postgres", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
@@ -64,8 +60,7 @@ it.each([
   const meetings = makePostgresMeetingsRepository(db);
   await meetings.add({ id: meetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date("2026-11-20T17:00:00Z") });
   await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot, recordingNumber: 1 });
-  const waitingOnALock = async () =>
-    (await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db)).rows.length;
+  const waitingOnALock = () => statementsWaitingForALock(db);
 
   const { written, ending } = await db.transaction().execute(async (transaction) => {
     await transaction.selectFrom("meetings").select("id").where("id", "=", meetingId).forUpdate().execute();

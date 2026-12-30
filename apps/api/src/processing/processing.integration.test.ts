@@ -1,7 +1,6 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { MeetingAnalysis, MeetingId } from "@lovekeep/shared";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
@@ -13,12 +12,13 @@ import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
 import { makePostgresRemindersRepository } from "../reminders/postgres-reminders-repository";
 import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { makeSummariesHouseholdData } from "../summaries/shell";
-import { useAzurite } from "../testing/azurite";
+import { makeFreshDatabases } from "../testing/fresh-databases";
+import { freshStorageName } from "../testing/fresh-storage-name";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { processMeetingJob } from "../testing/meetings";
@@ -30,21 +30,16 @@ import { summaryReadyReminderKey } from "./core";
 import { makeFakeTranscriber } from "./fake-transcriber";
 import { makeProcessing } from "./shell";
 
-const azuriteConnectionString = useAzurite();
-let container: StartedPostgreSqlContainer;
+const azuriteConnectionString = inject("azuriteConnectionString");
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
-let containersMade = 0;
+let databaseUrl: string;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db, url: databaseUrl } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const transcript = { segments: [{ speaker: "Speaker 1", text: "Let's go to Asheville in the spring." }] };
 const analysis: MeetingAnalysis = {
@@ -55,10 +50,9 @@ const analysis: MeetingAnalysis = {
 
 const uploadedOnPostgresAndBlobStorage = async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
-  containersMade += 1;
   const audioStorage = {
-    connectionString: azuriteConnectionString(),
-    containerPrefix: `processing${containersMade}`,
+    connectionString: azuriteConnectionString,
+    containerPrefix: freshStorageName("processing"),
     emulator: true,
   } as const;
   const audioStore = makeBlobAudioStore(audioStorage, systemClock);
@@ -164,7 +158,7 @@ describe("processing a Meeting on Postgres and Blob Storage", () => {
 
   it("fails the Meeting in the work Function, keeping its audio, while transcription isn't available", async () => {
     const test = await uploadedOnPostgresAndBlobStorage();
-    const work = composeWorkFunction({ databaseUrl: container.getConnectionUri(), audioStorage: test.audioStorage });
+    const work = composeWorkFunction({ databaseUrl, audioStorage: test.audioStorage });
 
     try {
       await work.handle(test.job);

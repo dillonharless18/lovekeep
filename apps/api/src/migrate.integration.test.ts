@@ -1,7 +1,6 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeMigrator, migrateToLatest, migrations, type Database } from "./postgres/database";
+import { afterAll, describe, expect, it } from "vitest";
+import { makeMigrator, migrations, type Database } from "./postgres/database";
 import { underMigrationLock } from "./postgres/migration-lock";
 import { makeFreshDatabases } from "./testing/fresh-databases";
 import { runEntryPoint } from "./testing/run-entry-point";
@@ -12,19 +11,11 @@ const first = "0001-couples";
 const addsRequestWindows = "202612291200-request-windows";
 const beforeRequestWindows = "202612271615-topic-private-since";
 const twoBeforeRequestWindows = "202612262200-meeting-upload-recording-number";
-const PASSWORD = "a-password-no-output-may-show";
 
-let container: StartedPostgreSqlContainer;
-const databases = makeFreshDatabases(() => container.getConnectionUri());
+const databases = makeFreshDatabases();
+const PASSWORD = databases.password;
 
-beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").withPassword(PASSWORD).start();
-});
-
-afterAll(async () => {
-  await databases.closeAll();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const migrate = async (url: string, ...args: string[]) => {
   const { exitCode, output } = await runEntryPoint("src/migrate.ts", args, { DATABASE_URL: url });
@@ -35,17 +26,12 @@ const tables = async (db: Kysely<Database>) => (await db.introspection.getTables
 
 const advisoryLocksWaitedFor = async (db: Kysely<Database>) => {
   const { rows } = await sql<{ waiting: number }>`select count(*)::int as waiting from pg_locks
-    where locktype = 'advisory' and not granted`.execute(db);
+    where locktype = 'advisory' and not granted
+      and database = (select oid from pg_database where datname = current_database())`.execute(db);
   return rows[0]?.waiting;
 };
 
 const statusOf = async (url: string) => (await migrate(url, "status")).lines;
-
-const appliedOnce = async () => {
-  const database = await databases.create();
-  await migrateToLatest(database.db);
-  return database;
-};
 
 const previewOf = (keep: string, takesDown: readonly string[]) => ({
   exitCode: 1,
@@ -77,7 +63,7 @@ describe("the migrate command", () => {
   });
 
   it("shows what a named down would take, then takes exactly that down, and back up", async () => {
-    const { db, url } = await appliedOnce();
+    const { db, url } = await databases.createMigrated();
     const after = names.slice(names.indexOf(beforeRequestWindows) + 1);
     const newestFirst = after.toReversed();
     const before = await statusOf(url);
@@ -97,7 +83,7 @@ describe("the migrate command", () => {
   });
 
   it("only shows what a down without a name would take, even with --yes", async () => {
-    const { url } = await appliedOnce();
+    const { url } = await databases.createMigrated();
     const before = await statusOf(url);
 
     expect(await migrate(url, "down")).toEqual(previewOf(secondToLast, [last]));
@@ -106,7 +92,7 @@ describe("the migrate command", () => {
   });
 
   it("never takes the first migration down", async () => {
-    const { url } = await appliedOnce();
+    const { url } = await databases.createMigrated();
     await migrate(url, "down", first, "--yes");
 
     expect(await migrate(url, "down", "--yes")).toEqual({
@@ -117,7 +103,7 @@ describe("the migrate command", () => {
   });
 
   it("goes by the order migrations were applied in, in status, the preview and down", async () => {
-    const { db, url } = await appliedOnce();
+    const { db, url } = await databases.createMigrated();
     await sql`update kysely_migration set timestamp = '2099-12-31T23:59:00.000Z' where name = ${beforeRequestWindows}`.execute(db);
 
     expect((await statusOf(url)).at(-1)).toBe(`applied  ${beforeRequestWindows}`);
@@ -126,7 +112,7 @@ describe("the migrate command", () => {
   });
 
   it("decides after waiting for another migrate to finish, so a down never goes up", async () => {
-    const { db, url } = await appliedOnce();
+    const { db, url } = await databases.createMigrated();
 
     const { waiting } = await underMigrationLock(db, async (other) => {
       const waiting = migrate(url, "down", beforeRequestWindows, "--yes");
@@ -173,7 +159,7 @@ describe("the migrate command", () => {
   });
 
   it("gives up on a table in use after 2 seconds, leaving everything as it was", async () => {
-    const { db, url } = await appliedOnce();
+    const { db, url } = await databases.createMigrated();
 
     await whileATableIsRead(db, async () => {
       expect(await migrate(url, "down", beforeRequestWindows, "--yes")).toEqual({
@@ -188,7 +174,7 @@ describe("the migrate command", () => {
   });
 
   it("says one useful line when its connection dies, and dumps no client", async () => {
-    const { db, url } = await appliedOnce();
+    const { db, url } = await databases.createMigrated();
     const endTheWaitingRun = async () =>
       (
         await sql`select pg_terminate_backend(pid) from pg_stat_activity
@@ -246,8 +232,9 @@ describe("the migrate command", () => {
     { name: "a wrong password", breaking: (url: string) => url.replace(PASSWORD, `${PASSWORD}-wrong`), reason: "error 28P01" },
     { name: "a malformed address", breaking: (url: string) => url.replace(/:\d+\//, ":not-a-port/"), reason: "TypeError ERR_INVALID_URL" },
   ])("fails on $name without showing the connection string or password", async ({ breaking, reason }) => {
+    const { url } = await databases.create();
     const { exitCode, output } = await runEntryPoint("src/migrate.ts", ["up"], {
-      DATABASE_URL: breaking(container.getConnectionUri()),
+      DATABASE_URL: breaking(url),
     });
 
     expect(exitCode).toBe(1);
@@ -260,7 +247,8 @@ describe("the migrate command", () => {
     const unset = await runEntryPoint("src/migrate.ts", ["up"], {});
     expect([unset.exitCode, unset.output.includes("DATABASE_URL is required")]).toEqual([1, true]);
 
-    const sideways = await migrate(container.getConnectionUri(), "sideways");
+    const { url } = await databases.create();
+    const sideways = await migrate(url, "sideways");
     expect([sideways.exitCode, sideways.lines[0]]).toEqual([1, "Usage: migrate <command>"]);
   });
 });
