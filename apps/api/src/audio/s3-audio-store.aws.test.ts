@@ -70,6 +70,23 @@ describe.skipIf(!isAsked)("on real S3 (runs only with LOVEKEEP_AWS_TEST_BUCKET a
     expect(await store.get(meeting)).toEqual(audio);
   });
 
+  it("refuses an upload without the slot's header, and never keeps one from before a deletion, even once the Household has another slot", async () => {
+    const store = storeUnder(nextPrefix());
+    const slot = await store.uploadSlotFor(meeting, fifteenMinutesFrom(systemClock));
+    await store.deleteFor(meeting.householdId);
+    const nextSlots = [2, 3].map((slotNumber) => ({ ...meeting, slotNumber }));
+    const handedOut = await Promise.all(nextSlots.map((next) => store.uploadSlotFor(next, fifteenMinutesFrom(systemClock))));
+
+    expect(await upload({ ...slot, headers: {} }, audio)).toBe("refused");
+    expect(await upload(slot, audio)).toBe("stored");
+    for (const next of handedOut) expect(await upload(next, audio)).toBe("stored");
+
+    expect(await store.inspect(meeting)).toBeUndefined();
+    expect(await store.keep(meeting)).toBeUndefined();
+    expect(await store.get(meeting)).toBeUndefined();
+    for (const next of nextSlots) expect(await store.keep(next)).toEqual({ sizeBytes: audio.byteLength });
+  });
+
   it("deletes a Meeting's audio by its exact names", async () => {
     const keyPrefix = nextPrefix();
     const store = storeUnder(keyPrefix);

@@ -12,12 +12,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { HouseholdId } from "@lovekeep/shared";
+import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { Clock } from "../clock/ports";
 import { audioHeldAmong, audioNamed, keptNameOf, uploadNameOf, type NamedAudio } from "./audio-names";
 import { assertFitSlotExpiry, isUpToLastOf, type HeldAudio } from "./meeting-audio";
-import type { AudioStore, SlotAudio, StoredAudio } from "./ports";
-import { failedCopyOf, isMissing, withoutIds } from "./s3-answers";
+import type { AudioStore, SlotAudio, StoredAudio, UploadSlot } from "./ports";
+import { failedWriteOf, isMissing, withoutIds } from "./s3-answers";
 
 export type S3AudioStoreConfig = Pick<S3ClientConfig, "credentials" | "requestHandler"> & {
   readonly region: string;
@@ -26,8 +27,9 @@ export type S3AudioStoreConfig = Pick<S3ClientConfig, "credentials" | "requestHa
 };
 
 const HOUSEHOLD_MARKER = "household";
-const COPY_ATTEMPTS = 3;
-const COPY_RETRY_MS = 200;
+const OPENING = "opening";
+const WRITE_ATTEMPTS = 3;
+const WRITE_RETRY_MS = 200;
 const A_SECOND = 1_000;
 
 const lifetimeOf = (expiresAt: Date, now: Date) => {
@@ -64,16 +66,19 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     }
   };
 
-  const storedAt = async (Key: string): Promise<StoredAudio | undefined> => {
+  const storedAt = async (Key: string): Promise<(StoredAudio & { readonly opening: string | undefined }) | undefined> => {
     const head = await orIfMissing(() => client.send(new HeadObjectCommand({ Bucket, Key })));
     if (!head) return undefined;
     if (head.ContentLength === undefined) throw new Error("S3 answered without a size");
-    return { sizeBytes: head.ContentLength };
+    return { sizeBytes: head.ContentLength, opening: head.Metadata?.[OPENING] };
   };
 
   const deleteObject = (Key: string) => orIfMissing(() => client.send(new DeleteObjectCommand({ Bucket, Key })));
 
-  const isOpen = async (householdId: HouseholdId) => (await storedAt(markerOf(householdId))) !== undefined;
+  const openingOf = async (householdId: HouseholdId) => (await storedAt(markerOf(householdId)))?.opening;
+
+  const isOfCurrentOpening = async ({ householdId }: SlotAudio, { opening }: { readonly opening: string | undefined }) =>
+    opening !== undefined && opening === (await openingOf(householdId));
 
   const pagesOf = (listing: Omit<ListObjectsV2CommandInput, "Bucket">) =>
     asking(async () => {
@@ -100,9 +105,22 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     }
   };
 
-  const copyToKept = async (audio: SlotAudio, attemptsLeft = COPY_ATTEMPTS): Promise<"copied" | "not-copied"> => {
+  const writeOnce = async (write: () => Promise<unknown>, attemptsLeft = WRITE_ATTEMPTS): Promise<"written" | "not-written"> => {
     try {
-      await client.send(
+      await write();
+      return "written";
+    } catch (error) {
+      const failed = failedWriteOf(error);
+      if (failed === "failed" || (failed === "try-again" && attemptsLeft === 1)) throw withoutIds(error);
+      if (failed === "not-written") return failed;
+      await pause(WRITE_RETRY_MS);
+      return writeOnce(write, attemptsLeft - 1);
+    }
+  };
+
+  const copyToKept = (audio: SlotAudio) =>
+    writeOnce(() =>
+      client.send(
         new CopyObjectCommand({
           Bucket,
           Key: keptOf(audio),
@@ -112,46 +130,55 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
           // https://docs.aws.amazon.com/AmazonS3/latest/API/API_CopyObject.html
           AnnotationDirective: "EXCLUDE",
         }),
-      );
-      return "copied";
-    } catch (error) {
-      const failed = failedCopyOf(error);
-      if (failed === "failed" || (failed === "try-again" && attemptsLeft === 1)) throw withoutIds(error);
-      if (failed === "not-copied") return failed;
-      await pause(COPY_RETRY_MS);
-      return copyToKept(audio, attemptsLeft - 1);
-    }
+      ),
+    );
+
+  const openingFor = async (householdId: HouseholdId, attemptsLeft = WRITE_ATTEMPTS): Promise<string> => {
+    const opening = randomUUID();
+    const marking = { Bucket, Key: markerOf(householdId), Body: new Uint8Array(), Metadata: { [OPENING]: opening }, IfNoneMatch: "*" };
+    if ((await writeOnce(() => client.send(new PutObjectCommand(marking)))) === "written") return opening;
+    const standing = await openingOf(householdId);
+    if (standing) return standing;
+    if (attemptsLeft === 1) throw new Error("The Household's marker kept being deleted");
+    return openingFor(householdId, attemptsLeft - 1);
   };
 
-  const signed = (command: GetObjectCommand | PutObjectCommand, expiresAt: Date) =>
-    asking(() => getSignedUrl(client, command, lifetimeOf(expiresAt, clock.now())));
+  const signed = (command: GetObjectCommand | PutObjectCommand, expiresAt: Date, headers: UploadSlot["headers"] = {}) =>
+    asking(() =>
+      getSignedUrl(client, command, { ...lifetimeOf(expiresAt, clock.now()), unhoistableHeaders: new Set(Object.keys(headers)) }),
+    );
 
   return {
     uploadSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
-      await asking(() => client.send(new PutObjectCommand({ Bucket, Key: markerOf(audio.householdId), Body: new Uint8Array() })));
-      const url = await signed(new PutObjectCommand({ Bucket, Key: uploadOf(audio) }), expiresAt);
-      return { url, method: "PUT", headers: {}, expiresAt };
+      const opening = await openingFor(audio.householdId);
+      const headers = { [`x-amz-meta-${OPENING}`]: opening };
+      const url = await signed(new PutObjectCommand({ Bucket, Key: uploadOf(audio), Metadata: { [OPENING]: opening } }), expiresAt, headers);
+      return { url, method: "PUT", headers, expiresAt };
     },
 
-    inspect: async (audio) => ((await isOpen(audio.householdId)) ? storedAt(uploadOf(audio)) : undefined),
+    inspect: async (audio) => {
+      const upload = await storedAt(uploadOf(audio));
+      return upload && (await isOfCurrentOpening(audio, upload)) ? { sizeBytes: upload.sizeBytes } : undefined;
+    },
 
     keep: async (audio) => {
       const copy = await copyToKept(audio);
       const kept = await storedAt(keptOf(audio));
       if (!kept) return undefined;
-      const isDeletedMeanwhile = !(await isOpen(audio.householdId));
+      const isDeletedMeanwhile = !(await isOfCurrentOpening(audio, kept));
       if (isDeletedMeanwhile) await deleteObject(keptOf(audio));
-      if (isDeletedMeanwhile || copy === "copied") await deleteObject(uploadOf(audio));
-      return isDeletedMeanwhile ? undefined : kept;
+      if (isDeletedMeanwhile || copy === "written") await deleteObject(uploadOf(audio));
+      return isDeletedMeanwhile ? undefined : { sizeBytes: kept.sizeBytes };
     },
 
-    get: (audio) =>
-      orIfMissing(async () => {
-        const { Body } = await client.send(new GetObjectCommand({ Bucket, Key: keptOf(audio) }));
-        if (!Body) throw new Error("S3 answered without a body");
-        return new Uint8Array(await Body.transformToByteArray());
-      }),
+    get: async (audio) => {
+      const answer = await orIfMissing(() => client.send(new GetObjectCommand({ Bucket, Key: keptOf(audio) })));
+      if (!answer) return undefined;
+      const { Body } = answer;
+      if (!Body) throw new Error("S3 answered without a body");
+      return new Uint8Array(await asking(() => Body.transformToByteArray()));
+    },
 
     readSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
