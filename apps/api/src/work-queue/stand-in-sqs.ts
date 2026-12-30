@@ -1,4 +1,4 @@
-import { SQSClient, type SQSClientConfig } from "@aws-sdk/client-sqs";
+import type { SQSClientConfig } from "@aws-sdk/client-sqs";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import type { Clock } from "../clock/ports";
@@ -105,11 +105,7 @@ export const makeStandInSqs = (
   };
 
   return {
-    client: new SQSClient({
-      region: "us-east-1",
-      credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" },
-      requestHandler,
-    }),
+    requestHandler,
     put: (body: string) => send({ QueueUrl: queueUrl, MessageBody: body, ReceiptHandle: "", VisibilityTimeout: 0 }),
     bodies: () => [...messages.values()].map(({ body }) => body),
     deadLetters: (): readonly string[] => deadLetters,

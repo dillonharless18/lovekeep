@@ -6,7 +6,7 @@ describeWorkQueueReader("in-memory fake", async () => {
   const clock = makeFakeClock(new Date("2026-11-20T17:00:00.000Z"));
   const fake = makeFakeWorkQueueReader(clock, { takesAllowed: TAKES_ALLOWED });
   return {
-    queue: fake,
+    put: async (message) => fake.put(message),
     reader: fake,
     passSeconds: async (seconds) => clock.set(new Date(clock.now().getTime() + seconds * 1_000)),
     deadLetters: async () => fake.deadLetters(),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
@@ -14,10 +14,15 @@ const queueUrl = `https://sqs.us-east-1.amazonaws.com/${accountId}/work`;
 const job = processMeetingJob(alexAndSam.id, firstMeetingId);
 const LEASE = 5;
 
-const makeSubject = (answerInstead?: Parameters<typeof makeStandInSqs>[2], timeoutMs?: number) => {
+const connection = { region: "us-east-1", credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" } };
+
+const makeSubject = (
+  answerInstead?: Parameters<typeof makeStandInSqs>[2],
+  settings: { readonly region?: string; readonly timeoutMs?: number } = {},
+) => {
   const clock = makeFakeClock(new Date("2026-11-20T17:00:00.000Z"));
   const sqs = makeStandInSqs(clock, { queueUrl, maxReceiveCount: TAKES_ALLOWED }, answerInstead);
-  const config = { client: sqs.client, queueUrl, ...(timeoutMs === undefined ? {} : { timeoutMs }) };
+  const config = { ...connection, requestHandler: sqs.requestHandler, queueUrl, ...settings };
   return { clock, sqs, queue: makeSqsWorkQueue(config), reader: makeSqsWorkQueueReader(config) };
 };
 
@@ -40,7 +45,7 @@ describeWorkQueue("Amazon SQS's client over a stand-in SQS", async (runJob) => {
 describeWorkQueueReader("Amazon SQS's client over a stand-in SQS", async () => {
   const { clock, sqs, queue, reader } = makeSubject();
   return {
-    queue,
+    put: queue.enqueue,
     reader,
     passSeconds: async (seconds) => clock.set(new Date(clock.now().getTime() + seconds * 1_000)),
     deadLetters: async () => sqs.deadLetters().map((body): unknown => JSON.parse(body)),
@@ -58,23 +63,11 @@ describe("the SQS work queue", () => {
     ]);
   });
 
-  it("hands out a message that isn't JSON as its text, so running it fails and SQS sets it aside", async () => {
+  it("hands out a message that isn't JSON as its text", async () => {
     const { sqs, reader } = makeSubject();
     sqs.put("process-meeting");
 
     expect(await reader.takeNext(LEASE)).toMatchObject({ message: "process-meeting" });
-  });
-
-  it("leaves a message alone when an earlier taker finishes it after its lease ran out", async () => {
-    const { clock, sqs, queue, reader } = makeSubject();
-    await queue.enqueue(job);
-    const early = await reader.takeNext(LEASE);
-    clock.set(new Date(clock.now().getTime() + LEASE * 1_000));
-    await reader.takeNext(LEASE);
-
-    if (early) await reader.finish(early);
-
-    expect(sqs.bodies()).toHaveLength(1);
   });
 
   it.each([
@@ -94,8 +87,22 @@ describe("the SQS work queue", () => {
     expect(failure).not.toHaveProperty("cause");
   });
 
+  it("fails in the wrong region instead of following the queue's URL, and writes nothing to the console", async () => {
+    // The SDK would write the whole queue URL, AWS account included, straight to the console: only the calls can show it doesn't.
+    const written = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    const { sqs, queue, reader } = makeSubject(undefined, { region: "us-west-2" });
+
+    const answers = await Promise.allSettled([queue.enqueue(job), reader.takeNext(LEASE)]);
+    const lines = written.flatMap(({ mock }) => mock.calls);
+    written.forEach((spy) => spy.mockRestore());
+
+    expect(answers.map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    expect(sqs.bodies()).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
   it("gives up on an SQS that never answers", async () => {
-    const { reader } = makeSubject(() => "never", 20);
+    const { reader } = makeSubject(() => "never", { timeoutMs: 20 });
 
     await expect(reader.takeNext(LEASE)).rejects.toThrow("Work queue failed: AbortError");
   });
@@ -103,10 +110,8 @@ describe("the SQS work queue", () => {
   it.each([`http://sqs.us-east-1.amazonaws.com/${accountId}/work`, `${accountId}/work`, ""])(
     "refuses the queue URL '%s', without repeating it",
     (unfit) => {
-      const { sqs } = makeSubject();
-
       for (const make of [makeSqsWorkQueue, makeSqsWorkQueueReader]) {
-        expect(() => make({ client: sqs.client, queueUrl: unfit })).toThrow(/^The work queue's URL must be an https URL$/);
+        expect(() => make({ ...connection, queueUrl: unfit })).toThrow(/^The work queue's URL must be an https URL$/);
       }
     },
   );

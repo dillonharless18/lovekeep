@@ -1,6 +1,5 @@
 import type { Clock } from "../clock/ports";
-import { Job } from "./job";
-import type { HeldMessage, WorkQueue, WorkQueueReader } from "./ports";
+import type { HeldMessage, WorkQueueReader } from "./ports";
 
 type Queued = { readonly message: unknown; readonly takes: number; readonly receipt: string; readonly hiddenUntil: number };
 
@@ -43,11 +42,9 @@ export const makeFakeWorkQueueReader = (clock: Pick<Clock, "now">, { takesAllowe
     letGo: async (held) => hide(held, 0),
   };
 
-  const queue: WorkQueue = {
-    enqueue: async (job) => {
-      queued = [...queued, { message: Job.parse(job), takes: 0, receipt: "", hiddenUntil: nowMs() }];
-    },
+  const put = (message: unknown) => {
+    queued = [...queued, { message, takes: 0, receipt: "", hiddenUntil: nowMs() }];
   };
 
-  return { ...reader, ...queue, deadLetters: () => deadLetters };
+  return { ...reader, put, deadLetters: () => deadLetters };
 };

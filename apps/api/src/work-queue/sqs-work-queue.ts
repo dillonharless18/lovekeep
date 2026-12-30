@@ -3,13 +3,14 @@ import {
   DeleteMessageCommand,
   ReceiveMessageCommand,
   SendMessageCommand,
-  type SQSClient,
+  SQSClient,
+  type SQSClientConfig,
 } from "@aws-sdk/client-sqs";
 import { Job } from "./job";
 import type { HeldMessage, WorkQueue, WorkQueueReader } from "./ports";
 
-export type SqsWorkQueueConfig = {
-  readonly client: SQSClient;
+export type SqsWorkQueueConfig = Pick<SQSClientConfig, "credentials" | "requestHandler"> & {
+  readonly region: string;
   readonly queueUrl: string;
   readonly timeoutMs?: number;
 };
@@ -29,8 +30,10 @@ const withoutIds = (error: unknown) => {
   return Object.assign(new Error(`Work queue failed: ${name}`), { name });
 };
 
-const connectionTo = ({ client, queueUrl, timeoutMs = LONGER_THAN_SQS_LONGEST_POLL_MS }: SqsWorkQueueConfig) => {
+const connectionTo = ({ queueUrl, timeoutMs = LONGER_THAN_SQS_LONGEST_POLL_MS, ...connection }: SqsWorkQueueConfig) => {
   if (!isHttps(queueUrl)) throw new Error("The work queue's URL must be an https URL");
+  // Otherwise the SDK follows the URL's host into another region, and first writes the URL, AWS account included, to the console.
+  const client = new SQSClient({ ...connection, useQueueUrlAsEndpoint: false });
   const asking = async <Answer>(ask: (options: { readonly abortSignal: AbortSignal }) => Promise<Answer>): Promise<Answer> => {
     try {
       return await ask({ abortSignal: AbortSignal.timeout(timeoutMs) });
