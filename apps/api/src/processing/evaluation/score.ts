@@ -2,18 +2,21 @@ import type { ActionItemOwner, LocalDate, MeetingAnalysis, MemberId, MemoryKind,
 import type { MeetingToAnalyze } from "../model-analysis";
 
 type AnalysisList = keyof MeetingAnalysis;
+type ActionItem = MeetingAnalysis["actionItems"][number];
+type Memory = MeetingAnalysis["memories"][number];
 
 type ExpectedItem = { readonly name: string; readonly matches: readonly RegExp[] };
+type ExpectedDecision = ExpectedItem & { readonly splitsInto?: readonly RegExp[] };
 export type ExpectedActionItem = ExpectedItem & { readonly owner: SpeakerLabel | null; readonly dueOn: LocalDate | null };
 export type ExpectedMemory = ExpectedItem & { readonly kinds: readonly MemoryKind[] };
-type Trap = { readonly name: string; readonly lists: readonly AnalysisList[]; readonly matches: RegExp };
+type Trap = { readonly name: string; readonly lists: readonly AnalysisList[]; readonly matches: RegExp; readonly unless?: RegExp };
 
 export type EvaluationMeeting = {
   readonly id: string;
   readonly request: MeetingToAnalyze;
   readonly speakers: Readonly<Record<SpeakerLabel, MemberId>>;
   readonly expected: {
-    readonly decisions: readonly ExpectedItem[];
+    readonly decisions: readonly ExpectedDecision[];
     readonly actionItems: readonly ExpectedActionItem[];
     readonly memories: readonly ExpectedMemory[];
   };
@@ -32,16 +35,31 @@ export type Score = {
   readonly mistakes: readonly string[];
 };
 
-type Pairing<Expected, Item> = { readonly expected: Expected; readonly item: Item | undefined };
+type Pairing<Expected, Item> = { readonly expected: Expected; readonly found: readonly Item[] };
+type Texted = { readonly text: string };
 
-const pair = <Expected extends ExpectedItem, Item extends { readonly text: string }>(
+const bestOf = <Item>(candidates: readonly Item[], pointsFor: (item: Item) => number) => {
+  const most = Math.max(...candidates.map(pointsFor));
+  return candidates.filter((candidate) => pointsFor(candidate) === most).slice(0, 1);
+};
+
+const partsOf = <Item extends Texted>(matches: readonly RegExp[], items: readonly Item[]): readonly Item[] => {
+  const parts = matches.flatMap((pattern) => items.find(({ text }) => pattern.test(text)) ?? []);
+  return new Set(parts).size === matches.length ? parts : [];
+};
+
+const pair = <Expected extends ExpectedItem, Item extends Texted>(
   expected: readonly Expected[],
   items: readonly Item[],
+  pointsFor: (item: Item, expected: Expected) => number,
+  halvesOf: (expected: Expected) => readonly RegExp[] = () => [],
 ): readonly Pairing<Expected, Item>[] =>
   expected.reduce<readonly Pairing<Expected, Item>[]>((pairings, next) => {
-    const taken = pairings.map(({ item }) => item);
-    const item = items.find((candidate) => !taken.includes(candidate) && next.matches.every((pattern) => pattern.test(candidate.text)));
-    return [...pairings, { expected: next, item }];
+    const taken = pairings.flatMap(({ found }) => found);
+    const left = items.filter((item) => !taken.includes(item));
+    const whole = left.filter(({ text }) => next.matches.every((pattern) => pattern.test(text)));
+    const best = bestOf(whole, (item) => pointsFor(item, next));
+    return [...pairings, { expected: next, found: best.length === 0 ? partsOf(halvesOf(next), left) : best }];
   }, []);
 
 const checked = <Expected extends ExpectedItem, Item>(
@@ -49,8 +67,8 @@ const checked = <Expected extends ExpectedItem, Item>(
   isRight: (item: Item, expected: Expected) => boolean,
   mistake: string,
 ) => {
-  const right = pairings.filter(({ expected, item }) => item !== undefined && isRight(item, expected));
-  const wrong = pairings.filter(({ expected, item }) => item !== undefined && !isRight(item, expected));
+  const right = pairings.filter(({ expected, found }) => found.some((item) => isRight(item, expected)));
+  const wrong = pairings.filter(({ expected, found }) => found.some((item) => !isRight(item, expected)));
   return {
     tally: { right: right.length, of: pairings.length },
     mistakes: wrong.map(({ expected }) => `${mistake}: ${expected.name}`),
@@ -62,24 +80,42 @@ const isOwnedBy = (speakers: EvaluationMeeting["speakers"], owner: ActionItemOwn
   return owner.kind === "speaker" ? owner.speaker === expected : owner.memberId === speakers[expected];
 };
 
-export const scoreAnalysis = ({ expected, speakers, traps }: EvaluationMeeting, analysis: MeetingAnalysis): Score => {
-  const decisions = pair(expected.decisions, analysis.decisions);
-  const actionItems = pair(expected.actionItems, analysis.actionItems);
-  const memories = pair(expected.memories, analysis.memories);
+const withStraightApostrophes = <Item extends Texted>(items: readonly Item[]): readonly Item[] =>
+  items.map((item) => ({ ...item, text: item.text.replaceAll("\u2019", "'") }));
+
+export const scoreAnalysis = ({ expected, speakers, traps }: EvaluationMeeting, written: MeetingAnalysis): Score => {
+  const analysis = {
+    decisions: withStraightApostrophes(written.decisions),
+    actionItems: withStraightApostrophes(written.actionItems),
+    memories: withStraightApostrophes(written.memories),
+  };
+  const hasRightOwner = (item: ActionItem, { owner }: ExpectedActionItem) => isOwnedBy(speakers, item.owner, owner);
+  const hasRightDueDate = (item: ActionItem, { dueOn }: ExpectedActionItem) => item.dueOn === dueOn;
+  const hasRightKind = (item: Memory, { kinds }: ExpectedMemory) => kinds.includes(item.kind);
+  const decisions = pair(
+    expected.decisions,
+    analysis.decisions,
+    () => 0,
+    ({ splitsInto = [] }) => splitsInto,
+  );
+  const actionItems = pair(expected.actionItems, analysis.actionItems, (...both) => Number(hasRightOwner(...both)) + Number(hasRightDueDate(...both)));
+  const memories = pair(expected.memories, analysis.memories, (...both) => Number(hasRightKind(...both)));
   const all = [...decisions, ...actionItems, ...memories];
-  const missed = all.filter(({ item }) => item === undefined);
-  const found = all.length - missed.length;
-  const owners = checked(actionItems, (item, { owner }) => isOwnedBy(speakers, item.owner, owner), "wrong owner");
-  const dueDates = checked(actionItems, (item, { dueOn }) => item.dueOn === dueOn, "wrong due date");
-  const memoryKinds = checked(memories, (item, { kinds }) => kinds.includes(item.kind), "wrong Memory kind");
-  const fellFor = traps.filter(({ lists, matches }) => lists.some((list) => analysis[list].some(({ text }) => matches.test(text))));
+  const missed = all.filter(({ found }) => found.length === 0);
+  const itemsUsed = all.reduce((total, { found }) => total + found.length, 0);
+  const owners = checked(actionItems, hasRightOwner, "wrong owner");
+  const dueDates = checked(actionItems, hasRightDueDate, "wrong due date");
+  const memoryKinds = checked(memories, hasRightKind, "wrong Memory kind");
+  const fellFor = traps.filter(({ lists, matches, unless }) =>
+    lists.some((list) => analysis[list].some(({ text }) => matches.test(text) && !unless?.test(text))),
+  );
   return {
-    found: { right: found, of: all.length },
+    found: { right: all.length - missed.length, of: all.length },
     owners: owners.tally,
     dueDates: dueDates.tally,
     memoryKinds: memoryKinds.tally,
     trapsAvoided: { right: traps.length - fellFor.length, of: traps.length },
-    extraItems: analysis.decisions.length + analysis.actionItems.length + analysis.memories.length - found,
+    extraItems: analysis.decisions.length + analysis.actionItems.length + analysis.memories.length - itemsUsed,
     mistakes: [
       ...missed.map(({ expected: { name } }) => `missed: ${name}`),
       ...owners.mistakes,

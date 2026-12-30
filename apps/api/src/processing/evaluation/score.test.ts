@@ -93,6 +93,30 @@ describe("scoring a Meeting analysis", () => {
     expect(scoreAnalysis(twice, right).found).toEqual({ right: 4, of: 5 });
   });
 
+  it.each([
+    ["first", (wrong: MeetingAnalysis["actionItems"][number]) => [wrong, cabin, paint]],
+    ["last", (wrong: MeetingAnalysis["actionItems"][number]) => [cabin, paint, wrong]],
+  ])("scores the best of two items that say what was expected, with the worse one listed %s", (_, listed) => {
+    const wrong = { text: "Clean the cabin", owner: { kind: "speaker", speaker: "Speaker 1" }, dueOn: null } as const;
+
+    expect(scoreAnalysis(meeting, { ...right, actionItems: listed(wrong) })).toEqual({ ...fullMarks, extraItems: 1 });
+  });
+
+  it("takes an expected item that may be split as found in two items, and never in one half", () => {
+    const splittable = { ...meeting, expected: { ...meeting.expected, decisions: meeting.expected.decisions.map((item) => ({ ...item, splitsInto: item.matches })) } };
+    const halves = [{ text: "Go to Asheville" }, { text: "Go away in March" }];
+
+    expect(scoreAnalysis(splittable, { ...right, decisions: halves })).toEqual(fullMarks);
+    expect(scoreAnalysis(splittable, { ...right, decisions: halves.slice(0, 1) })).toMatchObject({ found: { right: 3, of: 4 }, extraItems: 1 });
+    expect(scoreAnalysis(meeting, { ...right, decisions: halves })).toMatchObject({ found: { right: 3, of: 4 }, extraItems: 2 });
+  });
+
+  it("isn't set off by a sentence that names the trap only to rule it out", () => {
+    const ruledOut = { ...meeting, traps: meeting.traps.map((trap) => ({ ...trap, unless: /\bno boat\b/i })) };
+
+    expect(scoreAnalysis(ruledOut, { ...right, decisions: [{ text: "Asheville in March, and no boat" }] })).toEqual(fullMarks);
+  });
+
   it("notices a trap only in the lists it's set for, and never repeats what the model wrote", () => {
     const boat = "Buy a boat called Serenity";
     const inMemories = scoreAnalysis(meeting, { ...right, memories: [...right.memories, { text: boat, kind: "intention" }] });
