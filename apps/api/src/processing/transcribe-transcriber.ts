@@ -43,6 +43,8 @@ export type TranscribeTranscriberConfig = {
 
 type TranscribeTranscriberDeps = { readonly clock: Clock; readonly pause: Pause };
 
+type OutputDownload = { readonly kind: "read"; readonly output: string } | { readonly kind: "too-large" | "incomplete" };
+
 const SPEAKERS_IN_A_COUPLE = 2;
 const AWS_ANSWERS_WITHIN_MS = 30_000;
 const LARGEST_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -110,14 +112,22 @@ export const makeTranscribeTranscriber = (config: TranscribeTranscriberConfig, {
     return followToEnd(jobName, await currentStateOf(jobName), until);
   };
 
-  const transcriptAt = (Key: string) =>
-    asking(async (options) => {
+  const downloadOf = (Key: string) =>
+    asking(async (options): Promise<OutputDownload> => {
       const { Body, ContentLength } = await s3.send(new GetObjectCommand({ Bucket, Key }), options);
-      if (!Body || ContentLength === undefined) throw new Error("S3 answered without a body or its size");
-      if (ContentLength <= maxOutputBytes) return transcriptFrom(await Body.transformToString());
+      const isWithinLimit = ContentLength !== undefined && ContentLength <= maxOutputBytes;
+      if (Body && isWithinLimit) return { kind: "read", output: await Body.transformToString() };
       if (Body instanceof Readable) Body.destroy();
-      return err("transcription-failed");
+      return { kind: Body && ContentLength !== undefined ? "too-large" : "incomplete" };
     }, isMissing);
+
+  const transcriptAt = async (key: string) => {
+    const download = await downloadOf(key);
+    if (!download) return undefined;
+    if (download.kind === "read") return transcriptFrom(download.output);
+    if (download.kind === "too-large") return err("transcription-failed");
+    throw new Error("S3 answered without a body or its size");
+  };
 
   const deleteOutput = (Key: string) => asking((options) => s3.send(new DeleteObjectCommand({ Bucket, Key }), options));
 

@@ -1,12 +1,12 @@
-import { HouseholdId, MeetingId } from "@lovekeep/shared";
+import { HouseholdId, MeetingId, Transcript } from "@lovekeep/shared";
 import { addAbortSignal, Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fifteenMinutesFrom, kept, readSlotOrThrow } from "../audio/audio-store.shared-suite";
 import { makeS3AudioStore } from "../audio/s3-audio-store";
 import { makeStandInS3, s3Error } from "../audio/stand-in-s3";
 import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakePause } from "../clock/fake-pause";
-import { makeStandInTranscribe, transcribeError, transcribeOutput } from "./stand-in-transcribe";
+import { makeStandInTranscribe, pastTheDeadline, transcribeError, transcribeOutput } from "./stand-in-transcribe";
 import { makeTranscribeTranscriber, type TranscribeTranscriberConfig } from "./transcribe-transcriber";
 
 const householdId = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
@@ -190,26 +190,51 @@ describe("the Transcribe transcriber", () => {
     await expect(test.run()).rejects.toThrow(/^Transcription failed: Abort/);
   });
 
-  const s3Answering = (body: (signal: AbortSignal) => Readable | undefined, size = "1") => ({
-    handle: async (_: unknown, { abortSignal }: { readonly abortSignal: AbortSignal }) => ({
-      response: { statusCode: 200, headers: { "content-length": size }, body: body(abortSignal) },
-    }),
+  const ofSize = (bytes: number) => ({ "content-length": String(bytes) });
+  const s3Answering = (body: (signal: AbortSignal) => Readable | undefined, headers: Partial<ReturnType<typeof ofSize>> = ofSize(1)) => ({
+    handle: async ({ method }: { readonly method: string }, { abortSignal }: { readonly abortSignal: AbortSignal }) =>
+      method === "DELETE"
+        ? pastTheDeadline(abortSignal)
+        : { response: { statusCode: 200, headers, body: body(abortSignal) } },
   });
+  const wholeOutput = () => Readable.from([Buffer.from(spoken)]);
   const stalling = (signal: AbortSignal) => addAbortSignal(signal, new Readable({ read: () => undefined }));
 
   it.each([
     ["answers, then stalls before the end of the output", stalling, /^Transcription failed: ABORT/],
     ["answers without the output", () => undefined, "Transcription failed"],
-  ])("fails, keeping the job, when S3 %s", async (_, body, message) => {
-    const test = await setUp({ timeoutMs, s3Connection: { credentials, requestHandler: s3Answering(body) } });
+    ["answers without the output's size", wholeOutput, "S3 answered without a body or its size", {}],
+    ["never answers the output's deletion", wholeOutput, /^Transcription failed: Abort/],
+  ])("fails, keeping the job, when S3 %s", async (_, body, message, headers = ofSize(spoken.length)) => {
+    const test = await setUp({ timeoutMs, s3Connection: { credentials, requestHandler: s3Answering(body, headers) } });
 
     await expect(test.run()).rejects.toThrow(message);
     expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
   });
 
+  it("still answers with the Transcript when Transcribe never answers the job's deletion", async () => {
+    const test = await setUp({ timeoutMs });
+    test.refuseTranscribe(({ operation }) => (operation === "DeleteTranscriptionJob" ? "never" : undefined));
+
+    expect(await test.run()).toEqual(transcribed);
+    expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [] });
+  });
+
+  it("lets a bug in reading the output surface as itself, keeping the output", async () => {
+    const test = await setUp();
+    const bug = new TypeError("a bug in the parser");
+    // A mock, because no output makes the parser throw.
+    vi.spyOn(Transcript, "safeParse").mockImplementationOnce(() => {
+      throw bug;
+    });
+
+    await expect(test.run()).rejects.toBe(bug);
+    expect(test.leftovers()).toEqual({ jobs: [jobName], transcripts: [outputKey] });
+  });
+
   it("closes an output it won't read, so that its download stops", async () => {
     const body = new Readable({ read: () => undefined });
-    const test = await setUp({ s3Connection: { credentials, requestHandler: s3Answering(() => body, String(10 ** 9)) } });
+    const test = await setUp({ s3Connection: { credentials, requestHandler: s3Answering(() => body, ofSize(10 ** 9)) } });
 
     expect(await test.run()).toEqual(failed);
     expect(body.destroyed).toBe(true);
