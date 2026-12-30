@@ -15,7 +15,7 @@ import { HouseholdId } from "@lovekeep/shared";
 import { setTimeout as pause } from "node:timers/promises";
 import type { Clock } from "../clock/ports";
 import { audioHeldAmong, audioNamed, keptNameOf, uploadNameOf, type NamedAudio } from "./audio-names";
-import { assertFitSlotExpiry, type HeldAudio } from "./meeting-audio";
+import { assertFitSlotExpiry, isUpToLastOf, type HeldAudio } from "./meeting-audio";
 import type { AudioStore, SlotAudio, StoredAudio } from "./ports";
 import { failedCopyOf, isMissing, withoutIds } from "./s3-answers";
 
@@ -162,11 +162,7 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     },
 
     clearUploads: (householdId, lastSlots) =>
-      deleteAudio(
-        householdId,
-        ({ meetingId, slotNumber, isKept }) =>
-          !isKept && lastSlots.some((last) => last.meetingId === meetingId && slotNumber <= last.slotNumber),
-      ),
+      deleteAudio(householdId, (held) => !held.isKept && isUpToLastOf(lastSlots, held)),
 
     deleteEarlier: ({ householdId, meetingId, slotNumber }) =>
       deleteAudio(householdId, (held) => held.meetingId === meetingId && held.slotNumber < slotNumber),

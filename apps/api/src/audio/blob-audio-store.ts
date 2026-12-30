@@ -10,7 +10,7 @@ import {
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
 import { audioHeldAmong, keptNameOf, slotNamed, uploadNameOf, UPLOADS, type NamedAudio } from "./audio-names";
-import { assertFitSlotExpiry, containerNameOf, containerNamesStartWith, householdIdIn } from "./meeting-audio";
+import { assertFitSlotExpiry, containerNameOf, containerNamesStartWith, householdIdIn, isUpToLastOf } from "./meeting-audio";
 import type { HouseholdId } from "@lovekeep/shared";
 import type { AudioStore, MeetingAudio, SlotAudio, StoredAudio } from "./ports";
 
@@ -140,9 +140,7 @@ export const makeBlobAudioStore = (config: BlobAudioStoreConfig, clock: Clock): 
     },
 
     clearUploads: async (householdId, lastSlots) =>
-      deleteBlobs(householdId, UPLOADS, ({ meetingId, slotNumber }) =>
-        lastSlots.some((last) => last.meetingId === meetingId && slotNumber <= last.slotNumber),
-      ),
+      deleteBlobs(householdId, UPLOADS, (slot) => isUpToLastOf(lastSlots, slot)),
 
     deleteEarlier: async ({ householdId, meetingId, slotNumber }) => {
       for (const prefix of prefixesOf(meetingId)) {
