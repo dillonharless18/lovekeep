@@ -11,6 +11,7 @@
     "test:integration": "vitest run --project integration",
     "test:services": "vitest run --project services",
     "test:aws": "vitest run --project aws",
+    "evaluate:analyzer": "tsx src/evaluate-analyzer.ts",
     "typecheck": "tsc -p .",
     "dev:phone": "LOVEKEEP_ADAPTERS=fakes LOVEKEEP_LISTEN_ON_NETWORK=1 tsx watch src/main.ts",
     "functions": "languageWorkers__node__arguments='--import tsx' func start"
