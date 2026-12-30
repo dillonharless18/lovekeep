@@ -25,7 +25,7 @@ const otherJob = processMeetingJob(alexAndSam.id, MeetingId.parse("7c3d4e5f-6a7b
 
 // SQS can rarely answer "nothing" while it still holds a message:
 // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html
-const takeInAFewTries = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
+export const takeInAFewTries = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
   for (let tries = 0; tries < TRIES_TO_TAKE; tries += 1) {
     const held = await reader.takeNext({ leaseSeconds, waitSeconds: WAIT });
     if (held) return held;
@@ -42,6 +42,8 @@ const takeWaiting = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
 const finishAll = async (reader: WorkQueueReader, taken: readonly (HeldMessage | undefined)[]) => {
   for (const held of taken) if (held) await reader.finish(held);
 };
+
+const messagesOf = (...taken: readonly (HeldMessage | undefined)[]) => taken.flatMap((held) => (held ? [held.message] : []));
 
 const takeAndFinish = async (reader: WorkQueueReader) => {
   const held = await reader.takeNext({ leaseSeconds: LEASE, waitSeconds: WAIT });
@@ -83,7 +85,7 @@ export const describeWorkQueueReader = (
     it("takes nothing from an empty queue", async () => {
       const { reader } = await makeSubject();
 
-      expect(await takeAndFinish(reader)).toBeUndefined();
+      expect(messagesOf(await takeAndFinish(reader))).toEqual([]);
     });
 
     it("hands out a message that arrives while it waits, well before the wait ends", async () => {
@@ -103,7 +105,7 @@ export const describeWorkQueueReader = (
       await finishAll(reader, [first, second, third]);
 
       expect([first.message, second.message]).toEqual(expect.arrayContaining([job, otherJob]));
-      expect(third).toBeUndefined();
+      expect(messagesOf(third)).toEqual([]);
     });
 
     it("never hands out a finished message again", async () => {
@@ -113,7 +115,7 @@ export const describeWorkQueueReader = (
       await reader.finish(await takeWaiting(reader));
       await passSeconds(LEASE);
 
-      expect(await takeAndFinish(reader)).toBeUndefined();
+      expect(messagesOf(await takeAndFinish(reader))).toEqual([]);
       expect(await deadLetters()).toEqual([]);
     });
 
@@ -136,7 +138,7 @@ export const describeWorkQueueReader = (
       await reader.keepHolding(await takeWaiting(reader), LONGER_LEASE);
       await passSeconds(LEASE + 1);
       const whileHeld = await takeAndFinish(reader);
-      expect(whileHeld).toBeUndefined();
+      expect(messagesOf(whileHeld)).toEqual([]);
       await passSeconds(LONGER_LEASE - LEASE - 1);
       const afterwards = await takeWaiting(reader);
       await reader.finish(afterwards);
@@ -167,7 +169,7 @@ export const describeWorkQueueReader = (
         setAside = await deadLetters();
       }
 
-      expect(taken.filter((held) => held !== undefined)).toEqual([]);
+      expect(messagesOf(...taken)).toEqual([]);
       expect(setAside).toEqual([job]);
     });
   });

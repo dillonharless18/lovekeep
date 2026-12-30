@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeFakeTime } from "../clock/fake-time";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
-import { handleQueuedWork } from "./handle-queued-work";
-import type { JobRunner, WorkQueueReader } from "./ports";
+import { runTestQueueUntilEmpty } from "./run-test-queue-until-empty";
 import { makeSqsWorkQueue, makeSqsWorkQueueReader } from "./sqs-work-queue";
 import { makeStandInSqs, sqsError } from "./stand-in-sqs";
 import { describeWorkQueueReader, TAKES_ALLOWED } from "./work-queue-reader.shared-suite";
@@ -12,6 +11,7 @@ import { describeWorkQueue } from "./work-queue.shared-suite";
 const accountId = "123456789012";
 const queueUrl = `https://sqs.us-east-1.amazonaws.com/${accountId}/work`;
 const job = processMeetingJob(alexAndSam.id, firstMeetingId);
+const ignoreLog = () => {};
 const TERMS = { leaseSeconds: 5, waitSeconds: 2 };
 
 const connection = { region: "us-east-1", credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" } };
@@ -26,20 +26,9 @@ const makeSubject = (
   return { time, sqs, queue: makeSqsWorkQueue(config), reader: makeSqsWorkQueueReader(config) };
 };
 
-const runAllWaiting = async (reader: WorkQueueReader, runJob: JobRunner) => {
-  const handle = handleQueuedWork(runJob);
-  for (let held = await reader.takeNext(TERMS); held; held = await reader.takeNext(TERMS)) {
-    const taken = held;
-    await handle(taken.message).then(
-      () => reader.finish(taken),
-      () => {},
-    );
-  }
-};
-
 describeWorkQueue("Amazon SQS's client over a stand-in SQS", async (runJob) => {
-  const { queue, reader } = makeSubject();
-  return { queue, runQueued: () => runAllWaiting(reader, runJob) };
+  const { time, queue, reader } = makeSubject();
+  return { queue, runQueued: () => runTestQueueUntilEmpty({ reader, runJob, clock: time, pause: time.pause, log: ignoreLog }) };
 });
 
 describeWorkQueueReader("Amazon SQS's client over a stand-in SQS", async () => {
