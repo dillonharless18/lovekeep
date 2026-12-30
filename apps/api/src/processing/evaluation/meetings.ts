@@ -108,7 +108,7 @@ const anOrdinaryWeek: EvaluationMeeting = {
         matches: [/cabin|hotel|wi-?fi/i, /quiet|peace|nobody|no one|wi-?fi|stress|sleep|seclu|remote|prefer|away from/i],
         kinds: ["preference"],
       },
-      { name: "Alex wants to learn pottery", matches: [/pottery/i, /\balex\b/i], kinds: ["intention", "preference"] },
+      { name: "Alex wants to learn pottery", matches: [/pottery/i, /\balex\b/i, /want|learn|hope|keen|love|like|dream|interest|try|take up/i], kinds: ["intention", "preference"] },
     ],
   },
   traps: [
@@ -189,7 +189,7 @@ const aHarderConversation: EvaluationMeeting = {
       { name: "Call Little Oaks to arrange a visit", matches: [/little oaks/i, /\b(visit|call|ring|phone|contact|see|tour|look)/i], owner: "Speaker 1", dueOn: "2027-01-26" },
       {
         name: "Ask for 9 February off work",
-        matches: [/\b(ask|request|book|take|get|arrange)\b.*((?<!drop[- ])\boff\b|\bleave\b)/i],
+        matches: [/\b(ask|request|book|take|get|arrange)\b.*((?<!drop[- ])\boff\b|\bleave\b)/i, /\b(day|time|work|9|ninth|february|leave)\b/i],
         owner: "Speaker 2",
         dueOn: "2027-01-25",
       },
@@ -232,7 +232,7 @@ const aHarderConversation: EvaluationMeeting = {
   ],
 };
 
-const cancelTheGym = [/\bgym\b/i, /\b(cancel\w*|end|ending|stop\w*|quit\w*|leave|give up)\b/i];
+const cancelTheGym = [/\bgym\b/i, /\b((?<!(n't|\bnot) )cancel\w*|end|ending|stop\w*\b(?! (at|by|in)\b)|quit\w*|leave|give up)\b/i];
 
 const aMessyOne: EvaluationMeeting = {
   id: "a messy one",
