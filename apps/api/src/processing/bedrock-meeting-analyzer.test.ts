@@ -115,10 +115,11 @@ describe("the Bedrock Meeting analyzer", () => {
     ["never answers", { kind: "never-answers" } as const],
     ["starts an answer and stalls", { kind: "stalls" } as const],
     ["asks it to wait too long before a retry", refusing(429, "ThrottlingException", "slow down", wellPastTheDeadlineMs)],
-  ])("gives up at its deadline on a Bedrock that %s", async (_, answer) => {
-    const { run } = setUp(() => answer, { timeoutMs });
+  ])("gives up at its deadline on a Bedrock that %s, leaving no call open", async (_, answer) => {
+    const { bedrock, run } = setUp(() => answer, { timeoutMs });
 
     await expect(run()).rejects.toMatchObject({ name: "TimeoutError", message: "Meeting analysis failed: TimeoutError" });
+    expect(bedrock.callsLeftOpen()).toBe(0);
   });
 
   it("gives up at its deadline while it is still waiting for credentials", async () => {

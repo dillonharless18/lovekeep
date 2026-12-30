@@ -57,6 +57,14 @@ const sent = (statusCode: number, body: object, headers: Readonly<Record<string,
 
 export const makeStandInBedrock = (answer: (call: ConverseCall) => Answer) => {
   let calls: readonly ConverseCall[] = [];
+  let leftOpen = 0;
+
+  const leaveOpenUntilAborted = (signal: AbortSignal | undefined) => {
+    leftOpen += 1;
+    onAbort(signal, () => {
+      leftOpen -= 1;
+    });
+  };
 
   const requestHandler: BedrockRuntimeClientConfig["requestHandler"] = {
     handle: async (request: HttpRequest, { abortSignal }: { readonly abortSignal?: AbortSignal } = {}) => {
@@ -82,8 +90,10 @@ export const makeStandInBedrock = (answer: (call: ConverseCall) => Answer) => {
         case "answers":
           return sent(200, answered.body);
         case "stalls":
+          leaveOpenUntilAborted(abortSignal);
           return { response: { statusCode: 200, headers: {}, body: cutShortBy(abortSignal) } };
         case "never-answers":
+          leaveOpenUntilAborted(abortSignal);
           return new Promise<never>((_, reject) => {
             onAbort(abortSignal, () => reject(Object.assign(new Error("Request aborted"), { name: "AbortError" })));
           });
@@ -91,5 +101,5 @@ export const makeStandInBedrock = (answer: (call: ConverseCall) => Answer) => {
     },
   };
 
-  return { requestHandler, calls: () => calls };
+  return { requestHandler, calls: () => calls, callsLeftOpen: () => leftOpen };
 };
