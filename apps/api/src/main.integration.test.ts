@@ -63,6 +63,10 @@ const outputOnceListening = async (api: Awaited<ReturnType<typeof startApi>>) =>
 const appliedMigrations = async (db: Kysely<Database>) =>
   (await sql<{ name: string }>`select name from kysely_migration`.execute(db)).rows.map(({ name }) => name);
 
+const closeOtherConnections = (db: Kysely<Database>) =>
+  sql`select pg_terminate_backend(pid) from pg_stat_activity
+    where datname = current_database() and pid <> pg_backend_pid()`.execute(db);
+
 describe("the API on Postgres", () => {
   it("refuses to start while a migration is pending, says to run migrate, and applies nothing", async () => {
     const { db, url } = await databases.create();
@@ -104,5 +108,21 @@ describe("the API on Postgres", () => {
       `The database holds 1 migration this server doesn't know: "209912312359-newer"`,
       expect.stringContaining("Lovekeep API (postgres) listening on"),
     ]);
+  });
+
+  it("keeps answering after Postgres closes its idle connections", async () => {
+    const { db, url } = await databases.create();
+    await migrateToLatest(db);
+    const api = await startApi(url);
+    await outputOnceListening(api);
+    const statusForAnUnknownSession = async () =>
+      (await fetch(`${api.url}/household`, { headers: { authorization: "Bearer nobody" } })).status;
+    expect(await statusForAnUnknownSession()).toBe(401);
+
+    await closeOtherConnections(db);
+
+    await expect.poll(api.output, { timeout: 10_000 }).toContain("Database connection lost (error 57P01)");
+    expect(await statusForAnUnknownSession()).toBe(401);
+    expect(api.output()).not.toContain(PASSWORD);
   });
 });
