@@ -49,20 +49,21 @@ describe("what follows a transcription job's state", () => {
   const before = new Date("2026-11-20T18:19:59Z");
 
   it.each([
-    ["QUEUED", before, "wait"],
-    ["IN_PROGRESS", before, "wait"],
-    ["QUEUED", until, "leave-running"],
-    ["IN_PROGRESS", until, "leave-running"],
-    ["COMPLETED", until, "read-output"],
-    ["FAILED", until, "job-failed"],
-    ["GONE", before, "job-gone"],
-  ] as const)("for %s at %s is %s", (state, now, followUp) => {
+    ["QUEUED", "before", before, "wait"],
+    ["IN_PROGRESS", "before", before, "wait"],
+    ["QUEUED", "at", until, "leave-running"],
+    ["IN_PROGRESS", "at", until, "leave-running"],
+    ["COMPLETED", "at", until, "read-output"],
+    ["FAILED", "at", until, "job-failed"],
+    ["GONE", "before", before, "job-gone"],
+  ] as const)("when it is %s %s the end of patience", (state, _, now, followUp) => {
     expect(followUpOn(state, now, until)).toBe(followUp);
   });
 
-  it("is a new job when an earlier run's output is gone, but not when this run's own is", () => {
-    expect(afterMissingOutput("found")).toBe("start-again");
-    expect(afterMissingOutput("started")).toBe("give-up");
+  it("is one new job when an earlier run's output is gone, and none when this run's own is", () => {
+    expect(afterMissingOutput("found", false)).toBe("start-again");
+    expect(afterMissingOutput("found", true)).toBe("give-up");
+    expect(afterMissingOutput("started", false)).toBe("give-up");
   });
 });
 
@@ -95,6 +96,14 @@ describe("a Transcript read from Transcribe's output", () => {
     });
   });
 
+  it("is the same when Transcribe adds fields of its own", () => {
+    const added = { added_by_transcribe: "later" };
+    expect(transcriptFrom(outputWith([{ ...sorry, ...added }], added))).toEqual({
+      ok: true,
+      value: { segments: [{ speaker: "Speaker 2", text: "Sorry about that." }] },
+    });
+  });
+
   it("leaves out a stretch without words, and is empty when nobody spoke", () => {
     expect(transcriptFrom(outputWith([{ ...holdOn, transcript: " " }, sorry]))).toMatchObject({ value: { segments: [{ speaker: "Speaker 2" }] } });
     expect(transcriptFrom(outputWith([]))).toEqual({ ok: true, value: { segments: [] } });
@@ -105,7 +114,6 @@ describe("a Transcript read from Transcribe's output", () => {
     ["has no speaker-labelled text", outputWith(undefined)],
     ["doesn't say who spoke", outputWith([{ ...holdOn, speaker_label: undefined }])],
     ["names a speaker in a way Transcribe doesn't", outputWith([{ ...holdOn, speaker_label: "Alex" }])],
-    ["holds a field Transcribe doesn't document", outputWith([holdOn], { audioUrl: "https://audio.invalid" })],
     ["holds text a Transcript refuses", outputWith([{ ...holdOn, transcript: "Hold\u0007 on" }])],
   ])("is refused when the output %s", (_, output) => {
     expect(transcriptFrom(output)).toEqual({ ok: false, error: "transcription-failed" });

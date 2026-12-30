@@ -1,7 +1,9 @@
-import { err, ok, Transcript, type Language, type Result } from "@lovekeep/shared";
+import { err, ok, Transcript, type HouseholdId, type Language, type Result } from "@lovekeep/shared";
 import { z } from "zod";
 import { keptNameOf } from "../audio/audio-names";
-import type { SlotAudio } from "../audio/ports";
+import type { MeetingSlot } from "../audio/meeting-audio";
+
+type StoredRecording = MeetingSlot & { readonly householdId: HouseholdId };
 
 export type TranscriptionJobState = "QUEUED" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "GONE";
 export type JobOrigin = "started" | "found";
@@ -9,11 +11,11 @@ export type JobEnd = "read-output" | "job-failed" | "job-gone" | "leave-running"
 
 export const transcribeLanguages = { en: "en-US" } as const satisfies Record<Language, string>;
 
-export const jobNameOf = (prefix: string, { meetingId, slotNumber }: SlotAudio) => `${prefix}-${meetingId}-${slotNumber}`;
+export const jobNameOf = (prefix: string, { meetingId, slotNumber }: MeetingSlot) => `${prefix}-${meetingId}-${slotNumber}`;
 
-export const recordingKeyOf = (prefix: string, recording: SlotAudio) => `${prefix}/${recording.householdId}/${keptNameOf(recording)}`;
+export const recordingKeyOf = (prefix: string, recording: StoredRecording) => `${prefix}/${recording.householdId}/${keptNameOf(recording)}`;
 
-export const outputKeyOf = (prefix: string, { householdId, meetingId, slotNumber }: SlotAudio) =>
+export const outputKeyOf = (prefix: string, { householdId, meetingId, slotNumber }: StoredRecording) =>
   `${prefix}/${householdId}/${meetingId}/${slotNumber}.json`;
 
 export const followUpOn = (state: TranscriptionJobState, now: Date, until: Date): JobEnd | "wait" => {
@@ -30,28 +32,14 @@ export const followUpOn = (state: TranscriptionJobState, now: Date, until: Date)
   }
 };
 
-export const afterMissingOutput = (origin: JobOrigin) => (origin === "found" ? "start-again" : "give-up");
+export const afterMissingOutput = (origin: JobOrigin, hasStartedAgain: boolean) =>
+  origin === "found" && !hasStartedAgain ? "start-again" : "give-up";
 
 const SPEAKER = /^spk_(\d+)$/;
 
-const TranscribeOutput = z.strictObject({
-  jobName: z.string(),
-  accountId: z.string(),
-  status: z.literal("COMPLETED"),
-  results: z.strictObject({
-    transcripts: z.unknown(),
-    speaker_labels: z.unknown().optional(),
-    items: z.unknown(),
-    audio_segments: z.array(
-      z.strictObject({
-        id: z.number(),
-        transcript: z.string(),
-        start_time: z.string(),
-        end_time: z.string(),
-        speaker_label: z.string().regex(SPEAKER),
-        items: z.array(z.number()),
-      }),
-    ),
+const TranscribeOutput = z.object({
+  results: z.object({
+    audio_segments: z.array(z.object({ transcript: z.string(), speaker_label: z.string().regex(SPEAKER) })),
   }),
 });
 
