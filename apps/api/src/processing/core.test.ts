@@ -41,8 +41,18 @@ describe("decideProcessingStart", () => {
         { id: alexId, name: "Alex" },
         { id: samId, name: "Sam" },
       ],
+      meetingDate: "2026-11-20",
       readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
       lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
+    });
+  });
+
+  it("dates the Meeting by the day it started in the Household's time zone, not in UTC or when it's processed", () => {
+    const lateEvening = { ...uploaded, startedAt: new Date("2026-11-21T04:30:00.000Z") };
+    const processedLater = new Date("2026-11-23T18:00:00.000Z");
+
+    expect(decideProcessingStart({ household: alexAndSam, meeting: lateEvening, now: processedLater })).toMatchObject({
+      meetingDate: "2026-11-20",
     });
   });
 
@@ -189,6 +199,23 @@ describe("summaryOf", () => {
       ],
       memories: [{ id: "00000000-0000-4000-8000-000000000005", text: "Wants to visit Asheville", kind: "intention" }],
     });
+  });
+
+  it.each([
+    ["Speaker 1", { kind: "speaker", speaker: "Speaker 1" }],
+    ["Speaker 3", null],
+    ["speaker 1", null],
+  ])("gives an ActionItem owned by %s, when only Speaker 1 is in the Transcript, the owner %j", (speaker, owner) => {
+    const oneActionItem: MeetingAnalysis = {
+      decisions: [],
+      actionItems: [{ text: "Book the cabin", owner: { kind: "speaker", speaker }, dueOn: null }],
+      memories: [],
+    };
+    const ids = { decisions: [], actionItems: [ActionItemId.parse("00000000-0000-4000-8000-000000000002")], memories: [] };
+
+    const summary = summaryOf({ meeting: uploaded, household: alexAndSam, transcript, analysis: oneActionItem, ids, now });
+
+    expect(summary.actionItems).toMatchObject([{ text: "Book the cabin", owner }]);
   });
 });
 

@@ -1,10 +1,12 @@
 import {
   keepsAudioAfter,
+  localDateOf,
   MAX_AUDIO_BYTES,
   type ActionItemId,
   type ActionItemOwner,
   type DecisionId,
   type Language,
+  type LocalDate,
   type MeetingAnalysis,
   type MeetingId,
   type MemberId,
@@ -28,6 +30,8 @@ import type { MeetingSummary } from "../summaries/core";
 
 export const AUDIO_READ_LIFETIME_MS = 15 * 60_000;
 
+export type AnalyzedMember = { readonly id: MemberId; readonly name: MemberName };
+
 export type ProcessingStart =
   | { readonly kind: "skip" }
   | { readonly kind: "delete-leftover-audio" }
@@ -36,7 +40,8 @@ export type ProcessingStart =
       readonly kind: "start";
       readonly household: Household;
       readonly meeting: Meeting;
-      readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
+      readonly members: readonly AnalyzedMember[];
+      readonly meetingDate: LocalDate;
       readonly readSlotExpiresAt: Date;
       readonly lease: ProcessingLease;
     };
@@ -56,6 +61,7 @@ export const decideProcessingStart = (input: {
     household,
     meeting,
     members: household.members.map(({ id, name }) => ({ id, name })),
+    meetingDate: localDateOf(meeting.startedAt, household.timeZone),
     readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
     lease: processingLease(now),
   };
@@ -99,8 +105,13 @@ const withIds = <T, Id>(items: readonly T[], ids: readonly Id[]) =>
     return { id, ...item };
   });
 
-const ownerAmong = (household: Household, owner: ActionItemOwner | null): ActionItemOwner | null =>
-  owner?.kind === "member" && !isMemberOf(household, owner.memberId) ? null : owner;
+const isKnownOwner = (household: Household, transcript: Transcript, owner: ActionItemOwner) =>
+  owner.kind === "member"
+    ? isMemberOf(household, owner.memberId)
+    : transcript.segments.some(({ speaker }) => speaker === owner.speaker);
+
+const ownerAmong = (household: Household, transcript: Transcript, owner: ActionItemOwner | null): ActionItemOwner | null =>
+  owner && isKnownOwner(household, transcript, owner) ? owner : null;
 
 export const summaryOf = (input: {
   readonly meeting: Meeting;
@@ -119,7 +130,7 @@ export const summaryOf = (input: {
     decisions: withIds(analysis.decisions, ids.decisions),
     actionItems: withIds(analysis.actionItems, ids.actionItems).map((item) => ({
       ...item,
-      owner: ownerAmong(household, item.owner),
+      owner: ownerAmong(household, transcript, item.owner),
     })),
     memories: withIds(analysis.memories, ids.memories),
   };

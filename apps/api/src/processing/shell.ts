@@ -1,6 +1,5 @@
 import type { AudioStore, MeetingAudio, ReadSlot } from "../audio/ports";
 import type { Clock } from "../clock/ports";
-import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
 import { err, ok, type MeetingAnalysis, type Result, type Transcript } from "@lovekeep/shared";
 import type { IdGenerator } from "../ids/ports";
@@ -19,7 +18,7 @@ import {
   type ProcessingStart,
   type SummaryItemIds,
 } from "./core";
-import type { AnalyzedMember, MeetingAnalyzer, Transcriber, TranscriptionError } from "./ports";
+import type { MeetingAnalyzer, Transcriber, TranscriptionError } from "./ports";
 
 export type ProcessingDeps = {
   readonly householdsRepository: Pick<HouseholdsRepository, "findById">;
@@ -72,13 +71,12 @@ export const makeProcessing = (deps: ProcessingDeps) => {
 
   const transcribeAndAnalyze = async (
     audio: ReadSlot,
-    household: Household,
-    members: readonly AnalyzedMember[],
+    { household, members, meetingDate }: StartedProcessing,
   ): Promise<Result<TranscriptAndAnalysis, TranscriptionError | "analysis-failed">> => {
     const { language } = household;
     const transcribed = await transcriber.transcribe({ audio, language });
     if (!transcribed.ok) return transcribed;
-    const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language });
+    const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language, meetingDate });
     return analyzed.ok ? ok({ transcript: transcribed.value, analysis: analyzed.value }) : analyzed;
   };
 
@@ -112,12 +110,12 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     const claimed = await meetingsRepository.startProcessing(job.householdId, job.meetingId, start.lease);
     if (!claimed.ok) return;
     if (start.kind === "give-up") return endInFailure(audio, start.lease, processingFailure("too-many-attempts"));
-    const { household, members, lease } = start;
+    const { lease } = start;
 
     const check = checkAudio(await audioStore.readSlotFor(uploadSlotOf(start.meeting), start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, lease, check.failure);
 
-    const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);
+    const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, start);
     if (!transcriptAndAnalysis.ok) {
       return endInFailure(audio, lease, processingFailure(transcriptAndAnalysis.error));
     }
