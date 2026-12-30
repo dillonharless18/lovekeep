@@ -12,6 +12,7 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
   let queued: readonly Queued[] = [];
   let deadLetters: readonly unknown[] = [];
   let receipts = 0;
+  let secondsLate = 0;
 
   const nowMs = () => time.now().getTime();
   const isWaiting = ({ hiddenUntil }: Queued) => hiddenUntil <= nowMs();
@@ -52,6 +53,7 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
       receipts += 1;
       const taken = { ...next, takes: next.takes + 1, receipt: `receipt-${receipts}`, hiddenUntil: nowMs() + leaseSeconds * A_SECOND };
       queued = queued.map((entry) => (entry === next ? taken : entry));
+      await time.pause(secondsLate * A_SECOND);
       return { message: taken.message, receipt: taken.receipt };
     },
     finish: async ({ receipt }) => {
@@ -71,6 +73,9 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     put,
     unfinished: () => queued.map(({ message }) => message),
     deadLetters: () => deadLetters,
+    answersLate: (seconds: number) => {
+      secondsLate = seconds;
+    },
     breaks: (...operations: readonly (keyof WorkQueueReader)[]) => {
       broken = operations;
     },

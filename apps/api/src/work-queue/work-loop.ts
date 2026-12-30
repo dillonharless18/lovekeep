@@ -46,8 +46,8 @@ export const startWorkLoop = (deps: WorkLoopDeps) => {
       { kind: "failed" } as const,
     );
 
-  const run = async (held: HeldMessage) => {
-    let lease = leaseOnTaking(clock.now(), LOOP_TERMS);
+  const run = async (held: HeldMessage, askedAt: Date) => {
+    let lease = leaseOnTaking(askedAt, LOOP_TERMS);
     let outcome: RunOutcome | undefined;
     const ended = new AbortController();
     const end = (ending: RunOutcome) => {
@@ -75,10 +75,11 @@ export const startWorkLoop = (deps: WorkLoopDeps) => {
   const readUntilStopped = async () => {
     let failuresInARow = 0;
     while (!stopping.signal.aborted) {
+      const askedAt = clock.now();
       const answer = await take();
       failuresInARow = answer.kind === "failed" ? failuresInARow + 1 : 0;
       const next = decideAfterTake({ answer, failuresInARow, isStopping: stopping.signal.aborted });
-      if (next.kind === "run") await run(next.held);
+      if (next.kind === "run") await run(next.held, askedAt);
       if (next.kind === "let-go") await asking(() => reader.letGo(next.held), undefined);
       if (next.kind === "back-off") await pause(next.ms, stopping.signal);
     }

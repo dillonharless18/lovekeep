@@ -122,6 +122,18 @@ describe("the work loop", () => {
     expect(reader.unfinished()).toEqual([]);
   });
 
+  it("counts a lease from when it asked, so a late answer doesn't stretch it", async () => {
+    const { time, reader, lines, stop } = startLoop(lasting(4 * MINUTE + 45 * SECOND));
+    reader.answersLate(30);
+    reader.breaks("keepHolding");
+    reader.put(job);
+    await time.pause(5 * MINUTE + 20 * SECOND);
+    await stop();
+
+    expect(lines).toContain("Job done after its lease ran out");
+    expect(reader.unfinished()).toEqual([job]);
+  });
+
   it("gives up on a job that never ends, and runs the next one", async () => {
     const { time, reader, ran, lines, stop } = startLoop((_, { meetingId }) =>
       meetingId === job.meetingId ? new Promise(() => {}) : Promise.resolve(),
