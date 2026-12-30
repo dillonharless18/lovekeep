@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { makeFakeTranscriber } from "./fake-transcriber";
 import type { ReadSlot } from "../audio/ports";
+import { alexAndSam } from "../testing/households";
+import { firstMeetingId } from "../testing/meetings";
 import { recording } from "../testing/recording";
 import type { TranscriptionRequest } from "./ports";
 
@@ -9,7 +11,11 @@ const readableSlot: ReadSlot = { url: "https://audio.fake.invalid/readable", siz
 const unreadableSlot: ReadSlot = { ...readableSlot, url: "https://audio.fake.invalid/gone" };
 const readsOnlyTheReadableSlot = (slot: ReadSlot) => (slot.url === readableSlot.url ? recording : undefined);
 
-const readableRequest: TranscriptionRequest = { audio: readableSlot, language: "en" };
+const readableRequest: TranscriptionRequest = {
+  recording: { householdId: alexAndSam.id, meetingId: firstMeetingId, slotNumber: 1 },
+  audio: readableSlot,
+  language: "en",
+};
 const unreadableRequest: TranscriptionRequest = { ...readableRequest, audio: unreadableSlot };
 
 const transcript = { segments: [{ speaker: "Speaker 1", text: "Should we go to Asheville?" }] };
