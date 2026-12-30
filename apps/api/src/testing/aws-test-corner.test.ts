@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideTestCorner } from "./aws-test-corner";
+import { decideTestCorner, decideTestQueues } from "./aws-test-corner";
 
 describe("the live AWS tests' guard", () => {
   it("lets them run against a test bucket", () => {
@@ -15,5 +15,49 @@ describe("the live AWS tests' guard", () => {
     "lk-tests-abcdefghijklmnopqrstuvwxyz1234-s3alias",
   ])("refuses the bucket '%s', saying which setting is wrong", (bucket) => {
     expect(decideTestCorner(bucket)).toMatchObject({ kind: "refuse", reason: expect.stringContaining("LOVEKEEP_AWS_TEST_BUCKET") });
+  });
+});
+
+describe("the live AWS tests' guard on the queues", () => {
+  const queueUrl = (name: string) => `https://sqs.us-east-1.amazonaws.com/123456789012/${name}`;
+  const testQueues = { work: queueUrl("lovekeep-work-tests"), deadLetters: queueUrl("lovekeep-work-dead-letters-tests") };
+
+  it("lets them run against the two test queues", () => {
+    expect(decideTestQueues(testQueues)).toEqual({ kind: "run" });
+  });
+
+  it.each([
+    "",
+    "lovekeep-work-tests",
+    queueUrl("lovekeep-work"),
+    queueUrl("lovekeep-work-dead-letters-tests"),
+    queueUrl("other-tests"),
+    queueUrl("my-lovekeep-work-tests"),
+    queueUrl("lovekeep-work-tests/"),
+    queueUrl("lovekeep-work-tests?Action=SendMessage"),
+    queueUrl("lovekeep-work?/lovekeep-work-tests"),
+    queueUrl("lovekeep-work#/lovekeep-work-tests"),
+    queueUrl("lovekeep-work-tests\n"),
+    testQueues.work.replace("https", "http"),
+    testQueues.work.replace("amazonaws.com", "example.com"),
+  ])("refuses the queue '%s', saying which setting is wrong and not repeating the account", (work) => {
+    const decision = decideTestQueues({ ...testQueues, work });
+
+    expect(decision).toMatchObject({ kind: "refuse", reason: expect.stringContaining("LOVEKEEP_AWS_TEST_QUEUE_URL") });
+    expect(decision).not.toMatchObject({ reason: expect.stringContaining("123456789012") });
+  });
+
+  it.each([
+    "",
+    queueUrl("lovekeep-work-dead-letters"),
+    queueUrl("lovekeep-work-tests"),
+    queueUrl("other-tests"),
+    queueUrl("lovekeep-work-dead-letters-tests/"),
+    queueUrl("lovekeep-work-dead-letters-tests?x=1"),
+  ])("refuses the dead-letter queue '%s'", (deadLetters) => {
+    expect(decideTestQueues({ ...testQueues, deadLetters })).toMatchObject({
+      kind: "refuse",
+      reason: expect.stringContaining("LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL"),
+    });
   });
 });
