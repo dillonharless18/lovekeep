@@ -92,11 +92,13 @@ describe("the API on Postgres", () => {
     expect(await db.introspection.getTables({ withInternalKyselyTables: true })).toEqual([]);
   });
 
-  it("starts quietly on a database holding exactly its migrations", async () => {
+  it("starts quietly on a database holding exactly its migrations, and answers its health check", async () => {
     const { db, url } = await databases.create();
     await migrateToLatest(db);
 
-    expect(await outputOnceListening(await startApi(url))).toEqual([expect.stringContaining("Lovekeep API (postgres) listening on")]);
+    const api = await startApi(url);
+    expect(await outputOnceListening(api)).toEqual([expect.stringContaining("Lovekeep API (postgres) listening on")]);
+    expect((await fetch(`${api.url}/health`)).status).toBe(200);
   });
 
   it("starts on a database a newer release migrated, logging one line about it", async () => {

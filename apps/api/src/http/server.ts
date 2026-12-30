@@ -291,6 +291,11 @@ export const buildServer = (
     return reply.code(500).send({ error: "internal" });
   });
 
+  server.get("/health", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { ok: true };
+  });
+
   if (options.extraRoutes) server.register(options.extraRoutes);
 
   server.register(rateLimit, {
