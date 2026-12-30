@@ -25,11 +25,17 @@ const otherJob = processMeetingJob(alexAndSam.id, MeetingId.parse("7c3d4e5f-6a7b
 
 // SQS can rarely answer "nothing" while it still holds a message:
 // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html
-const takeWaiting = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
+const takeInAFewTries = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
   for (let tries = 0; tries < TRIES_TO_TAKE; tries += 1) {
     const held = await reader.takeNext({ leaseSeconds, waitSeconds: WAIT });
     if (held) return held;
   }
+  return undefined;
+};
+
+const takeWaiting = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
+  const held = await takeInAFewTries(reader, leaseSeconds);
+  if (held) return held;
   throw new Error("The queue handed out nothing, though a message should be waiting");
 };
 
@@ -43,7 +49,11 @@ const takeAndFinish = async (reader: WorkQueueReader) => {
   return held;
 };
 
-export const describeWorkQueueReader = (name: string, makeSubject: () => Promise<WorkQueueReaderSubject>) => {
+export const describeWorkQueueReader = (
+  name: string,
+  makeSubject: () => Promise<WorkQueueReaderSubject>,
+  { wrongEmptyAnswersAllowed = 0 }: { readonly wrongEmptyAnswersAllowed?: number } = {},
+) => {
   describe(`WorkQueueReader: ${name}`, () => {
     it("takes nothing from an empty queue", async () => {
       const { reader } = await makeSubject();
@@ -53,11 +63,25 @@ export const describeWorkQueueReader = (name: string, makeSubject: () => Promise
 
     it("hands out a message that arrives while it waits, well before the wait ends", async () => {
       const { put, reader, passSeconds } = await makeSubject();
-      const taking = reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
-      await passSeconds(1);
-      await put(job);
-      const early = await Promise.race([taking, passSeconds(10)]);
-      await finishAll(reader, [await taking]);
+      let isTimeUp = false;
+      const takeUntilTimeIsUp = async () => {
+        let held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
+        for (let empty = 0; !held && !isTimeUp && empty < wrongEmptyAnswersAllowed; empty += 1) {
+          held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
+        }
+        return held;
+      };
+
+      const taking = takeUntilTimeIsUp();
+      let early: HeldMessage | void = undefined;
+      try {
+        await passSeconds(1);
+        await put(job);
+        early = await Promise.race([taking, passSeconds(10)]);
+      } finally {
+        isTimeUp = true;
+        await finishAll(reader, [(await taking) ?? (await takeInAFewTries(reader))]);
+      }
 
       expect(early).toMatchObject({ message: job });
     });
