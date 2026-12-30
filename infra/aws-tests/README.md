@@ -46,7 +46,7 @@ region = us-east-1
 
 A session lasts up to an hour. Only the IAM Identity Center administrator can assume the role.
 
-This profile limits what the tests can touch. It doesn't contain an automated runner, because whoever can use it can also use the administrator profile it is built on. So automated agents don't run these suites.
+This profile limits what the tests can touch. It doesn't contain an automated runner, because whoever can use it can also use the administrator profile it is built on. So builder and reviewer agents never run these suites: a live run happens only on the repository owner's word, from a session signed in as the tests role.
 
 The Transcribe test is a paid call. To run it alone, from `apps/api`: `npm run test:aws -- src/processing/transcribe-transcriber.aws.test.ts`. The role can start a job only with its output going to the test bucket, and can read or delete only jobs named `lovekeep-test-*`, so it can't touch the app's own jobs.
 
