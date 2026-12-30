@@ -35,6 +35,8 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     queued = queued.map((entry) => (entry.receipt === receipt ? { ...entry, hiddenUntil } : entry));
   };
 
+  const answerLate = () => time.pause(secondsLate * A_SECOND);
+
   const nextWaiting = async (waitSeconds: number) => {
     const waitEnds = nowMs() + waitSeconds * A_SECOND;
     for (;;) {
@@ -53,14 +55,17 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
       receipts += 1;
       const taken = { ...next, takes: next.takes + 1, receipt: `receipt-${receipts}`, hiddenUntil: nowMs() + leaseSeconds * A_SECOND };
       queued = queued.map((entry) => (entry === next ? taken : entry));
-      await time.pause(secondsLate * A_SECOND);
+      await answerLate();
       return { message: taken.message, receipt: taken.receipt };
     },
     finish: async ({ receipt }) => {
       await refuseIfBroken("finish");
       queued = queued.filter((entry) => entry.receipt !== receipt);
     },
-    keepHolding: async (held, leaseSeconds) => hide("keepHolding", held, leaseSeconds),
+    keepHolding: async (held, leaseSeconds) => {
+      await hide("keepHolding", held, leaseSeconds);
+      await answerLate();
+    },
     letGo: async (held) => hide("letGo", held, 0),
   };
 
