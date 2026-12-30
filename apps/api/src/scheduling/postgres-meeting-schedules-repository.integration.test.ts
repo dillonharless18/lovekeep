@@ -1,9 +1,9 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
 import { meetingScheduleExportSection, meetingScheduleOwnerSubject } from "./household-data-subject";
@@ -12,19 +12,14 @@ import { describeInviteSendLedger } from "./invite-send-ledger.shared-suite";
 import { makePostgresInviteSendLedger } from "./postgres-invite-send-ledger";
 import { makePostgresMeetingSchedulesRepository } from "./postgres-meeting-schedules-repository";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const withHouseholdsOnly = async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);

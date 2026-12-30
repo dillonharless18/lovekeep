@@ -1,31 +1,22 @@
 import { createServer } from "node:net";
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql, type Kysely } from "kysely";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrateToLatest, migrations, type Database } from "./postgres/database";
 import { makeFreshDatabases } from "./testing/fresh-databases";
 import { startEntryPoint } from "./testing/run-entry-point";
 
-const PASSWORD = "a-password-no-output-may-show";
 const LAST_MIGRATION = Object.keys(migrations).sort().at(-1);
 
-let container: StartedPostgreSqlContainer;
-const databases = makeFreshDatabases(() => container.getConnectionUri());
+const databases = makeFreshDatabases();
+const PASSWORD = databases.password;
 const started: ReturnType<typeof startEntryPoint>[] = [];
-
-beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").withPassword(PASSWORD).start();
-});
 
 afterEach(async () => {
   for (const api of started) api.stop();
   await Promise.all(started.splice(0).map(({ exited }) => exited));
 });
 
-afterAll(async () => {
-  await databases.closeAll();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {

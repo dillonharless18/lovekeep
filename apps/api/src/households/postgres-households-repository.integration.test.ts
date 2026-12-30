@@ -1,23 +1,18 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll } from "vitest";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { describeHouseholdsRepository } from "./households-repository.shared-suite";
 import { makePostgresHouseholdsRepository } from "./postgres-households-repository";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describeHouseholdsRepository(
   "Postgres",

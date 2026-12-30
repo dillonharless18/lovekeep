@@ -1,10 +1,10 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { MAX_OPEN_TOPICS, TopicId } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley, samIdentity } from "../testing/households";
 import { statementsWaitingForALock } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
@@ -12,19 +12,14 @@ import { topicsExportSection, topicsOwnerSubject } from "./household-data-subjec
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describeTopicsRepository("Postgres", async (households) => {
   await storeHouseholds(db, households);

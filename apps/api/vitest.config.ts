@@ -24,6 +24,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["src/**/*.integration.test.ts"],
+          globalSetup: ["src/testing/postgres-server.ts"],
           setupFiles: ["src/testing/docker-host.ts"],
           hookTimeout: 120_000,
           testTimeout: 60_000,

@@ -1,9 +1,9 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
 import { redeemingWhileSignedIn } from "../testing/redeeming";
 import { queuedBehind } from "../testing/postgres-locks";
@@ -14,19 +14,14 @@ import { describeHouseholdInvitesRepository } from "./household-invites-reposito
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { waitingJoinsExportSection, waitingJoinsOwnerSubject } from "./waiting-joins-data-subject";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 const storedOn = async (households: Parameters<typeof storeHouseholds>[1]) => {
   await db.deleteFrom("sessions").execute();

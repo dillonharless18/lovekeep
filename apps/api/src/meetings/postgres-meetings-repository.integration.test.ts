@@ -1,4 +1,3 @@
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { MeetingId } from "@lovekeep/shared";
 import type { Kysely } from "kysely";
 import { randomUUID } from "node:crypto";
@@ -8,7 +7,8 @@ import { makeFakeClock } from "../clock/fake-clock";
 import { makeFakeEntitlementProvider } from "../entitlements/fake-entitlement-provider";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
-import { connectDatabase, migrateToLatest, type Database } from "../postgres/database";
+import type { Database } from "../postgres/database";
+import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
 import { alexsPhoneId } from "../testing/phones";
 import { storeHouseholds } from "../testing/postgres-households";
@@ -23,19 +23,14 @@ import type { MeetingsRepository } from "./ports";
 import { makePostgresMeetingsRepository } from "./postgres-meetings-repository";
 import { makeMeetings } from "./shell";
 
-let container: StartedPostgreSqlContainer;
+const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:17-alpine").start();
-  db = connectDatabase(container.getConnectionUri());
-  await migrateToLatest(db);
+  ({ db } = await databases.createMigrated());
 });
 
-afterAll(async () => {
-  await db?.destroy();
-  await container?.stop();
-});
+afterAll(databases.closeAll);
 
 describeMeetingsRepository("Postgres", async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
