@@ -274,6 +274,52 @@ describe("HTTP adapter answered by a server that isn't Lovekeep", () => {
     expect(await api.createHouseholdInvite("any")).toEqual({ ok: false, error: "household-being-deleted" });
   });
 
+  const nameless = (status: number) => ({ status, contentType: "text/plain", body: "" });
+  const householdCalls = {
+    updateHousehold: (api: LovekeepApi) => api.updateHousehold("any", { members: [] }),
+    leaveHousehold: (api: LovekeepApi) => api.leaveHousehold("any"),
+    deleteHousehold: (api: LovekeepApi) => api.deleteHousehold("any"),
+    createHouseholdInvite: (api: LovekeepApi) => api.createHouseholdInvite("any"),
+    getHouseholdInvite: (api: LovekeepApi) => api.getHouseholdInvite("any"),
+    cancelHouseholdInvite: (api: LovekeepApi) => api.cancelHouseholdInvite("any"),
+    confirmWaitingJoin: (api: LovekeepApi) => api.confirmWaitingJoin("any", someWaitingJoinId),
+    declineWaitingJoin: (api: LovekeepApi) => api.declineWaitingJoin("any", someWaitingJoinId),
+  };
+
+  it.each<[keyof typeof householdCalls, { status: number; contentType: string; body: string }, string]>([
+    ["updateHousehold", nameless(401), "signed-out"],
+    ["updateHousehold", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["updateHousehold", nameless(422), "member-not-in-household"],
+    ["updateHousehold", json(403, '{"error":"email-owned-by-member"}'), "unreachable"],
+    ["leaveHousehold", nameless(401), "signed-out"],
+    ["leaveHousehold", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["leaveHousehold", nameless(409), "last-linked-member"],
+    ["deleteHousehold", nameless(401), "signed-out"],
+    ["deleteHousehold", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["deleteHousehold", nameless(409), "unreachable"],
+    ["createHouseholdInvite", nameless(401), "signed-out"],
+    ["createHouseholdInvite", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["createHouseholdInvite", json(409, '{"error":"every-member-linked"}'), "every-member-linked"],
+    ["createHouseholdInvite", json(409, '{"error":"several-members-unlinked"}'), "several-members-unlinked"],
+    ["createHouseholdInvite", nameless(409), "unreachable"],
+    ["createHouseholdInvite", nameless(429), "rate-limited"],
+    ["getHouseholdInvite", nameless(401), "unreachable"],
+    ["getHouseholdInvite", json(401, '{"error":"not-signed-in"}'), "signed-out"],
+    ["getHouseholdInvite", json(404, '{"error":"no-household-invite"}'), "no-household-invite"],
+    ["getHouseholdInvite", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["cancelHouseholdInvite", nameless(401), "signed-out"],
+    ["cancelHouseholdInvite", json(404, '{"error":"no-household-invite"}'), "no-household-invite"],
+    ["cancelHouseholdInvite", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["confirmWaitingJoin", nameless(401), "signed-out"],
+    ["confirmWaitingJoin", json(404, '{"error":"no-waiting-join"}'), "no-waiting-join"],
+    ["confirmWaitingJoin", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+    ["declineWaitingJoin", nameless(401), "signed-out"],
+    ["declineWaitingJoin", json(404, '{"error":"no-waiting-join"}'), "no-waiting-join"],
+    ["declineWaitingJoin", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
+  ])("reads %s's %j as %s", async (call, answer, error) => {
+    expect(await householdCalls[call](stranger.apiAnswering(answer))).toEqual({ ok: false, error });
+  });
+
   it.each([
     [json(422, '{"error":"audio-too-large"}'), "audio-too-large"],
     [json(402, '{"error":"no-entitlement"}'), "no-entitlement"],
