@@ -50,15 +50,20 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return rows.map(toTopic);
   },
 
-  add: (householdId, { topic, inboxHoldsAtMost }) =>
+  add: (householdId, viewer, { topic, limits }) =>
     db.transaction().execute(async (trx) => {
       await serialiseAddsWithoutBlockingForeignKeyChecks(trx, householdId);
-      const { count } = await trx
+      const { held, seen } = await trx
         .selectFrom("topics")
-        .select((eb) => eb.fn.countAll<string>().as("count"))
+        .select((eb) => [
+          eb.fn.countAll<string>().as("held"),
+          eb.fn.countAll<string>().filterWhere(visibleTo(viewer)).as("seen"),
+        ])
         .where("household_id", "=", householdId)
         .executeTakeFirstOrThrow();
-      if (Number(count) >= inboxHoldsAtMost) return err("topic-inbox-full");
+      if (Number(held) >= limits.householdHoldsAtMost || Number(seen) >= limits.inboxHoldsAtMost) {
+        return err("topic-inbox-full");
+      }
 
       await trx
         .insertInto("topics")

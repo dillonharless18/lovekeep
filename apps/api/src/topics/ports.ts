@@ -12,6 +12,7 @@ export type TopicsRepository = {
   readonly topicsOf: (householdId: HouseholdId) => Promise<readonly Topic[]>;
   readonly add: (
     householdId: HouseholdId,
+    viewer: TopicViewer,
     addition: TopicAddition,
   ) => Promise<Result<void, "topic-inbox-full">>;
   readonly update: (

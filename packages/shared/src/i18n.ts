@@ -321,7 +321,7 @@ export const translations = {
       textRequired: "Type something to talk about first.",
       textTooLong: "A topic can be at most {{max}} characters.",
       textInvalid: "This topic has hidden characters. Retype it and try again.",
-      inboxFull: "Your list is full. Remove a topic you've talked about to add another.",
+      inboxFull: "There's no room for another topic right now. Remove some you've talked about: you can only add one while your list has fewer than {{limit}}.",
     },
     agenda: {
       title: "Next meeting's agenda",

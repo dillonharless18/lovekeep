@@ -1,4 +1,4 @@
-import { MAX_OPEN_TOPICS, TopicId, type NewTopic, type TopicChanges } from "@lovekeep/shared";
+import { MAX_HOUSEHOLD_TOPICS, MAX_OPEN_TOPICS, TopicId, type NewTopic, type TopicChanges } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { alexAndSam, alexId, jordanId, samId } from "../testing/households";
 import {
@@ -115,7 +115,7 @@ describe("addTopic", () => {
           position: 4,
           addedAt: now,
         },
-        inboxHoldsAtMost: MAX_OPEN_TOPICS,
+        limits: { inboxHoldsAtMost: 100, householdHoldsAtMost: 1000 },
       },
     });
   });
@@ -126,21 +126,32 @@ describe("addTopic", () => {
     expect(added.ok && added.value.topic.position).toBe(0);
   });
 
-  it("refuses a Topic once the inbox is full, counting other Members' Private Topics", () => {
-    const full = Array.from({ length: MAX_OPEN_TOPICS }, (_, n) =>
-      topic(n + 10, { author: samId, privateSince: earlier }),
-    );
+  describe("into an inbox holding as many Topics as a Member may see", () => {
+    const addOneMore = (topics: readonly Topic[], viewer: TopicViewer) =>
+      addTopic({ topics, household: alexAndSam, viewer, id: topicId(9), now, topic: { text: "One more", private: false } });
+    const samsTopics = (length: number, fields: Partial<Topic>) =>
+      Array.from({ length }, (_, n) => topic(n + 10, { author: samId, ...fields }));
+    const fullOf = (fields: Partial<Topic>) => samsTopics(MAX_OPEN_TOPICS, fields);
+    const refused = { ok: false, error: "topic-inbox-full" };
 
-    expect(
-      addTopic({
-        topics: full,
-        household: alexAndSam,
-        viewer: alex,
-        id: topicId(9),
-        now,
-        topic: { text: "One more", private: false },
-      }),
-    ).toEqual({ ok: false, error: "topic-inbox-full" });
+    it("refuses a Topic when the viewer sees them all", () => {
+      expect(addOneMore(fullOf({}), alex)).toEqual(refused);
+      expect(addOneMore(fullOf({ privateSince: earlier }), sam)).toEqual(refused);
+      expect(addOneMore(fullOf({ privateSince: earlier }), alexAfterConsent)).toEqual(refused);
+    });
+
+    it("takes one when any of them is hidden from the viewer, so the limit never tells how many are", () => {
+      const [first, ...others] = fullOf({});
+      if (!first) throw new Error("The inbox holds Topics");
+
+      expect(addOneMore([{ ...first, privateSince: earlier }, ...others], alex).ok).toBe(true);
+      expect(addOneMore(fullOf({ privateSince: earlier }), alex).ok).toBe(true);
+    });
+
+    it("refuses one once the Household holds all it can, even when the viewer sees none of them", () => {
+      expect(addOneMore(samsTopics(MAX_HOUSEHOLD_TOPICS - 1, { privateSince: earlier }), alex).ok).toBe(true);
+      expect(addOneMore(samsTopics(MAX_HOUSEHOLD_TOPICS, { privateSince: earlier }), alex)).toEqual(refused);
+    });
   });
 
   it("keeps the Member adding a Topic as its typist when it comes from another Member", () => {

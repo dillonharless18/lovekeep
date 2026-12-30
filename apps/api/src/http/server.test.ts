@@ -79,6 +79,7 @@ import { remindersOnFakes } from "../testing/reminders";
 import { makeFakeSummariesRepository } from "../summaries/fake-summaries-repository";
 import { makeSummaries } from "../summaries/shell";
 import { summaryFixture } from "../testing/summaries";
+import { TOPIC_LIMITS, topicViewer } from "../topics/core";
 import { makeFakeTopicsRepository } from "../topics/fake-topics-repository";
 import { makeTopics } from "../topics/shell";
 import { nextRequestTo, openRawConnection, stalledJsonRequest } from "../testing/raw-connection";
@@ -1576,7 +1577,7 @@ describe("/topics", () => {
       position: 0,
       addedAt: now,
     };
-    await topicsRepository.add(household.id, { topic: spoofed, inboxHoldsAtMost: MAX_OPEN_TOPICS });
+    await topicsRepository.add(household.id, topicViewer(you.id, undefined), { topic: spoofed, limits: TOPIC_LIMITS });
     const view = { id: spoofed.id, text: spoofed.text, private: true, author: you.id };
 
     const edited = await server.inject({

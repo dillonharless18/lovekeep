@@ -17,6 +17,7 @@ import {
   MAX_OPEN_ACTION_ITEMS_ADDED_BY_HAND,
   MAX_STORED_ACTION_ITEMS_ADDED_BY_HAND,
   err,
+  MAX_HOUSEHOLD_TOPICS,
   MAX_OPEN_TOPICS,
   MAX_AUDIO_BYTES,
   MAX_MEETINGS_PER_DAY,
@@ -184,7 +185,8 @@ const addTopicRefusalOf = (
 ): AddTopicRefusal | undefined => {
   if (!isMemberOf(household, author)) return "member-not-in-household";
   if (newTopic.private && author !== you) return "not-topic-author";
-  if (household.topics.length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
+  if (household.topics.length >= MAX_HOUSEHOLD_TOPICS) return "topic-inbox-full";
+  if (topicsVisibleTo({ household, you }).length >= MAX_OPEN_TOPICS) return "topic-inbox-full";
   return undefined;
 };
 

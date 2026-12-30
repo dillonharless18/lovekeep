@@ -3244,7 +3244,9 @@ describe("the Topic Inbox", () => {
     await fireEvent.changeText(await screen.findByLabelText("New topic"), "One more");
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText(/Your list is full/)).toBeOnTheScreen();
+    expect(await screen.findByText(
+      "There's no room for another topic right now. Remove some you've talked about: you can only add one while your list has fewer than 100.",
+    )).toBeOnTheScreen();
   });
 
   it("signs the phone out when a Topic call finds the session gone", async () => {
