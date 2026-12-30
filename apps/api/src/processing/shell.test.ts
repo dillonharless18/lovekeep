@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@lovekeep/shared";
+import { err, MAX_AUDIO_BYTES, UploadSlotView, type MeetingAnalysis, type MeetingId } from "@lovekeep/shared";
 import type { UploadSlot } from "../audio/ports";
 import { describe, expect, it } from "vitest";
 import { makeFakeAudioStore } from "../audio/fake-audio-store";
@@ -320,6 +320,23 @@ describe("processMeeting", () => {
     expect(await test.meetingOf(meetingId)).toMatchObject({ status: "failed", failureReason: "too-many-attempts" });
     expect(await test.summaryOf(meetingId)).toBeUndefined();
     expect(await test.audioOf(meetingId)).toEqual(recording);
+  });
+
+  it("transcribes the recording stored in the Meeting's upload slot, by its name", async () => {
+    const test = setUp({
+      wrapTranscriber: (transcriber) => ({
+        transcribe: async (request) => {
+          const { householdId, meetingId, slotNumber } = request.recording;
+          const isStoredRecording = householdId === alexAndSam.id && meetingId === firstMeetingId && slotNumber === 3;
+          return isStoredRecording ? transcriber.transcribe(request) : err("transcription-failed");
+        },
+      }),
+    });
+    const meetingId = await test.meetingKeeping((slot) => test.audioStore.receive(slot, recording));
+
+    await test.process(meetingId);
+
+    expect(await test.summaryOf(meetingId)).toMatchObject({ transcript });
   });
 
   it("fails the Meeting when its audio is gone", async () => {

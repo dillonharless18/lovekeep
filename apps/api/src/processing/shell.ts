@@ -1,4 +1,4 @@
-import type { AudioStore, MeetingAudio, ReadSlot } from "../audio/ports";
+import type { AudioStore, MeetingAudio, ReadSlot, SlotAudio } from "../audio/ports";
 import type { Clock } from "../clock/ports";
 import type { Household } from "../households/core";
 import type { HouseholdsRepository } from "../households/ports";
@@ -71,12 +71,13 @@ export const makeProcessing = (deps: ProcessingDeps) => {
   };
 
   const transcribeAndAnalyze = async (
+    recording: SlotAudio,
     audio: ReadSlot,
     household: Household,
     members: readonly AnalyzedMember[],
   ): Promise<Result<TranscriptAndAnalysis, TranscriptionError | "analysis-failed">> => {
     const { language } = household;
-    const transcribed = await transcriber.transcribe({ audio, language });
+    const transcribed = await transcriber.transcribe({ recording, audio, language });
     if (!transcribed.ok) return transcribed;
     const analyzed = await meetingAnalyzer.analyze({ transcript: transcribed.value, members, language });
     return analyzed.ok ? ok({ transcript: transcribed.value, analysis: analyzed.value }) : analyzed;
@@ -114,10 +115,11 @@ export const makeProcessing = (deps: ProcessingDeps) => {
     if (start.kind === "give-up") return endInFailure(audio, start.lease, processingFailure("too-many-attempts"));
     const { household, members, lease } = start;
 
-    const check = checkAudio(await audioStore.readSlotFor(uploadSlotOf(start.meeting), start.readSlotExpiresAt));
+    const recording = uploadSlotOf(start.meeting);
+    const check = checkAudio(await audioStore.readSlotFor(recording, start.readSlotExpiresAt));
     if (check.kind === "fail") return endInFailure(audio, lease, check.failure);
 
-    const transcriptAndAnalysis = await transcribeAndAnalyze(check.audio, household, members);
+    const transcriptAndAnalysis = await transcribeAndAnalyze(recording, check.audio, household, members);
     if (!transcriptAndAnalysis.ok) {
       return endInFailure(audio, lease, processingFailure(transcriptAndAnalysis.error));
     }
