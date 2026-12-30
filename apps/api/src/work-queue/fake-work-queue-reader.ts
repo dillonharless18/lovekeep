@@ -35,7 +35,9 @@ export const makeFakeWorkQueueReader = (time: Clock & { readonly pause: Pause },
     queued = queued.map((entry) => (entry.receipt === receipt ? { ...entry, hiddenUntil } : entry));
   };
 
-  const answerLate = () => time.pause(secondsLate * A_SECOND);
+  const answerLate = async () => {
+    if (secondsLate > 0) await time.pause(secondsLate * A_SECOND);
+  };
 
   const nextWaiting = async (waitSeconds: number) => {
     const waitEnds = nowMs() + waitSeconds * A_SECOND;
