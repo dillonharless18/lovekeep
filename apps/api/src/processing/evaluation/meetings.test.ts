@@ -449,16 +449,50 @@ describe("the evaluation's Meetings", () => {
     expect(loosened.map((loose) => sentences.some((text) => isFoundIn(meeting, list, loose, text)))).toEqual(item.matches.map(() => true));
   });
 
-  it.each(["one way", "the other way"])("a harder conversation: finds both of two Memories about the daycare fees, listed %s", (way) => {
-    const memories = ["Sam wants to talk more about the daycare fees.", "Sam is worried about the daycare fees."].map((text) => ({ text, kind: "concern" as const }));
+  const inEveryOrder = (texts: readonly string[]): readonly (readonly string[])[] =>
+    texts.length === 0 ? [[]] : texts.flatMap((text, at) => inEveryOrder(texts.toSpliced(at, 1)).map((rest) => [text, ...rest]));
+  const listings = (texts: readonly string[]) =>
+    inEveryOrder(texts).map((listed) => ({ listed, order: listed.map((text) => texts.indexOf(text) + 1).join(", ") }));
 
-    const { found, extraItems } = scoreAnalysis(meetingCalled("a harder conversation"), {
-      decisions: [],
+  it.each(
+    listings(["Sam wants to talk more about the daycare fees.", "Sam is worried about the daycare fees."]).flatMap((listing) =>
+      (["concern", "fact"] as const).map((kind) => ({ ...listing, kind })),
+    ),
+  )("a harder conversation: finds both Memories about the daycare fees, each a $kind, in the order $order", ({ listed, kind }) => {
+    const memories = listed.map((text) => ({ text, kind }));
+
+    const { found, extraItems } = scoreAnalysis(meetingCalled("a harder conversation"), { decisions: [], actionItems: [], memories });
+
+    expect({ found: found.right, extraItems }).toEqual({ found: 2, extraItems: 0 });
+  });
+
+  it.each([
+    ["Sam wants to talk more about the daycare fees.", "preference"],
+    ["Alex's mum has hip surgery on 9 February, so Rosie needs an extra day at daycare, which costs more.", "fact"],
+  ] as const)("a harder conversation: leaves the cost of daycare unfound when '%s' is right for something else as a %s", (text, kind) => {
+    const { found, memoryKinds } = scoreAnalysis(meetingCalled("a harder conversation"), { decisions: [], actionItems: [], memories: [{ text, kind }] });
+
+    expect({ found: found.right, rightKinds: memoryKinds.right }).toEqual({ found: 1, rightKinds: 1 });
+  });
+
+  it.each(
+    listings([
+      "Order groceries on Saturday, before Asheville.",
+      "Get groceries delivered on Saturday, except when away 12 to 14 March.",
+      "Get groceries delivered on Saturday.",
+    ]),
+  )("an ordinary week: finds the delivery and the split weekend away, in the order $order", ({ listed }) => {
+    const { found, extraItems } = scoreAnalysis(meetingCalled("an ordinary week"), {
+      decisions: listed.map((text) => ({ text })),
       actionItems: [],
-      memories: way === "one way" ? memories : memories.toReversed(),
+      memories: [],
     });
 
     expect({ found: found.right, extraItems }).toEqual({ found: 2, extraItems: 0 });
+  });
+
+  it.each(["Alex plans to start pottery classes this year.", "Alex intends to sign up for pottery."])("an ordinary week: finds the Memory about pottery in '%s'", (text) => {
+    expect(scoreAnalysis(meetingCalled("an ordinary week"), onlySaying(["memories", text])).found.right).toBe(1);
   });
 
   it.each(["first", "last"])("a harder conversation: the drive to the surgery, listed %s, isn't taken for the day off work", (place) => {
@@ -480,8 +514,11 @@ describe("the evaluation's Meetings", () => {
     expect(mistakes).not.toContain("missed: A weekend in Asheville, 12 to 14 March");
   });
 
-  it("an ordinary week: doesn't add two unrelated Decisions up to the weekend away", () => {
-    const decisions = ["Visit Asheville some day.", "Pay the plumber by 12 January."].map((text) => ({ text }));
+  it.each([
+    ["Visit Asheville some day.", "Pay the plumber by 12 January."],
+    ["Pay the plumber.", "Go away from 12 to 14 March."],
+  ])("an ordinary week: doesn't add '%s' and '%s' up to the weekend away", (...texts) => {
+    const decisions = texts.map((text) => ({ text }));
 
     const { found, extraItems } = scoreAnalysis(meetingCalled("an ordinary week"), { decisions, actionItems: [], memories: [] });
 

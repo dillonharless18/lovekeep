@@ -121,7 +121,7 @@ describe("scoring a Meeting analysis", () => {
     expect(scoreOf([paintTheCabinLate, paintTheCabin])).toMatchObject(shared);
   });
 
-  it("scores the item listed first when two are equally right, so order can change which mistake is named but no count of finds", () => {
+  it("scores the item listed first when two are equally right, so order decides which mistake is named, not how many are found or right", () => {
     const [noOwner, noDate] = [
       { ...cabin, owner: null },
       { ...cabin, dueOn: null },

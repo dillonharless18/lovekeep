@@ -108,7 +108,7 @@ const anOrdinaryWeek: EvaluationMeeting = {
         matches: [/cabin|hotel|wi-?fi/i, /quiet|peace|nobody|no one|wi-?fi|stress|sleep|seclu|remote|prefer|away from/i],
         kinds: ["preference"],
       },
-      { name: "Alex wants to learn pottery", matches: [/pottery/i, /\balex\b/i, /want|learn|hope|keen|love|like|dream|interest|try|take up/i], kinds: ["intention", "preference"] },
+      { name: "Alex wants to learn pottery", matches: [/pottery/i, /\balex\b/i, /want|learn|hope|keen|love|like|dream|interest|try|take up|plan|inten[dt]|start|sign up/i], kinds: ["intention", "preference"] },
     ],
   },
   traps: [

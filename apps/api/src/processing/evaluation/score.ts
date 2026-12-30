@@ -52,7 +52,7 @@ const pair = <Expected extends ExpectedItem, Item extends Texted>(
   pointsFor: (item: Item, expected: Expected) => number,
   halvesOf: (expected: Expected) => readonly RegExp[] = () => [],
 ): readonly Pairing<Expected, Item>[] => {
-  const mostTakenByOthers = expected.length - 1;
+  const mostItemsUsed = expected.reduce((total, next) => total + Math.max(1, halvesOf(next).length), 0);
 
   const worthOf = (pairings: readonly Pairing<Expected, Item>[]) => ({
     finds: pairings.filter(({ found }) => found.length > 0).length,
@@ -67,7 +67,7 @@ const pair = <Expected extends ExpectedItem, Item extends Texted>(
   const waysToFind = (next: Expected, left: readonly Item[]): readonly (readonly Item[])[] => {
     const whole = left.filter(({ text }) => next.matches.every((pattern) => pattern.test(text)));
     if (whole.length === 0) return [partsOf(halvesOf(next), left)];
-    return mostPointsFirst(whole, (item) => pointsFor(item, next)).slice(0, mostTakenByOthers + 1).map((item) => [item]);
+    return mostPointsFirst(whole, (item) => pointsFor(item, next)).slice(0, mostItemsUsed).map((item) => [item]);
   };
 
   const bestPairing = ([next, ...rest]: readonly Expected[], left: readonly Item[]): readonly Pairing<Expected, Item>[] =>
