@@ -47,28 +47,29 @@ describe.skipIf(!isAsked)("on real Transcribe, a paid service (runs only with LO
 
   const jobOf = (recording: SlotAudio) => ({ TranscriptionJobName: jobNameOf(jobNamePrefix, recording) });
 
-  const stateOf = async (recording: SlotAudio) => {
+  const progressOf = async (recording: SlotAudio) => {
     try {
       const { TranscriptionJob } = await transcribe.send(new GetTranscriptionJobCommand(jobOf(recording)));
-      return TranscriptionJob?.TranscriptionJobStatus;
+      return { state: TranscriptionJob?.TranscriptionJobStatus, failureReason: TranscriptionJob?.FailureReason };
     } catch (error) {
-      if (error instanceof NotFoundException) return "GONE";
+      if (error instanceof NotFoundException) return { state: "GONE" };
       throw error;
     }
   };
 
-  const stateOnceEnded = async (recording: SlotAudio) => {
+  const progressOnceEnded = async (recording: SlotAudio) => {
     const until = Date.now() + JOB_ENDS_WITHIN_MS;
-    let state = await stateOf(recording);
-    while ((state === "QUEUED" || state === "IN_PROGRESS") && Date.now() < until) {
+    let progress = await progressOf(recording);
+    while ((progress.state === "QUEUED" || progress.state === "IN_PROGRESS") && Date.now() < until) {
       await systemPause(POLL_EVERY_MS);
-      state = await stateOf(recording);
+      progress = await progressOf(recording);
     }
-    return state;
+    return progress;
   };
 
   const deleteLeftoverJob = async (recording: SlotAudio) => {
-    if ((await stateOnceEnded(recording)) !== "GONE") await transcribe.send(new DeleteTranscriptionJobCommand(jobOf(recording)));
+    const { state } = await progressOnceEnded(recording);
+    if (state !== "GONE") await transcribe.send(new DeleteTranscriptionJobCommand(jobOf(recording)));
   };
 
   const deleteObjects = async () => {
@@ -101,7 +102,8 @@ describe.skipIf(!isAsked)("on real Transcribe, a paid service (runs only with LO
     const request = await requestFor(twoVoices, await readFile(new URL("two-voices.m4a", import.meta.url)));
 
     expect(await transcriberWaiting(0).transcribe(request)).toEqual({ ok: false, error: "transcription-unavailable" });
-    expect(await stateOnceEnded(twoVoices)).toBe("COMPLETED");
+    const { state, failureReason } = await progressOnceEnded(twoVoices);
+    expect(state, `AWS's reason: ${failureReason ?? "none given"}`).toBe("COMPLETED");
     const outputKey = outputKeyOf(transcriptKeyPrefix, twoVoices);
     expect(await keysUnder(`${transcriptKeyPrefix}/`)).toEqual([outputKey]);
     const { ContentLength } = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: outputKey }));
@@ -115,7 +117,7 @@ describe.skipIf(!isAsked)("on real Transcribe, a paid service (runs only with LO
     expect(speakerSaying("cabin")).toMatch(/^Speaker [12]$/);
     expect(speakerSaying("manager")).toMatch(/^Speaker [12]$/);
     expect(speakerSaying("manager")).not.toBe(speakerSaying("cabin"));
-    expect(await stateOf(twoVoices)).toBe("GONE");
+    expect(await progressOf(twoVoices)).toEqual({ state: "GONE" });
     expect(await keysUnder(`${transcriptKeyPrefix}/`)).toEqual([]);
   }, TEST_TIMEOUT_MS);
 
@@ -124,7 +126,7 @@ describe.skipIf(!isAsked)("on real Transcribe, a paid service (runs only with LO
 
     expect(await transcriberWaiting(JOB_ENDS_WITHIN_MS).transcribe(request)).toEqual({ ok: false, error: "transcription-failed" });
 
-    expect(await stateOf(notAudio)).toBe("GONE");
+    expect(await progressOf(notAudio)).toEqual({ state: "GONE" });
     expect(await keysUnder(outputKeyOf(transcriptKeyPrefix, notAudio))).toEqual([]);
   }, TEST_TIMEOUT_MS);
 });
