@@ -34,7 +34,7 @@ const makeSubject = ({ work: changeWork, deadLetters: changeDeadLetters }: { rea
     await own.clearUp();
     return (time.now().getTime() - startedAt) / 1_000;
   };
-  return { work, deadLetters, reports, own, left, secondsToClearUp };
+  return { time, work, deadLetters, reports, own, left, secondsToClearUp };
 };
 
 const takingFailsOnce: Change = (reader) => {
@@ -136,6 +136,32 @@ describe("the live tests' messages", () => {
     expect(reports).toEqual([NOT_SENT]);
   });
 
+  it("are read from the dead-letter queue however late they arrive, one after another", async () => {
+    const { time, work, deadLetters, own } = makeSubject();
+    await own.enqueue(job);
+    await own.enqueue(job);
+    const [first, second] = work.unfinished();
+
+    const reading = own.deadLetters();
+    await time.pause(3_500);
+    deadLetters.put(first);
+    await time.pause(4_000);
+    deadLetters.put(second);
+
+    expect(await reading).toEqual([job, job]);
+  });
+
+  it("are still read when one message from another run arrives late", async () => {
+    const { time, deadLetters, reports, own } = makeSubject();
+
+    const reading = own.deadLetters();
+    await time.pause(3_500);
+    deadLetters.put(job);
+
+    expect(await reading).toEqual([]);
+    expect(reports).toEqual([NOT_SENT]);
+  });
+
   it("stop being taken when another run's keep arriving", async () => {
     const { own } = makeSubject({ work: neverRunningOut });
 
@@ -192,6 +218,16 @@ describe("clearing up after a live test", () => {
     const held = await own.reader.takeNext({ leaseSeconds: 1, waitSeconds: 0 });
     if (held) await expect(own.reader.keepHolding(held, 60)).rejects.toThrow("The answer was lost");
     await own.reader.takeNext({ leaseSeconds: 1, waitSeconds: 2 });
+
+    await own.clearUp();
+
+    expect(left()).toEqual([]);
+  });
+
+  it("waits for another run's message that a take couldn't delete", async () => {
+    const { work, own, left } = makeSubject({ work: finishingFailsOnce });
+    work.put(job);
+    await expect(own.reader.takeNext(TERMS)).rejects.toThrow("Refused");
 
     await own.clearUp();
 

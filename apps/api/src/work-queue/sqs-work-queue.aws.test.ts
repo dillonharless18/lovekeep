@@ -8,6 +8,7 @@ import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import type { HeldMessage } from "./core";
 import { makeFakeJobRunner } from "./fake-job-runner";
 import { makeLiveTestMessages } from "./live-test-messages";
+import { lateFinishRecord, lateLetGoRecord } from "./live-test-records";
 import type { WorkQueueReader } from "./ports";
 import { runTestQueueUntilEmpty } from "./run-test-queue-until-empty";
 import { makeSqsWorkQueue, makeSqsWorkQueueReader } from "./sqs-work-queue";
@@ -103,26 +104,26 @@ describe.skipIf(decision.kind === "skip")("on real SQS (runs only with both test
     const first = await takeInAFewTries(own.reader, SHORT_LEASE.leaseSeconds);
     await passSeconds(SHORT_LEASE.leaseSeconds + 1);
     const { held: second, leaseEndsAt } = await takeNotingItsLease(own.reader);
-    if (!first || !second) return record("Late letGo: inconclusive, a take brought nothing");
+    if (!first || !second) return record(lateLetGoRecord({ kind: "not-tried" }));
 
     const answer = await answerTo(own.reader.letGo(first));
     const takes = [await own.reader.takeNext(LONG_LEASE), await own.reader.takeNext(LONG_LEASE)];
     const isExposed = takes.some((held) => held !== undefined) || (await own.deadLetters()).length > 0;
-    if (systemClock.now().getTime() >= leaseEndsAt) return record(`Late letGo: ${answer}; inconclusive, the second lease ran out`);
+    const isLeaseOver = systemClock.now().getTime() >= leaseEndsAt;
 
-    record(`Late letGo: ${answer}; ${isExposed ? "exposed the message" : "the message stayed hidden in 2 takes and the dead-letter queue"}`);
+    record(lateLetGoRecord({ kind: "answered", answer, isExposed, isLeaseOver }));
   });
 
   it("records what SQS does with a late finish, before anyone else takes the message", async () => {
     const { own, reader } = connectForOneTest();
     await own.enqueue(job);
     const held = await takeInAFewTries(own.reader, SHORT_LEASE.leaseSeconds);
-    if (!held) return record("Late finish: inconclusive, the first take brought nothing");
+    if (!held) return record(lateFinishRecord({ kind: "not-tried" }));
     await passSeconds(SHORT_LEASE.leaseSeconds + 1);
 
     const answer = await answerTo(reader.finish(held));
     const isStillThere = (await takeInAFewTries(own.reader)) !== undefined;
 
-    record(`Late finish: ${answer}; ${isStillThere ? "the message was still there" : "no later take brought the message"}`);
+    record(lateFinishRecord({ kind: "answered", answer, isStillThere }));
   });
 });

@@ -23,7 +23,7 @@ export type SharedQueues = {
 };
 
 const TO_EMPTY = { leaseSeconds: 10, waitSeconds: 2 };
-const LONGEST_WITH_OTHER_MESSAGES_MS = 4_000;
+const LONGEST_WITH_OTHER_MESSAGES_MS = 6_000;
 
 const travellingIdOf = (message: unknown) => Job.safeParse(message).data?.meetingId;
 
@@ -101,9 +101,9 @@ export const makeLiveTestMessages = ({ queue, reader, deadLetterReader, clock, p
       if (!held) continue;
       await askingToHide(TO_EMPTY.leaseSeconds, () => from.finish(held));
       const own = ownAmong(held);
+      if (!own) checkLimit();
       if (own) found(own.message);
       note(own?.id, { isGone: true });
-      checkLimit();
     }
   };
 
