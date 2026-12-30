@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, paginateListObjectsV2, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand, paginateListObjectsV2, S3Client } from "@aws-sdk/client-s3";
 import { DeleteTranscriptionJobCommand, GetTranscriptionJobCommand, NotFoundException, TranscribeClient } from "@aws-sdk/client-transcribe";
 import { MeetingId } from "@lovekeep/shared";
 import { randomUUID } from "node:crypto";
@@ -102,11 +102,15 @@ describe.skipIf(!isAsked)("on real Transcribe, a paid service (runs only with LO
 
     expect(await transcriberWaiting(0).transcribe(request)).toEqual({ ok: false, error: "transcription-unavailable" });
     expect(await stateOnceEnded(twoVoices)).toBe("COMPLETED");
-    expect(await keysUnder(`${transcriptKeyPrefix}/`)).toEqual([outputKeyOf(transcriptKeyPrefix, twoVoices)]);
+    const outputKey = outputKeyOf(transcriptKeyPrefix, twoVoices);
+    expect(await keysUnder(`${transcriptKeyPrefix}/`)).toEqual([outputKey]);
+    const { ContentLength } = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: outputKey }));
+    console.info(`Transcribe's output: ${ContentLength} bytes`);
 
     const transcribed = await transcriberWaiting(JOB_ENDS_WITHIN_MS).transcribe(request);
 
     if (!transcribed.ok) throw new Error(transcribed.error);
+    console.info(`Its longest segment: ${Math.max(...transcribed.value.segments.map(({ text }) => text.length))} characters`);
     const speakerSaying = (word: string) => transcribed.value.segments.find(({ text }) => text.toLowerCase().includes(word))?.speaker;
     expect(speakerSaying("cabin")).toMatch(/^Speaker [12]$/);
     expect(speakerSaying("manager")).toMatch(/^Speaker [12]$/);
