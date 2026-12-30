@@ -214,6 +214,18 @@ describe("an S3 audio store keeping an upload", () => {
 });
 
 describe("an S3 audio store after a Household's audio was deleted", () => {
+  it("leaves only the new marker once it has refused to keep an upload through an old slot", async () => {
+    const { store, clock, s3, upload } = makeSubject();
+    const oldSlot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
+    await store.deleteFor(householdId);
+    await store.uploadSlotFor({ ...audio, slotNumber: 2 }, fifteenMinutesFrom(clock));
+    await upload(oldSlot, recording);
+
+    expect(await store.keep(audio)).toBeUndefined();
+
+    expect(s3.names()).toEqual([markerKey]);
+  });
+
   it("still names the Household, and nothing else the bucket holds, when an upload lands late, so the audio sweep can delete it", async () => {
     const { store, clock, s3, upload } = makeSubject();
     const slot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
@@ -242,6 +254,18 @@ describe("an S3 audio store telling and deleting audio by its exact names", () =
     await subject.store.delete(audio);
 
     expect(subject.s3.names()).toEqual([...lookalikes, `${householdsKeys}/household`].toSorted());
+  });
+});
+
+describe("an S3 audio store inspecting an upload", () => {
+  it("refuses one without a marker id, and deletes nothing", async () => {
+    const { store, clock, s3 } = makeSubject();
+    await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
+    s3.put(uploadKey, recording);
+
+    await expect(store.inspect(audio)).rejects.toThrow("no marker id");
+
+    expect(s3.names()).toEqual([markerKey, uploadKey]);
   });
 });
 
