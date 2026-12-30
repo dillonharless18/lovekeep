@@ -1,5 +1,6 @@
-import type { Language, LocalDate, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@lovekeep/shared";
+import type { Language, MeetingAnalysis, Result, Transcript } from "@lovekeep/shared";
 import type { ReadSlot } from "../audio/ports";
+import type { MeetingToAnalyze } from "./model-analysis";
 
 export type TranscriptionRequest = {
   readonly audio: ReadSlot;
@@ -12,17 +13,7 @@ export type Transcriber = {
   readonly transcribe: (request: TranscriptionRequest) => Promise<Result<Transcript, TranscriptionError>>;
 };
 
-export type AnalyzedMember = {
-  readonly id: MemberId;
-  readonly name: MemberName;
-};
-
-export type AnalysisRequest = {
-  readonly transcript: Transcript;
-  readonly members: readonly AnalyzedMember[];
-  readonly language: Language;
-  readonly meetingDate: LocalDate;
-};
+export type AnalysisRequest = MeetingToAnalyze;
 
 export type MeetingAnalyzer = {
   readonly analyze: (request: AnalysisRequest) => Promise<Result<MeetingAnalysis, "analysis-failed">>;

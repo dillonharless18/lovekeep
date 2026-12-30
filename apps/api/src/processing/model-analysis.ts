@@ -4,18 +4,18 @@ import {
   MAX_ANALYSIS_ITEM_LENGTH,
   MAX_ANALYSIS_ITEMS,
   MeetingAnalysis,
+  MemoryKind,
   ok,
   type Language,
   type LocalDate,
-  type MemberId,
-  type MemberName,
   type Result,
   type Transcript,
 } from "@lovekeep/shared";
+import type { AnalyzedMember } from "./core";
 
 export type MeetingToAnalyze = {
   readonly transcript: Transcript;
-  readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
+  readonly members: readonly AnalyzedMember[];
   readonly language: Language;
   readonly meetingDate: LocalDate;
 };
@@ -29,6 +29,8 @@ const FINISHED = "end_turn";
 
 const languageNames = new Intl.DisplayNames([PROMPT_LANGUAGE], { type: "language" });
 
+const memoryKinds = MemoryKind.options.map((kind) => `"${kind}"`).join(", ");
+
 const systemText = (language: string) => `You write the notes of a weekly meeting from its transcript. The people in it share a household, and the notes are for them.
 
 Reply with one JSON object and nothing else: no code fence and no explanation. It has exactly these three keys, each a list that may be empty:
@@ -36,7 +38,7 @@ Reply with one JSON object and nothing else: no code fence and no explanation. I
 - "actionItems": items like {"text": "...", "owner": ..., "dueOn": ...}. Only jobs still to be done that someone took on or that everyone agreed must happen.
   - "owner" is {"kind": "member", "memberId": "..."}, with an id from the list of members, when names used in the meeting make plain which member took the job on. When only the speaker is clear, it is {"kind": "speaker", "speaker": "..."}, with the label exactly as the transcript has it. When nobody took the job on, it is null.
   - "dueOn" is a date as YYYY-MM-DD when a deadline was given, worked out from the meeting's date, and otherwise null. "By Friday" means the first Friday after the meeting.
-- "memories": items like {"text": "...", "kind": "..."}. Lasting things worth remembering about the members or the people close to them. "kind" is "fact", "preference", "intention" or "concern".
+- "memories": items like {"text": "...", "kind": "..."}. Lasting things worth remembering about the members or the people close to them. "kind" is one of ${memoryKinds}.
 
 Rules:
 - Write every "text" in ${language}, whatever language was spoken, as one short, plain, warm sentence of at most ${MAX_ANALYSIS_ITEM_LENGTH} characters, on one line.
