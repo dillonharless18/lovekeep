@@ -2,6 +2,7 @@ import { BlobServiceClient } from "@azure/storage-blob";
 import { MeetingId } from "@lovekeep/shared";
 import { describe, expect, inject, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
+import { freshStorageName } from "../testing/fresh-storage-name";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam } from "../testing/households";
 import { describeAudioStore, fifteenMinutesFrom, kept, readSlotOrThrow } from "./audio-store.shared-suite";
@@ -9,12 +10,7 @@ import { makeBlobAudioStore } from "./blob-audio-store";
 import type { UploadSlot } from "./ports";
 
 const azuriteConnectionString = inject("azuriteConnectionString");
-let containersMade = 0;
-
-const nextPrefix = () => {
-  containersMade += 1;
-  return `audio${containersMade}`;
-};
+const nextPrefix = () => freshStorageName("audio");
 
 const upload = async (slot: UploadSlot, audio: Uint8Array) => {
   const response = await fetch(slot.url, { method: slot.method, headers: slot.headers, body: audio });

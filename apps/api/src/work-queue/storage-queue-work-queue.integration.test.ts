@@ -1,12 +1,12 @@
 import { QueueServiceClient } from "@azure/storage-queue";
 import { inject } from "vitest";
+import { freshStorageName } from "../testing/fresh-storage-name";
 import { Job } from "./job";
 import type { JobRunner } from "./ports";
 import { makeStorageQueueWorkQueue } from "./storage-queue-work-queue";
 import { describeWorkQueue } from "./work-queue.shared-suite";
 
 const azuriteConnectionString = inject("azuriteConnectionString");
-let queuesMade = 0;
 
 const MOST_MESSAGES_A_RECEIVE_RETURNS = 32;
 
@@ -28,8 +28,7 @@ const runQueuedAsTheTriggerDoes = async (queueName: string, runJob: JobRunner) =
 };
 
 describeWorkQueue("Azure Storage Queue on Azurite, read as the Functions trigger reads it", async (runJob) => {
-  queuesMade += 1;
-  const queueName = `work${queuesMade}`;
+  const queueName = freshStorageName("work");
   return {
     queue: makeStorageQueueWorkQueue({ connectionString: azuriteConnectionString, queueName, emulator: true }),
     runQueued: () => runQueuedAsTheTriggerDoes(queueName, runJob),

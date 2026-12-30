@@ -18,6 +18,7 @@ import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { makeSummariesHouseholdData } from "../summaries/shell";
 import { makeFreshDatabases } from "../testing/fresh-databases";
+import { freshStorageName } from "../testing/fresh-storage-name";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
 import { processMeetingJob } from "../testing/meetings";
@@ -33,7 +34,6 @@ const azuriteConnectionString = inject("azuriteConnectionString");
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 let databaseUrl: string;
-let containersMade = 0;
 
 beforeAll(async () => {
   ({ db, url: databaseUrl } = await databases.createMigrated());
@@ -50,10 +50,9 @@ const analysis: MeetingAnalysis = {
 
 const uploadedOnPostgresAndBlobStorage = async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
-  containersMade += 1;
   const audioStorage = {
     connectionString: azuriteConnectionString,
-    containerPrefix: `processing${containersMade}`,
+    containerPrefix: freshStorageName("processing"),
     emulator: true,
   } as const;
   const audioStore = makeBlobAudioStore(audioStorage, systemClock);
