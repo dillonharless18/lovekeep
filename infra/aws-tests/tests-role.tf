@@ -45,6 +45,26 @@ data "aws_iam_policy_document" "tests" {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
     resources = [aws_sqs_queue.work.arn, aws_sqs_queue.work_dead_letters.arn]
   }
+
+  # An account opted out of AI training must name its own bucket for the output:
+  # https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html
+  statement {
+    sid       = "TranscribeIntoTheTestBucketOnly"
+    actions   = ["transcribe:StartTranscriptionJob"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "transcribe:OutputBucketName"
+      values   = [aws_s3_bucket.tests.bucket]
+    }
+  }
+
+  statement {
+    sid       = "FollowAndDeleteTestTranscriptions"
+    actions   = ["transcribe:GetTranscriptionJob", "transcribe:DeleteTranscriptionJob"]
+    resources = ["arn:aws:transcribe:us-east-1:${local.account_id}:transcription-job/lovekeep-test-*"]
+  }
 }
 
 resource "aws_iam_role_policy" "tests" {

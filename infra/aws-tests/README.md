@@ -1,6 +1,6 @@
 # The test corner in AWS
 
-A bucket, a queue with its dead-letter queue, and a role that can touch only those. The S3 and SQS adapters run their shared test suites here, against real AWS.
+A bucket, a queue with its dead-letter queue, and a role that can touch only those and run transcription jobs. The S3 and SQS adapters run their shared test suites here, against real AWS, and the Transcribe adapter its live test.
 
 This is its own Terraform root with its own local state, apart from `infra/aws`, so it can be created and destroyed without touching the app. Never put real recordings in it.
 
@@ -46,7 +46,9 @@ region = us-east-1
 
 A session lasts up to an hour. Only the IAM Identity Center administrator can assume the role.
 
-This profile limits what the tests can touch. It doesn't contain an automated runner, because whoever can use it can also use the administrator profile it is built on. So automated agents don't run these suites.
+This profile limits what the tests can touch. It doesn't contain an automated runner, because whoever can use it can also use the administrator profile it is built on. So builder and reviewer agents never run these suites: a live run happens only on the repository owner's word, from a session signed in as the tests role.
+
+The Transcribe test is a paid call. To run it alone, from `apps/api`: `npm run test:aws -- src/processing/transcribe-transcriber.aws.test.ts`. The role can start a job only with its output going to the test bucket, and can read or delete only jobs named `lovekeep-test-*`, so it can't touch the app's own jobs.
 
 Things a suite has to allow for:
 
@@ -60,7 +62,7 @@ Things a suite has to allow for:
 
 ## What it costs
 
-Near nothing. There is no hourly charge; AWS bills S3 requests, S3 storage, SQS requests and data transferred out. What could cost is a test loop left running, or large files uploaded over and over. Objects expire one day after they are written, at the following midnight UTC.
+Near nothing. There is no hourly charge; AWS bills S3 requests, S3 storage, SQS requests, data transferred out and the audio Transcribe is given, which is a few cents for each run of its test. What could cost is a test loop left running, or large files uploaded over and over. Objects expire one day after they are written, at the following midnight UTC.
 
 ## Remove it
 
@@ -68,4 +70,4 @@ Near nothing. There is no hourly charge; AWS bills S3 requests, S3 storage, SQS 
 terraform destroy
 ```
 
-This deletes the bucket with everything in it, both queues and the role.
+This deletes the bucket with everything in it, both queues and the role. Transcription jobs are not part of it: the test deletes its own, and AWS drops any left over after 90 days.
