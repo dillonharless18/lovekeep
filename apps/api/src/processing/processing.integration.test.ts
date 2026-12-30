@@ -1,6 +1,6 @@
 import type { MeetingAnalysis, MeetingId } from "@lovekeep/shared";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { makeBlobAudioStore } from "../audio/blob-audio-store";
 import { systemClock } from "../clock/system-clock";
 import { composeWorkFunction } from "../composition/work-function";
@@ -17,7 +17,6 @@ import { makePostgresRemindersRepository } from "../reminders/postgres-reminders
 import { makeReminderSchedule } from "../reminders/shell";
 import { makePostgresSummariesRepository } from "../summaries/postgres-summaries-repository";
 import { makeSummariesHouseholdData } from "../summaries/shell";
-import { useAzurite } from "../testing/azurite";
 import { makeFreshDatabases } from "../testing/fresh-databases";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam, alexId, alexIdentity as alex, samId } from "../testing/households";
@@ -30,7 +29,7 @@ import { summaryReadyReminderKey } from "./core";
 import { makeFakeTranscriber } from "./fake-transcriber";
 import { makeProcessing } from "./shell";
 
-const azuriteConnectionString = useAzurite();
+const azuriteConnectionString = inject("azuriteConnectionString");
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;
 let databaseUrl: string;
@@ -53,7 +52,7 @@ const uploadedOnPostgresAndBlobStorage = async () => {
   const householdsRepository = await storeHouseholds(db, [alexAndSam]);
   containersMade += 1;
   const audioStorage = {
-    connectionString: azuriteConnectionString(),
+    connectionString: azuriteConnectionString,
     containerPrefix: `processing${containersMade}`,
     emulator: true,
   } as const;

@@ -1,15 +1,14 @@
 import { BlobServiceClient } from "@azure/storage-blob";
 import { MeetingId } from "@lovekeep/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import { systemClock } from "../clock/system-clock";
-import { useAzurite } from "../testing/azurite";
 import { readThroughBlobStorage } from "../testing/read-through-blob-storage";
 import { alexAndSam } from "../testing/households";
 import { describeAudioStore, fifteenMinutesFrom, kept, readSlotOrThrow } from "./audio-store.shared-suite";
 import { makeBlobAudioStore } from "./blob-audio-store";
 import type { UploadSlot } from "./ports";
 
-const azuriteConnectionString = useAzurite();
+const azuriteConnectionString = inject("azuriteConnectionString");
 let containersMade = 0;
 
 const nextPrefix = () => {
@@ -24,7 +23,7 @@ const upload = async (slot: UploadSlot, audio: Uint8Array) => {
 
 describeAudioStore("Azure Blob Storage on Azurite", async () => ({
   store: makeBlobAudioStore(
-    { connectionString: azuriteConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+    { connectionString: azuriteConnectionString, containerPrefix: nextPrefix(), emulator: true },
     systemClock,
   ),
   now: systemClock.now,
@@ -41,7 +40,7 @@ describe("an upload slot from the Blob audio store", () => {
 
   it("can only create and write its own upload: it can't read or delete it, or reach kept audio or another Meeting's", async () => {
     const store = makeBlobAudioStore(
-      { connectionString: azuriteConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+      { connectionString: azuriteConnectionString, containerPrefix: nextPrefix(), emulator: true },
       systemClock,
     );
     const slot = await store.uploadSlotFor(firstMeeting, fifteenMinutesFrom(systemClock));
@@ -68,7 +67,7 @@ describe("an upload slot from the Blob audio store", () => {
 describe("a read slot from the Blob audio store", () => {
   it("can only read the Meeting's kept audio: it can't write or delete it", async () => {
     const store = makeBlobAudioStore(
-      { connectionString: azuriteConnectionString(), containerPrefix: nextPrefix(), emulator: true },
+      { connectionString: azuriteConnectionString, containerPrefix: nextPrefix(), emulator: true },
       systemClock,
     );
     const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
@@ -87,12 +86,12 @@ describe("a read slot from the Blob audio store", () => {
 describe("clearing a Household's uploads from the Blob audio store", () => {
   it("also clears blocks a slot staged without committing them", async () => {
     const prefix = nextPrefix();
-    const store = makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix: prefix, emulator: true }, systemClock);
+    const store = makeBlobAudioStore({ connectionString: azuriteConnectionString, containerPrefix: prefix, emulator: true }, systemClock);
     const meeting = { householdId: alexAndSam.id, meetingId: MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), slotNumber: 1 };
     const slot = await store.uploadSlotFor(meeting, new Date(Date.now() + 15 * 60_000));
     const blockId = Buffer.from("block-1").toString("base64");
     await fetch(`${slot.url}&comp=block&blockid=${encodeURIComponent(blockId)}`, { method: "PUT", body: new Uint8Array([1, 2, 3]) });
-    const container = BlobServiceClient.fromConnectionString(azuriteConnectionString()).getContainerClient(`${prefix}-${meeting.householdId}`);
+    const container = BlobServiceClient.fromConnectionString(azuriteConnectionString).getContainerClient(`${prefix}-${meeting.householdId}`);
     const listed = async () => {
       const names: string[] = [];
       for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) names.push(blob.name);
@@ -112,9 +111,9 @@ describe("audio the Blob audio store holds from before slots had numbers", () =>
 
   it("is slot 0's: an upload under way is still confirmed, and a later slot deletes it", async () => {
     const containerPrefix = nextPrefix();
-    const store = makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix, emulator: true }, systemClock);
+    const store = makeBlobAudioStore({ connectionString: azuriteConnectionString, containerPrefix, emulator: true }, systemClock);
     const beforeNumbers = { ...meeting, slotNumber: 0 };
-    const container = BlobServiceClient.fromConnectionString(azuriteConnectionString()).getContainerClient(`${containerPrefix}-${meeting.householdId}`);
+    const container = BlobServiceClient.fromConnectionString(azuriteConnectionString).getContainerClient(`${containerPrefix}-${meeting.householdId}`);
     await container.create();
     await container.getBlockBlobClient(`uploads/${meeting.meetingId}`).upload(audio, audio.byteLength);
 
@@ -130,7 +129,7 @@ describe("audio the Blob audio store holds from before slots had numbers", () =>
 describe("Blob audio store not told it's talking to the emulator", () => {
   it("refuses Azurite's http endpoint before handing out any slot", () => {
     expect(() =>
-      makeBlobAudioStore({ connectionString: azuriteConnectionString(), containerPrefix: nextPrefix() }, systemClock),
+      makeBlobAudioStore({ connectionString: azuriteConnectionString, containerPrefix: nextPrefix() }, systemClock),
     ).toThrow(/https/);
   });
 });
