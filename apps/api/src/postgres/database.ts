@@ -227,7 +227,7 @@ const logConnectionLost: ReportConnectionLost = (error) =>
   console.error(`Database connection lost (${describeWithoutMessage(error)})`);
 
 // Node ends the process on an "error" event nobody listens for. pg-pool listens only while a client is idle,
-// and pg can emit twice for one loss, so both the pool and each client need a listener that stays.
+// so each client needs a listener that stays. pg can emit twice for one loss, so each is reported once.
 const reportingEachLossOnce = (pool: pg.Pool, report: ReportConnectionLost) => {
   const lost = new WeakSet<pg.ClientBase>();
   const reportOnce = (error: unknown, client: pg.ClientBase) => {
