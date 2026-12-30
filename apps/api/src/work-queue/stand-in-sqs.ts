@@ -1,7 +1,7 @@
 import type { SQSClientConfig } from "@aws-sdk/client-sqs";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
-import type { Clock } from "../clock/ports";
+import type { Clock, Pause } from "../clock/ports";
 
 type SqsRequest = {
   readonly protocol: string;
@@ -14,6 +14,7 @@ type Asked = {
   readonly MessageBody: string;
   readonly ReceiptHandle: string;
   readonly VisibilityTimeout: number;
+  readonly WaitTimeSeconds: number;
   readonly MaxNumberOfMessages?: number;
 };
 type Answer = { readonly status: number; readonly body?: object };
@@ -29,7 +30,7 @@ export const sqsError = (name: string, message = name): Answer => ({
 const md5Of = (text: string) => createHash("md5").update(text).digest("hex");
 
 export const makeStandInSqs = (
-  clock: Pick<Clock, "now">,
+  { now, pause }: Clock & { readonly pause: Pause },
   { queueUrl, maxReceiveCount }: { readonly queueUrl: string; readonly maxReceiveCount: number },
   answerInstead: () => Answer | "never" | undefined = () => undefined,
 ) => {
@@ -37,7 +38,7 @@ export const makeStandInSqs = (
   const deadLetters: string[] = [];
   let sent = 0;
 
-  const nowMs = () => clock.now().getTime();
+  const nowMs = () => now().getTime();
   const heldUnder = (receipt: string) =>
     [...messages].find(([, message]) => message.receipt === receipt && message.hiddenUntil > nowMs());
 
@@ -47,7 +48,7 @@ export const makeStandInSqs = (
     return { status: 200, body: { MessageId: `message-${sent}`, MD5OfMessageBody: md5Of(MessageBody) } };
   };
 
-  const receive = ({ VisibilityTimeout, MaxNumberOfMessages = 1 }: Asked): Answer => {
+  const receivable = ({ VisibilityTimeout, MaxNumberOfMessages = 1 }: Asked) => {
     const received = [];
     for (const [MessageId, message] of messages) {
       if (message.hiddenUntil > nowMs() || received.length === MaxNumberOfMessages) continue;
@@ -61,7 +62,15 @@ export const makeStandInSqs = (
       messages.set(MessageId, { ...message, receives, receipt, hiddenUntil: nowMs() + VisibilityTimeout * A_SECOND });
       received.push({ MessageId, ReceiptHandle: receipt, Body: message.body, MD5OfBody: md5Of(message.body) });
     }
-    return { status: 200, body: received.length === 0 ? {} : { Messages: received } };
+    return received;
+  };
+
+  const receive = async (asked: Asked): Promise<Answer> => {
+    const atOnce = receivable(asked);
+    if (atOnce.length > 0) return { status: 200, body: { Messages: atOnce } };
+    await pause(asked.WaitTimeSeconds * A_SECOND);
+    const afterWaiting = receivable(asked);
+    return { status: 200, body: afterWaiting.length === 0 ? {} : { Messages: afterWaiting } };
   };
 
   const remove = ({ ReceiptHandle }: Asked): Answer => {
@@ -77,14 +86,14 @@ export const makeStandInSqs = (
     return { status: 200 };
   };
 
-  const actions: Readonly<Record<string, (asked: Asked) => Answer>> = {
+  const actions: Readonly<Record<string, (asked: Asked) => Answer | Promise<Answer>>> = {
     "AmazonSQS.SendMessage": send,
     "AmazonSQS.ReceiveMessage": receive,
     "AmazonSQS.DeleteMessage": remove,
     "AmazonSQS.ChangeMessageVisibility": changeVisibility,
   };
 
-  const answer = ({ protocol, hostname, headers, body }: SqsRequest): Answer => {
+  const answer = async ({ protocol, hostname, headers, body }: SqsRequest): Promise<Answer> => {
     const asked: Asked = JSON.parse(new TextDecoder().decode(body));
     if (asked.QueueUrl !== queueUrl || `${protocol}//${hostname}` !== new URL(queueUrl).origin) return sqsError("QueueDoesNotExist");
     return actions[headers["x-amz-target"] ?? ""]?.(asked) ?? sqsError("UnsupportedOperation");
@@ -92,7 +101,7 @@ export const makeStandInSqs = (
 
   const requestHandler: SQSClientConfig["requestHandler"] = {
     handle: async (request: SqsRequest, { abortSignal }: { readonly abortSignal?: AbortSignal } = {}) => {
-      const answered = answerInstead() ?? answer(request);
+      const answered = answerInstead() ?? (await answer(request));
       if (answered === "never") {
         return new Promise((_, reject) => {
           abortSignal?.addEventListener("abort", () => reject(Object.assign(new Error("Request aborted"), { name: "AbortError" })));
@@ -106,7 +115,7 @@ export const makeStandInSqs = (
 
   return {
     requestHandler,
-    put: (body: string) => send({ QueueUrl: queueUrl, MessageBody: body, ReceiptHandle: "", VisibilityTimeout: 0 }),
+    put: (body: string) => send({ QueueUrl: queueUrl, MessageBody: body, ReceiptHandle: "", VisibilityTimeout: 0, WaitTimeSeconds: 0 }),
     bodies: () => [...messages.values()].map(({ body }) => body),
     deadLetters: (): readonly string[] => deadLetters,
   };
