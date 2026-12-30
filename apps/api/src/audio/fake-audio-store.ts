@@ -113,7 +113,9 @@ export const makeFakeAudioStore = (
       deleteWhere(householdId, (blob) => blob.meetingId === meetingId && blob.slotNumber < slotNumber),
     delete: async ({ householdId, meetingId }) => deleteWhere(householdId, (blob) => blob.meetingId === meetingId),
     deleteFor: async (householdId) => {
-      containers = new Map([...containers].filter(([name]) => name !== containerOf(householdId)));
+      const deleted = containerOf(householdId);
+      containers = new Map([...containers].filter(([name]) => name !== deleted));
+      uploadSlots = new Map([...uploadSlots].filter(([, { container }]) => container !== deleted));
     },
     householdsHoldingAudio: async () =>
       [...containers.keys()].flatMap((name) => householdIdIn(CONTAINER_PREFIX, name) ?? []),

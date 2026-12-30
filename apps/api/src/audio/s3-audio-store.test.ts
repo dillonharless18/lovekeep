@@ -65,9 +65,9 @@ describe("an S3 audio store's upload slot", () => {
     expect(url.pathname).toBe(`/${uploadKey}`);
     expect(url.searchParams.get("X-Amz-Date")).toBe("20261120T170000Z");
     expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
-    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host;x-amz-meta-opening");
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host;x-amz-meta-marker-id");
     expect(slot.url).not.toMatch(/checksum/i);
-    expect(slot.headers).toEqual({ "x-amz-meta-opening": expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(slot.headers).toEqual({ "x-amz-meta-marker-id": expect.stringMatching(/^[0-9a-f-]{36}$/) });
   });
 
   it("is refused an upload that leaves out the header it was handed out with", async () => {
@@ -98,6 +98,36 @@ describe("an S3 audio store's upload slot", () => {
     await kept(subject, audio);
 
     expect(await subject.store.get(audio)).toEqual(recording);
+  });
+});
+
+describe("an S3 audio store's marker for a Household", () => {
+  it("never gets an id back: a write whose answer was lost is tried again with another", async () => {
+    const other = { ...audio, slotNumber: 2 };
+    const oldSlots: UploadSlot[] = [];
+    const subject = makeSubject((s3, store) => async ({ method, path, headers }) => {
+      if (method !== "PUT" || path !== `/${markerKey}` || s3.names().length > 0 || oldSlots.length > 0) return undefined;
+      s3.put(markerKey, new Uint8Array(), { "x-amz-meta-marker-id": headers["x-amz-meta-marker-id"] ?? "" });
+      oldSlots.push(await store.uploadSlotFor(other, fifteenMinutesFrom(subject.clock)));
+      await store.deleteFor(householdId);
+      return s3Error(500, "InternalError");
+    });
+
+    await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
+    for (const slot of oldSlots) await subject.upload(slot, recording);
+
+    expect(oldSlots).toHaveLength(1);
+    expect(await subject.store.inspect(other)).toBeUndefined();
+    expect(await subject.store.keep(other)).toBeUndefined();
+  });
+
+  it("is left alone when it has no id, and no slot is handed out", async () => {
+    const { store, s3, clock } = makeSubject();
+    s3.put(markerKey, new Uint8Array());
+
+    await expect(store.uploadSlotFor(audio, fifteenMinutesFrom(clock))).rejects.toThrow("no marker id");
+
+    expect(s3.metadataOf(markerKey)).toEqual({});
   });
 });
 
@@ -146,9 +176,11 @@ describe("an S3 audio store keeping an upload", () => {
     const subject = makeSubject((s3, store) => async (request) => {
       if (!isCopy(request)) return undefined;
       const metadata = s3.metadataOf(uploadKey);
-      await store.deleteFor(householdId);
-      if (isReopened) await store.uploadSlotFor({ ...audio, slotNumber: 2 }, fifteenMinutesFrom(subject.clock));
-      s3.put(keptKey, recording, metadata);
+      if (metadata) {
+        await store.deleteFor(householdId);
+        if (isReopened) await store.uploadSlotFor({ ...audio, slotNumber: 2 }, fifteenMinutesFrom(subject.clock));
+        s3.put(keptKey, recording, metadata);
+      }
       return answering.next().value;
     });
     const slot = await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
@@ -157,22 +189,31 @@ describe("an S3 audio store keeping an upload", () => {
     expect(await subject.store.keep(audio)).toBeUndefined();
     expect(subject.s3.names()).toEqual(isReopened ? [markerKey] : []);
   });
+
+  it("deletes kept audio from another marker, leaving a valid upload to be kept next", async () => {
+    const subject = makeSubject();
+    const slot = await subject.store.uploadSlotFor(audio, fifteenMinutesFrom(subject));
+    subject.s3.put(keptKey, new Uint8Array([1]), { "x-amz-meta-marker-id": "another-marker" });
+    await subject.upload(slot, recording);
+
+    expect(await subject.store.keep(audio)).toBeUndefined();
+    expect(await subject.store.keep(audio)).toEqual({ sizeBytes: recording.byteLength });
+  });
+
+  it.each([
+    ["beside its Household's marker", [markerKey]],
+    ["without a marker", []],
+  ])("refuses kept audio without a marker id %s, and deletes nothing", async (_, standing) => {
+    const { store, s3 } = makeSubject();
+    for (const key of [...standing, keptKey]) s3.put(key, recording, key === markerKey ? { "x-amz-meta-marker-id": "a-marker" } : {});
+
+    await expect(store.keep(audio)).rejects.toThrow("no marker id");
+
+    expect(s3.names()).toEqual([keptKey, ...standing]);
+  });
 });
 
 describe("an S3 audio store after a Household's audio was deleted", () => {
-  it("never reads or keeps a late upload, even once another slot is handed out", async () => {
-    const { store, clock, s3, upload } = makeSubject();
-    const slot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));
-    await store.deleteFor(householdId);
-    await store.uploadSlotFor({ ...audio, slotNumber: 2 }, fifteenMinutesFrom(clock));
-
-    await upload(slot, recording);
-
-    expect(await store.inspect(audio)).toBeUndefined();
-    expect(await store.keep(audio)).toBeUndefined();
-    expect(s3.names()).toEqual([markerKey]);
-  });
-
   it("still names the Household, and nothing else the bucket holds, when an upload lands late, so the audio sweep can delete it", async () => {
     const { store, clock, s3, upload } = makeSubject();
     const slot = await store.uploadSlotFor(audio, fifteenMinutesFrom(clock));

@@ -18,7 +18,8 @@ import type { Clock } from "../clock/ports";
 import { audioHeldAmong, audioNamed, keptNameOf, uploadNameOf, type NamedAudio } from "./audio-names";
 import { assertFitSlotExpiry, isUpToLastOf, type HeldAudio } from "./meeting-audio";
 import type { AudioStore, SlotAudio, StoredAudio, UploadSlot } from "./ports";
-import { failedWriteOf, isMissing, withoutIds } from "./s3-answers";
+import { failedCopyOf, failedMarkingOf, isMissing, withoutIds } from "./s3-answers";
+import { markerMatchOf, type Marked } from "./s3-marker";
 
 export type S3AudioStoreConfig = Pick<S3ClientConfig, "credentials" | "requestHandler"> & {
   readonly region: string;
@@ -27,7 +28,7 @@ export type S3AudioStoreConfig = Pick<S3ClientConfig, "credentials" | "requestHa
 };
 
 const HOUSEHOLD_MARKER = "household";
-const OPENING = "opening";
+const MARKER_ID = "marker-id";
 const WRITE_ATTEMPTS = 3;
 const WRITE_RETRY_MS = 200;
 const A_SECOND = 1_000;
@@ -41,7 +42,10 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
   const { bucket: Bucket, keyPrefix, ...connection } = config;
   // By default the SDK signs a checksum into every upload, and an upload URL is signed before there is a recording to match it:
   // https://github.com/aws/aws-sdk-js-v3/issues/6810
-  const client = new S3Client({ ...connection, requestChecksumCalculation: "WHEN_REQUIRED" });
+  const clientConfig: S3ClientConfig = { ...connection, requestChecksumCalculation: "WHEN_REQUIRED" };
+  const client = new S3Client(clientConfig);
+  // A retry sends the same marker id again, and after a deletion that would bring the deleted marker back.
+  const clientWithoutRetries = new S3Client({ ...clientConfig, maxAttempts: 1 });
 
   const allAudio = `${keyPrefix}/`;
   const householdPrefix = (householdId: HouseholdId) => `${allAudio}${householdId}/`;
@@ -66,19 +70,20 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     }
   };
 
-  const storedAt = async (Key: string): Promise<(StoredAudio & { readonly opening: string | undefined }) | undefined> => {
+  const storedAt = async (Key: string): Promise<(StoredAudio & Marked) | undefined> => {
     const head = await orIfMissing(() => client.send(new HeadObjectCommand({ Bucket, Key })));
     if (!head) return undefined;
     if (head.ContentLength === undefined) throw new Error("S3 answered without a size");
-    return { sizeBytes: head.ContentLength, opening: head.Metadata?.[OPENING] };
+    return { sizeBytes: head.ContentLength, markerId: head.Metadata?.[MARKER_ID] };
   };
 
   const deleteObject = (Key: string) => orIfMissing(() => client.send(new DeleteObjectCommand({ Bucket, Key })));
 
-  const openingOf = async (householdId: HouseholdId) => (await storedAt(markerOf(householdId)))?.opening;
-
-  const isOfCurrentOpening = async ({ householdId }: SlotAudio, { opening }: { readonly opening: string | undefined }) =>
-    opening !== undefined && opening === (await openingOf(householdId));
+  const isFromAnotherMarker = async ({ householdId }: SlotAudio, stored: Marked) => {
+    const match = markerMatchOf(stored, await storedAt(markerOf(householdId)));
+    if (match === "unknown") throw new Error("Stored audio, or its Household's marker, has no marker id");
+    return match === "from-another-marker";
+  };
 
   const pagesOf = (listing: Omit<ListObjectsV2CommandInput, "Bucket">) =>
     asking(async () => {
@@ -105,22 +110,9 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
     }
   };
 
-  const writeOnce = async (write: () => Promise<unknown>, attemptsLeft = WRITE_ATTEMPTS): Promise<"written" | "not-written"> => {
+  const copyToKept = async (audio: SlotAudio, attemptsLeft = WRITE_ATTEMPTS): Promise<"copied" | "not-copied"> => {
     try {
-      await write();
-      return "written";
-    } catch (error) {
-      const failed = failedWriteOf(error);
-      if (failed === "failed" || (failed === "try-again" && attemptsLeft === 1)) throw withoutIds(error);
-      if (failed === "not-written") return failed;
-      await pause(WRITE_RETRY_MS);
-      return writeOnce(write, attemptsLeft - 1);
-    }
-  };
-
-  const copyToKept = (audio: SlotAudio) =>
-    writeOnce(() =>
-      client.send(
+      await client.send(
         new CopyObjectCommand({
           Bucket,
           Key: keptOf(audio),
@@ -130,17 +122,37 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
           // https://docs.aws.amazon.com/AmazonS3/latest/API/API_CopyObject.html
           AnnotationDirective: "EXCLUDE",
         }),
-      ),
-    );
+      );
+      return "copied";
+    } catch (error) {
+      const failed = failedCopyOf(error);
+      if (failed === "failed" || (failed === "try-again" && attemptsLeft === 1)) throw withoutIds(error);
+      if (failed === "not-copied") return failed;
+      await pause(WRITE_RETRY_MS);
+      return copyToKept(audio, attemptsLeft - 1);
+    }
+  };
 
-  const openingFor = async (householdId: HouseholdId, attemptsLeft = WRITE_ATTEMPTS): Promise<string> => {
-    const opening = randomUUID();
-    const marking = { Bucket, Key: markerOf(householdId), Body: new Uint8Array(), Metadata: { [OPENING]: opening }, IfNoneMatch: "*" };
-    if ((await writeOnce(() => client.send(new PutObjectCommand(marking)))) === "written") return opening;
-    const standing = await openingOf(householdId);
-    if (standing) return standing;
-    if (attemptsLeft === 1) throw new Error("The Household's marker kept being deleted");
-    return openingFor(householdId, attemptsLeft - 1);
+  const mark = async (householdId: HouseholdId, markerId: string) => {
+    try {
+      const marker = { Bucket, Key: markerOf(householdId), Body: new Uint8Array(), Metadata: { [MARKER_ID]: markerId } };
+      await clientWithoutRetries.send(new PutObjectCommand({ ...marker, IfNoneMatch: "*" }));
+      return { kind: "marked" as const };
+    } catch (error) {
+      return { kind: failedMarkingOf(error), error: withoutIds(error) };
+    }
+  };
+
+  const markerIdFor = async (householdId: HouseholdId, attemptsLeft = WRITE_ATTEMPTS): Promise<string> => {
+    const markerId = randomUUID();
+    const marking = await mark(householdId, markerId);
+    if (marking.kind === "marked") return markerId;
+    const standing = marking.kind === "already-marked" ? await storedAt(markerOf(householdId)) : undefined;
+    if (standing && !standing.markerId) throw new Error("The Household's marker has no marker id");
+    if (standing?.markerId) return standing.markerId;
+    if (marking.kind === "failed" || attemptsLeft === 1) throw marking.error;
+    await pause(WRITE_RETRY_MS);
+    return markerIdFor(householdId, attemptsLeft - 1);
   };
 
   const signed = (command: GetObjectCommand | PutObjectCommand, expiresAt: Date, headers: UploadSlot["headers"] = {}) =>
@@ -151,25 +163,25 @@ export const makeS3AudioStore = (config: S3AudioStoreConfig, clock: Clock): Audi
   return {
     uploadSlotFor: async (audio, expiresAt) => {
       assertFitSlotExpiry(expiresAt, clock.now());
-      const opening = await openingFor(audio.householdId);
-      const headers = { [`x-amz-meta-${OPENING}`]: opening };
-      const url = await signed(new PutObjectCommand({ Bucket, Key: uploadOf(audio), Metadata: { [OPENING]: opening } }), expiresAt, headers);
+      const markerId = await markerIdFor(audio.householdId);
+      const headers = { [`x-amz-meta-${MARKER_ID}`]: markerId };
+      const url = await signed(new PutObjectCommand({ Bucket, Key: uploadOf(audio), Metadata: { [MARKER_ID]: markerId } }), expiresAt, headers);
       return { url, method: "PUT", headers, expiresAt };
     },
 
     inspect: async (audio) => {
       const upload = await storedAt(uploadOf(audio));
-      return upload && (await isOfCurrentOpening(audio, upload)) ? { sizeBytes: upload.sizeBytes } : undefined;
+      return !upload || (await isFromAnotherMarker(audio, upload)) ? undefined : { sizeBytes: upload.sizeBytes };
     },
 
     keep: async (audio) => {
       const copy = await copyToKept(audio);
       const kept = await storedAt(keptOf(audio));
       if (!kept) return undefined;
-      const isDeletedMeanwhile = !(await isOfCurrentOpening(audio, kept));
-      if (isDeletedMeanwhile) await deleteObject(keptOf(audio));
-      if (isDeletedMeanwhile || copy === "written") await deleteObject(uploadOf(audio));
-      return isDeletedMeanwhile ? undefined : { sizeBytes: kept.sizeBytes };
+      const comesFromAnotherMarker = await isFromAnotherMarker(audio, kept);
+      if (comesFromAnotherMarker) await deleteObject(keptOf(audio));
+      if (copy === "copied") await deleteObject(uploadOf(audio));
+      return comesFromAnotherMarker ? undefined : { sizeBytes: kept.sizeBytes };
     },
 
     get: async (audio) => {
