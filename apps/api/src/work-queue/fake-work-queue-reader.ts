@@ -1,5 +1,6 @@
 import type { Clock, Pause } from "../clock/ports";
-import type { HeldMessage, WorkQueueReader } from "./ports";
+import type { HeldMessage } from "./core";
+import type { WorkQueueReader } from "./ports";
 
 type Queued = { readonly message: unknown; readonly takes: number; readonly receipt: string; readonly hiddenUntil: number };
 

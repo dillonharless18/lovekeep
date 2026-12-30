@@ -1,4 +1,4 @@
-import type { HeldMessage } from "./ports";
+export type HeldMessage = { readonly message: unknown; readonly receipt: string };
 
 export type LoopTerms = {
   readonly leaseSeconds: number;

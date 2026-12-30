@@ -4,6 +4,7 @@ import {
   decideAfterTake,
   decideRunStep,
   extendedLease,
+  type HeldMessage,
   leaseAfterRejection,
   leaseOnTaking,
   LOOP_TERMS,
@@ -11,7 +12,7 @@ import {
   type TakeAnswer,
 } from "./core";
 import { handleQueuedWork } from "./handle-queued-work";
-import type { HeldMessage, JobRunner, WorkQueueReader } from "./ports";
+import type { JobRunner, WorkQueueReader } from "./ports";
 
 export type WorkLoopDeps = {
   readonly reader: WorkQueueReader;

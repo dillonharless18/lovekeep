@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import type { Job } from "./job";
-import type { HeldMessage, WorkQueueReader } from "./ports";
+import type { HeldMessage } from "./core";
+import type { WorkQueueReader } from "./ports";
 
 export const TAKES_ALLOWED = 2;
 
