@@ -72,10 +72,9 @@ export const makeSqsWorkQueueReader = (config: SqsWorkQueueConfig): WorkQueueRea
   };
 
   return {
-    takeNext: async (leaseSeconds) => {
-      const { Messages: [next] = [] } = await asking((options) =>
-        client.send(new ReceiveMessageCommand({ QueueUrl, MaxNumberOfMessages: 1, VisibilityTimeout: leaseSeconds }), options),
-      );
+    takeNext: async ({ leaseSeconds, waitSeconds }) => {
+      const one = { QueueUrl, MaxNumberOfMessages: 1, VisibilityTimeout: leaseSeconds, WaitTimeSeconds: waitSeconds };
+      const { Messages: [next] = [] } = await asking((options) => client.send(new ReceiveMessageCommand(one), options));
       if (!next) return undefined;
       if (!next.ReceiptHandle) throw new Error("SQS handed out a message without its receipt");
       return { message: messageIn(next.Body), receipt: next.ReceiptHandle };

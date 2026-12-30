@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeFakeClock } from "../clock/fake-clock";
+import { makeFakeTime } from "../clock/fake-time";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
 import { handleQueuedWork } from "./handle-queued-work";
@@ -12,7 +12,7 @@ import { describeWorkQueue } from "./work-queue.shared-suite";
 const accountId = "123456789012";
 const queueUrl = `https://sqs.us-east-1.amazonaws.com/${accountId}/work`;
 const job = processMeetingJob(alexAndSam.id, firstMeetingId);
-const LEASE = 5;
+const TERMS = { leaseSeconds: 5, waitSeconds: 2 };
 
 const connection = { region: "us-east-1", credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" } };
 
@@ -20,15 +20,15 @@ const makeSubject = (
   answerInstead?: Parameters<typeof makeStandInSqs>[2],
   settings: { readonly region?: string; readonly timeoutMs?: number } = {},
 ) => {
-  const clock = makeFakeClock(new Date("2026-11-20T17:00:00.000Z"));
-  const sqs = makeStandInSqs(clock, { queueUrl, maxReceiveCount: TAKES_ALLOWED }, answerInstead);
+  const time = makeFakeTime(new Date("2026-11-20T17:00:00.000Z"));
+  const sqs = makeStandInSqs(time, { queueUrl, maxReceiveCount: TAKES_ALLOWED }, answerInstead);
   const config = { ...connection, requestHandler: sqs.requestHandler, queueUrl, ...settings };
-  return { clock, sqs, queue: makeSqsWorkQueue(config), reader: makeSqsWorkQueueReader(config) };
+  return { time, sqs, queue: makeSqsWorkQueue(config), reader: makeSqsWorkQueueReader(config) };
 };
 
 const runAllWaiting = async (reader: WorkQueueReader, runJob: JobRunner) => {
   const handle = handleQueuedWork(runJob);
-  for (let held = await reader.takeNext(LEASE); held; held = await reader.takeNext(LEASE)) {
+  for (let held = await reader.takeNext(TERMS); held; held = await reader.takeNext(TERMS)) {
     const taken = held;
     await handle(taken.message).then(
       () => reader.finish(taken),
@@ -43,11 +43,11 @@ describeWorkQueue("Amazon SQS's client over a stand-in SQS", async (runJob) => {
 });
 
 describeWorkQueueReader("Amazon SQS's client over a stand-in SQS", async () => {
-  const { clock, sqs, queue, reader } = makeSubject();
+  const { time, sqs, queue, reader } = makeSubject();
   return {
     put: queue.enqueue,
     reader,
-    passSeconds: async (seconds) => clock.set(new Date(clock.now().getTime() + seconds * 1_000)),
+    passSeconds: (seconds) => time.pause(seconds * 1_000),
     deadLetters: async () => sqs.deadLetters().map((body): unknown => JSON.parse(body)),
   };
 });
@@ -67,14 +67,22 @@ describe("the SQS work queue", () => {
     const { sqs, reader } = makeSubject();
     sqs.put("process-meeting");
 
-    expect(await reader.takeNext(LEASE)).toMatchObject({ message: "process-meeting" });
+    expect(await reader.takeNext(TERMS)).toMatchObject({ message: "process-meeting" });
+  });
+
+  it("asks SQS to wait for a message as long as it's told to", async () => {
+    const { time, reader } = makeSubject();
+
+    await reader.takeNext({ leaseSeconds: 5, waitSeconds: 7 });
+
+    expect(time.now()).toEqual(new Date("2026-11-20T17:00:07.000Z"));
   });
 
   it.each([
     ["enqueuing", ({ queue }: ReturnType<typeof makeSubject>) => queue.enqueue(job)],
-    ["taking", ({ reader }: ReturnType<typeof makeSubject>) => reader.takeNext(LEASE)],
+    ["taking", ({ reader }: ReturnType<typeof makeSubject>) => reader.takeNext(TERMS)],
     ["finishing", ({ reader }: ReturnType<typeof makeSubject>) => reader.finish({ message: job, receipt: "receipt" })],
-    ["holding on", ({ reader }: ReturnType<typeof makeSubject>) => reader.keepHolding({ message: job, receipt: "receipt" }, LEASE)],
+    ["holding on", ({ reader }: ReturnType<typeof makeSubject>) => reader.keepHolding({ message: job, receipt: "receipt" }, TERMS.leaseSeconds)],
   ])("fails %s with only SQS's error name, never the AWS account its message holds", async (_, ask) => {
     const refused = makeSubject(() => sqsError("AccessDenied", `not authorized on arn:aws:sqs:us-east-1:${accountId}:work`));
 
@@ -92,7 +100,7 @@ describe("the SQS work queue", () => {
     const written = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
     const { sqs, queue, reader } = makeSubject(undefined, { region: "us-west-2" });
 
-    const answers = await Promise.allSettled([queue.enqueue(job), reader.takeNext(LEASE)]);
+    const answers = await Promise.allSettled([queue.enqueue(job), reader.takeNext(TERMS)]);
     const lines = written.flatMap(({ mock }) => mock.calls);
     written.forEach((spy) => spy.mockRestore());
 
@@ -104,7 +112,7 @@ describe("the SQS work queue", () => {
   it("gives up on an SQS that never answers", async () => {
     const { reader } = makeSubject(() => "never", { timeoutMs: 20 });
 
-    await expect(reader.takeNext(LEASE)).rejects.toThrow("Work queue failed: AbortError");
+    await expect(reader.takeNext(TERMS)).rejects.toThrow("Work queue failed: AbortError");
   });
 
   it.each([`http://sqs.us-east-1.amazonaws.com/${accountId}/work`, `${accountId}/work`, ""])(

@@ -44,4 +44,5 @@ Lovekeep's domain terms. Code, tests, tickets and docs use these terms in exactl
 - **Date Idea**: a date-night suggestion derived from the Household's Memories, never from a generic list.
 - **Job**: one piece of background work, such as "process meeting" for a Meeting. Running a Job again gives the same result, so a Job queued twice is harmless.
 - **Work queue**: where Lovekeep puts Jobs to run in the background, after the request that asked for them has answered.
+- **Held message**: a queued Job's message that one reader of the Work queue has taken. It stays hidden from other readers for its **lease**, a length of time the reader can extend. A reader finishes it, lets it go, or leaves it for the queue to hand out again when the lease runs out. This isn't the Meeting's own processing lease.
 - **Entitlement**: whether the Household may process new Meetings. One Meeting is free: the first whose recording Lovekeep takes, not the first started. One Lovekeep couldn't process doesn't use it up. After that a subscription is needed.
