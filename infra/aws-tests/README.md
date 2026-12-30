@@ -1,6 +1,6 @@
 # The test corner in AWS
 
-A bucket, a queue with its dead-letter queue, and a role that can touch only those. The S3 and SQS adapters run their shared test suites here, against real AWS.
+A bucket, a queue with its dead-letter queue, and a role that can touch only those and ask one Bedrock model. The S3 and SQS adapters run their shared test suites here, against real AWS, and the Bedrock Meeting analyzer its live test.
 
 This is its own Terraform root with its own local state, apart from `infra/aws`, so it can be created and destroyed without touching the app. Never put real recordings in it.
 
@@ -28,6 +28,7 @@ The live test suites read these settings:
 | `LOVEKEEP_AWS_TEST_BUCKET` | `terraform output -raw test_bucket` |
 | `LOVEKEEP_AWS_TEST_QUEUE_URL` | `terraform output -raw test_queue_url` |
 | `LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL` | `terraform output -raw test_dead_letter_queue_url` |
+| `LOVEKEEP_AWS_TEST_SUMMARY_MODEL` | the `summary_model` in `main.tf`, the only model the role can ask |
 | `AWS_REGION` | `us-east-1` |
 | `AWS_PROFILE` | `lovekeep-tests` |
 
@@ -43,6 +44,15 @@ role_arn = arn:aws:iam::<account-id>:role/lovekeep-tests
 source_profile = lovekeep-admin
 region = us-east-1
 ```
+
+The Bedrock test and the evaluation command are paid calls, a cent or two each time, and send only the made-up Meetings in the repository. From `apps/api`:
+
+```sh
+npm run test:aws -- src/processing/bedrock-meeting-analyzer.aws.test.ts
+npm run evaluate:analyzer
+```
+
+Set only the model, the region and the `lovekeep-tests` profile to run these two, and the S3 and SQS suites are skipped.
 
 A session lasts up to an hour. Only the IAM Identity Center administrator can assume the role.
 
@@ -60,7 +70,7 @@ Things a suite has to allow for:
 
 ## What it costs
 
-Near nothing. There is no hourly charge; AWS bills S3 requests, S3 storage, SQS requests and data transferred out. What could cost is a test loop left running, or large files uploaded over and over. Objects expire one day after they are written, at the following midnight UTC.
+Near nothing. There is no hourly charge; AWS bills S3 requests, S3 storage, SQS requests, data transferred out and the text the Bedrock model reads and writes. What could cost is a test loop left running, or large files uploaded over and over. Objects expire one day after they are written, at the following midnight UTC.
 
 ## Remove it
 

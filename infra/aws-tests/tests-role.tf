@@ -45,6 +45,12 @@ data "aws_iam_policy_document" "tests" {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
     resources = [aws_sqs_queue.work.arn, aws_sqs_queue.work_dead_letters.arn]
   }
+
+  statement {
+    sid       = "AnalyzeTestMeetingsWithOneModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:us-east-1::foundation-model/${local.summary_model}"]
+  }
 }
 
 resource "aws_iam_role_policy" "tests" {
