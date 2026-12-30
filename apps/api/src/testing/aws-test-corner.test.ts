@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideTestCorner, decideTestQueues } from "./aws-test-corner";
+import { decideLiveQueueTests, decideTestCorner, decideTestQueues } from "./aws-test-corner";
 
 describe("the live AWS tests' guard", () => {
   it("lets them run against a test bucket", () => {
@@ -58,6 +58,25 @@ describe("the live AWS tests' guard on the queues", () => {
     expect(decideTestQueues({ ...testQueues, deadLetters })).toMatchObject({
       kind: "refuse",
       reason: expect.stringContaining("LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL"),
+    });
+  });
+
+  describe("whether the live queue tests run", () => {
+    const settings = { ...testQueues, region: "us-east-1" };
+
+    it("runs them with every setting, and skips them with neither queue, though the region is set for the audio tests", () => {
+      expect(decideLiveQueueTests(settings)).toEqual({ kind: "run" });
+      expect(decideLiveQueueTests({ ...settings, work: "", deadLetters: "" })).toEqual({ kind: "skip" });
+      expect(decideLiveQueueTests({ region: "", work: "", deadLetters: "" })).toEqual({ kind: "skip" });
+    });
+
+    it.each([
+      ["without AWS_REGION", "AWS_REGION", { region: "" }],
+      ["without the work queue", "LOVEKEEP_AWS_TEST_QUEUE_URL", { work: "" }],
+      ["without the dead-letter queue", "LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL", { deadLetters: "" }],
+      ["on the app's own work queue", "LOVEKEEP_AWS_TEST_QUEUE_URL", { work: queueUrl("lovekeep-work") }],
+    ])("refuses to start %s", (_, setting, change) => {
+      expect(decideLiveQueueTests({ ...settings, ...change })).toMatchObject({ kind: "refuse", reason: expect.stringContaining(setting) });
     });
   });
 });

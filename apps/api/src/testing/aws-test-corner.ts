@@ -25,3 +25,14 @@ export const decideTestQueues = (urls: { readonly work: string; readonly deadLet
     "LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL must be the https URL of the queue named exactly lovekeep-work-dead-letters-tests",
   );
 };
+
+export const decideLiveQueueTests = (settings: {
+  readonly region: string;
+  readonly work: string;
+  readonly deadLetters: string;
+}): TestCornerDecision | { readonly kind: "skip" } => {
+  if (settings.work === "" && settings.deadLetters === "") return { kind: "skip" };
+  const queues = decideTestQueues(settings);
+  if (queues.kind === "refuse") return queues;
+  return runOnlyIf(settings.region !== "", "AWS_REGION must be set too, or the queue tests can't run");
+};

@@ -2,27 +2,27 @@ import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { systemClock } from "../clock/system-clock";
 import { systemPause } from "../clock/system-pause";
 import { errorNameOf } from "../logging/error-name";
-import { decideTestQueues } from "../testing/aws-test-corner";
+import { decideLiveQueueTests } from "../testing/aws-test-corner";
 import { alexAndSam } from "../testing/households";
 import { firstMeetingId, processMeetingJob } from "../testing/meetings";
+import type { HeldMessage } from "./core";
 import { makeFakeJobRunner } from "./fake-job-runner";
-import { makeOwnMessages } from "./own-messages";
+import { makeLiveTestMessages } from "./live-test-messages";
 import type { WorkQueueReader } from "./ports";
-import { runUntilEmpty } from "./run-until-empty";
+import { runTestQueueUntilEmpty } from "./run-test-queue-until-empty";
 import { makeSqsWorkQueue, makeSqsWorkQueueReader } from "./sqs-work-queue";
 import { startWorkLoop } from "./work-loop";
-import { describeWorkQueueReader } from "./work-queue-reader.shared-suite";
+import { describeWorkQueueReader, takeInAFewTries } from "./work-queue-reader.shared-suite";
 import { describeWorkQueue } from "./work-queue.shared-suite";
 
 const region = process.env.AWS_REGION ?? "";
 const work = process.env.LOVEKEEP_AWS_TEST_QUEUE_URL ?? "";
 const deadLetters = process.env.LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL ?? "";
-const isAsked = region !== "" && work !== "" && deadLetters !== "";
-const corner = decideTestQueues({ work, deadLetters });
-if (isAsked && corner.kind === "refuse") throw new Error(corner.reason);
+const decision = decideLiveQueueTests({ region, work, deadLetters });
+if (decision.kind === "refuse") throw new Error(decision.reason);
 
 const SHORT_LEASE = { leaseSeconds: 3, waitSeconds: 2 };
-const LONG_LEASE = { leaseSeconds: 20, waitSeconds: 2 };
+const LONG_LEASE = { leaseSeconds: 15, waitSeconds: 2 };
 const LONGER_THAN_THE_QUEUES_OWN_WAIT = 6;
 const TRIES_TO_SEE_IT_SET_ASIDE = 8;
 const job = processMeetingJob(alexAndSam.id, firstMeetingId);
@@ -35,17 +35,23 @@ const answerTo = (asked: Promise<void>) =>
     () => "accepted",
     (error: unknown) => `refused as ${errorNameOf(error)}`,
   );
+type Noted = { readonly held: HeldMessage | undefined; readonly leaseEndsAt: number };
+const takeNotingItsLease = async (reader: WorkQueueReader, triesLeft = 5): Promise<Noted> => {
+  const leaseEndsAt = systemClock.now().getTime() + LONG_LEASE.leaseSeconds * 1_000;
+  const held = await reader.takeNext(LONG_LEASE);
+  return held || triesLeft === 1 ? { held, leaseEndsAt } : takeNotingItsLease(reader, triesLeft - 1);
+};
 const takingOnlyOn = (terms: typeof SHORT_LEASE, reader: WorkQueueReader): WorkQueueReader => ({
   ...reader,
   takeNext: () => reader.takeNext(terms),
 });
 
-describe.skipIf(!isAsked)("on real SQS (runs only with both test queues' URLs and AWS_REGION set)", () => {
+describe.skipIf(decision.kind === "skip")("on real SQS (runs only with both test queues' URLs and AWS_REGION set)", () => {
   const connect = () => {
     const reader = makeSqsWorkQueueReader({ region, queueUrl: work });
     const deadLetterReader = makeSqsWorkQueueReader({ region, queueUrl: deadLetters });
     const queue = makeSqsWorkQueue({ region, queueUrl: work });
-    return { reader, own: makeOwnMessages({ ...time, queue, reader, deadLetterReader, report: record }) };
+    return { reader, own: makeLiveTestMessages({ ...time, queue, reader, deadLetterReader, report: record }) };
   };
   const connectForOneTest = () => {
     const connected = connect();
@@ -57,7 +63,7 @@ describe.skipIf(!isAsked)("on real SQS (runs only with both test queues' URLs an
 
   describeWorkQueue("Amazon SQS, read by the work loop", async (runJob) => {
     const { own } = connectForOneTest();
-    return { queue: own, runQueued: () => runUntilEmpty({ ...time, reader: takingOnlyOn(LONG_LEASE, own.reader), runJob }) };
+    return { queue: own, runQueued: () => runTestQueueUntilEmpty({ ...time, reader: takingOnlyOn(LONG_LEASE, own.reader), runJob }) };
   });
 
   describeWorkQueueReader(
@@ -94,26 +100,29 @@ describe.skipIf(!isAsked)("on real SQS (runs only with both test queues' URLs an
   it("records what SQS does with a late letGo, once someone else holds the message", async () => {
     const { own } = connectForOneTest();
     await own.enqueue(job);
-    const first = await own.reader.takeNext(SHORT_LEASE);
+    const first = await takeInAFewTries(own.reader, SHORT_LEASE.leaseSeconds);
     await passSeconds(SHORT_LEASE.leaseSeconds + 1);
-    const second = await own.reader.takeNext(LONG_LEASE);
+    const { held: second, leaseEndsAt } = await takeNotingItsLease(own.reader);
+    if (!first || !second) return record("Late letGo: inconclusive, a take brought nothing");
 
-    const answer = first ? await answerTo(own.reader.letGo(first)) : "not tried";
-    const isHandedOut = (await own.reader.takeNext(LONG_LEASE)) !== undefined;
-    const isExposed = isHandedOut || (await own.deadLetters()).length > 0;
+    const answer = await answerTo(own.reader.letGo(first));
+    const takes = [await own.reader.takeNext(LONG_LEASE), await own.reader.takeNext(LONG_LEASE)];
+    const isExposed = takes.some((held) => held !== undefined) || (await own.deadLetters()).length > 0;
+    if (systemClock.now().getTime() >= leaseEndsAt) return record(`Late letGo: ${answer}; inconclusive, the second lease ran out`);
 
-    record(`Late letGo: ${answer}; held again first: ${second !== undefined}; exposed the message: ${isExposed}`);
+    record(`Late letGo: ${answer}; ${isExposed ? "exposed the message" : "the message stayed hidden in 2 takes and the dead-letter queue"}`);
   });
 
   it("records what SQS does with a late finish, before anyone else takes the message", async () => {
     const { own, reader } = connectForOneTest();
     await own.enqueue(job);
-    const held = await own.reader.takeNext(SHORT_LEASE);
+    const held = await takeInAFewTries(own.reader, SHORT_LEASE.leaseSeconds);
+    if (!held) return record("Late finish: inconclusive, the first take brought nothing");
     await passSeconds(SHORT_LEASE.leaseSeconds + 1);
 
-    const answer = held ? await answerTo(reader.finish(held)) : "not tried";
-    const isStillThere = (await own.reader.takeNext(LONG_LEASE)) !== undefined;
+    const answer = await answerTo(reader.finish(held));
+    const isStillThere = (await takeInAFewTries(own.reader)) !== undefined;
 
-    record(`Late finish: ${answer}; message still there: ${isStillThere}`);
+    record(`Late finish: ${answer}; ${isStillThere ? "the message was still there" : "no later take brought the message"}`);
   });
 });
