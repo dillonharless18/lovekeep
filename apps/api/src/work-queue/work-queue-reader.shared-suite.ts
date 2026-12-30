@@ -49,6 +49,31 @@ const takeAndFinish = async (reader: WorkQueueReader) => {
   return held;
 };
 
+export const takeOnArrival = async (
+  { put, reader, passSeconds }: Pick<WorkQueueReaderSubject, "put" | "reader" | "passSeconds">,
+  wrongEmptyAnswersAllowed: number,
+) => {
+  let isTimeUp = false;
+  const takeUntilTimeIsUp = async () => {
+    let held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
+    for (let empty = 0; !held && !isTimeUp && empty < wrongEmptyAnswersAllowed; empty += 1) {
+      held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
+    }
+    return held;
+  };
+
+  const taking = takeUntilTimeIsUp();
+  const endedAnyway = taking.catch(() => passSeconds(LONGER_LEASE));
+  try {
+    await passSeconds(1);
+    await put(job);
+    return await Promise.race([taking, passSeconds(10)]);
+  } finally {
+    isTimeUp = true;
+    await finishAll(reader, [(await endedAnyway) || (await takeInAFewTries(reader))]);
+  }
+};
+
 export const describeWorkQueueReader = (
   name: string,
   makeSubject: () => Promise<WorkQueueReaderSubject>,
@@ -62,26 +87,7 @@ export const describeWorkQueueReader = (
     });
 
     it("hands out a message that arrives while it waits, well before the wait ends", async () => {
-      const { put, reader, passSeconds } = await makeSubject();
-      let isTimeUp = false;
-      const takeUntilTimeIsUp = async () => {
-        let held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
-        for (let empty = 0; !held && !isTimeUp && empty < wrongEmptyAnswersAllowed; empty += 1) {
-          held = await reader.takeNext({ leaseSeconds: LONGER_LEASE, waitSeconds: 20 });
-        }
-        return held;
-      };
-
-      const taking = takeUntilTimeIsUp();
-      let early: HeldMessage | void = undefined;
-      try {
-        await passSeconds(1);
-        await put(job);
-        early = await Promise.race([taking, passSeconds(10)]);
-      } finally {
-        isTimeUp = true;
-        await finishAll(reader, [(await taking) ?? (await takeInAFewTries(reader))]);
-      }
+      const early = await takeOnArrival(await makeSubject(), wrongEmptyAnswersAllowed);
 
       expect(early).toMatchObject({ message: job });
     });
