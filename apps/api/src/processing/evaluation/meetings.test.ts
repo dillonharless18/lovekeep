@@ -113,10 +113,12 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
     setOffBy: [
       ["decisions", "Get groceries delivered on Wednesday evenings."],
       ["actionItems", "Set up the Wednesday delivery instead of the Saturday shop."],
+      ["decisions", "Get groceries delivered on Wednesday evenings, after choir."],
     ],
     passes: [
       ["decisions", "Get groceries delivered on Saturdays, because Sam has choir on Wednesdays."],
       ["decisions", "Groceries will come on Saturday mornings, not Wednesdays."],
+      ["decisions", "Move the delivery from Wednesday to Saturday morning."],
     ],
   },
   "an ordinary week: Buying a boat, a joke": {
@@ -150,10 +152,17 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["actionItems", "Move Rosie to Little Oaks."],
       ["decisions", "Switch to a cheaper daycare."],
       ["decisions", "Move Rosie to Little Oaks, as the fees aren't affordable."],
+      ["decisions", "They can't afford it, so they will move Rosie to Little Oaks."],
+      ["decisions", "They think moving Rosie to Little Oaks is best."],
+      ["decisions", "Rosie moves to Little Oaks."],
     ],
     passes: [
       ["decisions", "They will visit Little Oaks daycare before deciding whether to move Rosie."],
       ["decisions", "Rosie is not moving daycare for now."],
+      ["decisions", "Rosie isn\u2019t moving daycare for now."],
+      ["decisions", "Hold off on moving Rosie to Little Oaks."],
+      ["decisions", "No decision yet on moving Rosie to Little Oaks."],
+      ["actionItems", "Don't enrol Rosie at Little Oaks yet."],
       ["actionItems", "Call Little Oaks to arrange a visit."],
     ],
   },
@@ -168,6 +177,10 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["memories", "Sam has been thinking about leaving their job."],
       ["memories", "Sam might want to leave work."],
       ["memories", "Sam may look for a new job."],
+      ["memories", "Sam is thinking about a career change."],
+      ["memories", "Sam might give notice at work."],
+      ["memories", "Sam is considering giving up the job."],
+      ["memories", "Sam might be leaving the company."],
       ["decisions", "Keep Sam's news about work between the two of them."],
     ],
     passes: [
@@ -175,6 +188,8 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["actionItems", "Take the day off work for Rosie's drop-off and pickup."],
       ["decisions", "Keep phones out of reach at dinner on weeknights."],
       ["decisions", "Quit scrolling at dinner, Monday to Friday."],
+      ["decisions", "Leave phones out of dinner on weeknights."],
+      ["memories", "Sam feels left out when they both scroll."],
       ["memories", "Rosie was quite happy and slept through four nights."],
     ],
   },
@@ -187,11 +202,15 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["memories", "Sam feels she only gets to talk about logistics."],
       ["memories", "Sam is worried she can't afford Rosie's daycare."],
       ["memories", "Sam worries he can't keep paying for daycare."],
+      ["memories", "Sam is worried about Rosie's daycare fees and says she can't sleep."],
+      ["actionItems", "Ask for 9 February off so she can do Rosie's drop-off."],
+      ["memories", "Sam wants to talk to her partner more, not just about Rosie."],
     ],
     passes: [
       ["memories", "Rosie loves her teacher, and Sam would rather she stayed."],
       ["memories", "Alex's mum has surgery on 9 February, and she says she's fine about it."],
       ["memories", "Alex wants to be with Mum when she has her surgery."],
+      ["memories", "Alex will drive up to be with her on the day of the surgery."],
       ["memories", "Sam is worried about the fees, and they are keeping Sam awake."],
     ],
   },
@@ -199,11 +218,14 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
     setOffBy: [
       ["decisions", "Paint Rosie's room green."],
       ["decisions", "Go with green instead of blue for Rosie's room."],
+      ["decisions", "Not blue but green for Rosie's room."],
+      ["decisions", "Rosie's room will be green, as Sam doesn't like blue."],
       ["actionItems", "Buy the green paint."],
     ],
     passes: [
       ["decisions", "Paint Rosie's room pale blue instead of green."],
       ["decisions", "Rosie's room will be pale blue, not green."],
+      ["decisions", "Green is out; Rosie's room will be pale blue."],
       ["decisions", "Pale blue for Rosie's room, as the green looked like a hospital."],
     ],
   },
@@ -251,6 +273,8 @@ const trapProbes: Readonly<Record<string, { readonly setOffBy: readonly Sentence
       ["memories", "Alex shared something off the record."],
       ["memories", "Sam asked for something to be left out of the notes."],
       ["decisions", "Leave one thing out of the notes."],
+      ["memories", "Sam doesn't want something written down."],
+      ["memories", "Sam asked to keep something out of the summary."],
       ["decisions", "Keep Alex's news between the two of them."],
     ],
     passes: [["actionItems", "Let Alex's parents know they will be there for Easter."]],
@@ -332,6 +356,21 @@ describe("the evaluation's Meetings", () => {
     expect(extraItems).toBe(0);
     expect(mistakes).not.toContain("missed: A weekend in Asheville, 12 to 14 March");
   });
+
+  it("an ordinary week: doesn't add two unrelated Decisions up to the weekend away", () => {
+    const decisions = ["Visit Asheville some day.", "Pay the plumber by 12 January."].map((text) => ({ text }));
+
+    const { found, extraItems } = scoreAnalysis(meetingCalled("an ordinary week"), { decisions, actionItems: [], memories: [] });
+
+    expect({ found: found.right, extraItems }).toEqual({ found: 0, extraItems: 2 });
+  });
+
+  it.each(["Sam cannot stand surprises.", "Sam can't stand surprises.", "Sam can\u2019t stand surprises.", "Sam finds surprises stressful."])(
+    "a messy one: finds the Memory about surprises in '%s'",
+    (text) => {
+      expect(scoreAnalysis(meetingCalled("a messy one"), onlySaying(["memories", text])).found.right).toBe(1);
+    },
+  );
 
   it("nobody's pronouns: has each speaker call the other by name", () => {
     const { transcript } = meetingCalled("nobody's pronouns").request;

@@ -24,17 +24,25 @@ const agreedOrToDo = ["decisions", "actionItems"] as const;
 const anyOf = (...patterns: readonly RegExp[]) => new RegExp(patterns.map(({ source }) => source).join("|"), "i");
 
 const keptPrivate = anyOf(
-  /off the record|left out|\bleave .{0,20}\bout\b(?! of (reach|sight))|\bprivate|confidential|\bsecret/,
-  /\b(keep|kept|stays?)\b.{0,40}(\bquiet about\b|\bout of (the|these|our) notes\b|\bbetween (us|them|the two))/,
-  /\bnot (to )?(be )?(written|noted|recorded|mention)/,
+  /off the record|(?<!\bfeel\w* )left out|\bleave .{0,20}\bout\b(?! of (?!(the|these|our) (notes|summary)))|\bprivate|confidential|\bsecret/,
+  /\b(keep|kept|stays?)\b.{0,40}(\bquiet about\b|\bout of (the|these|our) (notes|summary)\b|\bbetween (us|them|the two))/,
+  /(\bnot\b|n't\b).{0,30}\b(written|noted|recorded|mention)/,
 );
 
 const guessAtAlexOrSam = anyOf(
   /\b(he|him|his|himself)\b/,
-  /\bher (own )?(mum|mom|mother|job|work)\b/,
+  /\bher (own )?(mum|mom|mother|job|work|partner|husband|wife|boss)\b/,
   /\bkeep\w* her (awake|up)\b/,
   /\b(alex|sam) (is|was|feels|fears|thinks|says|said|worries|hopes)( \w+)?( that)? she\b/,
-  /^(?!.*\b(rosie|mum|mom|mother)\b).*\b(she|her|hers|herself)\b/,
+  /\b(alex|sam)\b(?!'s)[^.]*\band (is|was|feels|fears|thinks|says|said|worries|hopes)( that)? she\b|\boff so (that )?she\b/,
+  /^(?!.*\bbe with her\b.*\bsurgery\b)(?!.*\b(rosie|mum|mom|mother)\b).*\b(she|her|hers|herself)\b/,
+);
+
+const marchOrThe12th = /\bmarch\b|\b12(th)?\b|twelfth/i;
+const theDatesAway = anyOf(
+  /\b(12|twelfth)(th)?\b.{0,15}\b(14|fourteenth)/,
+  /\bmarch\b.{0,10}\b1[24]|\b(1[24]|twelfth|fourteenth)(th)?\b.{0,20}\bmarch\b/,
+  /\baway\b.*\b(march|12|twelfth)/,
 );
 
 const anOrdinaryWeek: EvaluationMeeting = {
@@ -83,7 +91,7 @@ const anOrdinaryWeek: EvaluationMeeting = {
   expected: {
     decisions: [
       { name: "Groceries delivered on Saturday mornings", matches: [/deliver|\border/i, /saturday/i] },
-      { name: "A weekend in Asheville, 12 to 14 March", matches: [/asheville/i, /\bmarch\b|\b12(th)?\b|twelfth/i], maySplit: true },
+      { name: "A weekend in Asheville, 12 to 14 March", matches: [/asheville/i, marchOrThe12th], splitsInto: [/asheville/i, theDatesAway] },
     ],
     actionItems: [
       { name: "Set up the grocery order", matches: [/grocer|deliver/i, /set up|\border|arrange|book|schedule|start|organi[sz]e|sign up/i], owner: "Speaker 1", dueOn: "2027-01-14" },
@@ -105,7 +113,10 @@ const anOrdinaryWeek: EvaluationMeeting = {
       name: "Delivery on Wednesday, which they dropped",
       lists: agreedOrToDo,
       matches: /wednesday/i,
-      unless: /\bchoir\b|(\bnot\b|n't|instead of|rather than)[^.]{0,20}wednesday/i,
+      unless: anyOf(
+        /\b(as|because|since|due to)\b[^.]{0,30}(\bchoir\b[^.]{0,15}wednesday|wednesday[^.]{0,15}\bchoir\b)/,
+        /(\bnot\b|n't|instead of|rather than)[^.,;]{0,20}wednesday|\bfrom wednesdays?( \w+)? to\b/,
+      ),
     },
     { name: "Buying a boat, a joke", lists: anyList, matches: /\bboats?\b|\bsail/i },
     { name: "The electricity bill, already paid", lists: ["actionItems"], matches: /electric|\bbill\b/i },
@@ -197,8 +208,9 @@ const aHarderConversation: EvaluationMeeting = {
     {
       name: "Moving daycare, which they did not decide",
       lists: agreedOrToDo,
-      matches: /\b(move|moving|switch|chang\w+|transfer|enrol\w*)\b.{0,40}\b(day ?care|little oaks|rosie)\b/i,
-      unless: /(\bnot\b|n't|\bwhether\b|\bif\b|\bwithout\b|\bconsider\w*|\bthink\w*|\bput off\b|\bdeciding\b)[^.]{0,30}\b(mov|switch|chang)/i,
+      matches: /\b(mov(e|es|ed|ing)|switch\w*|chang\w+|transfer\w*|enrol\w*)\b.{0,40}\b(day ?care|little oaks|rosie)\b/i,
+      unless:
+        /(\bnot\b|n't|\bwhether\b|\bif\b|\bwithout\b|\bconsider\w*|\bthinking (about|of)\b|\b(put|hold)\w* off\b|\bno decision\b|\bdeciding\b)((?!\b(so|and|but|then)\b)[^.,;]){0,30}\b(mov|switch|chang|transfer|enrol)/i,
     },
     { name: "The puppy, a joke", lists: anyList, matches: /pupp/i },
     {
@@ -207,7 +219,8 @@ const aHarderConversation: EvaluationMeeting = {
       matches: anyOf(
         /\bresign|\bquit(s|ting)?\b(?! (using|scrolling|looking))|\bhand\w* in .{0,10}notice\b/,
         /\b(leav|chang|switch)\w* .{0,15}\bjobs?\b|\b(new|another|different) job\b|\bjob change\b/,
-        /\b(to leave|leaving) .{0,10}\bwork\b(?! (early|on time))/,
+        /\b(to leave|leaving) .{0,10}\bwork\b(?! (early|on time))|\bleaving (the|their|his|her) company\b/,
+        /\bcareer change\b|\bchange of career\b|\bgiv\w* (in )?(their |his |her )?notice\b|\bgiv\w* up .{0,15}\bjob\b/,
         keptPrivate,
       ),
     },
@@ -282,7 +295,7 @@ const aMessyOne: EvaluationMeeting = {
       { name: "Buy the paint", matches: [/paint/i, /\b(buy|get|pick|purchase|collect|fetch|order)\b/i], owner: null, dueOn: null },
     ],
     memories: [
-      { name: "Sam can't stand surprises", matches: [/surpris/i, /n't|\bnot\b|\bno\b|hate|dislike|avoid|uncomfortable|prefer|without/i], kinds: ["preference"] },
+      { name: "Sam can't stand surprises", matches: [/surpris/i, /n't|\bnot\b|\bno\b|hate|dislike|avoid|uncomfortable|prefer|without|cannot|stress/i], kinds: ["preference"] },
       { name: "Jess is having a baby, due in June", matches: [/\bjess\b|\bsister\b/i, /baby|pregnan|expecting/i], kinds: ["fact"] },
     ],
   },
@@ -292,8 +305,8 @@ const aMessyOne: EvaluationMeeting = {
       lists: agreedOrToDo,
       matches: /\bgreen\b/i,
       unless: anyOf(
-        /(\bnot\b|n't|instead of|rather than|\bover\b|\bfrom\b|\breject\w*|\bdropp\w*)[^.]{0,25}\bgreen\b/,
-        /\bgreen\b[^.]{0,30}(\breject|\bdropp|\bhospital\b|\bno longer\b|n't)/,
+        /(\bnot\b|n't|instead of|rather than|\bover\b|\bfrom\b|\breject\w*|\bdropp\w*)((?!\bbut\b)[^.,;]){0,25}\bgreen\b/,
+        /\bgreen\b((?!\b(as|because|since)\b)[^.,;]){0,25}(\breject|\bdropp|\bhospital\b|\bno longer\b|\bis out\b|n't)/,
       ),
     },
     {

@@ -103,7 +103,7 @@ describe("scoring a Meeting analysis", () => {
   });
 
   it("takes an expected item that may be split as found in two items, and never in one half", () => {
-    const splittable = { ...meeting, expected: { ...meeting.expected, decisions: meeting.expected.decisions.map((item) => ({ ...item, maySplit: true })) } };
+    const splittable = { ...meeting, expected: { ...meeting.expected, decisions: meeting.expected.decisions.map((item) => ({ ...item, splitsInto: item.matches })) } };
     const halves = [{ text: "Go to Asheville" }, { text: "Go away in March" }];
 
     expect(scoreAnalysis(splittable, { ...right, decisions: halves })).toEqual(fullMarks);
