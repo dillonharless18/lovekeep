@@ -3,23 +3,15 @@ import {
   BlobServiceClient,
   RestError,
   SASProtocol,
-  type BlobItem,
   type BlockBlobClient,
   type ContainerClient,
   type IHttpClient,
 } from "@azure/storage-blob";
 import { httpsStorageClient, type StorageAccountConfig } from "../azure-storage/https-client";
 import type { Clock } from "../clock/ports";
-import {
-  assertFitSlotExpiry,
-  containerNameOf,
-  containerNamesStartWith,
-  householdIdIn,
-  type HeldAudio,
-  type HouseholdAudio,
-  type MeetingSlot,
-} from "./meeting-audio";
-import { MeetingId, type HouseholdId } from "@lovekeep/shared";
+import { audioHeldAmong, keptNameOf, slotNamed, uploadNameOf, UPLOADS, type NamedAudio } from "./audio-names";
+import { assertFitSlotExpiry, containerNameOf, containerNamesStartWith, householdIdIn } from "./meeting-audio";
+import type { HouseholdId } from "@lovekeep/shared";
 import type { AudioStore, MeetingAudio, SlotAudio, StoredAudio } from "./ports";
 
 export type BlobAudioStoreConfig = StorageAccountConfig & {
@@ -33,41 +25,15 @@ const ALREADY_KEPT = 409;
 
 const isAnswered = (error: unknown, status: number) => error instanceof RestError && error.statusCode === status;
 
-const UPLOADS = "uploads/";
-const SLOT_BEFORE_NUMBERS = 0;
-
-// Audio stored before slots had numbers is in slot 0, under a name without one.
-const keptNameOf = ({ meetingId, slotNumber }: MeetingSlot) =>
-  slotNumber === SLOT_BEFORE_NUMBERS ? meetingId : `${meetingId}/${slotNumber}`;
-const uploadNameOf = (slot: MeetingSlot) => `${UPLOADS}${keptNameOf(slot)}`;
 const prefixesOf = (meetingId: MeetingAudio["meetingId"]) => [meetingId, `${UPLOADS}${meetingId}`];
-const slotNamed = (blobName: string) => {
-  const [meetingId, slotNumber = SLOT_BEFORE_NUMBERS] = blobName.replace(UPLOADS, "").split("/");
-  return { meetingId, slotNumber: Number(slotNumber) };
-};
 
 const COPY_POLL_INTERVAL_MS = 500;
 
-const later = (one: Date, other: Date) => (other > one ? other : one);
-
-const audioNamed = (blobName: string): HeldAudio | undefined => {
-  const { meetingId, slotNumber } = slotNamed(blobName);
-  const parsed = MeetingId.safeParse(meetingId);
-  return parsed.success && Number.isInteger(slotNumber)
-    ? { meetingId: parsed.data, slotNumber, isKept: !blobName.startsWith(UPLOADS) }
-    : undefined;
-};
-
-const audioHeldAmong = (blobs: readonly BlobItem[], createdAt: Date): HouseholdAudio => ({
-  audio: blobs.flatMap(({ name }) => audioNamed(name) ?? []),
-  unreadable: blobs.filter(({ name }) => !audioNamed(name)).length,
-  holdsKeptAudio: blobs.some(({ name }) => !name.startsWith(UPLOADS)),
-  lastWrittenAt: blobs.map(({ properties }) => properties.lastModified).reduce(later, createdAt),
-});
-
 const blobsIn = async (container: ContainerClient) => {
-  const blobs: BlobItem[] = [];
-  for await (const blob of container.listBlobsFlat({ includeUncommitedBlobs: true })) blobs.push(blob);
+  const blobs: NamedAudio[] = [];
+  for await (const { name, properties } of container.listBlobsFlat({ includeUncommitedBlobs: true })) {
+    blobs.push({ name, writtenAt: properties.lastModified });
+  }
   return blobs;
 };
 
