@@ -6,15 +6,18 @@ This is its own Terraform root with its own local state, apart from `infra/aws`,
 
 ## Create it
 
-**Apply only on the owner's word, after they have seen the plan.** From this folder, signed in to the `lovekeep-admin` profile:
+**Apply only on the owner's word, after they have seen the plan.** Apply from the main checkout, after the change is merged, never from a temporary worktree: the state file would be deleted with the worktree, leaving the bucket, queues and role with nothing to manage them.
+
+From this folder:
 
 ```sh
+aws sso login --profile lovekeep-admin
 terraform init
 terraform plan -out tfplan
 terraform apply tfplan
 ```
 
-The state file stays on the machine that ran the apply and is git-ignored. Keep it: `terraform destroy` needs it.
+`init` downloads the AWS provider even though the lock file is here, unless `-plugin-dir` points at a copy. The state file stays on the machine that ran the apply and is git-ignored. Keep it: `terraform destroy` needs it.
 
 ## Run tests against it
 
@@ -26,10 +29,13 @@ The live test suites read these settings:
 | `LOVEKEEP_AWS_TEST_QUEUE_URL` | `terraform output -raw test_queue_url` |
 | `LOVEKEEP_AWS_TEST_DEAD_LETTER_QUEUE_URL` | `terraform output -raw test_dead_letter_queue_url` |
 | `AWS_REGION` | `us-east-1` |
+| `AWS_PROFILE` | `lovekeep-tests` |
+
+**Never run the suites as the administrator.** With a wrong bucket or queue pasted in, their deletes would reach real recordings or jobs.
 
 The queue URLs and the role ARN contain the account id, so keep them out of the repository.
 
-To run as the test role, add a profile to `~/.aws/config`, with the role ARN from `terraform output -raw tests_role_arn`:
+For the `lovekeep-tests` profile, add this to `~/.aws/config`, with the role ARN from `terraform output -raw tests_role_arn`:
 
 ```ini
 [profile lovekeep-tests]
@@ -38,12 +44,16 @@ source_profile = lovekeep-admin
 region = us-east-1
 ```
 
-Then set `AWS_PROFILE=lovekeep-tests`. A session lasts up to an hour.
+A session lasts up to an hour. Only the IAM Identity Center administrator can assume the role.
+
+This profile limits what the tests can touch. It doesn't contain an automated runner, because whoever can use it can also use the administrator profile it is built on. So automated agents don't run these suites.
 
 Things a suite has to allow for:
 
 - The queues are shared, so two runs at once can take each other's messages. Run one at a time.
-- A purge takes up to 60 seconds, can delete messages sent meanwhile, and is allowed once every 60 seconds. Between tests, receive and delete what is left instead.
+- Delete or release every message a test receives. A received message is hidden for 30 seconds, so emptying the queue afterwards misses it and it turns up in a later test. To release one on the test queue, call `ChangeMessageVisibility` with 0. On the dead-letter queue the role can only delete.
+- A test about expiry sets its own short `VisibilityTimeout` when it receives.
+- The role can't purge. A purge takes up to 60 seconds and can delete messages sent meanwhile; after a broken run, the administrator can purge by hand.
 - A message can be received twice; the next receive moves it to the dead-letter queue.
 
 ## What it costs

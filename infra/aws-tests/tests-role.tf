@@ -6,6 +6,12 @@ data "aws_iam_policy_document" "tests_trust" {
       type        = "AWS"
       identifiers = ["arn:aws:iam::${local.account_id}:root"]
     }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:PrincipalArn"
+      values   = ["arn:aws:iam::${local.account_id}:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_*"]
+    }
   }
 }
 
@@ -35,13 +41,8 @@ data "aws_iam_policy_document" "tests" {
   }
 
   statement {
-    sid = "ReadAndEmptyTestQueues"
-    actions = [
-      "sqs:ReceiveMessage",
-      "sqs:DeleteMessage",
-      "sqs:GetQueueAttributes",
-      "sqs:PurgeQueue",
-    ]
+    sid       = "ReadAndEmptyTestQueues"
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
     resources = [aws_sqs_queue.work.arn, aws_sqs_queue.work_dead_letters.arn]
   }
 }
