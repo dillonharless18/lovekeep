@@ -1,4 +1,4 @@
-import type { Language, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@lovekeep/shared";
+import type { Language, LocalDate, MeetingAnalysis, MemberId, MemberName, Result, Transcript } from "@lovekeep/shared";
 import type { ReadSlot } from "../audio/ports";
 
 export type TranscriptionRequest = {
@@ -21,6 +21,7 @@ export type AnalysisRequest = {
   readonly transcript: Transcript;
   readonly members: readonly AnalyzedMember[];
   readonly language: Language;
+  readonly meetingDate: LocalDate;
 };
 
 export type MeetingAnalyzer = {

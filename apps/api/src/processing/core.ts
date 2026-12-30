@@ -1,10 +1,12 @@
 import {
   keepsAudioAfter,
+  localDateOf,
   MAX_AUDIO_BYTES,
   type ActionItemId,
   type ActionItemOwner,
   type DecisionId,
   type Language,
+  type LocalDate,
   type MeetingAnalysis,
   type MeetingId,
   type MemberId,
@@ -37,6 +39,7 @@ export type ProcessingStart =
       readonly household: Household;
       readonly meeting: Meeting;
       readonly members: readonly { readonly id: MemberId; readonly name: MemberName }[];
+      readonly meetingDate: LocalDate;
       readonly readSlotExpiresAt: Date;
       readonly lease: ProcessingLease;
     };
@@ -56,6 +59,7 @@ export const decideProcessingStart = (input: {
     household,
     meeting,
     members: household.members.map(({ id, name }) => ({ id, name })),
+    meetingDate: localDateOf(meeting.startedAt, household.timeZone),
     readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
     lease: processingLease(now),
   };

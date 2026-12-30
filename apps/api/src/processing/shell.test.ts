@@ -166,6 +166,19 @@ describe("processMeeting", () => {
     expect((await test.meetingOf(meetingId))?.status).toBe("summarized");
   });
 
+  it("tells the analyzer the day the Meeting started, so that a deadline said aloud can become a due date", async () => {
+    const test = setUp();
+    test.meetingAnalyzer.answers(alexAndSam.language, ({ meetingDate }) => ({
+      ...analysis,
+      actionItems: [{ text: "Book the cabin today", owner: null, dueOn: meetingDate }],
+    }));
+    const meetingId = await test.uploadedMeeting();
+
+    await test.process(meetingId);
+
+    expect(await test.summaryOf(meetingId)).toMatchObject({ actionItems: [{ dueOn: "2026-11-20" }] });
+  });
+
   it("deletes the audio once the Summary is saved", async () => {
     const test = setUp();
     const meetingId = await test.uploadedMeeting();

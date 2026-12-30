@@ -8,6 +8,7 @@ const request: AnalysisRequest = {
   transcript: { segments: [{ speaker: "Speaker 1", text: "Let's visit Asheville in the spring." }] },
   members: alexAndSam.members.map(({ id, name }) => ({ id, name })),
   language: "en",
+  meetingDate: "2026-11-20",
 };
 const analysis: MeetingAnalysis = {
   decisions: [{ text: "Visit Asheville in the spring" }],
@@ -21,6 +22,13 @@ describe("the fake Meeting analyzer", () => {
     analyzer.answers("en", analysis);
 
     expect(await analyzer.analyze(request)).toEqual({ ok: true, value: analysis });
+  });
+
+  it("works the analysis out from the request when the test says how", async () => {
+    const analyzer = makeFakeMeetingAnalyzer();
+    analyzer.answers("en", ({ meetingDate }) => ({ ...analysis, decisions: [{ text: `Agreed on ${meetingDate}` }] }));
+
+    expect(await analyzer.analyze(request)).toMatchObject({ value: { decisions: [{ text: "Agreed on 2026-11-20" }] } });
   });
 
   it("fails when no analysis was supplied for the language", async () => {

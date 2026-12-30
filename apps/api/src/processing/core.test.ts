@@ -41,8 +41,18 @@ describe("decideProcessingStart", () => {
         { id: alexId, name: "Alex" },
         { id: samId, name: "Sam" },
       ],
+      meetingDate: "2026-11-20",
       readSlotExpiresAt: new Date(now.getTime() + AUDIO_READ_LIFETIME_MS),
       lease: { now, until: new Date(now.getTime() + PROCESSING_LEASE_MS) },
+    });
+  });
+
+  it("dates the Meeting by the day it started in the Household's time zone, not in UTC or when it's processed", () => {
+    const lateEvening = { ...uploaded, startedAt: new Date("2026-11-21T04:30:00.000Z") };
+    const processedLater = new Date("2026-11-23T18:00:00.000Z");
+
+    expect(decideProcessingStart({ household: alexAndSam, meeting: lateEvening, now: processedLater })).toMatchObject({
+      meetingDate: "2026-11-20",
     });
   });
 

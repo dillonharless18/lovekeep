@@ -1,24 +1,26 @@
 import { err, ok, type Language, type MeetingAnalysis } from "@lovekeep/shared";
 import { hold } from "../testing/hold";
-import type { MeetingAnalyzer } from "./ports";
+import type { AnalysisRequest, MeetingAnalyzer } from "./ports";
+
+type SuppliedAnalysis = MeetingAnalysis | ((request: AnalysisRequest) => MeetingAnalysis);
 
 export const makeFakeMeetingAnalyzer = () => {
-  let analyses: ReadonlyMap<Language, MeetingAnalysis> = new Map();
+  let analyses: ReadonlyMap<Language, SuppliedAnalysis> = new Map();
   let failing = false;
   let analysesGate: Promise<void> = Promise.resolve();
 
   const analyzer: MeetingAnalyzer = {
-    analyze: async ({ language }) => {
+    analyze: async (request) => {
       await analysesGate;
-      const analysis = analyses.get(language);
+      const analysis = analyses.get(request.language);
       if (failing || !analysis) return err("analysis-failed");
-      return ok(analysis);
+      return ok(typeof analysis === "function" ? analysis(request) : analysis);
     },
   };
 
   return {
     ...analyzer,
-    answers: (language: Language, analysis: MeetingAnalysis) => {
+    answers: (language: Language, analysis: SuppliedAnalysis) => {
       analyses = new Map([...analyses, [language, analysis]]);
     },
     fails: () => {
