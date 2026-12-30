@@ -7,7 +7,7 @@ export type WorkQueue = {
 export type HeldMessage = { readonly message: unknown; readonly receipt: string };
 
 export type WorkQueueReader = {
-  readonly takeNext: (leaseSeconds: number) => Promise<HeldMessage | undefined>;
+  readonly takeNext: (terms: { readonly leaseSeconds: number }) => Promise<HeldMessage | undefined>;
   readonly finish: (held: HeldMessage) => Promise<void>;
   readonly keepHolding: (held: HeldMessage, leaseSeconds: number) => Promise<void>;
   readonly letGo: (held: HeldMessage) => Promise<void>;

@@ -72,7 +72,7 @@ export const makeSqsWorkQueueReader = (config: SqsWorkQueueConfig): WorkQueueRea
   };
 
   return {
-    takeNext: async (leaseSeconds) => {
+    takeNext: async ({ leaseSeconds }) => {
       const { Messages: [next] = [] } = await asking((options) =>
         client.send(new ReceiveMessageCommand({ QueueUrl, MaxNumberOfMessages: 1, VisibilityTimeout: leaseSeconds }), options),
       );

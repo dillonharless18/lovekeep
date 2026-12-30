@@ -25,7 +25,7 @@ const otherJob = processMeetingJob(alexAndSam.id, MeetingId.parse("7c3d4e5f-6a7b
 // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html
 const takeWaiting = async (reader: WorkQueueReader, leaseSeconds = LEASE) => {
   for (let tries = 0; tries < TRIES_TO_TAKE; tries += 1) {
-    const held = await reader.takeNext(leaseSeconds);
+    const held = await reader.takeNext({ leaseSeconds });
     if (held) return held;
   }
   throw new Error("The queue handed out nothing, though a message should be waiting");
@@ -36,7 +36,7 @@ const finishAll = async (reader: WorkQueueReader, taken: readonly (HeldMessage |
 };
 
 const takeAndFinish = async (reader: WorkQueueReader) => {
-  const held = await reader.takeNext(LEASE);
+  const held = await reader.takeNext({ leaseSeconds: LEASE });
   await finishAll(reader, [held]);
   return held;
 };
@@ -56,7 +56,7 @@ export const describeWorkQueueReader = (name: string, makeSubject: () => Promise
 
       const first = await takeWaiting(reader, LONGER_LEASE);
       const second = await takeWaiting(reader, LONGER_LEASE);
-      const third = await reader.takeNext(LEASE);
+      const third = await reader.takeNext({ leaseSeconds: LEASE });
       await finishAll(reader, [first, second, third]);
 
       expect([first.message, second.message]).toEqual(expect.arrayContaining([job, otherJob]));

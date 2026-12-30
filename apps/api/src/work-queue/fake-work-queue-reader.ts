@@ -26,7 +26,7 @@ export const makeFakeWorkQueueReader = (clock: Pick<Clock, "now">, { takesAllowe
   };
 
   const reader: WorkQueueReader = {
-    takeNext: async (leaseSeconds) => {
+    takeNext: async ({ leaseSeconds }) => {
       setSpentAside();
       const next = queued.find(isWaiting);
       if (!next) return undefined;

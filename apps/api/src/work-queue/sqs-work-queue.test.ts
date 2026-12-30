@@ -28,7 +28,7 @@ const makeSubject = (
 
 const runAllWaiting = async (reader: WorkQueueReader, runJob: JobRunner) => {
   const handle = handleQueuedWork(runJob);
-  for (let held = await reader.takeNext(LEASE); held; held = await reader.takeNext(LEASE)) {
+  for (let held = await reader.takeNext({ leaseSeconds: LEASE }); held; held = await reader.takeNext({ leaseSeconds: LEASE })) {
     const taken = held;
     await handle(taken.message).then(
       () => reader.finish(taken),
@@ -67,12 +67,12 @@ describe("the SQS work queue", () => {
     const { sqs, reader } = makeSubject();
     sqs.put("process-meeting");
 
-    expect(await reader.takeNext(LEASE)).toMatchObject({ message: "process-meeting" });
+    expect(await reader.takeNext({ leaseSeconds: LEASE })).toMatchObject({ message: "process-meeting" });
   });
 
   it.each([
     ["enqueuing", ({ queue }: ReturnType<typeof makeSubject>) => queue.enqueue(job)],
-    ["taking", ({ reader }: ReturnType<typeof makeSubject>) => reader.takeNext(LEASE)],
+    ["taking", ({ reader }: ReturnType<typeof makeSubject>) => reader.takeNext({ leaseSeconds: LEASE })],
     ["finishing", ({ reader }: ReturnType<typeof makeSubject>) => reader.finish({ message: job, receipt: "receipt" })],
     ["holding on", ({ reader }: ReturnType<typeof makeSubject>) => reader.keepHolding({ message: job, receipt: "receipt" }, LEASE)],
   ])("fails %s with only SQS's error name, never the AWS account its message holds", async (_, ask) => {
@@ -92,7 +92,7 @@ describe("the SQS work queue", () => {
     const written = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
     const { sqs, queue, reader } = makeSubject(undefined, { region: "us-west-2" });
 
-    const answers = await Promise.allSettled([queue.enqueue(job), reader.takeNext(LEASE)]);
+    const answers = await Promise.allSettled([queue.enqueue(job), reader.takeNext({ leaseSeconds: LEASE })]);
     const lines = written.flatMap(({ mock }) => mock.calls);
     written.forEach((spy) => spy.mockRestore());
 
@@ -104,7 +104,7 @@ describe("the SQS work queue", () => {
   it("gives up on an SQS that never answers", async () => {
     const { reader } = makeSubject(() => "never", { timeoutMs: 20 });
 
-    await expect(reader.takeNext(LEASE)).rejects.toThrow("Work queue failed: AbortError");
+    await expect(reader.takeNext({ leaseSeconds: LEASE })).rejects.toThrow("Work queue failed: AbortError");
   });
 
   it.each([`http://sqs.us-east-1.amazonaws.com/${accountId}/work`, `${accountId}/work`, ""])(
