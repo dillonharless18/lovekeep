@@ -23,12 +23,17 @@ const analyzed = { ok: true, value: analysis };
 const failed = { ok: false, error: "analysis-failed" };
 const notes = replying(JSON.stringify(analysis));
 
-const setUp = (answer: Parameters<typeof makeStandInBedrock>[0], settings: Partial<BedrockMeetingAnalyzerConfig> = {}) => {
+type Connection = NonNullable<BedrockMeetingAnalyzerConfig["connection"]>;
+type Settings = Pick<BedrockMeetingAnalyzerConfig, "timeoutMs" | "maxOutputTokens"> & Pick<Connection, "credentials">;
+
+const TEST_CREDENTIALS = { accessKeyId: "test-key", secretAccessKey: "test-secret" };
+
+const setUp = (answer: Parameters<typeof makeStandInBedrock>[0], { credentials = TEST_CREDENTIALS, ...settings }: Settings = {}) => {
   const bedrock = makeStandInBedrock(answer);
   const analyzer = makeBedrockMeetingAnalyzer({
     region: "us-east-1",
     modelId: MODEL,
-    connection: { credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" }, requestHandler: bedrock.requestHandler },
+    connection: { credentials, requestHandler: bedrock.requestHandler },
     ...settings,
   });
   return { bedrock, run: () => analyzer.analyze(request) };
@@ -114,7 +119,6 @@ describe("the Bedrock Meeting analyzer", () => {
   it.each([
     ["never answers", { kind: "never-answers" } as const],
     ["starts an answer and stalls", { kind: "stalls" } as const],
-    ["asks it to wait too long before a retry", refusing(429, "ThrottlingException", "slow down", wellPastTheDeadlineMs)],
   ])("gives up at its deadline on a Bedrock that %s, leaving no call open", async (_, answer) => {
     const { bedrock, run } = setUp(() => answer, { timeoutMs });
 
@@ -122,9 +126,15 @@ describe("the Bedrock Meeting analyzer", () => {
     expect(bedrock.callsLeftOpen()).toBe(0);
   });
 
-  it("gives up at its deadline while it is still waiting for credentials", async () => {
-    const connection = { credentials: () => new Promise<never>(() => undefined) };
-    const { bedrock, run } = setUp(() => notes, { timeoutMs, connection });
+  it("gives up at its deadline on a Bedrock that asks it to wait too long before a retry", async () => {
+    const { run } = setUp(() => refusing(429, "ThrottlingException", "slow down", wellPastTheDeadlineMs), { timeoutMs });
+
+    await expect(run()).rejects.toMatchObject({ name: "TimeoutError", message: "Meeting analysis failed: TimeoutError" });
+  });
+
+  it("gives up at its deadline while it is still waiting for credentials, having sent nothing", async () => {
+    const credentials = () => new Promise<never>(() => undefined);
+    const { bedrock, run } = setUp(() => ({ kind: "never-answers" }), { timeoutMs, credentials });
 
     await expect(run()).rejects.toMatchObject({ name: "TimeoutError", message: "Meeting analysis failed: TimeoutError" });
     expect(bedrock.calls()).toEqual([]);
