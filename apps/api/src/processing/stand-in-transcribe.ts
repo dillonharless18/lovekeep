@@ -17,7 +17,7 @@ export const transcribeOutput = (spoken: readonly { readonly speaker: number; re
 const JOB_NAME = /^[0-9a-zA-Z._-]{1,200}$/;
 const OUTPUT_KEY = /^[a-zA-Z0-9-_.!*'()/]{1,1024}$/;
 
-const pastTheDeadline = (signal: AbortSignal | undefined) =>
+export const pastTheDeadline = (signal: AbortSignal | undefined) =>
   new Promise<never>((_, reject) => {
     signal?.addEventListener("abort", () => reject(Object.assign(new Error("Request aborted"), { name: "AbortError" })));
   });
