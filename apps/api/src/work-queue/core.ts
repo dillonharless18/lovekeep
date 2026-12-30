@@ -23,6 +23,8 @@ export type TakeAnswer =
   | { readonly kind: "nothing" }
   | { readonly kind: "failed" };
 
+export const failuresAfter = (answer: TakeAnswer, failuresInARow: number) => (answer.kind === "failed" ? failuresInARow + 1 : 0);
+
 export type AfterTake =
   | { readonly kind: "run" | "let-go"; readonly held: HeldMessage }
   | { readonly kind: "ask-again" }
@@ -44,17 +46,25 @@ export type Lease = { readonly takenAt: Date; readonly until: Date; readonly ext
 const later = (time: Date, ms: number) => new Date(time.getTime() + ms);
 const between = (from: Date, to: Date) => to.getTime() - from.getTime();
 
-export const extendedLease = ({ takenAt }: Pick<Lease, "takenAt">, from: Date, { leaseSeconds }: LoopTerms): Lease => {
+const extendedLease = ({ takenAt }: Pick<Lease, "takenAt">, from: Date, { leaseSeconds }: LoopTerms): Lease => {
   const leaseMs = leaseSeconds * A_SECOND;
   return { takenAt, until: later(from, leaseMs), extendAt: later(from, leaseMs / 2) };
 };
 
-export const leaseOnTaking = (now: Date, terms: LoopTerms) => extendedLease({ takenAt: now }, now, terms);
+export const leaseOnTaking = (askedAt: Date, terms: LoopTerms) => extendedLease({ takenAt: askedAt }, askedAt, terms);
 
-export const leaseAfterRejection = (lease: Lease, now: Date): Lease => ({
+const leaseAfterRejection = (lease: Lease, now: Date): Lease => ({
   ...lease,
   extendAt: later(now, Math.max(A_SECOND, between(now, lease.until) / 2)),
 });
+
+export const leaseAfterAsking = (input: {
+  readonly lease: Lease;
+  readonly isExtended: boolean;
+  readonly askedAt: Date;
+  readonly now: Date;
+  readonly terms: LoopTerms;
+}): Lease => (input.isExtended ? extendedLease(input.lease, input.askedAt, input.terms) : leaseAfterRejection(input.lease, input.now));
 
 export type RunOutcome = { readonly kind: "succeeded" } | { readonly kind: "failed"; readonly errorName: string };
 

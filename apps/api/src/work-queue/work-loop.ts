@@ -3,9 +3,9 @@ import { errorNameOf } from "../logging/error-name";
 import {
   decideAfterTake,
   decideRunStep,
-  extendedLease,
+  failuresAfter,
   type HeldMessage,
-  leaseAfterRejection,
+  leaseAfterAsking,
   leaseOnTaking,
   LOOP_TERMS,
   type RunOutcome,
@@ -67,7 +67,7 @@ export const startWorkLoop = (deps: WorkLoopDeps) => {
       if (step.kind === "wait") await pause(step.ms, stoppingSince ? ended.signal : AbortSignal.any([ended.signal, stopping.signal]));
       if (step.kind === "extend") {
         const isExtended = await asking(() => reader.keepHolding(held, LOOP_TERMS.leaseSeconds).then(() => true), false);
-        lease = isExtended ? extendedLease(lease, now, LOOP_TERMS) : leaseAfterRejection(lease, clock.now());
+        lease = leaseAfterAsking({ lease, isExtended, askedAt: now, now: clock.now(), terms: LOOP_TERMS });
       }
     }
   };
@@ -77,7 +77,7 @@ export const startWorkLoop = (deps: WorkLoopDeps) => {
     while (!stopping.signal.aborted) {
       const askedAt = clock.now();
       const answer = await take();
-      failuresInARow = answer.kind === "failed" ? failuresInARow + 1 : 0;
+      failuresInARow = failuresAfter(answer, failuresInARow);
       const next = decideAfterTake({ answer, failuresInARow, isStopping: stopping.signal.aborted });
       if (next.kind === "run") await run(next.held, askedAt);
       if (next.kind === "let-go") await asking(() => reader.letGo(next.held), undefined);
