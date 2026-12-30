@@ -5,10 +5,12 @@ import { runMigrateCommand } from "./postgres/migrate-command";
 
 const { databaseUrl } = readMigrateConfig(process.env);
 
-process.on("uncaughtException", (error) => {
+const stopMigrating = (error: unknown) => {
   console.error(`Migrating stopped (${describeWithoutMessage(error)}). Run migrate status to see what is applied.`);
   process.exit(1);
-});
+};
+
+process.on("uncaughtException", stopMigrating);
 
 const db = connectDatabase(databaseUrl);
 try {
