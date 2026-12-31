@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import type { StorageAccountConfig } from "../azure-storage/https-client";
@@ -96,25 +97,42 @@ const textOfCaFile = (path: string, machine: Machine) => {
   try {
     return machine.readTextFile(path);
   } catch (error) {
-    throw new Error(`${DATABASE_CA_FILE} can't be read: ${path} (${errorNameAndCodeOf(error)})`);
+    throw new Error(`${DATABASE_CA_FILE} names a file that can't be read (${errorNameAndCodeOf(error)})`);
+  }
+};
+
+const CERTIFICATE_HEADER = "-----BEGIN CERTIFICATE-----";
+
+const isWholeCertificate = (pem: string) => {
+  try {
+    return new X509Certificate(pem).raw.length > 0;
+  } catch {
+    return false;
   }
 };
 
 const caCertificatesFrom = (path: string, machine: Machine) => {
   const text = textOfCaFile(path, machine);
-  // Given an empty `ca`, Node trusts its built-in public authorities instead.
-  if (!text.includes("-----BEGIN CERTIFICATE-----")) throw new Error(`${DATABASE_CA_FILE} holds no PEM certificate: ${path}`);
+  const [, ...bodies] = text.split(CERTIFICATE_HEADER);
+  // Given an empty `ca`, Node trusts its built-in public authorities instead. It also drops, silently, every certificate after a broken one.
+  if (bodies.length === 0 || !bodies.every((body) => isWholeCertificate(CERTIFICATE_HEADER + body))) {
+    throw new Error(`${DATABASE_CA_FILE} names a file that isn't a list of whole PEM certificates`);
+  }
   return text;
 };
 
 const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
+  const production = env.NODE_ENV === "production";
   const present = DATABASE_PARTS.filter((name) => env[name]);
   const missing = DATABASE_PARTS.filter((name) => !env[name]);
   if (env.DATABASE_URL) {
     if (present.length > 0) throw new Error(`DATABASE_URL and ${present.join(", ")} can't both be set: the database is named once`);
+    if (production) {
+      throw new Error(`DATABASE_URL can't be used in production: name the database by its parts, ${DATABASE_PARTS.join(", ")}`);
+    }
     return { kind: "url", url: env.DATABASE_URL };
   }
-  if (present.length === 0) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
+  if (present.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
   if (missing.length > 0) {
     throw new Error(`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required when the database is named by its parts`);
   }
