@@ -5,6 +5,7 @@ import { composeWithPostgres } from "./composition/postgres";
 import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { thisMachine } from "./composition/this-machine";
 import { buildServer } from "./http/server";
+import { errorNameOf } from "./logging/error-name";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
 import { shutdownPlan } from "./shutdown/core";
 import { shutDown } from "./shutdown/shell";
@@ -32,6 +33,7 @@ const stop = async () => {
   await shutDown(shutdownPlan({ drainSeconds: config.shutdownDrainSeconds }), {
     stopTimers: stopDispatching,
     closeServer: () => server.close(),
+    reportFailure: (error) => console.error(`Stopping the timers failed: ${errorNameOf(error)}`),
   });
   process.exit(0);
 };

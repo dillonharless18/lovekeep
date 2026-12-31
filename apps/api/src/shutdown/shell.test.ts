@@ -43,10 +43,19 @@ const settledOf = (work: Promise<void>) => {
 
 const noTimers = async () => {};
 
+const failureReports = () => {
+  const reported: unknown[] = [];
+  return { reported, reportFailure: (error: unknown) => void reported.push(error) };
+};
+
+const reportFailure = (unexpected: unknown) => {
+  throw unexpected;
+};
+
 describe("shutDown", () => {
   it("keeps accepting requests until the drain time ends, then closes", async () => {
     const server = servingUntilClosed();
-    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers: noTimers, closeServer: server.closeServer }));
+    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers: noTimers, closeServer: server.closeServer, reportFailure }));
 
     await vi.advanceTimersByTimeAsync(DRAIN_MS - 1);
     expect({ accepting: server.accepting(), finished: finished() }).toEqual({ accepting: true, finished: false });
@@ -58,7 +67,7 @@ describe("shutDown", () => {
   it("closes at once when the plan has no drain time", async () => {
     const server = servingUntilClosed();
 
-    await shutDown(shutdownPlan({ drainSeconds: 0 }), { stopTimers: noTimers, closeServer: server.closeServer });
+    await shutDown(shutdownPlan({ drainSeconds: 0 }), { stopTimers: noTimers, closeServer: server.closeServer, reportFailure });
 
     expect(server.accepting()).toBe(false);
   });
@@ -69,7 +78,7 @@ describe("shutDown", () => {
     const { closeServer } = servingUntilClosed();
     await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS - DRAIN_MS / 2);
 
-    const stopping = shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer });
+    const stopping = shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer, reportFailure });
     await vi.advanceTimersByTimeAsync(DRAIN_MS);
     await stopping;
 
@@ -83,7 +92,7 @@ describe("shutDown", () => {
     const server = servingUntilClosed();
     await vi.advanceTimersByTimeAsync(DISPATCH_INTERVAL_MS);
 
-    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer: server.closeServer }));
+    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer: server.closeServer, reportFailure }));
     await vi.advanceTimersByTimeAsync(DRAIN_MS);
     expect({ accepting: server.accepting(), finished: finished() }).toEqual({ accepting: false, finished: false });
 
@@ -93,10 +102,30 @@ describe("shutDown", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
+  it("reports a failure to stop the timers, and still serves for the drain time and closes", async () => {
+    const server = servingUntilClosed();
+    const { reported, reportFailure } = failureReports();
+    const failure = new TypeError("connection to the queue lost");
+    const stopTimers = () => Promise.reject(failure);
+    const finished = settledOf(
+      shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer: server.closeServer, reportFailure }),
+    );
+
+    await vi.advanceTimersByTimeAsync(DRAIN_MS - 1);
+    expect({ reported, accepting: server.accepting() }).toEqual({ reported: [failure], accepting: true });
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect({ reported, accepting: server.accepting(), finished: finished() }).toEqual({
+      reported: [failure],
+      accepting: false,
+      finished: true,
+    });
+  });
+
   it("waits for open requests at most the close deadline, counted from when it closes", async () => {
     const neverAnswered = hold();
     const { closeServer } = servingUntilClosed(neverAnswered.released);
-    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers: noTimers, closeServer }));
+    const finished = settledOf(shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers: noTimers, closeServer, reportFailure }));
 
     await vi.advanceTimersByTimeAsync(DRAIN_MS + CLOSE_DEADLINE_MS - 1);
     expect(finished()).toBe(false);
