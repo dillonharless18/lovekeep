@@ -39,7 +39,6 @@ const SenderAddress = z.email();
 
 const AZURE_MANAGED_TEST_DOMAIN = /\.azurecomm\.net$/i;
 const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
-const HeaderName = z.string().regex(/^[\w!#$%&'*+.^`|~-]+$/).toLowerCase();
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -201,6 +200,17 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
 
 type Machine = { readonly networkAddress: () => string | undefined };
 
+const FRONT_DOOR_HEADER = "lovekeep-caller-address";
+
+const frontDoorHeaderFrom = (name: string): CallerAddressSource => {
+  if (name.toLowerCase() !== FRONT_DOOR_HEADER) {
+    throw new Error(
+      `LOVEKEEP_CALLER_ADDRESS_HEADER must be ${FRONT_DOOR_HEADER}, the only header the front door overwrites: ${name}`,
+    );
+  }
+  return { kind: "header", name: FRONT_DOOR_HEADER };
+};
+
 const callerAddressSourceFrom = (env: Env): CallerAddressSource => {
   const { LOVEKEEP_CALLER_ADDRESS_HEADER: header, LOVEKEEP_TRUSTED_PROXIES: proxies } = env;
   if (header !== undefined && proxies !== undefined) {
@@ -208,7 +218,7 @@ const callerAddressSourceFrom = (env: Env): CallerAddressSource => {
       "LOVEKEEP_CALLER_ADDRESS_HEADER and LOVEKEEP_TRUSTED_PROXIES can't both be set: a caller's address has one source",
     );
   }
-  if (header !== undefined) return { kind: "header", name: parse(env, "LOVEKEEP_CALLER_ADDRESS_HEADER", HeaderName) };
+  if (header !== undefined) return frontDoorHeaderFrom(header);
   return proxies === undefined ? { kind: "socket" } : { kind: "trusted-proxies", proxies: trustedProxiesFrom(proxies) };
 };
 

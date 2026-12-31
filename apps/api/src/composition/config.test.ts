@@ -114,17 +114,17 @@ describe("readConfig", () => {
   it.each([
     { adapters: "Postgres", env: postgres },
     { adapters: "all-fakes", env: { LOVEKEEP_ADAPTERS: "fakes" } },
-  ])("reads the header that names a caller's address, in lower case, for the $adapters API", ({ env }) => {
-    expect(readConfig({ ...env, LOVEKEEP_CALLER_ADDRESS_HEADER: "Lovekeep-Caller-Address" })).toMatchObject({
+  ])("reads the header that names a caller's address, given in any case, for the $adapters API", ({ env }) => {
+    expect(readConfig({ ...env, LOVEKEEP_CALLER_ADDRESS_HEADER: "LOVEKEEP-CALLER-ADDRESS" })).toMatchObject({
       callerAddressSource: { kind: "header", name: "lovekeep-caller-address" },
     });
   });
 
-  it.each(["", " ", "caller address", "caller-address:", "caller,address", "caller-address\n", "caller-addressé"])(
-    "refuses a caller address header named %j, which isn't a header name",
+  it.each(["X-Forwarded-For", "Authorization", "lovekeep-caller-adress", "lovekeep-caller-address ", ""])(
+    "refuses to read a caller's address from a header named %j, which the front door doesn't overwrite",
     (value) => {
       expect(() => readConfig({ ...postgres, LOVEKEEP_CALLER_ADDRESS_HEADER: value })).toThrow(
-        /LOVEKEEP_CALLER_ADDRESS_HEADER is invalid/,
+        /^LOVEKEEP_CALLER_ADDRESS_HEADER must be lovekeep-caller-address/,
       );
     },
   );
