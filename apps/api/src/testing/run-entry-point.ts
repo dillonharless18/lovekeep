@@ -19,7 +19,7 @@ export const startEntryPoint = (entryPoint: string, args: readonly string[], env
     child.on("error", reject);
     child.on("close", (exitCode) => resolve({ exitCode, output }));
   });
-  return { exited, output: () => output, stop: () => child.kill("SIGKILL") };
+  return { exited, output: () => output, askToStop: () => child.kill("SIGTERM"), stop: () => child.kill("SIGKILL") };
 };
 
 export const runEntryPoint = (...run: Parameters<typeof startEntryPoint>) => startEntryPoint(...run).exited;

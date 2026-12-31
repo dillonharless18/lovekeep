@@ -1,3 +1,4 @@
+import { get } from "node:http";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import { sql, type Kysely } from "kysely";
@@ -46,9 +47,14 @@ const freePort = async () => {
 
 type Adapters = "postgres" | "fakes";
 
-type ApiRun = { readonly port: number; readonly databaseUrl: string; readonly adapters: Adapters };
+type ApiRun = {
+  readonly port: number;
+  readonly databaseUrl: string;
+  readonly adapters: Adapters;
+  readonly drainSeconds?: number | undefined;
+};
 
-const startOn = ({ port, databaseUrl, adapters }: ApiRun) => {
+const startOn = ({ port, databaseUrl, adapters, drainSeconds }: ApiRun) => {
   const api = startEntryPoint("src/main.ts", [], {
     LOVEKEEP_ADAPTERS: adapters,
     PORT: String(port),
@@ -59,6 +65,7 @@ const startOn = ({ port, databaseUrl, adapters }: ApiRun) => {
     LOVEKEEP_HASHING_KEY: "a-hashing-key-for-tests-only-0123",
     AZURE_STORAGE_CONNECTION_STRING:
       "DefaultEndpointsProtocol=https;AccountName=lovekeeptests;AccountKey=bWFkZS11cA==;EndpointSuffix=core.windows.net",
+    ...(drainSeconds === undefined ? {} : { LOVEKEEP_SHUTDOWN_DRAIN_SECONDS: String(drainSeconds) }),
   });
   started.push(api);
   return { ...api, url: `http://${LOOPBACK}:${port}` };
@@ -99,14 +106,18 @@ const outcomeOf = async ({ exited, output }: ReturnType<typeof startOn>, port: n
 
 type ApiStart = {
   readonly adapters?: Adapters;
+  readonly drainSeconds?: number;
   readonly portFor?: (start: number) => Promise<number>;
   readonly print?: (line: string) => unknown;
 };
 
-const settledApi = async (databaseUrl: string, { adapters = "postgres", portFor = freePort, print = printPastTheReporter }: ApiStart = {}) => {
+const settledApi = async (
+  databaseUrl: string,
+  { adapters = "postgres", drainSeconds, portFor = freePort, print = printPastTheReporter }: ApiStart = {},
+) => {
   for (let start = 1; ; start += 1) {
     const port = await portFor(start);
-    const api = startOn({ port, databaseUrl, adapters });
+    const api = startOn({ port, databaseUrl, adapters, drainSeconds });
     const outcome = await outcomeOf(api, port);
     const next = afterStart(outcome, { port, start });
     if (next.kind !== "start-again") return { api, outcome, next };
@@ -247,4 +258,47 @@ it("starts an API that listens on loopback only once: it holds the port there it
   expect(printed).toEqual([]);
   expect(linesOf(api)).toEqual([expect.stringContaining(`listening on ${LOOPBACK}:`)]);
   expect(await (await fetch(`${api.url}/health`)).json()).toEqual({ ok: true });
+});
+
+const healthOverANewConnection = (url: string) =>
+  new Promise<number | undefined>((resolve, reject) => {
+    get(`${url}/health`, { agent: false }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).once("error", reject);
+  });
+
+describe("the API told to stop", timeForEveryStart, () => {
+  it("answers new connections for its drain time, whatever signals follow, then exits and refuses them", async () => {
+    const drainSeconds = 2;
+    const api = await startApi("", { adapters: "fakes", drainSeconds });
+
+    const askedAt = performance.now();
+    const elapsedMs = () => performance.now() - askedAt;
+    api.askToStop();
+    await expect.poll(api.output, { timeout: 10_000 }).toContain("Stop signal received");
+    api.askToStop();
+    const answers: unknown[] = [];
+    do {
+      answers.push(await healthOverANewConnection(api.url).catch((error: Error) => error.message));
+      await setTimeout(50);
+    } while (elapsedMs() < (drainSeconds * 1_000) / 2);
+    const { exitCode } = await api.exited;
+
+    expect(new Set(answers)).toEqual(new Set([200]));
+    expect(exitCode).toBe(0);
+    expect(elapsedMs()).toBeGreaterThanOrEqual(drainSeconds * 1_000);
+    await expect(healthOverANewConnection(api.url)).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  });
+
+  it("stops at once when it's given no drain time", async () => {
+    const api = await startApi("", { adapters: "fakes" });
+
+    const askedAt = performance.now();
+    api.askToStop();
+    const { exitCode } = await api.exited;
+
+    expect(exitCode).toBe(0);
+    expect(performance.now() - askedAt).toBeLessThan(10_000);
+  });
 });

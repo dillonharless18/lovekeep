@@ -26,8 +26,9 @@ resource "aws_cloudwatch_log_group" "server" {
 }
 
 locals {
-  database_app_user = "lovekeep_app"
-  database_ca_file  = "/etc/lovekeep/rds-ca.pem"
+  database_app_user      = "lovekeep_app"
+  database_ca_file       = "/etc/lovekeep/rds-ca.pem"
+  shutdown_drain_seconds = 30
 
   generated_secrets = {
     "database-app-password" = "Password of the database role the server signs in as. Made by AWS, never in Terraform's state."
@@ -169,6 +170,7 @@ resource "aws_ecs_task_definition" "server" {
       { name = "PORT", value = tostring(local.server_port) },
       { name = "LOVEKEEP_ADAPTERS", value = "postgres" },
       { name = "LOVEKEEP_CALLER_ADDRESS_HEADER", value = local.caller_address_header },
+      { name = "LOVEKEEP_SHUTDOWN_DRAIN_SECONDS", value = tostring(local.shutdown_drain_seconds) },
       { name = "APPLE_AUDIENCES", value = var.apple_audiences },
       { name = "LOVEKEEP_DATABASE_HOST", value = aws_db_instance.main.address },
       { name = "LOVEKEEP_DATABASE_PORT", value = tostring(aws_db_instance.main.port) },

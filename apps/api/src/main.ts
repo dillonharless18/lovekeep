@@ -6,8 +6,8 @@ import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { thisMachine } from "./composition/this-machine";
 import { buildServer } from "./http/server";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
-
-const SHUTDOWN_DEADLINE_MS = 20_000;
+import { shutdownPlan } from "./shutdown/core";
+import { shutDown } from "./shutdown/shell";
 
 const config = readConfig(process.env, thisMachine);
 
@@ -27,11 +27,16 @@ const stopDispatching =
   composition.dispatchesRemindersInProcess
     ? startDispatchingReminders(composition.reminders, reminderDispatchOf(composition))
     : async () => {};
-process.once("SIGTERM", async () => {
-  await Promise.race([
-    Promise.all([stopDispatching(), server.close()]),
-    new Promise((resolve) => setTimeout(resolve, SHUTDOWN_DEADLINE_MS)),
-  ]);
+const stop = async () => {
+  console.log(`Stop signal received. Answering requests for ${config.shutdownDrainSeconds} more seconds, then closing`);
+  await shutDown(shutdownPlan({ drainSeconds: config.shutdownDrainSeconds }), {
+    stopTimers: stopDispatching,
+    closeServer: () => server.close(),
+  });
   process.exit(0);
+};
+let stopping: Promise<void> | undefined;
+process.on("SIGTERM", () => {
+  stopping ??= stop();
 });
 console.log(`Lovekeep API (${config.adapters}) listening on ${config.host}:${listeningPort()}`);
