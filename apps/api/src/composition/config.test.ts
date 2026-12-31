@@ -4,10 +4,11 @@ import {
   readProcessingReclaimFunctionConfig,
   readStoredAudioFunctionConfig,
   originOnPort,
-  readConfig,
+  readConfig as readConfigOn,
   readMigrateConfig,
   readRemindersFunctionConfig,
 } from "./config";
+import { makeFakeMachine } from "./fake-machine";
 
 const connectionString = "endpoint=https://lovekeep-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const lovekeepSender = "meetings@lovekeep.app";
@@ -29,12 +30,7 @@ const postgres = {
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
 const SECOND_GOOGLE_IOS_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
 
-const machineAt = (address: string | undefined) => ({
-  networkAddress: () => address,
-  readTextFile: () => {
-    throw new Error("this test reads no file");
-  },
-});
+const readConfig = (env: Parameters<typeof readConfigOn>[0], machine = makeFakeMachine()) => readConfigOn(env, machine);
 
 const fakesConfig = (env: Readonly<Record<string, string>>) => {
   const config = readConfig({ LOVEKEEP_ADAPTERS: "fakes", ...env });
@@ -59,7 +55,7 @@ describe("readConfig", () => {
 
   it("opens the all-fakes API to the local network only when asked, for a phone, taking uploads at this computer's address", () => {
     expect(
-      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1", PORT: "3001" }, machineAt("192.168.1.20")),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1", PORT: "3001" }, makeFakeMachine({ address: "192.168.1.20" })),
     ).toMatchObject({ host: "0.0.0.0", audioUploadOrigin: "http://192.168.1.20:3001" });
   });
 
@@ -80,7 +76,7 @@ describe("readConfig", () => {
 
   it("asks for the audio upload origin when this computer has no network address to offer a phone", () => {
     expect(() =>
-      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1" }, machineAt(undefined)),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1" }),
     ).toThrow(/LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN/);
   });
 
@@ -401,15 +397,7 @@ describe("the database", () => {
     caCertificates,
   };
 
-  const machineHolding = (files: Readonly<Record<string, string>>) => ({
-    ...machineAt(undefined),
-    readTextFile: (path: string) => {
-      const text = files[path];
-      if (text === undefined) throw Object.assign(new Error(`no such file, open '${path}'`), { code: "ENOENT" });
-      return text;
-    },
-  });
-  const machine = machineHolding({ [caFile]: caCertificates });
+  const machine = makeFakeMachine({ files: { [caFile]: caCertificates } });
 
   const refusalOf = (read: () => unknown) => {
     try {
@@ -474,13 +462,13 @@ describe("the database", () => {
     });
 
     it("refuses a CA file it can't read, naming the setting and the path", () => {
-      expect(refusalOf(() => read(parts, machineHolding({})))).toBe(
+      expect(refusalOf(() => read(parts, makeFakeMachine()))).toBe(
         `Error: LOVEKEEP_DATABASE_CA_FILE can't be read: ${caFile} (Error ENOENT)`,
       );
     });
 
     it.each(["", "\n", "something private"])("refuses a CA file that holds %j, no certificate, without showing it", (contents) => {
-      expect(refusalOf(() => read(parts, machineHolding({ [caFile]: contents })))).toBe(
+      expect(refusalOf(() => read(parts, makeFakeMachine({ files: { [caFile]: contents } })))).toBe(
         `Error: LOVEKEEP_DATABASE_CA_FILE holds no PEM certificate: ${caFile}`,
       );
     });

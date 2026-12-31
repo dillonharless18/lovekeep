@@ -328,14 +328,7 @@ const postgresConfigFrom = (
   };
 };
 
-const NO_MACHINE: Machine = {
-  networkAddress: () => undefined,
-  readTextFile: () => {
-    throw new Error("no machine to read files from");
-  },
-};
-
-export const readConfig = (env: Env, machine: Machine = NO_MACHINE): Config => {
+export const readConfig = (env: Env, machine: Machine): Config => {
   const shared: SettingsEveryAdapterSetReads = {
     env,
     production: env.NODE_ENV === "production",
