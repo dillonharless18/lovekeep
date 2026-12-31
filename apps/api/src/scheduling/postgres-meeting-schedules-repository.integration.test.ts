@@ -65,7 +65,7 @@ it("keeps the invite ledger when the Household goes, and stores no identity in i
   expect(JSON.stringify(rows)).not.toContain("apple-alex");
 });
 
-// Reads the table directly, as above.
+// Reads the table directly: the ledger never gives back the hash it stores.
 it.each([
   { provider: "apple", subject: "apple-alex", identityHash: "xzgFA95uRNbUNN0pw3uUmvNCyVdFXT1eOKzP6QumdIY" },
   { provider: "google", subject: "google-sam", identityHash: "6zFIKewQhVeWktUvBD2F6EsbU7rB1u8VcfvWfBnGGo4" },

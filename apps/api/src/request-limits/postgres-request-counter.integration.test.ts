@@ -63,7 +63,7 @@ it("stores no address, provider or subject, nor a hash anyone without the secret
   expect(storedWithAnotherSecret?.key_hash).not.toBe(stored?.key_hash);
 });
 
-// Reads the table directly, as above.
+// Reads the table directly: the counter never gives back the hash it stores.
 it("stores the same hash for a key from one release to the next", async () => {
   const counter = await emptyCounter();
 
