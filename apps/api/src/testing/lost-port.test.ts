@@ -33,6 +33,9 @@ describe("what follows the API's exit before it listens", () => {
     ["a port taken that isn't the API's own", portTaken(5432)],
     ["a port taken whose number only starts with the API's", portTaken(646510)],
     ["words about a port taken inside another error", { exitCode: 1, output: `Error: Gave up: listen EADDRINUSE: address already in use 0.0.0.0:${PORT}` }],
+    ["a port taken as the cause of another error", { exitCode: 1, output: `Error: Gave up\n  [cause]: Error: listen EADDRINUSE: address already in use 0.0.0.0:${PORT}\n` }],
+    ["a port taken with more said after it", { exitCode: 1, output: `Error: listen EADDRINUSE: address already in use 0.0.0.0:${PORT} by the audio store\n` }],
+    ["another exit code", { ...portTaken(PORT), exitCode: 2 }],
     ["being killed at its time limit", { ...portTaken(PORT), exitCode: null }],
     ["ending without an error", { ...portTaken(PORT), exitCode: 0 }],
   ])("is a failure at once for %s", (_, exit) => {
