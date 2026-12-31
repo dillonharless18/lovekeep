@@ -53,9 +53,9 @@ export const makeFakeTopicsRepository = (
       inboxes.set(householdId, inbox);
       return "matched";
     },
-    removeUnrevealedOf: async (householdId, { member, revealedUpTo }) => {
+    removeUnrevealedOf: async (householdId, { member, reveals }) => {
       const kept = [...inboxOf(householdId).values()].filter(
-        (topic) => topic.author !== member || isRevealed(topic, revealedUpTo),
+        (topic) => topic.author !== member || isRevealed(topic, reveals),
       );
       inboxes.set(householdId, new Map(kept.map((topic) => [topic.id, topic])));
     },

@@ -51,6 +51,7 @@ import * as topicPrivateSince from "./migrations/202612271615-topic-private-sinc
 import * as requestWindows from "./migrations/202612291200-request-windows";
 import * as householdClosedToJoiners from "./migrations/202612291300-household-closed-to-joiners";
 import * as memberLoveLanguages from "./migrations/202612310149-member-love-languages";
+import * as meetingReveals from "./migrations/202612311600-meeting-reveals";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string; closed_to_joiners_until: Date | null };
@@ -132,6 +133,12 @@ export type Database = {
     failure_reason: string | null;
     processing_lease_until: Date | null;
     processing_attempts: Generated<number>;
+  };
+  meeting_reveals: {
+    meeting_id: string;
+    household_id: string;
+    member_id: string;
+    given_at: Date;
   };
   summaries: {
     meeting_id: string;
@@ -324,6 +331,7 @@ export const migrations: Record<string, Migration> = {
   "202612291200-request-windows": requestWindows,
   "202612291300-household-closed-to-joiners": householdClosedToJoiners,
   "202612310149-member-love-languages": memberLoveLanguages,
+  "202612311600-meeting-reveals": meetingReveals,
 };
 
 export const makeMigrator = (

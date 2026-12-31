@@ -1,13 +1,13 @@
 import { err, ok, type HouseholdErrors, type HouseholdId, type MemberId, type Result } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
-import { latestConsentGivenAt, type ConsentedMeeting } from "../meetings/core";
+import type { Reveal } from "../meetings/core";
 import { isLinkedTo, linkedMemberOf, type Household, type Member } from "./core";
 
 export type Leaving = {
   readonly householdId: HouseholdId;
   readonly memberId: MemberId;
   readonly identity: Identity;
-  readonly revealedUpTo: Date | undefined;
+  readonly reveals: readonly Reveal[];
 };
 
 export type LeaveConflict = "not-linked" | "last-linked-member";
@@ -24,12 +24,12 @@ export const checkMayLeave = (
 export const leaving = (input: {
   readonly household: Household;
   readonly identity: Identity;
-  readonly latestConsentedMeeting: ConsentedMeeting | undefined;
+  readonly reveals: readonly Reveal[];
 }): Leaving => ({
   householdId: input.household.id,
   memberId: linkedMemberOf(input.household, input.identity),
   identity: input.identity,
-  revealedUpTo: latestConsentGivenAt(input.latestConsentedMeeting),
+  reveals: input.reveals,
 });
 
 export const afterLeftOrRefused = (left: Result<void, LeaveConflict>): Result<void, HouseholdErrors["leave"]> => {

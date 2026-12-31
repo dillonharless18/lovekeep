@@ -151,7 +151,7 @@ describe("previewAgendaFor", () => {
     expect(meeting).toEqual({ kind: "scheduled", startsAt: "2026-11-24T10:00:00.000Z", timeZone: "Asia/Tokyo" });
   });
 
-  it("holds back every Private Topic from both Members until Consent is given", async () => {
+  it("holds back each Member's Private Topics from both Members until that Member's own Reveal, Consent being the Recording Member's", async () => {
     const { meetings, add, previewFor, start } = setUp();
     await add(alex, "Plan a weekend away");
     await add(alex, "Feeling stretched at work", true);
@@ -164,6 +164,8 @@ describe("previewAgendaFor", () => {
     const meetingId = await start(sam);
     await bothSee(["Plan a weekend away"]);
     await meetings.recordConsentFor(sam, meetingId);
+    await bothSee(["Plan a weekend away", "Alex's birthday surprise"]);
+    await meetings.revealPrivateTopicsFor(alex, meetingId);
     await bothSee(["Plan a weekend away", "Feeling stretched at work", "Alex's birthday surprise"]);
   });
 
@@ -190,7 +192,7 @@ describe("previewAgendaFor", () => {
     expect(newTopicTexts(await previewFor(alex))).toEqual(["Alex's birthday surprise"]);
   });
 
-  it("holds back a Private Topic added after Consent, from its author too, until the next Consent", async () => {
+  it("holds back a Private Topic added after its author's Reveal, from its author too, until their next", async () => {
     const { meetings, meetingsRepository, clock, add, previewFor, start } = setUp();
     const firstMeeting = await start(sam);
     await meetings.recordConsentFor(sam, firstMeeting);
@@ -201,7 +203,10 @@ describe("previewAgendaFor", () => {
     expect(newTopicTexts(await previewFor(sam))).toEqual([]);
 
     await storeUploaded(meetingsRepository, { householdId: alexAndSam.id, id: firstMeeting });
-    await meetings.recordConsentFor(sam, await start(sam));
+    const nextMeeting = await start(sam);
+    await meetings.recordConsentFor(sam, nextMeeting);
+    expect(newTopicTexts(await previewFor(alex))).toEqual([]);
+    await meetings.revealPrivateTopicsFor(alex, nextMeeting);
     expect(newTopicTexts(await previewFor(alex))).toEqual(["Feeling stretched at work"]);
     expect(newTopicTexts(await previewFor(sam))).toEqual(["Feeling stretched at work"]);
   });

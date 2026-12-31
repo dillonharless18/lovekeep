@@ -108,6 +108,7 @@ export type MeetingErrors = {
   readonly get: MeetingLookupError;
   readonly listPast: "household-not-set-up";
   readonly recordConsent: MeetingLookupError | OtherPhoneError | "meeting-not-in-progress";
+  readonly revealPrivateTopics: MeetingLookupError | "meeting-not-in-progress";
   readonly end: MeetingLookupError | "meeting-not-in-progress" | "recording-under-way";
   readonly discardRecording: MeetingLookupError | RecordingMemberError | "meeting-not-in-progress" | "upload-slot-changed";
   readonly requestUploadSlot:

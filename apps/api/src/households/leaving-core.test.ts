@@ -1,18 +1,9 @@
 import { err, ok } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
-import type { ConsentedMeeting } from "../meetings/core";
 import { alexAndSam, alexAndSamLinked, alexId, alexIdentity, jordanIdentity, samId, samIdentity } from "../testing/households";
-import { firstMeetingId } from "../testing/meetings";
 import { afterLeftOrRefused, afterLinkedWhileDeleting, checkMayLeave, leaving } from "./leaving-core";
 
-const consentGivenAt = new Date("2026-12-20T18:00:00.000Z");
-const latestConsentedMeeting: ConsentedMeeting = {
-  id: firstMeetingId,
-  householdId: alexAndSamLinked.id,
-  status: "ended",
-  startedAt: new Date("2026-12-20T17:55:00.000Z"),
-  consent: { givenAt: consentGivenAt, recordingMemberId: alexId, members: [] },
-};
+const reveals = [{ memberId: alexId, givenAt: new Date("2026-12-20T18:00:00.000Z") }];
 
 describe("checkMayLeave", () => {
   it("lets a linked Member leave while another is linked", () => {
@@ -30,19 +21,13 @@ describe("checkMayLeave", () => {
 });
 
 describe("leaving", () => {
-  it("names the asker's own Member, and the latest Consent as what has been revealed", () => {
-    expect(leaving({ household: alexAndSamLinked, identity: samIdentity, latestConsentedMeeting })).toEqual({
+  it("names the asker's own Member, with each Member's latest Reveal", () => {
+    expect(leaving({ household: alexAndSamLinked, identity: samIdentity, reveals })).toEqual({
       householdId: alexAndSamLinked.id,
       memberId: samId,
       identity: samIdentity,
-      revealedUpTo: consentGivenAt,
+      reveals,
     });
-  });
-
-  it("counts nothing as revealed without a Consent", () => {
-    const { revealedUpTo } = leaving({ household: alexAndSamLinked, identity: samIdentity, latestConsentedMeeting: undefined });
-
-    expect(revealedUpTo).toBeUndefined();
   });
 });
 

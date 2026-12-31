@@ -15,14 +15,15 @@ import {
   type Topic,
   type TopicViewer,
 } from "./core";
+import { revealedAt } from "../testing/meetings";
 
 const now = new Date("2026-11-20T09:30:00.000Z");
 const earlier = new Date("2026-11-18T19:00:00.000Z");
 const later = new Date("2026-11-20T10:15:00.000Z");
 
-const alex: TopicViewer = { member: alexId, identity: alexIdentity, revealedUpTo: undefined };
-const sam: TopicViewer = { member: samId, identity: samIdentity, revealedUpTo: undefined };
-const alexAfterConsent: TopicViewer = { ...alex, revealedUpTo: now };
+const alex: TopicViewer = { member: alexId, identity: alexIdentity, reveals: [] };
+const sam: TopicViewer = { member: samId, identity: samIdentity, reveals: [] };
+const alexAfterConsent: TopicViewer = { ...alex, reveals: revealedAt(now) };
 
 const topicId = (n: number) => TopicId.parse(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
 
@@ -236,9 +237,9 @@ describe("editTopic", () => {
 
 describe("editTopic once Consent is given", () => {
   const alexSees = (topic: Topic, revealedUpTo = now) =>
-    textsOf(toTopicInbox([topic], { ...alex, revealedUpTo }).topics).length > 0;
+    textsOf(toTopicInbox([topic], { ...alex, reveals: revealedAt(revealedUpTo) }).topics).length > 0;
   const editedBySam = (topic: Topic, changes: TopicChanges, at = later) => {
-    const edited = editTopic([topic], { ...sam, revealedUpTo: now }, topic.id, changes, at);
+    const edited = editTopic([topic], { ...sam, reveals: revealedAt(now) }, topic.id, changes, at);
     if (!edited.ok) throw new Error(edited.error);
     return edited.value.topic;
   };

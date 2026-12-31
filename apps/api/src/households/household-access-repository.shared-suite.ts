@@ -32,6 +32,7 @@ import type { TopicsRepository } from "../topics/ports";
 import type { Household } from "./core";
 import type { Leaving } from "./leaving-core";
 import type { HouseholdAccessRepository, HouseholdInvitesRepository, HouseholdsRepository } from "./ports";
+import { revealedAt } from "../testing/meetings";
 
 export type HouseholdAccessSubject = {
   readonly householdAccessRepository: HouseholdAccessRepository;
@@ -54,7 +55,7 @@ const samLeaving: Leaving = {
   householdId: alexAndSam.id,
   memberId: samId,
   identity: samIdentity,
-  revealedUpTo: consentGivenAt,
+  reveals: revealedAt(consentGivenAt),
 };
 const alexLeaving: Leaving = { ...samLeaving, memberId: alexId, identity: alexIdentity };
 

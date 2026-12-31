@@ -1,4 +1,7 @@
 import {
+  err,
+  ok,
+  type Result,
   isRecordedStatus,
   keepsAudioAfter,
   LONGEST_MEETING_SECONDS,
@@ -57,7 +60,19 @@ export type Meeting = {
 
 export type ConsentedMeeting = Meeting & { readonly consent: Consent };
 
-export const latestConsentGivenAt = (latestConsentedMeeting: ConsentedMeeting | undefined) => latestConsentedMeeting?.consent.givenAt;
+export type Reveal = {
+  readonly memberId: MemberId;
+  readonly givenAt: Date;
+};
+
+export const revealWithConsent = ({ recordingMemberId, givenAt }: Consent): Reveal => ({ memberId: recordingMemberId, givenAt });
+
+const laterOf = (a: Reveal | undefined, b: Reveal) => (a && a.givenAt >= b.givenAt ? a : b);
+
+export const latestRevealOfEach = (reveals: readonly Reveal[]): readonly Reveal[] =>
+  [...new Set(reveals.map(({ memberId }) => memberId))]
+    .toSorted()
+    .flatMap((memberId) => reveals.filter((reveal) => reveal.memberId === memberId).reduce<Reveal | undefined>(laterOf, undefined) ?? []);
 
 export const hasConsent = (meeting: Meeting): meeting is ConsentedMeeting => meeting.consent !== undefined;
 
@@ -248,6 +263,9 @@ export const recordConsent = (input: {
     ...startersPhoneIdFrom(input.meeting, input.phone),
   };
 };
+
+export const decideReveal = (meeting: Meeting, memberId: MemberId, now: Date): Result<Reveal, "meeting-not-in-progress"> =>
+  isInProgress(meeting) ? ok({ memberId, givenAt: now }) : err("meeting-not-in-progress");
 
 const recordingPhoneRefusal = (meeting: Meeting, phone: MeetingPhone): RecordingMemberError | undefined => {
   if (!meeting.consent) return "consent-missing";

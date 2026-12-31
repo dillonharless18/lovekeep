@@ -2,6 +2,7 @@ import { err, MemberId, ok, TopicId } from "@lovekeep/shared";
 import { sql, type ExpressionBuilder, type Kysely, type Selectable } from "kysely";
 import { hasSameLink } from "../households/core";
 import { hasSameLinkInSql, storedMember } from "../households/postgres-households-repository";
+import type { Reveal } from "../meetings/core";
 import type { Database } from "../postgres/database";
 import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import { seesEach, type Topic, type TopicViewer, type TopicWrite, type TopicWriteOutcome } from "./core";
@@ -31,17 +32,17 @@ const writtenColumns = ({ text, privateSince }: TopicWrite) => ({
 
 const outcomeOf = (rowsMatched: bigint): TopicWriteOutcome => (rowsMatched > 0n ? "matched" : "missed");
 
-const revealedBy = (revealedUpTo: Date | undefined) => (eb: ExpressionBuilder<Database, "topics">) =>
+const revealedBy = (reveals: readonly Reveal[]) => (eb: ExpressionBuilder<Database, "topics">) =>
   eb.or([
     eb("private", "=", false),
-    ...(revealedUpTo === undefined ? [] : [eb(storedPrivateSince, "<=", revealedUpTo)]),
+    ...reveals.map(({ memberId, givenAt }) => eb.and([eb("author_member_id", "=", memberId), eb(storedPrivateSince, "<=", givenAt)])),
   ]);
 
 // Re-checked on write: the author may make the Topic private after the edit loaded it.
 const visibleTo =
-  ({ member, revealedUpTo }: TopicViewer) =>
+  ({ member, reveals }: TopicViewer) =>
   (eb: ExpressionBuilder<Database, "topics">) =>
-    eb.or([eb("author_member_id", "=", member), revealedBy(revealedUpTo)(eb)]);
+    eb.or([eb("author_member_id", "=", member), revealedBy(reveals)(eb)]);
 
 // Waits for a leave that is under way, which holds the Member's lock: a Topic made private after
 // the leave deleted the leaver's Private Topics would be shown to whoever is linked to the Member next.
@@ -132,7 +133,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
     return outcomeOf(deleted.numDeletedRows);
   },
 
-  removeUnrevealedOf: async (householdId, { member, revealedUpTo }) => {
+  removeUnrevealedOf: async (householdId, { member, reveals }) => {
     await db
       .with("unrevealed", (cte) =>
         cte
@@ -140,7 +141,7 @@ export const makePostgresTopicsRepository = (db: Kysely<Database>): TopicsReposi
           .select("id")
           .where("household_id", "=", householdId)
           .where("author_member_id", "=", member)
-          .where((eb) => eb.not(revealedBy(revealedUpTo)(eb)))
+          .where((eb) => eb.not(revealedBy(reveals)(eb)))
           .orderBy("id")
           .forUpdate(),
       )

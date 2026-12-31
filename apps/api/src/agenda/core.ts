@@ -8,7 +8,7 @@ import {
   type TimeZone,
 } from "@lovekeep/shared";
 import { toImportantDateView, type ImportantDate } from "../important-dates/core";
-import { endedIfOverdue, type ConsentedMeeting, type ConsentingMember, type Meeting } from "../meetings/core";
+import { endedIfOverdue, type ConsentingMember, type Meeting, type Reveal } from "../meetings/core";
 import { heldOnViewFor, type MeetingPhone } from "../meetings/held-on";
 import { topicsRevealedToAll, type Topic } from "../topics/core";
 
@@ -38,18 +38,18 @@ export const buildAgenda = (input: {
   readonly topics: readonly Topic[];
   readonly importantDates: readonly ImportantDate[];
   readonly latestMeeting: Meeting | undefined;
-  readonly latestConsentedMeeting: ConsentedMeeting | undefined;
+  readonly reveals: readonly Reveal[];
   readonly recurrence: MeetingRecurrence | undefined;
   readonly timeZone: TimeZone;
   readonly phone: MeetingPhone;
   readonly members: readonly ConsentingMember[];
   readonly now: Date;
 }): AgendaView => {
-  const { topics, importantDates, latestMeeting, latestConsentedMeeting, recurrence, timeZone, phone, members, now } = input;
+  const { topics, importantDates, latestMeeting, reveals, recurrence, timeZone, phone, members, now } = input;
   return {
     meeting: agendaMeeting(latestMeeting && endedIfOverdue(latestMeeting, now), recurrence, timeZone, now, phone, members),
     sections: [
-      { kind: "new-topics", topics: topicsRevealedToAll(topics, latestConsentedMeeting) },
+      { kind: "new-topics", topics: topicsRevealedToAll(topics, reveals) },
       {
         kind: "important-dates",
         importantDates: upcomingImportantDates(importantDates, todayFor({ timeZone }, now)).map(

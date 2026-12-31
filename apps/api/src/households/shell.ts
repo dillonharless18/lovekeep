@@ -39,7 +39,7 @@ export type HouseholdsDeps = {
   readonly householdsRepository: HouseholdsRepository;
   readonly householdAccessRepository: HouseholdAccessRepository;
   readonly householdInvitesRepository: Pick<HouseholdInvitesRepository, "closeToJoiners">;
-  readonly meetingsRepository: Pick<MeetingsRepository, "latestConsentedFor">;
+  readonly meetingsRepository: Pick<MeetingsRepository, "latestRevealsFor">;
   readonly idGenerator: IdGenerator;
   readonly clock: Clock;
   readonly dataOwners: readonly HouseholdDataOwner[];
@@ -52,8 +52,8 @@ const leaveHousehold = (deps: HouseholdsDeps) => async (
   const household = await deps.householdsRepository.findByIdentity(identity);
   if (!household) return err("household-not-set-up");
 
-  const latestConsentedMeeting = await deps.meetingsRepository.latestConsentedFor(household.id);
-  const left = await deps.householdAccessRepository.leave(leaving({ household, identity, latestConsentedMeeting }));
+  const reveals = await deps.meetingsRepository.latestRevealsFor(household.id);
+  const left = await deps.householdAccessRepository.leave(leaving({ household, identity, reveals }));
   return afterLeftOrRefused(left);
 };
 
