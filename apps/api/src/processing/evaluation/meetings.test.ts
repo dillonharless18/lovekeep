@@ -466,6 +466,17 @@ describe("the evaluation's Meetings", () => {
     expect({ found: found.right, extraItems }).toEqual({ found: 2, extraItems: 0 });
   });
 
+  it.each(listings(["Sam wants to talk more about the daycare fees.", "Sam misses just talking."]))(
+    "a harder conversation: finds two Memories rather than one with the right kind, in the order $order",
+    ({ listed }) => {
+      const memories = listed.map((text) => ({ text, kind: text.includes("fees") ? ("preference" as const) : ("fact" as const) }));
+
+      const { found, extraItems } = scoreAnalysis(meetingCalled("a harder conversation"), { decisions: [], actionItems: [], memories });
+
+      expect({ found: found.right, extraItems }).toEqual({ found: 2, extraItems: 0 });
+    },
+  );
+
   it.each([
     ["Sam wants to talk more about the daycare fees.", "preference"],
     ["Alex's mum has hip surgery on 9 February, so Rosie needs an extra day at daycare, which costs more.", "fact"],
