@@ -7,7 +7,15 @@ import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { Stack } from "../ui/Rows";
-import type { HouseholdFormProblem, HouseholdFormValues } from "./core";
+import {
+  editsNotYetHeld,
+  NO_EDITS,
+  valuesShown,
+  withEdit,
+  type HouseholdFormEdits,
+  type HouseholdFormProblem,
+  type HouseholdFormValues,
+} from "./core";
 
 export const HouseholdForm = (props: {
   readonly title: "household.setupTitle" | "household.editTitle";
@@ -15,10 +23,13 @@ export const HouseholdForm = (props: {
   readonly initial: HouseholdFormValues;
   readonly showLanguage: boolean;
   readonly offer?: (typed: HouseholdFormValues) => ReactNode;
-  readonly submit: (values: HouseholdFormValues) => Promise<HouseholdFormProblem | undefined>;
+  readonly submit: (values: HouseholdFormValues, edits: HouseholdFormEdits) => Promise<HouseholdFormProblem | undefined>;
 }) => {
   const { t } = useTranslation();
-  const [values, setValues] = useState(props.initial);
+  const [edits, setEdits] = useState(NO_EDITS);
+  const editsLeft = editsNotYetHeld(edits, props.initial);
+  if (editsLeft !== edits) setEdits(editsLeft);
+  const values = valuesShown(props.initial, editsLeft);
   const [problem, setProblem] = useState<HouseholdFormProblem>();
   const [saving, setSaving] = useState(false);
 
@@ -26,7 +37,7 @@ export const HouseholdForm = (props: {
     <TextField
       label={t(`household.${name}`)}
       value={values[name]}
-      onChangeText={(text) => setValues((current) => ({ ...current, [name]: text }))}
+      onChangeText={(text) => setEdits((current) => withEdit(current, props.initial, name, text))}
       autoCapitalize={email ? "none" : "words"}
       autoComplete={email ? "email" : "name"}
       keyboardType={email ? "email-address" : "default"}
@@ -35,7 +46,7 @@ export const HouseholdForm = (props: {
 
   const submit = async () => {
     setSaving(true);
-    setProblem(await props.submit(values));
+    setProblem(await props.submit(values, edits));
     setSaving(false);
   };
 
@@ -67,7 +78,7 @@ export const HouseholdForm = (props: {
                 key={language}
                 label={t(`household.languages.${language}`)}
                 selected={values.language === language}
-                onPress={() => setValues((current) => ({ ...current, language }))}
+                onPress={() => setEdits((current) => withEdit(current, props.initial, "language", language))}
               />
             ))}
           </Choices>

@@ -21,8 +21,8 @@ export const EditHouseholdScreen = () => {
         partnerEmail: partner.email ?? "",
         language: household.language,
       }}
-      submit={async (values) => {
-        const changes = changesFrom(values, { you, partner });
+      submit={async (_values, edits) => {
+        const changes = changesFrom(edits, { you, partner });
         if (!changes.ok) return changes.error;
 
         const saved = await updateHousehold(changes.value);
