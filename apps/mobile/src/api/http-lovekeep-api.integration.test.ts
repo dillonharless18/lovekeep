@@ -118,6 +118,7 @@ const callsThatReadA404 = [
   ["changeOccurrence", (api: LovekeepApi) => api.changeOccurrence("any", "2026-11-03", { kind: "skip" })],
   ["startMeeting", (api: LovekeepApi) => api.startMeeting("any")],
   ["recordConsent", (api: LovekeepApi) => api.recordConsent("any", someMeetingId)],
+  ["revealPrivateTopics", (api: LovekeepApi) => api.revealPrivateTopics("any", someMeetingId)],
   ["getMeeting", (api: LovekeepApi) => api.getMeeting("any", someMeetingId)],
   ["endMeeting", (api: LovekeepApi) => api.endMeeting("any", someMeetingId)],
   ["requestUploadSlot", (api: LovekeepApi) => api.requestUploadSlot("any", someMeetingId)],
