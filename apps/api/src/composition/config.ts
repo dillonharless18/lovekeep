@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import type { StorageAccountConfig } from "../azure-storage/https-client";
+import { errorNameAndCodeOf } from "../logging/error-name";
 import type { DatabaseConnection } from "../postgres/database";
-import { describeWithoutMessage } from "../postgres/errors";
 import type { CallerAddressSource } from "../request-limits/core";
 import type { RemindersOnPostgresConfig } from "./postgres-reminders";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
@@ -101,7 +101,7 @@ const textOfCaFile = (path: string, machine: Machine) => {
   try {
     return machine.readTextFile(path);
   } catch (error) {
-    throw new Error(`${DATABASE_CA_FILE} can't be read: ${path} (${describeWithoutMessage(error)})`);
+    throw new Error(`${DATABASE_CA_FILE} can't be read: ${path} (${errorNameAndCodeOf(error)})`);
   }
 };
 

@@ -1,4 +1,4 @@
-import { errorNameOf } from "../logging/error-name";
+import { errorCodeOf, errorNameAndCodeOf } from "../logging/error-name";
 
 
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -32,8 +32,7 @@ const WORDS_FOR_ERRORS_WITHOUT_A_CODE: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const describeWithoutMessage = (error: unknown) => {
-  const name = errorNameOf(error);
-  if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") return `${name} ${error.code}`;
-  const words = error instanceof Error ? WORDS_FOR_ERRORS_WITHOUT_A_CODE.get(error.message) : undefined;
+  const name = errorNameAndCodeOf(error);
+  const words = error instanceof Error && errorCodeOf(error) === undefined ? WORDS_FOR_ERRORS_WITHOUT_A_CODE.get(error.message) : undefined;
   return words ? `${name}: ${words}` : name;
 };
