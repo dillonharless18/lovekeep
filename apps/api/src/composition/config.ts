@@ -198,7 +198,7 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
   return appleAudiences;
 };
 
-type Machine = { readonly networkAddress: () => string | undefined };
+export type Machine = { readonly networkAddress: () => string | undefined };
 
 const FRONT_DOOR_HEADER = "lovekeep-caller-address";
 
