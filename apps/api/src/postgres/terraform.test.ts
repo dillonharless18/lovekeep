@@ -10,5 +10,6 @@ const parameterSetTo = (name: string) =>
 it("AWS's database refuses connections without TLS, or older than the API's own oldest version", () => {
   expect(parameterSetTo("rds.force_ssl")).toBe("1");
   expect(parameterSetTo("ssl_min_protocol_version")).toBe(OLDEST_TLS_VERSION);
+  expect(databaseTerraform).toMatch(/^\s*family\s*=\s*"postgres17"$/m);
   expect(databaseTerraform).toMatch(/^\s*parameter_group_name\s*=\s*aws_db_parameter_group\.main\.name$/m);
 });

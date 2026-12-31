@@ -4,7 +4,7 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_parameter_group" "main" {
-  name        = "lovekeep-postgres17"
+  name_prefix = "lovekeep-postgres17-"
   description = "TLS 1.3 only for the Lovekeep database"
   family      = "postgres17"
 
@@ -21,6 +21,10 @@ resource "aws_db_parameter_group" "main" {
     name         = "rds.force_ssl"
     value        = "1"
     apply_method = "pending-reboot"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
