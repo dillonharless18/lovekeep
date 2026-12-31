@@ -1,5 +1,5 @@
 import { HouseholdId, MemberId, type HouseholdView, type LoveLanguages, type MemberView } from "@lovekeep/shared";
-import { chosenNow, memberToChooseFor, picksStillStanding, secondsToPickFrom, whatOpensFor, whyNotSaved, withFirst, withSecond } from "./choosing";
+import { chosenNow, memberToChooseFor, picksStillStanding, problemOncePicksDrop, secondsToPickFrom, whatOpensFor, whyNotSaved, withFirst, withSecond } from "./choosing";
 
 const you: MemberView = {
   id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
@@ -72,6 +72,19 @@ describe("unsaved picks", () => {
     expect(picksStillStanding(memberNow, unsaved)).toBeUndefined();
     expect(chosenNow(memberNow, unsaved)).toEqual(memberNow.loveLanguages);
   });
+});
+
+describe("problemOncePicksDrop", () => {
+  it.each(["unreachable", "rate-limited"] as const)("forgets %s, since the save it was about is gone", (problem) => {
+    expect(problemOncePicksDrop(problem)).toBeUndefined();
+  });
+
+  it.each(["household-changed", "member-not-in-household", "love-languages-owned-by-member"] as const)(
+    "keeps %s, which says why the picks went",
+    (problem) => {
+      expect(problemOncePicksDrop(problem)).toBe(problem);
+    },
+  );
 });
 
 describe("whatOpensFor", () => {

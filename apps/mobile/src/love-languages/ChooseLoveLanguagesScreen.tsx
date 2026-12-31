@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { afterEditSaved } from "../household/core";
 import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { leaveScreen } from "../navigation/leave-screen";
 import type { LoveLanguagesProblem } from "../session/core";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { Button } from "../ui/Button";
@@ -14,6 +15,7 @@ import {
   chosenNow,
   memberToChooseFor,
   picksStillStanding,
+  problemOncePicksDrop,
   secondsToPickFrom,
   whyNotSaved,
   withFirst,
@@ -113,9 +115,12 @@ export const ChooseLoveLanguagesScreen = () => {
   useRefreshOnReturn(recheck, "already-loaded");
   const member = memberToChooseFor(useHousehold(), memberId);
   const [unsaved, setUnsaved] = useState<UnsavedPicks>();
-  if (unsaved && !picksStillStanding(member, unsaved)) setUnsaved(undefined);
-  const chosen = chosenNow(member, unsaved);
   const [problem, setProblem] = useState<LoveLanguagesProblem>();
+  if (unsaved && !picksStillStanding(member, unsaved)) {
+    setUnsaved(undefined);
+    setProblem(problemOncePicksDrop(problem));
+  }
+  const chosen = chosenNow(member, unsaved);
   const [saving, setSaving] = useState(false);
   const mayChoose = maySetLoveLanguagesOf(member);
   const notSaved = problem && whyNotSaved(problem, member);
@@ -124,12 +129,13 @@ export const ChooseLoveLanguagesScreen = () => {
 
   const save = async () => {
     setSaving(true);
+    pick(chosen);
     setProblem(undefined);
     const saved = await setLoveLanguages(member.id, chosen);
     setSaving(false);
     if (!saved.ok) return setProblem(saved.error);
     setUnsaved(undefined);
-    if (afterEditSaved({ isFocused: navigation.isFocused() }).kind === "leave") navigation.goBack();
+    if (afterEditSaved({ isFocused: navigation.isFocused() }).kind === "leave") leaveScreen(navigation);
   };
 
   return (

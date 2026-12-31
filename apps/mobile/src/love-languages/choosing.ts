@@ -6,6 +6,7 @@ import {
   type MemberId,
   type MemberView,
 } from "@lovekeep/shared";
+import { youAndPartner } from "../household/core";
 import type { LoveLanguagesProblem } from "../session/core";
 
 export const withFirst = (chosen: LoveLanguages, picked: LoveLanguage): LoveLanguages => {
@@ -25,11 +26,8 @@ export const secondsToPickFrom = ([first]: LoveLanguages): readonly LoveLanguage
 export const whatOpensFor = (member: MemberView): "choosing" | "meanings" =>
   maySetLoveLanguagesOf(member) ? "choosing" : "meanings";
 
-export const memberToChooseFor = ({ members }: HouseholdView, asked: unknown): MemberView => {
-  const member = members.find(({ id }) => id === asked) ?? members.find(({ you }) => you);
-  if (!member) throw new Error("Exactly one Member must be you");
-  return member;
-};
+export const memberToChooseFor = (household: HouseholdView, asked: unknown): MemberView =>
+  household.members.find(({ id }) => id === asked) ?? youAndPartner(household).you;
 
 export type UnsavedPicks = {
   readonly memberId: MemberId;
@@ -49,6 +47,9 @@ export const picksStillStanding = (memberNow: MemberView, unsaved: UnsavedPicks 
 
 export const chosenNow = (memberNow: MemberView, unsaved: UnsavedPicks | undefined): LoveLanguages =>
   picksStillStanding(memberNow, unsaved)?.picked ?? memberNow.loveLanguages;
+
+export const problemOncePicksDrop = (problem: LoveLanguagesProblem | undefined): LoveLanguagesProblem | undefined =>
+  problem === "unreachable" || problem === "rate-limited" ? undefined : problem;
 
 export type WhyNotSaved =
   | "common.unreachable"
