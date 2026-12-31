@@ -7,7 +7,7 @@ import { thisMachine } from "./composition/this-machine";
 import { buildServer } from "./http/server";
 import { errorNameOf } from "./logging/error-name";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
-import { shutdownPlan } from "./shutdown/core";
+import { shutdownLine, shutdownPlan } from "./shutdown/core";
 import { shutDown } from "./shutdown/shell";
 
 const config = readConfig(process.env, thisMachine);
@@ -29,8 +29,9 @@ const stopDispatching =
     ? startDispatchingReminders(composition.reminders, reminderDispatchOf(composition))
     : async () => {};
 const stop = async () => {
-  console.log(`Stop signal received. Answering requests for ${config.shutdownDrainSeconds} more seconds, then closing`);
-  await shutDown(shutdownPlan({ drainSeconds: config.shutdownDrainSeconds }), {
+  const drain = { drainSeconds: config.shutdownDrainSeconds };
+  console.log(shutdownLine(drain));
+  await shutDown(shutdownPlan(drain), {
     stopTimers: stopDispatching,
     closeServer: () => server.close(),
     reportFailure: (error) => console.error(`Stopping the timers failed: ${errorNameOf(error)}`),

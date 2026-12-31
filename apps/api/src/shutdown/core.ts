@@ -11,8 +11,13 @@ export type ShutdownStep =
 
 export type ShutdownPlan = readonly ShutdownStep[];
 
-export const shutdownPlan = ({ drainSeconds }: { readonly drainSeconds: number }): ShutdownPlan => [
+type Drain = { readonly drainSeconds: number };
+
+export const shutdownPlan = ({ drainSeconds }: Drain): ShutdownPlan => [
   { kind: "stop-timers" },
   ...(drainSeconds > 0 ? [{ kind: "keep-serving", forMs: drainSeconds * 1_000 } as const] : []),
   { kind: "close", withinMs: CLOSE_DEADLINE_SECONDS * 1_000 },
 ];
+
+export const shutdownLine = ({ drainSeconds }: Drain): string =>
+  `Stop signal received. ${drainSeconds > 0 ? `Answering requests for ${drainSeconds} more seconds, then closing` : "Closing"}`;
