@@ -6,7 +6,7 @@ import { makeFakeExportSharer } from "../household-data/fake-export-sharer";
 import { initI18n } from "../i18n";
 import { makeFakePushRegistration } from "../push/fake-push-registration";
 import { makeFakeSignIn } from "../sign-in/fake-sign-in";
-import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, householdThatCanGo, samJoins, signedIn, type Couple } from "../test-support/couple";
+import { alexMakesACode, alexsPhone, alexWithSamNotYetJoined, bothJoined, changeOwnDetails, householdThatCanGo, samJoins, signedIn, type Couple } from "../test-support/couple";
 import { press, secondsPass } from "../test-support/on-screen";
 import { renderAppWith } from "../test-support/render-app";
 
@@ -16,12 +16,8 @@ beforeAll(async () => {
 
 const UNREACHABLE = "We couldn't reach Lovekeep. Please try again.";
 
-const samGivesTheirNameAndEmail = async ({ api, sam }: Couple, name: string) => {
-  const household = await api.getHousehold(sam);
-  if (!household.ok) throw new Error(household.error);
-  const members = household.value.members.flatMap(({ id, you }) => (you ? [{ id, name, email: "sam@example.com" }] : []));
-  await api.updateHousehold(sam, { members });
-};
+const samGivesTheirNameAndEmail = ({ api, sam }: Couple, name: string) =>
+  changeOwnDetails(api, sam, { name, email: "sam@example.com" });
 
 describe("what the other phone changed", () => {
   it("shows a new name and email on coming back to Lovekeep", async () => {
@@ -64,10 +60,7 @@ describe("what the other phone changed", () => {
   it("names everyone sent the Calendar invite, even by an email this phone hasn't seen yet", async () => {
     const couple = await bothJoined();
     const { api, alex } = couple;
-    const alexs = await api.getHousehold(alex);
-    if (!alexs.ok) throw new Error(alexs.error);
-    const members = alexs.value.members.flatMap(({ id, you }) => (you ? [{ id, email: "alex@example.com" }] : []));
-    await api.updateHousehold(alex, { members });
+    await changeOwnDetails(api, alex, { email: "alex@example.com" });
     await alexsPhone(couple);
     await press("Schedule");
     expect(await screen.findByText(/Lovekeep doesn't have an email for Sam/)).toBeOnTheScreen();

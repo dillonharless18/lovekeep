@@ -1,4 +1,4 @@
-import { err, ok } from "@lovekeep/shared";
+import { err, ok, type MemberChanges } from "@lovekeep/shared";
 import { act, screen } from "@testing-library/react-native";
 import { makeFakeLovekeepApi, type FakeLovekeepApi } from "../api/fake-lovekeep-api";
 import type { LovekeepApi } from "../api/ports";
@@ -54,6 +54,14 @@ export const bothJoined = async () => {
   const couple = await alexWithSamNotYetJoined();
   await samJoins(couple, await alexMakesACode(couple));
   return couple;
+};
+
+export const changeOwnDetails = async (api: LovekeepApi, sessionToken: string, details: Omit<MemberChanges, "id">) => {
+  const household = await api.getHousehold(sessionToken);
+  if (!household.ok) throw new Error(household.error);
+  const members = household.value.members.flatMap(({ id, you }) => (you ? [{ id, ...details }] : []));
+  const changed = await api.updateHousehold(sessionToken, { members });
+  if (!changed.ok) throw new Error(changed.error);
 };
 
 export const householdThatCanGo = ({ api }: Couple) => {
