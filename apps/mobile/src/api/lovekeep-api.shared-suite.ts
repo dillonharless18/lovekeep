@@ -464,6 +464,19 @@ export const describeLovekeepApi = (
         expect(await subject.api.redeemJoinCode(alex, notAJoinCode)).toEqual(refused("join-code-not-valid"));
       });
 
+      it("once confirmed, keeps the partner's email theirs to change, and refuses nothing when it's sent as it is", async () => {
+        const { alex, sam } = await samHasJoined();
+        const household = await subject.api.getHousehold(sam);
+        const samsId = household.ok && household.value.members.find(({ you }) => you)?.id;
+        if (!samsId) throw new Error("Sam should be a Member");
+        const samsEmail = (email: string) => ({ members: [{ id: samsId, email }] });
+        expect((await subject.api.updateHousehold(sam, samsEmail("samantha@example.com"))).ok).toBe(true);
+
+        expect(await subject.api.updateHousehold(alex, samsEmail("sam@example.com"))).toEqual(refused("unreachable"));
+
+        expect(await subject.api.updateHousehold(alex, samsEmail("samantha@example.com"))).toEqual(await subject.api.getHousehold(alex));
+      });
+
       it("once confirmed, lets either person leave, which signs out only them and keeps what the other can see", async () => {
         for (const [whoLeaves, whoStays, provider] of [["sam", "alex", "google"], ["alex", "sam", "apple"]] as const) {
           const joined = await samHasJoined();
