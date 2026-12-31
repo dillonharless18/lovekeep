@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { createServer, type AddressInfo } from "node:net";
 import { HouseholdView, type LoveLanguages } from "@lovekeep/shared";
-import type { HTTPMethods, RouteOptions } from "fastify";
+import type { FastifyInstance, HTTPMethods } from "fastify";
 import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { buildServer, SIGN_IN_ATTEMPTS_PER_MINUTE, type ServerDeps } from "../http/server";
@@ -65,6 +66,22 @@ const configFor = (databaseUrl: string, settings: Readonly<Record<string, string
   return config;
 };
 
+const buildServerRecordingRoutes = (...args: Parameters<typeof buildServer>) => {
+  const routes: string[] = [];
+  const recordRoutes = (message: unknown) => {
+    const { fastify } = message as { readonly fastify: FastifyInstance };
+    fastify.addHook("onRoute", ({ method, url }) => {
+      routes.push(...[method].flat().map((each) => `${each} ${url}`));
+    });
+  };
+  subscribe("fastify.initialization", recordRoutes);
+  try {
+    return { server: buildServer(...args), routes };
+  } finally {
+    unsubscribe("fastify.initialization", recordRoutes);
+  }
+};
+
 const startOn = async (databaseUrl: string, settings: Readonly<Record<string, string>> = {}) => {
   const config = configFor(databaseUrl, settings);
   const composition = await composeWithPostgres(config);
@@ -111,11 +128,7 @@ const printedDuring = async (act: () => Promise<unknown>) => {
 };
 
 const routesOf = async (deps: ServerDeps) => {
-  const server = buildServer(deps, { callerAddressSource: { kind: "socket" } });
-  const routes: string[] = [];
-  server.addHook("onRoute", ({ method, url }: RouteOptions) => {
-    routes.push(...[method].flat().map((each) => `${each} ${url}`));
-  });
+  const { server, routes } = buildServerRecordingRoutes(deps, { callerAddressSource: { kind: "socket" } });
   await server.ready();
   await server.close();
   return routes;
