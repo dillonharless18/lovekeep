@@ -5,11 +5,13 @@ import type { StorageAccountConfig } from "../azure-storage/https-client";
 import { errorNameAndCodeOf } from "../logging/error-name";
 import type { DatabaseConnection } from "../postgres/database";
 import type { CallerAddressSource } from "../request-limits/core";
+import { LONGEST_DRAIN_SECONDS } from "../shutdown/core";
 import type { RemindersOnPostgresConfig } from "./postgres-reminders";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
   readonly host: string;
+  readonly shutdownDrainSeconds: number;
   readonly port: number;
   readonly callerAddressSource: CallerAddressSource;
 } & (
@@ -296,25 +298,39 @@ const callerAddressSourceFrom = (env: Env): CallerAddressSource => {
   return proxies === undefined ? { kind: "socket" } : { kind: "trusted-proxies", proxies: trustedProxiesFrom(proxies) };
 };
 
+const WholeNumber = z.string().regex(/^(0|[1-9]\d*)$/).transform(Number);
+const ShutdownDrainSeconds = WholeNumber.pipe(z.number().max(LONGEST_DRAIN_SECONDS)).default(0);
+
+const shutdownDrainSecondsFrom = ({ LOVEKEEP_SHUTDOWN_DRAIN_SECONDS: seconds }: Env) => {
+  const parsed = ShutdownDrainSeconds.safeParse(seconds);
+  if (!parsed.success) {
+    throw new Error(
+      `LOVEKEEP_SHUTDOWN_DRAIN_SECONDS must be a whole number of seconds from 0 to ${LONGEST_DRAIN_SECONDS}: ${seconds}`,
+    );
+  }
+  return parsed.data;
+};
+
 type SettingsEveryAdapterSetReads = {
   readonly env: Env;
+  readonly shutdownDrainSeconds: number;
   readonly production: boolean;
   readonly port: number;
   readonly callerAddressSource: CallerAddressSource;
 };
 
 const fakesConfigFrom = (
-  { env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
+  { env, shutdownDrainSeconds, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
   machine: Machine,
 ): Config => {
   if (production) throw new Error("The all-fakes API can't run in production");
   const host = env.LOVEKEEP_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
-  return { adapters: "fakes", host, port, callerAddressSource, audioUploadOrigin };
+  return { adapters: "fakes", host, shutdownDrainSeconds, port, callerAddressSource, audioUploadOrigin };
 };
 
 const postgresConfigFrom = (
-  { env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
+  { env, shutdownDrainSeconds, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
   machine: Machine,
 ): Config => {
   const database = databaseFrom(env, machine);
@@ -333,6 +349,7 @@ const postgresConfigFrom = (
   return {
     adapters: "postgres",
     host: "0.0.0.0",
+    shutdownDrainSeconds,
     port,
     callerAddressSource,
     database,
@@ -349,6 +366,7 @@ const postgresConfigFrom = (
 export const readConfig = (env: Env, machine: Machine): Config => {
   const shared: SettingsEveryAdapterSetReads = {
     env,
+    shutdownDrainSeconds: shutdownDrainSecondsFrom(env),
     production: env.NODE_ENV === "production",
     port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.LOVEKEEP_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
     callerAddressSource: callerAddressSourceFrom(env),

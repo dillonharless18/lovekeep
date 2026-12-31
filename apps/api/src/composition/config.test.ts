@@ -73,6 +73,7 @@ describe("readConfig", () => {
     expect(readConfig({ LOVEKEEP_ADAPTERS: "fakes" })).toEqual({
       adapters: "fakes",
       host: "127.0.0.1",
+      shutdownDrainSeconds: 0,
       port: 3000,
       callerAddressSource: { kind: "socket" },
       audioUploadOrigin: "http://127.0.0.1:3000",
@@ -167,6 +168,25 @@ describe("readConfig", () => {
     );
   });
 
+  describe.each([
+    { adapters: "Postgres", env: postgres },
+    { adapters: "all-fakes", env: { LOVEKEEP_ADAPTERS: "fakes" } },
+  ])("how long the $adapters API keeps answering after the stop signal", ({ env }) => {
+    it.each([
+      { value: "0", seconds: 0 },
+      { value: "30", seconds: 30 },
+      { value: "35", seconds: 35 },
+    ])("is $value seconds when told so", ({ value, seconds }) => {
+      expect(readConfig({ ...env, LOVEKEEP_SHUTDOWN_DRAIN_SECONDS: value })).toMatchObject({ shutdownDrainSeconds: seconds });
+    });
+
+    it.each(["36", "-1", "1.5", "1e1", "030", "30s", " 30", ""])("is refused as %j", (value) => {
+      expect(() => readConfig({ ...env, LOVEKEEP_SHUTDOWN_DRAIN_SECONDS: value })).toThrow(
+        `LOVEKEEP_SHUTDOWN_DRAIN_SECONDS must be a whole number of seconds from 0 to 35: ${value}`,
+      );
+    });
+  });
+
   describe("in production", () => {
     const inProduction = { ...postgresInProduction, EXPO_ACCESS_TOKEN: "expo-access-token" };
 
@@ -194,6 +214,7 @@ describe("readConfig", () => {
     expect(readConfig({ ...postgres, PORT: "8080" })).toEqual({
       adapters: "postgres",
       host: "0.0.0.0",
+      shutdownDrainSeconds: 0,
       port: 8080,
       callerAddressSource: { kind: "socket" },
       database: { kind: "url", url: "postgres://localhost/lovekeep" },

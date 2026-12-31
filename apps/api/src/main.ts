@@ -5,9 +5,10 @@ import { composeWithPostgres } from "./composition/postgres";
 import { reminderDispatchOf } from "./composition/reminder-dispatch";
 import { thisMachine } from "./composition/this-machine";
 import { buildServer } from "./http/server";
+import { errorNameOf } from "./logging/error-name";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
-
-const SHUTDOWN_DEADLINE_MS = 20_000;
+import { shutdownLine, shutdownPlan } from "./shutdown/core";
+import { shutDown } from "./shutdown/shell";
 
 const config = readConfig(process.env, thisMachine);
 
@@ -27,11 +28,18 @@ const stopDispatching =
   composition.dispatchesRemindersInProcess
     ? startDispatchingReminders(composition.reminders, reminderDispatchOf(composition))
     : async () => {};
-process.once("SIGTERM", async () => {
-  await Promise.race([
-    Promise.all([stopDispatching(), server.close()]),
-    new Promise((resolve) => setTimeout(resolve, SHUTDOWN_DEADLINE_MS)),
-  ]);
+const stop = async () => {
+  const drain = { drainSeconds: config.shutdownDrainSeconds };
+  console.log(shutdownLine(drain));
+  await shutDown(shutdownPlan(drain), {
+    stopTimers: stopDispatching,
+    closeServer: () => server.close(),
+    reportFailure: (error) => console.error(`Stopping the timers failed: ${errorNameOf(error)}`),
+  });
   process.exit(0);
+};
+let stopping: Promise<void> | undefined;
+process.on("SIGTERM", () => {
+  stopping ??= stop();
 });
 console.log(`Lovekeep API (${config.adapters}) listening on ${config.host}:${listeningPort()}`);
