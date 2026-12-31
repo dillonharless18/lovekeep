@@ -27,6 +27,7 @@ import {
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   OPEN_SLOT_ENDS_AFTER_MS,
+  maySetLoveLanguagesOf,
   MemberId,
   NewTopic,
   nextMeeting,
@@ -75,6 +76,7 @@ import type { LovekeepApi } from "./ports";
 type SessionToken = string;
 type IdentityToken = string;
 
+const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
 
 const stillProcessing = (meeting: MeetingView) => meeting.status === "uploaded" || meeting.status === "processing";
@@ -88,7 +90,7 @@ const retryRefusalOf = (meeting: MeetingView, attempts: number): RetryRefusal | 
   return undefined;
 };
 
-type HeldMember = Pick<MemberView, "id" | "name" | "email"> & { readonly identity?: IdentityToken };
+type HeldMember = Pick<MemberView, "id" | "name" | "email" | "loveLanguages"> & { readonly identity?: IdentityToken };
 
 type HeldTopic = Omit<TopicView, "private"> & { readonly privateSince: string | null; readonly addedAt: string };
 
@@ -153,7 +155,6 @@ const toHouseholdView = ({ id, language, timeZone, members }: HeldHousehold, vie
   timeZone,
   members: members.map(({ identity, ...member }) => ({
     ...member,
-    loveLanguages: [],
     linked: identity !== undefined,
     you: identity === viewer,
   })),
@@ -320,6 +321,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
   const cannotReach = (call: keyof LovekeepApi) =>
     unreachable === true || (unreachable !== false && unreachable.has(call));
   const exportedAt = "2026-11-01T09:30:00.000Z";
+  const limitHouseholdEdits = makeAttemptLimit(HOUSEHOLD_EDITS_PER_MINUTE);
   const limitExports = makeAttemptLimit(EXPORTS_PER_MINUTE);
   const devicesByIdentityToken = new Map<IdentityToken, readonly DeviceToken[]>();
   const devicesOf = (identity: IdentityToken) => devicesByIdentityToken.get(identity) ?? [];
@@ -532,12 +534,14 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
             id: MemberId.parse(nextUuid()),
             name: setup.yourName,
             ...(setup.yourEmail ? { email: setup.yourEmail } : {}),
+            loveLanguages: [],
             identity,
           },
           ...setup.otherMembers.map(({ name, email }) => ({
             id: MemberId.parse(nextUuid()),
             name,
             ...(email ? { email } : {}),
+            loveLanguages: [],
           })),
         ],
         topics: [],
@@ -556,6 +560,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (!found.ok) return found;
       const { identity, household } = found.value;
 
+      if (!limitHouseholdEdits(identity).ok) return err("unreachable");
       if (changesMemberOutsideHousehold(household, changes)) return err("member-not-in-household");
       if (changesAnotherLinkedMembersEmail(household, identity, changes)) return err("unreachable");
       const updated: HeldHousehold = {
@@ -568,6 +573,24 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       return ok(toHouseholdView(updated, identity));
     },
 
+    setLoveLanguages: async (sessionToken, memberId, loveLanguages) => {
+      const signedIn = signedInAs("setLoveLanguages", sessionToken);
+      if (!signedIn.ok) return signedIn;
+      const allowed = limitHouseholdEdits(signedIn.value);
+      if (!allowed.ok) return allowed;
+      const household = householdLinkedTo(signedIn.value);
+      if (!household) return err("household-not-set-up");
+      const target = toHouseholdView(household, signedIn.value).members.find(({ id }) => id === memberId);
+      if (!target) return err("member-not-in-household");
+      if (!maySetLoveLanguagesOf(target)) return err("love-languages-owned-by-member");
+      const updated: HeldHousehold = {
+        ...household,
+        members: household.members.map((member) => (member.id === memberId ? { ...member, loveLanguages } : member)),
+      };
+      hold(updated);
+      return ok(toHouseholdView(updated, signedIn.value));
+    },
+
     leaveHousehold: async (sessionToken) => {
       const found = householdOf("leaveHousehold", sessionToken);
       if (!found.ok) return found;
@@ -575,7 +598,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (linkedIdentitiesOf(household).length === 1) return err("last-linked-member");
       hold({
         ...household,
-        members: household.members.map((member) => (member.id === you ? { id: member.id, name: member.name } : member)),
+        members: household.members.map((member) => (member.id === you ? { id: member.id, name: member.name, loveLanguages: [] } : member)),
         topics: household.topics.filter((topic) => topic.author !== you || isRevealed(topic, latestConsentGivenAt(household))),
         householdInvite: undefined,
       });
@@ -605,11 +628,11 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
           id: household.id,
           language: household.language,
           timeZone: household.timeZone,
-          members: household.members.map(({ id, name, email, identity: linkedTo }) => ({
+          members: household.members.map(({ id, name, email, loveLanguages, identity: linkedTo }) => ({
             id,
             name,
             ...(email ? { email } : {}),
-            loveLanguages: [],
+            loveLanguages,
             linked: linkedTo !== undefined,
           })),
         },

@@ -89,6 +89,7 @@ const someDeviceToken = DeviceToken.parse("ExponentPushToken[some-phone]");
 const callsThatReadA404 = [
   ["getHousehold", (api: LovekeepApi) => api.getHousehold("any")],
   ["updateHousehold", (api: LovekeepApi) => api.updateHousehold("any", { members: [] })],
+  ["setLoveLanguages", (api: LovekeepApi) => api.setLoveLanguages("any", someMemberId, [])],
   ["leaveHousehold", (api: LovekeepApi) => api.leaveHousehold("any")],
   ["deleteHousehold", (api: LovekeepApi) => api.deleteHousehold("any")],
   ["exportHousehold", (api: LovekeepApi) => api.exportHousehold("any")],
@@ -277,6 +278,7 @@ describe("HTTP adapter answered by a server that isn't Lovekeep", () => {
   const nameless = (status: number) => ({ status, contentType: "text/plain", body: "" });
   const householdCalls = {
     updateHousehold: (api: LovekeepApi) => api.updateHousehold("any", { members: [] }),
+    setLoveLanguages: (api: LovekeepApi) => api.setLoveLanguages("any", someMemberId, []),
     leaveHousehold: (api: LovekeepApi) => api.leaveHousehold("any"),
     deleteHousehold: (api: LovekeepApi) => api.deleteHousehold("any"),
     createHouseholdInvite: (api: LovekeepApi) => api.createHouseholdInvite("any"),
@@ -291,6 +293,12 @@ describe("HTTP adapter answered by a server that isn't Lovekeep", () => {
     ["updateHousehold", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
     ["updateHousehold", nameless(422), "member-not-in-household"],
     ["updateHousehold", json(403, '{"error":"email-owned-by-member"}'), "unreachable"],
+    ["setLoveLanguages", nameless(401), "signed-out"],
+    ["setLoveLanguages", nameless(403), "unreachable"],
+    ["setLoveLanguages", json(403, '{"error":"love-languages-owned-by-member"}'), "love-languages-owned-by-member"],
+    ["setLoveLanguages", json(409, '{"error":"household-changed"}'), "household-changed"],
+    ["setLoveLanguages", nameless(422), "member-not-in-household"],
+    ["setLoveLanguages", nameless(429), "rate-limited"],
     ["leaveHousehold", nameless(401), "signed-out"],
     ["leaveHousehold", json(404, '{"error":"household-not-set-up"}'), "household-not-set-up"],
     ["leaveHousehold", nameless(409), "last-linked-member"],

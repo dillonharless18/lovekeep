@@ -27,6 +27,8 @@ export const MemberView = z.object({
 });
 export type MemberView = z.infer<typeof MemberView>;
 
+export const maySetLoveLanguagesOf = ({ linked, you }: Pick<MemberView, "linked" | "you">): boolean => you || !linked;
+
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 10;
 

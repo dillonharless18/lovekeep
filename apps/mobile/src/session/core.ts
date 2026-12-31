@@ -5,6 +5,7 @@ export type SignInError = "invalid-identity-token" | "unreachable";
 export type LoadHouseholdError = HouseholdErrors["get"] | RequestFailure;
 export type SetUpHouseholdError = HouseholdErrors["setUp"] | RequestFailure;
 export type UpdateHouseholdError = HouseholdErrors["update"] | RequestFailure;
+export type SetLoveLanguagesError = HouseholdErrors["setLoveLanguages"] | RequestFailure | "rate-limited";
 export type SaveHouseholdError = SetUpHouseholdError | UpdateHouseholdError;
 export type LeaveHouseholdError = HouseholdErrors["leave"] | RequestFailure;
 export type DeleteHouseholdError = HouseholdErrors["delete"] | RequestFailure;

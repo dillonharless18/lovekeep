@@ -12,6 +12,7 @@ import {
   type JoinCodeToRedeem,
   JoinProgress,
   ListedActionItemView,
+  type LoveLanguagesChoice,
   MeetingScheduleSaved,
   MeetingScheduleView,
   MeetingView,
@@ -48,6 +49,7 @@ const refusalsByStatus = <E extends string>(
 };
 
 const LOVEKEEP_NAMES_ITS_404 = [404];
+const LOVEKEEP_NAMES_ITS_403_AND_404 = [403, 404];
 const LOVEKEEP_NAMES_ITS_TOPIC_REFUSALS = [403, 404, 422];
 const LOVEKEEP_NAMES_ITS_404_AND_429 = [404, 429];
 const LOVEKEEP_NAMES_ITS_401_AND_404 = [401, 404];
@@ -173,6 +175,19 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       401: "signed-out",
       ...refusalsByStatus(HOUSEHOLD_REFUSAL_STATUSES.update, ["email-owned-by-member"]),
     }),
+
+  setLoveLanguages: (sessionToken, memberId, loveLanguages) =>
+    request(
+      `${baseUrl}/household/members/${encodeURIComponent(memberId)}/love-languages`,
+      withJsonBody("PUT", { loveLanguages } satisfies LoveLanguagesChoice, sessionToken),
+      HouseholdView,
+      {
+        401: "signed-out",
+        ...refusalsByStatus(HOUSEHOLD_REFUSAL_STATUSES.setLoveLanguages),
+        429: "rate-limited",
+      },
+      LOVEKEEP_NAMES_ITS_403_AND_404,
+    ),
 
   leaveHousehold: (sessionToken) =>
     sendExpectingNoContent(`${baseUrl}/household/leave`, withoutBody("POST", sessionToken), {
