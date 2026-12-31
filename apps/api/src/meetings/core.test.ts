@@ -16,6 +16,8 @@ import {
   decideUploadSlot,
   slotLeftUnused,
   decideRecordingDiscard,
+  decideReveal,
+  latestRevealOfEach,
   decideRetry,
   decideRetryAfterConflict,
   MAX_PROCESSING_ATTEMPTS,
@@ -43,6 +45,27 @@ const meeting: Meeting = {
   status: "in-progress",
   startedAt: new Date("2026-11-20T17:00:00Z"),
 };
+
+describe("decideReveal", () => {
+  it("records a Member's own Reveal at this moment while the Meeting is in progress, and none once it is over", () => {
+    expect(decideReveal(meeting, sam.id, now)).toEqual({ ok: true, value: { memberId: sam.id, givenAt: now } });
+    for (const status of ["ended", "uploaded", "processing", "summarized", "failed"] as const) {
+      expect(decideReveal({ ...meeting, status }, sam.id, now)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    }
+  });
+});
+
+describe("latestRevealOfEach", () => {
+  it("keeps each Member's latest Reveal, one per Member, in a steady order", () => {
+    const earlier = new Date("2026-11-13T17:05:00Z");
+    const samsEarlier = { memberId: sam.id, givenAt: earlier };
+    const samsLatest = { memberId: sam.id, givenAt: now };
+    const alexs = { memberId: alex.id, givenAt: earlier };
+
+    expect(latestRevealOfEach([samsLatest, alexs, samsEarlier])).toEqual([alexs, samsLatest]);
+    expect(latestRevealOfEach([])).toEqual([]);
+  });
+});
 
 describe("recordConsent", () => {
   it("records every Member's names, the Recording Member and the time", () => {

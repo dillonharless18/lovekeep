@@ -689,7 +689,7 @@ describe("migration 202612271615-topic-private-since", () => {
 });
 
 describe("migration 202612311600-meeting-reveals", () => {
-  it("counts each stored Consent as a Reveal by its Recording Member alone, and going down takes the table away", async () => {
+  it("counts each stored Consent as a Reveal by its Recording Member and by anyone unlinked, not a linked partner, and going down takes the table away", async () => {
     const db = await freshDatabase();
     const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
     const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -698,6 +698,7 @@ describe("migration 202612311600-meeting-reveals", () => {
     await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
     await sql`insert into members (id, household_id, position, name) values
       (${alex}, ${alexAndSams}, 0, 'Alex'), (${sam}, ${alexAndSams}, 1, 'Sam')`.execute(db);
+    await sql`update members set identity_provider = 'apple', identity_subject = 'apple-' || name`.execute(db);
     const consent = JSON.stringify({
       givenAt: "2026-11-20T17:01:00.000Z",
       recordingMemberId: alex,
@@ -707,9 +708,13 @@ describe("migration 202612311600-meeting-reveals", () => {
       (gen_random_uuid(), ${alexAndSams}, 'ended', '2026-11-20T17:00:00Z', ${consent}),
       (gen_random_uuid(), ${alexAndSams}, 'ended', '2026-11-27T17:00:00Z', null)`.execute(db);
 
+    const riley = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+    await sql`insert into members (id, household_id, position, name) values (${riley}, ${alexAndSams}, 2, 'Riley')`.execute(db);
+
     await migrateTo(db, "202612311600-meeting-reveals");
     expect(await makePostgresMeetingsRepository(db).latestRevealsFor(alexAndSams)).toEqual([
       { memberId: alex, givenAt: new Date("2026-11-20T17:01:00.000Z") },
+      { memberId: riley, givenAt: new Date("2026-11-20T17:01:00.000Z") },
     ]);
 
     await migrateTo(db, "202612310149-member-love-languages");

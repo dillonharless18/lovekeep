@@ -15,6 +15,12 @@ export const up = async (db: Kysely<unknown>) => {
     from meetings
     join members on members.household_id = meetings.household_id and members.id::text = meetings.consent ->> 'recordingMemberId'
     where meetings.consent is not null`.execute(db);
+  await sql`insert into meeting_reveals (meeting_id, household_id, member_id, given_at)
+    select meetings.id, meetings.household_id, members.id, (meetings.consent ->> 'givenAt')::timestamptz
+    from meetings
+    join members on members.household_id = meetings.household_id and members.identity_subject is null
+    where meetings.consent is not null
+    on conflict do nothing`.execute(db);
 };
 
 export const down = async (db: Kysely<unknown>) => {
