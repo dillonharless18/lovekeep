@@ -67,7 +67,11 @@ const insertReveal = (db: Kysely<Database>, householdId: HouseholdId, meetingId:
         .where("id", "=", meetingId)
         .where("status", "=", "in-progress"),
     )
-    .onConflict((conflict) => conflict.columns(["meeting_id", "member_id"]).doNothing())
+    .onConflict((conflict) =>
+      conflict
+        .columns(["meeting_id", "member_id"])
+        .doUpdateSet((eb) => ({ given_at: eb.fn("greatest", [eb.ref("meeting_reveals.given_at"), eb.ref("excluded.given_at")]) })),
+    )
     .execute();
 
 const toConsent = (stored: object): Consent => {
@@ -195,16 +199,8 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
   },
 
   addReveal: async (householdId, meetingId, reveal) => {
-    const [inserted] = await insertReveal(db, householdId, meetingId, reveal);
-    if (inserted && inserted.numInsertedOrUpdatedRows && inserted.numInsertedOrUpdatedRows > 0n) return ok(undefined);
-    const stored = await db
-      .selectFrom("meetings")
-      .select("status")
-      .where("household_id", "=", householdId)
-      .where("id", "=", meetingId)
-      .executeTakeFirst();
-    if (!stored) throw new Error("Reveal recorded for a Meeting that isn't stored");
-    return stored.status === "in-progress" ? ok(undefined) : err("meeting-not-in-progress");
+    const [stored] = await insertReveal(db, householdId, meetingId, reveal);
+    return (stored?.numInsertedOrUpdatedRows ?? 0n) > 0n ? ok(undefined) : err("meeting-not-in-progress");
   },
 
   changeUploadSlot: async (householdId, meetingId, { heldNumber, until, recordingNumber, startersPhoneId }) => {

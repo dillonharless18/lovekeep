@@ -85,7 +85,7 @@ const makeTestTopics = () => {
     if (!revealed.ok) throw new Error(revealed.error);
   };
 
-  return { topics, meetings, meetingsRepository, topicsRepository, clock, add, textsFor, start, startWithConsent, reveal, landingAfterTheLoad };
+  return { topics, meetings, meetingsRepository, topicsRepository, householdsRepository, clock, add, textsFor, start, startWithConsent, reveal, landingAfterTheLoad };
 };
 
 describe("Topics", () => {
@@ -193,6 +193,20 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
     expect(await meetings.revealPrivateTopicsFor(sam, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
     expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
+  });
+
+  it("shows the Private Topics of someone who joins in a leaver's place mid-Meeting once they reveal them, though the leaver had revealed", async () => {
+    const { topics, meetings, householdsRepository, clock, textsFor, startWithConsent, reveal } = makeTestTopics();
+    const meetingId = await startWithConsent(alex);
+    await reveal(sam, meetingId);
+    householdsRepository.unlinkKeepingOnlyName(alexAndSam.id, samId);
+    householdsRepository.linkIdentity(alexAndSam.id, samId, stranger);
+    clock.set(afterConsent);
+    await topics.addTopicFor(stranger, { text: "Daycare costs", private: true });
+
+    expect(await textsFor(alex)).toEqual([]);
+    expect(await meetings.revealPrivateTopicsFor(stranger, meetingId)).toEqual({ ok: true, value: undefined });
+    expect(await textsFor(alex)).toEqual(["Daycare costs"]);
   });
 
   it("keeps hidden a Private Topic added after Consent, which belongs to the next Meeting", async () => {
@@ -407,11 +421,11 @@ describe("Topics", () => {
       expect(section).toEqual([exported(weekend), exported(worry)]);
     });
 
-    it("leaves out the other Member's Private Topics even once Consent is given, since the file outlives it", async () => {
-      const { topics, add, startWithConsent } = makeTestTopics();
+    it("leaves out the other Member's Private Topics even once they have revealed them, since the file outlives it", async () => {
+      const { topics, add, startWithConsent, reveal } = makeTestTopics();
       const weekend = await add(alex, "Plan a weekend away");
       await add(sam, "Alex's birthday surprise", true);
-      await startWithConsent(alex);
+      await reveal(sam, await startWithConsent(alex));
 
       const section = await topics.householdData.exportHouseholdData?.(alexAndSam, alex);
 

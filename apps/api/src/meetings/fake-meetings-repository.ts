@@ -5,9 +5,11 @@ import type { MeetingsRepository } from "./ports";
 export const makeFakeMeetingsRepository = () => {
   let meetings: readonly Meeting[] = [];
   let reveals: readonly (Reveal & { readonly meetingId: Meeting["id"]; readonly householdId: Meeting["householdId"] })[] = [];
-  const addRevealOnce = (meeting: Meeting, reveal: Reveal) => {
-    const revealed = reveals.some(({ meetingId, memberId }) => meetingId === meeting.id && memberId === reveal.memberId);
-    if (!revealed) reveals = [...reveals, { ...reveal, meetingId: meeting.id, householdId: meeting.householdId }];
+  const addOrMoveForward = (meeting: Meeting, reveal: Reveal) => {
+    const isSame = ({ meetingId, memberId }: Reveal & { readonly meetingId: Meeting["id"] }) => meetingId === meeting.id && memberId === reveal.memberId;
+    const earlier = reveals.find(isSame);
+    const givenAt = earlier && earlier.givenAt > reveal.givenAt ? earlier.givenAt : reveal.givenAt;
+    reveals = [...reveals.filter((stored) => !isSame(stored)), { ...reveal, givenAt, meetingId: meeting.id, householdId: meeting.householdId }];
   };
   const inProgressFor = (householdId: Meeting["householdId"]) =>
     meetings.find((meeting) => meeting.householdId === householdId && meeting.status === "in-progress");
@@ -42,14 +44,14 @@ export const makeFakeMeetingsRepository = () => {
       if (meeting.consent) return err("consent-already-recorded");
       if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
       replace(meeting, withConsent(meeting, consent, startersPhoneId));
-      addRevealOnce(meeting, revealWithConsent(consent));
+      addOrMoveForward(meeting, revealWithConsent(consent));
       return ok(undefined);
     },
     addReveal: async (householdId, meetingId, reveal) => {
       const meeting = storedMeeting(householdId, meetingId);
       if (!meeting) throw new Error("Reveal recorded for a Meeting that isn't stored");
       if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
-      addRevealOnce(meeting, reveal);
+      addOrMoveForward(meeting, reveal);
       return ok(undefined);
     },
     changeUploadSlot: async (householdId, meetingId, { heldNumber, ...nextSlot }) => {

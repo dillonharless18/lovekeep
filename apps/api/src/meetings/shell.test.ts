@@ -777,6 +777,15 @@ describe("a Meeting still in progress three hours after it started", () => {
     expect(await meetings.meetingFor(alex, stuckId)).toMatchObject({ ok: true, value: { status: "ended" } });
   });
 
+  it("takes no Reveal from the partner, and stores none", async () => {
+    const { meetings, meetingsRepository, clock } = setUp([alexAndLinkedSam]);
+    const meetingId = await consentedMeetingId(meetings, alex);
+    clock.set(threeHoursLater);
+
+    expect(await meetings.revealPrivateTopicsFor(sam, meetingId)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+    expect((await meetingsRepository.latestRevealsFor(alexAndSam.id)).map(({ memberId }) => memberId)).not.toContain(alexAndLinkedSam.members[1]?.id);
+  });
+
   it("has ended for whoever reads it, takes no Consent, and leaves past Meetings alone", async () => {
     const { meetings, meetingsRepository, clock } = setUp();
     const meetingId = await startedMeetingId(meetings, alex);

@@ -514,22 +514,32 @@ export const describeMeetingsRepository = (
       expect(await repository.latestRevealsFor(alexAndSamsId)).toEqual([{ memberId: alexId, givenAt: laterConsent.givenAt }]);
     });
 
-    it("records another Member's own Reveal while the Meeting is in progress, keeping the first, and none once it is over", async () => {
+    it("records another Member's own Reveal while the Meeting is in progress, moving it forward and never back, and none once it is over", async () => {
       const repository = await makeRepository();
       await repository.add(alexAndSamsMeeting);
       await repository.addConsent(alexAndSamsId, alexAndSamsMeeting.id, alexAndSamsConsent);
-      const samsReveal = { memberId: samId, givenAt: new Date("2026-11-20T17:10:00.000Z") };
+      const samsAt = (at: string) => ({ memberId: samId, givenAt: new Date(at) });
+      const samsReveal = samsAt("2026-11-20T17:20:00.000Z");
 
+      expect(await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, samsAt("2026-11-20T17:10:00.000Z"))).toEqual({ ok: true, value: undefined });
       expect(await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, samsReveal)).toEqual({ ok: true, value: undefined });
-      expect(
-        await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, { memberId: samId, givenAt: new Date("2026-11-20T17:20:00.000Z") }),
-      ).toEqual({ ok: true, value: undefined });
+      expect(await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, samsAt("2026-11-20T17:15:00.000Z"))).toEqual({ ok: true, value: undefined });
       expect(await repository.latestRevealsFor(alexAndSamsId)).toEqual([alexsRevealWithConsent, samsReveal]);
 
       await storeUploaded(repository, alexAndSamsMeeting);
       const afterTheEnd = { memberId: samId, givenAt: new Date("2026-11-27T19:00:00.000Z") };
       expect(await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, afterTheEnd)).toEqual({ ok: false, error: "meeting-not-in-progress" });
       expect(await repository.latestRevealsFor(alexAndSamsId)).toEqual([alexsRevealWithConsent, samsReveal]);
+    });
+
+    it("records no first Reveal once the Meeting is over", async () => {
+      const repository = await makeRepository();
+      await repository.add(alexAndSamsMeeting);
+      await storeUploaded(repository, alexAndSamsMeeting);
+
+      const afterTheEnd = { memberId: samId, givenAt: new Date("2026-11-27T19:00:00.000Z") };
+      expect(await repository.addReveal(alexAndSamsId, alexAndSamsMeeting.id, afterTheEnd)).toEqual({ ok: false, error: "meeting-not-in-progress" });
+      expect(await repository.latestRevealsFor(alexAndSamsId)).toEqual([]);
     });
 
     it("keeps a Reveal once its Meeting has failed", async () => {
