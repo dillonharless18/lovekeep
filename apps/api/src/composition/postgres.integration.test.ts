@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { createServer, type AddressInfo } from "node:net";
 import { HouseholdView, type LoveLanguages } from "@lovekeep/shared";
-import type { HTTPMethods, RouteOptions } from "fastify";
+import type { FastifyInstance, HTTPMethods } from "fastify";
 import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { buildServer, SIGN_IN_ATTEMPTS_PER_MINUTE, type ServerDeps } from "../http/server";
@@ -29,7 +30,50 @@ const CURRENT_INVITE_ROUTES = [
   "GET /waiting-join",
   "DELETE /waiting-join",
 ];
-const LOOKS_LIKE_AN_INVITE_ROUTE = /invite|join/i;
+const EVERY_ROUTE_SERVED_EACH_ADDED_ON_PURPOSE = [
+  "GET /health",
+  "POST /sessions",
+  "GET /household",
+  "POST /household",
+  "PATCH /household",
+  "PUT /household/members/:id/love-languages",
+  "POST /household/leave",
+  "DELETE /household",
+  "GET /topics",
+  "POST /topics",
+  "PUT /topics/order",
+  "PATCH /topics/:id",
+  "DELETE /topics/:id",
+  "GET /agenda",
+  "GET /meeting-schedule",
+  "PUT /meeting-schedule",
+  "PUT /meeting-schedule/occurrences/:occurrence",
+  "POST /meetings",
+  "GET /meetings",
+  "GET /meetings/:id",
+  "GET /meetings/:id/summary",
+  "GET /meetings/:id/transcript",
+  "PUT /meetings/:id/consent",
+  "POST /meetings/:id/upload-slot",
+  "PUT /meetings/:id/upload",
+  "POST /meetings/:id/end",
+  "POST /meetings/:id/discard-recording",
+  "POST /meetings/:id/retry",
+  "GET /action-items",
+  "POST /action-items",
+  "PUT /action-items/:id",
+  "DELETE /action-items/:id",
+  "PUT /action-items/:id/owner",
+  "PUT /action-items/:id/done",
+  "DELETE /action-items/:id/done",
+  "GET /important-dates",
+  "POST /important-dates",
+  "PUT /important-dates/:id",
+  "DELETE /important-dates/:id",
+  "POST /device-tokens",
+  "POST /device-tokens/unregister",
+  "GET /household/export",
+];
 
 const databases = makeFreshDatabases();
 let stopAll: (() => Promise<void>)[] = [];
@@ -65,10 +109,26 @@ const configFor = (databaseUrl: string, settings: Readonly<Record<string, string
   return config;
 };
 
+const buildServerRecordingRoutes = (...args: Parameters<typeof buildServer>) => {
+  const routes: string[] = [];
+  const recordRoutes = (message: unknown) => {
+    const { fastify } = message as { readonly fastify: FastifyInstance };
+    fastify.addHook("onRoute", ({ method, url }) => {
+      routes.push(...[method].flat().map((each) => `${each} ${url}`));
+    });
+  };
+  subscribe("fastify.initialization", recordRoutes);
+  try {
+    return { server: buildServer(...args), routes };
+  } finally {
+    unsubscribe("fastify.initialization", recordRoutes);
+  }
+};
+
 const startOn = async (databaseUrl: string, settings: Readonly<Record<string, string>> = {}) => {
   const config = configFor(databaseUrl, settings);
   const composition = await composeWithPostgres(config);
-  const server = buildServer(composition, {
+  const { server, routes } = buildServerRecordingRoutes(composition, {
     callerAddressSource: config.callerAddressSource,
     extraRoutes: composition.extraRoutes,
   });
@@ -76,7 +136,7 @@ const startOn = async (databaseUrl: string, settings: Readonly<Record<string, st
   const stop = () => (stopping ??= server.close().then(composition.close));
   stopAll.push(stop);
   const trySigningInFrom = (remoteAddress: string) => server.inject({ method: "POST", url: "/sessions", remoteAddress });
-  return { composition, server, stop, trySigningInFrom };
+  return { composition, server, routes, stop, trySigningInFrom };
 };
 
 const hashedUnderTheConfiguredKey = (text: string) =>
@@ -111,15 +171,14 @@ const printedDuring = async (act: () => Promise<unknown>) => {
 };
 
 const routesOf = async (deps: ServerDeps) => {
-  const server = buildServer(deps, { callerAddressSource: { kind: "socket" } });
-  const routes: string[] = [];
-  server.addHook("onRoute", ({ method, url }: RouteOptions) => {
-    routes.push(...[method].flat().map((each) => `${each} ${url}`));
-  });
+  const { server, routes } = buildServerRecordingRoutes(deps, { callerAddressSource: { kind: "socket" } });
   await server.ready();
   await server.close();
   return routes;
 };
+
+const withoutAutomaticHeadRoutes = (routes: readonly string[]) =>
+  routes.filter((route) => !(route.startsWith("HEAD ") && routes.includes(route.replace("HEAD", "GET"))));
 
 const householdInviteRoutes = async () => {
   const { householdInvites, ...everythingElse } = composeWithFakes({ audioSlotOrigin: () => "http://192.0.2.10:3000" });
@@ -224,9 +283,17 @@ describe("the API composed on Postgres", () => {
     expect(inviteRoutes).toEqual(expect.arrayContaining(CURRENT_INVITE_ROUTES));
     expect(await answerTo("GET /household")).toBe("GET /household 401");
     expect(await Promise.all(inviteRoutes.map(answerTo))).toEqual(inviteRoutes.map((route) => `${route} 404`));
-    const routesServed = server.printRoutes({ commonPrefix: false });
-    expect(routesServed).toContain("love-languages");
-    expect(routesServed).not.toMatch(LOOKS_LIKE_AN_INVITE_ROUTE);
+  });
+
+  it("serves exactly the routes listed in this file, each added on purpose", async () => {
+    const { url } = await databases.createMigrated();
+    const { server, routes } = await startOn(url);
+    await server.ready();
+
+    expect(
+      withoutAutomaticHeadRoutes(routes).toSorted(),
+      "The routes served on Postgres are listed on purpose, and an invite route needs the owner's go-ahead before it joins the list",
+    ).toEqual(EVERY_ROUTE_SERVED_EACH_ADDED_ON_PURPOSE.toSorted());
   });
 
   it("closes every database connection it opened", async () => {
