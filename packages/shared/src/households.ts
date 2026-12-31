@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Language } from "./i18n";
+import { LoveLanguages } from "./love-languages";
 import { TimeZone } from "./time-zones";
 import { visibleText } from "./visible-text";
 
@@ -20,6 +21,7 @@ export const MemberView = z.object({
   id: MemberId,
   name: z.string(),
   email: z.string().optional(),
+  loveLanguages: LoveLanguages,
   linked: z.boolean(),
   you: z.boolean(),
 });
@@ -89,6 +91,11 @@ export type HouseholdErrors = {
   readonly get: "household-not-set-up";
   readonly setUp: "household-already-set-up";
   readonly update: "household-not-set-up" | MemberChangesError;
+  readonly setLoveLanguages:
+    | "household-not-set-up"
+    | "member-not-in-household"
+    | "love-languages-owned-by-member"
+    | "household-changed";
   readonly leave: "household-not-set-up" | "last-linked-member";
   readonly delete: "household-not-set-up" | "other-member-linked" | "household-changed";
   readonly export: "household-not-set-up";
@@ -100,6 +107,12 @@ export const HOUSEHOLD_REFUSAL_STATUSES = {
     "member-not-in-household": 422,
     "email-owned-by-member": 403,
   },
+  setLoveLanguages: {
+    "household-not-set-up": 404,
+    "member-not-in-household": 422,
+    "love-languages-owned-by-member": 403,
+    "household-changed": 409,
+  },
   leave: {
     "household-not-set-up": 404,
     "last-linked-member": 409,
@@ -109,4 +122,4 @@ export const HOUSEHOLD_REFUSAL_STATUSES = {
     "other-member-linked": 409,
     "household-changed": 409,
   },
-} as const satisfies { readonly [Op in "update" | "leave" | "delete"]: Record<HouseholdErrors[Op], number> };
+} as const satisfies { readonly [Op in "update" | "setLoveLanguages" | "leave" | "delete"]: Record<HouseholdErrors[Op], number> };

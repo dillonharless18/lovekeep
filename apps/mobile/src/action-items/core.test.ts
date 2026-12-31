@@ -16,8 +16,8 @@ import {
   type ListedActionItem,
 } from "./core";
 
-const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true };
-const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", linked: false, you: false };
+const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", loveLanguages: [], linked: true, you: true };
+const sam = { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", loveLanguages: [], linked: false, you: false };
 const household: HouseholdView = {
   id: HouseholdId.parse("7c3f4e5d-6a7b-4c8d-8e9f-1a2b3c4d5e6f"),
   language: "en",

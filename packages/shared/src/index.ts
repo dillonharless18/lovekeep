@@ -1,6 +1,7 @@
 export * from "./households";
 export * from "./household-invites";
 export * from "./join-codes";
+export * from "./love-languages";
 export * from "./dates";
 export * from "./i18n";
 export * from "./result";

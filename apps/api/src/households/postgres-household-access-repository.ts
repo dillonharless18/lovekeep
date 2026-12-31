@@ -32,7 +32,7 @@ const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Resu
   await makePostgresTopicsRepository(trx).removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo });
   await trx
     .updateTable("members")
-    .set({ identity_provider: null, identity_subject: null, email: null })
+    .set({ identity_provider: null, identity_subject: null, email: null, first_love_language: null, second_love_language: null })
     .where("id", "=", memberId)
     .execute();
   return mayLeave;

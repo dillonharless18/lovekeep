@@ -30,6 +30,7 @@ const memberIds = [
 const member = (index: number, you = false) => ({
   id: memberIds[index],
   name: ["Alex", "Sam", "Robin"][index],
+  loveLanguages: [],
   linked: you,
   you,
 });
@@ -52,6 +53,7 @@ describe("HouseholdView", () => {
     const many = Array.from({ length: MAX_MEMBERS + 1 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
       name: `Member ${i}`,
+      loveLanguages: [],
       linked: i === 0,
       you: i === 0,
     }));

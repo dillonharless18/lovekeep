@@ -126,6 +126,25 @@ export const describeHouseholdAccessRepository = (
       expect(await subject.householdsRepository.findById(jordanAndRiley.id)).toEqual(jordanAndRiley);
     });
 
+    it("clears the leaver's Love languages, and keeps everyone else's", async () => {
+      const [alex, sam] = alexAndSamLinked.members;
+      const bothChose: Household = {
+        ...alexAndSamLinked,
+        members: [
+          { ...alex, loveLanguages: ["acts-of-service"] },
+          { ...sam, loveLanguages: ["quality-time", "physical-touch"] },
+        ],
+      };
+      const { householdAccessRepository, householdsRepository } = await makeSubject([bothChose]);
+
+      await householdAccessRepository.leave(samLeaving);
+
+      expect((await householdsRepository.findById(alexAndSam.id))?.members).toEqual([
+        { ...alex, loveLanguages: ["acts-of-service"] },
+        { id: samId, name: "Sam" },
+      ]);
+    });
+
     it("refuses the last linked Member, and anyone the Member isn't linked to, changing nothing", async () => {
       const subject = await withBothUsingLovekeep();
       const before = await everythingKept(subject);

@@ -9,7 +9,7 @@ import type { HouseholdAccessRepository, HouseholdInvitesRepository } from "./po
 export type FakeHouseholdAccessDeps = {
   readonly householdsRepository: Pick<
     ReturnType<typeof makeFakeHouseholdsRepository>,
-    "storedHousehold" | "isLinkedAnywhere" | "unlinkAndForgetEmail"
+    "storedHousehold" | "isLinkedAnywhere" | "unlinkKeepingOnlyName"
   >;
   readonly householdInvitesRepository: Pick<HouseholdInvitesRepository, "cancel" | "withdraw">;
   readonly topicsRepository: Pick<TopicsRepository, "removeUnrevealedOf">;
@@ -35,7 +35,7 @@ export const makeFakeHouseholdAccessRepository = (deps: FakeHouseholdAccessDeps)
         deps.householdInvitesRepository.withdraw(identity),
         deps.deviceTokensRepository.unregisterAll(memberId),
         deps.topicsRepository.removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo }),
-        deps.householdsRepository.unlinkAndForgetEmail(householdId, memberId),
+        deps.householdsRepository.unlinkKeepingOnlyName(householdId, memberId),
         deps.sessionsRepository.endSessionsOf(identity),
       ];
       await Promise.all(doneInOneTurn);

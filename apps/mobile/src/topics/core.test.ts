@@ -33,8 +33,8 @@ const household: HouseholdView = {
   language: "en",
   timeZone: TimeZone.parse("Europe/London"),
   members: [
-    { id: alex, name: "Alex", linked: true, you: true },
-    { id: sam, name: "Sam", linked: false, you: false },
+    { id: alex, name: "Alex", loveLanguages: [], linked: true, you: true },
+    { id: sam, name: "Sam", loveLanguages: [], linked: false, you: false },
   ],
 };
 

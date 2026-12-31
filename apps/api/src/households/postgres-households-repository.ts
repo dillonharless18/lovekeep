@@ -1,26 +1,40 @@
-import { HouseholdId, err, Language, MemberId, ok, TimeZone, type MemberChanges } from "@lovekeep/shared";
+import { HouseholdId, err, Language, LoveLanguages, MemberId, ok, TimeZone, type MemberChanges } from "@lovekeep/shared";
 import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { Identity } from "../sessions/core";
-import { membersIfAtLeastTwo, memberWithId, type Household, type Member } from "./core";
+import { membersIfAtLeastTwo, memberWithId, withLoveLanguages, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
-export const toMember = (row: Selectable<Database["members"]>): Member => ({
-  id: MemberId.parse(row.id),
-  name: row.name,
-  ...(row.email === null ? {} : { email: row.email }),
-  ...(row.identity_provider === null || row.identity_subject === null
-    ? {}
-    : { identity: identityFromColumns(row.identity_provider, row.identity_subject) }),
+const loveLanguagesFromColumns = (row: Selectable<Database["members"]>): LoveLanguages =>
+  LoveLanguages.parse([row.first_love_language, row.second_love_language].filter((chosen) => chosen !== null));
+
+const loveLanguageColumns = ([first, second]: LoveLanguages) => ({
+  first_love_language: first ?? null,
+  second_love_language: second ?? null,
 });
+
+export const toMember = (row: Selectable<Database["members"]>): Member =>
+  withLoveLanguages(
+    {
+      id: MemberId.parse(row.id),
+      name: row.name,
+      ...(row.email === null ? {} : { email: row.email }),
+      ...(row.identity_provider === null || row.identity_subject === null
+        ? {}
+        : { identity: identityFromColumns(row.identity_provider, row.identity_subject) }),
+    },
+    loveLanguagesFromColumns(row),
+  );
 
 const memberColumns = (member: Member) => ({
   name: member.name,
   email: member.email ?? null,
   identity_provider: member.identity?.provider ?? null,
   identity_subject: member.identity?.subject ?? null,
+  ...loveLanguageColumns(member.loveLanguages ?? []),
 });
 
 const insert = async (trx: Transaction<Database>, household: Household) => {
@@ -133,6 +147,23 @@ export const makePostgresHouseholdsRepository = (
       }
     });
   },
+
+  setLoveLanguages: (household, caller, memberId, loveLanguages) =>
+    db.transaction().execute(async (trx) => {
+      // Waits for a leave under way first: the update's own check wouldn't see one that commits while it runs.
+      await lockHouseholdWithoutBlockingForeignKeyChecks(trx, household.id);
+      const { numUpdatedRows } = await trx
+        .updateTable("members")
+        .set(loveLanguageColumns(loveLanguages))
+        .where("id", "=", memberId)
+        .where("household_id", "=", household.id)
+        .where(hasSameLinkInSql(memberWithId(household, memberId)?.identity))
+        .where(({ exists, selectFrom }) =>
+          exists(selectFrom("members").select("id").where("household_id", "=", household.id).where(hasSameLinkInSql(caller))),
+        )
+        .executeTakeFirst();
+      return numUpdatedRows > 0n ? ok(undefined) : err("household-changed");
+    }),
 
   setTimeZone: async (householdId, timeZone) => {
     await db.updateTable("households").set({ time_zone: timeZone }).where("id", "=", householdId).execute();

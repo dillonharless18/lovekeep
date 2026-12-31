@@ -1,4 +1,4 @@
-import type { HouseholdId, JoinCode, JsonValue, MemberChanges, Result, TimeZone, WaitingJoinId } from "@lovekeep/shared";
+import type { HouseholdId, JoinCode, JsonValue, LoveLanguages, MemberChanges, MemberId, Result, TimeZone, WaitingJoinId } from "@lovekeep/shared";
 import type { Identity } from "../sessions/core";
 import type { Household } from "./core";
 import type { LeaveConflict, Leaving } from "./leaving-core";
@@ -20,6 +20,12 @@ export type HouseholdsRepository = {
     household: Household,
     writes: readonly MemberChanges[],
   ) => Promise<void>;
+  readonly setLoveLanguages: (
+    household: Household,
+    caller: Identity,
+    memberId: MemberId,
+    loveLanguages: LoveLanguages,
+  ) => Promise<Result<void, "household-changed">>;
   readonly setTimeZone: (householdId: HouseholdId, timeZone: TimeZone) => Promise<void>;
   readonly deleteHousehold: (householdId: HouseholdId) => Promise<void>;
 };

@@ -47,7 +47,7 @@ import { tokensOf } from "../testing/device-tokens";
 import { storeUploaded } from "../testing/meetings";
 import { recording } from "../testing/recording";
 import type { Household } from "../households/core";
-import { alexAndSam as alexAndSamFixture, alexIdentity, jordanMember } from "../testing/households";
+import { alexAndSam as alexAndSamFixture, alexAndSamLinked, alexIdentity, jordanMember, samId, samIdentity } from "../testing/households";
 import { makeAgenda } from "../agenda/shell";
 import { makeFakeClock } from "../clock/fake-clock";
 import { householdDataOwners } from "../composition/household-data-owners";
@@ -110,6 +110,8 @@ const alexAndSam = {
   language: "en",
   timeZone: "America/New_York",
 };
+
+type Headers = { readonly authorization: string };
 
 const makeTestServer = (
   options: {
@@ -558,6 +560,11 @@ describe("request limits", () => {
     windowSeconds: 60,
     request: { method: "PATCH", url: "/household", payload: {} },
   };
+  const loveLanguagesSet: Limit = {
+    ...householdEdits,
+    name: "Love languages set",
+    request: { method: "PUT", url: `/household/members/${samId}/love-languages`, payload: {} },
+  };
   const redeems: Limit = {
     name: "join codes redeemed",
     countedAs: "redeem",
@@ -571,7 +578,7 @@ describe("request limits", () => {
     { name: "waiting joins withdrawn", countedAs: "waiting-join-withdraw", allowed: 10, windowSeconds: 3600, request: { method: "DELETE", url: "/waiting-join" } },
   ];
   const perIdentity = [householdEdits, redeems, ...perIdentityWithoutABody];
-  const every = [signInTries, signedInRequests, requestsToLeave, ...perIdentity];
+  const every = [signInTries, signedInRequests, requestsToLeave, loveLanguagesSet, ...perIdentity];
 
   const somebody: Identity = { provider: "apple", subject: "somebody" };
   const somebodyFromGoogle: Identity = { provider: "google", subject: "somebody" };
@@ -974,6 +981,105 @@ describe("/household", () => {
     });
   });
 
+  describe("PUT /household/members/:id/love-languages", () => {
+    const putLoveLanguages = (server: TestServer, headers: Headers, memberId: string | undefined, payload: object) =>
+      server.inject({ method: "PUT", url: `/household/members/${memberId}/love-languages`, headers, payload });
+    const loveLanguagesSeenBy = async (server: TestServer, headers: Headers) => {
+      const { members } = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers })).json());
+      return members.map(({ loveLanguages }) => loveLanguages);
+    };
+    const linkedAlexAndSam = async () => {
+      const sessionsRepository = makeFakeSessionsRepository();
+      const { server } = makeTestServer({ sessionsRepository, householdsRepository: makeFakeHouseholdsRepository([alexAndSamLinked]) });
+      await sessionsRepository.save("alexs-phone", alexIdentity);
+      await sessionsRepository.save("sams-phone", samIdentity);
+      return { server, alex: { authorization: "Bearer alexs-phone" }, sam: { authorization: "Bearer sams-phone" } };
+    };
+
+    it("sets the caller's own, in order, for their partner to see, and an empty list clears them", async () => {
+      const { server, alex, sam } = await linkedAlexAndSam();
+
+      const set = await putLoveLanguages(server, sam, samId, { loveLanguages: ["quality-time", "acts-of-service"] });
+
+      expect(set.statusCode).toBe(200);
+      expect(HouseholdView.parse(set.json()).members[1]).toMatchObject({ you: true, loveLanguages: ["quality-time", "acts-of-service"] });
+      expect(await loveLanguagesSeenBy(server, alex)).toEqual([[], ["quality-time", "acts-of-service"]]);
+      expect((await putLoveLanguages(server, sam, samId, { loveLanguages: [] })).statusCode).toBe(200);
+      expect(await loveLanguagesSeenBy(server, alex)).toEqual([[], []]);
+    });
+
+    it("sets those of a Member with no account yet, and exports them", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const [, partner] = await setUp(server, alex);
+
+      expect((await putLoveLanguages(server, alex, partner?.id, { loveLanguages: ["receiving-gifts"] })).statusCode).toBe(200);
+
+      const exported = await server.inject({ method: "GET", url: "/household/export", headers: alex });
+      expect(HouseholdExport.parse(exported.json()).household.members).toMatchObject([
+        { name: "Alex", loveLanguages: [] },
+        { name: "Sam", loveLanguages: ["receiving-gifts"] },
+      ]);
+    });
+
+    it("returns 403 for another linked Member's, changing nothing", async () => {
+      const { server, alex } = await linkedAlexAndSam();
+
+      const response = await putLoveLanguages(server, alex, samId, { loveLanguages: ["quality-time"] });
+
+      expect([response.statusCode, response.json()]).toEqual([403, { error: "love-languages-owned-by-member" }]);
+      expect(await loveLanguagesSeenBy(server, alex)).toEqual([[], []]);
+    });
+
+    it("returns 422 for a Member of another Household, linked or not, changing nothing", async () => {
+      const { server, signIn } = makeTestServer();
+      const alex = await signIn("alex-apple-token");
+      const jordan = await signIn("jordan-apple-token");
+      await setUp(server, alex);
+
+      for (const member of await setUp(server, jordan, jordanAndRiley)) {
+        const response = await putLoveLanguages(server, alex, member.id, { loveLanguages: ["quality-time"] });
+        expect([response.statusCode, response.json()]).toEqual([422, { error: "member-not-in-household" }]);
+      }
+      expect(await loveLanguagesSeenBy(server, jordan)).toEqual([[], []]);
+    });
+
+    it("returns 409 when the Member joins while the request is under way", async () => {
+      const householdsRepository = makeFakeHouseholdsRepository([alexAndSamFixture]);
+      const { server, signIn } = makeTestServer({ householdsRepository });
+      const alex = await signIn("alex-apple-token");
+      householdsRepository.simulateChangeAfterNextLoad(() => householdsRepository.linkIdentity(alexAndSamFixture.id, samId, samIdentity));
+
+      const response = await putLoveLanguages(server, alex, samId, { loveLanguages: ["quality-time"] });
+
+      expect([response.statusCode, response.json()]).toEqual([409, { error: "household-changed" }]);
+      expect(await loveLanguagesSeenBy(server, alex)).toEqual([[], []]);
+    });
+
+    it("returns 401 to anyone signed out, and 404 before setup", async () => {
+      const { server, signIn } = makeTestServer();
+      const signedOut = await putLoveLanguages(server, { authorization: "" }, samId, { loveLanguages: [] });
+      const beforeSetup = await putLoveLanguages(server, await signIn("alex-apple-token"), samId, { loveLanguages: [] });
+
+      expect(signedOut.statusCode).toBe(401);
+      expect([beforeSetup.statusCode, beforeSetup.json()]).toEqual([404, { error: "household-not-set-up" }]);
+    });
+
+    it.each([
+      ["three", samId, { loveLanguages: ["quality-time", "acts-of-service", "physical-touch"] }],
+      ["the same one twice", samId, { loveLanguages: ["quality-time", "quality-time"] }],
+      ["one Lovekeep doesn't know", samId, { loveLanguages: ["cooking"] }],
+      ["no list", samId, {}],
+      ["a Member id that isn't one", "sam", { loveLanguages: [] }],
+    ])("returns 400 for %s", async (_, memberId, payload) => {
+      const { server, sam } = await linkedAlexAndSam();
+
+      const response = await putLoveLanguages(server, sam, memberId, payload);
+
+      expect([response.statusCode, response.json()]).toEqual([400, { error: "invalid-request" }]);
+    });
+  });
+
   it("returns 400 for an edit that changes one Member twice", async () => {
     const { server, signIn } = makeTestServer();
     const headers = await signIn("alex-apple-token");
@@ -1176,8 +1282,8 @@ describe("/household", () => {
           language: "en",
           timeZone: "America/New_York",
           members: [
-            { id: you?.id, name: "Alex", linked: true },
-            { id: partner?.id, name: "Sam", email: "sam@example.com", linked: false },
+            { id: you?.id, name: "Alex", loveLanguages: [], linked: true },
+            { id: partner?.id, name: "Sam", email: "sam@example.com", loveLanguages: [], linked: false },
           ],
         },
         sections: { actionItems: { addedByHand: [], done: [], chosenOwners: [] }, reminders: [], topics: [], meetingSchedule: null, summaries: [], meetings: [], importantDates: [], devices: [] },
@@ -1334,7 +1440,6 @@ describe("/household/invite", () => {
 });
 
 describe("a waiting join", () => {
-  type Headers = { readonly authorization: string };
   const samsIdentityToken = "alex-google-token";
 
   const madeCode = async (server: TestServer, headers: Headers) =>
@@ -1840,7 +1945,7 @@ describe("a waiting join", () => {
       const kept = await householdOf(server, alex);
       expect(kept.members).toEqual([
         expect.objectContaining({ name: "Alex", linked: true, you: true }),
-        { id: expect.any(String), name: "Sam", linked: false, you: false },
+        { id: expect.any(String), name: "Sam", loveLanguages: [], linked: false, you: false },
       ]);
       expect(await inboxOf(server, alex)).toEqual(["Daycare costs"]);
       expect(await deviceTokensRepository.devicesIn(householdId)).toEqual([]);

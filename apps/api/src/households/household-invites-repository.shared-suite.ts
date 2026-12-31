@@ -268,6 +268,7 @@ export const describeHouseholdInvitesRepository = (
     it("confirms by linking the joiner to the invited Member, keeping the rest of the Household, and spends the code", async () => {
       const { householdsRepository, householdInvitesRepository } = await withInvitesForSamAndRiley();
       await householdsRepository.updateMembers(alexAndSam, [{ id: samId, email: "sam@example.com" }]);
+      await householdsRepository.setLoveLanguages(alexAndSam, alexIdentity, samId, ["quality-time"]);
       await householdInvitesRepository.redeem(samsCode, samWaiting);
 
       expect(await householdInvitesRepository.confirm(alexAndSam.id, samWaiting.id, confirmedAt)).toEqual(ok(undefined));
@@ -276,7 +277,7 @@ export const describeHouseholdInvitesRepository = (
         ...alexAndSam,
         members: [
           alexAndSam.members[0],
-          { id: samId, name: "Sam", email: "sam@example.com", identity: sam },
+          { id: samId, name: "Sam", email: "sam@example.com", loveLanguages: ["quality-time"], identity: sam },
         ],
       });
       expect(await householdsRepository.findById(jordanAndRiley.id)).toEqual(jordanAndRiley);

@@ -1,4 +1,4 @@
-import { HouseholdId, MemberId } from "@lovekeep/shared";
+import { err, HouseholdId, MemberId, ok } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { Household } from "./core";
 import type { HouseholdsRepository } from "./ports";
@@ -230,6 +230,79 @@ export const describeHouseholdsRepository = (
       ]);
     });
 
+    it("sets one Member's Love languages in order, replaces them, and clears them", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.create(jordanAndRiley);
+      const [storedAlex, storedSam] = alexAndSam.members;
+
+      expect(await repository.setLoveLanguages(alexAndSam, alex, samId, ["quality-time", "acts-of-service"])).toEqual(ok(undefined));
+      expect((await repository.findByIdentity(alex))?.members).toEqual([
+        storedAlex,
+        { ...storedSam, loveLanguages: ["quality-time", "acts-of-service"] },
+      ]);
+
+      await repository.setLoveLanguages(alexAndSam, alex, samId, ["physical-touch"]);
+      expect((await repository.findByIdentity(alex))?.members[1]).toEqual({ ...storedSam, loveLanguages: ["physical-touch"] });
+
+      await repository.setLoveLanguages(alexAndSam, alex, samId, []);
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+      expect(await repository.findByIdentity(jordan)).toEqual(jordanAndRiley);
+    });
+
+    it("keeps the Love languages a Household is created with, through an edit of the same Member", async () => {
+      const repository = await makeRepository();
+      const [storedAlex, storedSam] = alexAndSam.members;
+      const chosen: Household = { ...alexAndSam, members: [{ ...storedAlex, loveLanguages: ["receiving-gifts"] }, storedSam] };
+      await repository.create(chosen);
+
+      await repository.updateMembers(chosen, [{ id: alexId, name: "Alexandra" }]);
+
+      expect((await repository.findByIdentity(alex))?.members[0]).toEqual({
+        ...storedAlex,
+        name: "Alexandra",
+        loveLanguages: ["receiving-gifts"],
+      });
+    });
+
+    it("refuses Love languages for a Member linked, or unlinked, since the caller loaded the Household", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      const [linkedAlex, unlinkedSam] = alexAndSam.members;
+      const beforeAlexLinked: Household = { ...alexAndSam, members: [{ id: alexId, name: "Alex" }, unlinkedSam] };
+      const beforeSamLeft: Household = { ...alexAndSam, members: [linkedAlex, { ...unlinkedSam, identity: mallory }] };
+
+      expect(await repository.setLoveLanguages(beforeAlexLinked, alex, alexId, ["quality-time"])).toEqual(err("household-changed"));
+      expect(await repository.setLoveLanguages(beforeSamLeft, alex, samId, ["quality-time"])).toEqual(err("household-changed"));
+
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+    });
+
+    it("refuses Love languages from anyone not linked to a Member of that Household by then", async () => {
+      const repository = await makeRepository();
+      const threeOfUs: Household = { ...alexAndSam, members: [...alexAndSam.members, { id: morganId, name: "Morgan" }] };
+      await repository.create(threeOfUs);
+      await repository.create(jordanAndRiley);
+
+      for (const caller of [mallory, jordan, googleIdentityWithAlexsAppleSubject]) {
+        expect(await repository.setLoveLanguages(threeOfUs, caller, morganId, ["quality-time"])).toEqual(err("household-changed"));
+      }
+
+      expect(await repository.findByIdentity(alex)).toEqual(threeOfUs);
+    });
+
+    it("refuses Love languages for a deleted Household, and for another Household's Member", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+
+      expect(await repository.setLoveLanguages(jordanAndRiley, jordan, rileyId, ["quality-time"])).toEqual(err("household-changed"));
+      expect(await repository.setLoveLanguages({ ...alexAndSam, id: jordanAndRileyId }, alex, samId, ["quality-time"])).toEqual(
+        err("household-changed"),
+      );
+
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
+    });
+
     it("deletes a Household and its Members, leaving other Households alone", async () => {
       const repository = await makeRepository();
       await repository.create(alexAndSam);
@@ -249,6 +322,17 @@ export const describeHouseholdsRepository = (
 
       expect(await repository.create(alexAndSamAgain)).toEqual({ ok: true, value: undefined });
       expect(await repository.findByIdentity(alex)).toEqual(alexAndSamAgain);
+    });
+
+    it("deletes the Members' Love languages with the Household", async () => {
+      const repository = await makeRepository();
+      await repository.create(alexAndSam);
+      await repository.setLoveLanguages(alexAndSam, alex, samId, ["quality-time", "acts-of-service"]);
+
+      await repository.deleteHousehold(alexAndSamId);
+
+      await repository.create(alexAndSam);
+      expect(await repository.findByIdentity(alex)).toEqual(alexAndSam);
     });
 
     it("deletes a Household that's already gone without complaint", async () => {

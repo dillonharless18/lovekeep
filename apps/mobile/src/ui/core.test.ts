@@ -19,6 +19,7 @@ import { COLOUR_TOKENS, MEMBER_COLOURS, opacities } from "./tokens";
 const member = (id: string, name: string, you = false): MemberView => ({
   id: MemberId.parse(id),
   name,
+  loveLanguages: [],
   linked: true,
   you,
 });

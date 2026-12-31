@@ -331,6 +331,13 @@ describe("a write of the leaver's under way as they leave", () => {
       undefined,
       ({ householdsRepository }) => householdsRepository.updateMembers(alexAndSamLinked, [{ id: samId, email: "new@example.com" }]),
     ],
+    [
+      "setting their Love languages",
+      nothingStored,
+      lockSam,
+      err("household-changed"),
+      ({ householdsRepository }) => householdsRepository.setLoveLanguages(alexAndSamLinked, samIdentity, samId, ["quality-time"]),
+    ],
   ])("leaves nothing of theirs behind: %s", waitsForLocks(4), async (_operation, setUp, lock, tooLate, write) => {
     for (const leaveFirst of [true, false]) {
       const stored = await storedWith([alexAndSamLinked]);
@@ -347,6 +354,16 @@ describe("a write of the leaver's under way as they leave", () => {
       expect(await stored.deviceTokensRepository.devicesIn(alexAndSam.id)).toEqual([]);
     }
   });
+});
+
+it("refuses the leaver's Love languages for an unlinked Member once their leave is under way", waitsForLocks(2), async () => {
+  const { householdAccessRepository, householdsRepository } = await storedWith([threeOfUs]);
+  const leave = () => householdAccessRepository.leave(samLeaving);
+  const setRobins = () => householdsRepository.setLoveLanguages(threeOfUs, samIdentity, robinId, ["quality-time"]);
+
+  expect(await queuedBehind(db, lockRobin, [leave, setRobins])).toEqual([done, err("household-changed")]);
+
+  expect((await householdsRepository.findById(threeOfUs.id))?.members[2]).toEqual({ id: robinId, name: "Robin" });
 });
 
 describe("someone waiting to join who deletes their account", () => {
