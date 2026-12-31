@@ -1,4 +1,4 @@
-import { err } from "@lovekeep/shared";
+import { err, MemberId, ok } from "@lovekeep/shared";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import type { LovekeepApi } from "../api/ports";
@@ -21,6 +21,18 @@ beforeAll(async () => {
 });
 
 const pick = async (name: string) => fireEvent.press(await screen.findByRole("radio", { name }));
+
+const robin = { id: MemberId.parse("9e5b6a7f-8c9d-4e0f-9a1b-3c4d5e6f7a8b"), name: "Robin", loveLanguages: [], linked: false, you: false };
+const selected = () => screen.queryAllByRole("radio", { selected: true });
+
+const alexOpensSamsByLink = async (couple: Couple) => {
+  const household = await couple.api.getHousehold(couple.sam);
+  const samsId = household.ok && household.value.members.find(({ you }) => you)?.id;
+  const phone = await alexsPhone(couple);
+  await act(() => router.push(`/choose-love-languages?memberId=${samsId}`));
+  await screen.findByRole("header", { name: "Sam's love languages" });
+  return phone;
+};
 
 const alexOpens = async (couple: Couple, row: string, overrides: FakeDepsOverrides = {}) => {
   const phone = await alexsPhone(couple, overrides);
@@ -55,7 +67,7 @@ describe("choosing your own Love languages", () => {
     await press("Save");
     await press("Alex: Quality time");
     expect(await loveLanguagesSeenBy(couple, couple.alex)).toEqual([["quality-time"], []]);
-    await press("Clear");
+    await press("Clear what you've picked");
     await press("Save");
 
     expect(await screen.findByRole("button", { name: "Alex: Not set yet" })).toBeOnTheScreen();
@@ -107,17 +119,51 @@ describe("a partner's Love languages", () => {
   it("can only be read once they've joined, even where they'd be picked", async () => {
     const couple = await bothJoined();
     await choosesLoveLanguages(couple, couple.sam, ["quality-time"]);
-    const household = await couple.api.getHousehold(couple.sam);
-    const samsId = household.ok && household.value.members.find(({ you }) => you)?.id;
-    await alexsPhone(couple);
 
-    await act(() => router.push(`/choose-love-languages?memberId=${samsId}`));
+    await alexOpensSamsByLink(couple);
 
-    expect(await screen.findByRole("header", { name: "Sam's love languages" })).toBeOnTheScreen();
     expect(screen.getByText("Quality time")).toBeOnTheScreen();
     expect(screen.getByText("Only Sam can change these.")).toBeOnTheScreen();
     expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeOnTheScreen();
+  });
+});
+
+describe("a partner who leaves while theirs is open", () => {
+  it("gets an empty picker in place of what only they could change, and a save doesn't bring theirs back", async () => {
+    const couple = await bothJoined();
+    await choosesLoveLanguages(couple, couple.sam, ["quality-time", "acts-of-service"]);
+    const { backToLovekeep } = await alexOpensSamsByLink(couple);
+
+    await couple.api.leaveHousehold(couple.sam);
+    await backToLovekeep();
+
+    expect(await screen.findByRole("radio", { name: "Quality time as first" })).toBeOnTheScreen();
+    expect(selected()).toEqual([]);
+    await press("Save");
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
+    expect(await loveLanguagesSeenBy(couple, couple.alex)).toEqual([[], []]);
+  });
+
+  it.each([
+    ["nothing was picked", async () => {}],
+    ["a new first was picked over theirs", () => pick("Physical touch as first")],
+  ])("gets an empty picker after joining and leaving unseen, when %s", async (_, pickSomething) => {
+    const couple = await alexWithSamNotYetJoined();
+    const joinCode = await alexMakesACode(couple);
+    await choosesLoveLanguages(couple, couple.alex, ["quality-time", "acts-of-service"], "partners");
+    const { backToLovekeep } = await alexOpens(couple, "Sam: Quality time, then Acts of service");
+    await screen.findByRole("radio", { name: "Quality time as first" });
+    await pickSomething();
+
+    await samJoins(couple, joinCode);
+    await couple.api.leaveHousehold(couple.sam);
+    await backToLovekeep();
+
+    expect(selected()).toEqual([]);
+    await press("Save");
+    expect(await screen.findByRole("button", { name: "Sam: Not set yet" })).toBeOnTheScreen();
+    expect(await loveLanguagesSeenBy(couple, couple.alex)).toEqual([[], []]);
   });
 });
 
@@ -151,10 +197,58 @@ describe("a save that fails", () => {
     expect(await screen.findByRole("button", { name: "Alex: Quality time" })).toBeOnTheScreen();
   });
 
+  it("stops saying Lovekeep couldn't be reached once only the partner can change theirs", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    const joinCode = await alexMakesACode(couple);
+    const { backToLovekeep } = await alexOpens(couple, "Sam: Not set yet");
+    await pick("Quality time as first");
+    couple.api.setUnreachable(new Set(["setLoveLanguages"]));
+    await press("Save");
+    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+
+    await samJoins(couple, joinCode);
+    await backToLovekeep();
+
+    expect(await screen.findByText("Only Sam can change these.")).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  it("says that person is gone, and doesn't make their picks yours", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    let samIsGone = false;
+    const getHousehold: LovekeepApi["getHousehold"] = async (token) => {
+      const answer = await couple.api.getHousehold(token);
+      if (!answer.ok || !samIsGone) return answer;
+      return ok({ ...answer.value, members: answer.value.members.map((member) => (member.you ? member : robin)) });
+    };
+    const setLoveLanguages: LovekeepApi["setLoveLanguages"] = async () => err("member-not-in-household");
+    await alexOpens(couple, "Sam: Not set yet", { api: { ...couple.api, getHousehold, setLoveLanguages } });
+    await pick("Quality time as first");
+    samIsGone = true;
+
+    await press("Save");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That person is no longer in your household, so this wasn't saved.");
+    expect(screen.getByRole("header", { name: "Your love languages" })).toBeOnTheScreen();
+    expect(selected()).toEqual([]);
+  });
+
+  it("says the Household changed, keeps what you picked, and saves it when asked again", async () => {
+    const couple = await bothJoined();
+    await alexOpens(couple, "Alex: Not set yet");
+    await pick("Quality time as first");
+    couple.api.changeHouseholdDuringNextLoveLanguages();
+
+    await press("Save");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Your household changed just then/);
+    expect(screen.getByRole("radio", { name: "Quality time as first" })).toBeSelected();
+    await press("Save");
+
+    expect(await screen.findByRole("button", { name: "Alex: Quality time" })).toBeOnTheScreen();
+  });
+
   it.each([
-    ["household-changed", "Your household changed just then, so this wasn't saved. Look again, then save if it's still right."],
     ["household-not-set-up", "Your household changed just then, so this wasn't saved. Look again, then save if it's still right."],
-    ["member-not-in-household", "That person is no longer in your household, so this wasn't saved."],
     ["rate-limited", "You've changed a few things just now, so this wasn't saved. Wait a minute, then try again."],
   ] as const)("explains %s, and keeps what you picked", async (error, message) => {
     const couple = await bothJoined();

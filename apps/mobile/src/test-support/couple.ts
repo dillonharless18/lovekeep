@@ -64,11 +64,11 @@ export const changeOwnDetails = async (api: LovekeepApi, sessionToken: string, d
   if (!changed.ok) throw new Error(changed.error);
 };
 
-export const choosesLoveLanguages = async ({ api }: Couple, person: string, loveLanguages: LoveLanguages) => {
+export const choosesLoveLanguages = async ({ api }: Couple, person: string, loveLanguages: LoveLanguages, whose: "own" | "partners" = "own") => {
   const household = await api.getHousehold(person);
-  const you = household.ok && household.value.members.find((member) => member.you);
-  if (!you) throw new Error("Nobody is you");
-  const set = await api.setLoveLanguages(person, you.id, loveLanguages);
+  const member = household.ok && household.value.members.find(({ you }) => you === (whose === "own"));
+  if (!member) throw new Error("Nobody to choose for");
+  const set = await api.setLoveLanguages(person, member.id, loveLanguages);
   if (!set.ok) throw new Error(set.error);
 };
 

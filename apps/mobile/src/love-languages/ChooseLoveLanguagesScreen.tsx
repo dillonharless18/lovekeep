@@ -10,7 +10,16 @@ import { Button } from "../ui/Button";
 import { Choice, Choices } from "../ui/Choice";
 import { Card, Notice, Screen } from "../ui/Surfaces";
 import { Heading, Text } from "../ui/Text";
-import { memberToChooseFor, secondsToPickFrom, whyNotSaved, withFirst, withSecond } from "./choosing";
+import {
+  chosenNow,
+  memberToChooseFor,
+  picksStillStanding,
+  secondsToPickFrom,
+  whyNotSaved,
+  withFirst,
+  withSecond,
+  type UnsavedPicks,
+} from "./choosing";
 import { loveLanguagesLine } from "./core";
 
 const Picks = (props: {
@@ -73,7 +82,13 @@ const Picker = (props: {
             onPick={(picked) => onChange(withSecond(chosen, picked))}
             onPickNone={() => onChange(withSecond(chosen, undefined))}
           />
-          <Button variant="secondary" label={t("common.clear")} disabled={busy} onPress={() => onChange([])} />
+          <Button
+            variant="secondary"
+            label={t("common.clear")}
+            context={t("loveLanguages.choosing.whatClearClears")}
+            disabled={busy}
+            onPress={() => onChange([])}
+          />
         </>
       )}
     </>
@@ -97,10 +112,15 @@ export const ChooseLoveLanguagesScreen = () => {
   const { recheck, setLoveLanguages } = useSession();
   useRefreshOnReturn(recheck, "already-loaded");
   const member = memberToChooseFor(useHousehold(), memberId);
-  const [chosen, setChosen] = useState(member.loveLanguages);
+  const [unsaved, setUnsaved] = useState<UnsavedPicks>();
+  if (unsaved && !picksStillStanding(member, unsaved)) setUnsaved(undefined);
+  const chosen = chosenNow(member, unsaved);
   const [problem, setProblem] = useState<LoveLanguagesProblem>();
   const [saving, setSaving] = useState(false);
   const mayChoose = maySetLoveLanguagesOf(member);
+  const notSaved = problem && whyNotSaved(problem, member);
+
+  const pick = (picked: LoveLanguages) => setUnsaved({ memberId: member.id, over: member.loveLanguages, picked });
 
   const save = async () => {
     setSaving(true);
@@ -108,6 +128,7 @@ export const ChooseLoveLanguagesScreen = () => {
     const saved = await setLoveLanguages(member.id, chosen);
     setSaving(false);
     if (!saved.ok) return setProblem(saved.error);
+    setUnsaved(undefined);
     if (afterEditSaved({ isFocused: navigation.isFocused() }).kind === "leave") navigation.goBack();
   };
 
@@ -115,11 +136,11 @@ export const ChooseLoveLanguagesScreen = () => {
     <Screen>
       <Heading>{t(`loveLanguages.choosing.title.${member.you ? "yours" : "partners"}`, { name: member.name })}</Heading>
       {mayChoose ? (
-        <Picker member={member} chosen={chosen} busy={saving} onChange={setChosen} />
+        <Picker member={member} chosen={chosen} busy={saving} onChange={pick} />
       ) : (
         <OnlyTheirsToChange member={member} />
       )}
-      {problem && <Notice tone="error" message={t(whyNotSaved(problem, member), { name: member.name })} />}
+      {notSaved && <Notice tone="error" message={t(notSaved, { name: member.name })} />}
       {mayChoose && <Button label={t("loveLanguages.choosing.save")} disabled={saving} onPress={save} />}
       <Button variant="secondary" label={t("loveLanguages.whatEachMeans")} onPress={() => router.push("/love-languages")} />
     </Screen>

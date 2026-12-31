@@ -102,6 +102,7 @@ export const translations = {
         second: "Second (optional)",
         as: { first: "as first", second: "as second" },
         noSecond: "No second",
+        whatClearClears: "what you've picked",
         save: "Save",
         onlyTheirs: "Only {{name}} can change these.",
       },
