@@ -66,13 +66,13 @@ it("lets the partner show their own private topics from their phone, until the M
 
   expect(
     await screen.findByText(
-      "Your private topics now show to Alex. Any you make private from now on stay hidden until you show them at another meeting.",
+      "Your private topics now show to Alex. Any you make private from now on stay hidden until you show them again.",
     ),
   ).toBeOnTheScreen();
   expect(await alexSees()).toEqual(["Feeling stretched at work"]);
 });
 
-it("says the partner's private topics stay hidden when the Meeting ended before their tap", async () => {
+it("says nothing new was shown when the Meeting ended before the partner's tap", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
   const id = await alexStarts();
   await samsPhone(couple);
@@ -82,7 +82,7 @@ it("says the partner's private topics stay hidden when the Meeting ended before 
   await press("Show my private topics to Alex");
 
   expect(
-    await screen.findByText("This meeting is over, so your private topics stay hidden. You can show them at your next meeting."),
+    await screen.findByText("This meeting is over, so nothing new was shown. You can show your private topics at your next meeting."),
   ).toBeOnTheScreen();
 });
 

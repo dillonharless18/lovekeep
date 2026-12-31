@@ -177,10 +177,11 @@ const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) 
 
 const topicsRevealedToAll = (household: HeldHousehold) => household.topics.filter((topic) => isRevealed(topic, household));
 
-const withReveal = (household: HeldHousehold, reveal: HeldReveal): HeldHousehold =>
-  household.reveals.some(({ meetingId, memberId }) => meetingId === reveal.meetingId && memberId === reveal.memberId)
-    ? household
-    : { ...household, reveals: [...household.reveals, reveal] };
+const withReveal = (household: HeldHousehold, reveal: HeldReveal): HeldHousehold => {
+  const isSame = ({ meetingId, memberId }: HeldReveal) => meetingId === reveal.meetingId && memberId === reveal.memberId;
+  const givenAt = [reveal.givenAt, ...household.reveals.filter(isSame).map((earlier) => earlier.givenAt)].toSorted().at(-1) ?? reveal.givenAt;
+  return { ...household, reveals: [...household.reveals.filter((stored) => !isSame(stored)), { ...reveal, givenAt }] };
+};
 
 const toTopicView = ({ id, text, privateSince, author }: HeldTopic): TopicView => ({
   id,

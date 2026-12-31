@@ -208,8 +208,8 @@ export const translations = {
       revealPrompt: "Your private topics show to {{partner}} only once you choose to show them, here on your own phone.",
       reveal: "Show my private topics to {{partner}}",
       revealed:
-        "Your private topics now show to {{partner}}. Any you make private from now on stay hidden until you show them at another meeting.",
-      revealTooLate: "This meeting is over, so your private topics stay hidden. You can show them at your next meeting.",
+        "Your private topics now show to {{partner}}. Any you make private from now on stay hidden until you show them again.",
+      revealTooLate: "This meeting is over, so nothing new was shown. You can show your private topics at your next meeting.",
       record: "Record the meeting",
       endMeeting: "End this meeting",
       recordingKept:
@@ -389,7 +389,7 @@ export const translations = {
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
-      privateHintBefore: "Private topics appear here once their author shows them at a meeting.",
+      privateHintBefore: "Private topics appear here once you've both agreed to record the meeting and their author has shown them.",
       importantDates: "Coming up",
       noImportantDates: "No important dates in the next {{days}} days.",
       importantDateOn: "{{kind}} · {{day}}",
