@@ -20,16 +20,16 @@ import {
 export const HouseholdForm = (props: {
   readonly title: "household.setupTitle" | "household.editTitle";
   readonly submitLabel: "household.continue" | "household.save";
-  readonly initial: HouseholdFormValues;
+  readonly held: HouseholdFormValues;
   readonly showLanguage: boolean;
   readonly offer?: (typed: HouseholdFormValues) => ReactNode;
   readonly submit: (values: HouseholdFormValues, edits: HouseholdFormEdits) => Promise<HouseholdFormProblem | undefined>;
 }) => {
   const { t } = useTranslation();
   const [edits, setEdits] = useState(NO_EDITS);
-  const editsLeft = editsNotYetHeld(edits, props.initial);
+  const editsLeft = editsNotYetHeld(edits, props.held);
   if (editsLeft !== edits) setEdits(editsLeft);
-  const values = valuesShown(props.initial, editsLeft);
+  const values = valuesShown(props.held, editsLeft);
   const [problem, setProblem] = useState<HouseholdFormProblem>();
   const [saving, setSaving] = useState(false);
 
@@ -37,7 +37,7 @@ export const HouseholdForm = (props: {
     <TextField
       label={t(`household.${name}`)}
       value={values[name]}
-      onChangeText={(text) => setEdits((current) => withEdit(current, props.initial, name, text))}
+      onChangeText={(text) => setEdits((current) => withEdit(current, props.held, name, text))}
       autoCapitalize={email ? "none" : "words"}
       autoComplete={email ? "email" : "name"}
       keyboardType={email ? "email-address" : "default"}
@@ -78,7 +78,7 @@ export const HouseholdForm = (props: {
                 key={language}
                 label={t(`household.languages.${language}`)}
                 selected={values.language === language}
-                onPress={() => setEdits((current) => withEdit(current, props.initial, "language", language))}
+                onPress={() => setEdits((current) => withEdit(current, props.held, "language", language))}
               />
             ))}
           </Choices>

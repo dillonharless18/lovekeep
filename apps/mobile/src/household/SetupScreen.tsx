@@ -39,7 +39,7 @@ const SetUpHousehold = (props: {
           <Button variant="secondary" label={t("join.haveACode")} onPress={() => props.onHaveACode(typed)} />
         </Card>
       )}
-      initial={initial}
+      held={initial}
       submit={async (values) => {
         const setup = setupFrom(values, deviceTimeZone());
         if (!setup.ok) return setup.error;

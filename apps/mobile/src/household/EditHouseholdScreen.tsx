@@ -14,7 +14,7 @@ export const EditHouseholdScreen = () => {
       title="household.editTitle"
       submitLabel="household.save"
       showLanguage={false}
-      initial={{
+      held={{
         yourName: you.name,
         yourEmail: you.email ?? "",
         partnerName: partner.name,
