@@ -10,7 +10,7 @@ import {
 
 const connectionString = "endpoint=https://lovekeep-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const lovekeepSender = "meetings@lovekeep.app";
-const ledgerKey = "0123456789abcdef0123456789abcdef";
+const hashingKey = "0123456789abcdef0123456789abcdef";
 const storageConnectionString =
   "DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net";
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
@@ -21,7 +21,7 @@ const postgres = {
   APPLE_AUDIENCES: "app.lovekeep",
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
   LOVEKEEP_INVITE_SENDER_ADDRESS: lovekeepSender,
-  LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
+  LOVEKEEP_HASHING_KEY: hashingKey,
   AZURE_STORAGE_CONNECTION_STRING: storageConnectionString,
 };
 
@@ -124,7 +124,8 @@ describe("readConfig", () => {
       databaseUrl: "postgres://localhost/lovekeep",
       appleAudiences: ["app.lovekeep"],
       googleAudiences: [],
-      calendarInvites: { connectionString, senderAddress: lovekeepSender, ledgerKey },
+      calendarInvites: { connectionString, senderAddress: lovekeepSender },
+      hashingKey,
       audioStorage: { connectionString: storageConnectionString, containerPrefix: "meeting-audio" },
       workQueue: { connectionString: storageConnectionString, queueName: "work" },
     });
@@ -168,12 +169,23 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "LOVEKEEP_INVITE_SENDER_ADDRESS", "LOVEKEEP_INVITE_LEDGER_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
+  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "LOVEKEEP_INVITE_SENDER_ADDRESS", "LOVEKEEP_HASHING_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
     "requires %s for Postgres",
     (name) => {
       expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
     },
   );
+
+  it("says the hashing key is required when it isn't set", () => {
+    expect(() => readConfig({ ...postgres, LOVEKEEP_HASHING_KEY: undefined })).toThrow("LOVEKEEP_HASHING_KEY is required");
+  });
+
+  it("refuses a hashing key shorter than 32 bytes, without repeating it", () => {
+    const read = () => readConfig({ ...postgres, LOVEKEEP_HASHING_KEY: "0123456789abcdef0123456789abcde" });
+
+    expect(read).toThrow(/LOVEKEEP_HASHING_KEY must be at least 32 bytes/);
+    expect(read).not.toThrow(/0123456789abcdef/);
+  });
 
   describe("audio storage", () => {
     const azurite =
@@ -262,13 +274,6 @@ describe("readConfig", () => {
       });
     });
 
-    it("refuses an invite ledger key shorter than 32 bytes, without repeating it", () => {
-      const read = () => readConfig({ ...postgres, LOVEKEEP_INVITE_LEDGER_KEY: "0123456789abcdef0123456789abcde" });
-
-      expect(read).toThrow(/LOVEKEEP_INVITE_LEDGER_KEY/);
-      expect(read).not.toThrow(/0123456789abcdef/);
-    });
-
     it("refuses a sender that isn't an email address", () => {
       expect(() => readConfig({ ...postgres, LOVEKEEP_INVITE_SENDER_ADDRESS: "DoNotReply" })).toThrow(
         /LOVEKEEP_INVITE_SENDER_ADDRESS/,
@@ -319,7 +324,7 @@ describe("the Functions' configuration", () => {
     DATABASE_URL: "postgres://localhost/lovekeep",
     AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
     LOVEKEEP_INVITE_SENDER_ADDRESS: lovekeepSender,
-    LOVEKEEP_INVITE_LEDGER_KEY: ledgerKey,
+    LOVEKEEP_HASHING_KEY: hashingKey,
   };
 
   it("refuses to start in Azure unless NODE_ENV says production", () => {
