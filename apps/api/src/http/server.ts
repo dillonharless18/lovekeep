@@ -21,10 +21,12 @@ import {
   JoinProgress,
   ListedActionItemView,
   LocalDate,
+  LoveLanguagesChoice,
   MeetingScheduleSaved,
   MeetingScheduleSetting,
   MeetingScheduleView,
   MeetingId,
+  MemberId,
   MeetingView,
   OccurrenceChange,
   PastMeetings,
@@ -119,6 +121,8 @@ const topicStatus: Readonly<Record<TopicErrors[keyof TopicErrors], number>> = {
   "topic-inbox-full": 409,
   "order-out-of-date": 409,
 };
+
+const MemberParams = z.object({ id: MemberId });
 
 const WaitingJoinParams = z.object({ id: WaitingJoinId });
 
@@ -413,6 +417,18 @@ export const buildServer = (
         const result = await deps.households.updateHouseholdFor(identityOf(request), body.data);
         if (!result.ok) {
           return reply.code(HOUSEHOLD_REFUSAL_STATUSES.update[result.error]).send({ error: result.error });
+        }
+        return HouseholdView.parse(result.value);
+      });
+
+      editing.put("/household/members/:id/love-languages", async (request, reply) => {
+        const params = MemberParams.safeParse(request.params);
+        const body = LoveLanguagesChoice.safeParse(request.body);
+        if (!params.success || !body.success) return reply.code(400).send({ error: "invalid-request" });
+
+        const result = await deps.households.setLoveLanguagesFor(identityOf(request), params.data.id, body.data.loveLanguages);
+        if (!result.ok) {
+          return reply.code(HOUSEHOLD_REFUSAL_STATUSES.setLoveLanguages[result.error]).send({ error: result.error });
         }
         return HouseholdView.parse(result.value);
       });

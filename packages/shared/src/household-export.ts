@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HouseholdId, MemberId, MIN_MEMBERS } from "./households";
 import { Language } from "./i18n";
+import { LoveLanguages } from "./love-languages";
 import { TimeZone } from "./time-zones";
 
 export const EXPORTS_PER_MINUTE = 5;
@@ -12,6 +13,7 @@ export const ExportedMember = z.object({
   id: MemberId,
   name: z.string(),
   email: z.string().optional(),
+  loveLanguages: LoveLanguages,
   linked: z.boolean(),
 });
 export type ExportedMember = z.infer<typeof ExportedMember>;

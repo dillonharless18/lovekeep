@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { hasSameLink, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, type Household, type Member } from "./core";
+import { hasSameLink, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, withLoveLanguages, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -47,6 +47,14 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       };
       households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(write)) });
     },
+    setLoveLanguages: async (loaded, memberId, loveLanguages) => {
+      const stored = households.get(loaded.id);
+      const chooser = stored && memberWithId(stored, memberId);
+      if (!chooser || !hasSameLink(chooser, memberWithId(loaded, memberId)?.identity)) return err("household-changed");
+      const choose = (member: Member) => (member === chooser ? withLoveLanguages(member, loveLanguages) : member);
+      households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(choose)) });
+      return ok(undefined);
+    },
     setTimeZone: async (householdId, timeZone) => {
       const stored = households.get(householdId);
       if (stored) households.set(householdId, { ...stored, timeZone });
@@ -70,7 +78,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     return ok(undefined);
   };
 
-  const unlinkAndForgetEmail = (householdId: HouseholdId, memberId: MemberId) => {
+  const unlinkKeepingOnlyName = (householdId: HouseholdId, memberId: MemberId) => {
     const stored = households.get(householdId);
     if (!stored) return;
     const unlink = (member: Member): Member => (member.id === memberId ? { id: member.id, name: member.name } : member);
@@ -82,7 +90,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     storedHousehold: (householdId: HouseholdId) => households.get(householdId),
     isLinkedAnywhere: (identity: Identity) => householdOf(identity) !== undefined,
     linkIdentity,
-    unlinkAndForgetEmail,
+    unlinkKeepingOnlyName,
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },

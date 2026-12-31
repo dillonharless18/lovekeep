@@ -12,6 +12,7 @@ import type { Household } from "./core";
 import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeTimeZoneFollower } from "./fake-time-zone-follower";
+import { alexAndSamLinked, alexId, alexIdentity, samId, samIdentity } from "../testing/households";
 import { makeHouseholds } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
@@ -79,8 +80,8 @@ describe("setUpHousehold", () => {
       language: "en",
       timeZone: "America/New_York",
       members: [
-        { id: yourMemberId, name: "Alex", linked: true, you: true },
-        { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false, you: false },
+        { id: yourMemberId, name: "Alex", loveLanguages: [], linked: true, you: true },
+        { id: partnerMemberId, name: "Sam", email: "sam@example.com", loveLanguages: [], linked: false, you: false },
       ],
     };
 
@@ -101,9 +102,9 @@ describe("setUpHousehold", () => {
 
     const loaded = await households.getHouseholdFor(alex);
     expect(loaded.ok && loaded.value.members).toEqual([
-      { id: yourMemberId, name: "Alex", linked: true, you: true },
-      { id: partnerMemberId, name: "Sam", linked: false, you: false },
-      { id: thirdMemberId, name: "Robin", linked: false, you: false },
+      { id: yourMemberId, name: "Alex", loveLanguages: [], linked: true, you: true },
+      { id: partnerMemberId, name: "Sam", loveLanguages: [], linked: false, you: false },
+      { id: thirdMemberId, name: "Robin", loveLanguages: [], linked: false, you: false },
     ]);
   });
 
@@ -138,8 +139,8 @@ describe("updateHouseholdFor", () => {
 
     const loaded = await households.getHouseholdFor(alex);
     expect(loaded.ok && loaded.value.members).toEqual([
-      { id: yourMemberId, name: "Alex", linked: true, you: true },
-      { id: partnerMemberId, name: "Samuel", linked: false, you: false },
+      { id: yourMemberId, name: "Alex", loveLanguages: [], linked: true, you: true },
+      { id: partnerMemberId, name: "Samuel", loveLanguages: [], linked: false, you: false },
     ]);
   });
 
@@ -197,6 +198,52 @@ describe("updateHouseholdFor", () => {
     await households.updateHouseholdFor(alex, { members: [{ id: partnerMemberId, name: "Samuel" }] });
 
     expect(calendar.zoneFollowedFor(householdId)).toBeUndefined();
+  });
+});
+
+describe("setLoveLanguagesFor", () => {
+  it("sets the caller's own, which their partner then sees", async () => {
+    const { households } = makeTestLovekeep([alexAndSamLinked]);
+
+    const set = await households.setLoveLanguagesFor(samIdentity, samId, ["quality-time", "physical-touch"]);
+
+    expect(set).toEqual(await households.getHouseholdFor(samIdentity));
+    const alexSees = await households.getHouseholdFor(alexIdentity);
+    expect(alexSees.ok && alexSees.value.members).toMatchObject([
+      { name: "Alex", loveLanguages: [] },
+      { name: "Sam", loveLanguages: ["quality-time", "physical-touch"] },
+    ]);
+  });
+
+  it("refuses to set another linked Member's, changing nothing", async () => {
+    const { households, householdsRepository } = makeTestLovekeep([alexAndSamLinked]);
+
+    expect(await households.setLoveLanguagesFor(alexIdentity, samId, ["quality-time"])).toEqual({
+      ok: false,
+      error: "love-languages-owned-by-member",
+    });
+    expect(householdsRepository.storedHousehold(alexAndSamLinked.id)).toEqual(alexAndSamLinked);
+  });
+
+  it("reports household-not-set-up before setup", async () => {
+    expect(await makeTestHouseholds().setLoveLanguagesFor(alex, alexId, ["quality-time"])).toEqual({
+      ok: false,
+      error: "household-not-set-up",
+    });
+  });
+
+  it("goes with the leaver when they leave, and stays for the Member who stays", async () => {
+    const { households } = makeTestLovekeep([alexAndSamLinked]);
+    await households.setLoveLanguagesFor(alexIdentity, alexId, ["acts-of-service"]);
+    await households.setLoveLanguagesFor(samIdentity, samId, ["quality-time"]);
+
+    await households.leaveHouseholdFor(samIdentity);
+
+    const kept = await households.getHouseholdFor(alexIdentity);
+    expect(kept.ok && kept.value.members).toMatchObject([
+      { name: "Alex", loveLanguages: ["acts-of-service"] },
+      { name: "Sam", linked: false, loveLanguages: [] },
+    ]);
   });
 });
 
@@ -363,8 +410,8 @@ describe("exportHouseholdFor", () => {
           language: "en",
           timeZone: "America/New_York",
           members: [
-            { id: yourMemberId, name: "Alex", linked: true },
-            { id: partnerMemberId, name: "Sam", email: "sam@example.com", linked: false },
+            { id: yourMemberId, name: "Alex", loveLanguages: [], linked: true },
+            { id: partnerMemberId, name: "Sam", email: "sam@example.com", loveLanguages: [], linked: false },
           ],
         },
         sections: { notes: ["Plan a weekend away"] },

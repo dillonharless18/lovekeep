@@ -331,6 +331,13 @@ describe("a write of the leaver's under way as they leave", () => {
       undefined,
       ({ householdsRepository }) => householdsRepository.updateMembers(alexAndSamLinked, [{ id: samId, email: "new@example.com" }]),
     ],
+    [
+      "setting their Love languages",
+      nothingStored,
+      lockSam,
+      err("household-changed"),
+      ({ householdsRepository }) => householdsRepository.setLoveLanguages(alexAndSamLinked, samId, ["quality-time"]),
+    ],
   ])("leaves nothing of theirs behind: %s", waitsForLocks(4), async (_operation, setUp, lock, tooLate, write) => {
     for (const leaveFirst of [true, false]) {
       const stored = await storedWith([alexAndSamLinked]);

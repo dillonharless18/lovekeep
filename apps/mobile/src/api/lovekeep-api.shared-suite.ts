@@ -264,8 +264,8 @@ export const describeLovekeepApi = (
       const exported = await subject.api.exportHousehold(sessionToken);
 
       expect(exported.ok && exported.value.household.members).toEqual([
-        { id: alex.id, name: "Alex", linked: true },
-        { id: sam.id, name: "Sam", email: "sam@example.com", linked: false },
+        { id: alex.id, name: "Alex", loveLanguages: [], linked: true },
+        { id: sam.id, name: "Sam", email: "sam@example.com", loveLanguages: [], linked: false },
       ]);
       expect(exported.ok && exported.value.exportedAt).toEqual(expect.any(String));
     });
@@ -481,7 +481,7 @@ export const describeLovekeepApi = (
           expect(await subject.api.getHousehold(await signIn(provider))).toEqual(refused("household-not-set-up"));
           const kept = await subject.api.getHousehold(stayer);
           const left = kept.ok && kept.value.members.find(({ id }) => id === leaversId);
-          expect(left).toEqual({ id: leaversId, name: whoLeaves === "sam" ? "Sam" : "Alex", linked: false, you: false });
+          expect(left).toEqual({ id: leaversId, name: whoLeaves === "sam" ? "Sam" : "Alex", loveLanguages: [], linked: false, you: false });
           expect(await subject.api.listTopics(stayer)).toEqual({ ok: true, value: { topics: [shared.ok && shared.value] } });
 
           const newCode = await subject.api.createHouseholdInvite(stayer);

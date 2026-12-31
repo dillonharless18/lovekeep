@@ -6,6 +6,8 @@ import {
   type HouseholdExport,
   type HouseholdSetup,
   type HouseholdView,
+  type LoveLanguages,
+  type MemberId,
   type Result,
 } from "@lovekeep/shared";
 import type { Clock } from "../clock/ports";
@@ -15,6 +17,7 @@ import type { Identity } from "../sessions/core";
 import {
   afterHouseholdStoredOrRaced,
   householdDeletionFor,
+  setLoveLanguages,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -117,6 +120,20 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
       }
     }
     return ok(toHouseholdView(updated.value.household, identity));
+  },
+
+  setLoveLanguagesFor: async (
+    identity: Identity,
+    memberId: MemberId,
+    loveLanguages: LoveLanguages,
+  ): Promise<Result<HouseholdView, HouseholdErrors["setLoveLanguages"]>> => {
+    const household = await deps.householdsRepository.findByIdentity(identity);
+    if (!household) return err("household-not-set-up");
+
+    const changed = setLoveLanguages(household, identity, memberId, loveLanguages);
+    if (!changed.ok) return changed;
+    const stored = await deps.householdsRepository.setLoveLanguages(household, memberId, loveLanguages);
+    return stored.ok ? ok(toHouseholdView(changed.value, identity)) : stored;
   },
 
   leaveHouseholdFor: leaveHousehold(deps),

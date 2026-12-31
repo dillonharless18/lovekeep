@@ -101,6 +101,7 @@ const SAM = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 const member = (name: string, email?: string): MemberView => ({
   id: name === "Alex" ? ALEX : SAM,
   name,
+  loveLanguages: [],
   linked: false,
   you: false,
   ...(email ? { email } : {}),

@@ -17,10 +17,11 @@ const householdWithPartner = (partner: "joined" | "not joined"): HouseholdView =
   language: "en",
   timeZone: "America/New_York",
   members: [
-    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Sam", linked: true, you: true },
+    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Sam", loveLanguages: [], linked: true, you: true },
     {
       id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"),
       name: "Alex",
+      loveLanguages: [],
       linked: partner === "joined",
       you: false,
     },

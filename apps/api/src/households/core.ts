@@ -11,6 +11,7 @@ import {
   type HouseholdSetup,
   type HouseholdView,
   type Language,
+  type LoveLanguages,
   type MemberChanges,
   type MemberChangesError,
   type MemberId,
@@ -25,6 +26,7 @@ export type Member = {
   readonly id: MemberId;
   readonly name: string;
   readonly email?: string;
+  readonly loveLanguages?: LoveLanguages;
   readonly identity?: Identity;
 };
 
@@ -47,6 +49,11 @@ const withEmail = (member: Member, email: string | null | undefined): Member => 
   if (email === undefined) return member;
   const { email: _removed, ...rest } = member;
   return email === null ? rest : { ...rest, email };
+};
+
+export const withLoveLanguages = (member: Member, loveLanguages: LoveLanguages): Member => {
+  const { loveLanguages: _replaced, ...rest } = member;
+  return loveLanguages.length === 0 ? rest : { ...rest, loveLanguages };
 };
 
 export const membersIfAtLeastTwo = (list: readonly Member[]): Members | undefined => {
@@ -114,6 +121,7 @@ const isUnlinkedOrLinkedTo = (member: Member, viewer: Identity) =>
   member.identity === undefined || isLinkedTo(member, viewer);
 
 const mayChangeEmailOf = isUnlinkedOrLinkedTo;
+const maySetLoveLanguagesOf = isUnlinkedOrLinkedTo;
 
 const differingValuesOf = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
   const write = {
@@ -163,10 +171,28 @@ export const updateHousehold = (
   });
 };
 
+export const setLoveLanguages = (
+  household: Household,
+  viewer: Identity,
+  memberId: MemberId,
+  loveLanguages: LoveLanguages,
+): Result<Household, "member-not-in-household" | "love-languages-owned-by-member"> => {
+  const chooser = memberWithId(household, memberId);
+  if (!chooser) return err("member-not-in-household");
+  if (!maySetLoveLanguagesOf(chooser, viewer)) return err("love-languages-owned-by-member");
+  return ok({
+    ...household,
+    members: membersOrThrow(
+      household.members.map((member) => (member === chooser ? withLoveLanguages(member, loveLanguages) : member)),
+    ),
+  });
+};
+
 const toMemberView = (member: Member, viewer: Identity): MemberView => ({
   id: member.id,
   name: member.name,
   ...(member.email === undefined ? {} : { email: member.email }),
+  loveLanguages: member.loveLanguages ?? [],
   linked: member.identity !== undefined,
   you: isLinkedTo(member, viewer),
 });
@@ -209,6 +235,7 @@ const toExportedMember = (member: Member): ExportedMember => ({
   id: member.id,
   name: member.name,
   ...(member.email === undefined ? {} : { email: member.email }),
+  loveLanguages: member.loveLanguages ?? [],
   linked: member.identity !== undefined,
 });
 

@@ -332,8 +332,8 @@ describe("meetingToFollow", () => {
 });
 
 describe("nextMeetingCard", () => {
-  const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", linked: true, you: true };
-  const sam = { id: MemberId.parse("6b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", linked: true, you: false };
+  const alex = { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex", loveLanguages: [], linked: true, you: true };
+  const sam = { id: MemberId.parse("6b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam", loveLanguages: [], linked: true, you: false };
   const household: HouseholdView = {
     id: HouseholdId.parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"),
     language: "en",

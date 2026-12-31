@@ -8,6 +8,7 @@ import {
   isMemberOf,
   linkedMemberOf,
   memberIdOf,
+  setLoveLanguages,
   setUpHousehold,
   toHouseholdExport,
   toHouseholdView,
@@ -255,7 +256,59 @@ describe("updateHousehold's time zone", () => {
   });
 });
 
+describe("setLoveLanguages", () => {
+  const [alex, sam] = alexAndSam.members;
+  const linkedSam = { ...sam, identity: samIdentity };
+
+  it("sets a linked Member's own, in the order they chose", () => {
+    expect(setLoveLanguages(alexAndSam, alexIdentity, alexId, ["quality-time", "acts-of-service"])).toEqual(
+      ok({ ...alexAndSam, members: [{ ...alex, loveLanguages: ["quality-time", "acts-of-service"] }, sam] }),
+    );
+  });
+
+  it("lets a linked Member set an unlinked Member's, as on a shared phone", () => {
+    expect(setLoveLanguages(alexAndSam, alexIdentity, samId, ["receiving-gifts"])).toEqual(
+      ok({ ...alexAndSam, members: [alex, { ...sam, loveLanguages: ["receiving-gifts"] }] }),
+    );
+  });
+
+  it("replaces an earlier choice, and an empty one clears it", () => {
+    const chosen: Household = { ...alexAndSam, members: [{ ...alex, loveLanguages: ["quality-time", "acts-of-service"] }, sam] };
+
+    expect(setLoveLanguages(chosen, alexIdentity, alexId, ["physical-touch"])).toEqual(
+      ok({ ...alexAndSam, members: [{ ...alex, loveLanguages: ["physical-touch"] }, sam] }),
+    );
+    expect(setLoveLanguages(chosen, alexIdentity, alexId, [])).toEqual(ok(alexAndSam));
+  });
+
+  it("refuses to set another linked Member's", () => {
+    const bothLinked: Household = { ...alexAndSam, members: [alex, linkedSam] };
+
+    expect(setLoveLanguages(bothLinked, alexIdentity, samId, ["quality-time"])).toEqual(err("love-languages-owned-by-member"));
+    expect(setLoveLanguages(bothLinked, alexIdentity, samId, [])).toEqual(err("love-languages-owned-by-member"));
+  });
+
+  it("refuses a Member of another Household", () => {
+    expect(setLoveLanguages(alexAndSam, alexIdentity, jordanId, ["quality-time"])).toEqual(err("member-not-in-household"));
+  });
+});
+
 describe("toHouseholdView", () => {
+  it("shows every Member's Love languages to whoever looks, and an empty list for none", () => {
+    const [alex, sam] = alexAndSam.members;
+    const household: Household = {
+      ...alexAndSam,
+      members: [alex, { ...sam, identity: samIdentity, loveLanguages: ["physical-touch", "quality-time"] }],
+    };
+
+    for (const viewer of [alexIdentity, samIdentity]) {
+      expect(toHouseholdView(household, viewer).members.map(({ loveLanguages }) => loveLanguages)).toEqual([
+        [],
+        ["physical-touch", "quality-time"],
+      ]);
+    }
+  });
+
   it("marks the Member the viewer is linked to as you, wherever they sit", () => {
     const allLinked: Household = {
       id: householdId,
@@ -269,9 +322,9 @@ describe("toHouseholdView", () => {
     };
 
     expect(toHouseholdView(allLinked, samIdentity).members).toEqual([
-      { id: alexId, name: "Alex", linked: true, you: false },
-      { id: samId, name: "Sam", linked: true, you: true },
-      { id: robinId, name: "Robin", linked: true, you: false },
+      { id: alexId, name: "Alex", loveLanguages: [], linked: true, you: false },
+      { id: samId, name: "Sam", loveLanguages: [], linked: true, you: true },
+      { id: robinId, name: "Robin", loveLanguages: [], linked: true, you: false },
     ]);
   });
 
@@ -347,12 +400,21 @@ describe("toHouseholdExport", () => {
         language: "en",
         timeZone: "America/New_York",
         members: [
-          { id: alexId, name: "Alex", linked: true },
-          { id: samId, name: "Sam", email: "sam@example.com", linked: false },
+          { id: alexId, name: "Alex", loveLanguages: [], linked: true },
+          { id: samId, name: "Sam", email: "sam@example.com", loveLanguages: [], linked: false },
         ],
       },
       sections: { topics, schedule },
     });
+  });
+
+  it("holds each Member's Love languages, in order", () => {
+    const [alex, sam] = alexAndSam.members;
+    const household: Household = { ...alexAndSam, members: [alex, { ...sam, loveLanguages: ["physical-touch", "quality-time"] }] };
+
+    const { members } = toHouseholdExport({ household, exportedAt, sections: [] }).household;
+
+    expect(members.map(({ loveLanguages }) => loveLanguages)).toEqual([[], ["physical-touch", "quality-time"]]);
   });
 
   it("refuses to build an export when two modules share a section name", () => {

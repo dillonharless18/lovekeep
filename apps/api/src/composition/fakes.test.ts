@@ -2,6 +2,7 @@ import {
   DEV_IDENTITY_TOKENS,
   HouseholdExport,
   HouseholdInviteView,
+  HouseholdView,
   JoinProgress,
   MeetingView,
   NewHouseholdInvite,
@@ -139,6 +140,23 @@ describe("Household invites on the all-fakes server", () => {
     await server.inject({ method: "POST", url: "/topics", headers: alex, payload: { text: "Plan a weekend away", private: false } });
     const samsInbox = TopicInbox.parse((await server.inject({ method: "GET", url: "/topics", headers: sam })).json());
     expect(samsInbox.topics).toMatchObject([{ text: "Plan a weekend away" }]);
+  });
+
+  it("shows the second phone the Love languages the first one set", async () => {
+    const { server, signIn, headers: alex } = await setUpOnFakes();
+    const sam = await signIn("google");
+    await joinOnFakes(server, alex, sam);
+    const { members } = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers: alex })).json());
+
+    await server.inject({
+      method: "PUT",
+      url: `/household/members/${members[0]?.id}/love-languages`,
+      headers: alex,
+      payload: { loveLanguages: ["quality-time", "acts-of-service"] },
+    });
+
+    const samSees = HouseholdView.parse((await server.inject({ method: "GET", url: "/household", headers: sam })).json());
+    expect(samSees.members).toMatchObject([{ name: "Alex", loveLanguages: ["quality-time", "acts-of-service"] }, { name: "Sam", loveLanguages: [] }]);
   });
 
   it("lets the second person leave, which signs them out and leaves the first one's Household in place", async () => {

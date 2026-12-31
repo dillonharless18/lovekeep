@@ -146,6 +146,7 @@ const toHouseholdView = ({ id, language, timeZone, members }: HeldHousehold, vie
   timeZone,
   members: members.map(({ identity, ...member }) => ({
     ...member,
+    loveLanguages: [],
     linked: identity !== undefined,
     you: identity === viewer,
   })),
@@ -600,6 +601,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
             id,
             name,
             ...(email ? { email } : {}),
+            loveLanguages: [],
             linked: linkedTo !== undefined,
           })),
         },

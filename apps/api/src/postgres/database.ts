@@ -50,6 +50,7 @@ import * as meetingUploadRecordingNumber from "./migrations/202612262200-meeting
 import * as topicPrivateSince from "./migrations/202612271615-topic-private-since";
 import * as requestWindows from "./migrations/202612291200-request-windows";
 import * as householdClosedToJoiners from "./migrations/202612291300-household-closed-to-joiners";
+import * as memberLoveLanguages from "./migrations/202612310149-member-love-languages";
 
 export type Database = {
   households: { id: string; language: string; time_zone: string; closed_to_joiners_until: Date | null };
@@ -61,6 +62,8 @@ export type Database = {
     email: string | null;
     identity_provider: string | null;
     identity_subject: string | null;
+    first_love_language: string | null;
+    second_love_language: string | null;
   };
   household_invites: {
     household_id: string;
@@ -317,6 +320,7 @@ export const migrations: Record<string, Migration> = {
   "202612271615-topic-private-since": topicPrivateSince,
   "202612291200-request-windows": requestWindows,
   "202612291300-household-closed-to-joiners": householdClosedToJoiners,
+  "202612310149-member-love-languages": memberLoveLanguages,
 };
 
 export const makeMigrator = (

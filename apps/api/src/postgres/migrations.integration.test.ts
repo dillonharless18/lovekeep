@@ -7,7 +7,7 @@ import { makePostgresHouseholdsRepository } from "../households/postgres-househo
 import { decideRecordingDiscard, uploadSlotOf } from "../meetings/core";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeFreshDatabases } from "../testing/fresh-databases";
-import { alexAndSam, alexIdentity, samId } from "../testing/households";
+import { alexAndSam, alexId, alexIdentity, samId } from "../testing/households";
 import { toTopicInbox } from "../topics/core";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import { invitesFor } from "../scheduling/core";
@@ -704,6 +704,26 @@ describe("migration 202612291200-request-windows", () => {
 
     await migrateTo(db, "202612291200-request-windows");
     expect(await tableAndIndex(db)).toEqual([true, true]);
+  });
+});
+
+describe("migration 202612310149-member-love-languages", () => {
+  it("keeps every Member already stored, with no Love languages, and loses none going down", async () => {
+    const db = await freshDatabase();
+    await migrateTo(db, "202612291300-household-closed-to-joiners");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSam.id}, 'en', ${alexAndSam.timeZone})`.execute(db);
+    await sql`insert into members (id, household_id, position, name, identity_provider, identity_subject) values
+      (${alexId}, ${alexAndSam.id}, 0, 'Alex', ${alexIdentity.provider}, ${alexIdentity.subject}),
+      (${samId}, ${alexAndSam.id}, 1, 'Sam', null, null)`.execute(db);
+
+    await migrateTo(db, "202612310149-member-love-languages");
+    const households = makePostgresHouseholdsRepository(db);
+    expect(await households.findById(alexAndSam.id)).toEqual(alexAndSam);
+    await households.setLoveLanguages(alexAndSam, samId, ["quality-time"]);
+
+    await migrateTo(db, "202612291300-household-closed-to-joiners");
+    const { rows } = await sql`select name from members order by position`.execute(db);
+    expect(rows).toEqual([{ name: "Alex" }, { name: "Sam" }]);
   });
 });
 

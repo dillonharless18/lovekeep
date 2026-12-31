@@ -27,6 +27,7 @@ const member = (name: "Alex" | "Sam" | "Robin", you: boolean): MemberView => ({
     }[name],
   ),
   name,
+  loveLanguages: [],
   linked: true,
   you,
 });
