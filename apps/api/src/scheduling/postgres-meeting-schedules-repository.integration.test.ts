@@ -36,16 +36,16 @@ describeMeetingSchedulesRepository("Postgres", async () => {
   };
 });
 
-const ledgerKey = "an-invite-ledger-key-for-tests-only";
+const hashingKey = "a-hashing-key-for-tests-only-0123";
 
 describeInviteSendLedger("Postgres", async () => {
   await db.deleteFrom("invite_sends").execute();
-  return makePostgresInviteSendLedger(db, ledgerKey);
+  return makePostgresInviteSendLedger(db, hashingKey);
 });
 
 const reserveOnEmptyLedger = async (identity: Identity) => {
   await db.deleteFrom("invite_sends").execute();
-  await makePostgresInviteSendLedger(db, ledgerKey).reserve(identity, {
+  await makePostgresInviteSendLedger(db, hashingKey).reserve(identity, {
     send: { at: new Date("2026-11-20T12:00:00.000Z"), recipients: 2 },
     since: new Date("2026-11-19T12:00:00.000Z"),
     allows: () => true,
@@ -63,6 +63,16 @@ it("keeps the invite ledger when the Household goes, and stores no identity in i
   const rows = await db.selectFrom("invite_sends").selectAll().execute();
   expect(rows).toHaveLength(1);
   expect(JSON.stringify(rows)).not.toContain("apple-alex");
+});
+
+// Reads the table directly, as above.
+it.each([
+  { provider: "apple", subject: "apple-alex", identityHash: "xzgFA95uRNbUNN0pw3uUmvNCyVdFXT1eOKzP6QumdIY" },
+  { provider: "google", subject: "google-sam", identityHash: "6zFIKewQhVeWktUvBD2F6EsbU7rB1u8VcfvWfBnGGo4" },
+] as const)("keeps the stored hash of an Identity from $provider the same from one release to the next", async ({ identityHash, ...identity }) => {
+  await reserveOnEmptyLedger(identity);
+
+  expect(await db.selectFrom("invite_sends").select("identity_hash").execute()).toEqual([{ identity_hash: identityHash }]);
 });
 
 describeHouseholdDataOwner(
