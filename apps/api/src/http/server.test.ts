@@ -72,6 +72,7 @@ import { makeFakeInviteSendLedger } from "../scheduling/fake-invite-send-ledger"
 import { makeFakeMeetingSchedulesRepository } from "../scheduling/fake-meeting-schedules-repository";
 import { makePreMeetingReminders } from "../scheduling/pre-meeting-reminders";
 import { makeScheduling } from "../scheduling/shell";
+import type { CallerAddressSource } from "../request-limits/core";
 import { makeFakeRequestCounter } from "../request-limits/fake-request-counter";
 import { makeRequestLimits } from "../request-limits/shell";
 import { makeFakeIdentityVerifier } from "../sessions/fake-identity-verifier";
@@ -114,7 +115,7 @@ const makeTestServer = (
   options: {
     readonly sessionsRepository?: ReturnType<typeof makeFakeSessionsRepository>;
     readonly householdsRepository?: ReturnType<typeof makeFakeHouseholdsRepository>;
-    readonly trustedProxies?: readonly string[];
+    readonly callerAddressSource?: CallerAddressSource;
     readonly requestTimeoutMs?: number;
     readonly servesHouseholdInvites?: boolean;
     readonly erasedFirst?: readonly HouseholdDataOwner[] | undefined;
@@ -248,7 +249,7 @@ const makeTestServer = (
     importantDates,
     devices,
   }, {
-    ...(options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies }),
+    ...options.callerAddressSource,
     ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
   });
 
@@ -345,7 +346,7 @@ describe("POST /sessions", () => {
       });
 
     it("limits each caller the proxy forwards separately", async () => {
-      const { server } = makeTestServer({ trustedProxies: ["10.0.0.0/8"] });
+      const { server } = makeTestServer({ callerAddressSource: { trustedProxies: ["10.0.0.0/8"] } });
 
       for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
         await attempt(server, "10.0.0.7", "203.0.113.1");
@@ -356,13 +357,64 @@ describe("POST /sessions", () => {
     });
 
     it("ignores X-Forwarded-For from a caller that isn't the proxy", async () => {
-      const { server } = makeTestServer({ trustedProxies: ["10.0.0.0/8"] });
+      const { server } = makeTestServer({ callerAddressSource: { trustedProxies: ["10.0.0.0/8"] } });
 
       for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
         await attempt(server, "198.51.100.9", `203.0.113.${i}`);
       }
 
       expect((await attempt(server, "198.51.100.9", "203.0.113.99")).statusCode).toBe(429);
+    });
+  });
+
+  describe.each([
+    {
+      limit: "sign-in",
+      allowed: SIGN_IN_ATTEMPTS_PER_MINUTE,
+      request: { method: "POST", url: "/sessions", payload: { provider: "apple", identityToken: "forged" } },
+    },
+    { limit: "signed-in route", allowed: REQUESTS_PER_MINUTE, request: { method: "GET", url: "/household" } },
+  ] as const)("behind a front door that names the caller in a header, the $limit limit", ({ allowed, request }) => {
+    const FRONT_DOOR = "10.0.0.7";
+    const makeServerBehindFrontDoor = () =>
+      makeTestServer({ callerAddressSource: { callerAddressHeader: "lovekeep-caller-address" } }).server;
+
+    const statusOf = async (server: TestServer, headers: Readonly<Record<string, string>>, remoteAddress = FRONT_DOOR) =>
+      (await server.inject({ ...request, remoteAddress, headers })).statusCode;
+
+    const spendBudget = async (server: TestServer, headersOf: (attempt: number) => Readonly<Record<string, string>>) => {
+      for (let i = 0; i < allowed; i++) expect(await statusOf(server, headersOf(i))).toBe(401);
+    };
+
+    it("counts each caller in the header separately", async () => {
+      const server = makeServerBehindFrontDoor();
+      await spendBudget(server, () => ({ "lovekeep-caller-address": "203.0.113.1" }));
+
+      expect(await statusOf(server, { "lovekeep-caller-address": "203.0.113.1" })).toBe(429);
+      expect(await statusOf(server, { "lovekeep-caller-address": "203.0.113.2" })).toBe(401);
+    });
+
+    it("still stops a caller who forges a new X-Forwarded-For each time", async () => {
+      const server = makeServerBehindFrontDoor();
+      const forging = (i: number) => ({ "lovekeep-caller-address": "203.0.113.1", "x-forwarded-for": `198.51.100.${i}` });
+      await spendBudget(server, forging);
+
+      expect(await statusOf(server, forging(allowed))).toBe(429);
+    });
+
+    it("counts one caller once, whether written as IPv4 or as IPv4 inside IPv6", async () => {
+      const server = makeServerBehindFrontDoor();
+      await spendBudget(server, () => ({ "lovekeep-caller-address": "203.0.113.1" }));
+
+      expect(await statusOf(server, { "lovekeep-caller-address": "::ffff:203.0.113.1" })).toBe(429);
+    });
+
+    it("counts requests with no address in the header under the socket's address", async () => {
+      const server = makeServerBehindFrontDoor();
+      await spendBudget(server, (i) => (i % 2 === 0 ? {} : { "lovekeep-caller-address": `made-up-${i}` }));
+
+      expect(await statusOf(server, { "x-forwarded-for": "198.51.100.1" })).toBe(429);
+      expect(await statusOf(server, {}, "10.0.0.8")).toBe(401);
     });
   });
 

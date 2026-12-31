@@ -71,6 +71,7 @@ import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import { errorNameOf } from "../logging/error-name";
 import type { Meetings } from "../meetings/shell";
+import { callerAddress, type CallerAddressSource } from "../request-limits/core";
 import type { RequestLimits } from "../request-limits/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
@@ -246,7 +247,11 @@ const ImportantDateParams = z.object({ id: ImportantDateId });
 
 class RateLimited extends Error {}
 
-const perAddress = (name: string) => ({ ip }: FastifyRequest) => `${name}:${normalizeIP(ip)}`;
+const limitsPerAddress =
+  ({ callerAddressHeader: header }: CallerAddressSource) =>
+  (name: string) =>
+  ({ ip, headers }: FastifyRequest) =>
+    `${name}:${normalizeIP(callerAddress({ header, headers, addressWithoutHeader: ip }))}`;
 
 const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
   const { code, statusCode } = error as { readonly code?: unknown; readonly statusCode?: unknown };
@@ -261,13 +266,13 @@ const clientErrorStatusOf = (error: unknown, request: FastifyRequest) =>
 
 export const buildServer = (
   deps: ServerDeps,
-  options: {
-    readonly trustedProxies?: readonly string[];
+  options: CallerAddressSource & {
     readonly extraRoutes?: FastifyPluginAsync | undefined;
     readonly requestTimeoutMs?: number | undefined;
   } = {},
 ) => {
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const perAddress = limitsPerAddress(options);
   const server = Fastify({
     ...(options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {}),
     bodyLimit: BODY_LIMIT_BYTES,

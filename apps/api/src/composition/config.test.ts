@@ -110,6 +110,36 @@ describe("readConfig", () => {
     },
   );
 
+  it.each([
+    { adapters: "Postgres", env: postgres },
+    { adapters: "all-fakes", env: { LOVEKEEP_ADAPTERS: "fakes" } },
+  ])("reads the header that names a caller's address, in lower case, for the $adapters API", ({ env }) => {
+    expect(readConfig({ ...env, LOVEKEEP_CALLER_ADDRESS_HEADER: "Lovekeep-Caller-Address" })).toMatchObject({
+      callerAddressHeader: "lovekeep-caller-address",
+    });
+  });
+
+  it("reads a caller's address from no header unless given its name", () => {
+    expect(readConfig(postgres)).not.toHaveProperty("callerAddressHeader");
+  });
+
+  it.each(["", " ", "caller address", "caller-address:", "caller,address", "caller-address\n", "caller-addressé"])(
+    "refuses a caller address header named %j, which isn't a header name",
+    (value) => {
+      expect(() => readConfig({ ...postgres, LOVEKEEP_CALLER_ADDRESS_HEADER: value })).toThrow(
+        /LOVEKEEP_CALLER_ADDRESS_HEADER is invalid/,
+      );
+    },
+  );
+
+  it("refuses two sources of a caller's address", () => {
+    const both = { LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address", LOVEKEEP_TRUSTED_PROXIES: "10.0.0.0/8" };
+
+    expect(() => readConfig({ ...postgres, ...both })).toThrow(
+      "LOVEKEEP_CALLER_ADDRESS_HEADER and LOVEKEEP_TRUSTED_PROXIES can't both be set: a caller's address has one source",
+    );
+  });
+
   it("refuses the all-fakes API in production", () => {
     expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
       /production/,
