@@ -774,7 +774,7 @@ export const describeLovekeepApi = (
         expect(await exportedFor(alex)).toMatchObject({ topics: [{ id: daycare.id }, { id: surprise.id }, { id: weekend.id }], devices: [] });
       });
 
-      it("once confirmed, shows a partner's Private Topics only once that partner reveals them during a Meeting, never with the starter's Consent, and a later tap shows newer ones", async () => {
+      it("once confirmed, shows a partner's Private Topics only once that partner reveals them during a Meeting, never with the starter's Consent or Reveal, and a later tap shows newer ones", async () => {
         const { alex, sam } = await samHasJoined();
         const { api } = subject;
         const worry = await api.addTopic(sam, { text: "Feeling stretched at work", private: true });
@@ -798,6 +798,8 @@ export const describeLovekeepApi = (
         expect(await api.revealPrivateTopics(sam, first)).toEqual(refused("meeting-not-in-progress"));
 
         const second = await alexStarts();
+        expect(await api.revealPrivateTopics(alex, second)).toEqual({ ok: true, value: undefined });
+        await alexSees([]);
         expect(await api.revealPrivateTopics(sam, second)).toEqual({ ok: true, value: undefined });
         await alexSees([worry.value]);
 

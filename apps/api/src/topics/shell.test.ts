@@ -178,6 +178,18 @@ describe("Topics", () => {
     expect(await textsFor(sam)).toEqual(["Feeling stretched at work", "Alex's birthday surprise"]);
   });
 
+  it("keeps the other Member's Private Topics hidden when the Recording Member reveals again after Consent", async () => {
+    const { clock, add, textsFor, startWithConsent, reveal } = makeTestTopics();
+    await add(sam, "Alex's birthday surprise", true);
+    const meetingId = await startWithConsent(alex);
+    clock.set(atConsent);
+
+    await reveal(alex, meetingId);
+
+    expect(await textsFor(alex)).toEqual([]);
+    expect(await textsFor(sam)).toEqual(["Alex's birthday surprise"]);
+  });
+
   it("shows the other Member's Private Topics once they reveal them from their own phone, only those made private by then", async () => {
     const { meetings, clock, add, textsFor, startWithConsent, reveal } = makeTestTopics();
     await add(sam, "Alex's birthday surprise", true);
