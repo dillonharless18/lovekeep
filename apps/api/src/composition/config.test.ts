@@ -137,6 +137,23 @@ describe("readConfig", () => {
     );
   });
 
+  describe("in production", () => {
+    const inProduction = { ...postgres, NODE_ENV: "production", EXPO_ACCESS_TOKEN: "expo-access-token" };
+
+    it("refuses to start with no source of a caller's address but the socket, which callers behind a front door share", () => {
+      expect(() => readConfig(inProduction)).toThrow(
+        "LOVEKEEP_CALLER_ADDRESS_HEADER or LOVEKEEP_TRUSTED_PROXIES is required in production: behind a front door, every caller would otherwise share one request limit",
+      );
+    });
+
+    it.each([
+      { setting: "LOVEKEEP_CALLER_ADDRESS_HEADER", value: "lovekeep-caller-address", kind: "header" },
+      { setting: "LOVEKEEP_TRUSTED_PROXIES", value: "10.0.0.0/8", kind: "trusted-proxies" },
+    ])("starts with $setting alone", ({ setting, value, kind }) => {
+      expect(readConfig({ ...inProduction, [setting]: value })).toMatchObject({ callerAddressSource: { kind } });
+    });
+  });
+
   it("refuses the all-fakes API in production", () => {
     expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
       /production/,
@@ -182,9 +199,14 @@ describe("readConfig", () => {
   it.each(["development", "production"])(
     "leaves Google sign-in off in %s until a Google client is configured",
     (nodeEnv) => {
-      expect(readConfig({ ...postgres, NODE_ENV: nodeEnv, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
-        googleAudiences: [],
-      });
+      expect(
+        readConfig({
+          ...postgres,
+          NODE_ENV: nodeEnv,
+          EXPO_ACCESS_TOKEN: "expo-access-token",
+          LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
+        }),
+      ).toMatchObject({ googleAudiences: [] });
     },
   );
 
@@ -321,6 +343,7 @@ describe("readConfig", () => {
           NODE_ENV: "production",
           LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@lovekeep.app",
           EXPO_ACCESS_TOKEN: "expo-access-token",
+          LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
         }),
       ).toMatchObject({ calendarInvites: { senderAddress: "meetings@lovekeep.app" } });
     });

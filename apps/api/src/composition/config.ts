@@ -248,6 +248,11 @@ const postgresConfigFrom = ({ env, production, port, callerAddressSource }: Sett
   const audioStorage = audioStorageFrom(env, production);
   const workQueue = workQueueFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
+  if (production && callerAddressSource.kind === "socket") {
+    throw new Error(
+      "LOVEKEEP_CALLER_ADDRESS_HEADER or LOVEKEEP_TRUSTED_PROXIES is required in production: behind a front door, every caller would otherwise share one request limit",
+    );
+  }
   return {
     adapters: "postgres",
     host: "0.0.0.0",
