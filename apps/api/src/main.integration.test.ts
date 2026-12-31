@@ -46,7 +46,9 @@ const freePort = async () => {
 
 type Adapters = "postgres" | "fakes";
 
-const startOn = (port: number, databaseUrl: string, adapters: Adapters) => {
+type ApiRun = { readonly port: number; readonly databaseUrl: string; readonly adapters: Adapters };
+
+const startOn = ({ port, databaseUrl, adapters }: ApiRun) => {
   const api = startEntryPoint("src/main.ts", [], {
     LOVEKEEP_ADAPTERS: adapters,
     PORT: String(port),
@@ -104,7 +106,7 @@ type ApiStart = {
 const settledApi = async (databaseUrl: string, { adapters = "postgres", portFor = freePort, print = printPastTheReporter }: ApiStart = {}) => {
   for (let start = 1; ; start += 1) {
     const port = await portFor(start);
-    const api = startOn(port, databaseUrl, adapters);
+    const api = startOn({ port, databaseUrl, adapters });
     const outcome = await outcomeOf(api, port);
     const next = afterStart(outcome, { port, start });
     if (next.kind !== "start-again") return { api, outcome, next };
