@@ -8,6 +8,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrations, type Database } from "./postgres/database";
 import { makeFreshDatabases } from "./testing/fresh-databases";
 import { afterStart, EVERY_INTERFACE, MOST_API_STARTS, type StartOutcome } from "./testing/lost-port";
+import { postgresApiSettings } from "./testing/postgres-api-settings";
 import { startEntryPoint } from "./testing/run-entry-point";
 import { ENTRY_POINT_LIMIT_MS, INTEGRATION_TEST_LIMIT_MS } from "./testing/time-limits";
 
@@ -58,15 +59,10 @@ type ApiRun = {
 
 const startOn = ({ port, databaseUrl, adapters, drainSeconds }: ApiRun) => {
   const api = startEntryPoint("src/main.ts", [], {
+    ...postgresApiSettings,
     LOVEKEEP_ADAPTERS: adapters,
     PORT: String(port),
     DATABASE_URL: databaseUrl,
-    APPLE_AUDIENCES: "app.lovekeep",
-    AZURE_COMMUNICATION_CONNECTION_STRING: "endpoint=https://lovekeep.example.com/;accesskey=bWFkZS11cA==",
-    LOVEKEEP_INVITE_SENDER_ADDRESS: "invites@lovekeep.example.com",
-    LOVEKEEP_HASHING_KEY: "a-hashing-key-for-tests-only-0123",
-    AZURE_STORAGE_CONNECTION_STRING:
-      "DefaultEndpointsProtocol=https;AccountName=lovekeeptests;AccountKey=bWFkZS11cA==;EndpointSuffix=core.windows.net",
     ...(drainSeconds === undefined ? {} : { LOVEKEEP_SHUTDOWN_DRAIN_SECONDS: String(drainSeconds) }),
   });
   started.push(api);
