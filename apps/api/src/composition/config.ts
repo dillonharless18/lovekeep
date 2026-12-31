@@ -101,24 +101,24 @@ const textOfCaFile = (path: string, machine: Machine) => {
   }
 };
 
-const CERTIFICATE_HEADER = "-----BEGIN CERTIFICATE-----";
+const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g;
+const PEM_MARKER = "-----";
 
-const isWholeCertificate = (pem: string) => {
+const certificatesIfAllAreWhole = (text: string): readonly string[] => {
+  if (text.replace(PEM_CERTIFICATE, "").includes(PEM_MARKER)) return [];
   try {
-    return new X509Certificate(pem).raw.length > 0;
+    return (text.match(PEM_CERTIFICATE) ?? []).map((pem) => new X509Certificate(pem).toString());
   } catch {
-    return false;
+    return [];
   }
 };
 
 const caCertificatesFrom = (path: string, machine: Machine) => {
-  const text = textOfCaFile(path, machine);
-  const [, ...bodies] = text.split(CERTIFICATE_HEADER);
-  // Given an empty `ca`, Node trusts its built-in public authorities instead. It also drops, silently, every certificate after a broken one.
-  if (bodies.length === 0 || !bodies.every((body) => isWholeCertificate(CERTIFICATE_HEADER + body))) {
-    throw new Error(`${DATABASE_CA_FILE} names a file that isn't a list of whole PEM certificates`);
-  }
-  return text;
+  const certificates = certificatesIfAllAreWhole(textOfCaFile(path, machine));
+  // Given an empty `ca`, Node trusts its built-in public authorities instead.
+  if (certificates.length === 0) throw new Error(`${DATABASE_CA_FILE} names a file that isn't a list of whole PEM certificates`);
+  // Node reads a PEM list by stricter rules and silently drops what it can't read, so it gets the certificates parsed here, not the file.
+  return certificates.join("");
 };
 
 const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {

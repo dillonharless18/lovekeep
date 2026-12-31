@@ -451,10 +451,13 @@ describe("the database", () => {
     { reader: "migrate", read: migrate },
     { reader: "migrate in production", read: inProduction(migrate) },
   ])("named by its parts to $reader", ({ read }) => {
-    it("trusts every certificate in the CA file", () => {
-      const caCertificates = `Two authorities\n${caCertificate}${otherCaCertificate}`;
-
-      expect(read(databaseParts, machineWithCaFile(caCertificates))).toMatchObject({
+    it.each([
+      { written: "one after the other", contents: () => caCertificate + otherCaCertificate },
+      { written: "with no line break between them", contents: () => caCertificate.trimEnd() + otherCaCertificate },
+      { written: "with a label before the header, on its line", contents: () => `First: ${caCertificate}Second: ${otherCaCertificate}` },
+      { written: "with Windows line breaks", contents: () => (caCertificate + otherCaCertificate).replaceAll("\n", "\r\n") },
+    ])("trusts every certificate in the CA file, and nothing else in it, written $written", ({ contents }) => {
+      expect(read(databaseParts, machineWithCaFile(contents()))).toMatchObject({
         database: {
           kind: "verified-tls",
           host: "lovekeep.example.com",
@@ -462,7 +465,7 @@ describe("the database", () => {
           name: "lovekeep",
           user: "lovekeep_app",
           password: databasePassword,
-          caCertificates,
+          caCertificates: caCertificate + otherCaCertificate,
         },
       });
     });
@@ -516,6 +519,13 @@ describe("the database", () => {
       { holding: "a broken certificate after a good one", contents: () => caCertificate + brokenCertificate },
       { holding: "a certificate cut off at the end", contents: () => otherCaCertificate + caCertificate.slice(0, 400) },
       { holding: "a certificate cut off before a good one", contents: () => `${caCertificate.slice(0, 400)}\n${otherCaCertificate}` },
+      { holding: "a label after a header, on its line", contents: () => caCertificate + otherCaCertificate.replace("E-----", "E----- Second") },
+      { holding: "a damaged header", contents: () => caCertificate + otherCaCertificate.slice(1) },
+      { holding: "a whole certificate of another kind", contents: () => caCertificate + otherCaCertificate.replaceAll("CERTIFICATE", "X509 CERTIFICATE") },
+      ...["TRUSTED CERTIFICATE", "X509 CERTIFICATE"].map((kind) => ({
+        holding: `a damaged ${kind} between good ones`,
+        contents: () => caCertificate + brokenCertificate.replaceAll("CERTIFICATE", kind) + otherCaCertificate,
+      })),
     ])("refuses a CA file holding $holding, showing none of it", ({ contents }) => {
       expect(refusalOf(() => read(databaseParts, machineWithCaFile(contents())))).toBe(
         "Error: LOVEKEEP_DATABASE_CA_FILE names a file that isn't a list of whole PEM certificates",

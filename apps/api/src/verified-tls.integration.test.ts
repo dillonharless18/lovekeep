@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { readMigrateConfig } from "./composition/config";
+import { makeFakeMachine } from "./composition/fake-machine";
 import { thisMachine } from "./composition/this-machine";
 import { connectDatabase, migrations } from "./postgres/database";
 import { runEntryPoint } from "./testing/run-entry-point";
@@ -46,8 +48,8 @@ const databaseWithoutTls = () => {
   };
 };
 
-const isConnectionEncrypted = async (settings: Readonly<Record<string, string>>) => {
-  const db = connectDatabase(readMigrateConfig(settings, thisMachine).database);
+const isConnectionEncrypted = async (settings: Readonly<Record<string, string>>, machine = thisMachine) => {
+  const db = connectDatabase(readMigrateConfig(settings, machine).database);
   try {
     const { rows } = await sql<{ ssl: boolean }>`select ssl from pg_stat_ssl where pid = pg_backend_pid()`.execute(db);
     return rows[0]?.ssl;
@@ -59,6 +61,13 @@ const isConnectionEncrypted = async (settings: Readonly<Record<string, string>>)
 describe("a database named by its parts", () => {
   it("is queried over TLS when its certificate is from the trusted authority and names its host, whatever its password holds", async () => {
     expect(await isConnectionEncrypted(tlsOnlyDatabase())).toBe(true);
+  });
+
+  it("is trusted through the last authority in a CA file whose certificates have no line break between them", async () => {
+    const joined = readFileSync(certificates.unrelatedCaFile, "utf8").trimEnd() + readFileSync(certificates.caFile, "utf8");
+    const machine = makeFakeMachine({ files: { [certificates.caFile]: joined } });
+
+    expect(await isConnectionEncrypted(tlsOnlyDatabase(), machine)).toBe(true);
   });
 
   it("is refused when another authority signed its certificate", async () => {

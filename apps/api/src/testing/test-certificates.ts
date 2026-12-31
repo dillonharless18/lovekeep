@@ -17,14 +17,15 @@ subjectAltName = DNS:localhost
 const makeCertificatesIn = (folder: string) => {
   const openssl = (...args: readonly string[]) => execFileSync("openssl", args, { cwd: folder, stdio: "pipe" });
   const newKey = (name: string) => ["-newkey", "rsa:2048", "-nodes", "-keyout", `${name}.key`, "-config", "openssl.cnf"];
-  const makeAuthority = (name: string) => {
-    openssl("req", "-x509", ...newKey(name), "-subj", "/CN=Lovekeep test authority", "-extensions", "authority", "-days", "1", "-out", `${name}.pem`);
+  const makeAuthority = (name: string, commonName: string) => {
+    openssl("req", "-x509", ...newKey(name), "-subj", `/CN=${commonName}`, "-extensions", "authority", "-days", "1", "-out", `${name}.pem`);
     return join(folder, `${name}.pem`);
   };
 
   writeFileSync(join(folder, "openssl.cnf"), OPENSSL_CONFIG);
-  const caFile = makeAuthority("authority");
-  const otherCaFile = makeAuthority("other-authority");
+  const caFile = makeAuthority("authority", "Lovekeep test authority");
+  const otherCaFile = makeAuthority("other-authority", "Lovekeep test authority");
+  const unrelatedCaFile = makeAuthority("unrelated-authority", "Unrelated test authority");
   openssl("req", "-new", ...newKey("server"), "-subj", "/CN=Lovekeep test database", "-out", "server.csr");
   openssl(
     ...["x509", "-req", "-in", "server.csr", "-CA", "authority.pem", "-CAkey", "authority.key", "-CAcreateserial"],
@@ -34,6 +35,7 @@ const makeCertificatesIn = (folder: string) => {
   return {
     caFile,
     otherCaFile,
+    unrelatedCaFile,
     serverCertificateFile: join(folder, "server.pem"),
     serverKeyFile: join(folder, "server.key"),
   };
