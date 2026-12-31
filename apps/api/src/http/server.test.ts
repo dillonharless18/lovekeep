@@ -367,57 +367,6 @@ describe("POST /sessions", () => {
     });
   });
 
-  describe.each([
-    {
-      limit: "sign-in",
-      allowed: SIGN_IN_ATTEMPTS_PER_MINUTE,
-      request: { method: "POST", url: "/sessions", payload: { provider: "apple", identityToken: "forged" } },
-    },
-    { limit: "signed-in route", allowed: REQUESTS_PER_MINUTE, request: { method: "GET", url: "/household" } },
-  ] as const)("behind a front door that names the caller in a header, the $limit limit", ({ allowed, request }) => {
-    const FRONT_DOOR = "10.0.0.7";
-    const makeServerBehindFrontDoor = () =>
-      makeTestServer({ callerAddressSource: { kind: "header", name: "lovekeep-caller-address" } }).server;
-
-    const statusOf = async (server: TestServer, headers: Readonly<Record<string, string>>, remoteAddress = FRONT_DOOR) =>
-      (await server.inject({ ...request, remoteAddress, headers })).statusCode;
-
-    const spendBudget = async (server: TestServer, headersOf: (attempt: number) => Readonly<Record<string, string>>) => {
-      for (let i = 0; i < allowed; i++) expect(await statusOf(server, headersOf(i))).toBe(401);
-    };
-
-    it("counts each caller in the header separately", async () => {
-      const server = makeServerBehindFrontDoor();
-      await spendBudget(server, () => ({ "lovekeep-caller-address": "203.0.113.1" }));
-
-      expect(await statusOf(server, { "lovekeep-caller-address": "203.0.113.1" })).toBe(429);
-      expect(await statusOf(server, { "lovekeep-caller-address": "203.0.113.2" })).toBe(401);
-    });
-
-    it("still stops a caller who forges a new X-Forwarded-For each time", async () => {
-      const server = makeServerBehindFrontDoor();
-      const forging = (i: number) => ({ "lovekeep-caller-address": "203.0.113.1", "x-forwarded-for": `198.51.100.${i}` });
-      await spendBudget(server, forging);
-
-      expect(await statusOf(server, forging(allowed))).toBe(429);
-    });
-
-    it("counts one caller once, whether written as IPv4 or as IPv4 inside IPv6", async () => {
-      const server = makeServerBehindFrontDoor();
-      await spendBudget(server, () => ({ "lovekeep-caller-address": "203.0.113.1" }));
-
-      expect(await statusOf(server, { "lovekeep-caller-address": "::ffff:203.0.113.1" })).toBe(429);
-    });
-
-    it("counts requests with no address in the header under the socket's address", async () => {
-      const server = makeServerBehindFrontDoor();
-      await spendBudget(server, (i) => (i % 2 === 0 ? {} : { "lovekeep-caller-address": `made-up-${i}` }));
-
-      expect(await statusOf(server, { "x-forwarded-for": "198.51.100.1" })).toBe(429);
-      expect(await statusOf(server, {}, "10.0.0.8")).toBe(401);
-    });
-  });
-
   it("returns 400 for a malformed request", async () => {
     const { server } = makeTestServer();
 
@@ -705,6 +654,61 @@ describe("request limits", () => {
 
     expectRateLimited(await (await requesting(somebody, "2001:db8:0:1::2"))(signInTries.request));
     expect((await (await requesting(somebody, "2001:db8:0:2::1"))(signInTries.request)).statusCode).toBe(401);
+  });
+
+  const SOCKET_ADDRESS = "10.0.0.7";
+
+  const limitedFrom = (callerAddressSource: CallerAddressSource, { allowed, request }: Limit) => {
+    const { server } = makeTestServer({ callerAddressSource });
+    const statusOf = async (headers: Readonly<Record<string, string>>, remoteAddress = SOCKET_ADDRESS) =>
+      (await server.inject({ ...request, remoteAddress, headers })).statusCode;
+    const spendBudget = async (headersOf: (attempt: number) => Readonly<Record<string, string>>) => {
+      for (let i = 0; i < allowed; i++) expect(await statusOf(headersOf(i))).toBe(401);
+    };
+    return { statusOf, spendBudget };
+  };
+
+  describe.each([signInTries, signedInRequests])("behind a front door that names the caller in a header, for $name", (limit) => {
+    const behindFrontDoor = () => limitedFrom({ kind: "header", name: "lovekeep-caller-address" }, limit);
+
+    it("count each caller in the header separately", async () => {
+      const { statusOf, spendBudget } = behindFrontDoor();
+      await spendBudget(() => ({ "lovekeep-caller-address": "203.0.113.1" }));
+
+      expect(await statusOf({ "lovekeep-caller-address": "203.0.113.1" })).toBe(429);
+      expect(await statusOf({ "lovekeep-caller-address": "203.0.113.2" })).toBe(401);
+    });
+
+    it("still stop a caller who forges a new X-Forwarded-For each time", async () => {
+      const { statusOf, spendBudget } = behindFrontDoor();
+      const forging = (i: number) => ({ "lovekeep-caller-address": "203.0.113.1", "x-forwarded-for": `198.51.100.${i}` });
+      await spendBudget(forging);
+
+      expect(await statusOf(forging(limit.allowed))).toBe(429);
+    });
+
+    it("count one caller once, whether written as IPv4 or as IPv4 inside IPv6", async () => {
+      const { statusOf, spendBudget } = behindFrontDoor();
+      await spendBudget(() => ({ "lovekeep-caller-address": "203.0.113.1" }));
+
+      expect(await statusOf({ "lovekeep-caller-address": "::ffff:203.0.113.1" })).toBe(429);
+    });
+
+    it("count requests with no address in the header under the socket's address", async () => {
+      const { statusOf, spendBudget } = behindFrontDoor();
+      await spendBudget((i) => (i % 2 === 0 ? {} : { "lovekeep-caller-address": `made-up-${i}` }));
+
+      expect(await statusOf({ "x-forwarded-for": "198.51.100.1" })).toBe(429);
+      expect(await statusOf({}, "10.0.0.8")).toBe(401);
+    });
+  });
+
+  it("still stop a caller who sends a new lovekeep-caller-address each time to a server told to read no header", async () => {
+    const { statusOf, spendBudget } = limitedFrom({ kind: "socket" }, signInTries);
+    const forging = (i: number) => ({ "lovekeep-caller-address": `203.0.113.${i}` });
+    await spendBudget(forging);
+
+    expect(await statusOf(forging(signInTries.allowed))).toBe(429);
   });
 
   const outageOf = ({ countedAs }: Limit) => (key: string) => key.startsWith(`${countedAs}:`);
