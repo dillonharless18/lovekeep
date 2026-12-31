@@ -24,7 +24,7 @@ import {
 } from "../testing/households";
 import { makeFreshDatabases } from "../testing/fresh-databases";
 import { storeHouseholds } from "../testing/postgres-households";
-import { queuedBehind, type Outcome } from "../testing/postgres-locks";
+import { queuedBehind, waitsForLocks, type Outcome } from "../testing/postgres-locks";
 import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import type { Household } from "./core";
@@ -114,33 +114,33 @@ const whileAway = async (table: "household_invites" | "topics", step: () => Prom
   }
 };
 
-it.each<[InviteOperation, Result<void, string>, boolean, readonly Lock[]]>([
-  ["redeem", err("join-code-not-valid"), false, [lockRobin, lockInvites]],
-  ["confirm", err("no-waiting-join"), true, [lockRobin, lockInvites]],
-  ["decline", err("no-waiting-join"), true, [lockInvites]],
-  ["withdraw", err("no-waiting-join"), true, [lockInvites]],
-  ["cancel", err("no-household-invite"), false, [lockInvites]],
-])("ends the invite whether a leave or a %s comes first when both are under way", async (operation, tooLate, robinWaits, locks) => {
-  for (const lock of locks) {
-    const invited = async (): Promise<Operations> => {
-      const operations = await withRobinInvited();
-      if (robinWaits) await operations.redeem();
-      return operations;
-    };
+it.each<[InviteOperation, string, Lock, Result<void, string>, boolean]>([
+  ["redeem", "Robin", lockRobin, err("join-code-not-valid"), false],
+  ["redeem", "the invite", lockInvites, err("join-code-not-valid"), false],
+  ["confirm", "Robin", lockRobin, err("no-waiting-join"), true],
+  ["confirm", "the invite", lockInvites, err("no-waiting-join"), true],
+  ["decline", "the invite", lockInvites, err("no-waiting-join"), true],
+  ["withdraw", "the invite", lockInvites, err("no-waiting-join"), true],
+  ["cancel", "the invite", lockInvites, err("no-household-invite"), false],
+])("ends the invite whether a leave or a %s comes first when both wait for %s", waitsForLocks(4), async (operation, _, lock, tooLate, robinWaits) => {
+  const invited = async (): Promise<Operations> => {
+    const operations = await withRobinInvited();
+    if (robinWaits) await operations.redeem();
+    return operations;
+  };
 
-    const leftLast = await invited();
-    expect(await queuedBehind(db, lock, [leftLast[operation], leftLast.leave])).toEqual([done, done]);
-    expect(await leftLast.findInvite()).toBeUndefined();
-    expect(await leftLast.linkedMembers()).toEqual(operation === "confirm" ? ["Alex", "Robin"] : ["Alex"]);
+  const leftLast = await invited();
+  expect(await queuedBehind(db, lock, [leftLast[operation], leftLast.leave])).toEqual([done, done]);
+  expect(await leftLast.findInvite()).toBeUndefined();
+  expect(await leftLast.linkedMembers()).toEqual(operation === "confirm" ? ["Alex", "Robin"] : ["Alex"]);
 
-    const leftFirst = await invited();
-    expect(await queuedBehind(db, lock, [leftFirst.leave, leftFirst[operation]])).toEqual([done, tooLate]);
-    expect(await leftFirst.findInvite()).toBeUndefined();
-    expect(await leftFirst.linkedMembers()).toEqual(["Alex"]);
-  }
+  const leftFirst = await invited();
+  expect(await queuedBehind(db, lock, [leftFirst.leave, leftFirst[operation]])).toEqual([done, tooLate]);
+  expect(await leftFirst.findInvite()).toBeUndefined();
+  expect(await leftFirst.linkedMembers()).toEqual(["Alex"]);
 });
 
-it("cancels a new invite stored just before a leave, and lets the one who stays invite again just after", async () => {
+it("cancels a new invite stored just before a leave, and lets the one who stays invite again just after", waitsForLocks(4), async () => {
   const leftLast = await withRobinInvited();
   expect(await queuedBehind(db, lockRobin, [leftLast.replace, leftLast.leave])).toEqual([done, done]);
   expect(await leftLast.findInvite()).toBeUndefined();
@@ -150,7 +150,7 @@ it("cancels a new invite stored just before a leave, and lets the one who stays 
   expect(await leftFirst.findInvite()).toEqual(inviteForRobin);
 });
 
-it("answers a leave whether the Household's deletion is under way before or after", async () => {
+it("answers a leave whether the Household's deletion is under way before or after", waitsForLocks(4), async () => {
   const deletedLast = await withRobinInvited();
   expect(await queuedBehind(db, lockMembers, [deletedLast.leave, deletedLast.deleteHousehold])).toEqual([done, undefined]);
 
@@ -161,7 +161,7 @@ it("answers a leave whether the Household's deletion is under way before or afte
   ]);
 });
 
-it("keeps one linked Member when both leaves are under way before either finishes", async () => {
+it("keeps one linked Member when both leaves are under way before either finishes", waitsForLocks(2), async () => {
   const { householdAccessRepository } = await storedWith([alexAndSamLinked]);
 
   expect(
@@ -172,7 +172,7 @@ it("keeps one linked Member when both leaves are under way before either finishe
   ).toEqual([done, err("last-linked-member")]);
 });
 
-it("never links a leaver elsewhere when a confirm of their wait there is under way too", async () => {
+it("never links a leaver elsewhere when a confirm of their wait there is under way too", waitsForLocks(4), async () => {
   const samWaitsForJordan = async () => {
     const stored = await storedWith([alexAndSamLinked, jordanAndRiley]);
     const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
@@ -197,7 +197,7 @@ it("never links a leaver elsewhere when a confirm of their wait there is under w
   expect(await leftFirst.whereSamIs()).toBeUndefined();
 });
 
-it("takes the leaver's Private Topics in id order, whichever was stored first", async () => {
+it("takes the leaver's Private Topics in id order, whichever was stored first", waitsForLocks(1), async () => {
   const stored = await storedWith([alexAndSamLinked]);
   const [lower, higher] = [1, 2].map((n) => TopicId.parse(`00000000-0000-4000-8000-00000000000${n}`)) as [TopicId, TopicId];
   for (const id of [higher, lower]) {
@@ -222,6 +222,7 @@ it.each([
   ["recording push receipts", ({ deviceTokensRepository }, sentTo) => deviceTokensRepository.awaitReceipts(sentTo), undefined],
 ] satisfies readonly [string, (stored: Awaited<ReturnType<typeof storedWith>>, sentTo: readonly AwaitedReceipt[]) => Outcome, unknown][])(
   "takes a Member's Devices in token order for %s, whichever comes first",
+  waitsForLocks(1),
   async (_, operation, outcome) => {
     const stored = await storedWith([alexAndSamLinked]);
     const lower = samsPhone;
@@ -241,7 +242,7 @@ it.each([
   },
 );
 
-it("takes the invites a leave ends in Household order, the leaver's own Household's included", async () => {
+it("takes the invites a leave ends in Household order, the leaver's own Household's included", waitsForLocks(1), async () => {
   const casey = { id: MemberId.parse("ad6c7b8a-9d0e-4f1a-8b2c-4d5e6f7a8b9c"), name: "Casey", identity: { provider: "apple", subject: "apple-casey" } } as const;
   const [jordan, riley] = jordanAndRiley.members;
   const jordansHousehold: Household = { ...jordanAndRiley, members: [jordan, casey, riley] };
@@ -266,7 +267,7 @@ it("takes the invites a leave ends in Household order, the leaver's own Househol
   expect(await invites.findByHousehold(threeOfUs.id)).toEqual(inviteForRobin);
 });
 
-it("leaves no wait elsewhere when a leaver's redeem is under way too", async () => {
+it("leaves no wait elsewhere when a leaver's redeem is under way too", waitsForLocks(4), async () => {
   for (const leaveFirst of [true, false]) {
     const stored = await storedWith([alexAndSamLinked, jordanAndRiley]);
     const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
@@ -330,7 +331,7 @@ describe("a write of the leaver's under way as they leave", () => {
       undefined,
       ({ householdsRepository }) => householdsRepository.updateMembers(alexAndSamLinked, [{ id: samId, email: "new@example.com" }]),
     ],
-  ])("leaves nothing of theirs behind: %s", async (_operation, setUp, lock, tooLate, write) => {
+  ])("leaves nothing of theirs behind: %s", waitsForLocks(4), async (_operation, setUp, lock, tooLate, write) => {
     for (const leaveFirst of [true, false]) {
       const stored = await storedWith([alexAndSamLinked]);
       await setUp(stored);
@@ -361,7 +362,7 @@ describe("someone waiting to join who deletes their account", () => {
       },
     };
   };
-  it("is told they're linked, and stays signed in, when the confirm comes first, and can't be confirmed when it comes second", async () => {
+  it("is told they're linked, and stays signed in, when the confirm comes first, and can't be confirmed when it comes second", waitsForLocks(4), async () => {
     const confirmedFirst = await robinWaiting();
     expect(await queuedBehind(db, lockInvites, [confirmedFirst.confirm, confirmedFirst.endAccess])).toEqual([
       done,
@@ -375,7 +376,7 @@ describe("someone waiting to join who deletes their account", () => {
     expect(await endedFirst.linkedMembers()).toEqual(["Alex", "Sam"]);
   });
 
-  it("leaves no wait whether their redeem or their deletion comes first", async () => {
+  it("leaves no wait whether their redeem or their deletion comes first", waitsForLocks(4), async () => {
     const redeemedFirst = await robinWaiting();
     await redeemedFirst.withdraw();
     expect(await queuedBehind(db, lockRobin, [redeemedFirst.redeem, redeemedFirst.endAccess])).toEqual([done, done]);
@@ -398,7 +399,7 @@ describe("someone waiting to join who deletes their account", () => {
   });
 });
 
-it("tells a Household about to be deleted of anyone a confirm under way links, and refuses a confirm that comes second", async () => {
+it("tells a Household about to be deleted of anyone a confirm under way links, and refuses a confirm that comes second", waitsForLocks(4), async () => {
   const samWaitsForAlex = async () => {
     const stored = await storedWith([alexAndSam]);
     const invites = redeemingWhileSignedIn(stored.householdInvitesRepository, stored.sessionsRepository);
@@ -420,7 +421,7 @@ it("tells a Household about to be deleted of anyone a confirm under way links, a
   expect(await queuedBehind(db, lockInvites, [closedFirst.close, closedFirst.confirm])).toEqual([done, err("no-waiting-join")]);
 });
 
-it("keeps no invite made as a Household closes to joiners, whichever comes first", async () => {
+it("keeps no invite made as a Household closes to joiners, whichever comes first", waitsForLocks(4), async () => {
   const lockHousehold = (trx: Transaction<Database>) => lockHouseholdWithoutBlockingForeignKeyChecks(trx, alexAndSam.id);
   const closingToJoiners = async () => {
     const { householdInvitesRepository: invites } = await storedWith([alexAndSam]);
@@ -443,7 +444,7 @@ it("keeps no invite made as a Household closes to joiners, whichever comes first
   expect(await invitedFirst.invites.findByHousehold(alexAndSam.id)).toBeUndefined();
 });
 
-it("lets nobody join from another phone's new invite while a module's data is being deleted", async () => {
+it("lets nobody join from another phone's new invite while a module's data is being deleted", waitsForLocks(1), async () => {
   const stored = await storedWith([alexAndSam]);
   const { householdInvitesRepository, householdsRepository, sessionsRepository, topicsRepository } = stored;
   const invites = redeemingWhileSignedIn(householdInvitesRepository, sessionsRepository);

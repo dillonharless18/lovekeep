@@ -12,7 +12,7 @@ import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley } from "../testing/households";
 import { alexsPhoneId } from "../testing/phones";
 import { storeHouseholds } from "../testing/postgres-households";
-import { statementsWaitingForALock } from "../testing/postgres-locks";
+import { untilWaitingForALock, waitsForLocks } from "../testing/postgres-locks";
 import { makeFakeWorkQueue } from "../work-queue/fake-work-queue";
 import type { Job } from "../work-queue/job";
 import { meetingsExportSection, meetingsOwnerSubject } from "./household-data-subject";
@@ -55,19 +55,18 @@ it.each([
       meetings.markUploaded(alexAndSam.id, meetingId, 1, []),
     left: "uploaded",
   },
-])("ends no Meeting when $write commits while the ending waits for it", async ({ writing, left }) => {
+])("ends no Meeting when $write commits while the ending waits for it", waitsForLocks(2), async ({ writing, left }) => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const meetings = makePostgresMeetingsRepository(db);
   await meetings.add({ id: meetingId, householdId: alexAndSam.id, status: "in-progress", startedAt: new Date("2026-11-20T17:00:00Z") });
   await meetings.changeUploadSlot(alexAndSam.id, meetingId, { heldNumber: 0, until: closedSlot, recordingNumber: 1 });
-  const waitingOnALock = () => statementsWaitingForALock(db);
 
   const { written, ending } = await db.transaction().execute(async (transaction) => {
     await transaction.selectFrom("meetings").select("id").where("id", "=", meetingId).forUpdate().execute();
     const written = writing(meetings);
-    await expect.poll(waitingOnALock).toBe(1);
+    await untilWaitingForALock(db, 1);
     const ending = meetings.end(alexAndSam.id, meetingId, threeHoursIn);
-    await expect.poll(waitingOnALock).toBe(2);
+    await untilWaitingForALock(db, 2);
     return { written, ending };
   });
 

@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { INTEGRATION_TEST_LIMIT_MS } from "./src/testing/time-limits.ts";
 
 export default defineConfig({
   test: {
@@ -27,7 +28,7 @@ export default defineConfig({
           include: ["src/**/*.integration.test.ts"],
           globalSetup: ["src/testing/postgres-server.ts", "src/testing/azurite-server.ts"],
           hookTimeout: 120_000,
-          testTimeout: 60_000,
+          testTimeout: INTEGRATION_TEST_LIMIT_MS,
         },
       },
     ],

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { ENTRY_POINT_LIMIT_MS } from "./time-limits";
 
 const apiFolder = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -8,7 +9,7 @@ export const startEntryPoint = (entryPoint: string, args: readonly string[], env
     cwd: apiFolder,
     env: { PATH: process.env.PATH, ...env },
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 55_000,
+    timeout: ENTRY_POINT_LIMIT_MS,
     killSignal: "SIGKILL",
   });
   let output = "";

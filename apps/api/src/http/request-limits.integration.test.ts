@@ -8,7 +8,7 @@ import { connectDatabase, type Database } from "../postgres/database";
 import { makePostgresRequestCounter } from "../request-limits/postgres-request-counter";
 import { makeRequestLimits } from "../request-limits/shell";
 import { makeFreshDatabases } from "../testing/fresh-databases";
-import { statementsWaitingForALock } from "../testing/postgres-locks";
+import { untilWaitingForALock, waitsForLocks } from "../testing/postgres-locks";
 import { buildServer, REQUESTS_PER_MINUTE, SIGN_IN_ATTEMPTS_PER_MINUTE } from "./server";
 
 const MINUTE_MS = 60_000;
@@ -96,7 +96,7 @@ describe("request limits of two API instances on one database", () => {
     expect([await statusFrom(restarted), await statusFrom(first)]).toEqual([whenAllowed, whenAllowed]);
   });
 
-  it("let exactly one of many exports made at once through when one is left", async () => {
+  it("let exactly one of many exports made at once through when one is left", waitsForLocks(1), async () => {
     const { start } = makeInstances();
     const instances = [start(), start()] as const;
     const headers = await signIn(instances[0]);
@@ -108,7 +108,7 @@ describe("request limits of two API instances on one database", () => {
     const { underWay } = await db.transaction().execute(async (trx) => {
       await trx.selectFrom("request_windows").selectAll().forUpdate().execute();
       const sent = Array.from({ length: atOnce }, (_, i) => exportFrom(instances[i % 2 === 0 ? 0 : 1], `203.0.113.${i}`));
-      await expect.poll(() => statementsWaitingForALock(db), { timeout: 5_000 }).toBe(atOnce);
+      await untilWaitingForALock(db, atOnce);
       return { underWay: sent };
     });
     const answers = await Promise.all(underWay);

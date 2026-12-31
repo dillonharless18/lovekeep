@@ -6,7 +6,7 @@ import { makePostgresHouseholdsRepository } from "../households/postgres-househo
 import type { Database } from "../postgres/database";
 import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, alexIdentity, jordanAndRiley, samIdentity } from "../testing/households";
-import { statementsWaitingForALock } from "../testing/postgres-locks";
+import { untilWaitingForALock, waitsForLocks } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
@@ -68,7 +68,7 @@ it("reads a Topic an older API made private, saying nothing of since when, as pr
   expect(await repository.remove(alexAndSam.id, samOnce(addedAt), daycare.id)).toBe("matched");
 });
 
-it("moves nothing in a reorder that waited for a Topic in it to be made private", async () => {
+it("moves nothing in a reorder that waited for a Topic in it to be made private", waitsForLocks(1), async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const repository = makePostgresTopicsRepository(db);
   const [alex, sam] = alexAndSam.members;
@@ -94,7 +94,7 @@ it("moves nothing in a reorder that waited for a Topic in it to be made private"
       order: [second.id, first.id],
       positions: [{ id: second.id, position: 0 }, { id: first.id, position: 1 }],
     });
-    await expect.poll(() => statementsWaitingForALock(db)).toBe(1);
+    await untilWaitingForALock(db, 1);
     return { reorder: waiting };
   });
 
