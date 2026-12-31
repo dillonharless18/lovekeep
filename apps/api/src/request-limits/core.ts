@@ -25,20 +25,21 @@ export const isOverLimit = ({ requests }: RequestWindow, limit: number) => reque
 export const msUntilReset = ({ resetsAt }: RequestWindow, now: Date) => resetsAt.getTime() - now.getTime();
 
 export type CallerAddressSource =
-  | { readonly trustedProxies?: readonly string[] | undefined; readonly callerAddressHeader?: undefined }
-  | { readonly callerAddressHeader: string; readonly trustedProxies?: undefined };
+  | { readonly kind: "socket" }
+  | { readonly kind: "trusted-proxies"; readonly proxies: readonly string[] }
+  | { readonly kind: "header"; readonly name: string };
 
 type HeaderValue = string | readonly string[] | undefined;
 
 // isIP accepts an IPv6 zone ("fe80::1%anything"), which is free text the header's sender chooses.
 const isOneAddress = (value: string) => isIP(value) !== 0 && !value.includes("%");
 
-export const callerAddress = ({ header, headers, addressWithoutHeader }: {
-  readonly header: string | undefined;
+export const callerAddress = ({ source, headers, addressWithoutHeader }: {
+  readonly source: CallerAddressSource;
   readonly headers: Readonly<Record<string, HeaderValue>>;
   readonly addressWithoutHeader: string;
 }): string => {
-  if (header === undefined) return addressWithoutHeader;
-  const [value, ...others] = [headers[header] ?? []].flat();
+  if (source.kind !== "header") return addressWithoutHeader;
+  const [value, ...others] = [headers[source.name] ?? []].flat();
   return value !== undefined && others.length === 0 && isOneAddress(value) ? value : addressWithoutHeader;
 };

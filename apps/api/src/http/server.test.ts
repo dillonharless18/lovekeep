@@ -249,7 +249,7 @@ const makeTestServer = (
     importantDates,
     devices,
   }, {
-    ...options.callerAddressSource,
+    callerAddressSource: options.callerAddressSource ?? { kind: "socket" },
     ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
   });
 
@@ -346,7 +346,7 @@ describe("POST /sessions", () => {
       });
 
     it("limits each caller the proxy forwards separately", async () => {
-      const { server } = makeTestServer({ callerAddressSource: { trustedProxies: ["10.0.0.0/8"] } });
+      const { server } = makeTestServer({ callerAddressSource: { kind: "trusted-proxies", proxies: ["10.0.0.0/8"] } });
 
       for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
         await attempt(server, "10.0.0.7", "203.0.113.1");
@@ -357,7 +357,7 @@ describe("POST /sessions", () => {
     });
 
     it("ignores X-Forwarded-For from a caller that isn't the proxy", async () => {
-      const { server } = makeTestServer({ callerAddressSource: { trustedProxies: ["10.0.0.0/8"] } });
+      const { server } = makeTestServer({ callerAddressSource: { kind: "trusted-proxies", proxies: ["10.0.0.0/8"] } });
 
       for (let i = 0; i < SIGN_IN_ATTEMPTS_PER_MINUTE; i++) {
         await attempt(server, "198.51.100.9", `203.0.113.${i}`);
@@ -377,7 +377,7 @@ describe("POST /sessions", () => {
   ] as const)("behind a front door that names the caller in a header, the $limit limit", ({ allowed, request }) => {
     const FRONT_DOOR = "10.0.0.7";
     const makeServerBehindFrontDoor = () =>
-      makeTestServer({ callerAddressSource: { callerAddressHeader: "lovekeep-caller-address" } }).server;
+      makeTestServer({ callerAddressSource: { kind: "header", name: "lovekeep-caller-address" } }).server;
 
     const statusOf = async (server: TestServer, headers: Readonly<Record<string, string>>, remoteAddress = FRONT_DOOR) =>
       (await server.inject({ ...request, remoteAddress, headers })).statusCode;

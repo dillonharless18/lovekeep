@@ -8,7 +8,8 @@ import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue
 export type Config = {
   readonly host: string;
   readonly port: number;
-} & CallerAddressSource & (
+  readonly callerAddressSource: CallerAddressSource;
+} & (
   | { readonly adapters: "fakes"; readonly audioUploadOrigin: string }
   | {
       readonly adapters: "postgres";
@@ -207,8 +208,8 @@ const callerAddressSourceFrom = (env: Env): CallerAddressSource => {
       "LOVEKEEP_CALLER_ADDRESS_HEADER and LOVEKEEP_TRUSTED_PROXIES can't both be set: a caller's address has one source",
     );
   }
-  if (header !== undefined) return { callerAddressHeader: parse(env, "LOVEKEEP_CALLER_ADDRESS_HEADER", HeaderName) };
-  return proxies === undefined ? {} : { trustedProxies: trustedProxiesFrom(proxies) };
+  if (header !== undefined) return { kind: "header", name: parse(env, "LOVEKEEP_CALLER_ADDRESS_HEADER", HeaderName) };
+  return proxies === undefined ? { kind: "socket" } : { kind: "trusted-proxies", proxies: trustedProxiesFrom(proxies) };
 };
 
 type SettingsEveryAdapterSetReads = {
@@ -225,7 +226,7 @@ const fakesConfigFrom = (
   if (production) throw new Error("The all-fakes API can't run in production");
   const host = env.LOVEKEEP_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
-  return { adapters: "fakes", host, port, audioUploadOrigin, ...callerAddressSource };
+  return { adapters: "fakes", host, port, callerAddressSource, audioUploadOrigin };
 };
 
 const postgresConfigFrom = ({ env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads): Config => {
@@ -241,7 +242,7 @@ const postgresConfigFrom = ({ env, production, port, callerAddressSource }: Sett
     adapters: "postgres",
     host: "0.0.0.0",
     port,
-    ...callerAddressSource,
+    callerAddressSource,
     databaseUrl,
     appleAudiences,
     googleAudiences,

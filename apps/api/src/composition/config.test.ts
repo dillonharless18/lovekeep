@@ -44,6 +44,7 @@ describe("readConfig", () => {
       adapters: "fakes",
       host: "127.0.0.1",
       port: 3000,
+      callerAddressSource: { kind: "socket" },
       audioUploadOrigin: "http://127.0.0.1:3000",
     });
   });
@@ -94,11 +95,11 @@ describe("readConfig", () => {
   it("trusts the proxies it's given by address", () => {
     expect(
       readConfig({ ...postgres, LOVEKEEP_TRUSTED_PROXIES: "10.0.0.0/8, 192.168.1.5" }),
-    ).toMatchObject({ trustedProxies: ["10.0.0.0/8", "192.168.1.5"] });
+    ).toMatchObject({ callerAddressSource: { kind: "trusted-proxies", proxies: ["10.0.0.0/8", "192.168.1.5"] } });
   });
 
-  it("trusts no proxy unless given its addresses", () => {
-    expect(readConfig(postgres)).not.toHaveProperty("trustedProxies");
+  it("takes a caller's address from the socket unless told another source", () => {
+    expect(readConfig(postgres)).toMatchObject({ callerAddressSource: { kind: "socket" } });
   });
 
   it.each(["true", "1", "everything", "10.0.0.0/99"])(
@@ -115,12 +116,8 @@ describe("readConfig", () => {
     { adapters: "all-fakes", env: { LOVEKEEP_ADAPTERS: "fakes" } },
   ])("reads the header that names a caller's address, in lower case, for the $adapters API", ({ env }) => {
     expect(readConfig({ ...env, LOVEKEEP_CALLER_ADDRESS_HEADER: "Lovekeep-Caller-Address" })).toMatchObject({
-      callerAddressHeader: "lovekeep-caller-address",
+      callerAddressSource: { kind: "header", name: "lovekeep-caller-address" },
     });
-  });
-
-  it("reads a caller's address from no header unless given its name", () => {
-    expect(readConfig(postgres)).not.toHaveProperty("callerAddressHeader");
   });
 
   it.each(["", " ", "caller address", "caller-address:", "caller,address", "caller-address\n", "caller-addressé"])(
@@ -151,6 +148,7 @@ describe("readConfig", () => {
       adapters: "postgres",
       host: "0.0.0.0",
       port: 8080,
+      callerAddressSource: { kind: "socket" },
       databaseUrl: "postgres://localhost/lovekeep",
       appleAudiences: ["app.lovekeep"],
       googleAudiences: [],
