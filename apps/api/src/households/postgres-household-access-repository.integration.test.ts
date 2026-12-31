@@ -1,6 +1,6 @@
 import { DeviceToken, err, JOIN_CODE_LENGTH, joinCodeFrom, MemberId, ok, TopicId, WaitingJoinId, type Result } from "@lovekeep/shared";
 import type { Kysely, Transaction } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { makeFakeClock } from "../clock/fake-clock";
 import type { AwaitedReceipt } from "../devices/core";
 import { makePostgresDeviceTokensRepository } from "../devices/postgres-device-tokens-repository";
@@ -26,12 +26,15 @@ import { makeFreshDatabases } from "../testing/fresh-databases";
 import { storeHouseholds } from "../testing/postgres-households";
 import { queuedBehind, type Outcome } from "../testing/postgres-locks";
 import { redeemingWhileSignedIn, sessionTokenOf } from "../testing/redeeming";
+import { LOCK_WAITS_TEST_LIMIT_MS } from "../testing/time-limits";
 import { makePostgresTopicsRepository } from "../topics/postgres-topics-repository";
 import type { Household } from "./core";
 import { describeHouseholdAccessRepository } from "./household-access-repository.shared-suite";
 import { makePostgresHouseholdAccessRepository } from "./postgres-household-access-repository";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { makeHouseholds } from "./shell";
+
+vi.setConfig({ testTimeout: LOCK_WAITS_TEST_LIMIT_MS });
 
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;

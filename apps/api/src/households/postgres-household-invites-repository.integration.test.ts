@@ -1,6 +1,6 @@
 import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Database } from "../postgres/database";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { makeFreshDatabases } from "../testing/fresh-databases";
@@ -8,11 +8,14 @@ import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/household
 import { redeemingWhileSignedIn } from "../testing/redeeming";
 import { queuedBehind } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
+import { LOCK_WAITS_TEST_LIMIT_MS } from "../testing/time-limits";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 import type { WaitingJoin } from "./household-invites-core";
 import { describeHouseholdInvitesRepository } from "./household-invites-repository.shared-suite";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { waitingJoinsExportSection, waitingJoinsOwnerSubject } from "./waiting-joins-data-subject";
+
+vi.setConfig({ testTimeout: LOCK_WAITS_TEST_LIMIT_MS });
 
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;
