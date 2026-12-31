@@ -40,6 +40,8 @@ import {
 import { EndMeeting, type EndingAMeeting } from "./EndMeeting";
 import { LastMeeting } from "./LastMeeting";
 import { OpenActionItems } from "./OpenActionItems";
+import { offersReveal } from "./reveal";
+import { RevealPrivateTopics } from "./RevealPrivateTopics";
 import { useHomeSections } from "./useHomeSections";
 import { useNextMeeting } from "./useNextMeeting";
 
@@ -88,12 +90,13 @@ const RecordingKept = ({ meetingId }: { readonly meetingId: MeetingId }) => {
 
 const NextStep = (props: {
   readonly action: LeadingAction;
+  readonly partnerLinked: boolean;
   readonly starting: boolean;
   readonly onStart: () => void;
   readonly ending: EndingAMeeting;
 }) => {
   const { t } = useTranslation();
-  const { action, ending, ...starting } = props;
+  const { action, partnerLinked, ending, ...starting } = props;
   const start = { ...starting, partnerName: ending.partnerName };
   switch (action.kind) {
     case "pick-when-to-meet":
@@ -121,6 +124,7 @@ const NextStep = (props: {
         <>
           {action.keptRecordingOf && <RecordingKept meetingId={action.keptRecordingOf} />}
           <Notice message={heldElsewhereText(t, action.held)} />
+          {offersReveal({ action, partnerLinked }) && <RevealPrivateTopics key={`reveal-${action.meetingId}`} meetingId={action.meetingId} partnerName={ending.partnerName} />}
           <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} keptRecordingOf={action.keptRecordingOf} {...ending} />
         </>
       );
@@ -250,6 +254,7 @@ export const HomeScreen = () => {
         <NextStep
           key={action.kind}
           action={action}
+          partnerLinked={partner.linked}
           starting={starting}
           onStart={startMeeting}
           ending={{ partnerName: partner.name, onOver: meetingIsOver }}

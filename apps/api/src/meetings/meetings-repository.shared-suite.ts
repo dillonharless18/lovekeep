@@ -1,7 +1,7 @@
 import { HouseholdId, MeetingId, MemberId, ProcessingFailureReason, type MeetingStatus, type PhoneId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import { processingLease, type Consent, type Meeting } from "./core";
-import { alexAndSam, jordanAndRiley } from "../testing/households";
+import { alexAndSam, alexId, jordanAndRiley, samId } from "../testing/households";
 import { storeFailed, storeUploaded } from "../testing/meetings";
 import { alexsPhoneId, alexsTabletId } from "../testing/phones";
 import type { MeetingsRepository } from "./ports";
@@ -24,15 +24,12 @@ const jordanAndRileysMeeting = meeting("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", j
 const laterMeeting = meeting("7d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a", alexAndSamsId, "2026-11-27T17:00:00.000Z");
 const latestMeeting = meeting("7e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b", alexAndSamsId, "2026-12-04T17:00:00.000Z");
 
-const alexId = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
-const samId = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
-
 const alexAndSamsConsent: Consent = {
   givenAt: new Date("2026-11-20T17:02:00.000Z"),
-  recordingMemberId: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"),
+  recordingMemberId: alexId,
   members: [
-    { id: MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), name: "Alex" },
-    { id: MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), name: "Sam" },
+    { id: alexId, name: "Alex" },
+    { id: samId, name: "Sam" },
   ],
 };
 const alexsRevealWithConsent = { memberId: alexId, givenAt: alexAndSamsConsent.givenAt };

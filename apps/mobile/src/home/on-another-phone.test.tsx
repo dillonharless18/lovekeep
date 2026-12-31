@@ -48,6 +48,56 @@ it.each(["before", "after"])("tells the partner on Home whose phone the Meeting 
   expect(await screen.findByRole("button", { name: START })).toBeOnTheScreen();
 });
 
+it("lets the partner show their own private topics from their phone, until the Meeting is over", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const worry = await couple.api.addTopic(couple.sam, { text: "Feeling stretched at work", private: true });
+  if (!worry.ok) throw new Error(worry.error);
+  const id = await alexStarts();
+  await couple.api.recordConsent(couple.alex, id);
+  const alexSees = async () => {
+    const listed = await couple.api.listTopics(couple.alex);
+    return listed.ok ? listed.value.topics.map(({ text }) => text) : [];
+  };
+  await samsPhone(couple);
+  expect(await screen.findByText("Your private topics show to Alex only once you choose to show them, here on your own phone.")).toBeOnTheScreen();
+  expect(await alexSees()).toEqual([]);
+
+  await press("Show my private topics to Alex");
+
+  expect(
+    await screen.findByText(
+      "Your private topics now show to Alex. Any you make private from now on stay hidden until you show them again.",
+    ),
+  ).toBeOnTheScreen();
+  expect(await alexSees()).toEqual(["Feeling stretched at work"]);
+});
+
+it("doesn't offer to show private topics to a partner who has left during the Meeting they started", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  await alexStarts();
+  const left = await couple.api.leaveHousehold(couple.alex);
+  if (!left.ok) throw new Error(left.error);
+
+  await samsPhone(couple);
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Show my private topics to Alex" })).not.toBeOnTheScreen();
+});
+
+it("says nothing new was shown when the Meeting ended before the partner's tap", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  const id = await alexStarts();
+  await samsPhone(couple);
+  await screen.findByText(ON_ALEXS_PHONE);
+  await couple.api.endMeeting(couple.alex, id);
+
+  await press("Show my private topics to Alex");
+
+  expect(
+    await screen.findByText("This meeting is over, so nothing new was shown. You can show your private topics at your next meeting."),
+  ).toBeOnTheScreen();
+});
+
 it("tells a partner who taps Start before Home knew, starting nothing, and offers Start again once that Meeting is over", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
   const { backToLovekeep } = await samsPhone(couple);
@@ -86,6 +136,7 @@ it("leaves the phone that started it free to go on", async () => {
 
   expect(await screen.findByRole("button", { name: "Agree to recording" })).toBeOnTheScreen();
   expect(screen.queryByText(ON_YOUR_OTHER_DEVICE)).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Show my private topics to Sam" })).not.toBeOnTheScreen();
 });
 
 it.each(["before", "after"])("asks the holder to end the Meeting for both, %s Consent, with no word of another phone", async (when) => {

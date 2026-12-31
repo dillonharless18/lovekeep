@@ -2697,7 +2697,7 @@ describe("the Agenda preview", () => {
 
     await openAgenda();
 
-    expect(await screen.findByText("Private topics appear here once you both agree to record the meeting.")).toBeOnTheScreen();
+    expect(await screen.findByText("Private topics appear here once you've both agreed to record the meeting and their author has shown them.")).toBeOnTheScreen();
     expect(screen.queryByText("Feeling stretched at work")).not.toBeOnTheScreen();
     expect(screen.getByText("No topics to show yet.")).toBeOnTheScreen();
   });

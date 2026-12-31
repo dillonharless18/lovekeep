@@ -371,6 +371,13 @@ export const makeHttpLovekeepApi = (baseUrl: string, phoneIdOf: ThisPhone["id"])
       },
     ),
 
+  revealPrivateTopics: (sessionToken, meetingId) =>
+    sendExpectingNoContent(`${baseUrl}/meetings/${encodeURIComponent(meetingId)}/reveal`, withoutBody("PUT", sessionToken), {
+      401: "signed-out",
+      404: ["household-not-set-up", "meeting-not-found"],
+      409: "meeting-not-in-progress",
+    }),
+
   getMeeting: (sessionToken, meetingId) =>
     request(
       `${baseUrl}/meetings/${encodeURIComponent(meetingId)}`,

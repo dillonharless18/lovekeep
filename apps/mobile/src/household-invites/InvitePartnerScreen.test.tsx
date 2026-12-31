@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 const FIRST_CODE = "11111-11111";
 const SECOND_CODE = "22222-22222";
-const SAM_HAS_JOINED = "Sam has joined. You now share everything in Lovekeep. A private topic stays hidden only until the first meeting you both agree to record after you make it private.";
+const SAM_HAS_JOINED = "Sam has joined. You now share everything in Lovekeep. Each private topic stays hidden until its author shows it, from their own phone, at a meeting after they make it private.";
 const CODE_ENDED = "That code has stopped working. You can make a new one.";
 const WORKS_UNTIL = "Saturday, November 28 at 10:00 AM";
 
@@ -46,7 +46,7 @@ it("shows a new code and until when it works, and shares it from the phone's sha
   expect(screen.getByText(`It works once, until ${WORKS_UNTIL}.`)).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "Sam can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you make it private.",
+      "Sam can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. Each private topic stays hidden until its author shows it, from their own phone, at a meeting after they make it private.",
     ),
   ).toBeOnTheScreen();
   expect(screen.getByText("Lovekeep shows this code only now, so share it before you leave this screen.")).toBeOnTheScreen();
