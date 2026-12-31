@@ -2,6 +2,7 @@ import type { Result } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { expect } from "vitest";
 import type { Database } from "../postgres/database";
+import { LOCK_WAIT_LIMIT_MS } from "./time-limits";
 
 export const statementsWaitingForALock = async (db: Kysely<Database>) => {
   const { rows } = await sql<{ waiting: number }>`
@@ -23,7 +24,7 @@ export const queuedBehind = async (
     const started: Outcome[] = [];
     for (const operation of operations) {
       started.push(operation());
-      await expect.poll(() => statementsWaitingForALock(db), { timeout: 30_000 }).toBe(started.length);
+      await expect.poll(() => statementsWaitingForALock(db), { timeout: LOCK_WAIT_LIMIT_MS }).toBe(started.length);
     }
     await whileQueued();
     return { underWay: started };

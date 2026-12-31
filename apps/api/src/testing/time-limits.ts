@@ -1,0 +1,3 @@
+export const INTEGRATION_TEST_LIMIT_MS = 60_000;
+export const ENTRY_POINT_LIMIT_MS = 55_000;
+export const LOCK_WAIT_LIMIT_MS = 30_000;
