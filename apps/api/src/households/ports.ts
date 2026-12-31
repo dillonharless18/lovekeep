@@ -22,6 +22,7 @@ export type HouseholdsRepository = {
   ) => Promise<void>;
   readonly setLoveLanguages: (
     household: Household,
+    caller: Identity,
     memberId: MemberId,
     loveLanguages: LoveLanguages,
   ) => Promise<Result<void, "household-changed">>;

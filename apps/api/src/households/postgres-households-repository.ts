@@ -3,6 +3,7 @@ import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
 import { identityFromColumns } from "../postgres/identity";
+import { lockHouseholdWithoutBlockingForeignKeyChecks } from "../postgres/locks";
 import type { Identity } from "../sessions/core";
 import { membersIfAtLeastTwo, memberWithId, withLoveLanguages, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
@@ -147,16 +148,22 @@ export const makePostgresHouseholdsRepository = (
     });
   },
 
-  setLoveLanguages: async (household, memberId, loveLanguages) => {
-    const { numUpdatedRows } = await db
-      .updateTable("members")
-      .set(loveLanguageColumns(loveLanguages))
-      .where("id", "=", memberId)
-      .where("household_id", "=", household.id)
-      .where(hasSameLinkInSql(memberWithId(household, memberId)?.identity))
-      .executeTakeFirst();
-    return numUpdatedRows > 0n ? ok(undefined) : err("household-changed");
-  },
+  setLoveLanguages: (household, caller, memberId, loveLanguages) =>
+    db.transaction().execute(async (trx) => {
+      // Waits for a leave under way first: the update's own check wouldn't see one that commits while it runs.
+      await lockHouseholdWithoutBlockingForeignKeyChecks(trx, household.id);
+      const { numUpdatedRows } = await trx
+        .updateTable("members")
+        .set(loveLanguageColumns(loveLanguages))
+        .where("id", "=", memberId)
+        .where("household_id", "=", household.id)
+        .where(hasSameLinkInSql(memberWithId(household, memberId)?.identity))
+        .where(({ exists, selectFrom }) =>
+          exists(selectFrom("members").select("id").where("household_id", "=", household.id).where(hasSameLinkInSql(caller))),
+        )
+        .executeTakeFirst();
+      return numUpdatedRows > 0n ? ok(undefined) : err("household-changed");
+    }),
 
   setTimeZone: async (householdId, timeZone) => {
     await db.updateTable("households").set({ time_zone: timeZone }).where("id", "=", householdId).execute();

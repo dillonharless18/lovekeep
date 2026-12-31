@@ -1,6 +1,6 @@
 import { err, ok, type HouseholdId, type MemberChanges, type MemberId, type Result } from "@lovekeep/shared";
 import { sameIdentity, type Identity } from "../sessions/core";
-import { hasSameLink, isLinkedTo, linkedIdentities, membersOrThrow, memberWithId, withLoveLanguages, type Household, type Member } from "./core";
+import { hasSameLink, isLinkedTo, linkedIdentities, memberIdOf, membersOrThrow, memberWithId, withLoveLanguages, type Household, type Member } from "./core";
 import type { HouseholdsRepository } from "./ports";
 
 const withWrite = (member: Member, write: MemberChanges | undefined): Member => {
@@ -15,6 +15,7 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     seed.map((household) => [household.id, household]),
   );
   let deleteOutage: Error | undefined;
+  let afterNextLoad = () => {};
 
   const householdOf = (identity: Identity) =>
     [...households.values()].find((household) =>
@@ -22,7 +23,12 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     );
 
   const repository: HouseholdsRepository = {
-    findByIdentity: async (identity) => householdOf(identity),
+    findByIdentity: async (identity) => {
+      const loaded = householdOf(identity);
+      afterNextLoad();
+      afterNextLoad = () => {};
+      return loaded;
+    },
     findById: async (householdId) => households.get(householdId),
     existingHouseholdIds: async (householdIds) => householdIds.filter((householdId) => households.has(householdId)),
     create: async (household) => {
@@ -47,11 +53,12 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
       };
       households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(write)) });
     },
-    setLoveLanguages: async (loaded, memberId, loveLanguages) => {
+    setLoveLanguages: async (loaded, caller, memberId, loveLanguages) => {
       const stored = households.get(loaded.id);
-      const chooser = stored && memberWithId(stored, memberId);
-      if (!chooser || !hasSameLink(chooser, memberWithId(loaded, memberId)?.identity)) return err("household-changed");
-      const choose = (member: Member) => (member === chooser ? withLoveLanguages(member, loveLanguages) : member);
+      const target = stored && memberWithId(stored, memberId);
+      const stillLinkedAsLoaded = target && hasSameLink(target, memberWithId(loaded, memberId)?.identity);
+      if (!stillLinkedAsLoaded || !memberIdOf(stored, caller)) return err("household-changed");
+      const choose = (member: Member) => (member === target ? withLoveLanguages(member, loveLanguages) : member);
       households.set(loaded.id, { ...stored, members: membersOrThrow(stored.members.map(choose)) });
       return ok(undefined);
     },
@@ -91,6 +98,9 @@ export const makeFakeHouseholdsRepository = (seed: readonly Household[] = []) =>
     isLinkedAnywhere: (identity: Identity) => householdOf(identity) !== undefined,
     linkIdentity,
     unlinkKeepingOnlyName,
+    simulateChangeAfterNextLoad: (change: () => void) => {
+      afterNextLoad = change;
+    },
     simulateDeleteOutage: (error: Error | undefined) => {
       deleteOutage = error;
     },

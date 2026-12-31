@@ -1044,6 +1044,18 @@ describe("/household", () => {
       expect(await loveLanguagesSeenBy(server, jordan)).toEqual([[], []]);
     });
 
+    it("returns 409 when the Member joins while the request is under way", async () => {
+      const householdsRepository = makeFakeHouseholdsRepository([alexAndSamFixture]);
+      const { server, signIn } = makeTestServer({ householdsRepository });
+      const alex = await signIn("alex-apple-token");
+      householdsRepository.simulateChangeAfterNextLoad(() => householdsRepository.linkIdentity(alexAndSamFixture.id, samId, samIdentity));
+
+      const response = await putLoveLanguages(server, alex, samId, { loveLanguages: ["quality-time"] });
+
+      expect([response.statusCode, response.json()]).toEqual([409, { error: "household-changed" }]);
+      expect(await loveLanguagesSeenBy(server, alex)).toEqual([[], []]);
+    });
+
     it("returns 401 to anyone signed out, and 404 before setup", async () => {
       const { server, signIn } = makeTestServer();
       const signedOut = await putLoveLanguages(server, { authorization: "" }, samId, { loveLanguages: [] });

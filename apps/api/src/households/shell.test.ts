@@ -12,7 +12,7 @@ import type { Household } from "./core";
 import { makeFakeHouseholdDataOwner } from "./fake-household-data-owner";
 import { makeFakeHouseholdsRepository } from "./fake-households-repository";
 import { makeFakeTimeZoneFollower } from "./fake-time-zone-follower";
-import { alexAndSamLinked, alexId, alexIdentity, samId, samIdentity } from "../testing/households";
+import { alexAndSam, alexAndSamLinked, alexId, alexIdentity, samId, samIdentity } from "../testing/households";
 import { makeHouseholds } from "./shell";
 
 const alex = { provider: "apple", subject: "apple-alex" } as const;
@@ -223,6 +223,15 @@ describe("setLoveLanguagesFor", () => {
       error: "love-languages-owned-by-member",
     });
     expect(householdsRepository.storedHousehold(alexAndSamLinked.id)).toEqual(alexAndSamLinked);
+  });
+
+  it("reports household-changed, storing nothing, when the Member joins between the load and the save", async () => {
+    const { households, householdsRepository } = makeTestLovekeep([alexAndSam]);
+    householdsRepository.simulateChangeAfterNextLoad(() => householdsRepository.linkIdentity(alexAndSam.id, samId, samIdentity));
+
+    expect(await households.setLoveLanguagesFor(alexIdentity, samId, ["quality-time"])).toEqual({ ok: false, error: "household-changed" });
+    const samSees = await households.getHouseholdFor(samIdentity);
+    expect(samSees.ok && samSees.value.members).toMatchObject([{ loveLanguages: [] }, { you: true, loveLanguages: [] }]);
   });
 
   it("reports household-not-set-up before setup", async () => {

@@ -1,4 +1,4 @@
-import { HouseholdId, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@lovekeep/shared";
+import { HouseholdId, LoveLanguage, MeetingId, MemberId, TimeZone, toMeetingScheduleView } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import type { Migration } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -708,7 +708,7 @@ describe("migration 202612291200-request-windows", () => {
 });
 
 describe("migration 202612310149-member-love-languages", () => {
-  it("keeps every Member already stored, with no Love languages, and loses none going down", async () => {
+  it("keeps every Member already stored, refuses a choice that isn't valid, and going down removes only the choices", async () => {
     const db = await freshDatabase();
     await migrateTo(db, "202612291300-household-closed-to-joiners");
     await sql`insert into households (id, language, time_zone) values (${alexAndSam.id}, 'en', ${alexAndSam.timeZone})`.execute(db);
@@ -719,11 +719,23 @@ describe("migration 202612310149-member-love-languages", () => {
     await migrateTo(db, "202612310149-member-love-languages");
     const households = makePostgresHouseholdsRepository(db);
     expect(await households.findById(alexAndSam.id)).toEqual(alexAndSam);
-    await households.setLoveLanguages(alexAndSam, samId, ["quality-time"]);
+    await households.setLoveLanguages(alexAndSam, alexIdentity, samId, ["quality-time"]);
+    const storeSams = (first: string | null, second: string | null) =>
+      sql`update members set first_love_language = ${first}, second_love_language = ${second} where id = ${samId}`.execute(db);
+    for (const [refusedBy, first, second] of [
+      ["members_first_love_language_known", "cooking", null],
+      ["members_second_love_language_known", "quality-time", "cooking"],
+      ["members_second_love_language_follows_a_different_first", null, "quality-time"],
+      ["members_second_love_language_follows_a_different_first", "quality-time", "quality-time"],
+    ] as const) {
+      await expect(storeSams(first, second), refusedBy).rejects.toMatchObject({ constraint: refusedBy });
+    }
+    for (const name of LoveLanguage.options) await storeSams(name, null);
 
     await migrateTo(db, "202612291300-household-closed-to-joiners");
-    const { rows } = await sql`select name from members order by position`.execute(db);
-    expect(rows).toEqual([{ name: "Alex" }, { name: "Sam" }]);
+    const { rows } = await sql<object>`select * from members order by position`.execute(db);
+    expect(rows).toMatchObject([{ name: "Alex" }, { name: "Sam" }]);
+    expect(Object.keys(rows[0] ?? {}).filter((column) => column.includes("love_language"))).toEqual([]);
   });
 });
 

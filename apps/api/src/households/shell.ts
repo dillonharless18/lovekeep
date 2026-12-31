@@ -132,7 +132,7 @@ export const makeHouseholds = (deps: HouseholdsDeps) => ({
 
     const changed = setLoveLanguages(household, identity, memberId, loveLanguages);
     if (!changed.ok) return changed;
-    const stored = await deps.householdsRepository.setLoveLanguages(household, memberId, loveLanguages);
+    const stored = await deps.householdsRepository.setLoveLanguages(household, identity, memberId, loveLanguages);
     return stored.ok ? ok(toHouseholdView(changed.value, identity)) : stored;
   },
 

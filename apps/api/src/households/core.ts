@@ -177,13 +177,13 @@ export const setLoveLanguages = (
   memberId: MemberId,
   loveLanguages: LoveLanguages,
 ): Result<Household, "member-not-in-household" | "love-languages-owned-by-member"> => {
-  const chooser = memberWithId(household, memberId);
-  if (!chooser) return err("member-not-in-household");
-  if (!maySetLoveLanguagesOf(chooser, viewer)) return err("love-languages-owned-by-member");
+  const target = memberWithId(household, memberId);
+  if (!target) return err("member-not-in-household");
+  if (!maySetLoveLanguagesOf(target, viewer)) return err("love-languages-owned-by-member");
   return ok({
     ...household,
     members: membersOrThrow(
-      household.members.map((member) => (member === chooser ? withLoveLanguages(member, loveLanguages) : member)),
+      household.members.map((member) => (member === target ? withLoveLanguages(member, loveLanguages) : member)),
     ),
   });
 };
