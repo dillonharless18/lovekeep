@@ -48,7 +48,7 @@ export const composeWithPostgres = async (config: {
   readonly audioStorage: BlobAudioStoreConfig;
   readonly workQueue: StorageQueueWorkQueueConfig;
   readonly expoAccessToken?: string;
-}): Promise<Composition> => {
+}): Promise<Composition & { readonly close: () => Promise<void> }> => {
   const db = connectDatabase(config.database);
   await checkSchemaBeforeStarting(db);
 
@@ -116,6 +116,7 @@ export const composeWithPostgres = async (config: {
   });
 
   return {
+    close: () => db.destroy(),
     dispatchesRemindersInProcess: false,
     sessions,
     households: makeHouseholds({

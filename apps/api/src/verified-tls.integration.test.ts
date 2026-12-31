@@ -6,6 +6,7 @@ import { readMigrateConfig } from "./composition/config";
 import { makeFakeMachine } from "./composition/fake-machine";
 import { thisMachine } from "./composition/this-machine";
 import { connectDatabase, migrations } from "./postgres/database";
+import { postgresApiSettings } from "./testing/postgres-api-settings";
 import { startRecordingRelay } from "./testing/recording-relay";
 import { runEntryPoint } from "./testing/run-entry-point";
 import { makeTestCertificates } from "./testing/test-certificates";
@@ -147,15 +148,9 @@ describe("the API, given the database by its parts", () => {
     await server.exec(["createdb", "--username", server.getUsername(), "never_migrated"]);
 
     const { exitCode, output } = await runEntryPoint("src/main.ts", [], {
+      ...postgresApiSettings,
       ...tlsOnlyDatabase(),
       LOVEKEEP_DATABASE_NAME: "never_migrated",
-      LOVEKEEP_ADAPTERS: "postgres",
-      APPLE_AUDIENCES: "app.lovekeep",
-      AZURE_COMMUNICATION_CONNECTION_STRING: "endpoint=https://lovekeep.example.com/;accesskey=bWFkZS11cA==",
-      LOVEKEEP_INVITE_SENDER_ADDRESS: "invites@lovekeep.example.com",
-      LOVEKEEP_HASHING_KEY: "a-hashing-key-for-tests-only-0123",
-      AZURE_STORAGE_CONNECTION_STRING:
-        "DefaultEndpointsProtocol=https;AccountName=lovekeeptests;AccountKey=bWFkZS11cA==;EndpointSuffix=core.windows.net",
     });
 
     expect(exitCode).toBe(1);
