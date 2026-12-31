@@ -94,8 +94,8 @@ export const CentredStage = ({ children }: { readonly children: ReactNode }) => 
 );
 
 type ListRowUse =
-  | { readonly onPress: () => void; readonly actions?: undefined }
-  | { readonly onPress?: undefined; readonly actions?: ReactNode };
+  | { readonly onPress: () => void; readonly accessibilityLabel?: string; readonly actions?: undefined }
+  | { readonly onPress?: undefined; readonly accessibilityLabel?: undefined; readonly actions?: ReactNode };
 
 export const ListRow = (
   props: ListRowUse & {
@@ -143,7 +143,7 @@ export const ListRow = (
     </View>
   );
   return props.onPress ? (
-    <Tappable accessibilityRole="button" onPress={props.onPress} style={style}>
+    <Tappable accessibilityRole="button" accessibilityLabel={props.accessibilityLabel} onPress={props.onPress} style={style}>
       {content}
     </Tappable>
   ) : (

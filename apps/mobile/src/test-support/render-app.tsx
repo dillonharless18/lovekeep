@@ -8,6 +8,7 @@ import ImportantDatesRoute from "../app/important-dates";
 import HomeRoute from "../app/index";
 import InvitePartnerRoute from "../app/invite-partner";
 import JoinCodeRoute from "../app/join-code";
+import LoveLanguagesRoute from "../app/love-languages";
 import MeetingsRoute from "../app/meetings";
 import OnboardingRoute from "../app/onboarding";
 import RecordRoute from "../app/record";
@@ -29,6 +30,7 @@ export const renderAppWith = (deps: Deps, { openedAt = "/" }: { readonly openedA
       setup: SetupRoute,
       index: HomeRoute,
       household: HouseholdRoute,
+      "love-languages": LoveLanguagesRoute,
       "invite-partner": InvitePartnerRoute,
       "join-code": JoinCodeRoute,
       schedule: ScheduleRoute,
