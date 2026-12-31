@@ -255,11 +255,13 @@ export type DatabaseConnection =
       readonly caCertificates: string;
     };
 
+export const OLDEST_TLS_VERSION = "TLSv1.3";
+
 const poolConfigFor = (database: DatabaseConnection): pg.PoolConfig => {
   if (database.kind === "url") return { connectionString: database.url };
   const { host, port, name, user, password, caCertificates } = database;
-  // Without an explicit rejectUnauthorized, NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment turns verification off.
-  const ssl: pg.PoolConfig["ssl"] = { ca: caCertificates, rejectUnauthorized: true };
+  // Left to Node's defaults, NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment turns verification off, and NODE_OPTIONS can allow older TLS versions.
+  const ssl: pg.PoolConfig["ssl"] = { ca: caCertificates, rejectUnauthorized: true, minVersion: OLDEST_TLS_VERSION };
   return { host, port, database: name, user, password, ssl };
 };
 
