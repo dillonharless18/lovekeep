@@ -310,6 +310,10 @@ describe("the API told to stop", timeForEveryStart, () => {
 
     expect(new Set(answers)).toEqual(new Set([200]));
     expect(exitCode).toBe(0);
+    expect(linesOf(api)).toEqual([
+      expect.stringContaining(LISTENING),
+      "Stop signal received. Answering requests for 2 more seconds, then closing",
+    ]);
     expect(elapsedMs()).toBeGreaterThanOrEqual(drainSeconds * 1_000);
     await expect(healthOverANewConnection(api.url)).rejects.toMatchObject({ code: "ECONNREFUSED" });
   });
@@ -337,5 +341,6 @@ describe("the API told to stop", timeForEveryStart, () => {
 
     expect(exitCode).toBe(0);
     expect(performance.now() - askedAt).toBeLessThan(10_000);
+    expect(linesOf(api)).toEqual([expect.stringContaining(LISTENING), "Stop signal received. Closing"]);
   });
 });
