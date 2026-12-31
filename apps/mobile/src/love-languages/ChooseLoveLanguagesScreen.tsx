@@ -15,6 +15,7 @@ import {
   chosenNow,
   memberToChooseFor,
   picksStillStanding,
+  problemOncePicksDrop,
   secondsToPickFrom,
   whyNotSaved,
   withFirst,
@@ -114,9 +115,12 @@ export const ChooseLoveLanguagesScreen = () => {
   useRefreshOnReturn(recheck, "already-loaded");
   const member = memberToChooseFor(useHousehold(), memberId);
   const [unsaved, setUnsaved] = useState<UnsavedPicks>();
-  if (unsaved && !picksStillStanding(member, unsaved)) setUnsaved(undefined);
-  const chosen = chosenNow(member, unsaved);
   const [problem, setProblem] = useState<LoveLanguagesProblem>();
+  if (unsaved && !picksStillStanding(member, unsaved)) {
+    setUnsaved(undefined);
+    setProblem(problemOncePicksDrop(problem));
+  }
+  const chosen = chosenNow(member, unsaved);
   const [saving, setSaving] = useState(false);
   const mayChoose = maySetLoveLanguagesOf(member);
   const notSaved = problem && whyNotSaved(problem, member);
@@ -125,6 +129,7 @@ export const ChooseLoveLanguagesScreen = () => {
 
   const save = async () => {
     setSaving(true);
+    pick(chosen);
     setProblem(undefined);
     const saved = await setLoveLanguages(member.id, chosen);
     setSaving(false);

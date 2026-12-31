@@ -208,11 +208,15 @@ describe("a save that fails", () => {
     expect(await screen.findByRole("button", { name: "Alex: Quality time" })).toBeOnTheScreen();
   });
 
-  it("stops saying Lovekeep couldn't be reached once only the partner can change theirs", async () => {
+  it.each([
+    ["with a first picked", () => pick("Quality time as first")],
+    ["with nothing picked", async () => {}],
+  ])("stops saying Lovekeep couldn't be reached once the partner joins, and starts afresh after they leave, %s", async (_, pickSomething) => {
     const couple = await alexWithSamNotYetJoined();
     const joinCode = await alexMakesACode(couple);
     const { backToLovekeep } = await alexOpens(couple, "Sam: Not set yet");
-    await pick("Quality time as first");
+    await screen.findByRole("radio", { name: "Quality time as first" });
+    await pickSomething();
     couple.api.setUnreachable(new Set(["setLoveLanguages"]));
     await press("Save");
     expect(await screen.findByRole("alert")).toBeOnTheScreen();
@@ -221,6 +225,13 @@ describe("a save that fails", () => {
     await backToLovekeep();
 
     expect(await screen.findByText("Only Sam can change these.")).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+
+    await couple.api.leaveHousehold(couple.sam);
+    await backToLovekeep();
+
+    expect(await screen.findByRole("radio", { name: "Quality time as first" })).toBeOnTheScreen();
+    expect(selected()).toEqual([]);
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   });
 

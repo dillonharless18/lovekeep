@@ -48,6 +48,9 @@ export const picksStillStanding = (memberNow: MemberView, unsaved: UnsavedPicks 
 export const chosenNow = (memberNow: MemberView, unsaved: UnsavedPicks | undefined): LoveLanguages =>
   picksStillStanding(memberNow, unsaved)?.picked ?? memberNow.loveLanguages;
 
+export const problemOncePicksDrop = (problem: LoveLanguagesProblem | undefined): LoveLanguagesProblem | undefined =>
+  problem === "unreachable" || problem === "rate-limited" ? undefined : problem;
+
 export type WhyNotSaved =
   | "common.unreachable"
   | "loveLanguages.notSaved.tooManyChanges"
