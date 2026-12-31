@@ -13,7 +13,7 @@ export const shutDown = async (plan: ShutdownPlan, { stopTimers, closeServer, re
   for (const step of plan) {
     switch (step.kind) {
       case "stop-timers":
-        timersStopped = stopTimers().catch(reportFailure);
+        timersStopped = (async () => stopTimers())().catch(reportFailure);
         break;
       case "keep-serving":
         await wait(step.forMs);

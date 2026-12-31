@@ -102,11 +102,19 @@ describe("shutDown", () => {
     expect(pushNotifier.inboxOf(samId)).toEqual([meetingSoon]);
   });
 
-  it("reports a failure to stop the timers, and still serves for the drain time and closes", async () => {
+  it.each([
+    { how: "rejects", failToStop: (failure: Error) => Promise.reject(failure) },
+    {
+      how: "throws",
+      failToStop: (failure: Error) => {
+        throw failure;
+      },
+    },
+  ])("reports a timer stop that $how, and still serves for the drain time and closes", async ({ failToStop }) => {
     const server = servingUntilClosed();
     const { reported, reportFailure } = failureReports();
     const failure = new TypeError("connection to the queue lost");
-    const stopTimers = () => Promise.reject(failure);
+    const stopTimers = () => failToStop(failure);
     const finished = settledOf(
       shutDown(shutdownPlan({ drainSeconds: DRAIN_SECONDS }), { stopTimers, closeServer: server.closeServer, reportFailure }),
     );
