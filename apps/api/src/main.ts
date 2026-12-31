@@ -1,18 +1,15 @@
 import type { AddressInfo } from "node:net";
-import { networkInterfaces } from "node:os";
 import { originOnPort, readConfig } from "./composition/config";
 import { composeWithFakes } from "./composition/fakes";
-import { externalIPv4Among } from "./composition/network-address";
 import { composeWithPostgres } from "./composition/postgres";
 import { reminderDispatchOf } from "./composition/reminder-dispatch";
+import { thisMachine } from "./composition/this-machine";
 import { buildServer } from "./http/server";
 import { startDispatchingReminders } from "./reminders/dispatch-timer";
 
 const SHUTDOWN_DEADLINE_MS = 20_000;
 
-const networkAddress = () => externalIPv4Among(networkInterfaces());
-
-const config = readConfig(process.env, { networkAddress });
+const config = readConfig(process.env, thisMachine);
 
 const listeningPort = () => (server.server.address() as AddressInfo).port;
 

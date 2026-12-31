@@ -9,13 +9,13 @@ export const makeFreshDatabases = () => {
 
   const create = async () => {
     const name = `fresh_${randomUUID()}`;
-    const admin = connectDatabase(serverUrl);
+    const admin = connectDatabase({ kind: "url", url: serverUrl });
     await sql`create database ${sql.id(name)}`.execute(admin);
     await admin.destroy();
 
     const url = new URL(serverUrl);
     url.pathname = `/${name}`;
-    const db = connectDatabase(url.toString());
+    const db = connectDatabase({ kind: "url", url: url.toString() });
     opened.push(db);
     return { db, url: url.toString() };
   };

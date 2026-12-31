@@ -1,6 +1,9 @@
+import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import type { StorageAccountConfig } from "../azure-storage/https-client";
+import { errorNameAndCodeOf } from "../logging/error-name";
+import type { DatabaseConnection } from "../postgres/database";
 import type { CallerAddressSource } from "../request-limits/core";
 import type { RemindersOnPostgresConfig } from "./postgres-reminders";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
@@ -13,7 +16,7 @@ export type Config = {
   | { readonly adapters: "fakes"; readonly audioUploadOrigin: string }
   | {
       readonly adapters: "postgres";
-      readonly databaseUrl: string;
+      readonly database: DatabaseConnection;
       readonly appleAudiences: readonly string[];
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
@@ -42,10 +45,11 @@ const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const parse = <T>(env: Env, name: string, schema: z.ZodType<T>): T => {
+const parse = <T>(env: Env, name: string, schema: z.ZodType<T>, refusal: "shows-value" | "hides-value" = "shows-value"): T => {
   const parsed = schema.safeParse(env[name]);
-  if (!parsed.success) throw new Error(`${name} is invalid: ${env[name]}`);
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  if (refusal === "hides-value") throw new Error(`${name} is invalid (the value isn't shown: it may hold a secret)`);
+  throw new Error(`${name} is invalid: ${env[name]}`);
 };
 
 const trustedProxiesFrom = (list: string) => {
@@ -69,6 +73,78 @@ const required = (env: Env, name: string) => {
   const value = env[name];
   if (!value) throw new Error(`${name} is required`);
   return value;
+};
+
+export type Machine = {
+  readonly networkAddress: () => string | undefined;
+  readonly readTextFile: (path: string) => string;
+};
+
+const DATABASE_CA_FILE = "LOVEKEEP_DATABASE_CA_FILE";
+
+const DATABASE_PARTS = [
+  "LOVEKEEP_DATABASE_HOST",
+  "LOVEKEEP_DATABASE_PORT",
+  "LOVEKEEP_DATABASE_NAME",
+  "LOVEKEEP_DATABASE_USER",
+  "LOVEKEEP_DATABASE_PASSWORD",
+  DATABASE_CA_FILE,
+] as const;
+
+const DatabaseHost = z.union([z.hostname(), z.ipv4(), z.ipv6()]);
+
+const textOfCaFile = (path: string, machine: Machine) => {
+  try {
+    return machine.readTextFile(path);
+  } catch (error) {
+    throw new Error(`${DATABASE_CA_FILE} names a file that can't be read (${errorNameAndCodeOf(error)})`);
+  }
+};
+
+const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g;
+const PEM_MARKER = "-----";
+
+const certificatesIfAllAreWhole = (text: string): readonly string[] => {
+  if (text.replace(PEM_CERTIFICATE, "").includes(PEM_MARKER)) return [];
+  try {
+    return (text.match(PEM_CERTIFICATE) ?? []).map((pem) => new X509Certificate(pem).toString());
+  } catch {
+    return [];
+  }
+};
+
+const caCertificatesFrom = (path: string, machine: Machine) => {
+  const certificates = certificatesIfAllAreWhole(textOfCaFile(path, machine));
+  // Given an empty `ca`, Node trusts its built-in public authorities instead.
+  if (certificates.length === 0) throw new Error(`${DATABASE_CA_FILE} names a file that isn't a list of whole PEM certificates`);
+  // Node reads a PEM list by stricter rules and silently drops what it can't read, so it gets the certificates parsed here, not the file.
+  return certificates.join("");
+};
+
+const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
+  const production = env.NODE_ENV === "production";
+  const present = DATABASE_PARTS.filter((name) => env[name]);
+  const missing = DATABASE_PARTS.filter((name) => !env[name]);
+  if (env.DATABASE_URL) {
+    if (present.length > 0) throw new Error(`DATABASE_URL and ${present.join(", ")} can't both be set: the database is named once`);
+    if (production) {
+      throw new Error(`DATABASE_URL can't be used in production: name the database by its parts, ${DATABASE_PARTS.join(", ")}`);
+    }
+    return { kind: "url", url: env.DATABASE_URL };
+  }
+  if (present.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
+  if (missing.length > 0) {
+    throw new Error(`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required when the database is named by its parts`);
+  }
+  return {
+    kind: "verified-tls",
+    host: parse(env, "LOVEKEEP_DATABASE_HOST", DatabaseHost, "hides-value"),
+    port: parse(env, "LOVEKEEP_DATABASE_PORT", Port, "hides-value"),
+    name: required(env, "LOVEKEEP_DATABASE_NAME"),
+    user: required(env, "LOVEKEEP_DATABASE_USER"),
+    password: required(env, "LOVEKEEP_DATABASE_PASSWORD"),
+    caCertificates: caCertificatesFrom(required(env, DATABASE_CA_FILE), machine),
+  };
 };
 
 const connectionStringParts = (value: string): ReadonlyMap<string, string> =>
@@ -198,8 +274,6 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
   return appleAudiences;
 };
 
-type Machine = { readonly networkAddress: () => string | undefined };
-
 const FRONT_DOOR_HEADER = "lovekeep-caller-address";
 
 const frontDoorHeaderFrom = (name: string): CallerAddressSource => {
@@ -239,8 +313,11 @@ const fakesConfigFrom = (
   return { adapters: "fakes", host, port, callerAddressSource, audioUploadOrigin };
 };
 
-const postgresConfigFrom = ({ env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads): Config => {
-  const databaseUrl = required(env, "DATABASE_URL");
+const postgresConfigFrom = (
+  { env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
+  machine: Machine,
+): Config => {
+  const database = databaseFrom(env, machine);
   const appleAudiences = appleAudiencesFrom(env, production);
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
   const calendarInvites = calendarInvitesFrom(env, production);
@@ -258,7 +335,7 @@ const postgresConfigFrom = ({ env, production, port, callerAddressSource }: Sett
     host: "0.0.0.0",
     port,
     callerAddressSource,
-    databaseUrl,
+    database,
     appleAudiences,
     googleAudiences,
     calendarInvites,
@@ -269,7 +346,7 @@ const postgresConfigFrom = ({ env, production, port, callerAddressSource }: Sett
   };
 };
 
-export const readConfig = (env: Env, machine: Machine = { networkAddress: () => undefined }): Config => {
+export const readConfig = (env: Env, machine: Machine): Config => {
   const shared: SettingsEveryAdapterSetReads = {
     env,
     production: env.NODE_ENV === "production",
@@ -277,11 +354,13 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
     callerAddressSource: callerAddressSourceFrom(env),
   };
   if (env.LOVEKEEP_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
-  if (env.LOVEKEEP_ADAPTERS === "postgres") return postgresConfigFrom(shared);
+  if (env.LOVEKEEP_ADAPTERS === "postgres") return postgresConfigFrom(shared, machine);
   throw new Error("LOVEKEEP_ADAPTERS is required: fakes or postgres");
 };
 
-export const readMigrateConfig = (env: Env): { readonly databaseUrl: string } => ({ databaseUrl: required(env, "DATABASE_URL") });
+export const readMigrateConfig = (env: Env, machine: Machine): { readonly database: DatabaseConnection } => ({
+  database: databaseFrom(env, machine),
+});
 
 export type RemindersFunctionConfig = RemindersOnPostgresConfig & { readonly databaseUrl: string };
 

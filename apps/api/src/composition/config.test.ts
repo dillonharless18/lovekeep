@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { makeTestCertificates } from "../testing/test-certificates";
 import {
   assertFunctionsEnvironment,
   readProcessingReclaimFunctionConfig,
   readStoredAudioFunctionConfig,
   originOnPort,
-  readConfig,
+  readConfig as readConfigOn,
+  readMigrateConfig,
   readRemindersFunctionConfig,
 } from "./config";
+import { makeFakeMachine } from "./fake-machine";
 
 const connectionString = "endpoint=https://lovekeep-dev.communication.azure.com/;accesskey=c2VjcmV0LWtleQ==";
 const lovekeepSender = "meetings@lovekeep.app";
@@ -15,18 +19,44 @@ const storageConnectionString =
   "DefaultEndpointsProtocol=https;AccountName=lovekeepdev;AccountKey=c3RvcmFnZS1rZXk=;EndpointSuffix=core.windows.net";
 const azureTestSender = "DoNotReply@0f1e2d3c-4b5a-4968-8776-655443322110.azurecomm.net";
 
-const postgres = {
+const postgresWithoutItsDatabase = {
   LOVEKEEP_ADAPTERS: "postgres",
-  DATABASE_URL: "postgres://localhost/lovekeep",
   APPLE_AUDIENCES: "app.lovekeep",
   AZURE_COMMUNICATION_CONNECTION_STRING: connectionString,
   LOVEKEEP_INVITE_SENDER_ADDRESS: lovekeepSender,
   LOVEKEEP_HASHING_KEY: hashingKey,
   AZURE_STORAGE_CONNECTION_STRING: storageConnectionString,
 };
+const postgres = { ...postgresWithoutItsDatabase, DATABASE_URL: "postgres://localhost/lovekeep" };
+
+const databasePassword = "p@:/?#%word";
+const caFile = "/etc/lovekeep/rds-ca.pem";
+const databaseParts = {
+  LOVEKEEP_DATABASE_HOST: "lovekeep.example.com",
+  LOVEKEEP_DATABASE_PORT: "5432",
+  LOVEKEEP_DATABASE_NAME: "lovekeep",
+  LOVEKEEP_DATABASE_USER: "lovekeep_app",
+  LOVEKEEP_DATABASE_PASSWORD: databasePassword,
+  LOVEKEEP_DATABASE_CA_FILE: caFile,
+};
+const postgresInProduction = { ...postgresWithoutItsDatabase, ...databaseParts, NODE_ENV: "production" };
+
+let caCertificate: string;
+let otherCaCertificate: string;
+
+beforeAll(() => {
+  const certificates = makeTestCertificates();
+  caCertificate = readFileSync(certificates.caFile, "utf8");
+  otherCaCertificate = readFileSync(certificates.otherCaFile, "utf8");
+  certificates.remove();
+});
+
+const machineWithCaFile = (contents = caCertificate) => makeFakeMachine({ files: { [caFile]: contents } });
 
 const GOOGLE_IOS_CLIENT = "123456789012-a1b2c3d4e5f6.apps.googleusercontent.com";
 const SECOND_GOOGLE_IOS_CLIENT = "123456789012-f6e5d4c3b2a1.apps.googleusercontent.com";
+
+const readConfig = (env: Parameters<typeof readConfigOn>[0], machine = machineWithCaFile()) => readConfigOn(env, machine);
 
 const fakesConfig = (env: Readonly<Record<string, string>>) => {
   const config = readConfig({ LOVEKEEP_ADAPTERS: "fakes", ...env });
@@ -51,7 +81,7 @@ describe("readConfig", () => {
 
   it("opens the all-fakes API to the local network only when asked, for a phone, taking uploads at this computer's address", () => {
     expect(
-      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1", PORT: "3001" }, { networkAddress: () => "192.168.1.20" }),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1", PORT: "3001" }, makeFakeMachine({ address: "192.168.1.20" })),
     ).toMatchObject({ host: "0.0.0.0", audioUploadOrigin: "http://192.168.1.20:3001" });
   });
 
@@ -72,7 +102,7 @@ describe("readConfig", () => {
 
   it("asks for the audio upload origin when this computer has no network address to offer a phone", () => {
     expect(() =>
-      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1" }, { networkAddress: () => undefined }),
+      readConfig({ LOVEKEEP_ADAPTERS: "fakes", LOVEKEEP_LISTEN_ON_NETWORK: "1" }),
     ).toThrow(/LOVEKEEP_FAKE_AUDIO_UPLOAD_ORIGIN/);
   });
 
@@ -138,7 +168,7 @@ describe("readConfig", () => {
   });
 
   describe("in production", () => {
-    const inProduction = { ...postgres, NODE_ENV: "production", EXPO_ACCESS_TOKEN: "expo-access-token" };
+    const inProduction = { ...postgresInProduction, EXPO_ACCESS_TOKEN: "expo-access-token" };
 
     it("refuses to start with no source of a caller's address but the socket, which callers behind a front door share", () => {
       expect(() => readConfig(inProduction)).toThrow(
@@ -166,7 +196,7 @@ describe("readConfig", () => {
       host: "0.0.0.0",
       port: 8080,
       callerAddressSource: { kind: "socket" },
-      databaseUrl: "postgres://localhost/lovekeep",
+      database: { kind: "url", url: "postgres://localhost/lovekeep" },
       appleAudiences: ["app.lovekeep"],
       googleAudiences: [],
       calendarInvites: { connectionString, senderAddress: lovekeepSender },
@@ -183,7 +213,7 @@ describe("readConfig", () => {
   });
 
   it("requires an Expo access token in production, and only there", () => {
-    expect(() => readConfig({ ...postgres, NODE_ENV: "production" })).toThrow("EXPO_ACCESS_TOKEN is required in production");
+    expect(() => readConfig(postgresInProduction)).toThrow("EXPO_ACCESS_TOKEN is required in production");
     expect(readConfig(postgres)).not.toHaveProperty("expoAccessToken");
   });
 
@@ -196,13 +226,15 @@ describe("readConfig", () => {
     ).toMatchObject({ googleAudiences: [GOOGLE_IOS_CLIENT, SECOND_GOOGLE_IOS_CLIENT] });
   });
 
-  it.each(["development", "production"])(
-    "leaves Google sign-in off in %s until a Google client is configured",
-    (nodeEnv) => {
+  it.each([
+    { nodeEnv: "development", settings: { ...postgres, NODE_ENV: "development" } },
+    { nodeEnv: "production", settings: postgresInProduction },
+  ])(
+    "leaves Google sign-in off in $nodeEnv until a Google client is configured",
+    ({ settings }) => {
       expect(
         readConfig({
-          ...postgres,
-          NODE_ENV: nodeEnv,
+          ...settings,
           EXPO_ACCESS_TOKEN: "expo-access-token",
           LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
         }),
@@ -219,7 +251,7 @@ describe("readConfig", () => {
     },
   );
 
-  it.each(["DATABASE_URL", "APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "LOVEKEEP_INVITE_SENDER_ADDRESS", "LOVEKEEP_HASHING_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
+  it.each(["APPLE_AUDIENCES", "AZURE_COMMUNICATION_CONNECTION_STRING", "LOVEKEEP_INVITE_SENDER_ADDRESS", "LOVEKEEP_HASHING_KEY", "AZURE_STORAGE_CONNECTION_STRING"])(
     "requires %s for Postgres",
     (name) => {
       expect(() => readConfig({ ...postgres, [name]: "" })).toThrow(name);
@@ -293,8 +325,7 @@ describe("readConfig", () => {
     it("refuses the emulator in production", () => {
       expect(() =>
         readConfig({
-          ...postgres,
-          NODE_ENV: "production",
+          ...postgresInProduction,
           EXPO_ACCESS_TOKEN: "expo",
           AZURE_STORAGE_CONNECTION_STRING: azurite,
           LOVEKEEP_STORAGE_EMULATOR: "1",
@@ -332,15 +363,14 @@ describe("readConfig", () => {
 
     it("refuses Azure's managed test domain in production", () => {
       expect(() =>
-        readConfig({ ...postgres, NODE_ENV: "production", LOVEKEEP_INVITE_SENDER_ADDRESS: azureTestSender }),
+        readConfig({ ...postgresInProduction, LOVEKEEP_INVITE_SENDER_ADDRESS: azureTestSender }),
       ).toThrow(/azurecomm\.net/);
       expect(readConfig({ ...postgres, LOVEKEEP_INVITE_SENDER_ADDRESS: azureTestSender })).toMatchObject({
         calendarInvites: { senderAddress: azureTestSender },
       });
       expect(
         readConfig({
-          ...postgres,
-          NODE_ENV: "production",
+          ...postgresInProduction,
           LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@lovekeep.app",
           EXPO_ACCESS_TOKEN: "expo-access-token",
           LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
@@ -361,12 +391,146 @@ describe("readConfig", () => {
   it("refuses Expo Go's shared audience in production even with the dev flag", () => {
     expect(() =>
       readConfig({
-        ...postgres,
+        ...postgresInProduction,
         APPLE_AUDIENCES: "host.exp.Exponent",
         LOVEKEEP_ALLOW_EXPO_GO: "1",
-        NODE_ENV: "production",
       }),
     ).toThrow(/host\.exp\.Exponent/);
+  });
+});
+
+describe("the database", () => {
+  type Settings = Readonly<Record<string, string>>;
+
+  const url = `postgres://lovekeep:${encodeURIComponent(databasePassword)}@localhost/lovekeep`;
+  const allParts = Object.keys(databaseParts).join(", ");
+
+  const refusalOf = (read: () => unknown) => {
+    try {
+      read();
+    } catch (error) {
+      return String(error);
+    }
+    throw new Error("the settings were accepted");
+  };
+
+  const api = (env: Settings, machine = machineWithCaFile()) => readConfig({ ...postgresWithoutItsDatabase, ...env }, machine);
+  const migrate = (env: Settings, machine = machineWithCaFile()) => readMigrateConfig(env, machine);
+  const inProduction = (read: typeof api | typeof migrate) => (env: Settings, machine = machineWithCaFile()) =>
+    read(
+      { NODE_ENV: "production", EXPO_ACCESS_TOKEN: "expo-access-token", LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address", ...env },
+      machine,
+    );
+
+  describe.each([
+    { reader: "the API", read: api },
+    { reader: "migrate", read: migrate },
+  ])("read by $reader", ({ read }) => {
+    it("is named by DATABASE_URL alone outside production", () => {
+      expect(read({ DATABASE_URL: url })).toMatchObject({ database: { kind: "url", url } });
+    });
+
+    it("requires DATABASE_URL or the parts outside production", () => {
+      expect(refusalOf(() => read({}))).toBe(`Error: DATABASE_URL is required, or all of ${allParts}`);
+    });
+
+    it("refuses DATABASE_URL in production, naming the parts to use and not showing the URL", () => {
+      expect(refusalOf(() => inProduction(read)({ DATABASE_URL: url }))).toBe(
+        `Error: DATABASE_URL can't be used in production: name the database by its parts, ${allParts}`,
+      );
+    });
+
+    it("requires every part in production, without offering DATABASE_URL", () => {
+      expect(refusalOf(() => inProduction(read)({}))).toBe(`Error: ${allParts} are required when the database is named by its parts`);
+    });
+  });
+
+  describe.each([
+    { reader: "the API", read: api },
+    { reader: "the API in production", read: inProduction(api) },
+    { reader: "migrate", read: migrate },
+    { reader: "migrate in production", read: inProduction(migrate) },
+  ])("named by its parts to $reader", ({ read }) => {
+    it.each([
+      { written: "one after the other", contents: () => caCertificate + otherCaCertificate },
+      { written: "with no line break between them", contents: () => caCertificate.trimEnd() + otherCaCertificate },
+      { written: "with a label before the header, on its line", contents: () => `First: ${caCertificate}Second: ${otherCaCertificate}` },
+      { written: "with Windows line breaks", contents: () => (caCertificate + otherCaCertificate).replaceAll("\n", "\r\n") },
+    ])("trusts every certificate in the CA file, and nothing else in it, written $written", ({ contents }) => {
+      expect(read(databaseParts, machineWithCaFile(contents()))).toMatchObject({
+        database: {
+          kind: "verified-tls",
+          host: "lovekeep.example.com",
+          port: 5432,
+          name: "lovekeep",
+          user: "lovekeep_app",
+          password: databasePassword,
+          caCertificates: caCertificate + otherCaCertificate,
+        },
+      });
+    });
+
+    it.each(Object.entries(databaseParts))("refuses %s beside DATABASE_URL", (name, value) => {
+      const refusal = refusalOf(() => read({ DATABASE_URL: url, [name]: value }));
+
+      expect(refusal).toContain(`DATABASE_URL and ${name} can't both be set`);
+      expect(refusal).not.toContain(url);
+      expect(refusal).not.toContain(databasePassword);
+    });
+
+    it.each(Object.keys(databaseParts))("refuses parts without %s, naming only what is missing", (missing) => {
+      const refusal = refusalOf(() => read({ ...databaseParts, [missing]: "" }));
+
+      expect(refusal).toBe(`Error: ${missing} is required when the database is named by its parts`);
+    });
+
+    it("names every missing part at once", () => {
+      expect(refusalOf(() => read({ LOVEKEEP_DATABASE_PASSWORD: databasePassword, LOVEKEEP_DATABASE_USER: "lovekeep_app" }))).toBe(
+        "Error: LOVEKEEP_DATABASE_HOST, LOVEKEEP_DATABASE_PORT, LOVEKEEP_DATABASE_NAME, LOVEKEEP_DATABASE_CA_FILE are required when the database is named by its parts",
+      );
+    });
+
+    it.each([
+      { name: "LOVEKEEP_DATABASE_PORT", value: "not-a-port" },
+      { name: "LOVEKEEP_DATABASE_PORT", value: databasePassword },
+      { name: "LOVEKEEP_DATABASE_HOST", value: "/var/run/postgresql" },
+      { name: "LOVEKEEP_DATABASE_HOST", value: "lovekeep.example.com:5432" },
+      { name: "LOVEKEEP_DATABASE_HOST", value: `postgres://lovekeep_app:${databasePassword}@lovekeep.example.com` },
+    ])("refuses $value as $name, without showing the password", ({ name, value }) => {
+      const refusal = refusalOf(() => read({ ...databaseParts, [name]: value }));
+
+      expect(refusal).toContain(`${name} is invalid`);
+      expect(refusal).not.toContain(databasePassword);
+    });
+
+    it("refuses a CA file it can't read, without showing the setting's value, which may be a misplaced secret", () => {
+      expect(refusalOf(() => read({ ...databaseParts, LOVEKEEP_DATABASE_CA_FILE: databasePassword }))).toBe(
+        "Error: LOVEKEEP_DATABASE_CA_FILE names a file that can't be read (Error ENOENT)",
+      );
+    });
+
+    const brokenCertificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+    it.each([
+      { holding: "nothing", contents: () => "" },
+      { holding: "no certificate", contents: () => "something private" },
+      { holding: "a bare header line", contents: () => "-----BEGIN CERTIFICATE-----\n" },
+      { holding: "a broken certificate", contents: () => brokenCertificate },
+      { holding: "a broken certificate before a good one", contents: () => brokenCertificate + caCertificate },
+      { holding: "a broken certificate after a good one", contents: () => caCertificate + brokenCertificate },
+      { holding: "a certificate cut off at the end", contents: () => otherCaCertificate + caCertificate.slice(0, 400) },
+      { holding: "a certificate cut off before a good one", contents: () => `${caCertificate.slice(0, 400)}\n${otherCaCertificate}` },
+      { holding: "a label after a header, on its line", contents: () => caCertificate + otherCaCertificate.replace("E-----", "E----- Second") },
+      { holding: "a damaged header", contents: () => caCertificate + otherCaCertificate.slice(1) },
+      { holding: "a whole certificate of another kind", contents: () => caCertificate + otherCaCertificate.replaceAll("CERTIFICATE", "X509 CERTIFICATE") },
+      ...["TRUSTED CERTIFICATE", "X509 CERTIFICATE"].map((kind) => ({
+        holding: `a damaged ${kind} between good ones`,
+        contents: () => caCertificate + brokenCertificate.replaceAll("CERTIFICATE", kind) + otherCaCertificate,
+      })),
+    ])("refuses a CA file holding $holding, showing none of it", ({ contents }) => {
+      expect(refusalOf(() => read(databaseParts, machineWithCaFile(contents())))).toBe(
+        "Error: LOVEKEEP_DATABASE_CA_FILE names a file that isn't a list of whole PEM certificates",
+      );
+    });
   });
 });
 

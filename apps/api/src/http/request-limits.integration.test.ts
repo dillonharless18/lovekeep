@@ -42,7 +42,7 @@ const makeInstances = () => {
   const everythingElse = composeWithFakes({ audioSlotOrigin: () => "http://192.0.2.10:3000" });
   const clock = makeFakeClock(now);
   const start = (url = databaseUrl) => {
-    const ownConnections = connectDatabase(url);
+    const ownConnections = connectDatabase({ kind: "url", url });
     const requestCounter = makePostgresRequestCounter(ownConnections, secret);
     const server = buildServer(
       { ...everythingElse, requestLimits: makeRequestLimits({ requestCounter, clock }) },

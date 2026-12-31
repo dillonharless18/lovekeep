@@ -8,7 +8,7 @@ import { connectDatabase } from "../postgres/database";
 import type { StoredAudioFunctionConfig } from "./config";
 
 export const composeAudioSweepFunction = (config: StoredAudioFunctionConfig) => {
-  const db = connectDatabase(config.databaseUrl);
+  const db = connectDatabase({ kind: "url", url: config.databaseUrl });
   const sweep = makeAudioSweep({
     audioStore: makeBlobAudioStore(config.audioStorage, systemClock),
     householdsRepository: makePostgresHouseholdsRepository(db),

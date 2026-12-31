@@ -243,7 +243,7 @@ describe("the migrate command", () => {
     expect(output).not.toContain("postgres://");
   });
 
-  it("needs DATABASE_URL, and explains itself when asked for something else", async () => {
+  it("needs to be told its database, and explains itself when asked for something else", async () => {
     const unset = await runEntryPoint("src/migrate.ts", ["up"], {});
     expect([unset.exitCode, unset.output.includes("DATABASE_URL is required")]).toEqual([1, true]);
 

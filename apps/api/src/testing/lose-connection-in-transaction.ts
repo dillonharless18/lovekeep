@@ -8,8 +8,8 @@ const [databaseUrl = "", lostWhen] = process.argv.slice(2);
 if (lostWhen !== "between statements" && lostWhen !== "during a statement") {
   throw new Error(`Unknown moment to lose the connection: "${lostWhen}"`);
 }
-const db = connectDatabase(databaseUrl);
-const administrator = connectDatabase(databaseUrl);
+const db = connectDatabase({ kind: "url", url: databaseUrl });
+const administrator = connectDatabase({ kind: "url", url: databaseUrl });
 
 const transaction = await db
   .transaction()
