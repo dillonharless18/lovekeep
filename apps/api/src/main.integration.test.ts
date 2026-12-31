@@ -4,7 +4,7 @@ import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrations, type Database } from "./postgres/database";
 import { makeFreshDatabases } from "./testing/fresh-databases";
-import { afterStart, MOST_API_STARTS, type StartOutcome } from "./testing/lost-port";
+import { afterStart, EVERY_INTERFACE, MOST_API_STARTS, type StartOutcome } from "./testing/lost-port";
 import { startEntryPoint } from "./testing/run-entry-point";
 import { ENTRY_POINT_LIMIT_MS, INTEGRATION_TEST_LIMIT_MS } from "./testing/time-limits";
 
@@ -21,11 +21,11 @@ afterEach(async () => {
 
 afterAll(databases.closeAll);
 
-const API_HOST = "0.0.0.0";
 const LOOPBACK = "127.0.0.1";
 const LISTENING = "listening on";
+const LISTENING_ON = /listening on (\S+):\d+\n/;
 
-const holdPort = ({ host = API_HOST, port: wanted = 0 } = {}) =>
+const holdPort = ({ host = EVERY_INTERFACE, port: wanted = 0 } = {}) =>
   new Promise<{ readonly port: number; readonly release: () => Promise<void> }>((resolve, reject) => {
     const holder = createServer();
     holder.once("error", reject);
@@ -44,9 +44,11 @@ const freePort = async () => {
   return port;
 };
 
-const startOn = (port: number, databaseUrl: string) => {
+type Adapters = "postgres" | "fakes";
+
+const startOn = (port: number, databaseUrl: string, adapters: Adapters) => {
   const api = startEntryPoint("src/main.ts", [], {
-    LOVEKEEP_ADAPTERS: "postgres",
+    LOVEKEEP_ADAPTERS: adapters,
     PORT: String(port),
     DATABASE_URL: databaseUrl,
     APPLE_AUDIENCES: "app.lovekeep",
@@ -62,7 +64,7 @@ const startOn = (port: number, databaseUrl: string) => {
 
 // macOS lets a process listen on every interface while another holds the same port on loopback, and loopback requests
 // then reach the other. Linux refuses the API's own listen instead, and would refuse this bind beside the API's too.
-const loopbackHeldByAnother = async (port: number) => {
+const loopbackHeldBesideTheApi = async (port: number) => {
   if (process.platform !== "darwin") return false;
   try {
     const { release } = await holdPort({ host: LOOPBACK, port });
@@ -77,23 +79,32 @@ const loopbackHeldByAnother = async (port: number) => {
 const outcomeOf = async ({ exited, output }: ReturnType<typeof startOn>, port: number): Promise<StartOutcome> => {
   const settled = new AbortController();
   const untilListening = async () => {
-    while (!output().includes(LISTENING)) await setTimeout(50, undefined, { signal: settled.signal });
-    return undefined;
+    for (;;) {
+      const host = LISTENING_ON.exec(output())?.[1];
+      if (host) return { kind: "listening", host } as const;
+      await setTimeout(50, undefined, { signal: settled.signal });
+    }
   };
   try {
-    const exit = await Promise.race([exited, untilListening()]);
-    return exit ? { kind: "exited", ...exit } : { kind: "listening", loopbackHeldByAnother: await loopbackHeldByAnother(port) };
+    const outcome = await Promise.race([exited.then((exit) => ({ kind: "exited", ...exit }) as const), untilListening()]);
+    return outcome.kind === "exited"
+      ? outcome
+      : { ...outcome, loopbackHeld: await loopbackHeldBesideTheApi(port), output: output() };
   } finally {
     settled.abort();
   }
 };
 
-type ApiStart = { readonly portFor?: (start: number) => Promise<number>; readonly print?: (line: string) => unknown };
+type ApiStart = {
+  readonly adapters?: Adapters;
+  readonly portFor?: (start: number) => Promise<number>;
+  readonly print?: (line: string) => unknown;
+};
 
-const settledApi = async (databaseUrl: string, { portFor = freePort, print = printPastTheReporter }: ApiStart = {}) => {
+const settledApi = async (databaseUrl: string, { adapters = "postgres", portFor = freePort, print = printPastTheReporter }: ApiStart = {}) => {
   for (let start = 1; ; start += 1) {
     const port = await portFor(start);
-    const api = startOn(port, databaseUrl);
+    const api = startOn(port, databaseUrl, adapters);
     const outcome = await outcomeOf(api, port);
     const next = afterStart(outcome, { port, start });
     if (next.kind !== "start-again") return { api, outcome, next };
@@ -123,7 +134,9 @@ const closeOtherConnections = (db: Kysely<Database>) =>
   sql`select pg_terminate_backend(pid) from pg_stat_activity
     where datname = current_database() and pid <> pg_backend_pid()`.execute(db);
 
-describe("the API on Postgres", { timeout: MOST_API_STARTS * ENTRY_POINT_LIMIT_MS + INTEGRATION_TEST_LIMIT_MS }, () => {
+const timeForEveryStart = { timeout: MOST_API_STARTS * ENTRY_POINT_LIMIT_MS + INTEGRATION_TEST_LIMIT_MS };
+
+describe("the API on Postgres", timeForEveryStart, () => {
   it("refuses to start while a migration is pending, says to run migrate, and applies nothing", async () => {
     const { db, url } = await databases.createMigrated();
     await makeMigrator(db).migrateDown();
@@ -220,6 +233,16 @@ describe("the API on Postgres", { timeout: MOST_API_STARTS * ENTRY_POINT_LIMIT_M
     }).finally(held.release);
 
     expect(printed).toHaveLength(2);
-    expect(output).toContain(`EADDRINUSE: address already in use ${API_HOST}:${held.port}`);
+    expect(output).toContain(`EADDRINUSE: address already in use ${EVERY_INTERFACE}:${held.port}`);
   });
+});
+
+it("starts an API that listens on loopback only once: it holds the port there itself", timeForEveryStart, async () => {
+  const printed: string[] = [];
+
+  const api = await startApi("", { adapters: "fakes", print: (line) => printed.push(line) });
+
+  expect(printed).toEqual([]);
+  expect(linesOf(api)).toEqual([expect.stringContaining(`listening on ${LOOPBACK}:`)]);
+  expect(await (await fetch(`${api.url}/health`)).json()).toEqual({ ok: true });
 });
