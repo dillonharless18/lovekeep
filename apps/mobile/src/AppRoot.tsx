@@ -66,6 +66,7 @@ const Screens = () => {
         <Stack.Screen name="index" />
         <Stack.Screen name="household" />
         <Stack.Screen name="love-languages" />
+        <Stack.Screen name="choose-love-languages" />
         <Stack.Screen name="invite-partner" />
         <Stack.Screen name="join-code" />
         <Stack.Screen name="schedule" />

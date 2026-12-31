@@ -6,6 +6,8 @@ import {
   type HouseholdSetup,
   type HouseholdView,
   type IdentityProvider,
+  type LoveLanguages,
+  type MemberId,
   type Result,
 } from "@lovekeep/shared";
 import {
@@ -32,6 +34,7 @@ import {
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
+  afterLoveLanguagesSet,
   afterSignedInCallFailed,
   afterSignIn,
   afterSignInFailed,
@@ -43,6 +46,7 @@ import {
   nameToSuggest,
   sessionTokenOf,
   suggestedNameOf,
+  type LoveLanguagesProblem,
   type RequestFailure,
   type SaveHouseholdError,
   type SessionDecision,
@@ -74,6 +78,7 @@ export type Session = {
   readonly signIn: (provider: IdentityProvider) => Promise<Result<void, SignInFailure>>;
   readonly setUpHousehold: (setup: HouseholdSetup) => Promise<Result<void, "unreachable">>;
   readonly updateHousehold: (changes: HouseholdChanges) => Promise<Result<void, "unreachable">>;
+  readonly setLoveLanguages: (memberId: MemberId, chosen: LoveLanguages) => Promise<Result<void, LoveLanguagesProblem>>;
   readonly leaveHousehold: () => Promise<Result<void, "last-linked-member" | "unreachable" | "signed-out">>;
   readonly deleteHousehold: () => Promise<Result<void, "other-member-linked" | "household-changed" | "unreachable" | "signed-out">>;
   readonly exportHousehold: () => Promise<Result<void, StayProblem | "share-failed">>;
@@ -239,6 +244,14 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     [applyIfHeld, sessionToken],
   );
 
+  const setLoveLanguages = useCallback(
+    async (memberId: MemberId, chosen: LoveLanguages) => {
+      const token = sessionToken();
+      return applyIfHeld(token, afterLoveLanguagesSet(token, await api.setLoveLanguages(token, memberId, chosen)));
+    },
+    [api, applyIfHeld, sessionToken],
+  );
+
   const recheck = useCallback(async (): Promise<Result<void, "unreachable">> => {
     const token = sessionToken();
     return applyIfHeld(token, { kind: "check", sessionToken: token });
@@ -336,6 +349,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       signIn,
       setUpHousehold: (setup) => saveHousehold((token) => api.setUpHousehold(token, setup)),
       updateHousehold: (changes) => saveHousehold((token) => api.updateHousehold(token, changes)),
+      setLoveLanguages,
       leaveHousehold: () => endAccount(api.leaveHousehold),
       deleteHousehold: () => endAccount(api.deleteHousehold),
       exportHousehold,
@@ -346,7 +360,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       signInAgain,
       call,
     }),
-    [api, call, endAccount, exportHousehold, householdHeld, recheck, retry, saveHousehold, signIn, signInAgain, signOut, state, stillSignedIn],
+    [api, call, endAccount, exportHousehold, householdHeld, recheck, retry, saveHousehold, setLoveLanguages, signIn, signInAgain, signOut, state, stillSignedIn],
   );
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

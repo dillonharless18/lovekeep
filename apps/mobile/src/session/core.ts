@@ -112,6 +112,28 @@ export const afterHouseholdSaved = (
   }
 };
 
+export type LoveLanguagesProblem = Exclude<SetLoveLanguagesError, "signed-out" | "household-not-set-up">;
+
+export const afterLoveLanguagesSet = (
+  sessionToken: string,
+  set: Result<HouseholdView, SetLoveLanguagesError>,
+): SessionDecision<LoveLanguagesProblem> => {
+  if (set.ok) return { kind: "show", state: { status: "ready", sessionToken, household: set.value } };
+  switch (set.error) {
+    case "signed-out":
+      return { kind: "sign-out", by: "lovekeep" };
+    case "unreachable":
+    case "rate-limited":
+      return { kind: "stay", problem: set.error };
+    case "household-not-set-up":
+      return { kind: "recheck", sessionToken, problem: "household-changed" };
+    case "household-changed":
+    case "member-not-in-household":
+    case "love-languages-owned-by-member":
+      return { kind: "recheck", sessionToken, problem: set.error };
+  }
+};
+
 export const afterExportFailed = (
   sessionToken: string,
   error: ExportHouseholdError,

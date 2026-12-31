@@ -11,7 +11,7 @@ beforeAll(async () => {
 });
 
 const LEAVE_BODY =
-  "You're signed out on every phone and can't see anything here any more. Alex keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since the last meeting you both agreed to record are deleted for good. Your email address comes off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from Alex, who'd have to let you in. If you'd like a copy of your data, export it first.";
+  "You're signed out on every phone and can't see anything here any more. Alex keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since the last meeting you both agreed to record are deleted for good. Your email address and your love languages come off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from Alex, who'd have to let you in. If you'd like a copy of your data, export it first.";
 const PARTNER_HAS_JOINED =
   "Your partner is in this household now, so you can't delete it for both of you. You can leave it instead.";
 const PARTNER_HAS_LEFT =
