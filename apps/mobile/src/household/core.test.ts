@@ -130,8 +130,9 @@ const typing = (
     edits,
   );
 
+const alexAndSam: YouAndPartner = { you: member("Alex", true), partner: member("Sam", false) };
+
 describe("changesFrom", () => {
-  const alexAndSam: YouAndPartner = { you: member("Alex", true), partner: member("Sam", false) };
   const alexsId = alexAndSam.you.id;
   const samsId = alexAndSam.partner.id;
 
@@ -192,6 +193,37 @@ describe("what the names form shows when the Household changes", () => {
     const left = editsNotYetHeld(edits, saved);
 
     expect(valuesShown(newer, left)).toEqual({ ...newer, partnerName: "Samuel" });
+  });
+
+  describe("once a name typed with a trailing space is saved without it", () => {
+    const saved = { ...alexsHousehold, partnerName: "Samuel" };
+    const leftAfterSaving = () => editsNotYetHeld(typing({ partnerName: "Samuel " }), saved);
+
+    it("doesn't send that name again after the partner renames themselves", () => {
+      const left = editsNotYetHeld(leftAfterSaving(), newer);
+
+      expect(changesFrom(left, alexAndSam)).toEqual({ ok: true, value: { members: [] } });
+    });
+
+    it("keeps the typed text, space included", () => {
+      expect(valuesShown(saved, leftAfterSaving()).partnerName).toBe("Samuel ");
+    });
+
+    it("still sends a longer name typed on from it", () => {
+      const longer = typing({ partnerName: "Samuel Lee" }, saved, leftAfterSaving());
+
+      expect(changesFrom(editsNotYetHeld(longer, saved), alexAndSam)).toEqual({
+        ok: true,
+        value: { members: [{ id: alexAndSam.partner.id, name: "Samuel Lee" }] },
+      });
+    });
+
+    it("has nothing left to settle on a second pass", () => {
+      const left = leftAfterSaving();
+
+      expect(left.heldBefore.partnerName).toBe("Samuel");
+      expect(editsNotYetHeld(left, saved)).toBe(left);
+    });
   });
 
   it("leaves the edits alone while the Household holds none of them", () => {

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { initI18n } from "../i18n";
 import {
   alexMakesACode,
@@ -60,6 +61,27 @@ describe("saving names on one phone", () => {
 
     expect(await screen.findByText("Welcome, Alexandra & Sam")).toBeOnTheScreen();
     expect(await membersOf(couple)).toMatchObject([{ name: "Alexandra" }, { email: "samantha@example.com" }]);
+  });
+
+  it("keeps the name a partner gave on joining, over one saved here earlier with a trailing space", async () => {
+    const couple = await alexWithSamNotYetJoined();
+    await alexsPhone(couple);
+    await press("Edit names");
+    await type(PARTNERS_NAME, "Samuel ");
+    const saveAnswers = couple.api.holdReplies("updateHousehold");
+    await press("Save");
+    await act(async () => router.push("/schedule"));
+    await act(async () => saveAnswers());
+    expect(await membersOf(couple)).toMatchObject([{ name: "Alex" }, { name: "Samuel" }]);
+
+    await samJoins(couple, await alexMakesACode(couple));
+    await changeOwnDetails(couple.api, couple.sam, { name: "Samantha" });
+    await press("Back");
+    expect(await screen.findByLabelText(PARTNERS_NAME)).toHaveDisplayValue("Samuel ");
+    await type(YOUR_NAME, "Alexandra");
+    await press("Save");
+
+    expect(await screen.findByText("Welcome, Alexandra & Samantha")).toBeOnTheScreen();
   });
 
   it("goes back Home when nothing was edited", async () => {

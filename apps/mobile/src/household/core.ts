@@ -84,17 +84,28 @@ export const valuesShown = (held: HouseholdFormValues, { typed }: HouseholdFormE
   ...typed,
 });
 
+const sameOnceSaved = (one: string | undefined, other: string | undefined) => one?.trim() === other?.trim();
+
+const only = (
+  fields: readonly (keyof HouseholdFormValues)[],
+  values: Partial<HouseholdFormValues>,
+): Partial<HouseholdFormValues> => Object.fromEntries(fields.map((field) => [field, values[field]]));
+
 export const editsNotYetHeld = (edits: HouseholdFormEdits, held: HouseholdFormValues): HouseholdFormEdits => {
   const typedFields = Object.keys(edits.typed) as (keyof HouseholdFormValues)[];
   const fieldsLeft = typedFields.filter((field) => edits.typed[field] !== held[field]);
-  if (fieldsLeft.length === typedFields.length) return edits;
-  const onlyLeft = (values: Partial<HouseholdFormValues>): Partial<HouseholdFormValues> =>
-    Object.fromEntries(fieldsLeft.map((field) => [field, values[field]]));
-  return { heldBefore: onlyLeft(edits.heldBefore), typed: onlyLeft(edits.typed) };
+  const heldButForSpaces = fieldsLeft.filter(
+    (field) => sameOnceSaved(edits.typed[field], held[field]) && edits.heldBefore[field] !== held[field],
+  );
+  if (fieldsLeft.length === typedFields.length && heldButForSpaces.length === 0) return edits;
+  return {
+    heldBefore: { ...only(fieldsLeft, edits.heldBefore), ...only(heldButForSpaces, held) },
+    typed: only(fieldsLeft, edits.typed),
+  };
 };
 
 const editedText = ({ heldBefore, typed }: HouseholdFormEdits, field: Exclude<keyof HouseholdFormValues, "language">) =>
-  typed[field]?.trim() === heldBefore[field]?.trim() ? undefined : typed[field];
+  sameOnceSaved(typed[field], heldBefore[field]) ? undefined : typed[field];
 
 const memberChanges = (id: MemberId, name: string | undefined, email: string | undefined) =>
   name === undefined && email === undefined
