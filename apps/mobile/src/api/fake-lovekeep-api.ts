@@ -6,6 +6,7 @@ import {
   changesEmail,
   EXPORTS_PER_MINUTE,
   formatJoinCode,
+  HOUSEHOLD_EDITS_PER_MINUTE,
   HOUSEHOLD_INVITE_LIFETIME_MS,
   HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdId,
@@ -27,6 +28,7 @@ import {
   PAST_MEETINGS_PAGE_SIZE,
   UPLOAD_SLOT_LIFETIME_MS,
   OPEN_SLOT_ENDS_AFTER_MS,
+  LoveLanguages,
   maySetLoveLanguagesOf,
   MemberId,
   NewTopic,
@@ -76,7 +78,6 @@ import type { LovekeepApi } from "./ports";
 type SessionToken = string;
 type IdentityToken = string;
 
-const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const A_DAY_MS = 24 * 60 * 60_000;
 
 const stillProcessing = (meeting: MeetingView) => meeting.status === "uploaded" || meeting.status === "processing";
@@ -462,6 +463,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     return listed.addedByHand ? ok({ household }) : err("action-item-from-a-meeting");
   };
 
+  let householdChangesMeanwhile = false;
   let troubledDelivery: "not-sent" | "over-budget" | undefined;
   const keepSchedule = (household: HeldHousehold, recurrence: MeetingRecurrence): InviteDelivery => {
     const recipients = household.members.flatMap(({ name, email }) =>
@@ -578,11 +580,16 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (!signedIn.ok) return signedIn;
       const allowed = limitHouseholdEdits(signedIn.value);
       if (!allowed.ok) return allowed;
+      if (!LoveLanguages.safeParse(loveLanguages).success) return err("unreachable");
       const household = householdLinkedTo(signedIn.value);
       if (!household) return err("household-not-set-up");
       const target = toHouseholdView(household, signedIn.value).members.find(({ id }) => id === memberId);
       if (!target) return err("member-not-in-household");
       if (!maySetLoveLanguagesOf(target)) return err("love-languages-owned-by-member");
+      if (householdChangesMeanwhile) {
+        householdChangesMeanwhile = false;
+        return err("household-changed");
+      }
       const updated: HeldHousehold = {
         ...household,
         members: household.members.map((member) => (member.id === memberId ? { ...member, loveLanguages } : member)),
@@ -1229,6 +1236,9 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
     },
     reportInvitesAs: (delivery: "not-sent" | "over-budget" | undefined) => {
       troubledDelivery = delivery;
+    },
+    changeHouseholdDuringNextLoveLanguages: () => {
+      householdChangesMeanwhile = true;
     },
     setSubscribed: (identityToken: IdentityToken, subscribed: boolean) => {
       const household = householdLinkedTo(identityToken);

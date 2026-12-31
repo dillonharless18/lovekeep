@@ -380,3 +380,20 @@ describe("a Household invite, as the API answers it", () => {
     expect(await test.api.declineWaitingJoin(test.alex, test.waitingJoinId)).toEqual(refused("no-waiting-join"));
   });
 });
+
+it("answers that the Household changed for only the next Love languages set, storing nothing, when a test asks", async () => {
+  const api = makeFakeLovekeepApi();
+  api.registerIdentityToken("alex-apple-token", "apple");
+  const signedIn = await api.signIn({ provider: "apple", identityToken: "alex-apple-token" });
+  if (!signedIn.ok) throw new Error(signedIn.error);
+  const { sessionToken } = signedIn.value;
+  const household = await api.setUpHousehold(sessionToken, alexAndSam);
+  const alex = household.ok && household.value.members[0];
+  if (!alex) throw new Error("Alex should be a Member");
+
+  api.changeHouseholdDuringNextLoveLanguages();
+
+  expect(await api.setLoveLanguages(sessionToken, alex.id, ["quality-time"])).toEqual({ ok: false, error: "household-changed" });
+  expect(await api.getHousehold(sessionToken)).toEqual(household);
+  expect((await api.setLoveLanguages(sessionToken, alex.id, ["quality-time"])).ok).toBe(true);
+});

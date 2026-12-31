@@ -66,6 +66,8 @@ export const MemberChanges = z.object({
   name: MemberName.optional(),
   email: EmailOrNullToRemove.optional(),
 });
+export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
+
 export type MemberChanges = z.infer<typeof MemberChanges>;
 
 export const HouseholdChanges = z.object({

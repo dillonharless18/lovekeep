@@ -4,6 +4,7 @@ import {
   DeviceToken,
   err,
   EXPORTS_PER_MINUTE,
+  HOUSEHOLD_EDITS_PER_MINUTE,
   HOUSEHOLD_INVITES_PER_HOUR,
   ImportantDateId,
   MAX_IMPORTANT_DATES,
@@ -23,6 +24,7 @@ import {
   UPLOAD_SLOT_LIFETIME_MS,
   type HouseholdSetup,
   type IdentityProvider,
+  type LoveLanguages,
   type ProcessingFailureReason,
   type TopicView,
   type UploadSlotRequest,
@@ -250,11 +252,23 @@ export const describeLovekeepApi = (
         expect(await subject.api.setLoveLanguages("made-up", someMemberId, [])).toEqual(refused("signed-out"));
       });
 
-      it("refuses a sixth change to the Household within a minute, names included", async () => {
+      it.each<[string, LoveLanguages]>([
+        ["the same one twice", ["quality-time", "quality-time"]],
+        ["three", ["quality-time", "acts-of-service", "physical-touch"]],
+      ])("can't set %s, and keeps what was set", async (_, choice) => {
+        const sessionToken = await signIn();
+        const { alex } = await setUpAlexAndSam(sessionToken);
+        const set = await subject.api.setLoveLanguages(sessionToken, alex.id, ["receiving-gifts"]);
+
+        expect(await subject.api.setLoveLanguages(sessionToken, alex.id, choice)).toEqual(refused("unreachable"));
+        expect(await subject.api.getHousehold(sessionToken)).toEqual(set);
+      });
+
+      it("refuses more changes to the Household than a minute allows, names included", async () => {
         const sessionToken = await signIn();
         const { alex } = await setUpAlexAndSam(sessionToken);
         await subject.api.updateHousehold(sessionToken, { members: [{ id: alex.id, name: "Alexandra" }] });
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE - 1; i++) {
           expect((await subject.api.setLoveLanguages(sessionToken, alex.id, ["quality-time"])).ok).toBe(true);
         }
 

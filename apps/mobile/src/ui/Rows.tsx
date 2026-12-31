@@ -94,15 +94,20 @@ export const CentredStage = ({ children }: { readonly children: ReactNode }) => 
 );
 
 type ListRowUse =
-  | { readonly onPress: () => void; readonly accessibilityLabel?: string; readonly actions?: undefined }
-  | { readonly onPress?: undefined; readonly accessibilityLabel?: undefined; readonly actions?: ReactNode };
+  | { readonly onPress: () => void; readonly actions?: undefined }
+  | { readonly onPress?: undefined; readonly actions?: ReactNode };
+
+type RowStatus = { readonly text: string; readonly flagged?: boolean };
+
+type ListRowSpoken =
+  | { readonly accessibilityLabel?: undefined; readonly status?: RowStatus }
+  | { readonly accessibilityLabel: string; readonly status?: undefined };
 
 export const ListRow = (
-  props: ListRowUse & {
+  props: ListRowUse & ListRowSpoken & {
     readonly title: string;
     readonly titleTestID?: string;
     readonly detail?: string;
-    readonly status?: { readonly text: string; readonly flagged?: boolean };
     readonly leading?: ReactNode;
     readonly trailing?: ReactNode;
     readonly tone?: "surface" | "highlight";

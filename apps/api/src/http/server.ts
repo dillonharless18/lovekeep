@@ -6,6 +6,7 @@ import {
   DeviceRegistration,
   EXPORTS_PER_MINUTE,
   HouseholdChanges,
+  HOUSEHOLD_EDITS_PER_MINUTE,
   HOUSEHOLD_INVITE_REFUSAL_STATUSES,
   HOUSEHOLD_REFUSAL_STATUSES,
   HOUSEHOLD_INVITES_PER_HOUR,
@@ -102,7 +103,6 @@ const bearerToken = (authorization: string | undefined) =>
 
 export const SIGN_IN_ATTEMPTS_PER_MINUTE = 10;
 export const REQUESTS_PER_MINUTE = 120;
-export const HOUSEHOLD_EDITS_PER_MINUTE = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 export const BODY_LIMIT_BYTES = 64 * 1024;
 

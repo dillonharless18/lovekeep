@@ -81,7 +81,7 @@ export const translations = {
       partners: { first: "{{name}}'s first", second: "{{name}}'s second" },
       whatEachMeans: "What each one means",
       meaningsTitle: "What each love language means",
-      meaningsIntro: "Five ways people feel loved. The one or two next to a name are what that person says matters most to them.",
+      meaningsIntro: "Five ways people feel loved. Under each one you'll see whose first or second it is: what they say matters most to them.",
       descriptions: {
         "words-of-affirmation":
           "Feeling loved when it's said out loud: a compliment, a thank-you, “I'm proud of you”, a note left where it will be found.",

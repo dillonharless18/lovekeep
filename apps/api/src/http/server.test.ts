@@ -3,6 +3,7 @@ import {
   AgendaView,
   DeviceToken,
   EXPORTS_PER_MINUTE,
+  HOUSEHOLD_EDITS_PER_MINUTE,
   HOUSEHOLD_INVITES_PER_HOUR,
   HouseholdExport,
   HouseholdId,
@@ -92,7 +93,6 @@ import { makeIdleWorkQueue } from "../work-queue/fake-work-queue";
 import {
   BODY_LIMIT_BYTES,
   buildServer,
-  HOUSEHOLD_EDITS_PER_MINUTE,
   REQUESTS_PER_MINUTE,
   SIGN_IN_ATTEMPTS_PER_MINUTE,
 } from "./server";
