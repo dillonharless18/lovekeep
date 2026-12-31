@@ -72,6 +72,18 @@ it("lets the partner show their own private topics from their phone, until the M
   expect(await alexSees()).toEqual(["Feeling stretched at work"]);
 });
 
+it("doesn't offer to show private topics to a partner who has left during the Meeting they started", async () => {
+  const { couple, alexStarts } = await coupleWithAStarter();
+  await alexStarts();
+  const left = await couple.api.leaveHousehold(couple.alex);
+  if (!left.ok) throw new Error(left.error);
+
+  await samsPhone(couple);
+
+  expect(await screen.findByText(ON_ALEXS_PHONE)).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Show my private topics to Alex" })).not.toBeOnTheScreen();
+});
+
 it("says nothing new was shown when the Meeting ended before the partner's tap", async () => {
   const { couple, alexStarts } = await coupleWithAStarter();
   const id = await alexStarts();
