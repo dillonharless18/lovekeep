@@ -68,7 +68,7 @@ const robinsCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(1));
 const newerCode = joinCodeFrom(new Uint8Array(JOIN_CODE_LENGTH).fill(2));
 const inviteForRobin = { householdId: threeOfUs.id, memberId: robinId, expiresAt };
 const robinsWait = { id: WaitingJoinId.parse("00000000-0000-4000-8000-000000000001"), joiner: robin, redeemedAt };
-const samLeaving = { householdId: threeOfUs.id, memberId: samId, identity: samIdentity, revealedUpTo: undefined };
+const samLeaving = { householdId: threeOfUs.id, memberId: samId, identity: samIdentity, reveals: [] };
 const alexLeaving = { ...samLeaving, memberId: alexId, identity: alexIdentity };
 
 type Lock = (trx: Transaction<Database>) => Promise<unknown>;
@@ -254,7 +254,7 @@ it("takes the invites a leave ends in Household order, the leaver's own Househol
   const lockRobinsInvite = (trx: Transaction<Database>) =>
     trx.selectFrom("household_invites").select("household_id").where("household_id", "=", threeOfUs.id).forUpdate().execute();
   const notYetTaken = () => db.selectFrom("household_invites").select("household_id").forUpdate().skipLocked().execute();
-  const jordanLeaving = { householdId: jordansHousehold.id, memberId: jordanId, identity: jordanIdentity, revealedUpTo: undefined };
+  const jordanLeaving = { householdId: jordansHousehold.id, memberId: jordanId, identity: jordanIdentity, reveals: [] };
 
   let free: unknown;
   const left = await queuedBehind(db, lockRobinsInvite, [() => stored.householdAccessRepository.leave(jordanLeaving)], async () => {
@@ -315,7 +315,7 @@ describe("a write of the leaver's under way as they leave", () => {
       lockSam,
       "missed",
       ({ topicsRepository }) =>
-        topicsRepository.update(alexAndSam.id, { member: samId, identity: samIdentity, revealedUpTo: undefined }, { id: surprise.id, privateSince: redeemedAt }),
+        topicsRepository.update(alexAndSam.id, { member: samId, identity: samIdentity, reveals: [] }, { id: surprise.id, privateSince: redeemedAt }),
     ],
     [
       "registering their phone",

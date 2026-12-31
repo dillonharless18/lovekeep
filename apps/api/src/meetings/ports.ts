@@ -1,10 +1,10 @@
 import type { HouseholdId, MeetingId, MeetingStatus, PhoneId, Result } from "@lovekeep/shared";
-import type { Consent, ConsentedMeeting, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, UploadSlotChange } from "./core";
+import type { Consent, Meeting, MeetingsPageQuery, ProcessingEnd, ProcessingLease, StartWindow, Reveal, UploadSlotChange } from "./core";
 
 export type MeetingsRepository = {
   readonly inProgressFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
   readonly latestFor: (householdId: HouseholdId) => Promise<Meeting | undefined>;
-  readonly latestConsentedFor: (householdId: HouseholdId) => Promise<ConsentedMeeting | undefined>;
+  readonly latestRevealsFor: (householdId: HouseholdId) => Promise<readonly Reveal[]>;
   readonly find: (householdId: HouseholdId, meetingId: MeetingId) => Promise<Meeting | undefined>;
   readonly add: (meeting: Meeting) => Promise<Result<void, "meeting-in-progress">>;
   readonly addConsent: (
@@ -13,6 +13,11 @@ export type MeetingsRepository = {
     consent: Consent,
     startersPhoneId?: PhoneId,
   ) => Promise<Result<void, "consent-already-recorded" | "meeting-not-in-progress">>;
+  readonly addReveal: (
+    householdId: HouseholdId,
+    meetingId: MeetingId,
+    reveal: Reveal,
+  ) => Promise<Result<void, "meeting-not-in-progress">>;
   readonly changeUploadSlot: (
     householdId: HouseholdId,
     meetingId: MeetingId,

@@ -1,7 +1,7 @@
 import { HouseholdId, ImportantDateId, MeetingId, MemberId, TopicId } from "@lovekeep/shared";
 import { describe, expect, it } from "vitest";
 import type { ImportantDate } from "../important-dates/core";
-import type { ConsentedMeeting, Meeting } from "../meetings/core";
+import { revealWithConsent, type ConsentedMeeting, type Meeting } from "../meetings/core";
 import { recurrenceOf } from "../scheduling/recurrence-for-tests";
 import type { Topic } from "../topics/core";
 import { buildAgenda } from "./core";
@@ -55,6 +55,7 @@ const consented: ConsentedMeeting = {
     members: [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }],
   },
 };
+const bothRevealed = [revealWithConsent(consented.consent), { memberId: sam, givenAt: consented.consent.givenAt }];
 
 const members = [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }];
 const agendaOnAlexsPhone = (input: Omit<Parameters<typeof buildAgenda>[0], "phone" | "members">) =>
@@ -71,7 +72,7 @@ describe("buildAgenda", () => {
       topics: [daycare, weekendAway],
       importantDates: [],
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -97,7 +98,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -118,7 +119,7 @@ describe("buildAgenda", () => {
       topics: [weekendAway, samsNext, alexsNext],
       importantDates: [],
       latestMeeting: consented,
-      latestConsentedMeeting: consented,
+      reveals: bothRevealed,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -132,7 +133,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       importantDates: [],
       latestMeeting: inProgress,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -142,12 +143,26 @@ describe("buildAgenda", () => {
     expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs"]);
   });
 
-  it("shows every Member's Private Topics added before Consent once it's given", () => {
+  it("shows only the Recording Member's Private Topics with Consent, holding back the other Member's", () => {
     const agenda = agendaOnAlexsPhone({
       topics: inbox,
       importantDates: [],
       latestMeeting: consented,
-      latestConsentedMeeting: consented,
+      reveals: [revealWithConsent(consented.consent)],
+      recurrence: sundayEvenings,
+      timeZone: newYork,
+      now: fridayMorning,
+    });
+
+    expect(newTopicTexts(agenda)).toEqual(["Plan a weekend away", "Daycare costs", "Feeling stretched at work"]);
+  });
+
+  it("shows every Member's Private Topics made private before their own Reveal", () => {
+    const agenda = agendaOnAlexsPhone({
+      topics: inbox,
+      importantDates: [],
+      latestMeeting: consented,
+      reveals: bothRevealed,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -173,7 +188,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       importantDates: [],
       latestMeeting: { ...consented, status: "uploaded" },
-      latestConsentedMeeting: { ...consented, status: "uploaded" },
+      reveals: bothRevealed,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -196,7 +211,7 @@ describe("buildAgenda", () => {
         id: MeetingId.parse("8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f1a"),
         startedAt: new Date("2026-11-20T09:20:00.000Z"),
       },
-      latestConsentedMeeting: { ...consented, status: "uploaded" },
+      reveals: bothRevealed,
       recurrence: sundayEvenings,
       timeZone: newYork,
       now: fridayMorning,
@@ -211,7 +226,7 @@ describe("buildAgenda", () => {
       topics: inbox,
       importantDates: [],
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: undefined,
       timeZone: newYork,
       now: fridayMorning,
@@ -226,7 +241,7 @@ describe("buildAgenda", () => {
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: sundayEvenings,
       timeZone: "Europe/London",
       now: fridayMorning,
@@ -249,7 +264,7 @@ describe("buildAgenda", () => {
       topics: [],
       importantDates: [],
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: skipped,
       timeZone: newYork,
       now: fridayMorning,
@@ -283,7 +298,7 @@ describe("buildAgenda's upcoming ImportantDates", () => {
       topics: [],
       importantDates,
       latestMeeting: undefined,
-      latestConsentedMeeting: undefined,
+      reveals: [],
       recurrence: sundayEvenings,
       timeZone,
       now: fridayMorning,

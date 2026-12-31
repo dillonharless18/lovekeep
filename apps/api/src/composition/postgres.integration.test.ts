@@ -54,6 +54,7 @@ const EVERY_ROUTE_SERVED_EACH_ADDED_ON_PURPOSE = [
   "GET /meetings/:id/summary",
   "GET /meetings/:id/transcript",
   "PUT /meetings/:id/consent",
+  "PUT /meetings/:id/reveal",
   "POST /meetings/:id/upload-slot",
   "PUT /meetings/:id/upload",
   "POST /meetings/:id/end",

@@ -1903,6 +1903,47 @@ describe("a waiting join", () => {
     });
   });
 
+  describe("once confirmed, at a Meeting held on one phone", () => {
+    const textsOf = (topics: readonly { readonly text: string }[]) => topics.map(({ text }) => text);
+    const seenBy = async (server: TestServer, headers: Headers) => ({
+      inbox: textsOf(TopicInbox.parse((await server.inject({ method: "GET", url: "/topics", headers })).json()).topics),
+      agenda: AgendaView.parse((await server.inject({ method: "GET", url: "/agenda", headers })).json()).sections.flatMap((section) =>
+        section.kind === "new-topics" ? textsOf(section.topics) : [],
+      ),
+    });
+    const samHasJoined = async () => {
+      const test = await samIsWaiting();
+      await answer(test.server, test.alex, test.waitingJoinId, "confirm");
+      return test;
+    };
+
+    it("keeps Sam's Private Topics from Alex when Alex alone starts, consents and ends it", async () => {
+      const { server, alex, sam } = await samHasJoined();
+      await addTopic(server, sam, { text: "Feeling stretched at work", private: true });
+      const { id } = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers: alex })).json());
+
+      expect((await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: alex })).statusCode).toBe(200);
+      expect(await seenBy(server, alex)).toEqual({ inbox: [], agenda: [] });
+      expect((await server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: alex })).statusCode).toBe(200);
+      expect(await seenBy(server, alex)).toEqual({ inbox: [], agenda: [] });
+    });
+
+    it("shows Sam's Private Topics once Sam reveals them from their own phone, and refuses that once the Meeting is over", async () => {
+      const { server, alex, sam } = await samHasJoined();
+      await addTopic(server, sam, { text: "Feeling stretched at work", private: true });
+      const { id } = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers: alex })).json());
+
+      const revealed = await server.inject({ method: "PUT", url: `/meetings/${id}/reveal`, headers: sam });
+
+      expect(revealed.statusCode).toBe(204);
+      expect(await seenBy(server, alex)).toEqual({ inbox: ["Feeling stretched at work"], agenda: ["Feeling stretched at work"] });
+      await server.inject({ method: "POST", url: `/meetings/${id}/end`, headers: alex });
+      const afterTheEnd = await server.inject({ method: "PUT", url: `/meetings/${id}/reveal`, headers: sam });
+      expect(afterTheEnd.statusCode).toBe(409);
+      expect(afterTheEnd.json()).toEqual({ error: "meeting-not-in-progress" });
+    });
+  });
+
   describe("once confirmed, when someone leaves", () => {
     const leave = (server: TestServer, headers: Headers) => server.inject({ method: "POST", url: "/household/leave", headers });
     const householdOf = async (server: TestServer, headers: Headers) =>
@@ -1968,11 +2009,12 @@ describe("a waiting join", () => {
       expect(exported.body).not.toContain("sam@private.example");
     });
 
-    it("keeps a Private Topic both have seen since the latest Consent", async () => {
+    it("keeps a Private Topic its author revealed at a Meeting", async () => {
       const { server, alex, sam } = await samHasJoined();
       await addTopic(server, sam, { text: "Feeling stretched at work", private: true });
       const { id } = MeetingView.parse((await server.inject({ method: "POST", url: "/meetings", headers: alex })).json());
       await server.inject({ method: "PUT", url: `/meetings/${id}/consent`, headers: alex });
+      await server.inject({ method: "PUT", url: `/meetings/${id}/reveal`, headers: sam });
 
       await leave(server, sam);
 
@@ -2758,6 +2800,29 @@ describe("PUT /meetings/:id/consent", () => {
     const { server, headers } = await alexAndSamSignedIn();
 
     const response = await server.inject({ method: "PUT", url: "/meetings/this-one/consent", headers });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-request" });
+  });
+});
+
+describe("PUT /meetings/:id/reveal", () => {
+  it("returns 404 meeting-not-found for another Household's Meeting", async () => {
+    const { server, headers, signIn } = await alexAndSamSignedIn();
+    const jordan = await signIn("jordan-apple-token");
+    await setUp(server, jordan, jordanAndRiley);
+    const jordansMeeting = await startedMeeting(server, jordan);
+
+    const response = await server.inject({ method: "PUT", url: `/meetings/${jordansMeeting.id}/reveal`, headers });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "meeting-not-found" });
+  });
+
+  it("returns 400 for an id that isn't a Meeting's", async () => {
+    const { server, headers } = await alexAndSamSignedIn();
+
+    const response = await server.inject({ method: "PUT", url: "/meetings/this-one/reveal", headers });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-request" });

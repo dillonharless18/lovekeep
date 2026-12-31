@@ -1,5 +1,5 @@
 import { isMemberOf, memberIdOf, type Household } from "../households/core";
-import { latestConsentGivenAt, type ConsentedMeeting } from "../meetings/core";
+import type { Reveal } from "../meetings/core";
 import type { Identity } from "../sessions/core";
 import {
   err,
@@ -46,24 +46,23 @@ export type TopicWriteOutcome = "matched" | "missed";
 export type TopicViewer = {
   readonly member: MemberId;
   readonly identity: Identity;
-  readonly revealedUpTo: Date | undefined;
+  readonly reveals: readonly Reveal[];
 };
 
-export const topicViewer = (
-  member: MemberId,
-  identity: Identity,
-  latestConsentedMeeting: ConsentedMeeting | undefined,
-): TopicViewer => ({
+export const topicViewer = (member: MemberId, identity: Identity, reveals: readonly Reveal[]): TopicViewer => ({
   member,
   identity,
-  revealedUpTo: latestConsentGivenAt(latestConsentedMeeting),
+  reveals,
 });
 
-export const isRevealed = (topic: Topic, revealedUpTo: Date | undefined) =>
-  topic.privateSince === null || (revealedUpTo !== undefined && topic.privateSince <= revealedUpTo);
+const isRevealedBy = ({ author, privateSince }: Topic) => ({ memberId, givenAt }: Reveal) =>
+  memberId === author && privateSince !== null && privateSince <= givenAt;
+
+export const isRevealed = (topic: Topic, reveals: readonly Reveal[]) =>
+  topic.privateSince === null || reveals.some(isRevealedBy(topic));
 
 export const isVisibleTo = (topic: Topic, viewer: TopicViewer) =>
-  topic.author === viewer.member || isRevealed(topic, viewer.revealedUpTo);
+  topic.author === viewer.member || isRevealed(topic, viewer.reveals);
 
 const inOrder = (topics: readonly Topic[]): readonly Topic[] =>
   [...topics].sort(
@@ -93,12 +92,9 @@ export const toTopicInbox = (topics: readonly Topic[], viewer: TopicViewer): Top
   topics: visibleInOrder(topics, viewer).map(toTopicView),
 });
 
-export const topicsRevealedToAll = (
-  topics: readonly Topic[],
-  latestConsentedMeeting: ConsentedMeeting | undefined,
-): readonly TopicView[] =>
+export const topicsRevealedToAll = (topics: readonly Topic[], reveals: readonly Reveal[]): readonly TopicView[] =>
   inOrder(topics)
-    .filter((topic) => isRevealed(topic, latestConsentGivenAt(latestConsentedMeeting)))
+    .filter((topic) => isRevealed(topic, reveals))
     .map(toTopicView);
 
 export type TopicAddition = {
@@ -230,7 +226,7 @@ export const afterTopicsReordered = (
 
 export const topicsExport = (topics: readonly Topic[], household: Household, identity: Identity): ExportedTopic[] => {
   const member = memberIdOf(household, identity);
-  return (member ? visibleInOrder(topics, topicViewer(member, identity, undefined)) : []).map((topic) => ({
+  return (member ? visibleInOrder(topics, topicViewer(member, identity, [])) : []).map((topic) => ({
     ...toTopicView(topic),
     addedAt: topic.addedAt.toISOString(),
   }));

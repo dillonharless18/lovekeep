@@ -2,7 +2,7 @@ import { ConsentView, err, HouseholdId, MeetingId, MeetingStatus, MemberId, ok, 
 import type { ExpressionBuilder, Kysely, Selectable, Transaction } from "kysely";
 import type { Database } from "../postgres/database";
 import { isUniqueViolation } from "../postgres/errors";
-import { awaitsRecording, hasConsent, holdsUploadSlot, toConsentView, unclaimedUploadCutoff, uploadsStopDelayingCutoff, type Consent, type Meeting } from "./core";
+import { awaitsRecording, holdsUploadSlot, revealWithConsent, toConsentView, unclaimedUploadCutoff, uploadsStopDelayingCutoff, type Consent, type Meeting, type Reveal } from "./core";
 import type { MeetingPhone } from "./held-on";
 import type { MeetingsRepository } from "./ports";
 
@@ -49,6 +49,30 @@ const holdingHousehold = <Written>(
     await transaction.selectFrom("households").select("id").where("id", "=", householdId).forNoKeyUpdate().execute();
     return write(transaction);
   });
+
+const insertReveal = (db: Kysely<Database>, householdId: HouseholdId, meetingId: MeetingId, { memberId, givenAt }: Reveal) =>
+  db
+    .insertInto("meeting_reveals")
+    .columns(["meeting_id", "household_id", "member_id", "given_at"])
+    .expression((eb) =>
+      eb
+        .selectFrom("meetings")
+        .select((select) => [
+          "id",
+          "household_id",
+          select.cast<string>(select.val(memberId), "uuid").as("member_id"),
+          select.val(givenAt).as("given_at"),
+        ])
+        .where("household_id", "=", householdId)
+        .where("id", "=", meetingId)
+        .where("status", "=", "in-progress"),
+    )
+    .onConflict((conflict) =>
+      conflict
+        .columns(["meeting_id", "member_id"])
+        .doUpdateSet((eb) => ({ given_at: eb.fn("greatest", [eb.ref("meeting_reveals.given_at"), eb.ref("excluded.given_at")]) })),
+    )
+    .execute();
 
 const toConsent = (stored: object): Consent => {
   const view = ConsentView.parse(stored);
@@ -105,17 +129,15 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
     return row ? toMeeting(row) : undefined;
   },
 
-  latestConsentedFor: async (householdId) => {
-    const row = await db
-      .selectFrom("meetings")
-      .selectAll()
+  latestRevealsFor: async (householdId) => {
+    const rows = await db
+      .selectFrom("meeting_reveals")
+      .select((eb) => ["member_id", eb.fn.max("given_at").as("given_at")])
       .where("household_id", "=", householdId)
-      .where("consent", "is not", null)
-      .orderBy("started_at", "desc")
-      .limit(1)
-      .executeTakeFirst();
-    const meeting = row && toMeeting(row);
-    return meeting && hasConsent(meeting) ? meeting : undefined;
+      .groupBy("member_id")
+      .orderBy("member_id")
+      .execute();
+    return rows.map(({ member_id, given_at }) => ({ memberId: MemberId.parse(member_id), givenAt: given_at }));
   },
 
   add: async (meeting) => {
@@ -149,18 +171,23 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
   },
 
   addConsent: async (householdId, meetingId, consent, startersPhoneId) => {
-    const updated = await db
-      .updateTable("meetings")
-      .set({
-        consent: JSON.stringify(toConsentView(consent)),
-        started_on_phone: startersPhone(startersPhoneId),
-      })
-      .where("household_id", "=", householdId)
-      .where("id", "=", meetingId)
-      .where("status", "=", "in-progress")
-      .where("consent", "is", null)
-      .executeTakeFirst();
-    if (updated.numUpdatedRows > 0n) return ok(undefined);
+    const added = await db.transaction().execute(async (transaction) => {
+      const updated = await transaction
+        .updateTable("meetings")
+        .set({
+          consent: JSON.stringify(toConsentView(consent)),
+          started_on_phone: startersPhone(startersPhoneId),
+        })
+        .where("household_id", "=", householdId)
+        .where("id", "=", meetingId)
+        .where("status", "=", "in-progress")
+        .where("consent", "is", null)
+        .executeTakeFirst();
+      if (updated.numUpdatedRows === 0n) return false;
+      await insertReveal(transaction, householdId, meetingId, revealWithConsent(consent));
+      return true;
+    });
+    if (added) return ok(undefined);
     const stored = await db
       .selectFrom("meetings")
       .select(["consent"])
@@ -169,6 +196,11 @@ export const makePostgresMeetingsRepository = (db: Kysely<Database>): MeetingsRe
       .executeTakeFirst();
     if (!stored) throw new Error("Consent recorded for a Meeting that isn't stored");
     return err(stored.consent ? "consent-already-recorded" : "meeting-not-in-progress");
+  },
+
+  addReveal: async (householdId, meetingId, reveal) => {
+    const [stored] = await insertReveal(db, householdId, meetingId, reveal);
+    return (stored?.numInsertedOrUpdatedRows ?? 0n) > 0n ? ok(undefined) : err("meeting-not-in-progress");
   },
 
   changeUploadSlot: async (householdId, meetingId, { heldNumber, until, recordingNumber, startersPhoneId }) => {

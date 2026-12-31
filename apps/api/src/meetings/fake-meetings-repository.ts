@@ -1,9 +1,16 @@
 import { err, ok, type Result } from "@lovekeep/shared";
-import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, hasConsent, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, mayEnd, processingStalled, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting, withConsent } from "./core";
+import { afterProcessing, awaitsRecording, claimedForProcessing, countsTowardsTheDailyLimit, ended, holdsUploadSlot, isHeldUnder, mayClaimForProcessing, latestRevealOfEach, mayEnd, processingStalled, revealWithConsent, retried, uploaded, withNextUploadSlot, withRecordingDiscarded, type Meeting, type Reveal, withConsent } from "./core";
 import type { MeetingsRepository } from "./ports";
 
 export const makeFakeMeetingsRepository = () => {
   let meetings: readonly Meeting[] = [];
+  let reveals: readonly (Reveal & { readonly meetingId: Meeting["id"]; readonly householdId: Meeting["householdId"] })[] = [];
+  const addOrMoveForward = (meeting: Meeting, reveal: Reveal) => {
+    const isSame = ({ meetingId, memberId }: Reveal & { readonly meetingId: Meeting["id"] }) => meetingId === meeting.id && memberId === reveal.memberId;
+    const earlier = reveals.find(isSame);
+    const givenAt = earlier && earlier.givenAt > reveal.givenAt ? earlier.givenAt : reveal.givenAt;
+    reveals = [...reveals.filter((stored) => !isSame(stored)), { ...reveal, givenAt, meetingId: meeting.id, householdId: meeting.householdId }];
+  };
   const inProgressFor = (householdId: Meeting["householdId"]) =>
     meetings.find((meeting) => meeting.householdId === householdId && meeting.status === "in-progress");
   const storedMeeting = (householdId: Meeting["householdId"], meetingId: Meeting["id"]) =>
@@ -27,7 +34,8 @@ export const makeFakeMeetingsRepository = () => {
   const repository: MeetingsRepository = {
     inProgressFor: async (householdId) => inProgressFor(householdId),
     latestFor: async (householdId) => allFor(householdId).at(-1),
-    latestConsentedFor: async (householdId) => allFor(householdId).findLast(hasConsent),
+    latestRevealsFor: async (householdId) =>
+      latestRevealOfEach(reveals.filter((reveal) => reveal.householdId === householdId).map(({ memberId, givenAt }) => ({ memberId, givenAt }))),
     add: async (meeting) => addAtomically(meeting),
     find: async (householdId, meetingId) => storedMeeting(householdId, meetingId),
     addConsent: async (householdId, meetingId, consent, startersPhoneId) => {
@@ -36,6 +44,14 @@ export const makeFakeMeetingsRepository = () => {
       if (meeting.consent) return err("consent-already-recorded");
       if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
       replace(meeting, withConsent(meeting, consent, startersPhoneId));
+      addOrMoveForward(meeting, revealWithConsent(consent));
+      return ok(undefined);
+    },
+    addReveal: async (householdId, meetingId, reveal) => {
+      const meeting = storedMeeting(householdId, meetingId);
+      if (!meeting) throw new Error("Reveal recorded for a Meeting that isn't stored");
+      if (meeting.status !== "in-progress") return err("meeting-not-in-progress");
+      addOrMoveForward(meeting, reveal);
       return ok(undefined);
     },
     changeUploadSlot: async (householdId, meetingId, { heldNumber, ...nextSlot }) => {
@@ -101,6 +117,7 @@ export const makeFakeMeetingsRepository = () => {
     allFor: async (householdId) => allFor(householdId),
     deleteFor: async (householdId) => {
       meetings = meetings.filter((meeting) => meeting.householdId !== householdId);
+      reveals = reveals.filter((reveal) => reveal.householdId !== householdId);
     },
   };
 

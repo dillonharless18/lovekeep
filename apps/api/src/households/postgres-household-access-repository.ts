@@ -12,7 +12,7 @@ import { lockInvitesEndedByLeaving, makePostgresHouseholdInvitesRepository } fro
 import { makePostgresHouseholdsRepository, toMember } from "./postgres-households-repository";
 
 const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Result<void, LeaveConflict>> => {
-  const { householdId, memberId, identity, revealedUpTo } = leaving;
+  const { householdId, memberId, identity, reveals } = leaving;
   // Every leave and every deletion of a Household takes this lock first, so the last two linked Members can't both leave.
   await lockHouseholdWithoutBlockingForeignKeyChecks(trx, householdId);
   const members = trx.selectFrom("members").selectAll().where("household_id", "=", householdId).orderBy("id");
@@ -29,7 +29,7 @@ const leave = async (trx: Transaction<Database>, leaving: Leaving): Promise<Resu
   const invites = makePostgresHouseholdInvitesRepository(trx);
   await invites.cancel(householdId);
   await invites.withdraw(identity);
-  await makePostgresTopicsRepository(trx).removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo });
+  await makePostgresTopicsRepository(trx).removeUnrevealedOf(householdId, { member: memberId, identity, reveals });
   await trx
     .updateTable("members")
     .set({ identity_provider: null, identity_subject: null, email: null, first_love_language: null, second_love_language: null })

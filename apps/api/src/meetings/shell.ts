@@ -27,6 +27,7 @@ import {
   decideConfirmationAfterConflict,
   decideEnding,
   decideRecordingDiscard,
+  decideReveal,
   decideRetry,
   decideRetryAfterConflict,
   decideUploadConfirmation,
@@ -266,6 +267,18 @@ export const makeMeetings = (deps: MeetingsDeps) => {
       const afterConflict = decideConsent(reloaded);
       if (afterConflict.kind === "record") throw new Error("Consent was refused, then could be recorded");
       return consentAnswer(reloaded, afterConflict, phone, household);
+    },
+
+    revealPrivateTopicsFor: async (
+      identity: Identity,
+      meetingId: MeetingId,
+    ): Promise<Result<void, MeetingErrors["revealPrivateTopics"]>> => {
+      const loaded = await loadMeeting(identity, meetingId);
+      if (!loaded.ok) return loaded;
+      const { household, meeting, phone } = loaded.value;
+      const reveal = decideReveal(meeting, phone.memberId, clock.now());
+      if (!reveal.ok) return reveal;
+      return meetingsRepository.addReveal(household.id, meeting.id, reveal.value);
     },
 
     endMeetingFor: async (

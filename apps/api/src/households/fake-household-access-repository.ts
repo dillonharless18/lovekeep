@@ -26,7 +26,7 @@ export const makeFakeHouseholdAccessRepository = (deps: FakeHouseholdAccessDeps)
   const repository: HouseholdAccessRepository = {
     leave: async (leaving) => {
       available();
-      const { householdId, memberId, identity, revealedUpTo } = leaving;
+      const { householdId, memberId, identity, reveals } = leaving;
       const mayLeave = checkMayLeave(deps.householdsRepository.storedHousehold(householdId)?.members ?? [], leaving);
       if (!mayLeave.ok) return mayLeave;
 
@@ -34,7 +34,7 @@ export const makeFakeHouseholdAccessRepository = (deps: FakeHouseholdAccessDeps)
         deps.householdInvitesRepository.cancel(householdId),
         deps.householdInvitesRepository.withdraw(identity),
         deps.deviceTokensRepository.unregisterAll(memberId),
-        deps.topicsRepository.removeUnrevealedOf(householdId, { member: memberId, identity, revealedUpTo }),
+        deps.topicsRepository.removeUnrevealedOf(householdId, { member: memberId, identity, reveals }),
         deps.householdsRepository.unlinkKeepingOnlyName(householdId, memberId),
         deps.sessionsRepository.endSessionsOf(identity),
       ];

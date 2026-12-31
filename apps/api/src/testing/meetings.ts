@@ -1,7 +1,8 @@
 import { MeetingId, type HouseholdId, type MeetingStatus } from "@lovekeep/shared";
-import { processingLease, uploadSlotOf, type Meeting } from "../meetings/core";
+import { processingLease, uploadSlotOf, type Meeting, type Reveal } from "../meetings/core";
 import type { MeetingsRepository } from "../meetings/ports";
 import type { Job } from "../work-queue/job";
+import { alexId, samId } from "./households";
 
 export const firstMeetingId = MeetingId.parse("7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
@@ -30,3 +31,5 @@ export const storeFailed = async (repository: MeetingsRepository, meeting: Pick<
   await repository.startProcessing(meeting.householdId, meeting.id, lease);
   return repository.endProcessing(meeting.householdId, meeting.id, lease, { status: "failed", reason: "analysis-failed" });
 };
+
+export const revealedAt = (givenAt: Date): readonly Reveal[] => [alexId, samId].map((memberId) => ({ memberId, givenAt }));

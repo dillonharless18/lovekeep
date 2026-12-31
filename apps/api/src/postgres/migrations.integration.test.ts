@@ -13,6 +13,7 @@ import { makePostgresTopicsRepository } from "../topics/postgres-topics-reposito
 import { invitesFor } from "../scheduling/core";
 import { makePostgresMeetingSchedulesRepository } from "../scheduling/postgres-meeting-schedules-repository";
 import { connectDatabase, makeMigrator, migrateToLatest, migrations, type Database } from "./database";
+import { revealedAt } from "../testing/meetings";
 
 const freshDatabases = makeFreshDatabases();
 const opened: Kysely<Database>[] = [];
@@ -668,7 +669,7 @@ describe("migration 202612271615-topic-private-since", () => {
     await migrateTo(db, "202612271615-topic-private-since");
     const topics = await makePostgresTopicsRepository(db).topicsOf(alexAndSams);
     const alexSees = (revealedUpTo: Date | undefined) =>
-      toTopicInbox(topics, { member: alex, identity: alexIdentity, revealedUpTo }).topics.map(({ text }) => text);
+      toTopicInbox(topics, { member: alex, identity: alexIdentity, reveals: revealedUpTo ? revealedAt(revealedUpTo) : [] }).topics.map(({ text }) => text);
     expect(alexSees(undefined)).toEqual(["Daycare costs"]);
     expect(alexSees(new Date("2026-11-20T09:30:00.000Z"))).toEqual(["Daycare costs", "Added before Consent"]);
     const stored = sql`select text, private_since from topics order by position`;
@@ -684,6 +685,40 @@ describe("migration 202612271615-topic-private-since", () => {
       { private: true },
       { private: true },
     ]);
+  });
+});
+
+describe("migration 202612311600-meeting-reveals", () => {
+  it("counts each stored Consent as a Reveal by its Recording Member and by anyone unlinked, not a linked partner, and going down takes the table away", async () => {
+    const db = await freshDatabase();
+    const alexAndSams = HouseholdId.parse("3b9e4f1a-2c7d-4e8b-9a6f-1d2c3b4a5e6f");
+    const alex = MemberId.parse("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    const sam = MemberId.parse("6b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+    await migrateTo(db, "202612310149-member-love-languages");
+    await sql`insert into households (id, language, time_zone) values (${alexAndSams}, 'en', 'UTC')`.execute(db);
+    await sql`insert into members (id, household_id, position, name) values
+      (${alex}, ${alexAndSams}, 0, 'Alex'), (${sam}, ${alexAndSams}, 1, 'Sam')`.execute(db);
+    await sql`update members set identity_provider = 'apple', identity_subject = 'apple-' || name`.execute(db);
+    const consent = JSON.stringify({
+      givenAt: "2026-11-20T17:01:00.000Z",
+      recordingMemberId: alex,
+      members: [{ id: alex, name: "Alex" }, { id: sam, name: "Sam" }],
+    });
+    await sql`insert into meetings (id, household_id, status, started_at, consent) values
+      (gen_random_uuid(), ${alexAndSams}, 'ended', '2026-11-20T17:00:00Z', ${consent}),
+      (gen_random_uuid(), ${alexAndSams}, 'ended', '2026-11-27T17:00:00Z', null)`.execute(db);
+
+    const riley = MemberId.parse("7c3f4e5d-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+    await sql`insert into members (id, household_id, position, name) values (${riley}, ${alexAndSams}, 2, 'Riley')`.execute(db);
+
+    await migrateTo(db, "202612311600-meeting-reveals");
+    expect(await makePostgresMeetingsRepository(db).latestRevealsFor(alexAndSams)).toEqual([
+      { memberId: alex, givenAt: new Date("2026-11-20T17:01:00.000Z") },
+      { memberId: riley, givenAt: new Date("2026-11-20T17:01:00.000Z") },
+    ]);
+
+    await migrateTo(db, "202612310149-member-love-languages");
+    expect(await tableExists(db, "meeting_reveals")).toBe(false);
   });
 });
 

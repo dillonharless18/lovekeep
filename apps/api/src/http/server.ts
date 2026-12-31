@@ -170,6 +170,12 @@ const recordConsentStatus: Readonly<Record<MeetingErrors["recordConsent"], numbe
   "meeting-not-in-progress": 409,
 };
 
+const revealPrivateTopicsStatus: Readonly<Record<MeetingErrors["revealPrivateTopics"], number>> = {
+  "household-not-set-up": 404,
+  "meeting-not-found": 404,
+  "meeting-not-in-progress": 409,
+};
+
 const endMeetingStatus: Readonly<Record<MeetingErrors["end"], number>> = {
   "household-not-set-up": 404,
   "meeting-not-found": 404,
@@ -658,6 +664,15 @@ export const buildServer = (
       const result = await deps.meetings.recordConsentFor(identityOf(request), params.data.id, phoneIdOf(request));
       if (!result.ok) return reply.code(recordConsentStatus[result.error]).send({ error: result.error });
       return MeetingView.parse(result.value);
+    });
+
+    signedIn.put("/meetings/:id/reveal", async (request, reply) => {
+      const params = MeetingParams.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: "invalid-request" });
+
+      const result = await deps.meetings.revealPrivateTopicsFor(identityOf(request), params.data.id);
+      if (!result.ok) return reply.code(revealPrivateTopicsStatus[result.error]).send({ error: result.error });
+      return reply.code(204).send();
     });
 
     signedIn.post("/meetings/:id/upload-slot", async (request, reply) => {

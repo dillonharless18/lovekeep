@@ -11,6 +11,7 @@ import { storeHouseholds } from "../testing/postgres-households";
 import { topicsExportSection, topicsOwnerSubject } from "./household-data-subject";
 import { makePostgresTopicsRepository } from "./postgres-topics-repository";
 import { describeTopicsRepository } from "./topics-repository.shared-suite";
+import { revealedAt } from "../testing/meetings";
 
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;
@@ -61,7 +62,7 @@ it("reads a Topic an older API made private, saying nothing of since when, as pr
   };
   await repository.add(alexAndSam.id, { topic: daycare, addedBy: alexIdentity, inboxHoldsAtMost: MAX_OPEN_TOPICS });
   await sql`update topics set private = true where id = ${daycare.id}`.execute(db);
-  const samOnce = (revealedUpTo: Date) => ({ member: sam.id, identity: samIdentity, revealedUpTo });
+  const samOnce = (revealedUpTo: Date) => ({ member: sam.id, identity: samIdentity, reveals: revealedAt(revealedUpTo) });
 
   expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...daycare, privateSince: addedAt }]);
   expect(await repository.remove(alexAndSam.id, samOnce(new Date(addedAt.getTime() - 1)), daycare.id)).toBe("missed");
@@ -89,8 +90,8 @@ it("moves nothing in a reorder that waited for a Topic in it to be made private"
 
   const { reorder } = await db.transaction().execute(async (trx) => {
     const switched = { id: second.id, privateSince: new Date("2026-11-20T10:15:00.000Z") };
-    await makePostgresTopicsRepository(trx).update(alexAndSam.id, { member: alex.id, identity: alexIdentity, revealedUpTo: addedAt }, switched);
-    const waiting = repository.setPositions(alexAndSam.id, { member: sam.id, identity: samIdentity, revealedUpTo: addedAt }, {
+    await makePostgresTopicsRepository(trx).update(alexAndSam.id, { member: alex.id, identity: alexIdentity, reveals: revealedAt(addedAt) }, switched);
+    const waiting = repository.setPositions(alexAndSam.id, { member: sam.id, identity: samIdentity, reveals: revealedAt(addedAt) }, {
       order: [second.id, first.id],
       positions: [{ id: second.id, position: 0 }, { id: first.id, position: 1 }],
     });
