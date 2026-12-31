@@ -110,8 +110,10 @@ export const linkedMemberOf = (household: Household, identity: Identity): Member
 const applyChanges = (member: Member, changes: MemberChanges | undefined): Member =>
   changes ? withEmail({ ...member, name: changes.name ?? member.name }, changes.email) : member;
 
-const mayChangeEmailOf = (member: Member, viewer: Identity) =>
+const isUnlinkedOrLinkedTo = (member: Member, viewer: Identity) =>
   member.identity === undefined || isLinkedTo(member, viewer);
+
+const mayChangeEmailOf = isUnlinkedOrLinkedTo;
 
 const differingValuesOf = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
   const write = {
