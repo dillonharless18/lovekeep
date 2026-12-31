@@ -1,6 +1,8 @@
-import { get } from "node:http";
+import { get, request, type IncomingMessage } from "node:http";
 import { createServer } from "node:net";
+import { json } from "node:stream/consumers";
 import { setTimeout } from "node:timers/promises";
+import { DEV_IDENTITY_TOKENS } from "@lovekeep/shared";
 import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrations, type Database } from "./postgres/database";
@@ -268,6 +270,27 @@ const healthOverANewConnection = (url: string) =>
     }).once("error", reject);
   });
 
+const signInHeldBeforeItsBodyEnds = (url: string) => {
+  const body = JSON.stringify({ provider: "apple", identityToken: DEV_IDENTITY_TOKENS.apple });
+  const signIn = request(`${url}/sessions`, {
+    method: "POST",
+    agent: false,
+    headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), expect: "100-continue" },
+  });
+  const failed = new Promise<never>((_resolve, reject) => signIn.once("error", reject));
+  const answered = new Promise<IncomingMessage>((resolve) => signIn.once("response", resolve)).then(async (response) => ({
+    status: response.statusCode,
+    body: await json(response),
+  }));
+  const taken = new Promise<void>((resolve) => signIn.once("continue", resolve));
+  signIn.flushHeaders();
+  return {
+    takenByTheApi: Promise.race([taken, failed]),
+    answer: () => Promise.race([answered, failed]),
+    sendBody: () => signIn.end(body),
+  };
+};
+
 describe("the API told to stop", timeForEveryStart, () => {
   it("answers new connections for its drain time, whatever signals follow, then exits and refuses them", async () => {
     const drainSeconds = 2;
@@ -289,6 +312,20 @@ describe("the API told to stop", timeForEveryStart, () => {
     expect(exitCode).toBe(0);
     expect(elapsedMs()).toBeGreaterThanOrEqual(drainSeconds * 1_000);
     await expect(healthOverANewConnection(api.url)).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  });
+
+  it("finishes answering a request still open when its drain time ends, then exits", async () => {
+    const api = await startApi("", { adapters: "fakes", drainSeconds: 1 });
+    const signIn = signInHeldBeforeItsBodyEnds(api.url);
+    await signIn.takenByTheApi;
+
+    api.askToStop();
+    const refusal = () => healthOverANewConnection(api.url).catch((error: Error & { readonly code?: string }) => error.code);
+    await expect.poll(refusal, { timeout: 10_000 }).toBe("ECONNREFUSED");
+    signIn.sendBody();
+
+    expect(await signIn.answer()).toEqual({ status: 200, body: { sessionToken: expect.any(String) } });
+    expect((await api.exited).exitCode).toBe(0);
   });
 
   it("stops at once when it's given no drain time", async () => {
