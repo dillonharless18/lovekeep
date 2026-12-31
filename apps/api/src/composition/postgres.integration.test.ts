@@ -29,6 +29,7 @@ const CURRENT_INVITE_ROUTES = [
   "GET /waiting-join",
   "DELETE /waiting-join",
 ];
+const LOOKS_LIKE_AN_INVITE_ROUTE = /invite|join/i;
 
 const databases = makeFreshDatabases();
 let stopAll: (() => Promise<void>)[] = [];
@@ -189,10 +190,11 @@ describe("the API composed on Postgres", () => {
     await storeHouseholds(db, [alexAndSamLinked]);
     await makePostgresSessionsRepository(db).save("alexs-session-token", alexIdentity);
     const { server } = await startOn(url);
+    const { server: secondCopy } = await startOn(url);
     const headers = { authorization: "Bearer alexs-session-token" };
     const loveLanguages: LoveLanguages = ["quality-time", "acts-of-service"];
     const loveLanguagesOfEachMember = async () => {
-      const shown = await server.inject({ method: "GET", url: "/household", headers });
+      const shown = await secondCopy.inject({ method: "GET", url: "/household", headers });
       expect(shown.statusCode).toBe(200);
       return HouseholdView.parse(shown.json()).members.map((member) => member.loveLanguages);
     };
@@ -222,6 +224,9 @@ describe("the API composed on Postgres", () => {
     expect(inviteRoutes).toEqual(expect.arrayContaining(CURRENT_INVITE_ROUTES));
     expect(await answerTo("GET /household")).toBe("GET /household 401");
     expect(await Promise.all(inviteRoutes.map(answerTo))).toEqual(inviteRoutes.map((route) => `${route} 404`));
+    const routesServed = server.printRoutes({ commonPrefix: false });
+    expect(routesServed).toContain("love-languages");
+    expect(routesServed).not.toMatch(LOOKS_LIKE_AN_INVITE_ROUTE);
   });
 
   it("closes every database connection it opened", async () => {
