@@ -11,12 +11,12 @@ const sam = { member: samId, identity: samIdentity, reveals: [] };
 const jordan = { member: jordanId, identity: jordanIdentity, reveals: [] };
 
 const addedAt = new Date("2026-11-18T19:00:00.000Z");
-const alexAfterConsent = { ...alex, reveals: revealedAt(new Date("2026-11-20T09:30:00.000Z")) };
-const alexAfterEarlierConsent = { ...alex, reveals: revealedAt(new Date("2026-11-18T18:00:00.000Z")) };
-const alexAsConsentIsGiven = { ...alex, reveals: revealedAt(addedAt) };
+const alexAfterBothRevealed = { ...alex, reveals: revealedAt(new Date("2026-11-20T09:30:00.000Z")) };
+const alexAfterEarlierReveals = { ...alex, reveals: revealedAt(new Date("2026-11-18T18:00:00.000Z")) };
+const alexAsBothReveal = { ...alex, reveals: revealedAt(addedAt) };
 
 const madePrivateAt = new Date("2026-11-20T10:15:00.000Z");
-const alexAfterNextConsent = { ...alex, reveals: revealedAt(new Date("2026-11-27T09:30:00.000Z")) };
+const alexAfterNextReveals = { ...alex, reveals: revealedAt(new Date("2026-11-27T09:30:00.000Z")) };
 
 const weekendAway: Topic = {
   id: TopicId.parse("1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9"),
@@ -175,50 +175,50 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
 
-    it("writes to and removes another Member's Private Topic added before Consent", async () => {
+    it("writes to and removes another Member's Private Topic added before its author's Reveal", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise], [alexAndSam, weekendAway]);
 
       expect(
-        await repository.update(alexAndSam.id, alexAfterConsent, { id: samsSurprise.id, text: "Party on Saturday" }),
+        await repository.update(alexAndSam.id, alexAfterBothRevealed, { id: samsSurprise.id, text: "Party on Saturday" }),
       ).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexAfterConsent, samsSurprise.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAfterBothRevealed, samsSurprise.id)).toBe("matched");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([weekendAway]);
     });
 
-    it("writes to and removes another Member's Private Topic added at the instant Consent was given", async () => {
+    it("writes to and removes another Member's Private Topic added at the instant of its author's Reveal", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexAsConsentIsGiven, { id: samsSurprise.id, text: "Party on Saturday" }),
+        await repository.update(alexAndSam.id, alexAsBothReveal, { id: samsSurprise.id, text: "Party on Saturday" }),
       ).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexAsConsentIsGiven, samsSurprise.id)).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAsBothReveal, samsSurprise.id)).toBe("matched");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([]);
     });
 
-    it("never writes to or removes another Member's Private Topic added after Consent", async () => {
+    it("never writes to or removes another Member's Private Topic added after its author's Reveal", async () => {
       const repository = await withTopics([alexAndSam, samsSurprise]);
 
       expect(
-        await repository.update(alexAndSam.id, alexAfterEarlierConsent, { id: samsSurprise.id, text: "Found it" }),
+        await repository.update(alexAndSam.id, alexAfterEarlierReveals, { id: samsSurprise.id, text: "Found it" }),
       ).toBe("missed");
-      expect(await repository.remove(alexAndSam.id, alexAfterEarlierConsent, samsSurprise.id)).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexAfterEarlierReveals, samsSurprise.id)).toBe("missed");
 
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsSurprise]);
     });
 
-    it("never writes to or removes a Topic its author made private after Consent, until the next Consent", async () => {
+    it("never writes to or removes a Topic its author made private after their Reveal, until their next", async () => {
       const samsDaycare = { ...weekendAway, author: samId };
       const repository = await withTopics([alexAndSam, samsDaycare]);
       await repository.update(alexAndSam.id, sam, { id: samsDaycare.id, privateSince: madePrivateAt });
 
-      expect(await repository.update(alexAndSam.id, alexAfterConsent, { id: samsDaycare.id, text: "Found it" })).toBe("missed");
-      expect(await repository.remove(alexAndSam.id, alexAfterConsent, samsDaycare.id)).toBe("missed");
+      expect(await repository.update(alexAndSam.id, alexAfterBothRevealed, { id: samsDaycare.id, text: "Found it" })).toBe("missed");
+      expect(await repository.remove(alexAndSam.id, alexAfterBothRevealed, samsDaycare.id)).toBe("missed");
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([{ ...samsDaycare, privateSince: madePrivateAt }]);
 
-      expect(await repository.update(alexAndSam.id, alexAfterNextConsent, { id: samsDaycare.id, text: "Daycare" })).toBe("matched");
-      expect(await repository.remove(alexAndSam.id, alexAfterNextConsent, samsDaycare.id)).toBe("matched");
+      expect(await repository.update(alexAndSam.id, alexAfterNextReveals, { id: samsDaycare.id, text: "Daycare" })).toBe("matched");
+      expect(await repository.remove(alexAndSam.id, alexAfterNextReveals, samsDaycare.id)).toBe("matched");
     });
 
     it("moves nothing when the order names a Topic its author has since made private, or one that's gone", async () => {
@@ -233,7 +233,7 @@ export const describeTopicsRepository = (
           ],
         });
 
-      expect(await swap(alexAfterConsent)).toBe("missed");
+      expect(await swap(alexAfterBothRevealed)).toBe("missed");
       expect(byPosition(await repository.topicsOf(alexAndSam.id))).toEqual([weekendAway, samsDaycare]);
 
       await repository.remove(alexAndSam.id, sam, samsDaycare.id);
@@ -334,7 +334,7 @@ export const describeTopicsRepository = (
       expect(await repository.topicsOf(alexAndSam.id)).toEqual([samsShared]);
     });
 
-    it("removes a Member's Private Topics no Consent has revealed, keeping every Topic the others can see", async () => {
+    it("removes a Member's Private Topics their own Reveals haven't shown, keeping every Topic the others can see", async () => {
       const alexsSurprise = { ...topicNumbered(1), privateSince: addedAt };
       const samsRevealed = { ...topicNumbered(2, samId), privateSince: addedAt };
       const samsNewer = { ...topicNumbered(3, samId), privateSince: madePrivateAt };
@@ -348,18 +348,18 @@ export const describeTopicsRepository = (
         [jordanAndRiley, jordansSurprise],
       ] as const;
 
-      const sinceAConsent = await withTopics(...topics);
-      await sinceAConsent.removeUnrevealedOf(alexAndSam.id, { ...sam, reveals: revealedAt(addedAt) });
-      expect(byPosition(await sinceAConsent.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsRevealed, samsShared]);
+      const sinceTheirReveal = await withTopics(...topics);
+      await sinceTheirReveal.removeUnrevealedOf(alexAndSam.id, { ...sam, reveals: revealedAt(addedAt) });
+      expect(byPosition(await sinceTheirReveal.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsRevealed, samsShared]);
 
       const afterAlexsRevealOnly = await withTopics(...topics);
       await afterAlexsRevealOnly.removeUnrevealedOf(alexAndSam.id, { ...sam, reveals: [{ memberId: alexId, givenAt: madePrivateAt }] });
       expect(byPosition(await afterAlexsRevealOnly.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsShared]);
 
-      const beforeAnyConsent = await withTopics(...topics);
-      await beforeAnyConsent.removeUnrevealedOf(alexAndSam.id, sam);
-      expect(byPosition(await beforeAnyConsent.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsShared]);
-      expect(await beforeAnyConsent.topicsOf(jordanAndRiley.id)).toEqual([jordansSurprise]);
+      const beforeAnyReveal = await withTopics(...topics);
+      await beforeAnyReveal.removeUnrevealedOf(alexAndSam.id, sam);
+      expect(byPosition(await beforeAnyReveal.topicsOf(alexAndSam.id))).toEqual([alexsSurprise, samsShared]);
+      expect(await beforeAnyReveal.topicsOf(jordanAndRiley.id)).toEqual([jordansSurprise]);
     });
 
     it("lets a Member write to another's Private Topic only past that author's own Reveal, not another Member's", async () => {

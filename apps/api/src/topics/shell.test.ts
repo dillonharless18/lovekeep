@@ -209,7 +209,7 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(["Daycare costs"]);
   });
 
-  it("keeps hidden a Private Topic added after Consent, which belongs to the next Meeting", async () => {
+  it("keeps hidden a Private Topic added after its author's Reveal, which belongs to the next Meeting", async () => {
     const { clock, add, textsFor, startWithConsent } = makeTestTopics();
     await startWithConsent(alex);
     clock.set(afterConsent);
@@ -244,7 +244,7 @@ describe("Topics", () => {
     expect(await textsFor(alex)).toEqual(["Alex's birthday surprise"]);
   });
 
-  it("lets the other Member edit and remove a Private Topic once Consent is given", async () => {
+  it("lets the other Member edit and remove a Private Topic once its author has revealed it", async () => {
     const { topics, add, textsFor, startWithConsent, reveal } = makeTestTopics();
     const surprise = await add(sam, "Alex's birthday surprise", true);
     const worry = await add(sam, "Feeling stretched at work", true);
