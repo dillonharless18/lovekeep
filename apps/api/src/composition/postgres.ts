@@ -44,6 +44,7 @@ export const composeWithPostgres = async (config: {
   readonly appleAudiences: readonly string[];
   readonly googleAudiences: readonly string[];
   readonly calendarInvites: CalendarInvitesConfig;
+  readonly hashingKey: string;
   readonly audioStorage: BlobAudioStoreConfig;
   readonly workQueue: StorageQueueWorkQueueConfig;
   readonly expoAccessToken?: string;
@@ -69,7 +70,7 @@ export const composeWithPostgres = async (config: {
     householdsRepository,
     meetingSchedulesRepository,
     calendarInviteSender: makeAzureCalendarInviteSender(config.calendarInvites),
-    inviteSendLedger: makePostgresInviteSendLedger(db, config.calendarInvites.ledgerKey),
+    inviteSendLedger: makePostgresInviteSendLedger(db, config.hashingKey),
     preMeetingReminders,
     clock,
   });
@@ -155,7 +156,7 @@ export const composeWithPostgres = async (config: {
     importantDates,
     devices,
     requestLimits: makeRequestLimits({
-      requestCounter: makePostgresRequestCounter(db, config.calendarInvites.ledgerKey),
+      requestCounter: makePostgresRequestCounter(db, config.hashingKey),
       clock,
     }),
   };

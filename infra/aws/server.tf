@@ -30,7 +30,7 @@ locals {
 
   generated_secrets = {
     "database-app-password" = "Password of the database role the server signs in as. Made by AWS, never in Terraform's state."
-    "invite-ledger-key"     = "Key for the invite ledger. Made by AWS, never in Terraform's state."
+    "hashing-key"           = "Key for Lovekeep's keyed hashes: the invite ledger and the request limits. Made by AWS, never in Terraform's state."
   }
 }
 
@@ -180,7 +180,7 @@ resource "aws_ecs_task_definition" "server" {
 
     secrets = [
       { name = "LOVEKEEP_DATABASE_PASSWORD", valueFrom = aws_secretsmanager_secret.generated["database-app-password"].arn },
-      { name = "LOVEKEEP_INVITE_LEDGER_KEY", valueFrom = aws_secretsmanager_secret.generated["invite-ledger-key"].arn },
+      { name = "LOVEKEEP_HASHING_KEY", valueFrom = aws_secretsmanager_secret.generated["hashing-key"].arn },
       { name = "EXPO_ACCESS_TOKEN", valueFrom = aws_secretsmanager_secret.expo_access_token.arn },
     ]
 

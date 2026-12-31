@@ -62,3 +62,14 @@ it("stores no address, provider or subject, nor a hash anyone without the secret
   expect(stored).toEqual({ key_hash: expect.stringMatching(/^[\w-]{43}$/), requests: 1, resets_at: oneMinuteOn });
   expect(storedWithAnotherSecret?.key_hash).not.toBe(stored?.key_hash);
 });
+
+// Reads the table directly: the counter never gives back the hash it stores.
+it("stores the same hash for a key from one release to the next", async () => {
+  const counter = await emptyCounter();
+
+  await counter.count({ key: "redeem:apple:apple-alex", windowMs: MINUTE_MS, now: noon });
+
+  expect(await db.selectFrom("request_windows").select("key_hash").execute()).toEqual([
+    { key_hash: "Rq5mKMwj16ho3cTtJELkq6yPNrBz-tjEBYOrZ6XSRZ4" },
+  ]);
+});

@@ -16,6 +16,7 @@ export type Config = {
       readonly appleAudiences: readonly string[];
       readonly googleAudiences: readonly string[];
       readonly calendarInvites: CalendarInvitesConfig;
+      readonly hashingKey: string;
       readonly audioStorage: BlobAudioStoreConfig;
       readonly workQueue: StorageQueueWorkQueueConfig;
       readonly expoAccessToken?: string;
@@ -25,7 +26,6 @@ export type Config = {
 export type CalendarInvitesConfig = {
   readonly connectionString: string;
   readonly senderAddress: string;
-  readonly ledgerKey: string;
 };
 
 const EXPO_GO_AUDIENCE = "host.exp.Exponent";
@@ -141,13 +141,13 @@ const workQueueFrom = (env: Env, production: boolean): StorageQueueWorkQueueConf
   queueName: WORK_QUEUE_NAME,
 });
 
-const MIN_LEDGER_KEY_BYTES = 32;
+const MIN_HASHING_KEY_BYTES = 32;
 
-const ledgerKeyFrom = (env: Env) => {
-  const name = "LOVEKEEP_INVITE_LEDGER_KEY";
+const hashingKeyFrom = (env: Env) => {
+  const name = "LOVEKEEP_HASHING_KEY";
   const key = required(env, name);
-  if (Buffer.byteLength(key, "utf8") < MIN_LEDGER_KEY_BYTES) {
-    throw new Error(`${name} must be at least ${MIN_LEDGER_KEY_BYTES} bytes (the value isn't shown: it's a secret)`);
+  if (Buffer.byteLength(key, "utf8") < MIN_HASHING_KEY_BYTES) {
+    throw new Error(`${name} must be at least ${MIN_HASHING_KEY_BYTES} bytes (the value isn't shown: it's a secret)`);
   }
   return key;
 };
@@ -160,7 +160,7 @@ const calendarInvitesFrom = (env: Env, production: boolean): CalendarInvitesConf
       "LOVEKEEP_INVITE_SENDER_ADDRESS is on Azure's managed test domain (azurecomm.net); production sends from a verified Lovekeep domain",
     );
   }
-  return { connectionString, senderAddress, ledgerKey: ledgerKeyFrom(env) };
+  return { connectionString, senderAddress };
 };
 
 const UploadOrigin = z.url({ protocol: /^https?$/ }).refine((url) => URL.parse(url)?.origin === url);
@@ -221,6 +221,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
   const appleAudiences = appleAudiencesFrom(env, production);
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
   const calendarInvites = calendarInvitesFrom(env, production);
+  const hashingKey = hashingKeyFrom(env);
   const audioStorage = audioStorageFrom(env, production);
   const workQueue = workQueueFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
@@ -233,6 +234,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
     appleAudiences,
     googleAudiences,
     calendarInvites,
+    hashingKey,
     audioStorage,
     workQueue,
     ...(env.EXPO_ACCESS_TOKEN ? { expoAccessToken: env.EXPO_ACCESS_TOKEN } : {}),
