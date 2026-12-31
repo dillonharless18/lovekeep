@@ -35,7 +35,7 @@ const firstRunScreens = [
         title="household.setupTitle"
         submitLabel="household.continue"
         showLanguage
-        initial={{ yourName: "", yourEmail: "", partnerName: "", partnerEmail: "", language: "en" }}
+        held={{ yourName: "", yourEmail: "", partnerName: "", partnerEmail: "", language: "en" }}
         submit={async () => undefined}
       />
     ),

@@ -1,9 +1,15 @@
-import { HouseholdId, MemberId, type HouseholdView, type MemberView } from "@lovekeep/shared";
+import { HouseholdId, MemberId, type HouseholdChanges, type HouseholdView, type MemberView } from "@lovekeep/shared";
 import {
   afterEditSaved,
   changesFrom,
+  editsNotYetHeld,
+  NO_EDITS,
   setupFrom,
+  valuesShown,
+  withEdit,
   youAndPartner,
+  type HouseholdFormEdits,
+  type HouseholdFormProblem,
   type HouseholdFormValues,
   type YouAndPartner,
 } from "./core";
@@ -112,65 +118,118 @@ describe("the Household's time zone at setup", () => {
   );
 });
 
+const alexsHousehold: HouseholdFormValues = { ...filledIn, yourEmail: "alex@example.com" };
+
+const typing = (
+  typed: Partial<HouseholdFormValues>,
+  held: HouseholdFormValues = alexsHousehold,
+  edits: HouseholdFormEdits = NO_EDITS,
+): HouseholdFormEdits =>
+  (Object.keys(typed) as (keyof HouseholdFormValues)[]).reduce(
+    (current, field) => withEdit(current, held, field, typed[field] ?? ""),
+    edits,
+  );
+
+const alexAndSam: YouAndPartner = { you: member("Alex", true), partner: member("Sam", false) };
+
 describe("changesFrom", () => {
-  const alexAndSam: YouAndPartner = { you: member("Alex", true), partner: member("Sam", false) };
+  const alexsId = alexAndSam.you.id;
+  const samsId = alexAndSam.partner.id;
 
-  it("builds the edit request from the form, naming each Member by id", () => {
-    expect(changesFrom(filledIn, alexAndSam)).toEqual({
-      ok: true,
-      value: {
-        members: [
-          { id: alexAndSam.you.id, name: "Alex" },
-          { id: alexAndSam.partner.id, name: "Sam", email: "sam@example.com" },
-        ],
-      },
+  it.each<[string, Partial<HouseholdFormValues>, HouseholdChanges["members"]]>([
+    ["your name", { yourName: "Alexandra" }, [{ id: alexsId, name: "Alexandra" }]],
+    ["your email", { yourEmail: "alexandra@example.com" }, [{ id: alexsId, email: "alexandra@example.com" }]],
+    ["your emptied email", { yourEmail: "" }, [{ id: alexsId, email: null }]],
+    ["your partner's name", { partnerName: "Samuel" }, [{ id: samsId, name: "Samuel" }]],
+    ["your partner's emptied email", { partnerEmail: " " }, [{ id: samsId, email: null }]],
+    [
+      "everything",
+      { yourName: "Alexandra", yourEmail: "", partnerName: "Samuel", partnerEmail: "samuel@example.com" },
+      [
+        { id: alexsId, name: "Alexandra", email: null },
+        { id: samsId, name: "Samuel", email: "samuel@example.com" },
+      ],
+    ],
+  ])("changes only %s when that's what was edited", (_, typed, members) => {
+    expect(changesFrom(typing(typed), alexAndSam)).toEqual({ ok: true, value: { members } });
+  });
+
+  it.each<[string, HouseholdFormEdits]>([
+    ["nothing was typed", NO_EDITS],
+    ["what was typed was put back", typing({ partnerName: "Sam" }, alexsHousehold, typing({ partnerName: "Samu" }))],
+    ["only spaces were added", typing({ partnerName: "Sam " })],
+  ])("changes no Member when %s", (_, edits) => {
+    expect(changesFrom(edits, alexAndSam)).toEqual({ ok: true, value: { members: [] } });
+  });
+
+  it("compares with what the field held when the edit began, not with a newer Household", () => {
+    const newer = { ...alexsHousehold, partnerName: "Samantha" };
+    const edits = typing({ partnerName: "Sam" }, newer, typing({ partnerName: "Samu" }));
+
+    expect(changesFrom(edits, alexAndSam)).toEqual({ ok: true, value: { members: [] } });
+  });
+
+  it.each<[string, Partial<HouseholdFormValues>, HouseholdFormProblem]>([
+    ["a name is emptied", { partnerName: "" }, "household.namesRequired"],
+    ["a name holds hidden characters", { partnerName: "Sam\u202E" }, "household.nameInvalid"],
+    ["a name is too long", { partnerName: "S".repeat(51) }, "household.nameTooLong"],
+    ["the email doesn't look right", { partnerEmail: "sam at example" }, "household.emailInvalid"],
+  ])("says when %s", (_, typed, problem) => {
+    expect(changesFrom(typing(typed), alexAndSam)).toEqual({ ok: false, error: problem });
+  });
+});
+
+describe("what the names form shows when the Household changes", () => {
+  const newer: HouseholdFormValues = { ...alexsHousehold, yourName: "Al", partnerName: "Samantha" };
+
+  it("is the newer Household, except where something was typed", () => {
+    expect(valuesShown(newer, typing({ yourName: "Alexandra" }))).toEqual({ ...newer, yourName: "Alexandra" });
+  });
+
+  it("follows the Household again in a field whose typed value the Household now holds", () => {
+    const edits = typing({ yourName: "Alexandra", partnerName: "Samuel" });
+    const saved = { ...alexsHousehold, yourName: "Alexandra" };
+
+    const left = editsNotYetHeld(edits, saved);
+
+    expect(valuesShown(newer, left)).toEqual({ ...newer, partnerName: "Samuel" });
+  });
+
+  describe("once a name typed with a trailing space is saved without it", () => {
+    const saved = { ...alexsHousehold, partnerName: "Samuel" };
+    const leftAfterSaving = () => editsNotYetHeld(typing({ partnerName: "Samuel " }), saved);
+
+    it("doesn't send that name again after the partner renames themselves", () => {
+      const left = editsNotYetHeld(leftAfterSaving(), newer);
+
+      expect(changesFrom(left, alexAndSam)).toEqual({ ok: true, value: { members: [] } });
+    });
+
+    it("keeps the typed text, space included", () => {
+      expect(valuesShown(saved, leftAfterSaving()).partnerName).toBe("Samuel ");
+    });
+
+    it("still sends a longer name typed on from it", () => {
+      const longer = typing({ partnerName: "Samuel Lee" }, saved, leftAfterSaving());
+
+      expect(changesFrom(editsNotYetHeld(longer, saved), alexAndSam)).toEqual({
+        ok: true,
+        value: { members: [{ id: alexAndSam.partner.id, name: "Samuel Lee" }] },
+      });
+    });
+
+    it("has nothing left to settle on a second pass", () => {
+      const left = leftAfterSaving();
+
+      expect(left.heldBefore.partnerName).toBe("Samuel");
+      expect(editsNotYetHeld(left, saved)).toBe(left);
     });
   });
 
-  it("says when a name holds hidden characters", () => {
-    expect(changesFrom({ ...filledIn, partnerName: "Sam\u202E" }, alexAndSam)).toEqual({
-      ok: false,
-      error: "household.nameInvalid",
-    });
-  });
+  it("leaves the edits alone while the Household holds none of them", () => {
+    const edits = typing({ yourName: "Alexandra" });
 
-  it("removes the partner's email when the field is emptied", () => {
-    expect(changesFrom({ ...filledIn, partnerEmail: "" }, alexAndSam)).toEqual({
-      ok: true,
-      value: {
-        members: [
-          { id: alexAndSam.you.id, name: "Alex" },
-          { id: alexAndSam.partner.id, name: "Sam", email: null },
-        ],
-      },
-    });
-  });
-
-  it("sets your own email, and removes it when the field is emptied", () => {
-    const withEmail: YouAndPartner = { ...alexAndSam, you: { ...alexAndSam.you, email: "alex@example.com" } };
-
-    expect(changesFrom({ ...filledIn, yourEmail: "alex@example.com" }, alexAndSam)).toMatchObject({
-      ok: true,
-      value: { members: [{ id: alexAndSam.you.id, name: "Alex", email: "alex@example.com" }, {}] },
-    });
-    expect(changesFrom(filledIn, withEmail)).toMatchObject({
-      ok: true,
-      value: { members: [{ id: alexAndSam.you.id, name: "Alex", email: null }, {}] },
-    });
-  });
-
-  it("says when a name is too long", () => {
-    expect(changesFrom({ ...filledIn, partnerName: "S".repeat(51) }, alexAndSam)).toEqual({
-      ok: false,
-      error: "household.nameTooLong",
-    });
-  });
-
-  it("says when the email doesn't look right", () => {
-    expect(changesFrom({ ...filledIn, partnerEmail: "sam at example" }, alexAndSam)).toEqual({
-      ok: false,
-      error: "household.emailInvalid",
-    });
+    expect(editsNotYetHeld(edits, newer)).toBe(edits);
   });
 });
 

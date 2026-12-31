@@ -18,6 +18,15 @@ const SetUpHousehold = (props: {
   const { state, setUpHousehold } = useSession();
   const { deviceTimeZone } = useDeps();
   const suggestedName = state.status === "needs-setup" ? state.suggestedName : undefined;
+  const [initial] = useState<HouseholdFormValues>(
+    props.typedBefore ?? {
+      yourName: suggestedName ?? "",
+      yourEmail: "",
+      partnerName: "",
+      partnerEmail: "",
+      language: "en",
+    },
+  );
 
   return (
     <HouseholdForm
@@ -30,15 +39,7 @@ const SetUpHousehold = (props: {
           <Button variant="secondary" label={t("join.haveACode")} onPress={() => props.onHaveACode(typed)} />
         </Card>
       )}
-      initial={
-        props.typedBefore ?? {
-          yourName: suggestedName ?? "",
-          yourEmail: "",
-          partnerName: "",
-          partnerEmail: "",
-          language: "en",
-        }
-      }
+      held={initial}
       submit={async (values) => {
         const setup = setupFrom(values, deviceTimeZone());
         if (!setup.ok) return setup.error;

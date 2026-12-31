@@ -14,15 +14,15 @@ export const EditHouseholdScreen = () => {
       title="household.editTitle"
       submitLabel="household.save"
       showLanguage={false}
-      initial={{
+      held={{
         yourName: you.name,
         yourEmail: you.email ?? "",
         partnerName: partner.name,
         partnerEmail: partner.email ?? "",
         language: household.language,
       }}
-      submit={async (values) => {
-        const changes = changesFrom(values, { you, partner });
+      submit={async (_values, edits) => {
+        const changes = changesFrom(edits, { you, partner });
         if (!changes.ok) return changes.error;
 
         const saved = await updateHousehold(changes.value);

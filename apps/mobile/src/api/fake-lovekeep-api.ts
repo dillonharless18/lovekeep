@@ -3,6 +3,7 @@ import {
   keepsAudioAfter,
   MAX_PROCESSING_ATTEMPTS,
   changeOccurrence,
+  changesEmail,
   EXPORTS_PER_MINUTE,
   formatJoinCode,
   HOUSEHOLD_INVITE_LIFETIME_MS,
@@ -127,6 +128,12 @@ const changesMemberOutsideHousehold = ({ members }: HeldHousehold, changes: Hous
   const memberIds = new Set(members.map(({ id }) => id));
   return changes.members.some(({ id }) => !memberIds.has(id));
 };
+
+const changesAnotherLinkedMembersEmail = ({ members }: HeldHousehold, viewer: IdentityToken, changes: HouseholdChanges) =>
+  members.some(({ id, email, identity }) => {
+    const change = changes.members.find((candidate) => candidate.id === id);
+    return change !== undefined && identity !== undefined && identity !== viewer && changesEmail(email, change.email);
+  });
 
 const withMemberChanges = (member: HeldMember, changes: HouseholdChanges): HeldMember => {
   const change = changes.members.find(({ id }) => id === member.id);
@@ -550,6 +557,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       const { identity, household } = found.value;
 
       if (changesMemberOutsideHousehold(household, changes)) return err("member-not-in-household");
+      if (changesAnotherLinkedMembersEmail(household, identity, changes)) return err("unreachable");
       const updated: HeldHousehold = {
         ...household,
         timeZone: changes.timeZone ?? household.timeZone,
