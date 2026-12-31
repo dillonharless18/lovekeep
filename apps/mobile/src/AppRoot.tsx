@@ -1,8 +1,9 @@
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import type { ReactElement } from "react";
 import { DepsProvider, type Deps } from "./deps";
-import { showsBack, wayBackFrom } from "./navigation/core";
+import { showsBack } from "./navigation/core";
+import { leaveScreen } from "./navigation/leave-screen";
 import { FollowNotificationTaps } from "./push/FollowNotificationTaps";
 import { RecordingNotesProvider } from "./recording/RecordingNotesProvider";
 import { SessionProvider, useSession } from "./session/SessionProvider";
@@ -25,14 +26,7 @@ const withWayBack = (screen: {
   readonly children: ReactElement;
 }) => {
   const { navigation } = screen;
-  const goBack = () => {
-    switch (wayBackFrom({ canGoBack: navigation.canGoBack() }).kind) {
-      case "back":
-        return navigation.goBack();
-      case "home":
-        return router.replace("/");
-    }
-  };
+  const goBack = () => leaveScreen(navigation);
   return (
     <StandingNoticeProvider value={<StillSignedIn />}>
       <WayBackProvider goBack={showsBack(screen.route.name) ? goBack : undefined}>{screen.children}</WayBackProvider>

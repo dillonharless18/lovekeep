@@ -15,6 +15,7 @@ import {
   type Couple,
 } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
+import { renderAppWith } from "../test-support/render-app";
 
 beforeAll(async () => {
   await initI18n("en");
@@ -72,6 +73,16 @@ describe("choosing your own Love languages", () => {
 
     expect(await screen.findByRole("button", { name: "Alex: Not set yet" })).toBeOnTheScreen();
     expect(await loveLanguagesSeenBy(couple, couple.alex)).toEqual([[], []]);
+  });
+
+  it("leads home after a save when a link opened Lovekeep on the picker", async () => {
+    const couple = await bothJoined();
+    await renderAppWith(couple.phoneOf(couple.alex), { openedAt: "/choose-love-languages" });
+    await pick("Quality time as first");
+
+    await press("Save");
+
+    expect(await screen.findByText("Welcome, Alex & Sam")).toBeOnTheScreen();
   });
 
   it("keeps what you picked while you read what each one means", async () => {
