@@ -1,6 +1,7 @@
 import {
   changesEmail,
   err,
+  maySetLoveLanguagesOf,
   ok,
   type HouseholdChanges,
   type ExportedMember,
@@ -117,11 +118,8 @@ export const linkedMemberOf = (household: Household, identity: Identity): Member
 const applyChanges = (member: Member, changes: MemberChanges | undefined): Member =>
   changes ? withEmail({ ...member, name: changes.name ?? member.name }, changes.email) : member;
 
-const isUnlinkedOrLinkedTo = (member: Member, viewer: Identity) =>
+const mayChangeEmailOf = (member: Member, viewer: Identity) =>
   member.identity === undefined || isLinkedTo(member, viewer);
-
-const mayChangeEmailOf = isUnlinkedOrLinkedTo;
-const maySetLoveLanguagesOf = isUnlinkedOrLinkedTo;
 
 const differingValuesOf = (member: Member, { name, email }: MemberChanges): MemberChanges | undefined => {
   const write = {
@@ -179,7 +177,7 @@ export const setLoveLanguages = (
 ): Result<Household, "member-not-in-household" | "love-languages-owned-by-member"> => {
   const target = memberWithId(household, memberId);
   if (!target) return err("member-not-in-household");
-  if (!maySetLoveLanguagesOf(target, viewer)) return err("love-languages-owned-by-member");
+  if (!maySetLoveLanguagesOf(toMemberView(target, viewer))) return err("love-languages-owned-by-member");
   return ok({
     ...household,
     members: membersOrThrow(

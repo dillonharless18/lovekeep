@@ -33,7 +33,7 @@ const SetUpHousehold = (props: {
       title="household.setupTitle"
       submitLabel="household.continue"
       showLanguage
-      offer={(typed) => (
+      beforeNames={(typed) => (
         <Card tone="fill">
           <Text>{t("join.offer")}</Text>
           <Button variant="secondary" label={t("join.haveACode")} onPress={() => props.onHaveACode(typed)} />

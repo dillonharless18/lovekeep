@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { LeadTimeDays } from "./important-dates";
+import type { LoveLanguage } from "./love-languages";
 import type { ProcessingFailureReason, RecordedStatus } from "./meetings";
 
 export const translations = {
@@ -63,6 +64,36 @@ export const translations = {
       emailInvalid: "That email address doesn't look right.",
       timeZoneUnknown:
         "Lovekeep can't tell which time zone your phone is set to. Check Settings › General › Date & Time, then try again.",
+    },
+    loveLanguages: {
+      title: "Love languages",
+      names: {
+        "words-of-affirmation": "Words of affirmation",
+        "quality-time": "Quality time",
+        "receiving-gifts": "Receiving gifts",
+        "acts-of-service": "Acts of service",
+        "physical-touch": "Physical touch",
+      } satisfies Record<LoveLanguage, string>,
+      notSet: "Not set yet",
+      whose: "{{name}}: {{chosen}}",
+      firstThenSecond: "{{first}}, then {{second}}",
+      yours: { first: "Your first", second: "Your second" },
+      partners: { first: "{{name}}'s first", second: "{{name}}'s second" },
+      whatEachMeans: "What each one means",
+      meaningsTitle: "What each love language means",
+      meaningsIntro: "Five ways people feel loved. Under each one you'll see whose first or second it is: what they say matters most to them.",
+      descriptions: {
+        "words-of-affirmation":
+          "Feeling loved when it's said out loud: a compliment, a thank-you, “I'm proud of you”, a note left where it will be found.",
+        "quality-time": "Feeling loved when someone gives their full attention: time together with nothing else competing for it.",
+        "receiving-gifts":
+          "Feeling loved when someone gives something that shows they were thinking of you. The thought counts far more than the price.",
+        "acts-of-service":
+          "Feeling loved when someone makes the day easier: takes a chore off the list, handles the thing that was being dreaded.",
+        "physical-touch": "Feeling loved through closeness: a hug, a held hand, sitting side by side.",
+      } satisfies Record<LoveLanguage, string>,
+      credit:
+        "The idea of love languages comes from Gary Chapman's book The 5 Love Languages. These descriptions are Lovekeep's own.",
     },
     invite: {
       title: "Invite your partner",

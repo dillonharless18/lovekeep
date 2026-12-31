@@ -12,6 +12,7 @@ import type {
   ImportantDateList,
   ImportantDateView,
   JoinProgress,
+  LoveLanguages,
   NewActionItem,
   NewHouseholdInvite,
   NewImportantDate,
@@ -83,6 +84,7 @@ import type {
   LoadHouseholdError,
   RegisterDeviceTokenError,
   RequestFailure,
+  SetLoveLanguagesError,
   SetUpHouseholdError,
   SignInError,
   UnregisterDeviceTokenError,
@@ -111,6 +113,11 @@ export type LovekeepApi = {
     sessionToken: string,
     changes: HouseholdChanges,
   ) => Promise<Result<HouseholdView, UpdateHouseholdError>>;
+  readonly setLoveLanguages: (
+    sessionToken: string,
+    memberId: MemberId,
+    loveLanguages: LoveLanguages,
+  ) => Promise<Result<HouseholdView, SetLoveLanguagesError>>;
   readonly leaveHousehold: (
     sessionToken: string,
   ) => Promise<Result<void, LeaveHouseholdError>>;

@@ -1,19 +1,23 @@
 import { useNavigation } from "expo-router";
+import { useRefreshOnReturn } from "../loading/useRefreshOnReturn";
+import { LoveLanguagesOfBoth } from "../love-languages/LoveLanguagesOfBoth";
 import { useHousehold, useSession } from "../session/SessionProvider";
 import { HouseholdForm } from "./HouseholdForm";
 import { afterEditSaved, changesFrom, youAndPartner } from "./core";
 
 export const EditHouseholdScreen = () => {
-  const { updateHousehold } = useSession();
+  const { recheck, updateHousehold } = useSession();
   const household = useHousehold();
   const navigation = useNavigation();
   const { you, partner } = youAndPartner(household);
+  useRefreshOnReturn(recheck, "loads");
 
   return (
     <HouseholdForm
       title="household.editTitle"
       submitLabel="household.save"
       showLanguage={false}
+      beforeNames={() => <LoveLanguagesOfBoth />}
       held={{
         yourName: you.name,
         yourEmail: you.email ?? "",

@@ -4,6 +4,7 @@ import {
   DeviceToken,
   err,
   EXPORTS_PER_MINUTE,
+  HOUSEHOLD_EDITS_PER_MINUTE,
   HOUSEHOLD_INVITES_PER_HOUR,
   ImportantDateId,
   MAX_IMPORTANT_DATES,
@@ -23,6 +24,7 @@ import {
   UPLOAD_SLOT_LIFETIME_MS,
   type HouseholdSetup,
   type IdentityProvider,
+  type LoveLanguages,
   type ProcessingFailureReason,
   type TopicView,
   type UploadSlotRequest,
@@ -217,6 +219,65 @@ export const describeLovekeepApi = (
       ).toEqual({ ok: false, error: "member-not-in-household" });
       const loaded = await subject.api.getHousehold(sessionToken);
       expect(loaded.ok && loaded.value.members[0]?.name).toBe("Alex");
+    });
+
+    describe("setting a Member's Love languages", () => {
+      const refused = (error: string) => ({ ok: false, error });
+
+      it("keeps your own and an unlinked partner's, in order, in the Household and its export, until they're cleared", async () => {
+        const sessionToken = await signIn();
+        const { alex, sam } = await setUpAlexAndSam(sessionToken);
+
+        await subject.api.setLoveLanguages(sessionToken, alex.id, ["quality-time", "acts-of-service"]);
+        const set = await subject.api.setLoveLanguages(sessionToken, sam.id, ["receiving-gifts"]);
+
+        const members = [{ name: "Alex", loveLanguages: ["quality-time", "acts-of-service"] }, { name: "Sam", loveLanguages: ["receiving-gifts"] }];
+        expect(set).toMatchObject({ ok: true, value: { members } });
+        expect(await subject.api.getHousehold(sessionToken)).toEqual(set);
+        expect(await subject.api.exportHousehold(sessionToken)).toMatchObject({ ok: true, value: { household: { members } } });
+
+        expect(await subject.api.setLoveLanguages(sessionToken, alex.id, [])).toMatchObject({
+          ok: true,
+          value: { members: [{ loveLanguages: [] }, { loveLanguages: ["receiving-gifts"] }] },
+        });
+      });
+
+      it("refuses a Member outside the Household, anyone without one, and a session token it never issued", async () => {
+        const sessionToken = await signIn();
+
+        expect(await subject.api.setLoveLanguages(sessionToken, someMemberId, [])).toEqual(refused("household-not-set-up"));
+        await setUpAlexAndSam(sessionToken);
+
+        expect(await subject.api.setLoveLanguages(sessionToken, someMemberId, [])).toEqual(refused("member-not-in-household"));
+        expect(await subject.api.setLoveLanguages("made-up", someMemberId, [])).toEqual(refused("signed-out"));
+      });
+
+      it.each<[string, LoveLanguages]>([
+        ["the same one twice", ["quality-time", "quality-time"]],
+        ["three", ["quality-time", "acts-of-service", "physical-touch"]],
+      ])("can't set %s, and keeps what was set", async (_, choice) => {
+        const sessionToken = await signIn();
+        const { alex } = await setUpAlexAndSam(sessionToken);
+        const set = await subject.api.setLoveLanguages(sessionToken, alex.id, ["receiving-gifts"]);
+
+        expect(await subject.api.setLoveLanguages(sessionToken, alex.id, choice)).toEqual(refused("unreachable"));
+        expect(await subject.api.getHousehold(sessionToken)).toEqual(set);
+      });
+
+      it("refuses more changes to the Household than a minute allows, names included", async () => {
+        const sessionToken = await signIn();
+        const { alex } = await setUpAlexAndSam(sessionToken);
+        await subject.api.updateHousehold(sessionToken, { members: [{ id: alex.id, name: "Alexandra" }] });
+        for (let i = 0; i < HOUSEHOLD_EDITS_PER_MINUTE - 1; i++) {
+          expect((await subject.api.setLoveLanguages(sessionToken, alex.id, ["quality-time"])).ok).toBe(true);
+        }
+
+        expect(await subject.api.setLoveLanguages(sessionToken, alex.id, [])).toEqual(refused("rate-limited"));
+        expect(await subject.api.getHousehold(sessionToken)).toMatchObject({
+          ok: true,
+          value: { members: [{ loveLanguages: ["quality-time"] }, { loveLanguages: [] }] },
+        });
+      });
     });
 
     it("deletes the Household and signs the session out", async () => {
@@ -508,6 +569,20 @@ export const describeLovekeepApi = (
           expect(await subject.api.leaveHousehold(leaverAgain)).toEqual(done);
           expect(await subject.api.deleteHousehold(stayer)).toEqual(done);
         }
+      });
+
+      it("once confirmed, keeps each person's Love languages theirs to change, and clears them when they leave", async () => {
+        const { alex, sam } = await samHasJoined();
+        const household = await subject.api.getHousehold(sam);
+        const samsId = household.ok && household.value.members.find(({ you }) => you)?.id;
+        if (!samsId) throw new Error("Sam should be a Member");
+        await subject.api.setLoveLanguages(sam, samsId, ["physical-touch"]);
+
+        expect(await subject.api.setLoveLanguages(alex, samsId, ["quality-time"])).toEqual(refused("love-languages-owned-by-member"));
+
+        expect(await subject.api.getHousehold(alex)).toMatchObject({ ok: true, value: { members: [{}, { loveLanguages: ["physical-touch"] }] } });
+        await subject.api.leaveHousehold(sam);
+        expect(await subject.api.getHousehold(alex)).toMatchObject({ ok: true, value: { members: [{}, { loveLanguages: [] }] } });
       });
 
       it("refuses to let the last person leave, or to delete the Household while both are in it", async () => {

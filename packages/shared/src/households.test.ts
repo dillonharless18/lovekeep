@@ -5,6 +5,7 @@ import {
   HouseholdSetup,
   HouseholdView,
   MAX_MEMBERS,
+  maySetLoveLanguagesOf,
 } from "./households";
 import { todayFor } from "./household-today";
 
@@ -166,5 +167,15 @@ describe("todayFor", () => {
 
     expect(todayFor(newYork, new Date("2026-11-22T04:59:59.999Z"))).toBe("2026-11-21");
     expect(todayFor(newYork, new Date("2026-11-22T05:00:00.000Z"))).toBe("2026-11-22");
+  });
+});
+
+describe("maySetLoveLanguagesOf", () => {
+  it.each([
+    ["your own", { linked: true, you: true }, true],
+    ["an unlinked Member's, for them", { linked: false, you: false }, true],
+    ["another linked Member's", { linked: true, you: false }, false],
+  ])("answers for %s", (_, member, allowed) => {
+    expect(maySetLoveLanguagesOf(member)).toBe(allowed);
   });
 });

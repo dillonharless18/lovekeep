@@ -97,12 +97,17 @@ type ListRowUse =
   | { readonly onPress: () => void; readonly actions?: undefined }
   | { readonly onPress?: undefined; readonly actions?: ReactNode };
 
+type RowStatus = { readonly text: string; readonly flagged?: boolean };
+
+type ListRowSpoken =
+  | { readonly accessibilityLabel?: undefined; readonly status?: RowStatus }
+  | { readonly accessibilityLabel: string; readonly status?: undefined };
+
 export const ListRow = (
-  props: ListRowUse & {
+  props: ListRowUse & ListRowSpoken & {
     readonly title: string;
     readonly titleTestID?: string;
     readonly detail?: string;
-    readonly status?: { readonly text: string; readonly flagged?: boolean };
     readonly leading?: ReactNode;
     readonly trailing?: ReactNode;
     readonly tone?: "surface" | "highlight";
@@ -143,7 +148,7 @@ export const ListRow = (
     </View>
   );
   return props.onPress ? (
-    <Tappable accessibilityRole="button" onPress={props.onPress} style={style}>
+    <Tappable accessibilityRole="button" accessibilityLabel={props.accessibilityLabel} onPress={props.onPress} style={style}>
       {content}
     </Tappable>
   ) : (
