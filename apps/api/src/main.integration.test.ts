@@ -4,7 +4,7 @@ import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrations, type Database } from "./postgres/database";
 import { makeFreshDatabases } from "./testing/fresh-databases";
-import { afterEarlyExit, MOST_API_STARTS, type Exit } from "./testing/lost-port";
+import { afterStart, MOST_API_STARTS, type StartOutcome } from "./testing/lost-port";
 import { startEntryPoint } from "./testing/run-entry-point";
 import { ENTRY_POINT_LIMIT_MS, INTEGRATION_TEST_LIMIT_MS } from "./testing/time-limits";
 
@@ -22,13 +22,14 @@ afterEach(async () => {
 afterAll(databases.closeAll);
 
 const API_HOST = "0.0.0.0";
+const LOOPBACK = "127.0.0.1";
 const LISTENING = "listening on";
 
-const holdPort = () =>
+const holdPort = ({ host = API_HOST, port: wanted = 0 } = {}) =>
   new Promise<{ readonly port: number; readonly release: () => Promise<void> }>((resolve, reject) => {
     const holder = createServer();
     holder.once("error", reject);
-    holder.listen(0, API_HOST, () => {
+    holder.listen(wanted, host, () => {
       const address = holder.address();
       const port = typeof address === "object" && address !== null ? address.port : 0;
       resolve({ port, release: () => new Promise((released) => holder.close(() => released())) });
@@ -56,19 +57,34 @@ const startOn = (port: number, databaseUrl: string) => {
       "DefaultEndpointsProtocol=https;AccountName=lovekeeptests;AccountKey=bWFkZS11cA==;EndpointSuffix=core.windows.net",
   });
   started.push(api);
-  return { ...api, url: `http://127.0.0.1:${port}` };
+  return { ...api, url: `http://${LOOPBACK}:${port}` };
 };
 
-const exitBeforeListening = async ({ exited, output }: ReturnType<typeof startOn>): Promise<Exit | undefined> => {
-  const listening = new AbortController();
+// macOS lets a process listen on every interface while another holds the same port on loopback, and loopback requests
+// then reach the other. Linux refuses the API's own listen instead, and would refuse this bind beside the API's too.
+const loopbackHeldByAnother = async (port: number) => {
+  if (process.platform !== "darwin") return false;
+  try {
+    const { release } = await holdPort({ host: LOOPBACK, port });
+    await release();
+    return false;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") return true;
+    throw error;
+  }
+};
+
+const outcomeOf = async ({ exited, output }: ReturnType<typeof startOn>, port: number): Promise<StartOutcome> => {
+  const settled = new AbortController();
   const untilListening = async () => {
-    while (!output().includes(LISTENING)) await setTimeout(50, undefined, { signal: listening.signal });
+    while (!output().includes(LISTENING)) await setTimeout(50, undefined, { signal: settled.signal });
     return undefined;
   };
   try {
-    return await Promise.race([exited, untilListening()]);
+    const exit = await Promise.race([exited, untilListening()]);
+    return exit ? { kind: "exited", ...exit } : { kind: "listening", loopbackHeldByAnother: await loopbackHeldByAnother(port) };
   } finally {
-    listening.abort();
+    settled.abort();
   }
 };
 
@@ -78,24 +94,24 @@ const settledApi = async (databaseUrl: string, { portFor = freePort, print = pri
   for (let start = 1; ; start += 1) {
     const port = await portFor(start);
     const api = startOn(port, databaseUrl);
-    const exit = await exitBeforeListening(api);
-    if (!exit) return { kind: "listening", api } as const;
-    const next = afterEarlyExit(exit, { port, start });
-    if (next.kind === "failed") return { kind: "exited", ...exit } as const;
+    const outcome = await outcomeOf(api, port);
+    const next = afterStart(outcome, { port, start });
+    if (next.kind !== "start-again") return { api, outcome, next };
+    api.stop();
     print(next.line);
   }
 };
 
 const startApi = async (databaseUrl: string, options?: ApiStart) => {
-  const settled = await settledApi(databaseUrl, options);
-  if (settled.kind === "exited") throw new Error(`The API exited with ${settled.exitCode} before it listened\n${settled.output}`);
-  return settled.api;
+  const { api, next } = await settledApi(databaseUrl, options);
+  if (next.kind === "failed") throw new Error(next.reason);
+  return api;
 };
 
 const refusalToStart = async (databaseUrl: string, options?: ApiStart) => {
-  const settled = await settledApi(databaseUrl, options);
-  if (settled.kind === "listening") throw new Error(`The API started\n${settled.api.output()}`);
-  return settled;
+  const { api, outcome } = await settledApi(databaseUrl, options);
+  if (outcome.kind === "listening") throw new Error(`The API started\n${api.output()}`);
+  return outcome;
 };
 
 const linesOf = (api: Awaited<ReturnType<typeof startApi>>) => api.output().split("\n").filter(Boolean);
@@ -177,6 +193,20 @@ describe("the API on Postgres", { timeout: MOST_API_STARTS * ENTRY_POINT_LIMIT_M
 
     expect(printed).toEqual([`The API lost port ${held.port} to another process. Making start 2 of 3 on a new port.`]);
     expect((await fetch(`${api.url}/health`)).status).toBe(200);
+  });
+
+  it("is started again on a new port when another process holds the one it was given on loopback only", async () => {
+    const { url } = await databases.createMigrated();
+    const held = await holdPort({ host: LOOPBACK });
+    const printed: string[] = [];
+
+    const api = await startApi(url, {
+      portFor: async (start) => (start === 1 ? held.port : freePort()),
+      print: (line) => printed.push(line),
+    }).finally(held.release);
+
+    expect(printed).toEqual([expect.stringMatching(new RegExp(`port ${held.port} .*Making start 2 of 3 on a new port`))]);
+    expect(await (await fetch(`${api.url}/health`)).json()).toEqual({ ok: true });
   });
 
   it("is given up on, with the reason, once its third port is held too", async () => {
