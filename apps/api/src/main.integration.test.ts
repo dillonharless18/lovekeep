@@ -35,6 +35,8 @@ const holdPort = () =>
     });
   });
 
+const printPastTheReporter = (line: string) => process.stderr.write(`${line}\n`);
+
 const freePort = async () => {
   const { port, release } = await holdPort();
   await release();
@@ -70,9 +72,9 @@ const exitBeforeListening = async ({ exited, output }: ReturnType<typeof startOn
   }
 };
 
-type ApiStart = { readonly portFor?: (start: number) => Promise<number>; readonly print?: (line: string) => void };
+type ApiStart = { readonly portFor?: (start: number) => Promise<number>; readonly print?: (line: string) => unknown };
 
-const settledApi = async (databaseUrl: string, { portFor = freePort, print = console.warn }: ApiStart = {}) => {
+const settledApi = async (databaseUrl: string, { portFor = freePort, print = printPastTheReporter }: ApiStart = {}) => {
   for (let start = 1; ; start += 1) {
     const port = await portFor(start);
     const api = startOn(port, databaseUrl);
