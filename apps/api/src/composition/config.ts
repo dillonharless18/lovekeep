@@ -44,10 +44,11 @@ const ProxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const parse = <T>(env: Env, name: string, schema: z.ZodType<T>): T => {
+const parse = <T>(env: Env, name: string, schema: z.ZodType<T>, refusal: "shows-value" | "hides-value" = "shows-value"): T => {
   const parsed = schema.safeParse(env[name]);
-  if (!parsed.success) throw new Error(`${name} is invalid: ${env[name]}`);
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  if (refusal === "hides-value") throw new Error(`${name} is invalid (the value isn't shown: it may hold a secret)`);
+  throw new Error(`${name} is invalid: ${env[name]}`);
 };
 
 const trustedProxiesFrom = (list: string) => {
@@ -91,12 +92,6 @@ const DATABASE_PARTS = [
 
 const DatabaseHost = z.union([z.hostname(), z.ipv4(), z.ipv6()]);
 
-const parseUnshown = <T>(env: Env, name: string, schema: z.ZodType<T>): T => {
-  const parsed = schema.safeParse(env[name]);
-  if (!parsed.success) throw new Error(`${name} is invalid (the value isn't shown: it may hold a secret)`);
-  return parsed.data;
-};
-
 const textOfCaFile = (path: string, machine: Machine) => {
   try {
     return machine.readTextFile(path);
@@ -125,8 +120,8 @@ const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
   }
   return {
     kind: "verified-tls",
-    host: parseUnshown(env, "LOVEKEEP_DATABASE_HOST", DatabaseHost),
-    port: parseUnshown(env, "LOVEKEEP_DATABASE_PORT", Port),
+    host: parse(env, "LOVEKEEP_DATABASE_HOST", DatabaseHost, "hides-value"),
+    port: parse(env, "LOVEKEEP_DATABASE_PORT", Port, "hides-value"),
     name: required(env, "LOVEKEEP_DATABASE_NAME"),
     user: required(env, "LOVEKEEP_DATABASE_USER"),
     password: required(env, "LOVEKEEP_DATABASE_PASSWORD"),
