@@ -259,7 +259,8 @@ const poolConfigFor = (database: DatabaseConnection): pg.PoolConfig => {
   if (database.kind === "url") return { connectionString: database.url };
   const { host, port, name, user, password, caCertificates } = database;
   // Without an explicit rejectUnauthorized, NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment turns verification off.
-  return { host, port, database: name, user, password, ssl: { ca: caCertificates, rejectUnauthorized: true } };
+  const ssl: pg.PoolConfig["ssl"] = { ca: caCertificates, rejectUnauthorized: true };
+  return { host, port, database: name, user, password, ssl };
 };
 
 export const connectDatabase = (
