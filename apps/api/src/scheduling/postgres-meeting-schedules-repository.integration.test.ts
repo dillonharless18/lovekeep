@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { describeHouseholdDataOwner } from "../households/household-data-owner.shared-suite";
 import { makePostgresHouseholdsRepository } from "../households/postgres-households-repository";
 import type { Database } from "../postgres/database";
+import type { Identity } from "../sessions/core";
 import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, jordanAndRiley } from "../testing/households";
 import { storeHouseholds } from "../testing/postgres-households";
@@ -42,18 +43,20 @@ describeInviteSendLedger("Postgres", async () => {
   return makePostgresInviteSendLedger(db, ledgerKey);
 });
 
+const reserveOnEmptyLedger = async (identity: Identity) => {
+  await db.deleteFrom("invite_sends").execute();
+  await makePostgresInviteSendLedger(db, ledgerKey).reserve(identity, {
+    send: { at: new Date("2026-11-20T12:00:00.000Z"), recipients: 2 },
+    since: new Date("2026-11-19T12:00:00.000Z"),
+    allows: () => true,
+  });
+};
+
 // Reads the table directly: what the ledger stores can't be seen through its
 // one operation.
 it("keeps the invite ledger when the Household goes, and stores no identity in it", async () => {
   await withHouseholdsOnly();
-  await db.deleteFrom("invite_sends").execute();
-  const alex = { provider: "apple", subject: "apple-alex" } as const;
-  const at = new Date("2026-11-20T12:00:00.000Z");
-  await makePostgresInviteSendLedger(db, ledgerKey).reserve(alex, {
-    send: { at, recipients: 2 },
-    since: new Date("2026-11-19T12:00:00.000Z"),
-    allows: () => true,
-  });
+  await reserveOnEmptyLedger({ provider: "apple", subject: "apple-alex" });
 
   await db.deleteFrom("households").execute();
 
