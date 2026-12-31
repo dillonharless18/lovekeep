@@ -1,26 +1,27 @@
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { readMigrateConfig } from "../composition/config";
-import { thisMachine } from "../composition/this-machine";
-import { runEntryPoint } from "../testing/run-entry-point";
-import { makeTestCertificates } from "../testing/test-certificates";
-import { startTlsOnlyPostgres } from "../testing/tls-only-postgres";
-import { connectDatabase, migrations } from "./database";
+import { readMigrateConfig } from "./composition/config";
+import { thisMachine } from "./composition/this-machine";
+import { connectDatabase, migrations } from "./postgres/database";
+import { runEntryPoint } from "./testing/run-entry-point";
+import { makeTestCertificates } from "./testing/test-certificates";
+import { startTlsOnlyPostgres } from "./testing/tls-only-postgres";
 
 const PASSWORD = "p@:/?#%word";
 const NAME_ON_THE_CERTIFICATE = "localhost";
 const ADDRESS_NOT_ON_THE_CERTIFICATE = "127.0.0.1";
 
-const certificates = makeTestCertificates();
+let certificates: ReturnType<typeof makeTestCertificates>;
 let server: StartedPostgreSqlContainer;
 
 beforeAll(async () => {
+  certificates = makeTestCertificates();
   server = await startTlsOnlyPostgres(certificates, PASSWORD);
 });
 
 afterAll(async () => {
-  certificates.remove();
+  certificates?.remove();
   await server?.stop();
 });
 
@@ -99,6 +100,28 @@ describe("migrate, given the database by its parts", () => {
 
     expect(exitCode).toBe(1);
     expect(output).toContain(`Can't read which migrations the database holds (${reason})`);
+    expect(output).not.toContain(PASSWORD);
+  });
+});
+
+describe("the API, given the database by its parts", () => {
+  it("reads the schema over TLS, and so refuses to start on a database without its migrations", async () => {
+    await server.exec(["createdb", "--username", server.getUsername(), "never_migrated"]);
+
+    const { exitCode, output } = await runEntryPoint("src/main.ts", [], {
+      ...tlsOnlyDatabase(),
+      LOVEKEEP_DATABASE_NAME: "never_migrated",
+      LOVEKEEP_ADAPTERS: "postgres",
+      APPLE_AUDIENCES: "app.lovekeep",
+      AZURE_COMMUNICATION_CONNECTION_STRING: "endpoint=https://lovekeep.example.com/;accesskey=bWFkZS11cA==",
+      LOVEKEEP_INVITE_SENDER_ADDRESS: "invites@lovekeep.example.com",
+      LOVEKEEP_HASHING_KEY: "a-hashing-key-for-tests-only-0123",
+      AZURE_STORAGE_CONNECTION_STRING:
+        "DefaultEndpointsProtocol=https;AccountName=lovekeeptests;AccountKey=bWFkZS11cA==;EndpointSuffix=core.windows.net",
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain("The database is missing migrations this server needs");
     expect(output).not.toContain(PASSWORD);
   });
 });

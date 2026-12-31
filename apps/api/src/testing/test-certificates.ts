@@ -14,8 +14,7 @@ keyUsage = critical, keyCertSign
 subjectAltName = DNS:localhost
 `;
 
-export const makeTestCertificates = () => {
-  const folder = mkdtempSync(join(tmpdir(), "lovekeep-test-certificates-"));
+const makeCertificatesIn = (folder: string) => {
   const openssl = (...args: readonly string[]) => execFileSync("openssl", args, { cwd: folder, stdio: "pipe" });
   const newKey = (name: string) => ["-newkey", "rsa:2048", "-nodes", "-keyout", `${name}.key`, "-config", "openssl.cnf"];
   const makeAuthority = (name: string) => {
@@ -37,6 +36,16 @@ export const makeTestCertificates = () => {
     otherCaFile,
     serverCertificateFile: join(folder, "server.pem"),
     serverKeyFile: join(folder, "server.key"),
-    remove: () => rmSync(folder, { recursive: true, force: true }),
   };
+};
+
+export const makeTestCertificates = () => {
+  const folder = mkdtempSync(join(tmpdir(), "lovekeep-test-certificates-"));
+  const remove = () => rmSync(folder, { recursive: true, force: true });
+  try {
+    return { ...makeCertificatesIn(folder), remove };
+  } catch (error) {
+    remove();
+    throw error;
+  }
 };
